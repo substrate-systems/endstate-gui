@@ -4,6 +4,7 @@
  */
 
 import { invoke } from './tauri-bridge';
+import { joinLocalPath } from './local-path';
 
 export interface ProfileSelectionState {
   selectedProfileName: string | null;
@@ -48,7 +49,7 @@ export async function migrateProfileSelection(
     // Try to resolve in profiles directory with common extensions
     const extensions = ['.jsonc', '.json', '.json5'];
     for (const ext of extensions) {
-      const resolvedPath = `${profilesDirectory}\\${profileName}${ext}`;
+      const resolvedPath = joinLocalPath(profilesDirectory, profileName + ext);
       const exists = await invoke<boolean>('check_file_exists', { path: resolvedPath });
       if (exists) {
         console.debug('[migration] Resolved profile by name in profiles directory:', profileName);
@@ -83,7 +84,7 @@ export async function resolveProfilePath(
     // Try common extensions in order of preference
     const extensions = ['.jsonc', '.json', '.json5'];
     for (const ext of extensions) {
-      const path = `${profilesDirectory}\\${profileName}${ext}`;
+      const path = joinLocalPath(profilesDirectory, profileName + ext);
       const exists = await invoke<boolean>('check_file_exists', { path });
       if (exists) {
         return path;

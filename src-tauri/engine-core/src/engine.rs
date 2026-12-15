@@ -11,18 +11,19 @@
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::process::Child;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[cfg(target_os = "windows")]
-use std::os::windows::process::CommandExt;
-
-/// Candidate sidecar filenames in priority order.
-/// Tauri's externalBin installs with target-triple suffix in production; the
-/// predev rebuild script copies as plain endstate.exe for dev.
-pub const SIDECAR_CANDIDATES: &[&str] = &["endstate-x86_64-pc-windows-msvc.exe", "endstate.exe"];
+// Keep the legacy Windows filename for existing installations.
+#[cfg(all(windows, target_arch = "x86_64"))]
+const SIDECAR_CANDIDATES: &[&str] = &["endstate-x86_64-pc-windows-msvc.exe", "endstate.exe"];
+#[cfg(all(windows, not(target_arch = "x86_64")))]
+const SIDECAR_CANDIDATES: &[&str] = &["endstate.exe"];
+#[cfg(not(windows))]
+const SIDECAR_CANDIDATES: &[&str] = &["endstate"];
 
 /// Event channel name for all engine events
 pub const EVENT_CHANNEL: &str = "endstate://event";
@@ -55,86 +56,85 @@ impl From<std::io::Error> for EngineError {
     }
 }
 
-/// Resolve the bundled sidecar binary path and its `ENDSTATE_ROOT`, Tauri-free.
-///
-/// Mirrors the app crate's `build_bundled_command` resolution exactly, but
-/// without an `AppHandle`:
-/// - **sidecar**: `ENDSTATE_ENGINE_PATH` env override if set, else the first of
-///   `SIDECAR_CANDIDATES` that exists next to the current executable. The
-///   standalone dev bridge builds into the same `target/<profile>/` directory as
-///   the dev sidecar (`endstate.exe`), so `current_exe()`-relative resolution
-///   lands on the same binary the Tauri app uses.
-/// - **ENDSTATE_ROOT**: `ENDSTATE_ROOT` env override if set, else `<exe_dir>/engine`
-///   (the dev layout the rebuild script + tauri.conf resources populate:
-///   `engine/modules`, `engine/payload`, `engine/VERSION`, `engine/SCHEMA_VERSION`).
-///
-/// Returns `(sidecar_path, endstate_root)`.
-pub fn resolve_engine_path() -> Result<(std::path::PathBuf, std::path::PathBuf), EngineError> {
-    let exe_dir = std::env::current_exe()
+fn executable_directory() -> Result<PathBuf, EngineError> {
+    std::env::current_exe()
         .map_err(|e| EngineError {
             code: "EXE_DIR_ERROR".to_string(),
             message: format!("Failed to resolve executable directory: {}", e),
         })?
         .parent()
+        .map(Path::to_path_buf)
         .ok_or_else(|| EngineError {
             code: "EXE_DIR_ERROR".to_string(),
             message: "Failed to get parent directory of executable".to_string(),
-        })?
-        .to_path_buf();
+        })
+}
 
-    let sidecar_path = if let Ok(p) = std::env::var("ENDSTATE_ENGINE_PATH") {
-        let pb = std::path::PathBuf::from(p);
-        if !pb.exists() {
+fn resolve_sidecar(exe_dir: &Path) -> Result<PathBuf, EngineError> {
+    SIDECAR_CANDIDATES
+        .iter()
+        .map(|name| exe_dir.join(name))
+        .find(|path| path.is_file())
+        .ok_or_else(|| {
+            let searched: Vec<_> = SIDECAR_CANDIDATES
+                .iter()
+                .map(|name| exe_dir.join(name).display().to_string())
+                .collect();
+            EngineError {
+                code: "BUNDLED_ENGINE_NOT_FOUND".to_string(),
+                message: format!(
+                    "Bundled engine not found. Searched: {}",
+                    searched.join(", ")
+                ),
+            }
+        })
+}
+
+/// Resolve the dev bridge's sidecar and engine resource root, including its
+/// explicit environment overrides.
+pub fn resolve_engine_path() -> Result<(PathBuf, PathBuf), EngineError> {
+    let exe_dir = executable_directory()?;
+    let sidecar_path = if let Some(path) = std::env::var_os("ENDSTATE_ENGINE_PATH") {
+        let path = PathBuf::from(path);
+        if !path.is_file() {
             return Err(EngineError {
                 code: "BUNDLED_ENGINE_NOT_FOUND".to_string(),
-                message: format!("ENDSTATE_ENGINE_PATH does not exist: {}", pb.display()),
+                message: format!("ENDSTATE_ENGINE_PATH is not a file: {}", path.display()),
             });
         }
-        pb
+        path
     } else {
-        SIDECAR_CANDIDATES
-            .iter()
-            .map(|name| exe_dir.join(name))
-            .find(|p| p.exists())
-            .ok_or_else(|| {
-                let searched: Vec<String> = SIDECAR_CANDIDATES
-                    .iter()
-                    .map(|name| exe_dir.join(name).display().to_string())
-                    .collect();
-                EngineError {
-                    code: "BUNDLED_ENGINE_NOT_FOUND".to_string(),
-                    message: format!(
-                        "Bundled engine not found. Searched: {}",
-                        searched.join(", ")
-                    ),
-                }
-            })?
+        resolve_sidecar(&exe_dir)?
     };
-
-    let endstate_root = std::env::var("ENDSTATE_ROOT")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| exe_dir.join("engine"));
-
+    let endstate_root = std::env::var_os("ENDSTATE_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| exe_dir.join("engine"));
     Ok((sidecar_path, endstate_root))
 }
 
-/// Build a `Command` for the bundled sidecar binary (Tauri-free).
-///
-/// Uses [`resolve_engine_path`] for the binary + `ENDSTATE_ROOT`. Sets
-/// `CREATE_NO_WINDOW` on Windows. The streaming/exec callers add stdio pipes.
-pub fn build_bundled_command(args: &[String]) -> Result<std::process::Command, EngineError> {
+/// Build a command for the dev bridge's sidecar.
+pub fn build_bundled_command(args: &[String]) -> Result<Command, EngineError> {
     let (sidecar_path, endstate_root) = resolve_engine_path()?;
+    Ok(sidecar_command(&sidecar_path, &endstate_root, args))
+}
 
-    let mut cmd = std::process::Command::new(&sidecar_path);
-    cmd.args(args);
+/// Build a command for Tauri's installed sidecar and its separate resource directory.
+pub fn build_packaged_command(
+    resource_dir: &Path,
+    args: &[String],
+) -> Result<Command, EngineError> {
+    let sidecar_path = resolve_sidecar(&executable_directory()?)?;
+    Ok(sidecar_command(
+        &sidecar_path,
+        &resource_dir.join("engine"),
+        args,
+    ))
+}
+
+fn sidecar_command(sidecar_path: &Path, endstate_root: &Path, args: &[String]) -> Command {
+    let mut cmd = crate::cmd::build_engine_command(sidecar_path, args);
     cmd.env("ENDSTATE_ROOT", endstate_root);
-
-    #[cfg(target_os = "windows")]
-    {
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    }
-
-    Ok(cmd)
+    cmd
 }
 
 /// Shared state for the currently running engine process
@@ -386,5 +386,38 @@ mod tests {
             let _ = is_run_active(&rs);
         }
         h.join().unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn launches_the_unix_sidecar_with_resources_outside_the_executable_directory() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        let package = tempfile::tempdir().unwrap();
+        let executable_directory = package.path().join("bin");
+        let resources = package.path().join("resources with spaces").join("engine");
+        fs::create_dir(&executable_directory).unwrap();
+        fs::create_dir_all(&resources).unwrap();
+        fs::write(resources.join("SCHEMA_VERSION"), "3\n").unwrap();
+        fs::write(
+            executable_directory.join("endstate.exe"),
+            b"Windows sidecar",
+        )
+        .unwrap();
+        let unix_sidecar = executable_directory.join("endstate");
+        fs::write(
+            &unix_sidecar,
+            b"#!/bin/sh\n[ \"$1\" = capabilities ] && [ \"$2\" = --json ] && cat \"$ENDSTATE_ROOT/SCHEMA_VERSION\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&unix_sidecar, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let sidecar = resolve_sidecar(&executable_directory).unwrap();
+        let args = ["capabilities".to_string(), "--json".to_string()];
+        let result = sidecar_command(&sidecar, &resources, &args)
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        assert_eq!(result.stdout, b"3\n");
     }
 }

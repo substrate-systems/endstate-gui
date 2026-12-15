@@ -11,6 +11,7 @@
 
 import { z } from 'zod';
 import { invoke, isTauriRuntime } from './tauri-bridge';
+import { joinLocalPath } from './local-path';
 
 /** Maximum log size before truncation (100KB) */
 const MAX_LOG_SIZE = 100 * 1024;
@@ -23,7 +24,7 @@ export const RunSummarySchema = z.object({
   timestamp: z.string(),
   profileName: z.string().optional(),
   profilePath: z.string().optional(),
-  outcome: z.enum(['success', 'partial', 'failed']),
+  outcome: z.enum(['success', 'partial', 'failed', 'unknown']),
   counts: z.object({
     captured: z.number().optional(),
     installed: z.number().optional(),
@@ -64,7 +65,19 @@ export function generateRunId(): string {
 
 /** Get the Runs directory path */
 export function getRunsDirectory(profilesDirectory: string): string {
-  return `${profilesDirectory}\\Runs`;
+  return joinLocalPath(profilesDirectory, 'Runs');
+}
+
+function runBundlePaths(runsDirectory: string, runId: string): RunBundle {
+  const directory = joinLocalPath(runsDirectory, runId);
+  return {
+    runId,
+    directory,
+    summaryPath: joinLocalPath(directory, 'summary.json'),
+    diagnosticsPath: joinLocalPath(directory, 'diagnostics.txt'),
+    logPath: joinLocalPath(directory, 'engine.log'),
+    eventsPath: joinLocalPath(directory, 'events.jsonl'),
+  };
 }
 
 /** Create a run bundle directory and return paths */
@@ -77,20 +90,11 @@ export async function createRunBundle(
     return null;
   }
 
-  const runsDir = getRunsDirectory(profilesDirectory);
-  const bundleDir = `${runsDir}\\${runId}`;
+  const bundle = runBundlePaths(getRunsDirectory(profilesDirectory), runId);
 
   try {
-    await invoke('ensure_dir', { path: bundleDir });
-    
-    return {
-      runId,
-      directory: bundleDir,
-      summaryPath: `${bundleDir}\\summary.json`,
-      diagnosticsPath: `${bundleDir}\\diagnostics.txt`,
-      logPath: `${bundleDir}\\engine.log`,
-      eventsPath: `${bundleDir}\\events.jsonl`,
-    };
+    await invoke('ensure_dir', { path: bundle.directory });
+    return bundle;
   } catch (err) {
     console.error('[run-artifacts] Failed to create bundle directory:', err);
     return null;
@@ -255,20 +259,12 @@ export async function listRunBundles(profilesDirectory: string): Promise<RunBund
       const runId = entry.split(/[\\/]/).pop() || '';
       if (!runId) continue;
 
-      const bundleDir = `${runsDir}\\${runId}`;
-      const summaryPath = `${bundleDir}\\summary.json`;
+      const bundle = runBundlePaths(runsDir, runId);
       
       // Only include if summary.json exists
-      const hasSummary = await invoke<boolean>('check_file_exists', { path: summaryPath });
+      const hasSummary = await invoke<boolean>('check_file_exists', { path: bundle.summaryPath });
       if (hasSummary) {
-        bundles.push({
-          runId,
-          directory: bundleDir,
-          summaryPath,
-          diagnosticsPath: `${bundleDir}\\diagnostics.txt`,
-          logPath: `${bundleDir}\\engine.log`,
-          eventsPath: `${bundleDir}\\events.jsonl`,
-        });
+        bundles.push(bundle);
       }
     }
 

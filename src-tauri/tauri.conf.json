@@ -39,8 +39,7 @@
       }
     ],
     "resources": {
-      "engine/modules/": "engine/modules/",
-      "engine/SCHEMA_VERSION": "engine/SCHEMA_VERSION"
+      "engine/": "engine/"
     },
     "windows": {
       "nsis": {

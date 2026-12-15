@@ -36,7 +36,7 @@ test('resource validation rejects incomplete engine catalogs', async (t) => {
   assert.throws(() => validateEngineResources(root), /at least 300/);
 });
 
-test('resource staging copies only schema and the complete module catalog', async (t) => {
+test('resource staging copies the shipped catalog and excludes captured payloads', async (t) => {
   const source = await mkdtemp(join(tmpdir(), 'endstate-engine-source-'));
   const destination = await mkdtemp(join(tmpdir(), 'endstate-engine-stage-'));
   t.after(() => Promise.all([
@@ -44,12 +44,18 @@ test('resource staging copies only schema and the complete module catalog', asyn
     rm(destination, { recursive: true, force: true }),
   ]));
   await makeCatalog(source, 300, { payload: true });
+  await mkdir(join(source, 'bundles'));
+  await writeFile(join(source, 'bundles', 'essentials.jsonc'), '{}\n');
+  await mkdir(join(source, 'catalog'));
+  await writeFile(join(source, 'catalog', 'providers.jsonc'), '{}\n');
 
   const result = await stageEngineResources({ sourceRoot: source, destinationRoot: destination });
 
   assert.equal(result.moduleCount, 300);
   assert.equal((await readFile(join(destination, 'SCHEMA_VERSION'), 'utf8')).trim(), '1');
-  assert.rejects(readFile(join(destination, 'payload', 'apps', 'user-data', 'secret.txt')), /ENOENT/);
+  assert.equal(await readFile(join(destination, 'bundles', 'essentials.jsonc'), 'utf8'), '{}\n');
+  assert.equal(await readFile(join(destination, 'catalog', 'providers.jsonc'), 'utf8'), '{}\n');
+  await assert.rejects(readFile(join(destination, 'payload', 'apps', 'user-data', 'secret.txt')), /ENOENT/);
   assert.equal(validateEngineResources(destination).moduleCount, 300);
 });
 

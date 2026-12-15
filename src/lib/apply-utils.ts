@@ -16,13 +16,18 @@ export type StatusKey =
   | 'installing'      // Apply activity: in progress
   | 'installed'       // Apply result: successfully installed
   | 'cancelled'       // User cancelled
-  | 'manual';         // Requires manual installation
+  | 'manual'          // Requires manual installation
+  | 'unknown';        // The engine did not establish an outcome
 
 /**
  * Semantic color tokens for status display.
  * Maps to Tailwind CSS color classes.
  */
 export type SemanticColor = 'success' | 'info' | 'warn' | 'error' | 'muted' | 'detected' | 'action';
+
+export function isUnknownApplyOutcome(outcome: string | undefined): boolean {
+  return outcome !== undefined && !['complete', 'partial', 'preview', 'failed'].includes(outcome);
+}
 
 /**
  * UI Status configuration with labels and colors.
@@ -88,6 +93,11 @@ export const UI_STATUS_MAP: Record<StatusKey, UiStatusConfig> = {
     longLabel: 'Manual installation required',
     color: 'warn',
     needsAction: true,
+  },
+  unknown: {
+    shortLabel: 'UNKNOWN',
+    longLabel: 'Outcome unknown',
+    color: 'warn',
   },
 } as const;
 
@@ -172,7 +182,7 @@ export function getPhaseAwareStatus(statusKey: StatusKey, phase?: UiPhase): Phas
   if (phase && PHASE_STATUS_MAP[phase]?.[statusKey]) {
     return PHASE_STATUS_MAP[phase][statusKey]!;
   }
-  return UI_STATUS_MAP[statusKey] || UI_STATUS_MAP.skipped;
+  return UI_STATUS_MAP[statusKey] || UI_STATUS_MAP.unknown;
 }
 
 /**
@@ -322,7 +332,7 @@ export function getColorClasses(color: SemanticColor): { text: string; bg: strin
  * Get UI status config for a StatusKey.
  */
 export function getUiStatus(statusKey: StatusKey): UiStatusConfig {
-  return UI_STATUS_MAP[statusKey] || UI_STATUS_MAP.skipped;
+  return UI_STATUS_MAP[statusKey] || UI_STATUS_MAP.unknown;
 }
 
 /**
@@ -525,8 +535,7 @@ export function reasonToStatusKey(item: ApplyItem): StatusKey {
     return 'present';
   }
 
-  // Fallback
-  return 'skipped';
+  return 'unknown';
 }
 
 /**
@@ -536,6 +545,7 @@ export function getStatusLabel(
   statusKey: StatusKey,
   phase: 'preview' | 'activity' | 'result'
 ): string {
+  if (statusKey === 'unknown') return UI_STATUS_MAP.unknown.longLabel;
   if (phase === 'preview') {
     if (statusKey === 'to_install') return STATUS_LABELS.preview.to_install;
     if (statusKey === 'present') return STATUS_LABELS.preview.already_present;
@@ -714,8 +724,7 @@ export function normalizeApplyStatus(item: ApplyItem): ApplyCategory {
     return 'skipped';
   }
 
-  // Fallback: unknown status treated as skipped
-  return 'skipped';
+  return 'needsAttention';
 }
 
 /**
@@ -1067,7 +1076,7 @@ export function reasonToAction(
   }
 
   // Fallback
-  return { action: 'Unknown', statusKey: 'skipped' };
+  return { action: 'Unknown', statusKey: 'unknown' };
 }
 
 /**
@@ -1330,7 +1339,7 @@ function deriveStatusKey(event: AppEvent): StatusKey {
     case 'Cancelled': return 'cancelled';
     case 'Processing': return 'installing';
     case 'To install': return 'to_install';
-    default: return 'skipped';
+    default: return 'unknown';
   }
 }
 

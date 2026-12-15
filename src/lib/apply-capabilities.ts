@@ -21,26 +21,27 @@ import type { EndstateCapabilitiesData } from '../types';
 export function engineSupportsApplyOnly(
   caps: EndstateCapabilitiesData | null | undefined,
 ): boolean {
-  return engineSupportsApplyFlag(caps, '--only');
+  return engineSupportsCommandFlag(caps, 'apply', '--only');
 }
 
 /** Whether the engine accepts explicit per-capture restore targets on apply. */
 export function engineSupportsApplyRestoreTarget(
   caps: EndstateCapabilitiesData | null | undefined,
 ): boolean {
-  return engineSupportsApplyFlag(caps, '--restore-target');
+  return engineSupportsCommandFlag(caps, 'apply', '--restore-target');
 }
 
-function engineSupportsApplyFlag(
+export function engineSupportsCommandFlag(
   caps: EndstateCapabilitiesData | null | undefined,
+  command: 'apply' | 'verify' | 'capture',
   flag: string,
 ): boolean {
   if (!caps) return false;
 
   const commands = (caps as { commands?: unknown }).commands;
   if (commands && typeof commands === 'object' && !Array.isArray(commands)) {
-    const apply = (commands as Record<string, { flags?: unknown }>).apply;
-    if (Array.isArray(apply?.flags) && apply.flags.includes(flag)) {
+    const info = (commands as Record<string, { flags?: unknown; supported?: boolean }>)[command];
+    if (info?.supported !== false && Array.isArray(info?.flags) && info.flags.includes(flag)) {
       return true;
     }
   }

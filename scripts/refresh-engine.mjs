@@ -15,18 +15,20 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import engineTargets from './engine-target.cjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pinned = readFileSync(resolve(root, 'ENGINE_VERSION'), 'utf8').trim();
 const tag = `v${pinned}`;
-const dest = resolve(
-  root,
-  'src-tauri/binaries/endstate-x86_64-pc-windows-msvc.exe',
-);
+const target = engineTargets.engineTarget();
+if (target.goos === 'windows' && target.goarch !== 'amd64') {
+  throw new Error('The released Windows engine supports x86_64. Build the engine from source for this target.');
+}
+const dest = resolve(root, 'src-tauri/binaries', target.sidecar);
 
 const work = mkdtempSync(join(tmpdir(), 'engine-refresh-'));
 try {
@@ -38,16 +40,16 @@ try {
     [
       'release', 'download', tag,
       '--repo', 'substrate-systems/endstate',
-      '--pattern', 'endstate.exe',
-      '--pattern', 'endstate.exe.sha256',
+      '--pattern', target.releaseAsset,
+      '--pattern', `${target.releaseAsset}.sha256`,
       '--dir', work,
       '--clobber',
     ],
     { stdio: 'inherit' },
   );
 
-  const exeBytes = readFileSync(join(work, 'endstate.exe'));
-  const expected = readFileSync(join(work, 'endstate.exe.sha256'), 'utf8')
+  const exeBytes = readFileSync(join(work, target.releaseAsset));
+  const expected = readFileSync(join(work, `${target.releaseAsset}.sha256`), 'utf8')
     .trim()
     .split(/\s+/)[0]
     .toLowerCase();
@@ -57,7 +59,9 @@ try {
   }
   console.log(`SHA-256 verified (${actual.slice(0, 12)}…).`);
 
-  copyFileSync(join(work, 'endstate.exe'), dest);
+  mkdirSync(dirname(dest), { recursive: true });
+  copyFileSync(join(work, target.releaseAsset), dest);
+  if (target.goos !== 'windows') chmodSync(dest, 0o755);
   console.log(`Placed engine ${tag} at ${dest}`);
   console.log(
     'Run `node scripts/rebuild-engine.cjs` (or restart dev) to refresh the version record.',

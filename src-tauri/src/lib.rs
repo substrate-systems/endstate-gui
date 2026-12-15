@@ -209,7 +209,6 @@ fn check_file_exists(path: String) -> Result<bool, String> {
 
 /// Get the default profiles directory path.
 ///
-/// Returns %USERPROFILE%\Documents\Endstate\Setups on Windows.
 /// Creates the directory if it doesn't exist.
 ///
 /// # Returns
@@ -217,18 +216,7 @@ fn check_file_exists(path: String) -> Result<bool, String> {
 /// * `Err(String)` - Failed to determine or create directory
 #[tauri::command]
 fn get_default_profiles_directory() -> Result<String, String> {
-    let home_dir = dirs::document_dir()
-        .ok_or_else(|| "Failed to determine Documents directory".to_string())?;
-
-    let profiles_dir = home_dir.join("Endstate").join("Setups");
-
-    fs::create_dir_all(&profiles_dir)
-        .map_err(|e| format!("Failed to create setups directory: {}", e))?;
-
-    profiles_dir
-        .to_str()
-        .ok_or_else(|| "Invalid path encoding".to_string())
-        .map(|s| s.to_string())
+    endstate_engine_core::cmd::get_default_profiles_directory()
 }
 
 /// Get the capture cache directory path for transient capture output.
@@ -436,6 +424,19 @@ fn save_profile(
     create_new: bool,
 ) -> Result<(), String> {
     endstate_engine_core::storage::save_profile(&path, &content, metadata.as_deref(), create_new)
+}
+
+#[tauri::command]
+fn setup_destination_choices(
+    app: AppHandle,
+    profile_key: String,
+    apps: Option<std::collections::BTreeMap<String, serde_json::Value>>,
+) -> Result<endstate_engine_core::destination_choices::SavedChoices, String> {
+    let app_data = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?;
+    endstate_engine_core::destination_choices::destination_choices(&app_data, &profile_key, apps)
 }
 
 /// Read a text file from disk.
@@ -1031,6 +1032,7 @@ pub fn run() {
             list_manifest_files,
             discover_sync_folders,
             save_profile,
+            setup_destination_choices,
             run_endstate_streaming,
             check_file_exists,
             get_default_profiles_directory,

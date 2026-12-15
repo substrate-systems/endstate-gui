@@ -12,6 +12,7 @@
 
 pub mod broadcast;
 pub mod cmd;
+pub mod destination_choices;
 pub mod engine;
 pub mod storage;
 

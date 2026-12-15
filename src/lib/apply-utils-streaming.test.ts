@@ -156,7 +156,7 @@ describe('engineStatusToStatusKey - Streaming Status Mapping', () => {
       expect(engineStatusToStatusKey('failed')).toBe('failed');
     });
 
-    it('maps unknown status to "skipped" as fallback', () => {
+    it('rejects unsupported engine item status', () => {
       expect(() => engineStatusToStatusKey('unknown' as any)).toThrow(/unsupported engine item status/i);
     });
   });
@@ -538,9 +538,9 @@ describe('getPhaseAwareStatus - Phase-Aware Status Resolution', () => {
     expect(status.longLabel).toBe('Already present');
   });
 
-  it('falls back to UI_STATUS_MAP for unknown status', () => {
-    const status = getPhaseAwareStatus('unknown' as any, 'apply');
-    expect(status.shortLabel).toBe('SKIPPED');
+  it('keeps an unknown result distinct from a deliberate skip', () => {
+    expect(getPhaseAwareStatus('unknown', 'apply').shortLabel).toBe('UNKNOWN');
+    expect(getPhaseAwareStatus('skipped', 'apply').shortLabel).toBe('SKIPPED');
   });
 
   it('Verify phase: to_install maps to Missing (warn/amber)', () => {

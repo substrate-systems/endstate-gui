@@ -20,6 +20,7 @@ const BUNDLE_SENSITIVE_FILES = new Set([
   'package.json',
   'package-lock.json',
   'scripts/rebuild-engine.cjs',
+  'scripts/engine-target.cjs',
   'scripts/engine-resources.mjs',
   'scripts/engine-resources.test.mjs',
   'scripts/audit-windows-installer.mjs',

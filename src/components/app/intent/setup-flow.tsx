@@ -27,6 +27,9 @@ import type {
   EndstateError,
   EndstateEnvelope,
   EndstateRevertData,
+  EndstateRollbackData,
+  EndstateVerifyData,
+  DestinationChoices,
   RestoreIntent,
   RestoreModuleRef,
   RestoreTargetMapping,
@@ -49,6 +52,7 @@ import {
   getPhaseAwareStatusForEvent,
   getActivityRowLabel,
   getRestoreUiStatus,
+  isUnknownApplyOutcome,
   appRowHasSettings,
 } from '@/lib/apply-utils';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
@@ -66,6 +70,8 @@ import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
 import { profileKeyFor } from '@/lib/profile-key';
 import { ProfileStorageChip } from '@/components/app/backup/profile-storage-chip';
 import { CommandWarningList } from '@/components/app/command-warning-list';
+import { DestinationSetupDetails, SetupSettingResults } from './destination-setup-details';
+import { SetupRunControls } from './setup-run-controls';
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
   | 'undo-checking' | 'undo-confirm' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
@@ -94,6 +100,7 @@ interface ApplyAppCounts {
   present: number;
   skipped: number;
   failed: number;
+  unknown: number;
 }
 
 function countApplyActions(
@@ -111,9 +118,10 @@ function countApplyActions(
   ).length;
   const present = authoredActions.filter((action) => action.status === 'present').length;
   const failed = authoredActions.filter((action) => action.status === 'failed').length;
-  const skipped = authoredActions.length - installed - present - failed;
+  const skipped = authoredActions.filter(action => ['skipped', 'cancelled', 'manual'].includes(action.status)).length;
+  const unknown = authoredActions.length - installed - present - failed - skipped;
 
-  return { total: authoredActions.length, installed, present, skipped, failed };
+  return { total: authoredActions.length, installed, present, skipped, failed, unknown };
 }
 
 /** Count synthesized terminal rows so legacy callers can adjust action totals per status. */
@@ -134,9 +142,10 @@ function countSynthesizedApplyEvents(
   ).length;
   const present = synthesizedRows.filter((event) => event.statusKey === 'present').length;
   const failed = synthesizedRows.filter((event) => event.statusKey === 'failed').length;
-  const skipped = synthesizedRows.length - installed - present - failed;
+  const skipped = synthesizedRows.filter(event => event.statusKey && ['skipped', 'cancelled', 'manual'].includes(event.statusKey)).length;
+  const unknown = synthesizedRows.length - installed - present - failed - skipped;
 
-  return { total: synthesizedRows.length, installed, present, skipped, failed };
+  return { total: synthesizedRows.length, installed, present, skipped, failed, unknown };
 }
 
 /**
@@ -180,10 +189,24 @@ interface PreviewResult {
   configResolutions?: ConfigResolution[];
   configResolutionSummary?: ConfigResolutionSummary;
   warnings?: CommandWarning[];
+  settings?: EndstateApplyData['settings'];
+  destinationChoices?: DestinationChoices;
+  destinationChoicesPath?: string;
+}
+
+function setupRestoreModules(preview: PreviewResult | null): RestoreModuleRef[] {
+  const modules = new Map((preview?.restoreModulesAvailable ?? []).map(module => [module.id, module]));
+  for (const setting of preview?.settings ?? []) {
+    const selectable = setting.status === 'planned' || setting.reason === 'restore_disabled';
+    const id = setting.moduleId;
+    if (selectable && id && !modules.has(id)) modules.set(id, { id, displayName: id });
+  }
+  return [...modules.values()];
 }
 
 export interface SetupPreviewOptions {
   restoreIntent: RestoreIntent;
+  destinationChoices?: DestinationChoices;
 }
 
 function isConfigOnlyAction(
@@ -288,6 +311,7 @@ function buildOnlyAppIds(
 }
 
 interface ApplyResult {
+  onlyAppIds?: string[];
   success?: boolean;
   /**
    * True when the run was a preview that changed nothing. The results surface
@@ -309,6 +333,9 @@ interface ApplyResult {
   configResolutionSummary?: ConfigResolutionSummary;
   warnings?: CommandWarning[];
   error?: EndstateError | null;
+  outcome?: string;
+  stateRunId?: string;
+  settings?: EndstateApplyData['settings'];
 }
 
 export interface SetupFlowProps {
@@ -359,6 +386,8 @@ export interface SetupFlowProps {
   onUndoDryRun?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
   onUndoExecute?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
   onUndoComplete?: (data: EndstateRevertData) => void;
+  onVerifyRun?: (profile: DiscoveredProfile, choicesPath?: string, onlyAppIds?: string[]) => Promise<EngineExecResult<EndstateEnvelope<EndstateVerifyData>>>;
+  onRollbackRun?: (runId: string, dryRun: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateRollbackData>>>;
   pendingUndo?: boolean;
   onPendingUndoConsumed?: () => void;
   /** Increment to reset internal state (used when parent keeps component mounted) */
@@ -429,6 +458,8 @@ export function SetupFlow({
   onUndoDryRun,
   onUndoExecute,
   onUndoComplete,
+  onVerifyRun,
+  onRollbackRun,
   pendingUndo,
   onPendingUndoConsumed,
   resetKey,
@@ -514,7 +545,7 @@ export function SetupFlow({
         applySynthesizedAppIds,
         applyResult.dryRun ?? false,
       )
-    : { total: 0, installed: 0, present: 0, skipped: 0, failed: 0 };
+    : { total: 0, installed: 0, present: 0, skipped: 0, failed: 0, unknown: 0 };
   const fallbackInstalled = Math.max(0, (applyResult?.installed ?? 0) - synthesizedApplyCounts.installed);
   const fallbackPresent = Math.max(0, (applyResult?.alreadyPresent ?? 0) - synthesizedApplyCounts.present);
   const fallbackSkipped = Math.max(0, (applyResult?.skipped ?? 0) - synthesizedApplyCounts.skipped);
@@ -525,6 +556,7 @@ export function SetupFlow({
     present: fallbackPresent,
     skipped: fallbackSkipped,
     failed: fallbackFailed,
+    unknown: 0,
   };
   // Settings counts come from the restore rows the results list shows, so the
   // header, the chip and the rows always agree.
@@ -535,7 +567,17 @@ export function SetupFlow({
     || applyDisplayAppCounts.failed > 0
     || !!applyResult.error
     || applyRestoreCounts.failed > 0
+    || applyResult.settings?.some(setting => setting.status === 'failed')
   );
+  const partialApply = applyResult?.outcome === 'partial';
+  const unknownApply = isUnknownApplyOutcome(applyResult?.outcome);
+  let applyVerdict = 'Setup complete';
+  if (unknownApply) applyVerdict = applyResult?.dryRun ? 'Preview result unknown' : 'Setup result unknown';
+  else if (applyResult?.dryRun) {
+    applyVerdict = applyHasErrors ? 'Preview completed with errors — nothing was installed' : 'Preview complete — nothing was installed';
+  } else if (applyResult?.outcome === 'failed') applyVerdict = 'Setup failed';
+  else if (partialApply) applyVerdict = 'Setup partially completed';
+  else if (applyHasErrors) applyVerdict = 'Setup completed with errors';
   const reduced = prefersReducedMotion();
   const transition = reduced
     ? { duration: 0.01 }
@@ -658,10 +700,8 @@ export function SetupFlow({
         // the opposite question — "which of these are just app installs?" —
         // which is the more common one when reviewing a plan.
         if (f === 'apps_only' && !carriesSettings(event, configMap, synthesizedAppIds)) return true;
-        // The "skipped" chip counts every app outcome that is not installed,
-        // present or failed (countApplyActions), so it shows that same set,
-        // MANUAL and CANCELLED rows included. These are the GUI StatusKey enum.
-        if (f === 'skipped' && !(['installed', 'to_install', 'present', 'failed'] as StatusKey[]).includes(statusKey)) return true;
+        // Manual and cancelled rows share the engine's skipped outcome.
+        if (f === 'skipped' && ['skipped', 'manual', 'cancelled'].includes(statusKey)) return true;
         if (f === statusKey) return true;
       }
       return false;
@@ -698,7 +738,7 @@ export function SetupFlow({
     void handlePreview(profile, 'apps-only');
   };
 
-  const handlePreview = async (profile: DiscoveredProfile, intent: RestoreIntent) => {
+  const handlePreview = async (profile: DiscoveredProfile, intent: RestoreIntent, destinationChoices?: DestinationChoices, chosenAppId?: string) => {
     const generation = previewGenerationRef.current + 1;
     previewGenerationRef.current = generation;
     activePreviewRef.current = {
@@ -712,12 +752,19 @@ export function SetupFlow({
     setErrorMessage('');
     setErrorRemediation(null);
     setActiveFilters(new Set());
-    setSelectedModules([]);
+    if (!destinationChoices) setSelectedModules([]);
     setRestoreTargets([]);
     try {
-      const result = await onPreview(profile, { restoreIntent: intent });
+      const result = await onPreview(profile, {
+        restoreIntent: intent,
+        ...(destinationChoices ? { destinationChoices } : {}),
+      });
       if (!previewIsActive(profile, intent, generation)) return;
       setPreviewResult(result);
+      if (destinationChoices) {
+        const remainingModules = new Set(setupRestoreModules(result).map(module => module.id));
+        setSelectedModules(current => current.filter(id => remainingModules.has(id)));
+      }
       const pickerIds = selectablePickerIds(
         result.actions,
         appIdSet(result.synthesizedAppIds),
@@ -727,7 +774,7 @@ export function SetupFlow({
         if (!isSameProfile) {
           return new Set(pickerIds);
         }
-        return new Set(pickerIds.filter((id) => current.has(id)));
+        return new Set(pickerIds.filter((id) => current.has(id) || id === chosenAppId));
       });
       selectedAppIdsProfileRef.current = profile.path;
       setPhase('preview-done');
@@ -745,9 +792,18 @@ export function SetupFlow({
     handleSelectProfile(profile);
   };
 
+  const changeDestinationChoice = (sourceId: string, choice: DestinationChoices[string] | null) => {
+    if (!selectedProfile || interactionBlocked || !previewResult?.destinationChoices) return;
+    const choices = { ...previewResult.destinationChoices };
+    if (choice) choices[sourceId] = choice;
+    else delete choices[sourceId];
+    const chosenAppId = previewResult.actions?.find(action => action.mapping?.sourceId === sourceId)?.id;
+    void handlePreview(selectedProfile, restoreIntent, choices, chosenAppId);
+  };
+
   const handleApply = async () => {
     if (!selectedProfile) return;
-    const settingsCount = previewResult?.restoreModulesAvailable?.length ?? 0;
+    const settingsCount = setupRestoreModules(previewResult).length;
     // Per-app subset: only when the engine advertises --only AND the user
     // deselected at least one app. All-selected omits the field entirely so
     // the apply invocation is byte-identical to a picker-less run.
@@ -767,10 +823,11 @@ export function SetupFlow({
       && relevantRestoreTargets.length > 0
       ? relevantRestoreTargets
       : undefined;
-    const restoreOpts: ApplyRestoreOptions | undefined = settingsCount > 0
+    const restoreOpts: ApplyRestoreOptions | undefined = settingsCount > 0 || previewResult?.destinationChoicesPath
       ? {
           restoreIntent,
           selectedModules,
+          ...(previewResult?.destinationChoicesPath ? { destinationChoicesPath: previewResult.destinationChoicesPath } : {}),
           ...(explicitRestoreTargets ? { restoreTargets: explicitRestoreTargets } : {}),
           // Thread engine display-name context so live restore rows read
           // "Notepad++ · contextMenu.xml" during streaming, not just after the
@@ -789,7 +846,7 @@ export function SetupFlow({
     setActiveFilters(new Set());
     try {
       const result = await onApply(selectedProfile, options);
-      setApplyResult(result);
+      setApplyResult({ ...result, onlyAppIds: options?.onlyAppIds });
       setPhase('apply-done');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Apply failed');
@@ -1315,7 +1372,8 @@ export function SetupFlow({
         {/* Preview done: Show results + Apply button */}
         {phase === 'preview-done' && previewResult && (() => {
           const configMap = previewProfileConfigMap;
-          const availableModuleIds = (previewResult.restoreModulesAvailable ?? []).map((ref) => ref.id);
+          const restoreModules = setupRestoreModules(previewResult);
+          const availableModuleIds = restoreModules.map((ref) => ref.id);
           const settingsCount = availableModuleIds.length;
           // Active settings reflect the user's restore selection
           const activeModuleIds = restoreIntent === 'apps-and-settings' ? selectedModules : [];
@@ -1325,12 +1383,12 @@ export function SetupFlow({
           const configOnlyToInstall = previewResult.appEvents.filter(e => isConfigOnlyApp(e, previewSynthesizedAppIds) && e.statusKey === 'to_install').length;
           const adjustedInstalled = previewResult.installed - configOnlyToInstall;
           const adjustedPresent = previewResult.alreadyPresent - configOnlyPresent;
-          const totalApps = adjustedInstalled + adjustedPresent;
           // Per-app picker (capability-gated). Selection re-slices the
           // engine-reported plan counts client-side — presentation only, no
           // planning logic. Dark (pickerEnabled false) → display counts are
           // exactly the adjusted envelope counts, byte-identical to before.
           const pickerActions = previewResult.actions ?? [];
+          const previewCounts = countApplyActions(previewResult.actions, previewSynthesizedAppIds, true);
           const pickerIds = selectablePickerIds(pickerActions, previewSynthesizedAppIds);
           const pickerIdSet = new Set(pickerIds);
           const pickerEnabled = applyOnlySupported && pickerIds.length > 0;
@@ -1349,7 +1407,6 @@ export function SetupFlow({
             a.id && pickerIdSet.has(a.id) && selectedAppIds.has(a.id) && a.status === 'present').length;
           const displayInstalled = pickerEnabled ? selectedToInstall : adjustedInstalled;
           const displayPresent = pickerEnabled ? selectedPresent : adjustedPresent;
-          const displayTotal = pickerEnabled ? displayInstalled + displayPresent : totalApps;
           // The "N apps" chip clears the filters, so it counts the app rows the
           // cleared list shows, manual and skipped apps included. With the
           // picker on it counts the selected ones, like the chips beside it.
@@ -1403,9 +1460,13 @@ export function SetupFlow({
                     </p>
                     {(settingsCount > 0 || previewResult.appEvents.length === 0) && (
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        {previewResult.appEvents.length === 0 && (displayInstalled > 0
-                          ? `${displayInstalled} to install, ${displayPresent} already present`
-                          : `All ${displayTotal} apps already present`)}
+                        {previewResult.appEvents.length === 0 && [
+                          displayInstalled > 0 ? `${displayInstalled} to install` : null,
+                          displayPresent > 0 ? `${displayPresent} already present` : null,
+                          previewCounts?.skipped ? `${previewCounts.skipped} skipped` : null,
+                          previewCounts?.failed ? `${previewCounts.failed} failed` : null,
+                          previewCounts?.unknown ? `${previewCounts.unknown} unknown` : null,
+                        ].filter(Boolean).join(', ')}
                         {previewResult.appEvents.length === 0 && settingsCount > 0 && ' · '}
                         {settingsCount > 0 && (activeSettingsCount > 0
                           ? `${settingsModulesPhrase(activeModuleIds)} selected`
@@ -1427,6 +1488,16 @@ export function SetupFlow({
                 )}
 
                 <CommandWarningList warnings={previewResult.warnings} />
+                <DestinationSetupDetails
+                  actions={previewResult.actions}
+                  choices={previewResult.destinationChoices}
+                  onChange={changeDestinationChoice}
+                />
+                <SetupSettingResults
+                  items={previewResult.settings}
+                  choices={previewResult.destinationChoices}
+                  onChange={changeDestinationChoice}
+                />
 
                 {/* Activity summary */}
                 {previewResult.appEvents.length > 0 && (
@@ -1618,7 +1689,7 @@ export function SetupFlow({
 
                 {settingsCount > 0 && (
                   <div className="mt-4 space-y-3">
-                    {restoreIntent === 'apps-only' && (
+                    {restoreIntent === 'apps-only' && settingsCount > 0 && (
                       <div
                         className="rounded-lg border border-border bg-muted/20 px-4 py-3 text-xs text-muted-foreground"
                         data-testid="settings-restore-off-summary"
@@ -1639,13 +1710,13 @@ export function SetupFlow({
                       nonAppSettingsCounts={Object.fromEntries(
                         NON_APP_SETTINGS_KINDS.map((kind) => [
                           kind,
-                          (previewResult.restoreModulesAvailable ?? [])
+                          restoreModules
                             .filter((ref) => settingsKind(ref.id) === kind).length,
                         ]),
                       )}
                     />
                     {restoreIntent === 'apps-and-settings' && (() => {
-                      const moduleRefs = previewResult.restoreModulesAvailable;
+                      const moduleRefs = restoreModules;
                       if (!moduleRefs?.length) return null;
                       const toModuleInfo = (ref: RestoreModuleRef): ConfigModuleInfo => ({
                         id: ref.id,
@@ -1710,7 +1781,7 @@ export function SetupFlow({
                         outcome, so the note is neutral, never a warning
                         (docs/ux-guardrails.md). */}
                     {restoreIntent === 'apps-and-settings'
-                      && (previewResult.restoreModulesAvailable?.length ?? 0) > 0
+                      && settingsCount > 0
                       && selectedModules.length === 0 && (
                       <p className="text-xs text-muted-foreground" data-testid="no-settings-selected-notice">
                         No settings selected — this will set up apps only.
@@ -1840,26 +1911,20 @@ export function SetupFlow({
             exit={{ opacity: 0, y: -8 }}
             transition={transition}
           >
-            <Card className={`border-l-2 ${applyHasErrors ? 'border-l-amber-500/50' : 'border-l-green-500/50'}`}>
+            <Card className={`border-l-2 ${applyHasErrors || partialApply || unknownApply ? 'border-l-amber-500/50' : 'border-l-green-500/50'}`}>
               <CardContent className="py-6 px-6">
                 {/* The verdict only: the filter chips below are the one place
                     for the counts. A run with no rows has no chips, so its
                     header keeps the app counts. */}
                 <div className="flex items-center gap-3 mb-4">
-                  {applyHasErrors ? (
+                  {applyHasErrors || partialApply || unknownApply ? (
                     <XCircle className="h-5 w-5 flex-shrink-0 text-amber-500" />
                   ) : (
                     <CheckCircle2 className="h-5 w-5 flex-shrink-0 text-green-500" />
                   )}
                   <div>
                     <p className="text-sm font-medium">
-                      {applyHasErrors
-                        ? applyResult.dryRun
-                          ? 'Preview completed with errors — nothing was installed'
-                          : 'Setup completed with errors'
-                        : applyResult.dryRun
-                          ? 'Preview complete — nothing was installed'
-                          : 'Setup complete'}
+                      {applyVerdict}
                     </p>
                     {applyResult.appEvents.length === 0 && applyDisplayAppCounts.total > 0 && (
                       <p className="text-xs text-muted-foreground mt-0.5">
@@ -1867,6 +1932,8 @@ export function SetupFlow({
                           ? `${applyDisplayAppCounts.installed} would be installed, ${applyDisplayAppCounts.present} already present`
                           : `${applyDisplayAppCounts.installed} installed, ${applyDisplayAppCounts.present} already present`}
                         {applyDisplayAppCounts.failed > 0 ? `, ${applyDisplayAppCounts.failed} failed` : ''}
+                        {applyDisplayAppCounts.skipped > 0 ? `, ${applyDisplayAppCounts.skipped} skipped` : ''}
+                        {applyDisplayAppCounts.unknown > 0 ? `, ${applyDisplayAppCounts.unknown} unknown` : ''}
                       </p>
                     )}
                   </div>
@@ -1884,6 +1951,8 @@ export function SetupFlow({
                 )}
 
                 <CommandWarningList warnings={applyResult.warnings} />
+                <DestinationSetupDetails actions={applyResult.actions} />
+                <SetupSettingResults items={applyResult.settings} />
                 {restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (
                   <ConfigResolutionList
                     resolutions={applyResult.configResolutions ?? []}
@@ -2035,6 +2104,16 @@ export function SetupFlow({
                           {applyDisplayAppCounts.failed} failed
                         </FilterChip>
                       )}
+                      {applyDisplayAppCounts.unknown > 0 && (
+                        <FilterChip
+                          onClick={() => toggleFilter('unknown')}
+                          pressed={activeFilters.has('unknown')}
+                          dimmed={activeFilters.size > 0 && !activeFilters.has('unknown')}
+                          className={chipColorClasses('warn')}
+                        >
+                          {applyDisplayAppCounts.unknown} unknown
+                        </FilterChip>
+                      )}
                       {applySettingsTotal > 0 && (
                         applySettingsProcessed > 0 ? (
                           <FilterChip
@@ -2122,11 +2201,18 @@ export function SetupFlow({
                   );
                 })()}
 
+                {!applyResult.dryRun && !!applyResult.stateRunId && selectedProfile && (
+                  <SetupRunControls
+                    key={applyResult.stateRunId}
+                    onVerify={onVerifyRun ? () => onVerifyRun(selectedProfile, previewResult?.destinationChoicesPath, applyResult.onlyAppIds) : undefined}
+                    onRollback={onRollbackRun ? dryRun => onRollbackRun(applyResult.stateRunId!, dryRun) : undefined}
+                  />
+                )}
                 <div className="flex items-center gap-3 mt-6">
-                  <Button variant="ghost" onClick={handleBackToProfiles}>
+                  <Button variant="ghost" disabled={isRunning} onClick={handleBackToProfiles}>
                     Back to profiles
                   </Button>
-                  {onUndoDryRun && !applyResult.dryRun && restoreIntent === 'apps-and-settings' && (applyRestoreCounts.restored > 0 || Object.keys(applyProfileConfigMap).length > 0) && (
+                  {onUndoDryRun && !applyResult.stateRunId && !applyResult.dryRun && restoreIntent === 'apps-and-settings' && (applyRestoreCounts.restored > 0 || Object.keys(applyProfileConfigMap).length > 0) && (
                     <Button
                       variant="ghost"
                       size="sm"

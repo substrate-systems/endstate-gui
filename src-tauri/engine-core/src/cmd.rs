@@ -5,6 +5,7 @@
 //! `build_engine_command` carries the Windows `cmd /C` PATH-shim landmine —
 //! all engine spawn sites must use it.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{Read, Seek, Write};
 use std::path::{Component, Path, PathBuf};
@@ -82,7 +83,7 @@ pub struct ProfileSummary {
 ///
 /// All engine process spawn sites MUST use this helper instead of Command::new(exe)
 /// directly. See CLAUDE.md (Rust Backend).
-pub fn build_engine_command(exe: &str, args: &[String]) -> Command {
+pub fn build_engine_command(exe: impl AsRef<OsStr>, args: &[String]) -> Command {
     let mut cmd = Command::new(exe);
     cmd.args(args);
 
@@ -114,9 +115,13 @@ pub fn check_file_exists(path: &str) -> Result<bool, String> {
 }
 
 pub fn get_default_profiles_directory() -> Result<String, String> {
-    let home_dir = dirs::document_dir()
-        .ok_or_else(|| "Failed to determine Documents directory".to_string())?;
-    let profiles_dir = home_dir.join("Endstate").join("Setups");
+    // Use the same user folders as the CLI on Linux and macOS.
+    let profiles_dir = match std::env::consts::OS {
+        "linux" => dirs::data_dir().map(|directory| directory.join("endstate/profiles")),
+        "macos" => dirs::data_dir().map(|directory| directory.join("Endstate/Profiles")),
+        _ => dirs::document_dir().map(|directory| directory.join("Endstate/Setups")),
+    }
+    .ok_or_else(|| "Failed to determine the user profiles directory".to_string())?;
     fs::create_dir_all(&profiles_dir)
         .map_err(|e| format!("Failed to create setups directory: {}", e))?;
     profiles_dir

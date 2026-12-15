@@ -58,6 +58,10 @@ export async function stageEngineResources({ sourceRoot, destinationRoot } = {})
   await mkdir(destination, { recursive: true });
   await copyFile(join(source, 'SCHEMA_VERSION'), join(destination, 'SCHEMA_VERSION'));
   await cp(join(source, 'modules'), join(destination, 'modules'), { recursive: true });
+  for (const directory of ['bundles', 'catalog']) {
+    const asset = join(source, directory);
+    if (existsSync(asset)) await cp(asset, join(destination, directory), { recursive: true });
+  }
   const stagedFacts = validateEngineResources(destination);
   if (stagedFacts.moduleCount !== sourceFacts.moduleCount) {
     throw new Error(`staged module count ${stagedFacts.moduleCount} does not match source count ${sourceFacts.moduleCount}`);

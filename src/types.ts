@@ -114,6 +114,7 @@ export interface RestoreTargetMapping {
 /** Explicit GUI choices supplied to `apply`; omitted fields keep engine defaults. */
 export interface ApplyRestoreOptions {
   restoreIntent?: RestoreIntent;
+  destinationChoicesPath?: string;
   selectedModules?: string[];
   onlyAppIds?: string[];
   restoreTargets?: RestoreTargetMapping[];
@@ -564,6 +565,8 @@ export interface VerifyItem {
 }
 
 export interface EndstateVerifyData {
+  summary?: { total: number; pass: number; fail: number; skipped?: number };
+  results?: Array<{ type: string; id: string; name?: string; status: string; reason?: string }>;
   manifestPath?: string;
   okCount?: number;
   missingCount?: number;
@@ -612,6 +615,9 @@ export interface EndstateReportData {
 }
 
 export interface EndstateApplyData {
+  stateRunId?: string;
+  outcome?: string;
+  settings?: PortableSettingResult[];
   dryRun?: boolean;
   manifest?: {
     path: string;
@@ -670,6 +676,7 @@ export interface RestoreModuleRef {
 }
 
 export interface CapturedApp {
+  settingIds?: string[];
   id: string;
   source?: string;
   /** Friendly display name from engine (e.g., "Visual Studio Code") */
@@ -749,6 +756,57 @@ export interface ApplyAction {
   message?: string;
   version?: string;
   manual?: ManualAppInfo | null;
+  mapping?: DestinationMapping;
+}
+
+export type DestinationChoice = { alternative: string } | { skip: true } | { playbackDevice: string }
+  | { allowLossy: true; allowUnfree?: true } | { allowUnfree: true; allowLossy?: true };
+export type DestinationChoices = Record<string, DestinationChoice>;
+
+export interface DestinationMapping {
+  native?: {
+    ref: string;
+    package: string;
+    distribution: string;
+    release?: string;
+    architecture: string;
+    status: string;
+    simulation?: string;
+    transport?: string;
+    effects?: Array<{ action: string; packageId: string }>;
+    replaces?: string[];
+    restarts?: string[];
+  };
+  sourceId?: string;
+  class: string;
+  moduleId?: string;
+  note?: string;
+  reason?: string;
+  alternative?: string;
+  requiresUnfree?: boolean;
+  suggestions?: Array<{ id: string; name: string; note: string }>;
+}
+
+export interface PortableSettingResult {
+  sourceId?: string;
+  playbackDevices?: string[];
+  appId: string;
+  moduleId: string;
+  id: string;
+  class: string;
+  status: string;
+  reason?: string;
+}
+
+export interface EndstateRollbackData {
+  dryRun: boolean;
+  settings?: PortableSettingResult[];
+  fromNative?: string;
+  toNative?: string;
+  removedRefs?: string[];
+  failedRefs?: string[];
+  partial?: boolean;
+  warning?: string;
 }
 
 export interface ApplyCounts {

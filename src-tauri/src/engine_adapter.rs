@@ -24,75 +24,45 @@ use tauri::{AppHandle, Emitter};
 pub use endstate_engine_core::engine::{
     create_cancelled_result, create_fallback_result, create_run_state, extract_command_name_pub,
     generate_run_id, get_current_run_id, inject_run_id, is_result_event, is_run_active, parse_line,
-    parse_line_with_run_id, EngineError, SharedRunState, EVENT_CHANNEL, SIDECAR_CANDIDATES,
+    parse_line_with_run_id, EngineError, SharedRunState, EVENT_CHANNEL,
 };
 
 /// Build a `Command` for the bundled sidecar binary (production / Tauri path).
 ///
-/// Resolves the sidecar from the directory containing the main executable
-/// (triple-suffixed name first, then plain `endstate.exe`), and sets
-/// `ENDSTATE_ROOT` to the Tauri resource directory's `engine/` subdir so the Go
-/// binary finds modules/, payload/, VERSION, SCHEMA_VERSION. This is the
-/// production behavior the GUI window's IPC commands rely on, so it stays
-/// AppHandle-based here (the standalone dev bridge uses the Tauri-free
-/// `endstate_engine_core::engine::build_bundled_command`, which derives
-/// `ENDSTATE_ROOT` from the exe-adjacent `engine/` dir instead).
+/// Resolve the catalogue through Tauri because its resources can live outside
+/// the executable directory. Linux and macOS bundles keep run state separately.
 pub fn build_bundled_command(
     app: &AppHandle,
     args: &[String],
 ) -> Result<std::process::Command, EngineError> {
     use tauri::Manager;
 
-    let exe_dir = std::env::current_exe()
-        .map_err(|e| EngineError {
-            code: "EXE_DIR_ERROR".to_string(),
-            message: format!("Failed to resolve executable directory: {}", e),
-        })?
-        .parent()
-        .ok_or_else(|| EngineError {
-            code: "EXE_DIR_ERROR".to_string(),
-            message: "Failed to get parent directory of executable".to_string(),
-        })?
-        .to_path_buf();
-
-    let sidecar_path = SIDECAR_CANDIDATES
-        .iter()
-        .map(|name| exe_dir.join(name))
-        .find(|p| p.exists());
-
-    let sidecar_path = match sidecar_path {
-        Some(p) => p,
-        None => {
-            let searched: Vec<String> = SIDECAR_CANDIDATES
-                .iter()
-                .map(|name| exe_dir.join(name).display().to_string())
-                .collect();
-            return Err(EngineError {
-                code: "BUNDLED_ENGINE_NOT_FOUND".to_string(),
-                message: format!(
-                    "Bundled engine not found. Searched: {}",
-                    searched.join(", ")
-                ),
-            });
-        }
-    };
-
-    let mut cmd = std::process::Command::new(&sidecar_path);
-    cmd.args(args);
-
     let resource_dir = app.path().resource_dir().map_err(|e| EngineError {
         code: "RESOURCE_DIR_ERROR".to_string(),
         message: format!("Failed to resolve resource directory: {}", e),
     })?;
-    cmd.env("ENDSTATE_ROOT", resource_dir.join("engine"));
+    let command = endstate_engine_core::engine::build_packaged_command(&resource_dir, args)?;
 
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let command = {
+        let mut command = command;
+        if std::env::var_os("ENDSTATE_STATE_ROOT").is_none_or(|path| path.is_empty()) {
+            // Share the CLI's user state location so both clients see the same generations.
+            #[cfg(target_os = "linux")]
+            let state_dir = dirs::state_dir().map(|directory| directory.join("endstate"));
+            #[cfg(target_os = "macos")]
+            let state_dir =
+                dirs::data_local_dir().map(|directory| directory.join("Endstate/state"));
+            let state_dir = state_dir.ok_or_else(|| EngineError {
+                code: "STATE_DIR_ERROR".to_string(),
+                message: "Failed to resolve the user state directory".to_string(),
+            })?;
+            command.env("ENDSTATE_STATE_ROOT", state_dir);
+        }
+        command
+    };
 
-    Ok(cmd)
+    Ok(command)
 }
 
 /// Emit an event to both Tauri and the (in-process) broadcaster.

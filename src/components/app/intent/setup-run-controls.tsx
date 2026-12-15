@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import type { EngineExecResult } from '@/lib/engine-exec';
+import type { EndstateEnvelope, EndstateRollbackData, EndstateVerifyData } from '@/types';
+import { SetupSettingResults } from './destination-setup-details';
+
+type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
+
+export function SetupRunControls({ onVerify, onRollback }: {
+  onVerify?: () => Promise<CheckResult<EndstateVerifyData>>;
+  onRollback?: (dryRun: boolean) => Promise<CheckResult<EndstateRollbackData>>;
+}) {
+  const [pending, setPending] = useState('');
+  const working = pending !== '';
+  const [checked, setChecked] = useState<CheckResult<EndstateVerifyData> | null>(null);
+  const [rollback, setRollback] = useState<CheckResult<EndstateRollbackData> | null>(null);
+  const [error, setError] = useState('');
+  const data = rollback?.envelope?.data;
+  const canConfirm = rollback?.envelope?.success === true && data?.dryRun === true && !data.partial;
+  const finished = data?.dryRun === false;
+  const verification = checked?.envelope;
+  const summary = verification?.data?.summary;
+  const items = verification?.data?.results;
+  const failed = items?.filter(item => item.status === 'fail');
+  const incomplete = !summary || !items || summary.total !== items.length ||
+    summary.total !== summary.pass + summary.fail + (summary.skipped ?? 0);
+  const verificationTitle = !verification ? 'Verification result unavailable'
+    : !verification.success || summary?.fail || failed?.length ? 'Verification found issues'
+    : incomplete || !summary.total || summary.skipped ? 'Verification incomplete'
+    : 'Verification complete';
+
+  const verify = async () => {
+    if (!onVerify || working) return;
+    setPending('Verifying setup…');
+    setError('');
+    setChecked(null);
+    try {
+      setChecked(await onVerify());
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Verification result unavailable.');
+    } finally {
+      setPending('');
+    }
+  };
+
+  const undo = async (dryRun: boolean) => {
+    if (!onRollback || working || (!dryRun && !canConfirm)) return;
+    setPending(dryRun ? 'Checking undo…' : 'Undoing changes…');
+    setError('');
+    setRollback(null);
+    if (!dryRun) setChecked(null);
+    try {
+      setRollback(await onRollback(dryRun));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Undo result unavailable.');
+    } finally {
+      setPending('');
+    }
+  };
+
+  return (
+    <section aria-label="Run actions" className="mt-4 space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {onVerify && <Button variant="secondary" disabled={working} onClick={() => void verify()}>Verify setup</Button>}
+        {onRollback && !canConfirm && !finished && (
+          <Button variant="secondary" disabled={working} onClick={() => void undo(true)}>Preview undo</Button>
+        )}
+      </div>
+      {pending && <p role="status" className="text-sm text-muted-foreground">{pending}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {checked && (
+        <div className="rounded-md border p-3 text-xs">
+          <p className="font-medium">
+            {verificationTitle}
+          </p>
+          {summary && <p>{summary.pass} of {summary.total} checks passed</p>}
+          {failed?.filter(item => item.type !== 'setting').map(item => (
+            <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id} · Check failed</p>
+          ))}
+          {checked.envelope?.error && <p>{checked.envelope.error.message}</p>}
+          <SetupSettingResults items={checked.envelope?.data?.results?.filter(item => item.type === 'setting')} />
+        </div>
+      )}
+      {rollback && (
+        <div className="space-y-2 rounded-md border p-3 text-xs">
+          <p className="font-medium">
+            {canConfirm ? 'Undo preview' : data?.partial ? 'Undo partially completed' : finished && rollback.envelope?.success ? 'Undo complete' : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
+          </p>
+          {rollback.envelope?.error && <p role="alert">{rollback.envelope.error.message}</p>}
+          {data?.warning && <p>{data.warning}</p>}
+          {data?.toNative && <p>Package generation {data.toNative}</p>}
+          {data?.removedRefs?.map(ref => <p key={ref}>{canConfirm ? 'To remove' : 'Removed'} · {ref}</p>)}
+          {data?.failedRefs?.map(ref => <p key={ref}>Failed to remove · {ref}</p>)}
+          <SetupSettingResults items={data?.settings} undo />
+          {canConfirm && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="danger" disabled={working} onClick={() => void undo(false)}>Confirm undo</Button>
+              <Button variant="ghost" disabled={working} onClick={() => setRollback(null)}>Cancel</Button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

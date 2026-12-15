@@ -284,11 +284,11 @@ describe('LiveActivityPanel', () => {
       expect(screen.getByText('TO INSTALL')).toBeInTheDocument();
     });
 
-    it('defaults to skipped for unknown action when no statusKey', () => {
+    it('shows an unknown result when the action has no known status', () => {
       renderPanel({
         liveAppEvents: [makeEvent({ action: 'SomeUnknown', statusKey: undefined })],
       });
-      expect(screen.getByText('SKIPPED')).toBeInTheDocument();
+      expect(screen.getByText('UNKNOWN')).toBeInTheDocument();
     });
   });
 

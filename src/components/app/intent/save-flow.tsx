@@ -8,6 +8,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, HardDrive, Loader2, CheckCircle2, X, XCircle, Save, Settings2, Cloud, FolderOpen, AlertTriangle } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { FilterChip } from '@/components/ui/filter-chip';
 import { NavButton } from '@/components/ui/nav-button';
@@ -39,6 +40,7 @@ type CapturePhase = 'idle' | 'scanning' | 'done' | 'error' | 'saving' | 'saved';
 type ErrorOrigin = 'scan' | 'save' | null;
 
 interface CaptureAppEntry {
+  settingIds?: string[];
   id: string;
   name?: string;
   source?: string;
@@ -130,7 +132,8 @@ export interface SaveFlowProps {
   isRunning: boolean;
   captureStage: CaptureStage | null;
   liveAppEvents: AppEvent[];
-  onStartCapture: () => Promise<CaptureResult>;
+  portableSupported?: boolean;
+  onStartCapture: (portable?: boolean) => Promise<CaptureResult>;
   onSaveToFile: (result: CaptureResult) => Promise<SaveOutcome>;
   onOpenSavedFolder?: (savedPath: string) => void | Promise<void>;
   /** Reports that the current capture has a durable saved copy. */
@@ -198,6 +201,7 @@ export function SaveFlow({
   isRunning,
   captureStage,
   liveAppEvents,
+  portableSupported = false,
   onStartCapture,
   onSaveToFile,
   onOpenSavedFolder,
@@ -219,6 +223,7 @@ export function SaveFlow({
   onCloudInvitationShown,
   onCloudInvitationDismissed,
 }: SaveFlowProps) {
+  const [portable, setPortable] = useState(false);
   const [phase, setPhase] = useState<CapturePhase>('idle');
   const [result, setResult] = useState<CaptureResult | null>(null);
   const [savedPath, setSavedPath] = useState<string | null>(null);
@@ -351,7 +356,7 @@ export function SaveFlow({
     setActiveFilters(new Set());
     setCloudInvitationVisible(false);
     try {
-      const captureResult = await onStartCapture();
+      const captureResult = await onStartCapture(portableSupported && portable);
       setResult(captureResult);
       setPhase('done');
     } catch (err) {
@@ -438,7 +443,8 @@ export function SaveFlow({
   const capturedSettingsPhrase = settingsModulesPhrase(settingsToShow.map((mod) => mod.id));
 
   // Build lookup: winget ID → has captured settings (for inline icon on app row)
-  const settingsByApp = new Set<string>();
+  const preferences = (result?.apps ?? []).flatMap(app => app.settingIds ?? []);
+  const settingsByApp = new Set((result?.apps ?? []).filter(app => app.settingIds?.length).map(app => app.id));
   for (const mod of settingsToShow) {
     for (const ref of mod.wingetRefs ?? []) {
       settingsByApp.add(ref);
@@ -533,8 +539,23 @@ export function SaveFlow({
                   Scan this computer to find installed apps and settings.
                 </p>
                 <p className="text-sm text-muted-foreground mt-2">
-                  You'll be able to save the result as a portable file.
+                  You can save the result to a file.
                 </p>
+                {portableSupported && (
+                  <label className="mt-5 mx-auto flex max-w-sm items-start gap-3 text-left text-sm">
+                    <Checkbox
+                      className="mt-1"
+                      checked={portable}
+                      onCheckedChange={checked => setPortable(checked === true)}
+                    />
+                    <span>
+                      <span className="block font-medium">Move to another operating system</span>
+                      <span className="text-muted-foreground">
+                        Save apps and supported preferences only. Leave full configuration files on this computer.
+                      </span>
+                    </span>
+                  </label>
+                )}
                 <Button
                   className="mt-6 bg-blue-600 hover:bg-blue-700 text-white ring-blue-600/30 hover:ring-blue-600/50"
                   onClick={handleStartScan}
@@ -616,6 +637,9 @@ export function SaveFlow({
                           `configsIncluded` when the engine omits structured
                           `configModules`. The settings chip counts the app rows
                           its filter shows. */}
+                      {preferences.length > 0 && (
+                        <> &middot; {preferences.length} portable {preferences.length === 1 ? 'preference' : 'preferences'}</>
+                      )}
                       {settingsCount > 0 && (
                         <> &middot; {capturedSettingsPhrase} captured</>
                       )}
@@ -723,7 +747,7 @@ export function SaveFlow({
                                 hasSettings ? getColorClasses('success').text : 'text-muted-foreground'
                               }`}
                             >
-                              {hasSettings ? 'Settings included' : 'App install only'}
+                              {app.settingIds?.length ? app.settingIds.join(', ') : hasSettings ? 'Settings included' : 'App install only'}
                             </span>
                             {app.source === 'msstore' && (
                               <span
@@ -867,7 +891,7 @@ export function SaveFlow({
                   <div className="min-w-0">
                     <p className="text-sm font-medium">Backup saved</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Your Endstate application list and supported non-secret settings are ready to use on another Windows PC.
+                      Review which apps and settings can be restored on another computer.
                     </p>
                     {savedPath && (
                       <p className="text-xs text-muted-foreground mt-3 break-all">{savedPath}</p>

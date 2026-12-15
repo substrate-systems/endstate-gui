@@ -76,6 +76,23 @@ async function scanCapture(result: unknown = captureResultWithSettings) {
   await screen.findByText('Scan complete');
 }
 
+it('requests a portable transfer and shows the settings that the engine actually captured', async () => {
+  const capture = vi.fn().mockResolvedValue({
+    ...captureResult,
+    apps: [{ id: 'editor', name: 'Editor', settingIds: ['editor.fontSize'] }],
+  });
+  renderWithProviders(
+    <SaveFlow onBack={vi.fn()} engineConnected isRunning={false} captureStage={null} liveAppEvents={[]}
+      portableSupported onStartCapture={capture} onSaveToFile={vi.fn()} />,
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: /move to another operating system/i }));
+  fireEvent.click(screen.getByRole('button', { name: /start scan/i }));
+  await screen.findByText('Scan complete');
+  expect(capture).toHaveBeenCalledWith(true);
+  expect(screen.getByText('editor.fontSize')).toBeVisible();
+  expect(screen.queryByText('App install only')).toBeNull();
+});
+
 async function saveCapture(onSaveToFile: SaveFlowProps['onSaveToFile'], onBack = vi.fn()) {
   renderWithProviders(
     <SaveFlow

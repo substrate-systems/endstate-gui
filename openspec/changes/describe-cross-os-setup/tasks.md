@@ -1,0 +1,13 @@
+## 1. Runtime and desktop flow
+
+- [x] 1.1 Resolve the native sidecar and catalogue and use the CLI's user state location.
+- [x] 1.2 Use platform paths for capture, local profiles and run artifacts.
+- [x] 1.3 Present engine-owned matches and settings and save explicit destination choices.
+- [x] 1.4 Pass the same choices to apply and verify and preview undo for the recorded run.
+
+## 2. Acceptance and release
+
+- [x] 2.1 Prove Linux package resource lookup and sidecar launch in a local Fedora smoke.
+- [x] 2.2 Exercise the desktop flow in Chromium with the engine contract at its boundary.
+- [ ] 2.3 Verify the full lifecycle with the integrated engine in signed AppImage and deb packages.
+- [ ] 2.4 Verify all Linux updater assets before authorising public Linux delivery.
