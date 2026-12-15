@@ -802,6 +802,7 @@ export interface PortableSettingResult {
 export interface EndstateRollbackData {
   dryRun: boolean;
   settings?: PortableSettingResult[];
+  warnings?: CommandWarning[];
   fromNative?: string;
   toNative?: string;
   removedRefs?: string[];

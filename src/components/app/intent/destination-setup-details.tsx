@@ -163,6 +163,7 @@ const settingStatuses = new Map(Object.entries({
   drift: 'Different on this device',
   applied: 'Restored',
   reverted: 'Undone',
+  kept: 'Kept',
   skipped: 'Skipped',
   failed: 'Failed',
   pass: 'Verified',

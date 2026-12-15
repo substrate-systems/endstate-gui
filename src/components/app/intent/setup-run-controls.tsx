@@ -88,6 +88,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
           </p>
           {rollback.envelope?.error && <p role="alert">{rollback.envelope.error.message}</p>}
           {data?.warning && <p>{data.warning}</p>}
+          {data?.warnings?.map(warning => <p key={warning.code}>{warning.message}</p>)}
           {data?.toNative && <p>Package generation {data.toNative}</p>}
           {data?.removedRefs?.map(ref => <p key={ref}>{canConfirm ? 'To remove' : 'Removed'} · {ref}</p>)}
           {data?.failedRefs?.map(ref => <p key={ref}>Failed to remove · {ref}</p>)}
