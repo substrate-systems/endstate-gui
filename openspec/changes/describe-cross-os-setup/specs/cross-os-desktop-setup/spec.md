@@ -16,6 +16,26 @@ The desktop app SHALL offer capture and setup through its standard controls on L
 - **THEN** the GUI shows the reported installer and package details
 - **AND** choosing the app SHALL NOT grant administrator approval or trigger elevation
 
+### Requirement: A portable transfer preserves the full backup
+
+The GUI SHALL save the engine's portable bundle intact. It SHALL preserve the full backup used for automatic backup and scheduled checks.
+
+#### Scenario: An export contains only applications
+
+- **WHEN** a portable capture includes apps and no preferences
+- **THEN** the GUI reports that no portable preferences were captured
+- **AND** the GUI offers the transfer file without changing the scheduled backup
+
+#### Scenario: A transfer would replace the scheduled backup
+
+- **WHEN** the user chooses the saved schedule path for a portable transfer
+- **THEN** the GUI asks for another path and leaves the existing file intact
+
+#### Scenario: A transfer bundle is unreadable
+
+- **WHEN** the GUI cannot read the portable bundle for download
+- **THEN** the GUI reports the failure and offers a retry without fabricating a manifest
+
 ### Requirement: Destination choices are private and explicit
 
 The GUI SHALL present only options supplied by the engine for the current destination. Alternative choices, lossy matches and non-free packages SHALL require explicit selection. The GUI SHALL keep each choice in private local app data for that destination profile.

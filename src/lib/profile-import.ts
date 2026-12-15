@@ -1,9 +1,10 @@
 import type { DiscoveredProfile } from '@/file-discovery';
 
-function normalizePath(path: string): string {
-  const windowsPath = path.includes('\\') || /^[a-z]:\//i.test(path);
+export function profilePathKey(path: string): string {
+  const windowsPath = !path.startsWith('/') && (path.includes('\\') || /^[a-z]:\//i.test(path));
+  if (!windowsPath) return path.replace(/\/+$/, '');
   const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');
-  return windowsPath ? normalized.toLowerCase() : normalized;
+  return normalized.toLowerCase();
 }
 
 /** Resolve the exact manifest path committed by an import command. */
@@ -11,11 +12,11 @@ export function findImportedProfile(
   profiles: DiscoveredProfile[],
   importedPath: string,
 ): DiscoveredProfile | null {
-  const target = normalizePath(importedPath);
+  const target = profilePathKey(importedPath);
   if (!target) return null;
 
   return profiles.find((profile) => {
-    const profilePath = normalizePath(profile.path);
+    const profilePath = profilePathKey(profile.path);
     return profilePath === target;
   }) ?? null;
 }

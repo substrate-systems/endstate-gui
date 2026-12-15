@@ -190,7 +190,7 @@ export { isBundlePath } from './profile-extensions';
 /**
  * Resolve the drift-check baseline manifest for a freshly saved capture.
  *
- * Whatever the user saved is the baseline when the engine advertises support
+ * A full capture is the baseline when the engine advertises support
  * for that container. Bundle parsing is additive: schedule-capable engines
  * before 2.28 cannot safely use a `.endstate` or legacy `.zip` path.
  *

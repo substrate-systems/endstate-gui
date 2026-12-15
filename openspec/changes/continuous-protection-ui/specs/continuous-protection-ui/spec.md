@@ -59,7 +59,7 @@ After a successful capabilities handshake with `features.schedule.supported`, th
 - **THEN** `schedule enable` is re-asserted with that bundle path
 
 ### Requirement: A saved bundle is a drift baseline
-The GUI SHALL record the saved `.endstate` or legacy `.zip` bundle path directly as `scheduleManifestPath` and MAY pass it to `schedule enable --manifest` only when the current engine advertises `features.schedule.bundleManifestSupported: true`. A schedule-capable engine without that additive capability SHALL not be re-armed with a bundle path. Web/browser-download saves SHALL NOT update the baseline (no stable on-disk path).
+For a full backup, the GUI SHALL record the saved `.endstate` or legacy `.zip` bundle path directly as `scheduleManifestPath` and MAY pass it to `schedule enable --manifest` only when the current engine advertises `features.schedule.bundleManifestSupported: true`. A schedule-capable engine without that additive capability SHALL not be re-armed with a bundle path. Web/browser-download saves SHALL NOT update the baseline (no stable on-disk path).
 
 #### Scenario: Manifest-only save is its own baseline
 - **GIVEN** a capture saved to file as `.jsonc`

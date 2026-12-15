@@ -21,7 +21,7 @@ import { loadDraft, clearDraft } from './lib/draft-store';
 import { resolveDraftContent } from './lib/draft-content-resolver';
 import { isConfigOnlyApp } from './lib/app-event-kind';
 import { discoverProfiles, describeSkippedProfiles, describeUnreadableProfilesFolder, validateProfile, DiscoveredProfile } from './file-discovery';
-import { findImportedProfile } from './lib/profile-import';
+import { findImportedProfile, profilePathKey } from './lib/profile-import';
 import { createNativeProfileDropHandler, createProfileImportCoordinator } from './lib/native-profile-drop';
 import { createOpenedFilesHandler, OPENED_FILES_EVENT } from './lib/opened-profile-files';
 import { backendErrorMessage, friendlyImportError, unsupportedProfileFilesMessage } from './lib/import-errors';
@@ -2084,6 +2084,25 @@ function AppContent() {
     // Get app list from canonical source (appsIncluded)
     const appsList = appsIncluded.map(a => a.id);
     
+    // Enrich appsIncluded with display names from streaming events.
+    // The envelope often omits `name` but the NDJSON item events carry it.
+    const streamingNameMap = new Map<string, string>();
+    for (const ev of overviewCaptureEvents) {
+      if (ev.name && ev.app) streamingNameMap.set(ev.app, ev.name);
+    }
+    const enrichedAppsIncluded = appsIncluded.map(a => ({
+      ...a,
+      name: a.name || streamingNameMap.get(a.id),
+    }));
+
+    // App rows omit preference values. A transfer requires the original bundle.
+    if (portable) {
+      if (envelopeData?.outputFormat !== 'zip' || !envelopeData.outputPath) {
+        throw new Error('The transfer file is missing. Scan again to create it.');
+      }
+      return { count: capturedCount, draftText: '', apps: appsList, appsIncluded: enrichedAppsIncluded, envelopeData };
+    }
+
     // Read manifest content from temp file
     // The engine may write to a different path than --out (e.g. ZIP format in Profiles dir),
     // so we try multiple sources: --out path, envelope outputPath, then construct from envelope data.
@@ -2139,17 +2158,6 @@ function AppContent() {
       }
     }
     
-    // Enrich appsIncluded with display names from streaming events.
-    // The envelope often omits `name` but the NDJSON item events carry it.
-    const streamingNameMap = new Map<string, string>();
-    for (const ev of overviewCaptureEvents) {
-      if (ev.name && ev.app) streamingNameMap.set(ev.app, ev.name);
-    }
-    const enrichedAppsIncluded = appsIncluded.map(a => ({
-      ...a,
-      name: a.name || streamingNameMap.get(a.id),
-    }));
-
     // Return structured result with draft text and canonical app list for modal
     // INVARIANT: count, apps, and appsIncluded ALL derive from envelope.data.appsIncluded
     return { count: capturedCount, draftText, apps: appsList, appsIncluded: enrichedAppsIncluded, envelopeData };
@@ -3132,6 +3140,10 @@ function AppContent() {
                     title: 'Save Capture File',
                   });
                   if (!savePath) return { saved: false };
+                  const baselines = [scheduleStatusData?.manifest, settingsRef.current.scheduleManifestPath];
+                  if (captureResult.portable && baselines.some(path => path && profilePathKey(path) === profilePathKey(savePath))) {
+                    throw new Error('Scheduled checks use this file. Choose another file for the transfer.');
+                  }
                   savedPath = savePath;
                   if (isZip) {
                     await invoke('copy_file', { sourcePath: captureResult.outputPath, destPath: savePath });
@@ -3146,10 +3158,10 @@ function AppContent() {
                   // baseline on its own — no sidecar to write, and nothing to
                   // keep paired with the bundle. If protection is already on,
                   // re-point the task at the fresh snapshot (idempotent).
-                  const baselinePath = resolveScheduleBaselinePath(
-                    savePath,
-                    scheduleBundleManifestCapable,
-                  );
+                  // A transfer omits local settings that scheduled checks still need.
+                  const baselinePath = captureResult.portable
+                    ? null
+                    : resolveScheduleBaselinePath(savePath, scheduleBundleManifestCapable);
                   if (baselinePath) {
                     if (!updateSettings({ scheduleManifestPath: baselinePath })) {
                       showToast('File saved, but Endstate could not remember it for scheduled setup checks.', 'warning');
@@ -3171,9 +3183,13 @@ function AppContent() {
                   if (isZip) {
                     try {
                       const base64 = await invoke<string>('read_file_base64', { path: captureResult.outputPath });
+                      if (!base64) throw new Error('The capture file is empty.');
                       const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
                       blob = new Blob([bytes], { type: 'application/zip' });
                     } catch {
+                      if (captureResult.portable) {
+                        throw new Error('Could not read the transfer file. Try saving again.');
+                      }
                       // read_file_base64 unavailable — fall back to jsonc text
                       blob = new Blob([captureResult.draftText], { type: 'application/json' });
                       downloadName = defaultName.replace(DEFAULT_BUNDLE_EXTENSION, '.jsonc');

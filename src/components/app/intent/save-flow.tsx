@@ -47,6 +47,7 @@ interface CaptureAppEntry {
 }
 
 interface CaptureResult {
+  portable?: boolean;
   count: number;
   draftText: string;
   apps: CaptureAppEntry[];
@@ -282,6 +283,7 @@ export function SaveFlow({
   useEffect(() => {
     if (resetKey !== undefined && resetKey > 0) {
       setPhase('idle');
+      setPortable(false);
       setResult(null);
       setSavedPath(null);
       setHasSavedCopy(false);
@@ -356,8 +358,9 @@ export function SaveFlow({
     setActiveFilters(new Set());
     setCloudInvitationVisible(false);
     try {
-      const captureResult = await onStartCapture(portableSupported && portable);
-      setResult(captureResult);
+      const transfer = portableSupported && portable;
+      const captureResult = await onStartCapture(transfer);
+      setResult(transfer ? { ...captureResult, portable: true } : captureResult);
       setPhase('done');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Capture failed');
@@ -379,6 +382,7 @@ export function SaveFlow({
         // ahead of every state update that could render the card, so a crash
         // mid-presentation leaves the invitation spent rather than pending.
         if (
+          !result.portable &&
           !cloudInvitationSpent.current &&
           isCloudInvitationEligible(cloudInvitationConditionsRef.current)
         ) {
@@ -444,6 +448,7 @@ export function SaveFlow({
 
   // Build lookup: winget ID → has captured settings (for inline icon on app row)
   const preferences = (result?.apps ?? []).flatMap(app => app.settingIds ?? []);
+  const appsOnlyTransfer = result?.portable && result.count > 0 && preferences.length === 0;
   const settingsByApp = new Set((result?.apps ?? []).filter(app => app.settingIds?.length).map(app => app.id));
   for (const mod of settingsToShow) {
     for (const ref of mod.wingetRefs ?? []) {
@@ -508,7 +513,7 @@ export function SaveFlow({
           <div>
             <h2 className="text-2xl font-semibold">Save this computer</h2>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Scan your apps and settings, then save everything as a portable file
+              Save your apps and settings to a file.
             </p>
           </div>
         </div>
@@ -637,6 +642,7 @@ export function SaveFlow({
                           `configsIncluded` when the engine omits structured
                           `configModules`. The settings chip counts the app rows
                           its filter shows. */}
+                      {appsOnlyTransfer && <> &middot; No portable preferences captured</>}
                       {preferences.length > 0 && (
                         <> &middot; {preferences.length} portable {preferences.length === 1 ? 'preference' : 'preferences'}</>
                       )}
@@ -889,9 +895,12 @@ export function SaveFlow({
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="h-5 w-5 text-green-500 mt-0.5" />
                   <div className="min-w-0">
-                    <p className="text-sm font-medium">Backup saved</p>
+                    <p className="text-sm font-medium">{result.portable ? 'Transfer saved' : 'Backup saved'}</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Review which apps and settings can be restored on another computer.
+                      {appsOnlyTransfer && 'This file contains apps only. No portable preferences were captured. '}
+                      {result.portable
+                        ? 'Open the file in Endstate on the other computer to review setup.'
+                        : 'Review which apps and settings can be restored on another computer.'}
                     </p>
                     {savedPath && (
                       <p className="text-xs text-muted-foreground mt-3 break-all">{savedPath}</p>

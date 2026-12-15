@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { installEngineMocks } from './helpers/mock-engine';
 import { openApp, previewTestProfile } from './helpers/ui-mode';
 
@@ -196,4 +196,81 @@ test('reviews a saved destination choice and confirms undo against the same run'
     ['--run-id', 'setup-example', '--enable-restore', '--dry-run'],
     ['--run-id', 'setup-example', '--enable-restore', '--confirm'],
   ]);
+});
+
+async function scanAppsOnlyTransfer(page: Page) {
+  const baseline = 'C:\\profiles\\full.endstate';
+  await installEngineMocks(page, { settings: { scheduleManifestPath: baseline } });
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.__ENDSTATE_MOCK_ENGINE__ = {
+      runEndstateOnce: async (_settings: unknown, command: string) => ({
+        success: true,
+        envelope: {
+          success: true,
+          data: command === 'capabilities' ? {
+            commands: { capture: { supported: true, flags: ['--portable'] } },
+            features: { schedule: { bundleManifestSupported: true } },
+          } : {},
+        },
+      }),
+      runEndstateStreaming: async (_settings: unknown, command: string, args: string[]) => {
+        if (command !== 'capture') return w.__E2E_MOCK_KIT__.startup(command);
+        if (!args.includes('--portable')) throw new Error('Expected a portable capture');
+        return w.__E2E_MOCK_KIT__.result({
+          outputPath: 'C:\\cache\\transfer.endstate', outputFormat: 'zip',
+          appsIncluded: [{ id: 'editor', name: 'Editor' }],
+        });
+      },
+    };
+  });
+
+  await openApp(page);
+  await page.getByTestId('intent-save').click();
+  await page.getByRole('checkbox', { name: /move to another operating system/i }).check();
+  await page.getByTestId('save-flow-start-scan').click();
+  await expect(page.getByText('Scan complete')).toBeVisible();
+  await expect(page.getByText(/no portable preferences captured/i)).toBeVisible();
+  return baseline;
+}
+
+test('an unreadable transfer cannot fall back to a download without its settings', async ({ page }) => {
+  await scanAppsOnlyTransfer(page);
+  await page.evaluate(() => {
+    const core = (window as any).__TAURI__.core;
+    const invoke = core.invoke;
+    core.invoke = (command: string, args: unknown) => {
+      if (command === 'read_file_base64') throw new Error('Read failed');
+      return invoke(command, args);
+    };
+  });
+  const downloads: string[] = [];
+  page.on('download', file => downloads.push(file.suggestedFilename()));
+  await page.getByTestId('save-flow-save-file').click();
+  await expect(page.getByText(/could not read the transfer file/i)).toBeVisible();
+  expect(downloads).toEqual([]);
+});
+
+test('saving an apps-only transfer keeps the full scheduled backup', async ({ page }) => {
+  const baseline = await scanAppsOnlyTransfer(page);
+  // Supply the native Save dialog after the browser engine has finished scanning.
+  await page.evaluate(() => {
+    const w = window as any;
+    const paths = ['C:\\profiles\\FULL.endstate', 'C:\\profiles\\transfer.endstate'];
+    w.__TAURI_INTERNALS__ = { invoke: async () => paths.shift() };
+    w.__copies = [];
+    const invoke = w.__TAURI__.core.invoke;
+    w.__TAURI__.core.invoke = (command: string, args: { destPath: string }) => {
+      if (command === 'copy_file') return w.__copies.push(args.destPath);
+      return invoke(command, args);
+    };
+  });
+  await page.getByTestId('save-flow-save-file').click();
+  await expect(page.getByText(/choose another file/i)).toBeVisible();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('Transfer saved')).toBeVisible();
+  await expect(page.getByText(/no portable preferences/i)).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__copies)).toEqual(['C:\\profiles\\transfer.endstate']);
+  const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('test:endstate-gui-settings')!));
+  expect(settings.scheduleManifestPath).toBe(baseline);
 });
