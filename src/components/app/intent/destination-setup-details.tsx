@@ -18,7 +18,7 @@ const reasons = new Map(Object.entries({
   handler_unavailable: 'This app has no matching desktop entry here.',
   conflicting_handlers: 'Two apps request the same default. Choose one app.',
   setting_write_failed: 'Endstate could not apply or verify this setting.',
-  setting_owner_unavailable: 'The original app is unavailable.',
+  setting_owner_unavailable: 'This setting needs a matching installation of the original app.',
   invalid_setting: 'This value is outside the supported range.',
   setting_unreadable: 'Endstate could not read this setting.',
   no_package_identity: 'The profile has no package ID for this app.',
@@ -54,6 +54,10 @@ export function DestinationSetupDetails({
 }) {
   const mapped = actions?.filter(action => action.mapping) ?? [];
   if (!mapped.length) return null;
+  const packageNames = new Map(mapped.flatMap(action => {
+    const native = action.mapping?.native;
+    return native ? [[native.ref, native.package] as const] : [];
+  }));
   return (
     <section aria-label="Destination matches" className="mt-4 space-y-3">
       <p className="text-sm font-medium">Destination matches</p>
@@ -87,6 +91,11 @@ export function DestinationSetupDetails({
                 {native.transport && <p>Installer · {native.transport}</p>}
                 {native.replaces?.map(pkg => <p key={pkg}>Conflicts with {pkg}</p>)}
                 {native.simulation && <p>{native.simulation === 'complete' ? 'Estimated package changes' : 'Package preview incomplete'}</p>}
+                {native.simulationGroup && (
+                  <p>{native.simulationGroup === native.ref
+                    ? 'This preview includes all selected system packages.'
+                    : `See ${packageNames.get(native.simulationGroup) ?? native.simulationGroup} for the combined preview.`}</p>
+                )}
                 {native.effects?.map(effect => (
                   <p key={JSON.stringify([effect.action, effect.packageId])}>{effect.action} · {effect.packageId}</p>
                 ))}

@@ -76,7 +76,21 @@ test('reviews a saved destination choice and confirms undo against the same run'
           : { sourceId, class: 'unsupported', reason: 'unsupported_on_linux', suggestions };
         const actions = [
           { id: 'editor', name: choice ? 'Alternate Editor' : 'Source Editor', status: choice ? dryRun ? 'to_install' : 'installed' : 'skipped', mapping },
-          { id: 'archive', name: 'Archive Tool', status: 'skipped' },
+          {
+            id: 'archive', name: 'Archive Tool', status: 'skipped',
+            mapping: {
+              class: 'exact', reason: 'native_preview_required',
+              native: { ref: 'archive', package: 'archive', simulationGroup: 'archive', simulation: 'complete',
+                effects: [{ action: 'install', packageId: 'common-library' }] },
+            },
+          },
+          {
+            id: 'viewer', name: 'Image Viewer', status: 'skipped',
+            mapping: {
+              class: 'exact', reason: 'native_preview_required',
+              native: { ref: 'viewer', package: 'viewer', simulationGroup: 'archive', simulation: 'complete' },
+            },
+          },
           {
             id: 'media', name: 'Media App', status: nonFree?.allowLossy && nonFree.allowUnfree ? 'to_install' : 'skipped',
             mapping: {
@@ -118,7 +132,11 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await openApp(page);
   await previewTestProfile(page);
   await expect(page.getByText('This app is unavailable on Linux.')).toBeVisible();
-  await expect(page.getByText('3 skipped')).toBeVisible();
+  await expect(page.getByText('4 skipped')).toBeVisible();
+  await page.getByText('System package · viewer').click();
+  await expect(page.getByText('See archive for the combined preview.')).toBeVisible();
+  await page.getByText('System package · archive').click();
+  await expect(page.getByText('install · common-library')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply changes' })).toHaveCount(0);
   const output = page.getByRole('combobox', { name: 'Playback device for linux:flatpak:org.example.Player' });
   await expect(output).toContainText('Keep current output');

@@ -772,6 +772,7 @@ export interface DestinationMapping {
     architecture: string;
     status: string;
     simulation?: string;
+    simulationGroup?: string;
     transport?: string;
     effects?: Array<{ action: string; packageId: string }>;
     replaces?: string[];
