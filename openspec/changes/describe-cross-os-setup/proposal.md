@@ -6,7 +6,7 @@ The desktop app needs a native Linux engine and a way to review which parts of a
 
 - Bundle the native engine and its published assets for the target platform. Keep engine state in the user state directory.
 - Use the existing capture and setup flows on Linux. Show the mappings, settings and unresolved items reported by the engine.
-- Save explicit destination choices locally. Show run-specific undo as a preview followed by confirmation.
+- Save explicit destination choices locally. Show run-specific undo as a preview followed by confirmation. Say what run undo covers and what it leaves to Undo settings.
 - Verify AppImage and deb before any Linux release. Require signed updater metadata for each advertised target.
 
 ## Capabilities
@@ -21,4 +21,4 @@ The desktop app needs a native Linux engine and a way to review which parts of a
 
 ## Impact
 
-The desktop app uses the engine's JSON contract and keeps the existing Windows setup workflow. Publishing Linux packages and macOS parity require their own acceptance evidence.
+The desktop app uses the engine's JSON contract. The Windows setup flow keeps its Undo settings for restored configuration files; run undo for apps and portable preferences sits beside it. Publishing Linux packages and macOS parity require their own acceptance evidence.

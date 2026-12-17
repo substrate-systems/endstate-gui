@@ -43,7 +43,7 @@ The GUI SHALL present only options supplied by the engine for the current destin
 #### Scenario: A preference needs a playback device
 
 - **WHEN** the engine offers destination playback devices for a setting
-- **THEN** the GUI offers the listed devices and an option to keep the current output
+- **THEN** the GUI offers the listed devices and an option to make no choice, which leaves the setting skipped
 - **AND** the GUI previews the saved destination choice before applying it
 
 #### Scenario: An app needs both lossy and non-free consent
@@ -60,7 +60,7 @@ The GUI SHALL present only options supplied by the engine for the current destin
 
 ### Requirement: Settings outcomes and run undo use the engine's result
 
-The GUI SHALL show portable settings outcomes from the completed command. It SHALL show failed, skipped and unknown outcomes separately. It SHALL preserve the existing explicit consent to restore selected modules.
+The GUI SHALL show portable settings outcomes from the completed command. It SHALL show failed, skipped and unknown outcomes separately, using the engine's message for an action when it sends one. It SHALL preserve the existing explicit consent to restore selected modules and SHALL keep Undo settings for restored configuration files.
 
 #### Scenario: The user reviews undo for a completed run
 
@@ -68,3 +68,20 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **THEN** the GUI requests a dry run for that ID
 - **AND** it offers confirmation only after the engine returns a successful preview
 - **AND** a confirmed undo uses the same ID and shows the engine's terminal result
+
+#### Scenario: Undo covers packages and preferences, not restored files
+
+- **WHEN** the result screen offers run undo for a run that also restored configuration files
+- **THEN** the GUI states that run undo reverses the apps and portable preferences and leaves the files to Undo settings
+- **AND** Undo settings stays available
+
+#### Scenario: Undo keeps a preference
+
+- **WHEN** the engine reports a preference as kept or warns that the run's apps stay installed
+- **THEN** the GUI headlines the undo as partially completed and shows each kept row with its reason
+
+#### Scenario: The user left settings restoration off
+
+- **WHEN** the engine reports the setup as partial because settings were skipped with restoration off
+- **THEN** the GUI shows the engine's outcome and names the reason on each skipped row
+- **AND** it does not report the setup as complete

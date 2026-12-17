@@ -23,3 +23,29 @@ The initial Linux release SHALL verify AppImage and deb packages on advertised a
 
 - **WHEN** a CLI release or a developer build succeeds for that target
 - **THEN** desktop promotion for that target remains pending
+
+## MODIFIED Requirements
+
+### Requirement: Three engine resolution modes
+
+The system SHALL support three engine resolution modes: bundled (production default), PATH, and script.
+
+#### Scenario: Bundled mode resolves from resource directory
+- **WHEN** engineMode is "bundled"
+- **AND** the app is running as an installed production build
+- **THEN** the engine is the executable sidecar that Tauri stages beside the app
+- **AND** its catalogue is read from the Tauri resource directory
+
+#### Scenario: Bundled mode falls back in dev
+- **WHEN** engineMode is "bundled"
+- **AND** the app is running from Cargo output
+- **THEN** the matching sidecar and its catalogue are available in that layout
+- **AND** otherwise the system falls back to PATH resolution
+
+#### Scenario: PATH mode resolves from system PATH
+- **WHEN** engineMode is "path"
+- **THEN** the engine is resolved as "endstate" from system PATH
+
+#### Scenario: Script mode uses configured path
+- **WHEN** engineMode is "script"
+- **THEN** the engine is resolved from the user-configured script path

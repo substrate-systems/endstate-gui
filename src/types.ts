@@ -566,7 +566,7 @@ export interface VerifyItem {
 
 export interface EndstateVerifyData {
   summary?: { total: number; pass: number; fail: number; skipped?: number };
-  results?: Array<{ type: string; id: string; name?: string; status: string; reason?: string }>;
+  results?: Array<{ type: string; id: string; name?: string; status: string; reason?: string; message?: string }>;
   manifestPath?: string;
   okCount?: number;
   missingCount?: number;

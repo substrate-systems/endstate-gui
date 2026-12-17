@@ -2212,7 +2212,7 @@ export function SetupFlow({
                   <Button variant="ghost" disabled={isRunning} onClick={handleBackToProfiles}>
                     Back to profiles
                   </Button>
-                  {onUndoDryRun && !applyResult.stateRunId && !applyResult.dryRun && restoreIntent === 'apps-and-settings' && (applyRestoreCounts.restored > 0 || Object.keys(applyProfileConfigMap).length > 0) && (
+                  {onUndoDryRun && !applyResult.dryRun && restoreIntent === 'apps-and-settings' && (applyRestoreCounts.restored > 0 || Object.keys(applyProfileConfigMap).length > 0) && (
                     <Button
                       variant="ghost"
                       size="sm"

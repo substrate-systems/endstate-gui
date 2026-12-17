@@ -66,6 +66,9 @@ export function SetupRunControls({ onVerify, onRollback }: {
           <Button variant="secondary" disabled={working} onClick={() => void undo(true)}>Preview undo</Button>
         )}
       </div>
+      {onRollback && !canConfirm && !finished && (
+        <p className="text-xs text-muted-foreground">Undo reverses the apps and portable preferences this setup changed. It leaves restored configuration files to Undo settings.</p>
+      )}
       {pending && <p role="status" className="text-sm text-muted-foreground">{pending}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {checked && (
@@ -75,7 +78,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
           </p>
           {summary && <p>{summary.pass} of {summary.total} checks passed</p>}
           {failed?.filter(item => item.type !== 'setting').map(item => (
-            <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id} · Check failed</p>
+            <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · {item.message || 'Check failed'}</p>
           ))}
           {checked.envelope?.error && <p>{checked.envelope.error.message}</p>}
           <SetupSettingResults items={checked.envelope?.data?.results?.filter(item => item.type === 'setting')} />
@@ -84,7 +87,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
       {rollback && (
         <div className="space-y-2 rounded-md border p-3 text-xs">
           <p className="font-medium">
-            {canConfirm ? 'Undo preview' : data?.partial ? 'Undo partially completed' : finished && rollback.envelope?.success ? 'Undo complete' : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
+            {canConfirm ? 'Undo preview' : data?.partial || data?.settings?.some(item => item.status === 'kept') ? 'Undo partially completed' : finished && rollback.envelope?.success ? 'Undo complete' : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
           </p>
           {rollback.envelope?.error && <p role="alert">{rollback.envelope.error.message}</p>}
           {data?.warning && <p>{data.warning}</p>}

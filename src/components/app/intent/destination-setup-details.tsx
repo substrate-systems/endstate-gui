@@ -75,7 +75,7 @@ export function DestinationSetupDetails({
         const suggestions = mapping.suggestions ?? [];
         const allowLossy = mapping.reason === 'consent_required' || lossyApproved;
         const name = action.name || sourceId || action.id;
-        const reason = reasonText(mapping.reason ?? action.reason);
+        const reason = action.message || reasonText(mapping.reason ?? action.reason);
         const native = mapping.native;
         return (
           <div key={action.id} className="rounded-md border p-3 text-xs">
