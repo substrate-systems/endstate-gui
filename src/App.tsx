@@ -1754,6 +1754,7 @@ function AppContent() {
           // An unreadable choices file must not stop the app starting; the setup preview reports it for that profile.
           const choices = await savedDestinationChoices(selectedProfile).catch(() => null);
           if (choices?.path) verificationArgs.push('--choices', choices.path);
+          else if (!choices) showToast('Saved setup choices could not be read. The check ran without them, so skipped or replaced apps show as missing.', 'warning', { id: 'destination-choices-unreadable' });
         }
         const result = await runEndstateOnce<EndstateEnvelope<EndstateVerifyData>>(
           settings,
@@ -3366,7 +3367,7 @@ function AppContent() {
                   setOverviewActionStatus(
                     'setup',
                     result.success === false || result.failed > 0 ? 'error'
-                      : !result.dryRun && (result.outcome === 'partial' || isUnknownApplyOutcome(result.outcome)) ? 'partial' : 'success',
+                      : isUnknownApplyOutcome(result.outcome) || (!result.dryRun && result.outcome === 'partial') ? 'partial' : 'success',
                   );
                   setFlowHasWork(prev => ({ ...prev, setup: true }));
                   return result;

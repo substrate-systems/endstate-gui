@@ -29,9 +29,9 @@ describe('SetupRunControls undo', () => {
     expect(screen.queryByRole('button', { name: 'Confirm undo' })).toBeNull();
   });
 
-  it('warns when a preview lists no packages before it offers confirmation', async () => {
+  it('warns that a generation switch removes more than the listed packages before it offers confirmation', async () => {
     await openPreview(async () => rollbackResult(true, { toNative: 'previous' }));
-    expect(await screen.findByText('This preview does not list the packages it will remove.')).toBeInTheDocument();
+    expect(await screen.findByText(/removes packages that this preview does not name/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Confirm undo' })).toBeInTheDocument();
   });
 

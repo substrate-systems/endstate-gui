@@ -87,10 +87,10 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **WHEN** the engine refuses the undo preview
 - **THEN** the GUI headlines it as an unavailable preview with the engine's message and offers no confirmation
 
-#### Scenario: A native generation preview lists no packages
+#### Scenario: A preview that switches a native package generation
 
-- **WHEN** a successful preview names a native package generation and lists no packages to remove
-- **THEN** the GUI says the preview does not list them before it offers confirmation
+- **WHEN** a successful preview names a native package generation, whether or not it lists side-lane packages to remove
+- **THEN** the GUI says the generation switch removes packages the preview does not name, before it offers confirmation
 
 #### Scenario: Undo keeps a preference
 
@@ -104,7 +104,8 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **AND** it does not report the setup as complete
 - **AND** the overview shows the setup in a warning state, headlined as needing review, that is neither success nor failure
 - **AND** the setup card checks failures before `partial`, because the engine also reports `partial` when an app or a setting failed, so a run with a failed item reads "Setup completed with errors"
-- **AND** an outcome the GUI does not know and a dry run with skipped items do not make the overview report success or a partial setup
+- **AND** an outcome the GUI does not know shows the overview as needing review, on a live run and on a dry run
+- **AND** a dry run with skipped items shows the overview as success, because nothing was changed and the preview lists each skipped item
 
 #### Scenario: Verify after a setup
 
@@ -119,7 +120,7 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **WHEN** the start-up verify cannot read the profile's saved choices
 - **THEN** the GUI runs that verify without them, so skipped or replaced apps are judged against the original manifest
 - **AND** the setup preview for that profile is blocked with the app's error until the file is replaced
-- **AND** the overview's verify result reflects the original manifest, not the user's choices
+- **AND** the app warns that the check ran without the choices, and the overview's verify result reflects the original manifest
 
 #### Scenario: Run undo is hidden on Windows
 
@@ -135,4 +136,5 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 #### Scenario: A result is unknown
 
 - **WHEN** the engine returns no result envelope or an outcome the GUI does not know
-- **THEN** the GUI shows the result as unknown and does not count it as success
+- **THEN** the setup card shows the result as unknown and does not count it as success
+- **AND** the overview shows an outcome the GUI does not know as needing review, and a missing envelope as an error with the unknown message as its detail

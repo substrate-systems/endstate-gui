@@ -96,7 +96,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
           {data?.warning && <p>{data.warning}</p>}
           {data?.warnings?.map(warning => <p key={warning.code}>{warning.message}</p>)}
           {data?.toNative && <p>Package generation {data.toNative}</p>}
-          {canConfirm && !data?.removedRefs?.length && data?.toNative && <p>This preview does not list the packages it will remove.</p>}
+          {canConfirm && data?.toNative && <p>The package generation switch removes packages that this preview does not name.</p>}
           {data?.removedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {ref}</p>)}
           {data?.failedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {ref}</p>)}
           <SetupSettingResults items={data?.settings} undo />

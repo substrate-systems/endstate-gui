@@ -16,7 +16,7 @@ The engine resolves package identities, discovery sources, platform support, set
 - Resolve the Unix state directory in the desktop adapter with the same rules as the engine. The alternative is a state path the engine reports.
 - Offer "Keep current output" as no choice: the setting stays skipped and the run is `partial`, as the engine reports.
 - Every live apply returns a run ID on every OS, so run undo would reach Windows. Confirming it uninstalls the run's winget and Chocolatey apps after a preview. Only a hand-written mock has exercised it. The Windows app therefore hides run undo (`isWindowsHost`) until task 2.5, the real-engine Windows run, passes; Undo settings stays. Removing the hide is a one-line change that task 2.5 owns.
-- A preview that cannot run is headlined "Undo preview unavailable", and a Nix preview that lists no packages says so before it offers confirmation.
+- A preview that cannot run is headlined "Undo preview unavailable", and a preview that switches a native package generation says that the switch removes packages the preview does not name.
 - The staging script requires the engine's catalogue, because alternatives and native package mappings read from it and a missing file silently removes those choices. Bundles stay optional.
 - Name the sidecar `endstate`, as Tauri's `externalBin` does. A deb then installs it beside the app binary and may shadow a CLI install on PATH. A distinct sidecar name is the alternative; task 2.3 decides it with the packaged result.
 - Open follow-ups: the verify card should name the skipped app rows the engine returns; verify after a restore-off run needs the engine to honour the restore filter and a reason code for its drift rows; an unreadable choices file no longer stops the app starting, but the setup preview for that profile reports it with no in-app recovery; Windows engine state lives in the install directory, so task 2.5 checks that an update keeps run undo history and a state root for Windows is a follow-up; each choice change reruns the full dry run in series; the dev bridge sets no state root.
@@ -30,4 +30,6 @@ The engine resolves package identities, discovery sources, platform support, set
 - Saved destination choices live in the app's data, so a CLI apply or verify of the same profile does not see them.
 - Home Manager files activated on Linux are reverted by neither run undo nor Undo settings; the engine reactivates Home Manager only with `rollback --to`. The run undo copy names configuration files restored by the setup, and this gap is a follow-up to verify.
 - The overview shows a result with no envelope as an error with the unknown message as its detail, not as a separate unknown state.
+- The Windows hide on run undo says nothing about Linux and macOS being proven: tasks 2.1, 2.3 and 2.6 gate the same claim there, and today only the Windows build ships.
+- The start-up verify warns with a toast when saved choices cannot be read, then runs without them.
 
