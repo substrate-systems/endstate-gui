@@ -54,12 +54,12 @@ export async function stageEngineResources({ sourceRoot, destinationRoot } = {})
   if (source === destination) throw new Error('engine resource source and destination must differ');
 
   const sourceFacts = validateEngineResources(source);
+  // The catalogue carries the alternatives and native package mappings the cross-system setup reads; without it those silently vanish.
+  if (!existsSync(join(source, 'catalog'))) throw new Error(`engine resources missing catalog directory: ${join(source, 'catalog')}`);
   await rm(destination, { recursive: true, force: true });
   await mkdir(destination, { recursive: true });
   await copyFile(join(source, 'SCHEMA_VERSION'), join(destination, 'SCHEMA_VERSION'));
   await cp(join(source, 'modules'), join(destination, 'modules'), { recursive: true });
-  // The catalogue carries the alternatives and native package mappings the cross-system setup reads; without it those silently vanish.
-  if (!existsSync(join(source, 'catalog'))) throw new Error(`engine resources missing catalog directory: ${join(source, 'catalog')}`);
   await cp(join(source, 'catalog'), join(destination, 'catalog'), { recursive: true });
   if (existsSync(join(source, 'bundles'))) await cp(join(source, 'bundles'), join(destination, 'bundles'), { recursive: true });
   const stagedFacts = validateEngineResources(destination);

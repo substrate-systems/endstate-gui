@@ -18,6 +18,7 @@ export function auditInventory(entries, expectedModuleCount = MIN_MODULE_COUNT) 
   const errors = [];
   if (!normalized.includes('endstate.exe')) errors.push('installer is missing endstate.exe at the install root');
   if (!normalized.includes('engine/schema_version')) errors.push('installer is missing engine/SCHEMA_VERSION');
+  if (!normalized.some(name => name.startsWith('engine/catalog/'))) errors.push('installer is missing engine/catalog/');
   if (moduleCount !== expectedModuleCount) {
     errors.push(`installer has ${moduleCount} engine/modules/**/module.jsonc entries; expected exactly ${expectedModuleCount}`);
   }

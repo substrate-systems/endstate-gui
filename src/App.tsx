@@ -1751,8 +1751,9 @@ function AppContent() {
       if (selectedProfile && profiles.length > 0) {
         const verificationArgs = ['--profile', selectedProfile];
         if (supportsDestinationChoices(capResult.envelope.data, 'verify')) {
-          const choices = await savedDestinationChoices(selectedProfile);
-          if (choices.path) verificationArgs.push('--choices', choices.path);
+          // An unreadable choices file must not stop the app starting; the setup preview reports it for that profile.
+          const choices = await savedDestinationChoices(selectedProfile).catch(() => null);
+          if (choices?.path) verificationArgs.push('--choices', choices.path);
         }
         const result = await runEndstateOnce<EndstateEnvelope<EndstateVerifyData>>(
           settings,

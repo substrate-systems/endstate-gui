@@ -79,7 +79,7 @@ test('resource staging refuses an engine without its catalog', async (t) => {
 });
 
 test('installer inventory accepts sidecar, schema, and a sane module catalog', () => {
-  const inventory = ['endstate-gui.exe', 'endstate.exe', 'engine/SCHEMA_VERSION'];
+  const inventory = ['endstate-gui.exe', 'endstate.exe', 'engine/SCHEMA_VERSION', 'engine/catalog/native-packages.json'];
   for (let index = 0; index < 300; index += 1) {
     inventory.push(`engine/modules/apps/app-${index}/module.jsonc`);
   }
@@ -103,8 +103,20 @@ test('installer inventory rejects catalog-shaped files outside runtime engine pa
   assert.match(result.errors.join('\n'), /engine\/modules/);
 });
 
-test('installer inventory requires the exact staged module count', () => {
+test('installer inventory rejects a package without the engine catalog', () => {
   const inventory = ['endstate.exe', 'engine/SCHEMA_VERSION'];
+  for (let index = 0; index < 300; index += 1) {
+    inventory.push(`engine/modules/apps/app-${index}/module.jsonc`);
+  }
+
+  const result = auditInventory(inventory, 300);
+
+  assert.equal(result.valid, false);
+  assert.match(result.errors.join('\n'), /engine\/catalog/);
+});
+
+test('installer inventory requires the exact staged module count', () => {
+  const inventory = ['endstate.exe', 'engine/SCHEMA_VERSION', 'engine/catalog/native-packages.json'];
   for (let index = 0; index < 300; index += 1) {
     inventory.push(`engine/modules/apps/app-${index}/module.jsonc`);
   }

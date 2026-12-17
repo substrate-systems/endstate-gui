@@ -96,8 +96,8 @@ export function SetupRunControls({ onVerify, onRollback }: {
           {data?.warnings?.map(warning => <p key={warning.code}>{warning.message}</p>)}
           {data?.toNative && <p>Package generation {data.toNative}</p>}
           {canConfirm && !data?.removedRefs?.length && data?.toNative && <p>This preview does not list the packages it will remove.</p>}
-          {data?.removedRefs?.map(ref => <p key={ref}>{canConfirm ? 'To remove' : 'Removed'} · {ref}</p>)}
-          {data?.failedRefs?.map(ref => <p key={ref}>Failed to remove · {ref}</p>)}
+          {data?.removedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {ref}</p>)}
+          {data?.failedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {ref}</p>)}
           <SetupSettingResults items={data?.settings} undo />
           {canConfirm && (
             <div className="flex flex-wrap gap-2">

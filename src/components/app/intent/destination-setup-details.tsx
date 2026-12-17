@@ -9,7 +9,7 @@ const reasons = new Map(Object.entries({
   native_metadata_missing: 'No package is listed for this system.',
   native_ambiguous: 'Several packages match this app.',
   native_approval_unavailable: 'This system does not support a separate package approval.',
-  native_preview_required: 'An administrator can preview this package separately in Endstate.',
+  native_preview_required: 'Preview this package with the endstate native command.',
   choose_playback_device: 'Choose a playback device on this computer.',
   playback_unavailable: 'The selected playback device is unavailable on this computer.',
   playback_discovery_failed: 'Endstate could not check the playback devices.',

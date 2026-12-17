@@ -18,7 +18,7 @@ The desktop app SHALL offer capture and setup through its standard controls on L
 
 ### Requirement: A portable transfer preserves the full backup
 
-The GUI SHALL save the engine's portable bundle intact. It SHALL preserve the full backup used for automatic backup and scheduled checks.
+The GUI SHALL save the engine's portable bundle intact. It SHALL preserve the full backup used for the automatic backup push and scheduled checks. A manual push of a transfer uploads the reduced file and is outside this requirement.
 
 #### Scenario: An export contains only applications
 
@@ -79,16 +79,21 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 - **WHEN** the engine refuses the undo preview
 - **THEN** the GUI headlines it as an unavailable preview with the engine's message and offers no confirmation
-- **WHEN** a successful preview lists no packages to remove
+- **WHEN** a successful preview names a native package generation and lists no packages to remove
 - **THEN** the GUI says the preview does not list them before it offers confirmation
 
 #### Scenario: Undo keeps a preference
 
-- **WHEN** the engine reports a preference as kept or warns that the run's apps stay installed
-- **THEN** the GUI headlines the undo as partially completed and shows each kept row with its reason
+- **WHEN** a confirmed undo reports a preference as kept
+- **THEN** the GUI headlines the undo as partially completed and shows each kept row with its reason and the engine's warning that the run's apps stay installed
 
 #### Scenario: The user left settings restoration off
 
 - **WHEN** the engine reports the setup as partial because settings were skipped with restoration off
 - **THEN** the GUI shows the engine's outcome and names the reason on each skipped row
 - **AND** it does not report the setup as complete
+
+#### Scenario: A result is unknown
+
+- **WHEN** the engine returns no result envelope or an outcome the GUI does not know
+- **THEN** the GUI shows the result as unknown and does not count it as success
