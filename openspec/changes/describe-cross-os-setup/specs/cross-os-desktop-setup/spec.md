@@ -98,10 +98,23 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 #### Scenario: The user left settings restoration off
 
-- **WHEN** the engine reports the setup as partial because settings were skipped with restoration off
+- **WHEN** the engine reports the setup as partial, because an action or a setting was skipped or a warning such as a configuration that is not carried was raised
 - **THEN** the GUI shows the engine's outcome and names the reason on each skipped row
 - **AND** it does not report the setup as complete
 - **AND** the overview shows the setup in a warning state that is neither success nor failure
+
+#### Scenario: Verify after a setup
+
+- **WHEN** a live setup returned a run ID and the user chooses Verify setup
+- **THEN** the GUI runs verify for the same profile with the saved choices and the same app selection
+- **AND** it headlines the result as unavailable, as finding issues, as incomplete or as complete, and names each failed check with the engine's message
+- **AND** a preference the user chose not to restore is reported by the engine as a failed check, so the headline reads "Verification found issues" after a setup that left settings restoration off
+
+#### Scenario: Saved choices cannot be read at start-up
+
+- **WHEN** the start-up verify cannot read the profile's saved choices
+- **THEN** the GUI runs that verify without them, so skipped or replaced apps are judged against the original manifest
+- **AND** the setup preview for that profile reports the unreadable file with the engine's or the app's error
 
 #### Scenario: Run undo is hidden on Windows
 

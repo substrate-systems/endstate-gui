@@ -26,3 +26,8 @@ The engine resolves package identities, discovery sources, platform support, set
 - The installer clears `engine\catalog` and `engine\bundles` on an in-place upgrade, as it already clears `engine\modules`, so an upstream deletion cannot survive.
 - Merge a source ID's app choice and playback device in the GUI, because the engine accepts a device with the lossy and non-free approvals and the GUI previously replaced the whole object.
 - The Windows desktop installer packages the catalogue from the engine release tag; CI stages it from a source checkout at that tag, and a local build uses the sibling checkout at any commit, so a dev build may pair a pinned sidecar with a newer catalogue.
+- The catalogue comes from a source checkout at the engine tag, not from the per-OS archives the engine release publishes with a catalogue seal. Those archives are the live alternative and would give task 2.3 a verified catalogue that matches the sidecar; moving to them is a follow-up.
+- Saved destination choices live in the app's data, so a CLI apply or verify of the same profile does not see them.
+- Home Manager files activated on Linux are reverted by neither run undo nor Undo settings; the engine reactivates Home Manager only with `rollback --to`. The run undo copy names configuration files restored by the setup, and this gap is a follow-up to verify.
+- The overview shows a result with no envelope as an error with the unknown message as its detail, not as a separate unknown state.
+
