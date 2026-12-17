@@ -15,7 +15,7 @@ The system SHALL support two engine resolution modes: bundled (production defaul
 
 ### Requirement: Unix packages launch a matching engine with its published assets
 
-The desktop build SHALL stage the engine for the package's operating system and CPU architecture. The build SHALL package the published engine catalogue and schema and SHALL fail when the catalogue is missing. Published bundle definitions SHALL accompany the engine when present. The package SHALL exclude captured user payload and state.
+The desktop build SHALL stage the engine for the package's operating system and CPU architecture. The build SHALL package the engine catalogue and schema and SHALL fail when the catalogue is missing. Published bundle definitions SHALL accompany the engine when present. The package SHALL exclude captured user payload and state.
 
 #### Scenario: An installed Linux desktop app starts its engine
 
@@ -49,7 +49,7 @@ The initial Linux release SHALL verify AppImage and deb packages on advertised a
 
 ### Requirement: Engine tree is included in NSIS installer
 
-The Tauri build SHALL stage the native engine as a sidecar and bundle the published catalogue (`engine/catalog/`), module definitions, schema version and, when present, bundle definitions as resources under `engine/`. The Windows installer audit SHALL reject a package that lacks `engine/catalog/`. An in-place upgrade SHALL clear `engine/modules`, `engine/catalog` and `engine/bundles` before it extracts the new ones. The package SHALL NOT contain the former PowerShell script tree.
+The Tauri build SHALL stage the native engine as a sidecar and bundle the catalogue (`engine/catalog/`), module definitions, schema version and, when present, bundle definitions as resources under `engine/`. The Windows installer audit SHALL reject a package that lacks `engine/catalog/`. An in-place upgrade SHALL clear `engine/modules`, `engine/catalog` and `engine/bundles` before it extracts the new ones. The package SHALL NOT contain the former PowerShell script tree.
 
 #### Scenario: Build includes engine tree
 - **WHEN** `npm run tauri build` is executed

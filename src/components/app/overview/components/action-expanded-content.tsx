@@ -220,8 +220,8 @@ export function ActionExpandedContent({
             <div className="flex items-center gap-3 bg-warning/10 rounded-md px-3 py-3">
               <XCircle className="h-4 w-4 text-warning" />
               <div className="flex-1">
-                <p className="text-sm font-medium text-warning">Setup partially completed</p>
-                <p className="text-xs text-muted-foreground">Some apps or settings were skipped. Open Details to see each one and why.</p>
+                <p className="text-sm font-medium text-warning">Setup needs review</p>
+                <p className="text-xs text-muted-foreground">Some items were skipped, failed or could not be confirmed. Open Details to see each one and why.</p>
               </div>
               <Button
                 variant="ghost"

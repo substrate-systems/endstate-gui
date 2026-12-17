@@ -49,3 +49,15 @@ describe('SetupRunControls undo', () => {
     expect(screen.getByText(/apps stay installed/)).toBeInTheDocument();
   });
 });
+
+describe('SetupRunControls verify', () => {
+  it('headlines a verify that errored as unavailable, not as issues found', async () => {
+    const verify = async () => ({
+      success: false,
+      envelope: { schemaVersion: '1.0', cliVersion: 'test', command: 'verify', runId: 'run', timestampUtc: '2026-12-17T00:00:00Z', success: false, error: { code: 'MANIFEST_NOT_FOUND', message: 'No manifest.' } },
+    }) as never;
+    renderWithProviders(<SetupRunControls onVerify={verify} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Verify setup' }));
+    expect(await screen.findByText('Verification unavailable')).toBeInTheDocument();
+  });
+});

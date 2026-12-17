@@ -26,6 +26,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
   const incomplete = !summary || !items || summary.total !== items.length ||
     summary.total !== summary.pass + summary.fail + (summary.skipped ?? 0);
   const verificationTitle = !verification ? 'Verification result unavailable'
+    : verification.error ? 'Verification unavailable'
     : !verification.success || summary?.fail || failed?.length ? 'Verification found issues'
     : incomplete || !summary.total || summary.skipped ? 'Verification incomplete'
     : 'Verification complete';
@@ -69,7 +70,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
         )}
       </div>
       {onRollback && !canConfirm && !finished && (
-        <p className="text-xs text-muted-foreground">Undo reverses the apps and portable preferences this setup changed. It leaves restored configuration files to Undo settings.</p>
+        <p className="text-xs text-muted-foreground">Undo reverses the apps and portable preferences this setup changed. It leaves restored configuration files to Undo settings, and files that Home Manager activated on Linux stay as they are.</p>
       )}
       {pending && <p role="status" className="text-sm text-muted-foreground">{pending}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

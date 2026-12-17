@@ -3365,7 +3365,8 @@ function AppContent() {
                   const result = await handleApplyFromOverview(profile, restoreOptions);
                   setOverviewActionStatus(
                     'setup',
-                    result.success === false || result.failed > 0 ? 'error' : result.outcome === 'partial' ? 'partial' : 'success',
+                    result.success === false || result.failed > 0 ? 'error'
+                      : !result.dryRun && (result.outcome === 'partial' || isUnknownApplyOutcome(result.outcome)) ? 'partial' : 'success',
                   );
                   setFlowHasWork(prev => ({ ...prev, setup: true }));
                   return result;

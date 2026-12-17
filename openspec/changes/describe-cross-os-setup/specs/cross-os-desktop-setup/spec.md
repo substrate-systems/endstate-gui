@@ -56,7 +56,7 @@ The GUI SHALL present only options supplied by the engine for the current destin
 
 - **WHEN** the user picks a playback device for an app that has a lossy or non-free approval, or changes the approval for an app that has a playback device
 - **THEN** the GUI keeps the other choice
-- **AND** a skip or an alternative replaces the device, which the engine refuses to combine
+- **AND** a skip or an alternative replaces the device, which the engine refuses to combine, and choosing a device for an app that has a skip or an alternative replaces that skip or alternative
 
 #### Scenario: The user changes an app choice
 
@@ -79,6 +79,7 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 - **WHEN** the result screen offers run undo for a run that also restored configuration files
 - **THEN** the GUI states that run undo reverses the apps and portable preferences and leaves the files to Undo settings
+- **AND** it says that files Home Manager activated on Linux stay as they are, because neither run undo nor Undo settings reverts them
 - **AND** Undo settings stays available
 
 #### Scenario: An undo preview cannot run or cannot list packages
@@ -101,20 +102,24 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **WHEN** the engine reports the setup as partial, because an action or a setting was skipped or a warning such as a configuration that is not carried was raised
 - **THEN** the GUI shows the engine's outcome and names the reason on each skipped row
 - **AND** it does not report the setup as complete
-- **AND** the overview shows the setup in a warning state that is neither success nor failure
+- **AND** the overview shows the setup in a warning state, headlined as needing review, that is neither success nor failure
+- **AND** the setup card checks failures before `partial`, because the engine also reports `partial` when an app or a setting failed, so a run with a failed item reads "Setup completed with errors"
+- **AND** an outcome the GUI does not know and a dry run with skipped items do not make the overview report success or a partial setup
 
 #### Scenario: Verify after a setup
 
 - **WHEN** a live setup returned a run ID and the user chooses Verify setup
 - **THEN** the GUI runs verify for the same profile with the saved choices and the same app selection
 - **AND** it headlines the result as unavailable, as finding issues, as incomplete or as complete, and names each failed check with the engine's message
-- **AND** a preference the user chose not to restore is reported by the engine as a failed check, so the headline reads "Verification found issues" after a setup that left settings restoration off
+- **AND** an error envelope is headlined as unavailable, not as issues found
+- **AND** while the engine's verify has no restore filter, a preference the user chose not to restore is reported as a failed check, so the headline reads "Verification found issues" after a setup that left settings restoration off
 
 #### Scenario: Saved choices cannot be read at start-up
 
 - **WHEN** the start-up verify cannot read the profile's saved choices
 - **THEN** the GUI runs that verify without them, so skipped or replaced apps are judged against the original manifest
-- **AND** the setup preview for that profile reports the unreadable file with the engine's or the app's error
+- **AND** the setup preview for that profile is blocked with the app's error until the file is replaced
+- **AND** the overview's verify result reflects the original manifest, not the user's choices
 
 #### Scenario: Run undo is hidden on Windows
 
@@ -124,7 +129,8 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 #### Scenario: Run undo is available only for the run just applied
 
 - **WHEN** the user leaves the setup result or restarts the app
-- **THEN** the GUI no longer offers run undo for that run, and the CLI still can
+- **THEN** the GUI no longer offers run undo for that run
+- **AND** on Linux and macOS the CLI can still undo it, because it shares the app's state directory; on Windows the GUI's state is separate and no tool undoes the run
 
 #### Scenario: A result is unknown
 

@@ -578,8 +578,8 @@ export function SetupFlow({
   else if (applyResult?.dryRun) {
     applyVerdict = applyHasErrors ? 'Preview completed with errors — nothing was installed' : 'Preview complete — nothing was installed';
   } else if (applyResult?.outcome === 'failed') applyVerdict = 'Setup failed';
-  else if (partialApply) applyVerdict = 'Setup partially completed';
   else if (applyHasErrors) applyVerdict = 'Setup completed with errors';
+  else if (partialApply) applyVerdict = 'Setup partially completed';
   const reduced = prefersReducedMotion();
   const transition = reduced
     ? { duration: 0.01 }
