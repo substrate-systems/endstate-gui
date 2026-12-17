@@ -40,7 +40,7 @@ The system SHALL support three engine resolution modes: bundled (production defa
 - **WHEN** engineMode is "bundled"
 - **AND** the app is running from Cargo output
 - **THEN** the matching sidecar and its catalogue are available in that layout
-- **AND** otherwise the system falls back to PATH resolution
+- **AND** a missing bundled engine is reported as an error, with no fallback to PATH
 
 #### Scenario: PATH mode resolves from system PATH
 - **WHEN** engineMode is "path"
@@ -49,3 +49,13 @@ The system SHALL support three engine resolution modes: bundled (production defa
 #### Scenario: Script mode uses configured path
 - **WHEN** engineMode is "script"
 - **THEN** the engine is resolved from the user-configured script path
+
+### Requirement: Engine tree is included in NSIS installer
+
+The Tauri build SHALL stage the native engine as a sidecar and bundle the published catalogue, bundle definitions and schema version as resources under `engine/`. The package SHALL NOT contain the former PowerShell script tree.
+
+#### Scenario: Build includes engine tree
+- **WHEN** `npm run tauri build` is executed
+- **AND** the pinned engine release is staged
+- **THEN** the installer includes the engine executable, `engine/modules/`, `engine/bundles/` and `engine/SCHEMA_VERSION`
+- **AND** it excludes `engine/bin/`, `engine/engine/`, `engine/drivers/`, `engine/restorers/` and `engine/verifiers/`
