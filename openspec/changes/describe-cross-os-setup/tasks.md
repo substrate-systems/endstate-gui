@@ -11,3 +11,4 @@
 - [x] 2.2 Exercise the desktop flow in Chromium against a hand-written engine mock. A real-engine run is still open.
 - [ ] 2.3 Verify the full lifecycle with the integrated engine in signed AppImage and deb packages, including where a deb installs the sidecar so it does not shadow a CLI install.
 - [ ] 2.4 Verify all Linux updater assets before authorising public Linux delivery.
+- [ ] 2.5 Run setup, verify and run undo on Windows against the released engine, because the shipping Windows app now offers run undo.

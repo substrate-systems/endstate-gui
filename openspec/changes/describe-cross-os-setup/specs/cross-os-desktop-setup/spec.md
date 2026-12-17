@@ -75,6 +75,13 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **THEN** the GUI states that run undo reverses the apps and portable preferences and leaves the files to Undo settings
 - **AND** Undo settings stays available
 
+#### Scenario: An undo preview cannot run or cannot list packages
+
+- **WHEN** the engine refuses the undo preview
+- **THEN** the GUI headlines it as an unavailable preview with the engine's message and offers no confirmation
+- **WHEN** a successful preview lists no packages to remove
+- **THEN** the GUI says the preview does not list them before it offers confirmation
+
 #### Scenario: Undo keeps a preference
 
 - **WHEN** the engine reports a preference as kept or warns that the run's apps stay installed

@@ -1,0 +1,51 @@
+import { describe, it, expect } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { renderWithProviders, screen } from '../../../test/test-utils';
+import { SetupRunControls } from './setup-run-controls';
+import type { EndstateRollbackData } from '../../../types';
+
+function rollbackResult(success: boolean, data?: Partial<EndstateRollbackData>, message?: string) {
+  return {
+    success,
+    envelope: {
+      schemaVersion: '1.0', cliVersion: 'test', command: 'rollback', runId: 'run', timestampUtc: '2026-12-17T00:00:00Z',
+      success,
+      data: data ? { dryRun: true, ...data } : undefined,
+      error: message ? { code: 'ROLLBACK_FAILED', message } : undefined,
+    },
+  } as never;
+}
+
+async function openPreview(onRollback: (dryRun: boolean) => Promise<never>) {
+  renderWithProviders(<SetupRunControls onRollback={onRollback} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
+}
+
+describe('SetupRunControls undo', () => {
+  it('says a preview that cannot run is unavailable, not a failed undo', async () => {
+    await openPreview(async () => rollbackResult(false, undefined, 'Only the newest outstanding apply run can be undone.'));
+    expect(await screen.findByText('Undo preview unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Only the newest outstanding apply run can be undone.');
+    expect(screen.queryByRole('button', { name: 'Confirm undo' })).toBeNull();
+  });
+
+  it('warns when a preview lists no packages before it offers confirmation', async () => {
+    await openPreview(async () => rollbackResult(true, { toNative: 'previous' }));
+    expect(await screen.findByText('This preview does not list the packages it will remove.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm undo' })).toBeInTheDocument();
+  });
+
+  it('headlines a confirmed undo that kept a preference as partial and names the kept row', async () => {
+    await openPreview(async dryRun => dryRun
+      ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
+      : rollbackResult(true, {
+        dryRun: false,
+        settings: [{ appId: 'editor', moduleId: 'apps.editor', id: 'wrap', class: 'exact', status: 'kept', reason: 'setting_conflict' }],
+        warnings: [{ code: 'packages_kept', message: "This run's apps stay installed with the kept preferences." }],
+      } as never));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByText(/Kept/)).toBeInTheDocument();
+    expect(screen.getByText(/apps stay installed/)).toBeInTheDocument();
+  });
+});

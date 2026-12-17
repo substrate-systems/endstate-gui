@@ -2,13 +2,13 @@
 
 ### Requirement: Unix packages launch a matching engine with its published assets
 
-The desktop build SHALL stage the engine for the package's operating system and CPU architecture. The build SHALL package the published engine catalogue and schema. Published bundle definitions and catalogue assets SHALL accompany the engine when present. The package SHALL exclude captured user payload and state.
+The desktop build SHALL stage the engine for the package's operating system and CPU architecture. The build SHALL package the published engine catalogue and schema and SHALL fail when the catalogue is missing. Published bundle definitions SHALL accompany the engine when present. The package SHALL exclude captured user payload and state.
 
 #### Scenario: An installed Linux desktop app starts its engine
 
 - **WHEN** the installed desktop app requests capabilities
 - **THEN** it launches the adjacent executable sidecar
-- **AND** it passes the Tauri resource directory's engine catalogue and an independent writable user state path
+- **AND** it passes the Tauri resource directory's engine catalogue and the same writable user state directory as the CLI
 
 #### Scenario: A native Unix development build runs from Cargo output
 

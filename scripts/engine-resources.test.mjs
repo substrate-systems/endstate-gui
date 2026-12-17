@@ -67,6 +67,17 @@ test('installer inventory rejects a two-executable package', () => {
   assert.match(result.errors.join('\n'), /expected exactly 300/);
 });
 
+test('resource staging refuses an engine without its catalog', async (t) => {
+  const source = await mkdtemp(join(tmpdir(), 'endstate-engine-source-'));
+  const destination = await mkdtemp(join(tmpdir(), 'endstate-engine-stage-'));
+  t.after(() => Promise.all([
+    rm(source, { recursive: true, force: true }),
+    rm(destination, { recursive: true, force: true }),
+  ]));
+  await makeCatalog(source, 300);
+  await assert.rejects(stageEngineResources({ sourceRoot: source, destinationRoot: destination }), /missing catalog directory/);
+});
+
 test('installer inventory accepts sidecar, schema, and a sane module catalog', () => {
   const inventory = ['endstate-gui.exe', 'endstate.exe', 'engine/SCHEMA_VERSION'];
   for (let index = 0; index < 300; index += 1) {

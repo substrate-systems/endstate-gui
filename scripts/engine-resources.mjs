@@ -58,10 +58,10 @@ export async function stageEngineResources({ sourceRoot, destinationRoot } = {})
   await mkdir(destination, { recursive: true });
   await copyFile(join(source, 'SCHEMA_VERSION'), join(destination, 'SCHEMA_VERSION'));
   await cp(join(source, 'modules'), join(destination, 'modules'), { recursive: true });
-  for (const directory of ['bundles', 'catalog']) {
-    const asset = join(source, directory);
-    if (existsSync(asset)) await cp(asset, join(destination, directory), { recursive: true });
-  }
+  // The catalogue carries the alternatives and native package mappings the cross-system setup reads; without it those silently vanish.
+  if (!existsSync(join(source, 'catalog'))) throw new Error(`engine resources missing catalog directory: ${join(source, 'catalog')}`);
+  await cp(join(source, 'catalog'), join(destination, 'catalog'), { recursive: true });
+  if (existsSync(join(source, 'bundles'))) await cp(join(source, 'bundles'), join(destination, 'bundles'), { recursive: true });
   const stagedFacts = validateEngineResources(destination);
   if (stagedFacts.moduleCount !== sourceFacts.moduleCount) {
     throw new Error(`staged module count ${stagedFacts.moduleCount} does not match source count ${sourceFacts.moduleCount}`);

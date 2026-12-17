@@ -15,6 +15,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
   const [checked, setChecked] = useState<CheckResult<EndstateVerifyData> | null>(null);
   const [rollback, setRollback] = useState<CheckResult<EndstateRollbackData> | null>(null);
   const [error, setError] = useState('');
+  const [previewed, setPreviewed] = useState(true);
   const data = rollback?.envelope?.data;
   const canConfirm = rollback?.envelope?.success === true && data?.dryRun === true && !data.partial;
   const finished = data?.dryRun === false;
@@ -48,6 +49,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
     setPending(dryRun ? 'Checking undo…' : 'Undoing changes…');
     setError('');
     setRollback(null);
+    setPreviewed(dryRun);
     if (!dryRun) setChecked(null);
     try {
       setRollback(await onRollback(dryRun));
@@ -87,12 +89,13 @@ export function SetupRunControls({ onVerify, onRollback }: {
       {rollback && (
         <div className="space-y-2 rounded-md border p-3 text-xs">
           <p className="font-medium">
-            {canConfirm ? 'Undo preview' : data?.partial || data?.settings?.some(item => item.status === 'kept') ? 'Undo partially completed' : finished && rollback.envelope?.success ? 'Undo complete' : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
+            {canConfirm ? 'Undo preview' : previewed && rollback.envelope ? 'Undo preview unavailable' : data?.partial || data?.settings?.some(item => item.status === 'kept') ? 'Undo partially completed' : finished && rollback.envelope?.success ? 'Undo complete' : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
           </p>
           {rollback.envelope?.error && <p role="alert">{rollback.envelope.error.message}</p>}
           {data?.warning && <p>{data.warning}</p>}
           {data?.warnings?.map(warning => <p key={warning.code}>{warning.message}</p>)}
           {data?.toNative && <p>Package generation {data.toNative}</p>}
+          {canConfirm && !data?.removedRefs?.length && data?.toNative && <p>This preview does not list the packages it will remove.</p>}
           {data?.removedRefs?.map(ref => <p key={ref}>{canConfirm ? 'To remove' : 'Removed'} · {ref}</p>)}
           {data?.failedRefs?.map(ref => <p key={ref}>Failed to remove · {ref}</p>)}
           <SetupSettingResults items={data?.settings} undo />
