@@ -1,6 +1,6 @@
 import { invoke, isBrowserBridgeMode } from './tauri-bridge';
 import { engineSupportsCommandFlag } from './apply-capabilities';
-import type { DestinationChoices, EndstateCapabilitiesData } from '@/types';
+import type { DestinationChoice, DestinationChoices, EndstateCapabilitiesData } from '@/types';
 
 export function supportsDestinationChoices(
   capabilities: EndstateCapabilitiesData | undefined,
@@ -16,4 +16,31 @@ export async function savedDestinationChoices(profilePath: string, apps?: Destin
     profileKey,
     ...(apps === undefined ? {} : { apps }),
   });
+}
+
+type ChoiceScope = 'app' | 'device';
+
+/**
+ * One source ID carries an app choice and a playback device. The engine accepts
+ * a device with the lossy and non-free approvals but not with a skip or an
+ * alternative, so changing one control must keep the others it can coexist with.
+ */
+export function mergeDestinationChoice(
+  existing: DestinationChoice | undefined,
+  next: DestinationChoice | null,
+  scope: ChoiceScope,
+): DestinationChoice | null {
+  const device = existing && 'playbackDevice' in existing ? existing.playbackDevice : undefined;
+  const consent = {
+    ...(existing && 'allowLossy' in existing && existing.allowLossy ? { allowLossy: true as const } : {}),
+    ...(existing && 'allowUnfree' in existing && existing.allowUnfree ? { allowUnfree: true as const } : {}),
+  };
+  if (scope === 'device') {
+    const chosen = next && 'playbackDevice' in next ? next.playbackDevice : undefined;
+    if (chosen) return { ...consent, playbackDevice: chosen };
+    return Object.keys(consent).length ? (consent as DestinationChoice) : null;
+  }
+  if (!next) return device ? { playbackDevice: device } : null;
+  if ('skip' in next || 'alternative' in next) return next;
+  return device ? { ...next, playbackDevice: device } : next;
 }

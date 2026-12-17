@@ -854,6 +854,7 @@ export function SaveFlow({
                       pending) and 'paused' (auth lost), where it's the recovery. */}
                   {onPushToHostedBackup &&
                     result.outputPath &&
+                    !result.portable &&
                     autoBackupState !== 'backing-up' &&
                     autoBackupState !== 'backed-up' && (
                     <Button

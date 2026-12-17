@@ -50,7 +50,7 @@ export function DestinationSetupDetails({
 }: {
   actions: ApplyAction[] | undefined;
   choices?: DestinationChoices;
-  onChange?: (sourceId: string, choice: DestinationChoice | null) => void;
+  onChange?: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
 }) {
   const mapped = actions?.filter(action => action.mapping) ?? [];
   if (!mapped.length) return null;
@@ -175,14 +175,14 @@ function PlaybackDeviceChoice({ sourceId, devices, choices, onChange }: {
   sourceId: string;
   devices: string[];
   choices: DestinationChoices;
-  onChange: (sourceId: string, choice: DestinationChoice | null) => void;
+  onChange: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
 }) {
   const saved = choices[sourceId];
   const selected = saved && 'playbackDevice' in saved ? saved.playbackDevice : '';
   return (
     <Select value={selected || 'keep'} onValueChange={(id) => {
-      if (id === 'keep') onChange(sourceId, null);
-      else if (devices.includes(id)) onChange(sourceId, { playbackDevice: id });
+      if (id === 'keep') onChange(sourceId, null, 'device');
+      else if (devices.includes(id)) onChange(sourceId, { playbackDevice: id }, 'device');
     }}>
       <SelectTrigger aria-label={`Playback device for ${sourceId}`} className="mt-2 h-8">
         <SelectValue />
@@ -200,7 +200,7 @@ function PlaybackDeviceChoice({ sourceId, devices, choices, onChange }: {
 
 export function SetupSettingResults({ items, undo = false, choices, onChange }: {
   choices?: DestinationChoices;
-  onChange?: (sourceId: string, choice: DestinationChoice | null) => void;
+  onChange?: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
   items: Array<Pick<PortableSettingResult, 'id' | 'status' | 'reason' | 'sourceId' | 'playbackDevices'> & { appId?: string; moduleId?: string; name?: string }> | undefined;
   undo?: boolean;
 }) {

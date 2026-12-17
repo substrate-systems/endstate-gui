@@ -208,6 +208,35 @@ export function ActionExpandedContent({
           </motion.div>
         )}
 
+        {/* Setup: the engine reported a partial outcome (items skipped, nothing failed) */}
+        {action === 'setup' && showResult && actionStatus === 'partial' && (
+          <motion.div
+            key="setup-partial"
+            variants={fadeSlideVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+          >
+            <div className="flex items-center gap-3 bg-warning/10 rounded-md px-3 py-3">
+              <XCircle className="h-4 w-4 text-warning" />
+              <div className="flex-1">
+                <p className="text-sm font-medium text-warning">Setup partially completed</p>
+                <p className="text-xs text-muted-foreground">Some apps or settings were skipped. Open Details to see each one and why.</p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onShowDetails();
+                }}
+              >
+                Details
+              </Button>
+            </div>
+          </motion.div>
+        )}
+
         {/* Setup: error (partial or fatal) */}
         {action === 'setup' && showResult && actionStatus === 'error' && (
           <motion.div

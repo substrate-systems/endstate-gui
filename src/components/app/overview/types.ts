@@ -8,7 +8,7 @@ import type { DiscoveredProfile } from '@/file-discovery';
 import type { RestoreResult, RestoreIntent, CaptureConfigModule } from '@/types';
 
 export type ActionType = 'capture' | 'setup' | 'check' | null;
-export type ActionStatus = 'idle' | 'running' | 'success' | 'error';
+export type ActionStatus = 'idle' | 'running' | 'success' | 'partial' | 'error';
 export type SetupIntent = 'preview' | 'apply';
 export type ActiveFlow = 'none' | 'capture' | 'setup';
 

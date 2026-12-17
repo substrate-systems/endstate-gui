@@ -72,6 +72,8 @@ import { ProfileStorageChip } from '@/components/app/backup/profile-storage-chip
 import { CommandWarningList } from '@/components/app/command-warning-list';
 import { DestinationSetupDetails, SetupSettingResults } from './destination-setup-details';
 import { SetupRunControls } from './setup-run-controls';
+import { mergeDestinationChoice } from '@/lib/destination-choices';
+import { isWindowsHost } from '@/lib/host-os';
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
   | 'undo-checking' | 'undo-confirm' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
@@ -792,10 +794,11 @@ export function SetupFlow({
     handleSelectProfile(profile);
   };
 
-  const changeDestinationChoice = (sourceId: string, choice: DestinationChoices[string] | null) => {
+  const changeDestinationChoice = (sourceId: string, choice: DestinationChoices[string] | null, scope: 'app' | 'device' = 'app') => {
     if (!selectedProfile || interactionBlocked || !previewResult?.destinationChoices) return;
     const choices = { ...previewResult.destinationChoices };
-    if (choice) choices[sourceId] = choice;
+    const merged = mergeDestinationChoice(choices[sourceId], choice, scope);
+    if (merged) choices[sourceId] = merged;
     else delete choices[sourceId];
     const chosenAppId = previewResult.actions?.find(action => action.mapping?.sourceId === sourceId)?.id;
     void handlePreview(selectedProfile, restoreIntent, choices, chosenAppId);
@@ -2205,7 +2208,7 @@ export function SetupFlow({
                   <SetupRunControls
                     key={applyResult.stateRunId}
                     onVerify={onVerifyRun ? () => onVerifyRun(selectedProfile, previewResult?.destinationChoicesPath, applyResult.onlyAppIds) : undefined}
-                    onRollback={onRollbackRun ? dryRun => onRollbackRun(applyResult.stateRunId!, dryRun) : undefined}
+                    onRollback={onRollbackRun && !isWindowsHost() ? dryRun => onRollbackRun(applyResult.stateRunId!, dryRun) : undefined}
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">

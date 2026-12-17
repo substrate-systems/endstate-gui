@@ -635,9 +635,12 @@ Section Install
   ; partitioned away and hard-failed capture (Artexis10/endstate#191): a stale
   ; apps/wsl-config kept claiming %USERPROFILE%\.wslconfig alongside apps.wsl.
   ; The catalog is installer-owned and fully re-extracted below, so clearing it
-  ; first is safe. Scoped deliberately to engine\modules — engine\state holds
+  ; first is safe. Scoped deliberately to engine\modules, engine\catalog and engine\bundles — engine\state holds
   ; user data (apply backups, generations, schedule) and must never be touched.
+  ; The package catalogue and bundles are installer-owned the same way: a mapping or bundle deleted upstream must not survive an upgrade.
   RMDir /r "$INSTDIR\engine\modules"
+  RMDir /r "$INSTDIR\engine\catalog"
+  RMDir /r "$INSTDIR\engine\bundles"
 
   ; Copy resources
   {{#each resources_dirs}}

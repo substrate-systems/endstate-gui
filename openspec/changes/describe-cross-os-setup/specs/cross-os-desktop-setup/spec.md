@@ -18,7 +18,7 @@ The desktop app SHALL offer capture and setup through its standard controls on L
 
 ### Requirement: A portable transfer preserves the full backup
 
-The GUI SHALL save the engine's portable bundle intact. It SHALL preserve the full backup used for the automatic backup push and scheduled checks. A manual push of a transfer uploads the reduced file and is outside this requirement.
+The GUI SHALL save the engine's portable bundle intact. It SHALL preserve the full backup used for the automatic backup push and scheduled checks. The GUI SHALL NOT offer to push a transfer as a backup, because that would replace the hosted full backup with the reduced file.
 
 #### Scenario: An export contains only applications
 
@@ -52,6 +52,12 @@ The GUI SHALL present only options supplied by the engine for the current destin
 - **THEN** the GUI presents separate controls for each approval
 - **AND** approving one does not supply the other or grant administrative permission
 
+#### Scenario: One control changes while another choice exists for the same app
+
+- **WHEN** the user picks a playback device for an app that has a lossy or non-free approval, or changes the approval for an app that has a playback device
+- **THEN** the GUI keeps the other choice
+- **AND** a skip or an alternative replaces the device, which the engine refuses to combine
+
 #### Scenario: The user changes an app choice
 
 - **WHEN** the user selects an engine-supplied option, skips the app or clears a saved choice
@@ -79,6 +85,9 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 - **WHEN** the engine refuses the undo preview
 - **THEN** the GUI headlines it as an unavailable preview with the engine's message and offers no confirmation
+
+#### Scenario: A native generation preview lists no packages
+
 - **WHEN** a successful preview names a native package generation and lists no packages to remove
 - **THEN** the GUI says the preview does not list them before it offers confirmation
 
@@ -92,6 +101,17 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **WHEN** the engine reports the setup as partial because settings were skipped with restoration off
 - **THEN** the GUI shows the engine's outcome and names the reason on each skipped row
 - **AND** it does not report the setup as complete
+- **AND** the overview shows the setup in a warning state that is neither success nor failure
+
+#### Scenario: Run undo is hidden on Windows
+
+- **WHEN** the setup result is shown on Windows
+- **THEN** the GUI offers Undo settings but not run undo, until the Windows acceptance run has passed
+
+#### Scenario: Run undo is available only for the run just applied
+
+- **WHEN** the user leaves the setup result or restarts the app
+- **THEN** the GUI no longer offers run undo for that run, and the CLI still can
 
 #### Scenario: A result is unknown
 

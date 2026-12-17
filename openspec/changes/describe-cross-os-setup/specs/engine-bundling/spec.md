@@ -20,7 +20,7 @@ The desktop build SHALL stage the engine for the package's operating system and 
 #### Scenario: An installed Linux desktop app starts its engine
 
 - **WHEN** the installed desktop app requests capabilities
-- **THEN** it launches the adjacent executable sidecar
+- **THEN** it launches the adjacent executable sidecar, which the Debian package installs as `endstate` beside the app binary; task 2.3 decides whether that name may shadow a CLI install
 - **AND** it passes the Tauri resource directory's engine catalogue and the same writable user state directory as the CLI
 
 #### Scenario: A native Unix development build runs from Cargo output
@@ -49,7 +49,7 @@ The initial Linux release SHALL verify AppImage and deb packages on advertised a
 
 ### Requirement: Engine tree is included in NSIS installer
 
-The Tauri build SHALL stage the native engine as a sidecar and bundle the published catalogue (`engine/catalog/`), module definitions, schema version and, when present, bundle definitions as resources under `engine/`. The Windows installer audit SHALL reject a package that lacks `engine/catalog/`. The package SHALL NOT contain the former PowerShell script tree.
+The Tauri build SHALL stage the native engine as a sidecar and bundle the published catalogue (`engine/catalog/`), module definitions, schema version and, when present, bundle definitions as resources under `engine/`. The Windows installer audit SHALL reject a package that lacks `engine/catalog/`. An in-place upgrade SHALL clear `engine/modules`, `engine/catalog` and `engine/bundles` before it extracts the new ones. The package SHALL NOT contain the former PowerShell script tree.
 
 #### Scenario: Build includes engine tree
 - **WHEN** `npm run tauri build` is executed

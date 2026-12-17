@@ -28,7 +28,7 @@ interface E2EHookDependencies {
   ) => void;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   setActionResultByAction: React.Dispatch<React.SetStateAction<Record<string, ActionResult | null>>>;
-  setActionStatusByAction: React.Dispatch<React.SetStateAction<Record<string, 'idle' | 'running' | 'success' | 'error'>>>;
+  setActionStatusByAction: React.Dispatch<React.SetStateAction<Record<string, 'idle' | 'running' | 'success' | 'partial' | 'error'>>>;
   setProfiles: React.Dispatch<React.SetStateAction<DiscoveredProfile[]>>;
   setSelectedProfile: React.Dispatch<React.SetStateAction<string>>;
   setSelectedProfilePath: React.Dispatch<React.SetStateAction<string>>;

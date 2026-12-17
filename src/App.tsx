@@ -491,7 +491,7 @@ function AppContent() {
   
   // Overview action state - tracks which action is running and its status
   type OverviewActionType = 'capture' | 'setup' | 'check' | null;
-  type OverviewActionStatus = 'idle' | 'running' | 'success' | 'error';
+  type OverviewActionStatus = 'idle' | 'running' | 'success' | 'partial' | 'error';
   
   // Per-app event for detailed tracking - uses AppEvent from apply-utils
   
@@ -3365,7 +3365,7 @@ function AppContent() {
                   const result = await handleApplyFromOverview(profile, restoreOptions);
                   setOverviewActionStatus(
                     'setup',
-                    result.success === false || result.failed > 0 || result.outcome === 'partial' ? 'error' : 'success',
+                    result.success === false || result.failed > 0 ? 'error' : result.outcome === 'partial' ? 'partial' : 'success',
                   );
                   setFlowHasWork(prev => ({ ...prev, setup: true }));
                   return result;

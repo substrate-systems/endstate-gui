@@ -759,8 +759,9 @@ export interface ApplyAction {
   mapping?: DestinationMapping;
 }
 
-export type DestinationChoice = { alternative: string } | { skip: true } | { playbackDevice: string }
-  | { allowLossy: true; allowUnfree?: true } | { allowUnfree: true; allowLossy?: true };
+export type DestinationChoice = { alternative: string } | { skip: true }
+  | { playbackDevice: string; allowLossy?: true; allowUnfree?: true }
+  | { allowLossy: true; allowUnfree?: true; playbackDevice?: string } | { allowUnfree: true; allowLossy?: true; playbackDevice?: string };
 export type DestinationChoices = Record<string, DestinationChoice>;
 
 export interface DestinationMapping {

@@ -72,6 +72,19 @@ describe('SaveFlow — Push to hosted backup CTA', () => {
     expect(onPush).toHaveBeenCalledWith('C:\\cache\\capture-123.jsonc');
   });
 
+  it('does not offer to push a transfer, which would replace the full backup with the reduced file', async () => {
+    renderWithProviders(
+      <SaveFlow
+        {...baseProps}
+        onStartCapture={vi.fn().mockResolvedValue({ ...captureResult, portable: true })}
+        onPushToHostedBackup={vi.fn()}
+      />,
+    );
+
+    await reachDoneState();
+    expect(screen.queryByTestId('save-flow-push-to-backup')).not.toBeInTheDocument();
+  });
+
   it('does not render the push button when the capture has no outputPath', async () => {
     const onPush = vi.fn();
     renderWithProviders(
