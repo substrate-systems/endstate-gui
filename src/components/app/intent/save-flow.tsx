@@ -898,6 +898,7 @@ export function SaveFlow({
                     {!result.portable && (
                       <p className="text-xs text-muted-foreground mt-1">Review which apps and settings can be restored on another computer.</p>
                     )}
+                    {appsOnlyTransfer && <p className="text-xs text-muted-foreground mt-1">No portable preferences captured</p>}
                     {savedPath && (
                       <p className="text-xs text-muted-foreground mt-3 break-all">{savedPath}</p>
                     )}
