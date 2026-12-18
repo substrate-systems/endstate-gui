@@ -73,7 +73,6 @@ import { CommandWarningList } from '@/components/app/command-warning-list';
 import { DestinationSetupDetails, SetupSettingResults } from './destination-setup-details';
 import { SetupRunControls } from './setup-run-controls';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
-import { isWindowsHost } from '@/lib/host-os';
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
   | 'undo-checking' | 'undo-confirm' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
@@ -2214,7 +2213,7 @@ export function SetupFlow({
                   <SetupRunControls
                     key={applyResult.stateRunId}
                     onVerify={onVerifyRun ? () => onVerifyRun(selectedProfile, previewResult?.destinationChoicesPath, applyResult.onlyAppIds, applyResult.restoredModules) : undefined}
-                    onRollback={onRollbackRun && !isWindowsHost() ? dryRun => onRollbackRun(applyResult.stateRunId!, dryRun) : undefined}
+                    onRollback={onRollbackRun ? dryRun => onRollbackRun(applyResult.stateRunId!, dryRun) : undefined}
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">

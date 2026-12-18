@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { joinLocalPath } from '@/lib/local-path';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -55,7 +56,7 @@ export function RenameFileModal({
     // Check for collision
     setIsChecking(true);
     try {
-      const newPath = `${currentDirectory}\\${newFilename}`;
+      const newPath = joinLocalPath(currentDirectory, newFilename);
       const exists = await invoke<boolean>('check_file_exists', { path: newPath });
       if (exists) {
         setError('A file with this name already exists');

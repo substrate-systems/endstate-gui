@@ -36,7 +36,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
             success: true,
             envelope: {
               success: true,
-              data: { commands: { apply: { supported: true, flags: ['--only', '--choices'] }, verify: { supported: true, flags: ['--choices'] } } },
+              data: { platform: { os: 'linux', drivers: ['nix'] }, commands: { apply: { supported: true, flags: ['--only', '--choices'] }, verify: { supported: true, flags: ['--choices'] } } },
             },
           };
         }

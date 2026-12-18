@@ -50,6 +50,26 @@ describe('SetupRunControls undo', () => {
   });
 });
 
+describe('SetupRunControls undo retry', () => {
+  it('offers a new preview after a confirmed undo ended partial, and not after a complete one', async () => {
+    await openPreview(async dryRun => dryRun
+      ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
+      : rollbackResult(true, { dryRun: false, partial: true, failedRefs: ['org.example.Editor'] }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview undo' })).toBeInTheDocument();
+  });
+
+  it('hides the preview once an undo completed', async () => {
+    await openPreview(async dryRun => dryRun
+      ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
+      : rollbackResult(true, { dryRun: false, removedRefs: ['org.example.Editor'] }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Preview undo' })).toBeNull();
+  });
+});
+
 describe('SetupRunControls verify', () => {
   it('headlines a verify that errored as unavailable, not as issues found', async () => {
     const verify = async () => ({

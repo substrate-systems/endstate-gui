@@ -3408,7 +3408,9 @@ function AppContent() {
                   setIsRunning(false);
                 }
               }}
-              onRollbackRun={async (runId, dryRun) => {
+              // Run undo has only run against the engine's Linux and macOS lanes
+              // (describe-cross-os-setup task 2.5), so it needs a known non-Windows engine host.
+              onRollbackRun={['linux', 'darwin'].includes(state.capabilities?.data?.platform?.os ?? '') ? async (runId, dryRun) => {
                 setIsRunning(true);
                 try {
                   return await runEndstateOnce<EndstateEnvelope<EndstateRollbackData>>(
@@ -3419,7 +3421,7 @@ function AppContent() {
                 } finally {
                   setIsRunning(false);
                 }
-              }}
+              } : undefined}
               onUndoComplete={(data) => {
                 showToast(
                   `Undid ${data.revertCount} ${data.revertCount === 1 ? 'setting' : 'settings'} successfully`,

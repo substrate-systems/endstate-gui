@@ -19,6 +19,8 @@ export function SetupRunControls({ onVerify, onRollback }: {
   const data = rollback?.envelope?.data;
   const canConfirm = rollback?.envelope?.success === true && data?.dryRun === true && !data.partial;
   const finished = data?.dryRun === false;
+  // A confirmed undo that failed or ended partial leaves the run outstanding in the engine, so the card offers a new preview.
+  const retryable = finished && (rollback?.envelope?.success !== true || data?.partial === true);
   const verification = checked?.envelope;
   const summary = verification?.data?.summary;
   const items = verification?.data?.results;
@@ -66,7 +68,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
     <section aria-label="Run actions" className="mt-4 space-y-3">
       <div className="flex flex-wrap gap-2">
         {onVerify && <Button variant="secondary" disabled={working} onClick={() => void verify()}>Verify setup</Button>}
-        {onRollback && !canConfirm && !finished && (
+        {onRollback && !canConfirm && (!finished || retryable) && (
           <Button variant="secondary" disabled={working} title="Reverses the apps and portable preferences this setup changed. Restored configuration files stay with Undo settings. Files that Home Manager activated on Linux stay as they are." onClick={() => void undo(true)}>Preview undo</Button>
         )}
       </div>

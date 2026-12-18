@@ -116,8 +116,8 @@ function applyEnvelope(input: {
     success: true,
     data: {
       dryRun: input.dryRun,
-      // The engine reports partial for any skipped or failed item, preview for a clean dry run.
-      outcome: input.actions.some(item => item.status === 'skipped' || item.status === 'failed') ? 'partial' : input.dryRun ? 'preview' : 'complete',
+      // The engine reports partial for a failed item or a skip the user did not choose, preview for a clean dry run.
+      outcome: input.actions.some(item => item.status === 'failed' || (item.status === 'skipped' && item.reason !== 'excluded_by_profile')) ? 'partial' : input.dryRun ? 'preview' : 'complete',
       manifest: { path: 'C:\\mock\\manifest.jsonc', name: 'mock-profile', hash: '' },
       // A real apply records its run for undo; a preview records nothing.
       ...(input.dryRun ? {} : { stateRunId: 'apply-e2e-mock' }),
