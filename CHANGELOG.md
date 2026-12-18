@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.14.2](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.14.1...gui-v3.14.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* build local paths with the host separator on Linux and macOS ([#256](https://github.com/substrate-systems/endstate-gui/issues/256)) ([c9a065e](https://github.com/substrate-systems/endstate-gui/commit/c9a065e0a7e4da70b6e6d8bf362b78736d34708f))
+
 ## [3.14.1](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.14.0...gui-v3.14.1) (2026-12-18)
 
 
