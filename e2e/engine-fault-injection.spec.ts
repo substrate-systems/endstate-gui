@@ -74,8 +74,8 @@ test.describe('Engine fault injection — a fault never renders as success', () 
 
     await page.locator('[data-testid="setup-flow-apply"]').click();
 
-    // Engine died with no terminal envelope → the error card, not a result card.
-    await expect(page.locator('text=Something went wrong')).toBeVisible({ timeout: 10000 });
+    // Engine died with no terminal envelope → the result stays unknown, never a result card.
+    await expect(page.getByText('Setup result unknown')).toBeVisible({ timeout: 10000 });
     // The success summary must never appear.
     await expect(page.getByText('Setup complete', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Setup completed with errors')).toHaveCount(0);

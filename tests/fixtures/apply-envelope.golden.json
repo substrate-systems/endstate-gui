@@ -15,6 +15,7 @@
     "configModuleMap",
     "dryRun",
     "manifest",
+    "outcome",
     "packageModuleMap",
     "restoreModulesAvailable",
     "summary"

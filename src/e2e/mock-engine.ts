@@ -116,6 +116,8 @@ function applyEnvelope(input: {
     success: true,
     data: {
       dryRun: input.dryRun,
+      // The engine reports partial for any skipped or failed item, preview for a clean dry run.
+      outcome: input.actions.some(item => item.status === 'skipped' || item.status === 'failed') ? 'partial' : input.dryRun ? 'preview' : 'complete',
       manifest: { path: 'C:\\mock\\manifest.jsonc', name: 'mock-profile', hash: '' },
       summary: input.summary,
       actions: input.actions,

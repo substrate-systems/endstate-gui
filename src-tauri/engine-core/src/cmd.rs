@@ -117,9 +117,10 @@ pub fn check_file_exists(path: &str) -> Result<bool, String> {
 pub fn get_default_profiles_directory() -> Result<String, String> {
     // Use the same user folders as the CLI on Linux and macOS.
     let profiles_dir = match std::env::consts::OS {
-        "linux" => dirs::data_dir().map(|directory| directory.join("endstate/profiles")),
-        "macos" => dirs::data_dir().map(|directory| directory.join("Endstate/Profiles")),
-        _ => dirs::document_dir().map(|directory| directory.join("Endstate/Setups")),
+        "linux" => dirs::data_dir().map(|directory| directory.join("endstate").join("profiles")),
+        "macos" => dirs::data_dir().map(|directory| directory.join("Endstate").join("Profiles")),
+        // One component per join: a slash inside a name stays a slash on Windows and splits the path's spelling.
+        _ => dirs::document_dir().map(|directory| directory.join("Endstate").join("Setups")),
     }
     .ok_or_else(|| "Failed to determine the user profiles directory".to_string())?;
     fs::create_dir_all(&profiles_dir)

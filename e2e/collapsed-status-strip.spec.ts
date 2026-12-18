@@ -58,7 +58,12 @@ test.describe('Flow Results Display', () => {
                   installed: isDryRun ? 1 : 1,
                   alreadyPresent: 1,
                   failed: 0,
-                  items
+                  items,
+                  // The real engine always sends actions[]; the counts come from them.
+                  actions: [
+                    { id: 'app-1', driver: 'winget', ref: 'Vendor.TestApp1', status: isDryRun ? 'to_install' : 'installed', reason: '', message: '' },
+                    { id: 'app-2', driver: 'winget', ref: 'Vendor.TestApp2', status: 'present', reason: 'already_installed', message: '' },
+                  ],
                 }
               },
               ndjsonEvents: items,
