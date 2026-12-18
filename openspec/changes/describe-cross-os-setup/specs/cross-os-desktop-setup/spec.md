@@ -84,7 +84,7 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 #### Scenario: An undo preview cannot run or cannot list packages
 
-- **WHEN** the engine refuses the undo preview
+- **WHEN** the engine refuses the undo preview, or returns a preview that reports `partial`
 - **THEN** the GUI headlines it as an unavailable preview with the engine's message and offers no confirmation
 
 #### Scenario: A preview that switches a native package generation
@@ -99,11 +99,15 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 #### Scenario: The user left settings restoration off
 
-- **WHEN** the engine reports the setup as partial, because an action or a setting was skipped or a warning such as a configuration that is not carried was raised
-- **THEN** the GUI shows the engine's outcome and names the reason on each skipped row
-- **AND** it does not report the setup as complete
+- **WHEN** the engine reports the setup as partial only because settings were skipped with reason `restore_disabled`
+- **THEN** the GUI shows the setup as complete and each skipped setting row names that reason, because leaving restoration off is the person's choice
+- **AND** this holds on every operating system, including a same-system Windows setup whose profile has portable settings, which the engine also reports as partial
+
+#### Scenario: The setup has a real gap
+
+- **WHEN** the engine reports the setup as partial because an app or a setting was skipped for another reason, an app or a setting failed, or a warning such as a configuration that is not carried was raised
+- **THEN** the GUI shows the engine's outcome and names the reason on each row, and the setup card checks failures before `partial`, so a run with a failed item reads "Setup completed with errors"
 - **AND** the overview shows the setup in a warning state, headlined as needing review, that is neither success nor failure
-- **AND** the setup card checks failures before `partial`, because the engine also reports `partial` when an app or a setting failed, so a run with a failed item reads "Setup completed with errors"
 - **AND** an outcome the GUI does not know shows the overview as needing review, on a live run and on a dry run
 - **AND** a dry run with skipped items shows the overview as success, because nothing was changed and the preview lists each skipped item
 

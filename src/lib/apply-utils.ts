@@ -29,6 +29,30 @@ export function isUnknownApplyOutcome(outcome: string | undefined): boolean {
   return outcome !== undefined && !['complete', 'partial', 'preview', 'failed'].includes(outcome);
 }
 
+// Warning codes the engine contract lists as making an apply `partial`.
+const PARTIAL_WARNING_CODES = ['config_not_carried', 'source_inventory_unmapped', 'profile_path_unavailable', 'profile_path_conflict', 'user_bin_not_on_path'];
+
+/**
+ * The engine reports `partial` for a setting skipped because the person left
+ * settings restoration off. That is their choice, not a gap: the outcome is
+ * partial only for that reason when no action or setting failed or was skipped
+ * for another reason and no outcome-making warning was raised.
+ */
+export function partialOnlyForUnrestoredSettings(result: {
+  outcome?: string;
+  actions?: Array<{ status?: string }>;
+  settings?: Array<{ status: string; reason?: string }>;
+  warnings?: Array<{ code: string }>;
+}): boolean {
+  if (result.outcome !== 'partial') return false;
+  if (result.actions?.some(action => action.status === 'skipped' || action.status === 'failed')) return false;
+  if (result.warnings?.some(warning => PARTIAL_WARNING_CODES.includes(warning.code))) return false;
+  const settings = result.settings ?? [];
+  if (settings.some(setting => setting.status === 'failed')) return false;
+  const skipped = settings.filter(setting => setting.status === 'skipped');
+  return skipped.length > 0 && skipped.every(setting => setting.reason === 'restore_disabled');
+}
+
 /**
  * UI Status configuration with labels and colors.
  * Single source of truth for all status display.

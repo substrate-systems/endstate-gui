@@ -53,6 +53,7 @@ import {
   getActivityRowLabel,
   getRestoreUiStatus,
   isUnknownApplyOutcome,
+  partialOnlyForUnrestoredSettings,
   appRowHasSettings,
 } from '@/lib/apply-utils';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
@@ -571,7 +572,8 @@ export function SetupFlow({
     || applyRestoreCounts.failed > 0
     || applyResult.settings?.some(setting => setting.status === 'failed')
   );
-  const partialApply = applyResult?.outcome === 'partial';
+  const unrestoredOnly = !!applyResult && partialOnlyForUnrestoredSettings(applyResult);
+  const partialApply = applyResult?.outcome === 'partial' && !unrestoredOnly;
   const unknownApply = isUnknownApplyOutcome(applyResult?.outcome);
   let applyVerdict = 'Setup complete';
   if (unknownApply) applyVerdict = applyResult?.dryRun ? 'Preview result unknown' : 'Setup result unknown';
