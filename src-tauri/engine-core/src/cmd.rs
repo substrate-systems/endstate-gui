@@ -138,8 +138,8 @@ fn capture_cache_dir() -> Option<std::path::PathBuf> {
 }
 
 pub fn get_capture_cache_directory() -> Result<String, String> {
-    let cache_dir =
-        capture_cache_dir().ok_or_else(|| "Failed to determine LocalAppData directory".to_string())?;
+    let cache_dir = capture_cache_dir()
+        .ok_or_else(|| "Failed to determine LocalAppData directory".to_string())?;
     fs::create_dir_all(&cache_dir)
         .map_err(|e| format!("Failed to create capture cache directory: {}", e))?;
     cache_dir
