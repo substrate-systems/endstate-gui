@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.14.3](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.14.2...gui-v3.14.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* keep the capture cache folder in one place and finish the Linux and macOS path clean-up ([#258](https://github.com/substrate-systems/endstate-gui/issues/258)) ([6ec2b72](https://github.com/substrate-systems/endstate-gui/commit/6ec2b7289daffcd8d2d3c75debc2cceae0c03f1e))
+
 ## [3.14.2](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.14.1...gui-v3.14.2) (2026-12-18)
 
 
