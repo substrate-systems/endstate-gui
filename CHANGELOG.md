@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.14.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.13.1...gui-v3.14.0) (2026-12-18)
+
+
+### Features
+
+* preview cross-system setup and show settings that undo keeps ([#252](https://github.com/substrate-systems/endstate-gui/issues/252)) ([72d1dda](https://github.com/substrate-systems/endstate-gui/commit/72d1ddaa44bbac18a01585bced22669dae36ba6b))
+
 ## [3.13.1](https://github.com/Artexis10/endstate-gui/compare/gui-v3.13.0...gui-v3.13.1) (2026-10-24)
 
 
