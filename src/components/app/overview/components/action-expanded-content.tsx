@@ -221,7 +221,7 @@ export function ActionExpandedContent({
               <XCircle className="h-4 w-4 text-warning" />
               <div className="flex-1">
                 <p className="text-sm font-medium text-warning">Setup needs review</p>
-                <p className="text-xs text-muted-foreground">Some items were skipped, failed or could not be confirmed. Open Details to see each one and why.</p>
+                <p className="text-xs text-muted-foreground">Open Details to review each skipped, failed or unconfirmed item.</p>
               </div>
               <Button
                 variant="ghost"

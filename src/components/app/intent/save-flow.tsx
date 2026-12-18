@@ -547,18 +547,16 @@ export function SaveFlow({
                   You can save the result to a file.
                 </p>
                 {portableSupported && (
-                  <label className="mt-5 mx-auto flex max-w-sm items-start gap-3 text-left text-sm">
+                  <label
+                    className="mt-5 mx-auto flex max-w-sm items-start gap-3 text-left text-sm"
+                    title="Saves apps and supported preferences only. Full configuration files stay on this computer."
+                  >
                     <Checkbox
                       className="mt-1"
                       checked={portable}
                       onCheckedChange={checked => setPortable(checked === true)}
                     />
-                    <span>
-                      <span className="block font-medium">Move to another operating system</span>
-                      <span className="text-muted-foreground">
-                        Save apps and supported preferences only. Leave full configuration files on this computer.
-                      </span>
-                    </span>
+                    <span className="font-medium">Move to another operating system</span>
                   </label>
                 )}
                 <Button
@@ -897,12 +895,9 @@ export function SaveFlow({
                   <CheckCircle2 className="h-5 w-5 text-green-500 mt-0.5" />
                   <div className="min-w-0">
                     <p className="text-sm font-medium">{result.portable ? 'Transfer saved' : 'Backup saved'}</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {appsOnlyTransfer && 'This file contains apps only. No portable preferences were captured. '}
-                      {result.portable
-                        ? 'Open the file in Endstate on the other computer to review setup.'
-                        : 'Review which apps and settings can be restored on another computer.'}
-                    </p>
+                    {!result.portable && (
+                      <p className="text-xs text-muted-foreground mt-1">Review which apps and settings can be restored on another computer.</p>
+                    )}
                     {savedPath && (
                       <p className="text-xs text-muted-foreground mt-3 break-all">{savedPath}</p>
                     )}

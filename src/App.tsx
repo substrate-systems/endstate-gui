@@ -1756,7 +1756,7 @@ function AppContent() {
           const selectedPath = profiles.find(profile => profile.name === selectedProfile)?.path;
           const choices = selectedPath ? await savedDestinationChoices(selectedPath).catch(() => null) : null;
           if (choices?.path) verificationArgs.push('--choices', choices.path);
-          else if (selectedPath && !choices) showToast('Saved setup choices could not be read. The check ran without them, so skipped or replaced apps show as missing.', 'warning', { id: 'destination-choices-unreadable' });
+          else if (selectedPath && !choices) showToast('Saved setup choices could not be read. Reopen this setup to retry.', 'warning', { id: 'destination-choices-unreadable' });
         }
         const result = await runEndstateOnce<EndstateEnvelope<EndstateVerifyData>>(
           settings,

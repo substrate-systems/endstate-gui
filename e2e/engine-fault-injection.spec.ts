@@ -74,7 +74,7 @@ test.describe('Engine fault injection — a fault never renders as success', () 
 
     await page.locator('[data-testid="setup-flow-apply"]').click();
 
-    // Engine died with no terminal envelope → the result stays unknown, never a result card.
+    // Engine died with no terminal envelope → the setup card says the result is unknown, never complete.
     await expect(page.getByText('Setup result unknown')).toBeVisible({ timeout: 10000 });
     // The success summary must never appear.
     await expect(page.getByText('Setup complete', { exact: true })).toHaveCount(0);

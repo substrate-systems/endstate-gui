@@ -14,7 +14,9 @@
     "actions",
     "dryRun",
     "manifest",
+    "outcome",
     "restoreModulesAvailable",
+    "stateRunId",
     "summary"
   ],
   "restoreModuleKeys": [
