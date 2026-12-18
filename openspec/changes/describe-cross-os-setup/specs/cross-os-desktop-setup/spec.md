@@ -95,7 +95,7 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 #### Scenario: Undo keeps a preference
 
 - **WHEN** a confirmed undo reports a preference as kept
-- **THEN** the GUI headlines the undo as partially completed and shows each kept row with its reason and the engine's warning that the run's apps stay installed
+- **THEN** the GUI headlines the undo as partially completed and shows each kept row with its reason and the engine's warning that the run's apps stay installed, and offers no new undo preview because the engine closed the run
 
 #### Scenario: The user left settings restoration off
 
@@ -128,13 +128,14 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 #### Scenario: Run undo is hidden on Windows
 
-- **WHEN** the setup result is shown and the engine reports a Windows host, or reports no host OS
+- **WHEN** the setup result is shown and the engine reports a host OS other than Linux or macOS, or reports none
 - **THEN** the GUI offers Undo settings but not run undo, until the Windows acceptance run has passed
 
 #### Scenario: A confirmed undo ends partial or fails
 
-- **WHEN** a confirmed undo fails or reports `partial`
-- **THEN** the GUI shows the engine's result and offers a new undo preview, and a confirmation is offered only after that preview succeeds
+- **WHEN** a confirmed undo fails, reports `partial`, or returns no result
+- **THEN** the GUI shows the engine's result or that none arrived and offers a new undo preview, so the engine decides whether the run is still outstanding, and a confirmation is offered only after that preview succeeds
+- **AND** a complete undo offers no further preview
 
 #### Scenario: Run undo is available only for the run just applied
 
