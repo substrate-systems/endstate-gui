@@ -67,7 +67,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
       <div className="flex flex-wrap gap-2">
         {onVerify && <Button variant="secondary" disabled={working} onClick={() => void verify()}>Verify setup</Button>}
         {onRollback && !canConfirm && !finished && (
-          <Button variant="secondary" disabled={working} title="Reverses the apps and portable preferences this setup changed. Restored configuration files stay with Undo settings." onClick={() => void undo(true)}>Preview undo</Button>
+          <Button variant="secondary" disabled={working} title="Reverses the apps and portable preferences this setup changed. Restored configuration files stay with Undo settings. Files that Home Manager activated on Linux stay as they are." onClick={() => void undo(true)}>Preview undo</Button>
         )}
       </div>
       {pending && <p role="status" className="text-sm text-muted-foreground">{pending}</p>}
