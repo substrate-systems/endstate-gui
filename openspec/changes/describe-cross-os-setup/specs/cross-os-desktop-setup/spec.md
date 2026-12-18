@@ -107,8 +107,8 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 - **WHEN** the engine reports the setup as partial
 - **THEN** the GUI names the reason on each skipped or failed row, and the setup card checks failures before `partial`, so a run with a failed item reads "Setup completed with errors"
-- **AND** the overview shows an error when an item failed, and a warning state headlined as needing review when the run is partial with no failure
-- **AND** an outcome the GUI does not know shows the overview as needing review, on a live run and on a dry run
+- **AND** the overview shows an error when an app or a setting failed, and a warning state headlined as needing review when the run is partial with no failure
+- **AND** an outcome the GUI does not know shows the overview as needing review, for a live apply and for an apply that the dry-run preference made a preview
 - **AND** a dry run with skipped items shows the overview as success, because nothing was changed and the preview lists each skipped item
 
 #### Scenario: Verify after a setup

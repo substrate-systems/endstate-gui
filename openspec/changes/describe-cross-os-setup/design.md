@@ -1,6 +1,6 @@
 ## Context
 
-The engine resolves package identities, discovery sources, platform support, settings and rollback. The desktop app uses the existing capture and setup screens for these results. The CLI is the source of truth: the GUI shows the engine's outcome as sent and never reclassifies it.
+The engine resolves package identities, discovery sources, platform support, settings and rollback. The desktop app uses the existing capture and setup screens for these results. The CLI is the source of truth: the GUI shows the engine's outcome on the setup card, and the overview maps that outcome to a status without reading warnings or reasons.
 
 ## Decisions
 
@@ -21,3 +21,5 @@ The engine resolves package identities, discovery sources, platform support, set
 ## Follow-ups
 
 Engine: a `message` on every setting result; Home Manager revert in run undo. GUI: a clear-saved-choices action, an OS value from Tauri instead of the user agent, batching of choice refreshes, and a Windows state root.
+
+Known limits: an engine without the verify flags (a PATH engine older than v2.35.1) leaves the old drift report after a restore-off setup, and the app does not say so. The main setup preview does not read `outcome`.
