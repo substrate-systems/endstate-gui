@@ -37,6 +37,7 @@ const reasons = new Map(Object.entries({
   package_unavailable: 'The app is unavailable.',
   setting_conflict: 'The setting changed after setup.',
   config_drift: 'The setting differs from the setup.',
+  restore_not_enabled: 'Settings restoration was off.',
 }));
 
 export function reasonText(reason: string | undefined) {

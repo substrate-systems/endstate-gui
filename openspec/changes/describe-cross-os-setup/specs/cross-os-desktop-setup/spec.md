@@ -114,7 +114,7 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 #### Scenario: Verify after a setup
 
 - **WHEN** a live setup returned a run ID and the user chooses Verify setup
-- **THEN** the GUI runs verify for the same profile with the saved choices and the same app selection, and with `--no-restore` when the setup did not restore settings
+- **THEN** the GUI runs verify for the same profile with the saved choices and the same app selection, and with `--no-restore` when the setup did not restore settings, or `--restore-filter` with the restored modules after a partial restore
 - **AND** it headlines the result as unavailable, as finding issues, as incomplete, as complete or as complete with a count of items not checked, and names each failed check with the engine's message
 - **AND** it lists each skipped item the engine returns, with the engine's message or a reason
 - **AND** an error envelope is headlined as unavailable, not as issues found

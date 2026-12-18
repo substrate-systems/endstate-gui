@@ -314,8 +314,8 @@ function buildOnlyAppIds(
 
 interface ApplyResult {
   onlyAppIds?: string[];
-  /** True when this run asked the engine to restore settings; verify then checks them. */
-  restoreEnabled?: boolean;
+  /** The modules this run asked the engine to restore; verify checks only these. */
+  restoredModules?: string[];
   success?: boolean;
   /**
    * True when the run was a preview that changed nothing. The results surface
@@ -390,7 +390,7 @@ export interface SetupFlowProps {
   onUndoDryRun?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
   onUndoExecute?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
   onUndoComplete?: (data: EndstateRevertData) => void;
-  onVerifyRun?: (profile: DiscoveredProfile, choicesPath?: string, onlyAppIds?: string[], restoreEnabled?: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateVerifyData>>>;
+  onVerifyRun?: (profile: DiscoveredProfile, choicesPath?: string, onlyAppIds?: string[], restoredModules?: string[]) => Promise<EngineExecResult<EndstateEnvelope<EndstateVerifyData>>>;
   onRollbackRun?: (runId: string, dryRun: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateRollbackData>>>;
   pendingUndo?: boolean;
   onPendingUndoConsumed?: () => void;
@@ -854,7 +854,7 @@ export function SetupFlow({
       setApplyResult({
         ...result,
         onlyAppIds: options?.onlyAppIds,
-        restoreEnabled: options?.restoreIntent === 'apps-and-settings' && (options.selectedModules?.length ?? 0) > 0,
+        restoredModules: options?.restoreIntent === 'apps-and-settings' ? options.selectedModules ?? [] : [],
       });
       setPhase('apply-done');
     } catch (err) {
@@ -2213,7 +2213,7 @@ export function SetupFlow({
                 {!applyResult.dryRun && !!applyResult.stateRunId && selectedProfile && (
                   <SetupRunControls
                     key={applyResult.stateRunId}
-                    onVerify={onVerifyRun ? () => onVerifyRun(selectedProfile, previewResult?.destinationChoicesPath, applyResult.onlyAppIds, applyResult.restoreEnabled) : undefined}
+                    onVerify={onVerifyRun ? () => onVerifyRun(selectedProfile, previewResult?.destinationChoicesPath, applyResult.onlyAppIds, applyResult.restoredModules) : undefined}
                     onRollback={onRollbackRun && !isWindowsHost() ? dryRun => onRollbackRun(applyResult.stateRunId!, dryRun) : undefined}
                   />
                 )}

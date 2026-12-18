@@ -3380,7 +3380,7 @@ function AppContent() {
               }}
               onUndoDryRun={() => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run'])}
               onUndoExecute={() => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', [])}
-              onVerifyRun={async (profile, choicesPath, onlyAppIds, restoreEnabled) => {
+              onVerifyRun={async (profile, choicesPath, onlyAppIds, restoredModules) => {
                 const args = ['--profile', profile.path];
                 const selection = buildOnlyFlagValue(onlyAppIds);
                 if (selection) {
@@ -3395,8 +3395,10 @@ function AppContent() {
                   }
                   args.push('--choices', choicesPath);
                 }
-                // A setup that left settings restore off never applied them, so verify must not report them as drift.
-                if (restoreEnabled === false && engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--no-restore')) {
+                // Verify checks what the setup restored: nothing when settings restore was off, otherwise the selected modules.
+                if (restoredModules?.length) {
+                  if (engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--restore-filter')) args.push('--restore-filter', restoredModules.join(','));
+                } else if (restoredModules && engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--no-restore')) {
                   args.push('--no-restore');
                 }
                 setIsRunning(true);
