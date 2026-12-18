@@ -167,7 +167,7 @@ async function readBundleMetadata(profilePath: string): Promise<{
 } | null> {
   try {
     const dir = profilePath.replace(/[\\/][^\\/]+$/, '');
-    const metadataPath = `${dir}\\metadata.json`;
+    const metadataPath = joinLocalPath(dir, 'metadata.json');
     const exists = await invoke<boolean>('check_file_exists', { path: metadataPath });
     if (!exists) return null;
     const content = await invoke<string>('read_text_file', { path: metadataPath });
@@ -4728,7 +4728,7 @@ function AppContent() {
         open={showRenameFileModal}
         onOpenChange={setShowRenameFileModal}
         currentFilename={renameFileCurrentName}
-        currentDirectory={profilesDirectory}
+        currentDirectory={renameFilePath ? withLocalFileName(renameFilePath, '') : profilesDirectory}
         onConfirm={handleRenameFile}
       />
 

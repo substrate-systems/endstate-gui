@@ -23,6 +23,7 @@ import { invoke } from '@/lib/tauri-bridge';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { friendlyAuthError, type FriendlyAuthError } from './auth-errors';
 import type { AuthTab } from './use-auth-state';
+import { joinLocalPath } from '@/lib/local-path';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CLAIM_CODE_REGEX = /^[A-Za-z0-9_-]{43}$/;
@@ -61,7 +62,7 @@ async function buildRecoveryTempPath(): Promise<string> {
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   // Reuse the existing capture cache dir — it's already gitignored, in
   // %LOCALAPPDATA%, and cleaned on app start.
-  return `${cacheDir}\\recovery-${stamp}.txt`;
+  return joinLocalPath(cacheDir, `recovery-${stamp}.txt`);
 }
 
 export function SignUpForm({

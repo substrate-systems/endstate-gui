@@ -50,6 +50,7 @@ import type {
 } from '@/types';
 import type { AppSettings } from '@/settings';
 import { Loader2, FolderOpen } from 'lucide-react';
+import { joinLocalPath } from '@/lib/local-path';
 
 export interface RestoreWizardProps {
   open: boolean;
@@ -184,7 +185,7 @@ export function RestoreWizard({
     try {
       target = await saveDialog({
         title: 'Choose where to restore',
-        defaultPath: `${defaultDestination}\\restored.profile.json`,
+        defaultPath: joinLocalPath(defaultDestination, 'restored.profile.json'),
         filters: [{ name: 'Endstate profile', extensions: ['json', 'jsonc'] }],
       });
     } catch {
