@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { EndstateEnvelope, EndstateRollbackData, EndstateVerifyData } from '@/types';
-import { SetupSettingResults } from './destination-setup-details';
+import { SetupSettingResults, reasonText } from './destination-setup-details';
 
 type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
 
@@ -28,7 +28,8 @@ export function SetupRunControls({ onVerify, onRollback }: {
   const verificationTitle = !verification ? 'Verification result unavailable'
     : verification.error ? 'Verification unavailable'
     : !verification.success || summary?.fail || failed?.length ? 'Verification found issues'
-    : incomplete || !summary.total || summary.skipped ? 'Verification incomplete'
+    : incomplete || !summary.total ? 'Verification incomplete'
+    : summary.skipped ? `Verification complete, ${summary.skipped} not checked`
     : 'Verification complete';
 
   const verify = async () => {
@@ -82,6 +83,9 @@ export function SetupRunControls({ onVerify, onRollback }: {
           {summary && <p>{summary.pass} of {summary.total} checks passed</p>}
           {failed?.filter(item => item.type !== 'setting').map(item => (
             <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · {item.message || 'Check failed'}</p>
+          ))}
+          {items?.filter(item => item.status === 'skipped' && item.type !== 'setting').map(item => (
+            <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · Not checked{item.message ? ` · ${item.message}` : item.reason ? ` · ${reasonText(item.reason)}` : ''}</p>
           ))}
           {checked.envelope?.error && <p>{checked.envelope.error.message}</p>}
           <SetupSettingResults items={checked.envelope?.data?.results?.filter(item => item.type === 'setting')} />

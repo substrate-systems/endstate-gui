@@ -60,4 +60,26 @@ describe('SetupRunControls verify', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Verify setup' }));
     expect(await screen.findByText('Verification unavailable')).toBeInTheDocument();
   });
+
+  it('lists what verify did not check instead of calling the whole check incomplete', async () => {
+    const verify = async () => ({
+      success: true,
+      envelope: {
+        schemaVersion: '1.0', cliVersion: 'test', command: 'verify', runId: 'run', timestampUtc: '2026-12-18T00:00:00Z', success: true,
+        data: {
+          summary: { total: 3, pass: 1, fail: 0, skipped: 2 },
+          results: [
+            { type: 'app', id: 'editor', status: 'pass' },
+            { type: 'app', id: 'player', name: 'Player', status: 'skipped', reason: 'excluded_by_profile' },
+            { type: 'setting', id: 'wrap', name: 'Editor', status: 'skipped', reason: 'restore_disabled' },
+          ],
+        },
+      },
+    }) as never;
+    renderWithProviders(<SetupRunControls onVerify={verify} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Verify setup' }));
+    expect(await screen.findByText('Verification complete, 2 not checked')).toBeInTheDocument();
+    expect(screen.getByText(/Player · Not checked · You chose to skip this app\./)).toBeInTheDocument();
+    expect(screen.getByText(/Settings restoration is off\./)).toBeInTheDocument();
+  });
 });

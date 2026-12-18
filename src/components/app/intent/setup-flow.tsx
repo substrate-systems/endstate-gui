@@ -53,7 +53,6 @@ import {
   getActivityRowLabel,
   getRestoreUiStatus,
   isUnknownApplyOutcome,
-  partialOnlyForUnrestoredSettings,
   appRowHasSettings,
 } from '@/lib/apply-utils';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
@@ -315,6 +314,8 @@ function buildOnlyAppIds(
 
 interface ApplyResult {
   onlyAppIds?: string[];
+  /** True when this run asked the engine to restore settings; verify then checks them. */
+  restoreEnabled?: boolean;
   success?: boolean;
   /**
    * True when the run was a preview that changed nothing. The results surface
@@ -389,7 +390,7 @@ export interface SetupFlowProps {
   onUndoDryRun?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
   onUndoExecute?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
   onUndoComplete?: (data: EndstateRevertData) => void;
-  onVerifyRun?: (profile: DiscoveredProfile, choicesPath?: string, onlyAppIds?: string[]) => Promise<EngineExecResult<EndstateEnvelope<EndstateVerifyData>>>;
+  onVerifyRun?: (profile: DiscoveredProfile, choicesPath?: string, onlyAppIds?: string[], restoreEnabled?: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateVerifyData>>>;
   onRollbackRun?: (runId: string, dryRun: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateRollbackData>>>;
   pendingUndo?: boolean;
   onPendingUndoConsumed?: () => void;
@@ -572,8 +573,7 @@ export function SetupFlow({
     || applyRestoreCounts.failed > 0
     || applyResult.settings?.some(setting => setting.status === 'failed')
   );
-  const unrestoredOnly = !!applyResult && partialOnlyForUnrestoredSettings(applyResult);
-  const partialApply = applyResult?.outcome === 'partial' && !unrestoredOnly;
+  const partialApply = applyResult?.outcome === 'partial';
   const unknownApply = isUnknownApplyOutcome(applyResult?.outcome);
   let applyVerdict = 'Setup complete';
   if (unknownApply) applyVerdict = applyResult?.dryRun ? 'Preview result unknown' : 'Setup result unknown';
@@ -851,7 +851,11 @@ export function SetupFlow({
     setActiveFilters(new Set());
     try {
       const result = await onApply(selectedProfile, options);
-      setApplyResult({ ...result, onlyAppIds: options?.onlyAppIds });
+      setApplyResult({
+        ...result,
+        onlyAppIds: options?.onlyAppIds,
+        restoreEnabled: options?.restoreIntent === 'apps-and-settings' && (options.selectedModules?.length ?? 0) > 0,
+      });
       setPhase('apply-done');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Apply failed');
@@ -2209,7 +2213,7 @@ export function SetupFlow({
                 {!applyResult.dryRun && !!applyResult.stateRunId && selectedProfile && (
                   <SetupRunControls
                     key={applyResult.stateRunId}
-                    onVerify={onVerifyRun ? () => onVerifyRun(selectedProfile, previewResult?.destinationChoicesPath, applyResult.onlyAppIds) : undefined}
+                    onVerify={onVerifyRun ? () => onVerifyRun(selectedProfile, previewResult?.destinationChoicesPath, applyResult.onlyAppIds, applyResult.restoreEnabled) : undefined}
                     onRollback={onRollbackRun && !isWindowsHost() ? dryRun => onRollbackRun(applyResult.stateRunId!, dryRun) : undefined}
                   />
                 )}

@@ -36,9 +36,10 @@ const reasons = new Map(Object.entries({
   setting_unavailable: 'This setting is unavailable here.',
   package_unavailable: 'The app is unavailable.',
   setting_conflict: 'The setting changed after setup.',
+  config_drift: 'The setting differs from the setup.',
 }));
 
-function reasonText(reason: string | undefined) {
+export function reasonText(reason: string | undefined) {
   if (!reason) return null;
   return reasons.get(reason) ?? reason;
 }

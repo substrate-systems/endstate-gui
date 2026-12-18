@@ -110,7 +110,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
             data: {
               dryRun,
               actions,
-              outcome: dryRun ? 'preview' : 'partial',
+              outcome: 'partial',
               stateRunId: dryRun ? undefined : 'setup-example',
               settings: [
                 { ...setting, status: 'skipped', reason: 'restore_disabled' },

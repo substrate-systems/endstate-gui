@@ -29,7 +29,7 @@ import { importProfileFromFile, importProfileFromPath } from './lib/dropped-prof
 import { StreamEvent } from './streaming-runner';
 import { runEngineStreaming } from './lib/engine';
 import { LogBuffer } from './log-buffer';
-import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildOnlyFlagValue, formatRestoreCounts, isUnknownApplyOutcome, partialOnlyForUnrestoredSettings, type AppEvent, type UiPhase } from './lib/apply-utils';
+import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildOnlyFlagValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag } from './lib/apply-capabilities';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
@@ -1756,7 +1756,7 @@ function AppContent() {
           const selectedPath = profiles.find(profile => profile.name === selectedProfile)?.path;
           const choices = selectedPath ? await savedDestinationChoices(selectedPath).catch(() => null) : null;
           if (choices?.path) verificationArgs.push('--choices', choices.path);
-          else if (!choices) showToast('Saved setup choices could not be read. The check ran without them, so skipped or replaced apps show as missing.', 'warning', { id: 'destination-choices-unreadable' });
+          else if (selectedPath && !choices) showToast('Saved setup choices could not be read. The check ran without them, so skipped or replaced apps show as missing.', 'warning', { id: 'destination-choices-unreadable' });
         }
         const result = await runEndstateOnce<EndstateEnvelope<EndstateVerifyData>>(
           settings,
@@ -3369,7 +3369,7 @@ function AppContent() {
                   setOverviewActionStatus(
                     'setup',
                     result.success === false || result.failed > 0 ? 'error'
-                      : isUnknownApplyOutcome(result.outcome) || (!result.dryRun && result.outcome === 'partial' && !partialOnlyForUnrestoredSettings(result)) ? 'partial' : 'success',
+                      : isUnknownApplyOutcome(result.outcome) || (!result.dryRun && result.outcome === 'partial') ? 'partial' : 'success',
                   );
                   setFlowHasWork(prev => ({ ...prev, setup: true }));
                   return result;
@@ -3380,7 +3380,7 @@ function AppContent() {
               }}
               onUndoDryRun={() => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run'])}
               onUndoExecute={() => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', [])}
-              onVerifyRun={async (profile, choicesPath, onlyAppIds) => {
+              onVerifyRun={async (profile, choicesPath, onlyAppIds, restoreEnabled) => {
                 const args = ['--profile', profile.path];
                 const selection = buildOnlyFlagValue(onlyAppIds);
                 if (selection) {
@@ -3394,6 +3394,10 @@ function AppContent() {
                     throw new Error('This engine cannot verify the saved destination choices.');
                   }
                   args.push('--choices', choicesPath);
+                }
+                // A setup that left settings restore off never applied them, so verify must not report them as drift.
+                if (restoreEnabled === false && engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--no-restore')) {
+                  args.push('--no-restore');
                 }
                 setIsRunning(true);
                 try {

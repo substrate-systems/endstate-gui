@@ -99,25 +99,25 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 #### Scenario: The user left settings restoration off
 
-- **WHEN** the engine reports the setup as partial only because settings were skipped with reason `restore_disabled`
-- **THEN** the GUI shows the setup as complete and each skipped setting row names that reason, because leaving restoration off is the person's choice
-- **AND** this holds on every operating system, including a same-system Windows setup whose profile has portable settings, which the engine also reports as partial
+- **WHEN** a setup runs without settings restoration
+- **THEN** the engine reports each setting skipped with reason `restore_disabled` and the outcome it computes, and the GUI shows that outcome as sent
+- **AND** each skipped setting row names that reason
 
-#### Scenario: The setup has a real gap
+#### Scenario: The setup has a gap or a failure
 
-- **WHEN** the engine reports the setup as partial because an app or a setting was skipped for another reason, an app or a setting failed, or a warning such as a configuration that is not carried was raised
-- **THEN** the GUI shows the engine's outcome and names the reason on each row, and the setup card checks failures before `partial`, so a run with a failed item reads "Setup completed with errors"
-- **AND** the overview shows the setup in a warning state, headlined as needing review, that is neither success nor failure
+- **WHEN** the engine reports the setup as partial
+- **THEN** the GUI names the reason on each skipped or failed row, and the setup card checks failures before `partial`, so a run with a failed item reads "Setup completed with errors"
+- **AND** the overview shows an error when an item failed, and a warning state headlined as needing review when the run is partial with no failure
 - **AND** an outcome the GUI does not know shows the overview as needing review, on a live run and on a dry run
 - **AND** a dry run with skipped items shows the overview as success, because nothing was changed and the preview lists each skipped item
 
 #### Scenario: Verify after a setup
 
 - **WHEN** a live setup returned a run ID and the user chooses Verify setup
-- **THEN** the GUI runs verify for the same profile with the saved choices and the same app selection
-- **AND** it headlines the result as unavailable, as finding issues, as incomplete or as complete, and names each failed check with the engine's message
+- **THEN** the GUI runs verify for the same profile with the saved choices and the same app selection, and with `--no-restore` when the setup did not restore settings
+- **AND** it headlines the result as unavailable, as finding issues, as incomplete, as complete or as complete with a count of items not checked, and names each failed check with the engine's message
+- **AND** it lists each skipped item the engine returns, with the engine's message or a reason
 - **AND** an error envelope is headlined as unavailable, not as issues found
-- **AND** while the engine's verify has no restore filter, a preference the user chose not to restore is reported as a failed check, so the headline reads "Verification found issues" after a setup that left settings restoration off
 
 #### Scenario: Saved choices cannot be read at start-up
 
