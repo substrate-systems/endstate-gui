@@ -230,18 +230,7 @@ fn get_default_profiles_directory() -> Result<String, String> {
 /// * `Err(String)` - Failed to determine or create directory
 #[tauri::command]
 fn get_capture_cache_directory() -> Result<String, String> {
-    let local_data = dirs::data_local_dir()
-        .ok_or_else(|| "Failed to determine LocalAppData directory".to_string())?;
-
-    let cache_dir = local_data.join("Endstate").join("cache").join("captures");
-
-    fs::create_dir_all(&cache_dir)
-        .map_err(|e| format!("Failed to create capture cache directory: {}", e))?;
-
-    cache_dir
-        .to_str()
-        .ok_or_else(|| "Invalid path encoding".to_string())
-        .map(|s| s.to_string())
+    endstate_engine_core::cmd::get_capture_cache_directory()
 }
 
 /// Copy a file from source to destination.
@@ -288,28 +277,7 @@ fn delete_file_silent(path: String) -> Result<(), String> {
 /// * `Ok(())` - Cleanup completed (errors are logged but not fatal)
 #[tauri::command]
 fn cleanup_capture_cache() -> Result<(), String> {
-    let local_data = match dirs::data_local_dir() {
-        Some(d) => d,
-        None => return Ok(()), // Can't determine dir, skip cleanup
-    };
-
-    let cache_dir = local_data.join("Endstate").join("cache").join("captures");
-
-    if !cache_dir.exists() {
-        return Ok(()); // Nothing to clean
-    }
-
-    // Delete all files in the cache directory
-    if let Ok(entries) = fs::read_dir(&cache_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_file() {
-                let _ = fs::remove_file(&path); // Ignore individual errors
-            }
-        }
-    }
-
-    Ok(())
+    endstate_engine_core::cmd::cleanup_capture_cache()
 }
 
 /// Ensure a directory exists by creating it if necessary.

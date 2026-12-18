@@ -5,7 +5,6 @@ import * as migration from './lib/profile-selection-migration';
 
 vi.mock('./lib/storage');
 vi.mock('./lib/profile-selection-migration');
-vi.mock('./lib/engine-path');
 
 describe('settings profile selection migration', () => {
   beforeEach(() => {

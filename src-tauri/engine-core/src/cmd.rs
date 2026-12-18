@@ -131,10 +131,15 @@ pub fn get_default_profiles_directory() -> Result<String, String> {
         .map(|s| s.to_string())
 }
 
+/// The one place that names the capture cache folder. Recovery-file cleanup
+/// only works while the folder that writes and the folder that cleans agree.
+fn capture_cache_dir() -> Option<std::path::PathBuf> {
+    dirs::data_local_dir().map(|d| d.join("Endstate").join("cache").join("captures"))
+}
+
 pub fn get_capture_cache_directory() -> Result<String, String> {
-    let local_data = dirs::data_local_dir()
-        .ok_or_else(|| "Failed to determine LocalAppData directory".to_string())?;
-    let cache_dir = local_data.join("Endstate").join("cache").join("captures");
+    let cache_dir =
+        capture_cache_dir().ok_or_else(|| "Failed to determine LocalAppData directory".to_string())?;
     fs::create_dir_all(&cache_dir)
         .map_err(|e| format!("Failed to create capture cache directory: {}", e))?;
     cache_dir
@@ -165,11 +170,10 @@ pub fn delete_file_silent(path: &str) -> Result<(), String> {
 }
 
 pub fn cleanup_capture_cache() -> Result<(), String> {
-    let local_data = match dirs::data_local_dir() {
+    let cache_dir = match capture_cache_dir() {
         Some(d) => d,
         None => return Ok(()),
     };
-    let cache_dir = local_data.join("Endstate").join("cache").join("captures");
     if !cache_dir.exists() {
         return Ok(());
     }

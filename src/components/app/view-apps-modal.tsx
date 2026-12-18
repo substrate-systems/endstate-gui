@@ -103,7 +103,7 @@ export function ViewAppsModal({
     );
   };
 
-  const displayPath = profilePath ? profilePath.split('\\').pop() || profilePath : '';
+  const displayPath = profilePath ? profilePath.split(/[\\/]/).pop() || profilePath : '';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

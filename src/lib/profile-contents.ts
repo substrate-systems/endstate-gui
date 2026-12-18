@@ -111,6 +111,9 @@ function incompatibleInspectionResponse(): ProfileInspectionError {
 }
 
 function sameWindowsPath(left: string, right: string): boolean {
+  // POSIX paths are case-sensitive and use one separator; only a Windows-looking path is folded.
+  const windowsLike = (path: string) => /^[A-Za-z]:|^\\\\|^\/\/|\\/.test(path);
+  if (!windowsLike(left) && !windowsLike(right)) return left === right;
   const normalize = (path: string) => {
     const windowsPath = path.replace(/\//g, "\\");
     const isUnc = windowsPath.startsWith("\\\\");
