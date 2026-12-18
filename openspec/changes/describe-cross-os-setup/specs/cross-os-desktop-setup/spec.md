@@ -94,7 +94,7 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 #### Scenario: Undo keeps a preference
 
-- **WHEN** a confirmed undo reports a preference as kept
+- **WHEN** a confirmed undo succeeds and reports a preference as kept
 - **THEN** the GUI headlines the undo as partially completed and shows each kept row with its reason and the engine's warning that the run's apps stay installed, and offers no new undo preview because the engine closed the run
 
 #### Scenario: The user left settings restoration off
