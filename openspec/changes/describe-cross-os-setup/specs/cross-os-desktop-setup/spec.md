@@ -128,8 +128,13 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 #### Scenario: Run undo is hidden on Windows
 
-- **WHEN** the setup result is shown on Windows
+- **WHEN** the setup result is shown and the engine reports a Windows host, or reports no host OS
 - **THEN** the GUI offers Undo settings but not run undo, until the Windows acceptance run has passed
+
+#### Scenario: A confirmed undo ends partial or fails
+
+- **WHEN** a confirmed undo fails or reports `partial`
+- **THEN** the GUI shows the engine's result and offers a new undo preview, and a confirmation is offered only after that preview succeeds
 
 #### Scenario: Run undo is available only for the run just applied
 
