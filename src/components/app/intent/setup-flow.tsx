@@ -75,6 +75,7 @@ import { DestinationSetupDetails, SetupSettingResults } from './destination-setu
 import { SetupRunControls } from './setup-run-controls';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
+import { useOneRun } from '@/lib/use-one-run';
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
   | 'undo-checking' | 'undo-confirm' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
@@ -611,6 +612,8 @@ export function SetupFlow({
     ? { duration: 0.01 }
     : { duration: DURATIONS.normal, ease: EASING.easeInOut };
   const interactionBlocked = isRunning || profileImportActive;
+  // Apply and undo share one latch: a second press while any of them runs starts nothing.
+  const oneRun = useOneRun();
 
   // Reset internal state when resetKey changes (parent signals a fresh start)
   useEffect(() => {
@@ -839,7 +842,7 @@ export function SetupFlow({
     void handlePreview(selectedProfile, restoreIntent, choices, chosenAppId);
   };
 
-  const handleApply = async () => {
+  const handleApply = () => oneRun(async () => {
     if (!selectedProfile) return;
     const settingsCount = setupRestoreModules(previewResult).length;
     // Per-app subset: only when the engine advertises --only AND the user
@@ -895,7 +898,7 @@ export function SetupFlow({
       setErrorRemediation(err instanceof EngineEnvelopeError ? err.remediation ?? null : null);
       setPhase('error');
     }
-  };
+  });
 
   const handleBackToProfiles = () => {
     previewGenerationRef.current += 1;
@@ -920,7 +923,7 @@ export function SetupFlow({
   };
 
   /** Start the undo checking flow — fires dry-run and transitions based on result */
-  const handleStartUndo = async () => {
+  const handleStartUndo = () => oneRun(async () => {
     if (!onUndoDryRun) return;
     setPhase('undo-checking');
     setUndoDryRunData(null);
@@ -960,10 +963,10 @@ export function SetupFlow({
       setUndoError(err instanceof Error ? err.message : String(err));
       setPhase('undo-error');
     }
-  };
+  });
 
   /** Execute the undo operation */
-  const handleExecuteUndo = async () => {
+  const handleExecuteUndo = () => oneRun(async () => {
     if (!onUndoExecute) return;
     setPhase('undo-running');
     setUndoRefusalCopy(null);
@@ -992,7 +995,7 @@ export function SetupFlow({
       setUndoError(err instanceof Error ? err.message : String(err));
       setPhase('undo-error');
     }
-  };
+  });
 
   // Auto-start undo when triggered from Command Palette
   useEffect(() => {
@@ -1881,6 +1884,7 @@ export function SetupFlow({
                       data-testid="setup-flow-apply"
                       disabled={
                         previewResult.success === false
+                        || interactionBlocked
                         || (pickerEnabled && pickerSelectedCount === 0)
                       }
                       className="bg-green-600 hover:bg-green-700 text-white ring-green-600/30 hover:ring-green-600/50"

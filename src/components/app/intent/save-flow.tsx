@@ -37,6 +37,7 @@ import {
 import { HostedBackupChip } from '@/components/app/backup/hosted-backup-chip';
 import { CaptureProgress } from './capture-progress';
 import type { CaptureStage } from '@/lib/streaming-events';
+import { useOneRun } from '@/lib/use-one-run';
 
 type CapturePhase = 'idle' | 'scanning' | 'done' | 'error' | 'saving' | 'saved';
 type ErrorOrigin = 'scan' | 'save' | null;
@@ -229,6 +230,7 @@ export function SaveFlow({
   const hostOs = useHostOs();
   const [portable, setPortable] = useState(false);
   const [phase, setPhase] = useState<CapturePhase>('idle');
+  const oneRun = useOneRun();
   const [result, setResult] = useState<CaptureResult | null>(null);
   const [savedPath, setSavedPath] = useState<string | null>(null);
   const [hasSavedCopy, setHasSavedCopy] = useState(false);
@@ -351,7 +353,7 @@ export function SaveFlow({
     });
   };
 
-  const handleStartScan = async () => {
+  const handleStartScan = () => oneRun(async () => {
     setPhase('scanning');
     setResult(null);
     setSavedPath(null);
@@ -370,7 +372,7 @@ export function SaveFlow({
       setErrorOrigin('scan');
       setPhase('error');
     }
-  };
+  });
 
   const handleSave = async () => {
     if (!result) return;

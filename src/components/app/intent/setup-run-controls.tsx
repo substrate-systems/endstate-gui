@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, EndstateVerifyData } from '@/types';
 import { SetupSettingResults, reasonText } from './destination-setup-details';
+import { useOneRun } from '@/lib/use-one-run';
 
 type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
 
@@ -22,6 +23,7 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
   actions?: ApplyAction[];
 }) {
   const [pending, setPending] = useState('');
+  const oneRun = useOneRun();
   const working = pending !== '';
   const [checked, setChecked] = useState<CheckResult<EndstateVerifyData> | null>(null);
   const [rollback, setRollback] = useState<CheckResult<EndstateRollbackData> | null>(null);
@@ -47,7 +49,7 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
     : summary.skipped ? `Verification complete, ${summary.skipped} not checked`
     : 'Verification complete';
 
-  const verify = async () => {
+  const verify = () => oneRun(async () => {
     if (!onVerify || working) return;
     setPending('Verifying setup…');
     setError('');
@@ -59,9 +61,9 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
     } finally {
       setPending('');
     }
-  };
+  });
 
-  const undo = async (dryRun: boolean) => {
+  const undo = (dryRun: boolean) => oneRun(async () => {
     if (!onRollback || working || (!dryRun && !canConfirm)) return;
     setPending(dryRun ? 'Checking undo…' : 'Undoing changes…');
     setError('');
@@ -77,7 +79,7 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
     } finally {
       setPending('');
     }
-  };
+  });
 
   return (
     <section aria-label="Run actions" className="mt-4 space-y-3">
