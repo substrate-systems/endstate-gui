@@ -60,7 +60,7 @@ import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engi
 import { inspectProfileContents } from './lib/profile-contents';
 import { shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
-import { loadRunSummaries, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, type RunBundle, type RunSummary } from './lib/run-artifacts';
+import { loadRunSummaries, runCountLabel, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, type SavedRuns } from './lib/run-artifacts';
 import { AppShell } from './components/layout/app-shell';
 import { CommandPalette } from './components/layout/command-palette';
 import { PageHeader } from './components/app/page-header';
@@ -232,12 +232,6 @@ function AppContent() {
       setActiveFlowPage(page);
     }
     setCurrentPage(page);
-
-    // Load run artifacts when navigating to Report page
-    if (page === 'report' && profilesDirectory) {
-      const artifacts = await loadRunSummaries(profilesDirectory);
-      setRunArtifacts(artifacts);
-    }
   };
   const [sidebarVisible, setSidebarVisible] = useState(loadSidebarVisible());
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -660,8 +654,21 @@ function AppContent() {
   const [deleteProfileName, setDeleteProfileName] = useState('');
   
   
-  // Run artifacts state for Report page
-  const [runArtifacts, setRunArtifacts] = useState<Array<{ bundle: RunBundle; summary: RunSummary }>>([]);
+  // Saved runs for the Reports page; 'unreadable' when the Runs folder could not be read.
+  const [savedRuns, setSavedRuns] = useState<SavedRuns | 'unreadable' | null>(null);
+
+  // Read the saved runs when Reports opens and after each run: a run saves its summary before its lifecycle event.
+  useEffect(() => {
+    if (currentPage !== 'report' || isRunning || !profilesDirectory) return;
+    let cancelled = false;
+    loadRunSummaries(profilesDirectory)
+      .then((saved) => { if (!cancelled) setSavedRuns(saved); })
+      .catch((err) => {
+        console.error('Failed to read saved runs:', err);
+        if (!cancelled) setSavedRuns('unreadable');
+      });
+    return () => { cancelled = true; };
+  }, [currentPage, isRunning, profilesDirectory, lifecycleState]);
   
   // Undo settings — navigates to setup flow and triggers inline undo
   const [setupPendingUndo, setSetupPendingUndo] = useState(false);
@@ -3645,22 +3652,22 @@ function AppContent() {
         );
 
       case 'report':
-        // Build recent runs from lifecycle state and last run data
-        // Use artifactPaths from lifecycle events directly (source of truth)
-        const recentRuns: Array<{
+        // Recent runs are the saved run folders, newest first. Where none are saved
+        // (web preview, first run) the lifecycle state's latest run of each kind stands in.
+        const lifecycleRuns: Array<{
           id: string;
           timestamp: string;
           command: string;
           mode: 'preview' | 'apply' | 'capture' | 'verify';
           profile?: string;
-          status: 'success' | 'partial' | 'failed';
+          status: 'success' | 'partial' | 'failed' | 'unknown';
           summary: { installed?: number; alreadyPresent?: number; failed?: number; captured?: number };
           artifactPaths?: { logFile?: string; eventsFile?: string; bundleDir?: string };
         }> = [];
         
         // Add from lifecycle state - include artifactPaths directly
         if (lifecycleState.lastApply) {
-          recentRuns.push({
+          lifecycleRuns.push({
             id: `apply-${lifecycleState.lastApply.timestamp}`,
             timestamp: lifecycleState.lastApply.timestamp,
             command: 'apply',
@@ -3679,7 +3686,7 @@ function AppContent() {
         }
         
         if (lifecycleState.lastPreview) {
-          recentRuns.push({
+          lifecycleRuns.push({
             id: `preview-${lifecycleState.lastPreview.timestamp}`,
             timestamp: lifecycleState.lastPreview.timestamp,
             command: 'apply --dry-run',
@@ -3696,7 +3703,7 @@ function AppContent() {
         }
         
         if (lifecycleState.lastCapture) {
-          recentRuns.push({
+          lifecycleRuns.push({
             id: `capture-${lifecycleState.lastCapture.timestamp}`,
             timestamp: lifecycleState.lastCapture.timestamp,
             command: 'capture',
@@ -3711,7 +3718,7 @@ function AppContent() {
         
         // Add from lastRunCapture/lastRunApply if not already in lifecycle (legacy, no artifact paths)
         if (lastRunCapture && !lifecycleState.lastCapture) {
-          recentRuns.push({
+          lifecycleRuns.push({
             id: `capture-legacy-${lastRunCapture.timestamp}`,
             timestamp: lastRunCapture.timestamp,
             command: 'capture',
@@ -3724,7 +3731,7 @@ function AppContent() {
         }
         
         if (lastRunApply && !lifecycleState.lastApply) {
-          recentRuns.push({
+          lifecycleRuns.push({
             id: `apply-legacy-${lastRunApply.timestamp}`,
             timestamp: lastRunApply.timestamp,
             command: 'apply',
@@ -3740,7 +3747,29 @@ function AppContent() {
         }
         
         // Sort by timestamp descending
-        recentRuns.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+        lifecycleRuns.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+        const saved = typeof savedRuns === 'object' && savedRuns !== null && savedRuns.total > 0 ? savedRuns : null;
+        const recentRuns = saved
+          ? saved.runs.map(({ bundle, summary }): (typeof lifecycleRuns)[number] => ({
+              id: summary.runId,
+              timestamp: summary.timestamp,
+              command: summary.mode === 'preview' ? 'apply --dry-run' : summary.command,
+              mode: summary.mode,
+              profile: summary.profileName,
+              status: summary.outcome,
+              summary: {
+                installed: summary.counts?.installed,
+                alreadyPresent: summary.counts?.alreadyPresent,
+                failed: summary.counts?.failed,
+                captured: summary.counts?.captured,
+              },
+              artifactPaths: { ...summary.artifactPaths, bundleDir: bundle.directory },
+            }))
+          : lifecycleRuns;
+        const recentRunsCount = saved
+          ? runCountLabel(saved.runs.length, saved.total)
+          : lifecycleRuns.length > 0 ? 'Latest of each kind' : null;
         
         return (
           <div className="space-y-6">
@@ -3807,21 +3836,28 @@ function AppContent() {
             )}
 
             {/* Recent Runs */}
-            <Card>
+            <Card data-testid="recent-runs-card">
               <CardHeader>
                 <CardTitle>Recent Runs</CardTitle>
-                <CardDescription>History of capture, preview, and apply operations</CardDescription>
+                {savedRuns === 'unreadable' && (
+                  <CardDescription data-testid="recent-runs-error" className="text-destructive">
+                    Saved runs can't be read. Check that the profiles folder is readable.
+                  </CardDescription>
+                )}
+                {savedRuns !== 'unreadable' && recentRunsCount && (
+                  <CardDescription data-testid="recent-runs-count">{recentRunsCount}</CardDescription>
+                )}
               </CardHeader>
               <CardContent>
                 {recentRuns.length > 0 ? (
                   <div className="space-y-3">
                     {recentRuns.map((run) => (
-                      <details key={run.id} className="group border border-border rounded-lg">
+                      <details key={run.id} data-testid="recent-run-row" className="group border border-border rounded-lg">
                         <summary className="flex items-center justify-between p-3 cursor-pointer hover:bg-muted/50">
                           <div className="flex items-center gap-3">
                             <div className={`w-2 h-2 rounded-full ${
                               run.status === 'success' ? 'bg-success' : 
-                              run.status === 'partial' ? 'bg-warning' : 'bg-destructive'
+                              run.status === 'partial' || run.status === 'unknown' ? 'bg-warning' : 'bg-destructive'
                             }`} />
                             <div>
                               <span className="font-medium capitalize">{run.mode}</span>
@@ -3850,10 +3886,11 @@ function AppContent() {
                               <span className="text-muted-foreground">Status: </span>
                               <span className={`font-medium ${
                                 run.status === 'success' ? 'text-success' : 
-                                run.status === 'partial' ? 'text-warning' : 'text-destructive'
+                                run.status === 'partial' || run.status === 'unknown' ? 'text-warning' : 'text-destructive'
                               }`}>
                                 {run.status === 'success' ? 'Success' : 
-                                 run.status === 'partial' ? 'Partial' : 'Failed'}
+                                 run.status === 'partial' ? 'Partial' :
+                                 run.status === 'unknown' ? 'Unknown' : 'Failed'}
                               </span>
                             </div>
                             {run.mode === 'capture' && run.summary.captured !== undefined && (
@@ -3953,22 +3990,24 @@ function AppContent() {
                       </details>
                     ))}
                   </div>
-                ) : (
+                ) : !recentRunsCount && savedRuns !== 'unreadable' ? (
                   <p className="text-sm text-muted-foreground italic">No recent activity</p>
-                )}
+                ) : null}
               </CardContent>
             </Card>
             
             {/* Persisted Run Artifacts */}
-            {runArtifacts.length > 0 && (
+            {typeof savedRuns === 'object' && savedRuns !== null && savedRuns.runs.length > 0 && (
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">Run Artifacts</CardTitle>
-                  <CardDescription className="text-xs">Saved diagnostics and logs from recent runs</CardDescription>
+                  <CardDescription className="text-xs">
+                    {runCountLabel(Math.min(savedRuns.runs.length, 10), savedRuns.total)}
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-2">
-                    {runArtifacts.slice(0, 10).map(({ bundle, summary }) => (
+                    {savedRuns.runs.slice(0, 10).map(({ bundle, summary }) => (
                       <details key={bundle.runId} className="group border border-border rounded-lg">
                         <summary className="flex items-center justify-between p-2 cursor-pointer hover:bg-muted/50">
                           <div className="flex items-center gap-2">

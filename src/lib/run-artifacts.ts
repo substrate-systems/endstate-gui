@@ -241,60 +241,52 @@ export async function fileExists(path: string): Promise<boolean> {
   }
 }
 
-/** List all run bundles in the Runs directory */
-export async function listRunBundles(profilesDirectory: string): Promise<RunBundle[]> {
-  if (!isTauriRuntime()) return [];
+/** How many saved runs one read opens: each summary is a file read through the bridge. */
+export const RECENT_RUNS_LIMIT = 50;
 
-  const runsDir = getRunsDirectory(profilesDirectory);
-  
-  try {
-    const exists = await invoke<boolean>('check_file_exists', { path: runsDir });
-    if (!exists) return [];
-
-    const entries = await invoke<string[]>('read_dir', { path: runsDir });
-    const bundles: RunBundle[] = [];
-
-    for (const entry of entries) {
-      // Each entry should be a runId directory
-      const runId = entry.split(/[\\/]/).pop() || '';
-      if (!runId) continue;
-
-      const bundle = runBundlePaths(runsDir, runId);
-      
-      // Only include if summary.json exists
-      const hasSummary = await invoke<boolean>('check_file_exists', { path: bundle.summaryPath });
-      if (hasSummary) {
-        bundles.push(bundle);
-      }
-    }
-
-    return bundles;
-  } catch (err) {
-    console.error('[run-artifacts] Failed to list run bundles:', err);
-    return [];
-  }
+export interface SavedRuns {
+  /** The newest saved runs that could be read, newest first. */
+  runs: Array<{ bundle: RunBundle; summary: RunSummary }>;
+  /** Run folders saved on disk, including any beyond the limit or without a readable summary. */
+  total: number;
 }
 
-/** Load run summaries from all bundles */
+/**
+ * Read the newest saved runs. A Runs folder that cannot be read throws, so the
+ * caller can show that instead of "no runs".
+ */
 export async function loadRunSummaries(
-  profilesDirectory: string
-): Promise<Array<{ bundle: RunBundle; summary: RunSummary }>> {
-  const bundles = await listRunBundles(profilesDirectory);
-  const results: Array<{ bundle: RunBundle; summary: RunSummary }> = [];
+  profilesDirectory: string,
+  limit: number = RECENT_RUNS_LIMIT
+): Promise<SavedRuns> {
+  if (!isTauriRuntime()) return { runs: [], total: 0 };
 
-  for (const bundle of bundles) {
+  const runsDir = getRunsDirectory(profilesDirectory);
+  if (!(await invoke<boolean>('check_file_exists', { path: runsDir }))) return { runs: [], total: 0 };
+
+  const entries = await invoke<string[]>('read_dir', { path: runsDir });
+  // A run folder is named by its UTC start time (generateRunId), so name order is time order.
+  const runIds = entries
+    .map((entry) => entry.split(/[\\/]/).pop() || '')
+    .filter(Boolean)
+    .sort()
+    .reverse();
+
+  const runs: SavedRuns['runs'] = [];
+  for (const runId of runIds.slice(0, limit)) {
+    const bundle = runBundlePaths(runsDir, runId);
     const summary = await readRunSummary(bundle.summaryPath);
-    if (summary) {
-      results.push({ bundle, summary });
-    }
+    if (summary) runs.push({ bundle, summary });
   }
+  runs.sort((a, b) => new Date(b.summary.timestamp).getTime() - new Date(a.summary.timestamp).getTime());
 
-  // Sort by timestamp descending (newest first)
-  results.sort((a, b) => 
-    new Date(b.summary.timestamp).getTime() - new Date(a.summary.timestamp).getTime()
-  );
+  return { runs, total: runIds.length };
+}
 
-  return results;
+/** What a run list says it holds: all of the saved runs, or a part of them. */
+export function runCountLabel(shown: number, total: number): string {
+  if (shown < total) return `Showing ${shown} of ${total} runs`;
+  return `${total} ${total === 1 ? 'run' : 'runs'}`;
 }
 
 /** Generate diagnostics text for a run */
