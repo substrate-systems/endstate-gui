@@ -176,8 +176,9 @@ const settingStatuses = new Map(Object.entries({
   fail: 'Failed',
 }));
 
-function PlaybackDeviceChoice({ sourceId, devices, choices, onChange }: {
+function PlaybackDeviceChoice({ sourceId, appName, devices, choices, onChange }: {
   sourceId: string;
+  appName: string;
   devices: string[];
   choices: DestinationChoices;
   onChange: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
@@ -189,7 +190,7 @@ function PlaybackDeviceChoice({ sourceId, devices, choices, onChange }: {
       if (id === 'keep') onChange(sourceId, null, 'device');
       else if (devices.includes(id)) onChange(sourceId, { playbackDevice: id }, 'device');
     }}>
-      <SelectTrigger aria-label={`Playback device for ${sourceId}`} className="mt-2 h-8">
+      <SelectTrigger aria-label={`Playback device for ${appName}`} className="mt-2 h-8">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -203,8 +204,10 @@ function PlaybackDeviceChoice({ sourceId, devices, choices, onChange }: {
   );
 }
 
-export function SetupSettingResults({ items, undo = false, choices, onChange }: {
+export function SetupSettingResults({ items, actions, undo = false, choices, onChange }: {
   choices?: DestinationChoices;
+  /** The run's apps, to name the app that a setting's source id belongs to. */
+  actions?: ApplyAction[];
   onChange?: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
   items: Array<Pick<PortableSettingResult, 'id' | 'status' | 'reason' | 'sourceId' | 'playbackDevices'> & { appId?: string; moduleId?: string; name?: string }> | undefined;
   undo?: boolean;
@@ -222,7 +225,13 @@ export function SetupSettingResults({ items, undo = false, choices, onChange }: 
               {item.reason ? ` · ${reasonText(item.reason)}` : ''}
             </span>
             {choices && onChange && item.sourceId && item.playbackDevices?.length ? (
-              <PlaybackDeviceChoice sourceId={item.sourceId} devices={item.playbackDevices} choices={choices} onChange={onChange} />
+              <PlaybackDeviceChoice
+                sourceId={item.sourceId}
+                appName={actions?.find(action => action.mapping?.sourceId === item.sourceId)?.name || item.name || item.appId || item.moduleId || item.sourceId}
+                devices={item.playbackDevices}
+                choices={choices}
+                onChange={onChange}
+              />
             ) : null}
           </li>
         ))}

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderWithProviders, screen } from '../../../test/test-utils';
-import { DestinationSetupDetails } from './destination-setup-details';
+import { DestinationSetupDetails, SetupSettingResults } from './destination-setup-details';
 
 // What the engine sends for a Windows profile previewed on Linux.
 const crossOsAction = {
@@ -28,5 +28,20 @@ describe('DestinationSetupDetails on a cross-OS preview', () => {
       <DestinationSetupDetails actions={[crossOsAction]} choices={{}} onChange={vi.fn()} />,
     );
     expect(screen.getByRole('combobox', { name: 'Destination choice for VSCodium' })).toBeInTheDocument();
+  });
+});
+
+describe('SetupSettingResults playback device choice', () => {
+  const player = { ...crossOsAction, id: 'player', name: 'Player', ref: 'org.example.Player', mapping: { sourceId: 'linux:flatpak:org.example.Player', class: 'exact', moduleId: 'apps.player' } };
+  const setting = { appId: 'player', moduleId: 'apps.player', id: 'output', status: 'skipped', reason: 'choose_playback_device', sourceId: 'linux:flatpak:org.example.Player', playbackDevices: ['hw:Interface,0'] };
+
+  it('labels the output choice by the app name, not the profile source id', () => {
+    renderWithProviders(<SetupSettingResults items={[setting]} actions={[player]} choices={{}} onChange={vi.fn()} />);
+    expect(screen.getByRole('combobox', { name: 'Playback device for Player' })).toBeInTheDocument();
+  });
+
+  it('names the app from the setting row when the run carries no matching action', () => {
+    renderWithProviders(<SetupSettingResults items={[{ ...setting, name: 'Player' }]} choices={{}} onChange={vi.fn()} />);
+    expect(screen.getByRole('combobox', { name: 'Playback device for Player' })).toBeInTheDocument();
   });
 });

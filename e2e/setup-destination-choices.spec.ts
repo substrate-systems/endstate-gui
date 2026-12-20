@@ -138,7 +138,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await page.getByText('System package · archive').click();
   await expect(page.getByText('install · common-library')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply changes' })).toHaveCount(0);
-  const output = page.getByRole('combobox', { name: 'Playback device for linux:flatpak:org.example.Player' });
+  const output = page.getByRole('combobox', { name: 'Playback device for player' });
   await expect(output).toContainText('Keep current output');
   await output.click();
   await page.getByRole('option', { name: 'hw:Interface,0' }).click();

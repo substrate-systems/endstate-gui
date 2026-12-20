@@ -1558,6 +1558,7 @@ export function SetupFlow({
                 />
                 <SetupSettingResults
                   items={previewResult.settings}
+                  actions={previewResult.actions}
                   choices={previewResult.destinationChoices}
                   onChange={changeDestinationChoice}
                 />
