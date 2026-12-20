@@ -680,7 +680,8 @@
         "candidateAppIds": [
           "app:7zip:1"
         ],
-        "capturedEntryCount": 0
+        "capturedEntryCount": 0,
+        "settingIds": []
       },
       {
         "id": "settings:package:vendor.absent",
@@ -696,7 +697,8 @@
           "apps.absent"
         ],
         "candidateAppIds": [],
-        "capturedEntryCount": 0
+        "capturedEntryCount": 0,
+        "settingIds": []
       },
       {
         "id": "settings:app:adobe-creative-cloud:1",
@@ -714,7 +716,8 @@
         "candidateAppIds": [
           "app:adobe-creative-cloud:1"
         ],
-        "capturedEntryCount": 0
+        "capturedEntryCount": 0,
+        "settingIds": []
       },
       {
         "id": "settings:app:apple-mobile-device-support:1",
@@ -732,7 +735,8 @@
         "candidateAppIds": [
           "app:apple-mobile-device-support:1"
         ],
-        "capturedEntryCount": 0
+        "capturedEntryCount": 0,
+        "settingIds": []
       },
       {
         "id": "settings:app:apple-software-update:1",
@@ -750,7 +754,8 @@
         "candidateAppIds": [
           "app:apple-software-update:1"
         ],
-        "capturedEntryCount": 0
+        "capturedEntryCount": 0,
+        "settingIds": []
       },
       {
         "id": "settings:app:bitwarden:1",
@@ -768,7 +773,8 @@
         "candidateAppIds": [
           "app:bitwarden:1"
         ],
-        "capturedEntryCount": 0
+        "capturedEntryCount": 0,
+        "settingIds": []
       },
       {
         "id": "settings:app:brave:1",
@@ -786,7 +792,8 @@
         "candidateAppIds": [
           "app:brave:1"
         ],
-        "capturedEntryCount": 0
+        "capturedEntryCount": 0,
+        "settingIds": []
       },
       {
         "id": "settings:app:cursor:1",
@@ -806,7 +813,8 @@
         "candidateAppIds": [
           "app:cursor:1"
         ],
-        "capturedEntryCount": 0
+        "capturedEntryCount": 0,
+        "settingIds": []
       }
     ],
     "warnings": [

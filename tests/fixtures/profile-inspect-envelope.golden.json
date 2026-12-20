@@ -46,7 +46,8 @@
           "apps.absent"
         ],
         "candidateAppIds": [],
-        "capturedEntryCount": 0
+        "capturedEntryCount": 0,
+        "settingIds": []
       },
       {
         "id": "settings:app:included-app:1",
@@ -64,7 +65,8 @@
         "candidateAppIds": [
           "app:included-app:1"
         ],
-        "capturedEntryCount": 0
+        "capturedEntryCount": 0,
+        "settingIds": []
       }
     ],
     "warnings": [],

@@ -249,7 +249,7 @@ async function testProfileInspectionAndRegenerateGolden() {
   for (const row of data.settingsApps) {
     assertExactKeys(
       row,
-      ['id', 'displayName', 'associationStatus', 'ownerId', 'appId', 'appIncluded', 'packageRefs', 'moduleIds', 'candidateAppIds', 'capturedEntryCount'],
+      ['id', 'displayName', 'associationStatus', 'ownerId', 'appId', 'appIncluded', 'packageRefs', 'moduleIds', 'candidateAppIds', 'capturedEntryCount', 'settingIds'],
       'profile inspect settings row'
     );
     for (const field of ['packageRefs', 'moduleIds', 'candidateAppIds']) {
