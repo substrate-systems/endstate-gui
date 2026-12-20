@@ -1,0 +1,193 @@
+import { createHash } from 'node:crypto';
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
+import { chmod, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, extname, join, resolve } from 'node:path';
+
+import engineTargets from './engine-target.cjs';
+import { validateEngineResources } from './engine-resources.mjs';
+import {
+  isMainModule, parseAuditArguments, parseSuccessfulEnvelope, run, runCatalogSmokeApply, validateCatalogMappingEnvelope,
+} from './packaged-engine-checks.mjs';
+
+// The engine release excludes these from the package (engine-bundling spec).
+const EXCLUDED_ENGINE_DIRECTORIES = ['bin', 'engine', 'drivers', 'restorers', 'verifiers', 'payload', 'state', 'logs'];
+
+function isElf(path) {
+  const descriptor = openSync(path, 'r');
+  try {
+    const magic = Buffer.alloc(4);
+    readSync(descriptor, magic, 0, 4, 0);
+    return magic.equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46]));
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function sha256(path) {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+function desktopEntryBinary(applicationsDirectory) {
+  if (!existsSync(applicationsDirectory)) return { error: `package has no ${applicationsDirectory}` };
+  const entries = readdirSync(applicationsDirectory).filter(name => name.endsWith('.desktop'));
+  if (entries.length !== 1) return { error: `expected exactly one .desktop entry, found ${entries.length}` };
+  const exec = readFileSync(join(applicationsDirectory, entries[0]), 'utf8')
+    .split(/\r?\n/)
+    .find(line => line.startsWith('Exec='));
+  const command = exec?.slice('Exec='.length).trim().split(/\s+/)[0];
+  return command ? { name: basename(command.replaceAll('"', '')) } : { error: `${entries[0]} has no Exec= command` };
+}
+
+// Inspect an extracted deb or AppImage tree the way the installed app resolves it:
+// the sidecar sits beside the app binary and the resources under ../lib/<productName>.
+function inspectPackageTree(root, { productName, sidecarName, expectedModuleCount }) {
+  const errors = [];
+  const binDirectory = join(root, 'usr', 'bin');
+  const facts = { mainBinary: null, sidecar: null, engineRoot: null, moduleCount: 0 };
+
+  const entry = desktopEntryBinary(join(root, 'usr', 'share', 'applications'));
+  if (entry.error) {
+    errors.push(entry.error);
+  } else {
+    facts.mainBinary = join(binDirectory, entry.name);
+  }
+  for (const [label, path] of [['app binary', facts.mainBinary], ['sidecar', join(binDirectory, sidecarName)]]) {
+    if (!path) continue;
+    if (!existsSync(path)) errors.push(`package is missing the ${label}: ${path}`);
+    else if (!isElf(path)) errors.push(`${label} is not an ELF executable: ${path}`);
+    else if ((statSync(path).mode & 0o111) === 0) errors.push(`${label} is not executable: ${path}`);
+    else if (label === 'sidecar') facts.sidecar = path;
+  }
+  // The deb would otherwise shadow, or conflict with, a CLI install of the engine.
+  if (existsSync(join(binDirectory, 'endstate'))) {
+    errors.push('package installs usr/bin/endstate, which shadows a CLI install of the engine');
+  }
+
+  const engineRoot = join(root, 'usr', 'lib', productName, 'engine');
+  try {
+    const catalogue = validateEngineResources(engineRoot);
+    facts.engineRoot = engineRoot;
+    facts.moduleCount = catalogue.moduleCount;
+    if (catalogue.moduleCount !== expectedModuleCount) {
+      errors.push(`package has ${catalogue.moduleCount} engine modules; expected exactly ${expectedModuleCount}`);
+    }
+    const catalogDirectory = join(engineRoot, 'catalog');
+    if (!existsSync(catalogDirectory) || readdirSync(catalogDirectory).length === 0) {
+      errors.push(`package is missing engine/catalog/: ${catalogDirectory}`);
+    }
+    for (const name of EXCLUDED_ENGINE_DIRECTORIES) {
+      if (existsSync(join(engineRoot, name))) errors.push(`package ships engine/${name}/, which the engine package excludes`);
+    }
+  } catch (error) {
+    errors.push(error.message);
+  }
+  return { valid: errors.length === 0, errors, facts };
+}
+
+// Run the packaged sidecar against the packaged catalogue with a throwaway home.
+async function smokePackagedSidecar({ sidecar, engineRoot, workDirectory }) {
+  const home = join(workDirectory, 'home');
+  await mkdir(home, { recursive: true });
+  const env = {
+    PATH: process.env.PATH,
+    HOME: home,
+    XDG_CONFIG_HOME: join(home, '.config'),
+    XDG_DATA_HOME: join(home, '.local', 'share'),
+    XDG_STATE_HOME: join(home, '.local', 'state'),
+    XDG_CACHE_HOME: join(home, '.cache'),
+    ENDSTATE_ROOT: engineRoot,
+  };
+
+  const capabilities = parseSuccessfulEnvelope(
+    run(sidecar, ['capabilities', '--json'], { env, cwd: workDirectory, timeout: 120_000 }),
+    'capabilities',
+  );
+
+  const apply = parseSuccessfulEnvelope(
+    await runCatalogSmokeApply(sidecar, join(workDirectory, 'catalog-smoke.jsonc'), { env, cwd: workDirectory, timeout: 120_000 }),
+    'apply',
+  );
+  validateCatalogMappingEnvelope(apply);
+  return { cliVersion: capabilities.cliVersion };
+}
+
+async function extractPackage(artifact, workDirectory) {
+  const extension = extname(artifact).toLowerCase();
+  if (extension === '.deb') {
+    const root = join(workDirectory, 'deb-root');
+    await mkdir(root, { recursive: true });
+    run('dpkg-deb', ['-x', resolve(artifact), root]);
+    return root;
+  }
+  if (extension === '.appimage') {
+    // The AppImage extracts into ./squashfs-root and needs no FUSE to do so.
+    const copy = join(workDirectory, 'package.AppImage');
+    await copyFile(resolve(artifact), copy);
+    await chmod(copy, 0o755);
+    run(copy, ['--appimage-extract'], { cwd: workDirectory, timeout: 300_000 });
+    return join(workDirectory, 'squashfs-root');
+  }
+  throw new Error(`unsupported package type: ${artifact}`);
+}
+
+async function auditArtifact(artifact, { productName, stageRoot, target }) {
+  const workDirectory = await mkdtemp(join(tmpdir(), 'endstate-linux-audit-'));
+  try {
+    const root = await extractPackage(artifact, workDirectory);
+    const staged = validateEngineResources(stageRoot);
+    const inspection = inspectPackageTree(root, {
+      productName,
+      sidecarName: target.installed,
+      expectedModuleCount: staged.moduleCount,
+    });
+    if (!inspection.valid) return { artifact: resolve(artifact), errors: inspection.errors };
+
+    const pinned = resolve('src-tauri', 'binaries', target.sidecar);
+    if (sha256(inspection.facts.sidecar) !== sha256(pinned)) {
+      return { artifact: resolve(artifact), errors: [`packaged sidecar differs from the pinned engine at ${pinned}`] };
+    }
+    const smoke = await smokePackagedSidecar({
+      sidecar: inspection.facts.sidecar,
+      engineRoot: inspection.facts.engineRoot,
+      workDirectory,
+    });
+    const relativePath = path => path.slice(root.length + 1);
+    return {
+      artifact: resolve(artifact),
+      errors: [],
+      summary: `app ${relativePath(inspection.facts.mainBinary)}, sidecar ${relativePath(inspection.facts.sidecar)} `
+        + `(engine ${smoke.cliVersion}, identical to the pinned binary), engine resources ${relativePath(inspection.facts.engineRoot)} `
+        + `with ${inspection.facts.moduleCount} modules; sidecar mapped git to apps.git from the packaged catalogue`,
+    };
+  } finally {
+    await rm(workDirectory, { recursive: true, force: true });
+  }
+}
+
+async function main() {
+  const { stageRoot, packages: artifacts } = parseAuditArguments(process.argv);
+  if (artifacts.length === 0) throw new Error('usage: node scripts/audit-linux-package.mjs <package.deb|package.AppImage> [...]');
+  const { productName } = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
+  const target = engineTargets.engineTarget();
+  if (target.goos !== 'linux') throw new Error(`the Linux package audit needs a Linux target, got ${target.goos}`);
+
+  let failed = false;
+  for (const artifact of artifacts) {
+    const result = await auditArtifact(artifact, { productName, stageRoot, target });
+    if (result.errors.length === 0) {
+      console.log(`PASS ${result.artifact}: ${result.summary}`);
+    } else {
+      failed = true;
+      console.error(`FAIL ${result.artifact}: ${result.errors.join('; ')}`);
+    }
+  }
+  if (failed) process.exitCode = 1;
+}
+
+if (isMainModule(import.meta.url)) {
+  main().catch(error => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

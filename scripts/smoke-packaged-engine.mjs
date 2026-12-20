@@ -2,32 +2,10 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
 
 import { sevenZipExecutable, validateCatalogSmokeEnvelope } from './audit-windows-installer.mjs';
 import { validateEngineResources } from './engine-resources.mjs';
-
-function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', ...options });
-  if (result.status !== 0) {
-    const detail = result.error?.message || result.stderr || result.stdout || `${command} exited ${result.status}`;
-    throw new Error(detail.trim());
-  }
-  return result;
-}
-
-function parseSuccessfulEnvelope(result, command) {
-  let envelope;
-  try {
-    envelope = JSON.parse(result.stdout.trim());
-  } catch (error) {
-    throw new Error(`${command} did not return a JSON envelope: ${error.message}`);
-  }
-  if (envelope?.success !== true || envelope.command !== command || envelope.error !== null) {
-    throw new Error(`${command} returned an unsuccessful envelope: ${result.stdout.trim()}`);
-  }
-  return envelope;
-}
+import { parseSuccessfulEnvelope, run, runCatalogSmokeApply } from './packaged-engine-checks.mjs';
 
 function assertPathWithin(label, candidate, root) {
   const offset = relative(resolve(root), resolve(candidate));
@@ -55,17 +33,7 @@ async function main() {
       throw new Error(`extracted catalog has ${catalog.moduleCount} modules; expected staged count ${stagedCatalog.moduleCount}`);
     }
 
-    const manifestPath = join(temporaryRoot, 'catalog-smoke.jsonc');
-    await writeFile(manifestPath, JSON.stringify({
-      version: 1,
-      name: 'catalog-smoke',
-      apps: [{ id: 'git', refs: { windows: 'Git.Git' } }],
-      configModules: ['apps.git'],
-    }));
-
-    const result = run(engineExecutable, [
-      'apply', '--manifest', manifestPath, '--dry-run', '--only', 'git', '--no-bootstrap', '--json',
-    ], {
+    const result = await runCatalogSmokeApply(engineExecutable, join(temporaryRoot, 'catalog-smoke.jsonc'), {
       env: { ...process.env, ENDSTATE_ROOT: engineRoot },
       timeout: 120_000,
     });

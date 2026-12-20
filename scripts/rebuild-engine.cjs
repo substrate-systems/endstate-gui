@@ -66,7 +66,7 @@ async function main() {
     for (const profile of ['debug', 'release']) {
       const destination = path.join(targetDir, profile);
       fs.mkdirSync(destination, { recursive: true });
-      fs.copyFileSync(sidecar, path.join(destination, target.executable));
+      fs.copyFileSync(sidecar, path.join(destination, target.installed));
       // Cargo may keep Tauri's copied resources in its build directory.
       if (target.goos !== 'windows') {
         await stageEngineResources({ sourceRoot: resources, destinationRoot: path.join(destination, 'engine') });

@@ -20,7 +20,7 @@ The desktop build SHALL stage the engine for the package's operating system and 
 #### Scenario: An installed Linux desktop app starts its engine
 
 - **WHEN** the installed desktop app requests capabilities
-- **THEN** it launches the adjacent executable sidecar, which the Debian package installs as `endstate` beside the app binary; task 2.3 decides whether that name may shadow a CLI install
+- **THEN** it launches the adjacent executable sidecar, which the Debian package installs as `endstate-engine` beside the app binary, so the `endstate` command on PATH stays the CLI's
 - **AND** it passes the Tauri resource directory's engine catalogue and the same writable user state directory as the CLI
 
 #### Scenario: A native Unix development build runs from Cargo output

@@ -4,7 +4,7 @@ The engine resolves package identities, discovery sources, platform support, set
 
 ## Decisions
 
-- Stage the native sidecar `endstate` with Tauri and read the packaged catalogue from Tauri's resource directory. The staging script and the Windows installer audit require the catalogue, because alternatives and native package mappings read from it. The installer clears `engine\modules`, `engine\catalog` and `engine\bundles` on an in-place upgrade. Bundles stay optional.
+- Stage the native sidecar with Tauri (`endstate`, or `endstate-engine` on Linux) and read the packaged catalogue from Tauri's resource directory. The staging script and the Windows installer audit require the catalogue, because alternatives and native package mappings read from it. The installer clears `engine\modules`, `engine\catalog` and `engine\bundles` on an in-place upgrade. Bundles stay optional.
 - On Linux and macOS, point the engine at the same user state directory as the CLI, so the CLI and the app see the same profiles and run history. The adapter copies the engine's state-directory rules; a state path reported by the engine would remove that copy. On Windows the engine keeps its state in the install directory as before.
 - Keep each destination profile's choices in private local app data, keyed by a hash of the raw profile path, because the engine owns no per-destination store. A moved profile, or a Windows path spelled with other case, loses its choices. Pass the file to the engine when it advertises the flag. Merge an app's choice and its playback device, because the engine accepts both together. "Keep current output" is no choice: the setting stays skipped and the run is `partial`, as the engine reports.
 - Refresh the dry-run apply after a choice changes. Each change reruns the full dry run in series.
@@ -16,8 +16,8 @@ The engine resolves package identities, discovery sources, platform support, set
 - The overview shows an unknown outcome as needing review, a partial live run with no failure as a warning, and a failed item as an error. A missing result envelope is an error, never success.
 - The manual cloud push is not offered for a transfer, because the reduced file would become the latest hosted backup.
 - An unreadable choices file no longer stops the app. The start-up verify runs without the choices and warns; the setup preview for that profile reports the error, and there is no in-app recovery.
-- The catalogue is staged from a source checkout at the engine tag. The engine's per-OS release archives would match the sidecar exactly; moving to them is a follow-up. A distinct deb sidecar name is the alternative to `endstate`, which may shadow a CLI install; task 2.3 decides it.
-- A Fedora smoke has no recorded evidence yet (task 2.1), so Linux promotion waits for signed AppImage and deb proof.
+- The catalogue is staged from a source checkout at the engine tag. The engine's per-OS release archives would match the sidecar exactly; moving to them is a follow-up. On Linux the sidecar is `endstate-engine` (`src-tauri/tauri.linux.conf.json`), so the `endstate` command on PATH stays the CLI's. A deb's `/usr/bin/endstate` would add a second copy at the GUI's pinned version, and PATH order would pick which one runs. Windows and macOS keep `endstate`.
+- The Fedora smoke (task 2.1) started the app from the extracted AppImage and saw it launch its packaged sidecar. Linux promotion waits for the release workflow to build and sign the AppImage and deb (task 2.3) and to publish Linux updater entries (task 2.4); today it builds Windows only.
 
 ## Follow-ups
 

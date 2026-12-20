@@ -22,7 +22,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const SIDECAR_CANDIDATES: &[&str] = &["endstate-x86_64-pc-windows-msvc.exe", "endstate.exe"];
 #[cfg(all(windows, not(target_arch = "x86_64")))]
 const SIDECAR_CANDIDATES: &[&str] = &["endstate.exe"];
-#[cfg(not(windows))]
+// A deb installs its sidecar into /usr/bin, where `endstate` would shadow a CLI
+// install of the engine. Keep these names in step with scripts/engine-target.cjs
+// and the externalBin entry of src-tauri/tauri.linux.conf.json.
+#[cfg(target_os = "linux")]
+const SIDECAR_CANDIDATES: &[&str] = &["endstate-engine"];
+#[cfg(all(unix, not(target_os = "linux")))]
 const SIDECAR_CANDIDATES: &[&str] = &["endstate"];
 
 /// Event channel name for all engine events
@@ -388,6 +393,16 @@ mod tests {
         h.join().unwrap();
     }
 
+    // A rename on either side ships an app that cannot find its engine, and nothing else would notice.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_linux_sidecar_name_is_the_one_tauri_stages() {
+        let config: Value =
+            serde_json::from_str(include_str!("../../tauri.linux.conf.json")).unwrap();
+        let staged = format!("binaries/{}", SIDECAR_CANDIDATES[0]);
+        assert_eq!(config["bundle"]["externalBin"], serde_json::json!([staged]));
+    }
+
     #[cfg(unix)]
     #[test]
     fn launches_the_unix_sidecar_with_resources_outside_the_executable_directory() {
@@ -404,7 +419,7 @@ mod tests {
             b"Windows sidecar",
         )
         .unwrap();
-        let unix_sidecar = executable_directory.join("endstate");
+        let unix_sidecar = executable_directory.join(SIDECAR_CANDIDATES[0]);
         fs::write(
             &unix_sidecar,
             b"#!/bin/sh\n[ \"$1\" = capabilities ] && [ \"$2\" = --json ] && cat \"$ENDSTATE_ROOT/SCHEMA_VERSION\"\n",

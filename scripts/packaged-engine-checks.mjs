@@ -1,0 +1,71 @@
+import { spawnSync } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+// Helpers shared by the Windows installer audit and smoke and the Linux package audit.
+
+// True when the calling module is the script that node was started with.
+export function isMainModule(moduleUrl) {
+  return Boolean(process.argv[1]) && moduleUrl === pathToFileURL(resolve(process.argv[1])).href;
+}
+
+// Reads `[--stage-root DIR] <package>...` from the command line of an audit script.
+export function parseAuditArguments(argv, defaultStageRoot = 'src-tauri/engine') {
+  const stageRootIndex = argv.indexOf('--stage-root');
+  return {
+    stageRoot: stageRootIndex >= 0 ? argv[stageRootIndex + 1] : defaultStageRoot,
+    packages: argv.slice(2).filter((argument, index, all) => (
+      argument !== '--stage-root' && all[index - 1] !== '--stage-root'
+    )),
+  };
+}
+
+export function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { encoding: 'utf8', ...options });
+  if (result.status !== 0) {
+    const detail = result.error?.message || result.stderr || result.stdout || `${command} exited ${result.status}`;
+    throw new Error(detail.trim());
+  }
+  return result;
+}
+
+// The read-only catalogue smoke of both packaged engines: a dry-run apply of one app, with its Windows package ref.
+export async function runCatalogSmokeApply(executable, manifestPath, options) {
+  await writeFile(manifestPath, JSON.stringify({
+    version: 1,
+    name: 'catalog-smoke',
+    apps: [{ id: 'git', refs: { windows: 'Git.Git' } }],
+    configModules: ['apps.git'],
+  }));
+  return run(executable, ['apply', '--manifest', manifestPath, '--dry-run', '--only', 'git', '--no-bootstrap', '--json'], options);
+}
+
+export function parseSuccessfulEnvelope(result, command) {
+  let envelope;
+  try {
+    envelope = JSON.parse(result.stdout.trim());
+  } catch (error) {
+    throw new Error(`${command} did not return a JSON envelope: ${error.message}`);
+  }
+  if (envelope?.success !== true || envelope.command !== command || envelope.error !== null) {
+    throw new Error(`${command} returned an unsuccessful envelope: ${result.stdout.trim()}`);
+  }
+  return envelope;
+}
+
+// A Unix engine that cannot read its catalogue still reports success: it warns and
+// leaves every app unmapped. The mapping to `apps.git` is what proves the catalogue loaded.
+export function validateCatalogMappingEnvelope(envelope) {
+  if (!envelope || envelope.success !== true) {
+    throw new Error(`packaged engine catalog smoke failed: ${envelope?.error?.message ?? 'unsuccessful envelope'}`);
+  }
+  const warnings = Array.isArray(envelope.data?.warnings) ? envelope.data.warnings : [];
+  if (warnings.some(warning => warning?.code === 'module_catalog_unavailable')) {
+    throw new Error('packaged engine could not load its module catalog');
+  }
+  const actions = Array.isArray(envelope.data?.actions) ? envelope.data.actions : [];
+  if (!actions.some(action => action?.mapping?.moduleId === 'apps.git')) {
+    throw new Error('packaged engine did not map git to the expected catalog module apps.git');
+  }
+}

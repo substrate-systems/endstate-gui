@@ -56,6 +56,7 @@ classes:
     - "scripts/bump-version.mjs"
     - "scripts/check-version-sync.mjs"
     - "scripts/ci-bundle-policy.mjs"
+    - "scripts/audit-linux-package.mjs" # run only by bundle-check, which ships nothing
     - "scripts/refresh-engine.mjs"
     - "scripts/run-dev-bridge.cjs"
     - "scripts/bridge-session.cjs"

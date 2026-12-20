@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 
 import { MIN_MODULE_COUNT, validateEngineResources } from './engine-resources.mjs';
+import { isMainModule, parseAuditArguments } from './packaged-engine-checks.mjs';
 
 function portableName(value) {
   const normalized = String(value).replaceAll('\\', '/');
@@ -134,11 +134,7 @@ export function validateCatalogSmokeEnvelope(envelope) {
 }
 
 function main() {
-  const stageRootIndex = process.argv.indexOf('--stage-root');
-  const stageRoot = stageRootIndex >= 0 ? process.argv[stageRootIndex + 1] : 'src-tauri/engine';
-  const artifacts = process.argv.slice(2).filter((argument, index, all) => (
-    argument !== '--stage-root' && all[index - 1] !== '--stage-root'
-  ));
+  const { stageRoot, packages: artifacts } = parseAuditArguments(process.argv);
   if (artifacts.length === 0) throw new Error('usage: node scripts/audit-windows-installer.mjs <installer.msi|installer.exe> [...]');
   const expectedModuleCount = validateEngineResources(stageRoot).moduleCount;
   let failed = false;
@@ -154,7 +150,7 @@ function main() {
   if (failed) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMainModule(import.meta.url)) {
   try {
     main();
   } catch (error) {

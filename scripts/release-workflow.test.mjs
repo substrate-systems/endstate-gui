@@ -89,7 +89,7 @@ test('pull-request CI runs reproducible Rust and production web checks', async (
   assert.match(workflow, /npm run test:ci-policy/);
 });
 
-test('bundle workflow always reports a gate and builds Windows only when classified', async () => {
+test('bundle workflow always reports a gate and builds Windows and Linux only when classified', async () => {
   const workflow = await readFile('.github/workflows/bundle-check.yml', 'utf8');
 
   assert.match(workflow, /cancel-in-progress: true/);
@@ -100,7 +100,9 @@ test('bundle workflow always reports a gate and builds Windows only when classif
   assert.match(workflow, /required: \$\{\{ steps\.policy\.outputs\.required \}\}/);
   assert.match(workflow, /if: needs\.classify-bundle\.outputs\.required == 'true'/);
   assert.match(workflow, /bundle-gate:/);
-  assert.match(workflow, /needs: \[classify-bundle, tauri-bundle\]/);
+  assert.match(workflow, /needs: \[classify-bundle, tauri-bundle, tauri-bundle-linux\]/);
+  assert.match(workflow, /tauri-bundle-linux:\s+needs: classify-bundle\s+if: needs\.classify-bundle\.outputs\.required == 'true'/);
+  assert.match(workflow, /LINUX_BUNDLE_RESULT: \$\{\{ needs\.tauri-bundle-linux\.result \}\}/);
   assert.match(workflow, /if: \$\{\{ always\(\) \}\}/);
   assert.match(workflow, /case "\$BUNDLE_REQUIRED" in/);
   assert.match(workflow, /true\|false\)/);

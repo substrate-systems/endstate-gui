@@ -103,7 +103,7 @@ All exceptions should be documented in code comments.
 
 Every build ships the Endstate engine as a Tauri sidecar (`externalBin` in `src-tauri/tauri.conf.json`):
 
-- **CLI Resolution:** The bundled `endstate` binary next to the app executable (engine mode "Bundled", the default)
+- **CLI Resolution:** The bundled `endstate` binary next to the app executable (engine mode "Bundled", the default). On Linux the sidecar is `endstate-engine` (`src-tauri/tauri.linux.conf.json`), so the `endstate` command on PATH stays the CLI's; Windows and macOS keep `endstate`.
 - **Execution:** Tauri/Rust Command API
 - **Validation:** Capabilities handshake on startup
 

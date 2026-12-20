@@ -9,10 +9,12 @@ name: bundle-check
 # still fails.
 #
 # Every PR reports a stable bundle-gate result. A cheap Linux classifier starts
-# the real Windows bundler only when bundle-sensitive files changed. Automated
-# Release Please version PRs defer to the signed draft-release build after merge.
-# The pre-merge build skips signing and publishing (MSI + NSIS, updater artifacts
-# disabled); its goal is only to exercise resource bundling, not to ship anything.
+# the real Windows and Linux bundlers only when bundle-sensitive files changed.
+# Automated Release Please version PRs defer to the signed draft-release build
+# after merge. The pre-merge builds skip signing and publishing (MSI + NSIS on
+# Windows, AppImage + deb on Linux, updater artifacts disabled); their goal is
+# only to exercise resource bundling, not to ship anything. The Linux packages are
+# kept as short-lived workflow artifacts so a person can launch them.
 
 on:
   pull_request:
@@ -72,7 +74,7 @@ jobs:
         env:
           REQUIRED: ${{ steps.policy.outputs.required }}
           REASON: ${{ steps.policy.outputs.reason }}
-        run: echo "Windows bundle required=$REQUIRED — $REASON" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Bundle required=$REQUIRED — $REASON" >> "$GITHUB_STEP_SUMMARY"
 
   tauri-bundle:
     needs: classify-bundle
@@ -156,8 +158,112 @@ jobs:
           if ($nsis.Count -eq 0) { throw 'NSIS installer not found for smoke test.' }
           npm run engine:smoke-installer -- $nsis[0].FullName
 
+  # ubuntu-22.04 keeps the AppImage's glibc floor low enough for current distributions.
+  tauri-bundle-linux:
+    needs: classify-bundle
+    if: needs.classify-bundle.outputs.required == 'true'
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read ENGINE_VERSION
+        id: read_engine_ver
+        run: echo "version=$(cat ENGINE_VERSION | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+
+      # Shallow checkout of the engine repo at the pinned version to obtain the
+      # resource files (modules/, catalog/ and SCHEMA_VERSION) bundled into the packages.
+      - uses: actions/checkout@v4
+        with:
+          repository: substrate-systems/endstate
+          ref: v${{ steps.read_engine_ver.outputs.version }}
+          path: endstate
+          fetch-depth: 1
+          token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Tauri Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev patchelf file
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      # Downloads endstate-linux-amd64 for ENGINE_VERSION, verifies its SHA-256 and
+      # places it at the Tauri sidecar location for this target.
+      - name: Download and verify the pinned engine
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run engine:refresh
+
+      - name: Test engine resource and release contracts
+        run: npm run engine:test-resources
+
+      - name: Stage and validate engine resources
+        run: npm run engine:stage
+
+      # The real bundler, with updater artifacts off (no signing key required).
+      - name: Tauri bundle check (no signing, no publish)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: npm run tauri build -- --bundles appimage,deb --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Collect packages
+        id: packages
+        run: |
+          set -euo pipefail
+          bundle_root=src-tauri/target/release/bundle
+          shopt -s nullglob
+          appimages=("$bundle_root"/appimage/*.AppImage)
+          debs=("$bundle_root"/deb/*.deb)
+          if [ "${#appimages[@]}" -ne 1 ] || [ "${#debs[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one AppImage and one deb under $bundle_root."
+            exit 1
+          fi
+          echo "appimage=${appimages[0]}" >> "$GITHUB_OUTPUT"
+          echo "deb=${debs[0]}" >> "$GITHUB_OUTPUT"
+
+      # Extracts each package, checks the sidecar and the engine catalogue, then runs
+      # the packaged sidecar against the packaged catalogue with a throwaway home.
+      - name: Audit and smoke AppImage and deb
+        env:
+          APPIMAGE: ${{ steps.packages.outputs.appimage }}
+          DEB: ${{ steps.packages.outputs.deb }}
+        run: npm run engine:audit-linux-package -- "$DEB" "$APPIMAGE"
+
+      - name: List deb contents outside the catalogue
+        env:
+          DEB: ${{ steps.packages.outputs.deb }}
+        run: |
+          dpkg-deb -I "$DEB"
+          dpkg-deb -c "$DEB" | grep -Ev '/engine/(modules|catalog|bundles)/.'
+
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: endstate-linux-appimage
+          path: ${{ steps.packages.outputs.appimage }}
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: endstate-linux-deb
+          path: ${{ steps.packages.outputs.deb }}
+          retention-days: 7
+          if-no-files-found: error
+
   bundle-gate:
-    needs: [classify-bundle, tauri-bundle]
+    needs: [classify-bundle, tauri-bundle, tauri-bundle-linux]
     if: ${{ always() }}
     runs-on: ubuntu-latest
 
@@ -167,7 +273,8 @@ jobs:
         env:
           CLASSIFY_RESULT: ${{ needs.classify-bundle.result }}
           BUNDLE_REQUIRED: ${{ needs.classify-bundle.outputs.required }}
-          BUNDLE_RESULT: ${{ needs.tauri-bundle.result }}
+          WINDOWS_BUNDLE_RESULT: ${{ needs.tauri-bundle.result }}
+          LINUX_BUNDLE_RESULT: ${{ needs.tauri-bundle-linux.result }}
         run: |
           set -euo pipefail
 
@@ -184,16 +291,24 @@ jobs:
               ;;
           esac
 
-          if [ "$BUNDLE_REQUIRED" = "true" ]; then
-            if [ "$BUNDLE_RESULT" != "success" ]; then
-              echo "::error::Windows bundle was required but finished as: $BUNDLE_RESULT"
-              exit 1
+          failed=0
+          for entry in "Windows:$WINDOWS_BUNDLE_RESULT" "Linux:$LINUX_BUNDLE_RESULT"; do
+            platform="${entry%%:*}"
+            result="${entry#*:}"
+            if [ "$BUNDLE_REQUIRED" = "true" ]; then
+              if [ "$result" != "success" ]; then
+                echo "::error::$platform bundle was required but finished as: $result"
+                failed=1
+              else
+                echo "Required $platform bundle audit passed."
+              fi
+            else
+              if [ "$result" != "skipped" ]; then
+                echo "::error::$platform bundle was not required but finished as: $result"
+                failed=1
+              else
+                echo "$platform bundle correctly skipped by policy."
+              fi
             fi
-            echo "Required Windows bundle audit passed."
-          else
-            if [ "$BUNDLE_RESULT" != "skipped" ]; then
-              echo "::error::Windows bundle was not required but finished as: $BUNDLE_RESULT"
-              exit 1
-            fi
-            echo "Windows bundle correctly skipped by policy."
-          fi
+          done
+          exit "$failed"

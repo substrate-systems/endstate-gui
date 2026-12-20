@@ -80,7 +80,7 @@ test('ordinary frontend and documentation changes skip Windows packaging', () =>
   );
 });
 
-test('bundle-sensitive path families require Windows packaging', () => {
+test('bundle-sensitive path families require packaging', () => {
   const sensitivePaths = [
     'src-tauri/src/lib.rs',
     'ENGINE_VERSION',
@@ -92,6 +92,9 @@ test('bundle-sensitive path families require Windows packaging', () => {
     'scripts/engine-resources.test.mjs',
     'scripts/audit-windows-installer.mjs',
     'scripts/smoke-packaged-engine.mjs',
+    'scripts/audit-linux-package.mjs',
+    'scripts/packaged-engine-checks.mjs',
+    'scripts/linux-package.test.mjs',
     'scripts/release-workflow.test.mjs',
     'scripts/ci-bundle-policy.mjs',
     'scripts/ci-bundle-policy.test.mjs',
