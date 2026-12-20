@@ -1024,7 +1024,10 @@ function AppContent() {
   // a drop (see ./lib/opened-profile-files):
   //   cold start — Rust parked argv before this webview existed; drain it once.
   //   warm start — the single-instance plugin focused us and emitted the argv.
-  const openedFilesHandler = createOpenedFilesHandler(profileImportDependencies);
+  const openedFilesHandler = createOpenedFilesHandler({
+    ...profileImportDependencies,
+    onUnsupportedFiles: showUnsupportedProfileFiles,
+  });
   const openedFilesHandlerRef = useRef(openedFilesHandler);
   openedFilesHandlerRef.current = openedFilesHandler;
 

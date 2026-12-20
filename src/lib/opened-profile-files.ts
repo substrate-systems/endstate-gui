@@ -21,6 +21,9 @@
 import { beginProfileImport, type ProfileImportDependencies } from './native-profile-drop';
 import { isSupportedProfilePath } from './profile-extensions';
 
+/** A launch can also carry an address to open, such as the `endstate://claim` sign-in link. */
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+
 /** Event name the Rust single-instance callback emits on a warm start. */
 export const OPENED_FILES_EVENT = 'endstate://opened-files';
 
@@ -43,9 +46,7 @@ function isOptionArgument(argument: string): boolean {
  * Pure, and deliberately the only place the decision lives. Extension
  * membership comes from the shared predicate in `./profile-extensions`, so this
  * accepts exactly what every other import surface accepts — bundles and bare
- * manifests alike. Anything else (options, empty argv, a stray path to
- * something that is not a profile) yields no paths, and therefore no import and
- * no error toast.
+ * manifests alike. Options and empty argv yield no paths.
  */
 export function selectProfilePathsFromArgv(argv: readonly string[]): string[] {
   return argv.filter(
@@ -54,14 +55,33 @@ export function selectProfilePathsFromArgv(argv: readonly string[]): string[] {
 }
 
 /**
+ * The file names among the launch arguments that are not a profile, so the
+ * person who opened one is told instead of seeing nothing happen. Options and
+ * addresses (a deep link is handled elsewhere) are not files and are skipped.
+ */
+export function unsupportedFileNamesFromArgv(argv: readonly string[]): string[] {
+  return argv
+    .filter(argument => argument.trim() !== '' && !isOptionArgument(argument)
+      && !URL_SCHEME.test(argument.trim()) && !isSupportedProfilePath(argument))
+    .map(argument => argument.split(/[/\\]/).pop() || argument);
+}
+
+export interface OpenedFilesDependencies extends ProfileImportDependencies {
+  /** Called with the names of opened files that are not an Endstate profile. */
+  onUnsupportedFiles: (fileNames: string[]) => void;
+}
+
+/**
  * Build the handler for launch arguments, for both the cold-start drain and the
- * warm-start event. Arguments that name no profile are silently ignored.
+ * warm-start event. A file that is not a profile is reported, never ignored.
  */
 export function createOpenedFilesHandler(
-  dependencies: ProfileImportDependencies,
+  dependencies: OpenedFilesDependencies,
 ): (argv: readonly string[] | null | undefined) => void {
   return argv => {
     if (!argv) return;
+    const unsupported = unsupportedFileNamesFromArgv(argv);
+    if (unsupported.length > 0) dependencies.onUnsupportedFiles(unsupported);
     beginProfileImport(dependencies, selectProfilePathsFromArgv(argv));
   };
 }

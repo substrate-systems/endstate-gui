@@ -631,6 +631,15 @@ fn import_zip_archive<R: Read + Seek>(
     Ok(committed_manifest_string)
 }
 
+/// What a person sees when a bundle cannot be opened as an archive. The zip
+/// library's own wording ("Could not find EOCD") names a file-format field, which
+/// says nothing a person can act on. The detail goes to the log instead.
+fn unreadable_bundle(error: zip::result::ZipError) -> String {
+    eprintln!("Bundle could not be opened as an archive: {error}");
+    "This bundle can't be read. The file may be damaged or incomplete, so export it again."
+        .to_string()
+}
+
 pub fn extract_zip_profile(zip_path: &str, profiles_dir: &str) -> Result<String, String> {
     let source = Path::new(zip_path);
     if !source.exists() || !source.is_file() {
@@ -641,8 +650,7 @@ pub fn extract_zip_profile(zip_path: &str, profiles_dir: &str) -> Result<String,
         .and_then(|value| value.to_str())
         .ok_or_else(|| "Invalid zip file name".to_string())?;
     let file = fs::File::open(source).map_err(|e| format!("Failed to open zip file: {}", e))?;
-    let archive =
-        zip::ZipArchive::new(file).map_err(|e| format!("Failed to read zip archive: {}", e))?;
+    let archive = zip::ZipArchive::new(file).map_err(unreadable_bundle)?;
     import_zip_archive(archive, file_name, Path::new(profiles_dir))
 }
 
@@ -656,8 +664,7 @@ pub fn import_zip_from_base64(
     let bytes = STANDARD
         .decode(data)
         .map_err(|e| format!("Failed to decode base64 zip: {}", e))?;
-    let archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
-        .map_err(|e| format!("Failed to read zip archive: {}", e))?;
+    let archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(unreadable_bundle)?;
     import_zip_archive(archive, file_name, Path::new(profiles_dir))
 }
 
@@ -2434,6 +2441,35 @@ mod profile_validation_tests {
         .expect_err("invalid manifest must fail");
 
         assert!(error.contains("validation"), "{error}");
+        assert!(directory_names(&profiles).is_empty());
+    }
+
+    /// A truncated or non-archive bundle used to surface the zip library's
+    /// "Could not find EOCD" in the toast.
+    #[test]
+    fn a_damaged_bundle_is_refused_in_plain_words_on_both_transports() {
+        let temp = TestDir::new("damaged-bundle");
+        let profiles = temp.path().join("profiles");
+        let bundle = temp.path().join("damaged.endstate");
+        fs::create_dir(&profiles).expect("create profiles");
+        fs::write(&bundle, b"PK this is not an archive").expect("write bundle");
+
+        let from_path = extract_zip_profile(
+            bundle.to_str().expect("bundle path"),
+            profiles.to_str().expect("profiles path"),
+        )
+        .expect_err("damaged bundle must fail");
+        let from_bytes = import_zip_from_base64(
+            &STANDARD.encode(b"PK this is not an archive"),
+            "damaged.endstate",
+            profiles.to_str().expect("profiles path"),
+        )
+        .expect_err("damaged bundle must fail");
+
+        for error in [from_path, from_bytes] {
+            assert!(error.contains("damaged or incomplete"), "{error}");
+            assert!(!error.contains("EOCD"), "{error}");
+        }
         assert!(directory_names(&profiles).is_empty());
     }
 

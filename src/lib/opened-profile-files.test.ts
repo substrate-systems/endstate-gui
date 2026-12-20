@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createOpenedFilesHandler,
   selectProfilePathsFromArgv,
+  unsupportedFileNamesFromArgv,
 } from './opened-profile-files';
 import { createProfileImportCoordinator } from './native-profile-drop';
 
@@ -12,6 +13,7 @@ function dependencies(overrides: { isRunning?: () => boolean } = {}) {
     openSetup: vi.fn(),
     importPaths: vi.fn().mockResolvedValue(undefined),
     onBlocked: vi.fn(),
+    onUnsupportedFiles: vi.fn(),
   };
 }
 
@@ -76,6 +78,23 @@ describe('selectProfilePathsFromArgv', () => {
         'C:\\Downloads\\readme.md',
       ]),
     ).toEqual(['C:\\Downloads\\work.endstate']);
+  });
+});
+
+describe('unsupportedFileNamesFromArgv', () => {
+  it('names a file that is not a profile, on either path style', () => {
+    expect(unsupportedFileNamesFromArgv(['/home/user/notes.txt', 'C:\\Downloads\\readme.md'])).toEqual([
+      'notes.txt',
+      'readme.md',
+    ]);
+  });
+
+  it('skips options and a profile, which are not unsupported files', () => {
+    expect(unsupportedFileNamesFromArgv(['--updated', '/home/user/work.endstate'])).toEqual([]);
+  });
+
+  it('skips a deep link, whose token must not reach a message', () => {
+    expect(unsupportedFileNamesFromArgv(['endstate://claim?token=abc123'])).toEqual([]);
   });
 });
 
@@ -151,5 +170,24 @@ describe('createOpenedFilesHandler', () => {
     handleOpenedFiles(['C:\\Downloads\\good.endstate']);
 
     expect(deps.importPaths).toHaveBeenNthCalledWith(2, ['C:\\Downloads\\good.endstate']);
+  });
+
+  it('tells the person when the opened file is not a profile', () => {
+    const deps = dependencies();
+
+    createOpenedFilesHandler(deps)(['/home/user/notes.txt']);
+
+    expect(deps.onUnsupportedFiles).toHaveBeenCalledWith(['notes.txt']);
+    expect(deps.openSetup).not.toHaveBeenCalled();
+    expect(deps.importPaths).not.toHaveBeenCalled();
+  });
+
+  it('imports the profile and reports the other file when both are opened', () => {
+    const deps = dependencies();
+
+    createOpenedFilesHandler(deps)(['/home/user/work.endstate', '/home/user/notes.txt']);
+
+    expect(deps.importPaths).toHaveBeenCalledWith(['/home/user/work.endstate']);
+    expect(deps.onUnsupportedFiles).toHaveBeenCalledWith(['notes.txt']);
   });
 });
