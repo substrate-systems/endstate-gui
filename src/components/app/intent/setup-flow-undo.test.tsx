@@ -59,6 +59,35 @@ function makeNoHistoryResult(): EngineExecResult<EndstateEnvelope<EndstateRevert
   });
 }
 
+function makeRefusalResult(
+  reason: string,
+  extra: { message?: string; remediation?: string } = {},
+): EngineExecResult<EndstateEnvelope<EndstateRevertData>> {
+  const message = extra.message ?? 'The engine could not complete the revert.';
+  return {
+    success: false,
+    error: { kind: 'command_failed', message },
+    envelope: {
+      schemaVersion: '1.0',
+      cliVersion: 'test-1.0',
+      command: 'revert',
+      runId: 'test-run-refused',
+      timestampUtc: new Date().toISOString(),
+      success: false,
+      data: undefined as unknown as EndstateRevertData,
+      error: {
+        code: 'RESTORE_FAILED',
+        message,
+        detail: { reason, diagnostic: 'sha256 mismatch at C:\\Users\\test\\.config\\app\\settings.json' },
+        ...(extra.remediation ? { remediation: extra.remediation } : {}),
+      },
+    },
+    stdout: '',
+    stderr: '',
+    exitCode: 1,
+  };
+}
+
 const baseProps = {
   profiles: [],
   onBack: vi.fn(),
@@ -315,6 +344,113 @@ describe('SetupFlow — Undo settings', () => {
     await waitFor(() => {
       expect(screen.getByText('Test Profile')).toBeInTheDocument();
     });
+  });
+});
+
+describe('SetupFlow — Undo refused by the engine', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const engineRemediation = 'A setting was changed after the restore. Change it back to the value the restore wrote or to its earlier value, then revert again.';
+
+  it('says a setting was edited after the restore, shows the engine remediation and none of the diagnostic', async () => {
+    const onDryRun = vi.fn().mockResolvedValue(
+      makeRefusalResult('target_changed_since_restore', { message: 'Failed to preview the revert.', remediation: engineRemediation }),
+    );
+
+    renderWithProviders(
+      <SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={vi.fn()} />,
+    );
+
+    screen.getByRole('button', { name: /undo changes/i }).click();
+
+    await waitFor(() => {
+      expect(screen.getByText('Nothing was undone')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/edited after your last setup/i)).toBeInTheDocument();
+    expect(screen.getByText(engineRemediation)).toBeInTheDocument();
+    expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
+    expect(screen.queryByText('Failed to preview the revert.')).toBeNull();
+    // Nothing to retry from this screen: the person fixes the setting, then starts Undo again.
+    expect(screen.queryByRole('button', { name: /^undo$/i })).toBeNull();
+  });
+
+  it('gives its own next step for a refused edit when the engine sent no remediation', async () => {
+    const onDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true }));
+    const onExecute = vi.fn().mockResolvedValue(makeRefusalResult('target_changed_since_restore'));
+
+    renderWithProviders(
+      <SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={onExecute} />,
+    );
+
+    screen.getByRole('button', { name: /undo changes/i }).click();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^undo$/i })).toBeInTheDocument();
+    });
+    screen.getByRole('button', { name: /^undo$/i }).click();
+
+    await waitFor(() => {
+      expect(screen.getByText('Nothing was undone')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/change the setting back to the value setup wrote/i)).toBeInTheDocument();
+    expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
+  });
+
+  it('tells the person Undo finishes an interrupted restore, and Undo then runs the live undo', async () => {
+    const onDryRun = vi.fn().mockResolvedValue(
+      makeRefusalResult('recovery_required', {
+        message: 'An interrupted configuration restore blocks the revert preview.',
+        remediation: 'Run the restore or revert again to finish the interrupted restore, then preview the revert.',
+      }),
+    );
+    const onExecute = vi.fn().mockResolvedValue(makeRevertResult());
+
+    renderWithProviders(
+      <SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={onExecute} />,
+    );
+
+    screen.getByRole('button', { name: /undo changes/i }).click();
+
+    await waitFor(() => {
+      expect(screen.getByText('Undo has to finish a restore first')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/restore was interrupted/i)).toBeInTheDocument();
+    expect(screen.getByText(/undo finishes the restore first/i)).toBeInTheDocument();
+    expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
+    expect(onExecute).not.toHaveBeenCalled();
+
+    screen.getByRole('button', { name: /^undo$/i }).click();
+
+    await waitFor(() => {
+      expect(screen.getByText('Changes undone')).toBeInTheDocument();
+    });
+    expect(onExecute).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the engine message for a reason it does not know, whatever words the message holds', async () => {
+    // The message names a known reason; only error.detail.reason decides the copy.
+    const onDryRun = vi.fn().mockResolvedValue(
+      makeRefusalResult('store_unreadable', {
+        message: 'Not recovery_required and not target_changed_since_restore: the store is unreadable.',
+        remediation: 'Do not show this remediation for an unknown reason.',
+      }),
+    );
+
+    renderWithProviders(
+      <SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={vi.fn()} />,
+    );
+
+    screen.getByRole('button', { name: /undo changes/i }).click();
+
+    await waitFor(() => {
+      expect(screen.getByText('Something went wrong')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/the store is unreadable/i)).toBeInTheDocument();
+    expect(screen.queryByText('Nothing was undone')).toBeNull();
+    expect(screen.queryByText('Undo has to finish a restore first')).toBeNull();
+    expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^undo$/i })).toBeNull();
   });
 });
 

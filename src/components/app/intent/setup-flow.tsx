@@ -74,6 +74,7 @@ import { CommandWarningList } from '@/components/app/command-warning-list';
 import { DestinationSetupDetails, SetupSettingResults } from './destination-setup-details';
 import { SetupRunControls } from './setup-run-controls';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
+import { undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
   | 'undo-checking' | 'undo-confirm' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
@@ -519,6 +520,8 @@ export function SetupFlow({
   const [undoDryRunData, setUndoDryRunData] = useState<EndstateRevertData | null>(null);
   const [undoExecuteData, setUndoExecuteData] = useState<EndstateRevertData | null>(null);
   const [undoError, setUndoError] = useState('');
+  // Set when the engine refused the undo for a reason it names; it carries the screen's own title and next step.
+  const [undoRefusalCopy, setUndoRefusalCopy] = useState<UndoRefusal | null>(null);
   // The run whose package changes a confirmed undo reversed, so its results stop reading as installed.
   const [undoneRunId, setUndoneRunId] = useState<string | null>(null);
   const previewGenerationRef = useRef(0);
@@ -626,6 +629,7 @@ export function SetupFlow({
       setUndoDryRunData(null);
       setUndoExecuteData(null);
       setUndoError('');
+      setUndoRefusalCopy(null);
     }
   }, [resetKey]);
 
@@ -899,6 +903,7 @@ export function SetupFlow({
     setUndoDryRunData(null);
     setUndoExecuteData(null);
     setUndoError('');
+    setUndoRefusalCopy(null);
     onFlowReset?.();
   };
 
@@ -909,9 +914,17 @@ export function SetupFlow({
     setUndoDryRunData(null);
     setUndoExecuteData(null);
     setUndoError('');
+    setUndoRefusalCopy(null);
     try {
       const result = await onUndoDryRun();
       if (!result.success) {
+        const refusal = undoRefusal(result.envelope?.error, 'preview');
+        if (refusal) {
+          setUndoRefusalCopy(refusal);
+          setUndoError(refusal.message);
+          setPhase('undo-error');
+          return;
+        }
         const combinedOutput = `${result.stdout ?? ''} ${result.stderr ?? ''} ${result.error.stderr ?? ''}`;
         if (/unknown command/i.test(combinedOutput)) {
           setUndoError('The installed CLI does not support undo. Please update or re-bootstrap endstate.');
@@ -940,10 +953,13 @@ export function SetupFlow({
   const handleExecuteUndo = async () => {
     if (!onUndoExecute) return;
     setPhase('undo-running');
+    setUndoRefusalCopy(null);
     try {
       const result = await onUndoExecute();
       if (!result.success) {
-        setUndoError(result.error.message);
+        const refusal = undoRefusal(result.envelope?.error, 'live');
+        setUndoRefusalCopy(refusal);
+        setUndoError(refusal ? refusal.message : result.error.message);
         setPhase('undo-error');
         return;
       }
@@ -2469,11 +2485,16 @@ export function SetupFlow({
                   <XCircle className={`h-5 w-5 ${undoExecuteData ? 'text-amber-500' : 'text-red-500'}`} />
                   <div>
                     <p className="text-sm font-medium">
-                      {undoExecuteData ? 'Completed with errors' : 'Something went wrong'}
+                      {undoRefusalCopy?.title ?? (undoExecuteData ? 'Completed with errors' : 'Something went wrong')}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {undoError}
                     </p>
+                    {undoRefusalCopy?.nextStep && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {undoRefusalCopy.nextStep}
+                      </p>
+                    )}
                   </div>
                 </div>
                 {undoExecuteData && (
@@ -2497,9 +2518,19 @@ export function SetupFlow({
                     )}
                   </div>
                 )}
-                <Button variant="ghost" onClick={handleBackToProfiles}>
-                  Back to profiles
-                </Button>
+                <div className="flex items-center gap-3">
+                  {undoRefusalCopy?.offerUndo && (
+                    <Button
+                      onClick={handleExecuteUndo}
+                      className="bg-amber-600 hover:bg-amber-700 text-white"
+                    >
+                      Undo
+                    </Button>
+                  )}
+                  <Button variant="ghost" onClick={handleBackToProfiles}>
+                    Back to profiles
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           </motion.div>
