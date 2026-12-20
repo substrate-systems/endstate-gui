@@ -262,7 +262,7 @@ async function installConnectedJourneyFixture(page: Page) {
               id: `${moduleId}/${configSetId}`,
               targetPath: `C:\\Users\\test\\AppData\\Roaming\\${appName}\\${settingsFileName}`,
               type: 'revert',
-              status: dryRun ? 'would_revert' : 'reverted',
+              status: dryRun ? 'dry-run' : 'reverted',
               reason: null,
             }],
           },

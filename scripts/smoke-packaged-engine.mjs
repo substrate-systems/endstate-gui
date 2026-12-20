@@ -198,14 +198,14 @@ async function main() {
       throw new Error(`revert returned ${revertItems?.length ?? 'no'} results; expected exactly one`);
     }
     const reverted = revertItems[0];
-    if (reverted.action !== 'reverted' || resolve(reverted.target) !== resolve(restoreTargetPath)
+    if (reverted.action !== 'reverted' || resolve(reverted.targetPath) !== resolve(restoreTargetPath)
       || resolve(reverted.backupUsed ?? '') !== resolve(restored.backupPath)) {
       throw new Error(`revert did not restore the seeded target: ${JSON.stringify(reverted)}`);
     }
     if (resolve(revertEnvelope.data?.journalUsed ?? '') !== resolve(journalPath)) {
       throw new Error(`revert used an unexpected journal: ${revertEnvelope.data?.journalUsed ?? 'missing path'}`);
     }
-    assertPathWithin('revert target', reverted.target, userProfile);
+    assertPathWithin('revert target', reverted.targetPath, userProfile);
     assertPathWithin('revert journal', revertEnvelope.data.journalUsed, join(engineRoot, 'logs'));
     if (!originalBytes.equals(await readFile(restoreTargetPath))) {
       throw new Error('revert did not restore the exact original target bytes');
