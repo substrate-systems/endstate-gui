@@ -68,6 +68,22 @@ describe('Scheduled setup checks setting', () => {
     ).toBeDisabled();
   });
 
+  it('disables the check time while the engine cannot register the schedule', () => {
+    renderSetting({ registrationBlock: { reason: 'EPHEMERAL_EXECUTABLE' } });
+    expect(screen.getByLabelText(/check at/i)).toBeDisabled();
+  });
+
+  it('leaves the check time editable when nothing blocks the schedule', () => {
+    renderSetting();
+    expect(screen.getByLabelText(/check at/i)).toBeEnabled();
+  });
+
+  it('does not tell the person to save this computer beside the notice that already says what to do', () => {
+    renderSetting({ manifestAvailable: false, registrationBlock: { reason: 'EPHEMERAL_EXECUTABLE' } });
+    expect(screen.getByTestId('continuous-protection-registration-block')).toBeInTheDocument();
+    expect(screen.queryByTestId('continuous-protection-hint')).toBeNull();
+  });
+
   it('says what to do in one line when the engine sent no remedy', () => {
     renderSetting({ registrationBlock: { reason: 'EPHEMERAL_EXECUTABLE' } });
     const notice = screen.getByTestId('continuous-protection-registration-block');

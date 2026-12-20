@@ -5,7 +5,8 @@
  * The main toggle IS the consent — no extra dialog; the caller invokes
  * `schedule enable` / `schedule disable` on change. Enabling requires a saved
  * capture to verify against (`manifestAvailable`); until one exists the toggle
- * is disabled with a "Save this computer first" hint.
+ * is disabled with a "Save this computer first" hint, unless the notice below
+ * already says what to do.
  *
  * The auto-push sub-toggle is only offered when the caller determines both the
  * engine capability (`features.schedule.autoPush`) and the auto-backup runtime
@@ -14,7 +15,8 @@
  *
  * When the engine reports that it cannot register the schedule on this
  * computer (`registrationBlock`), the screen says why and what to do, and the
- * toggle cannot turn checks on. Turning them off stays possible.
+ * toggle cannot turn checks on and the time cannot be set. Turning them off
+ * stays possible.
  */
 
 import { useState } from 'react';
@@ -95,7 +97,7 @@ export function ContinuousProtectionSetting({
             Endstate compares this computer against your last saved snapshot
             every day and flags anything that changed.
           </span>
-          {!manifestAvailable && (
+          {!manifestAvailable && !registrationBlock && (
             <span
               className="text-xs text-muted-foreground mt-1"
               data-testid="continuous-protection-hint"
@@ -131,7 +133,7 @@ export function ContinuousProtectionSetting({
           type="time"
           className="w-32"
           value={time}
-          disabled={busy}
+          disabled={busy || !!registrationBlock}
           onChange={(e) => {
             if (e.target.value) onTimeChange(e.target.value);
           }}
