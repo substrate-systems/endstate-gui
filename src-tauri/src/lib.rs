@@ -340,24 +340,7 @@ fn import_profile_text(
 /// * `Ok(None)` - User cancelled
 #[tauri::command]
 fn show_file_dialog() -> Result<Option<String>, String> {
-    use std::process::Command;
-
-    let output = Command::new("powershell")
-        .args(&[
-            "-NoProfile",
-            "-Command",
-            "Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.OpenFileDialog; $dialog.Filter = 'Profile Files|*.json;*.jsonc;*.json5'; $dialog.Title = 'Select Profile File'; if ($dialog.ShowDialog() -eq 'OK') { $dialog.FileName } else { '' }"
-        ])
-        .output()
-        .map_err(|e| format!("Failed to show file dialog: {}", e))?;
-
-    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-
-    if path.is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(path))
-    }
+    endstate_engine_core::cmd::show_file_dialog()
 }
 
 /// List manifest files in a directory.
