@@ -39,7 +39,7 @@ function desktopEntryBinary(applicationsDirectory) {
   return command ? { name: basename(command.replaceAll('"', '')) } : { error: `${entries[0]} has no Exec= command` };
 }
 
-// Inspect an extracted deb or AppImage tree the way the installed app resolves it:
+// Inspect an extracted deb, rpm or AppImage tree the way the installed app resolves it:
 // the sidecar sits beside the app binary and the resources under ../lib/<productName>.
 function inspectPackageTree(root, { productName, sidecarName, expectedModuleCount }) {
   const errors = [];
@@ -120,6 +120,13 @@ async function extractPackage(artifact, workDirectory) {
     run('dpkg-deb', ['-x', resolve(artifact), root]);
     return root;
   }
+  if (extension === '.rpm') {
+    // rpm2cpio writes the payload as a cpio stream; cpio rebuilds the install tree under root.
+    const root = join(workDirectory, 'rpm-root');
+    await mkdir(root, { recursive: true });
+    run('bash', ['-o', 'pipefail', '-c', 'rpm2cpio "$1" | cpio --quiet -idm', 'extract-rpm', resolve(artifact)], { cwd: root });
+    return root;
+  }
   if (extension === '.appimage') {
     // The AppImage extracts into ./squashfs-root and needs no FUSE to do so.
     const copy = join(workDirectory, 'package.AppImage');
@@ -167,7 +174,7 @@ async function auditArtifact(artifact, { productName, stageRoot, target }) {
 
 async function main() {
   const { stageRoot, packages: artifacts } = parseAuditArguments(process.argv);
-  if (artifacts.length === 0) throw new Error('usage: node scripts/audit-linux-package.mjs <package.deb|package.AppImage> [...]');
+  if (artifacts.length === 0) throw new Error('usage: node scripts/audit-linux-package.mjs <package.deb|package.rpm|package.AppImage> [...]');
   const { productName } = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
   const target = engineTargets.engineTarget();
   if (target.goos !== 'linux') throw new Error(`the Linux package audit needs a Linux target, got ${target.goos}`);
