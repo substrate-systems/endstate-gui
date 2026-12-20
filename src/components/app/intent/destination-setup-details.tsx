@@ -206,7 +206,7 @@ function PlaybackDeviceChoice({ sourceId, appName, devices, choices, onChange }:
 
 export function SetupSettingResults({ items, actions, undo = false, choices, onChange }: {
   choices?: DestinationChoices;
-  /** The run's apps, to name the app that a setting's source id belongs to. */
+  /** The run's apps, to name the app that a setting belongs to: `settings[].appId` is `actions[].id`. */
   actions?: ApplyAction[];
   onChange?: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
   items: Array<Pick<PortableSettingResult, 'id' | 'status' | 'reason' | 'sourceId' | 'playbackDevices'> & { appId?: string; moduleId?: string; name?: string }> | undefined;
@@ -227,7 +227,7 @@ export function SetupSettingResults({ items, actions, undo = false, choices, onC
             {choices && onChange && item.sourceId && item.playbackDevices?.length ? (
               <PlaybackDeviceChoice
                 sourceId={item.sourceId}
-                appName={actions?.find(action => action.mapping?.sourceId === item.sourceId)?.name || item.name || item.appId || item.moduleId || item.sourceId}
+                appName={actions?.find(action => action.id === item.appId)?.name || item.name || item.appId || item.moduleId || item.sourceId}
                 devices={item.playbackDevices}
                 choices={choices}
                 onChange={onChange}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { StorageLocation } from './storage-location';
 import { invoke, browseStorageFolder, getProfilesDirectory } from '@/lib/tauri-bridge';
@@ -54,6 +55,28 @@ describe('Storage location', () => {
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ kind: 'folder', path: 'E:\\My setups' }));
     fireEvent.click(screen.getByRole('radio', { name: /Documents \(default\)/ }));
     expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+  describe('the Custom folder radio', () => {
+    // On Linux and macOS discovery is unsupported, so the group is the default folder and the custom folder.
+    const onUnix = async () => {
+      hostSays(null, unsupportedSyncFolders());
+      render(<StorageLocation destination={null} onChange={vi.fn()} />);
+      await screen.findAllByText(/Automatic discovery is available on Windows/);
+      return { custom: screen.getByRole('radio', { name: 'Custom folder' }), box: screen.getByRole('textbox', { name: 'Custom storage folder' }) };
+    };
+    it('keeps focus on the radio when an arrow key moves onto it', async () => {
+      const { custom, box } = await onUnix();
+      const user = userEvent.setup();
+      screen.getByRole('radio', { name: /Default folder|Documents \(default\)/ }).focus();
+      await user.keyboard('{ArrowDown}');
+      expect(custom).toHaveFocus();
+      expect(box).not.toHaveFocus();
+    });
+    it('moves focus into the text box when a click chooses it', async () => {
+      const { custom, box } = await onUnix();
+      await userEvent.setup().click(custom);
+      expect(box).toHaveFocus();
+    });
   });
   it('commits typed paths only on Enter or blur, and never clears to the default', async () => {
     const onChange = vi.fn();
@@ -116,6 +139,16 @@ describe('Storage location', () => {
       typeInto('/home/x/Setups');
       await waitFor(() => expect(screen.getByRole('radio', { name: 'Custom folder' })).toHaveAttribute('aria-checked', 'true'));
       expect(screen.getByRole('radio', { name: /Documents \(default\)/ })).toHaveAttribute('aria-checked', 'false');
+    });
+    it('checks a folder picked with Browse the way it checks a typed one', async () => {
+      const onChange = vi.fn();
+      hostSays(REFUSAL);
+      vi.mocked(browseStorageFolder).mockResolvedValue('/home/x/setup.app');
+      render(<StorageLocation destination={null} onChange={onChange} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(REFUSAL);
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith('prepare_storage_folder', { path: '/home/x/setup.app' });
+      expect(onChange).not.toHaveBeenCalled();
     });
     it('keeps a folder the host accepts, exactly as typed', async () => {
       const onChange = vi.fn();

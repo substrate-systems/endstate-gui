@@ -32,10 +32,11 @@ describe('DestinationSetupDetails on a cross-OS preview', () => {
 });
 
 describe('SetupSettingResults playback device choice', () => {
-  const player = { ...crossOsAction, id: 'player', name: 'Player', ref: 'org.example.Player', mapping: { sourceId: 'linux:flatpak:org.example.Player', class: 'exact', moduleId: 'apps.player' } };
+  // The setting names its app by `appId`, the id of the run's action; the action's own source id may differ.
+  const player = { ...crossOsAction, id: 'player', name: 'Player', ref: 'org.example.Player', mapping: { sourceId: 'linux:flatpak:other.Player', class: 'exact', moduleId: 'apps.player' } };
   const setting = { appId: 'player', moduleId: 'apps.player', id: 'output', status: 'skipped', reason: 'choose_playback_device', sourceId: 'linux:flatpak:org.example.Player', playbackDevices: ['hw:Interface,0'] };
 
-  it('labels the output choice by the app name, not the profile source id', () => {
+  it('labels the output choice by the name of the action that has the setting\'s appId', () => {
     renderWithProviders(<SetupSettingResults items={[setting]} actions={[player]} choices={{}} onChange={vi.fn()} />);
     expect(screen.getByRole('combobox', { name: 'Playback device for Player' })).toBeInTheDocument();
   });

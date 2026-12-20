@@ -20,22 +20,28 @@ export function StorageLocation({ destination, onChange }: {
   // would list every partial path ("D:", "D:\S") and toast its errors.
   const [draft, setDraft] = useState(destination?.path || '');
   useEffect(() => { setDraft(destination?.path || ''); }, [destination?.path]);
-  const commitDraft = async () => {
-    if (!draft.trim()) { setDraft(destination?.path || ''); setError(''); return; }
-    if (draft === destination?.path) return;
-    // The host makes the folder when it is missing and refuses anything it cannot use,
-    // with one plain line. That is the same rule every command that takes the folder applies.
+  // A typed folder and a picked folder go through the same host check: the host makes the folder when it
+  // is missing and refuses anything it cannot use, with one plain line.
+  const keepFolder = async (path: string) => {
     let problem: string | null;
     try {
-      problem = await invoke<string | null>('prepare_storage_folder', { path: draft });
+      problem = await invoke<string | null>('prepare_storage_folder', { path });
     } catch (e) {
       setError(String(e));
       return;
     }
     if (problem) { setError(problem); return; }
     setError('');
-    onChange({ kind: 'folder', path: draft });
+    onChange({ kind: 'folder', path });
   };
+  const commitDraft = async () => {
+    if (!draft.trim()) { setDraft(destination?.path || ''); setError(''); return; }
+    if (draft === destination?.path) return;
+    await keepFolder(draft);
+  };
+  // An arrow key selects the radio it moves onto, and focus has to stay there for the next arrow press.
+  // Only a pointer choice of "Custom folder" moves on to the text box.
+  const selectedByKey = useRef(false);
   useEffect(() => {
     let cancelled = false;
     getProfilesDirectory(null).then(path => { if (!cancelled) setDefaultPath(path); })
@@ -62,9 +68,12 @@ export function StorageLocation({ destination, onChange }: {
       <CardDescription>Choose where Endstate reads and saves your setups.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
-      <RadioGroup aria-label="Storage location" value={selected} onValueChange={value => {
+      <RadioGroup aria-label="Storage location" value={selected}
+        onKeyDown={() => { selectedByKey.current = true; }}
+        onPointerDown={() => { selectedByKey.current = false; }}
+        onValueChange={value => {
         if (value === 'default') onChange(null);
-        else if (value === 'custom') folderInput.current?.focus();
+        else if (value === 'custom') { if (!selectedByKey.current) folderInput.current?.focus(); }
         else {
           const location = locations.find(l => l.id === value);
           if (location) onChange(syncDestination(location.path));
@@ -105,7 +114,7 @@ export function StorageLocation({ destination, onChange }: {
           try {
             setError('');
             const folder = await browseStorageFolder();
-            if (folder) onChange({ kind: 'folder', path: folder });
+            if (folder) await keepFolder(folder);
           } catch (e) { setError(String(e)); }
         }}>Browse</Button>
       </div>

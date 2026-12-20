@@ -75,6 +75,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
           ? { sourceId, class: 'lossy', alternative: choice.alternative, suggestions }
           : { sourceId, class: 'unsupported', reason: 'unsupported_on_linux', suggestions };
         const actions = [
+          { id: 'player', name: 'Player', status: 'present' },
           { id: 'editor', name: choice ? 'Alternate Editor' : 'Source Editor', status: choice ? dryRun ? 'to_install' : 'installed' : 'skipped', mapping },
           {
             id: 'archive', name: 'Archive Tool', status: 'skipped',
@@ -138,7 +139,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await page.getByText('System package · archive').click();
   await expect(page.getByText('install · common-library')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply changes' })).toHaveCount(0);
-  const output = page.getByRole('combobox', { name: 'Playback device for player' });
+  const output = page.getByRole('combobox', { name: 'Playback device for Player' });
   await expect(output).toContainText('Keep current output');
   await output.click();
   await page.getByRole('option', { name: 'hw:Interface,0' }).click();

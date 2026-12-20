@@ -16,9 +16,8 @@ function undoCompleted(result: CheckResult<EndstateRollbackData>): boolean {
 
 type VerifyItem = NonNullable<EndstateVerifyData['results']>[number];
 
-/** What the check found for one app, in the words the setting rows use. */
+/** What the check found for an app that did not pass; the passed apps are one count. */
 function appVerdict(item: VerifyItem): string {
-  if (item.status === 'pass') return 'Verified';
   if (item.status === 'skipped') return `Not checked${item.message ? ` · ${item.message}` : item.reason ? ` · ${reasonText(item.reason)}` : ''}`;
   return item.message || 'Check failed';
 }
@@ -56,6 +55,8 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
   const summary = verification?.data?.summary;
   const items = verification?.data?.results;
   const failed = items?.filter(item => item.status === 'fail');
+  const apps = items?.filter(item => item.type !== 'setting');
+  const passedApps = apps?.filter(item => item.status === 'pass').length ?? 0;
   const incomplete = !summary || !items || summary.total !== items.length ||
     summary.total !== summary.pass + summary.fail + (summary.skipped ?? 0);
   const verificationTitle = !verification ? 'Verification result unavailable'
@@ -113,9 +114,10 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
             {verificationTitle}
           </p>
           {summary && <p>{summary.pass} of {summary.total} checks passed</p>}
-          {items?.filter(item => item.type !== 'setting').map(item => (
+          {apps?.filter(item => item.status !== 'pass').map(item => (
             <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · {appVerdict(item)}</p>
           ))}
+          {passedApps > 0 && <p>{passedApps} {passedApps === 1 ? 'app' : 'apps'} passed</p>}
           {checked.envelope?.error && <p>{checked.envelope.error.message}</p>}
           <SetupSettingResults items={checked.envelope?.data?.results?.filter(item => item.type === 'setting')} />
         </div>
