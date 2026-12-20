@@ -143,7 +143,7 @@ describe('file-discovery', () => {
       expect(message).not.toContain('Users');
     });
 
-    // The validator's "File does not exist: <path>" reason would leak the path.
+    // A reason that carries the file's path must not repeat it.
     it('names a skipped file without repeating its path', () => {
       const file = 'C:\\Users\\someone\\Documents\\Endstate\\Setups\\gone.jsonc';
 

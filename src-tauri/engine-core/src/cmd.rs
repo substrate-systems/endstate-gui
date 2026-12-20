@@ -474,13 +474,13 @@ fn validation_error(result: &ValidationResult) -> String {
     let reasons = result
         .errors
         .iter()
-        .map(|error| format!("{}: {}", error.code, error.message))
+        .map(|error| error.message.as_str())
         .collect::<Vec<_>>()
-        .join("; ");
+        .join(" ");
     if reasons.is_empty() {
-        "Profile validation failed for an unknown reason".to_string()
+        "Endstate can't use this file as a setup.".to_string()
     } else {
-        format!("Profile validation failed: {}", reasons)
+        reasons
     }
 }
 
@@ -1557,6 +1557,10 @@ fn validate_v2_legacy_isolation(
     Ok(())
 }
 
+/// The two version failures share this line; the validator's messages are shown to a person as they are.
+const UNSUPPORTED_VERSION_LINE: &str =
+    "This file's setup version isn't one Endstate reads. It reads versions 1 and 2.";
+
 /// Pure validation of a profile manifest object.
 pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
     let mut errors = Vec::new();
@@ -1567,7 +1571,7 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
                 valid: false,
                 errors: vec![ValidationError {
                     code: "NOT_AN_OBJECT".to_string(),
-                    message: "Profile must be a JSON object".to_string(),
+                    message: "This file isn't an Endstate setup.".to_string(),
                 }],
                 summary: None,
             };
@@ -1580,7 +1584,8 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
                 valid: false,
                 errors: vec![ValidationError {
                     code: "MISSING_VERSION".to_string(),
-                    message: "No 'version' field present".to_string(),
+                    message: "This file has no setup version, so it isn't an Endstate setup."
+                        .to_string(),
                 }],
                 summary: None,
             };
@@ -1593,7 +1598,7 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
                 valid: false,
                 errors: vec![ValidationError {
                     code: "UNSUPPORTED_VERSION".to_string(),
-                    message: format!("Unsupported profile version: {} (supported: 1, 2)", version),
+                    message: UNSUPPORTED_VERSION_LINE.to_string(),
                 }],
                 summary: None,
             };
@@ -1603,10 +1608,7 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
                 valid: false,
                 errors: vec![ValidationError {
                     code: "INVALID_VERSION_TYPE".to_string(),
-                    message: format!(
-                        "Field 'version' must be the exact JSON integer 1 or 2, got: {}",
-                        version
-                    ),
+                    message: "This file's setup version isn't the number 1 or 2.".to_string(),
                 }],
                 summary: None,
             };
@@ -1617,10 +1619,7 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
             valid: false,
             errors: vec![ValidationError {
                 code: "UNSUPPORTED_VERSION".to_string(),
-                message: format!(
-                    "Unsupported profile version: {} (supported: 1, 2)",
-                    version_num
-                ),
+                message: UNSUPPORTED_VERSION_LINE.to_string(),
             }],
             summary: None,
         };
@@ -1649,7 +1648,7 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
                 valid: false,
                 errors: vec![ValidationError {
                     code: "MISSING_APPS".to_string(),
-                    message: "No 'apps' field present".to_string(),
+                    message: "This setup has no apps list.".to_string(),
                 }],
                 summary: None,
             };
@@ -1662,13 +1661,13 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
                 valid: false,
                 errors: vec![ValidationError {
                     code: "INVALID_APPS_TYPE".to_string(),
-                    message: "Field 'apps' must be an array".to_string(),
+                    message: "This setup's apps entry isn't a list.".to_string(),
                 }],
                 summary: None,
             };
         }
     };
-    for (idx, app) in apps_array.iter().enumerate() {
+    for app in apps_array {
         if let Some(app_obj) = app.as_object() {
             if !app_obj.contains_key("id")
                 || app_obj
@@ -1678,7 +1677,7 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
             {
                 errors.push(ValidationError {
                     code: "INVALID_APP_ENTRY".to_string(),
-                    message: format!("App entry at index {} is missing 'id' field", idx + 1),
+                    message: "An app in this setup has no id.".to_string(),
                 });
             }
         }
@@ -1712,7 +1711,7 @@ pub fn validate_profile(path: &str) -> Result<ValidationResult, String> {
             valid: false,
             errors: vec![ValidationError {
                 code: "FILE_NOT_FOUND".to_string(),
-                message: format!("File does not exist: {}", path),
+                message: "This file doesn't exist.".to_string(),
             }],
             summary: None,
         });
@@ -1722,19 +1721,19 @@ pub fn validate_profile(path: &str) -> Result<ValidationResult, String> {
             valid: false,
             errors: vec![ValidationError {
                 code: "NOT_A_FILE".to_string(),
-                message: format!("Path is not a file: {}", path),
+                message: "That path isn't a file.".to_string(),
             }],
             summary: None,
         });
     }
     let content = match fs::read_to_string(file_path) {
         Ok(c) => c,
-        Err(e) => {
+        Err(_) => {
             return Ok(ValidationResult {
                 valid: false,
                 errors: vec![ValidationError {
                     code: "READ_ERROR".to_string(),
-                    message: format!("Failed to read file: {}", e),
+                    message: "Endstate can't read this file.".to_string(),
                 }],
                 summary: None,
             });
@@ -1743,12 +1742,12 @@ pub fn validate_profile(path: &str) -> Result<ValidationResult, String> {
     let json_content = strip_jsonc_comments(&content);
     let json: serde_json::Value = match serde_json::from_str(&json_content) {
         Ok(j) => j,
-        Err(e) => {
+        Err(_) => {
             return Ok(ValidationResult {
                 valid: false,
                 errors: vec![ValidationError {
                     code: "PARSE_ERROR".to_string(),
-                    message: format!("Invalid JSON/JSONC syntax: {}", e),
+                    message: "This file isn't valid JSON, so Endstate can't read it.".to_string(),
                 }],
                 summary: None,
             });
@@ -1762,7 +1761,8 @@ mod profile_validation_tests {
     use super::{
         copy_file, ensure_dir, extract_zip_profile, import_profile, import_profile_text,
         import_zip_from_base64, list_manifest_files, prepare_storage_folder,
-        require_full_folder_path, validate_config_payload_root, validate_profile_object,
+        require_full_folder_path, validate_config_payload_root, validate_profile,
+        validate_profile_object,
     };
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use serde_json::json;
@@ -2005,6 +2005,76 @@ mod profile_validation_tests {
         fs::write(&file, "x").expect("write file");
         let refusal = prepare_storage_folder(file.to_str().expect("path")).expect("refused");
         assert!(refusal.contains("a file, not a folder"), "{refusal}");
+    }
+
+    /// The import toast shows this text as it is, so it names the problem and not the engine's code.
+    #[test]
+    fn an_import_that_fails_validation_is_refused_without_the_engine_code() {
+        let root = TestDir::new("refused-import");
+        let dir = root.path().to_str().expect("folder path");
+        for (content, expected) in [
+            ("{", "isn't valid JSON"),
+            (r#"{"version":9,"apps":[]}"#, "version"),
+            (r#"{"apps":[]}"#, "no setup version"),
+            (r#"{"version":1}"#, "no apps"),
+        ] {
+            let refusal = import_profile_text(content, "setup.jsonc", dir).expect_err(content);
+            assert!(refusal.contains(expected), "{content}: {refusal}");
+            // An engine code is an upper-case word that holds an underscore, such as PARSE_ERROR.
+            assert!(
+                !refusal
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .any(|word| word.contains('_') && word == word.to_ascii_uppercase()),
+                "{refusal}"
+            );
+        }
+    }
+
+    /// The import toast and the skipped-setup note show each message as it is, so the validator
+    /// words it for a person: no engine code, no parser detail and no path.
+    #[test]
+    fn the_validator_words_each_file_shape_problem_for_a_person() {
+        let root = TestDir::new("plain-messages");
+        let unreadable = root.path().join("unreadable.jsonc");
+        fs::write(&unreadable, [0xff, 0xfe, 0x00]).expect("write bytes");
+        let broken = root.path().join("broken.jsonc");
+        fs::write(&broken, "{").expect("write file");
+        let by_path = |path: &Path| {
+            validate_profile(path.to_str().expect("path"))
+                .expect("validation answers")
+                .errors
+        };
+        let by_object = |value: serde_json::Value| validate_profile_object(&value).errors;
+        let found = [
+            by_path(&root.path().join("gone.jsonc")),
+            by_path(root.path()),
+            by_path(&unreadable),
+            by_path(&broken),
+            by_object(json!([])),
+            by_object(json!({"apps": []})),
+            by_object(json!({"version": "1", "apps": []})),
+            by_object(json!({"version": 9, "apps": []})),
+            by_object(json!({"version": 1})),
+            by_object(json!({"version": 1, "apps": {}})),
+            by_object(json!({"version": 1, "apps": [{}]})),
+        ]
+        .map(|errors| errors.first().expect("one error").message.clone());
+        assert_eq!(
+            found,
+            [
+                "This file doesn't exist.",
+                "That path isn't a file.",
+                "Endstate can't read this file.",
+                "This file isn't valid JSON, so Endstate can't read it.",
+                "This file isn't an Endstate setup.",
+                "This file has no setup version, so it isn't an Endstate setup.",
+                "This file's setup version isn't the number 1 or 2.",
+                "This file's setup version isn't one Endstate reads. It reads versions 1 and 2.",
+                "This setup has no apps list.",
+                "This setup's apps entry isn't a list.",
+                "An app in this setup has no id.",
+            ]
+        );
     }
 
     #[test]
@@ -2633,7 +2703,8 @@ mod profile_validation_tests {
         )
         .expect_err("invalid manifest must fail");
 
-        assert!(error.contains("validation"), "{error}");
+        assert!(error.contains("setup version"), "{error}");
+        assert!(!error.contains("UNSUPPORTED_VERSION"), "{error}");
         assert!(directory_names(&profiles).is_empty());
     }
 
@@ -2680,7 +2751,8 @@ mod profile_validation_tests {
         )
         .expect_err("incomplete v2 zip must fail");
 
-        assert!(error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
+        assert!(error.contains("configCaptures"), "{error}");
+        assert!(!error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
         assert!(directory_names(&profiles).is_empty());
         assert!(
             list_manifest_files(profiles.to_str().expect("profiles path"))
@@ -2704,7 +2776,8 @@ mod profile_validation_tests {
         )
         .expect_err("generation payload fallback zip must fail");
 
-        assert!(error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
+        assert!(error.contains("protected config payload root"), "{error}");
+        assert!(!error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
         assert!(directory_names(&profiles).is_empty());
         assert!(
             list_manifest_files(profiles.to_str().expect("profiles path"))
@@ -2750,7 +2823,8 @@ mod profile_validation_tests {
         )
         .expect_err("incomplete v2 bare import must fail");
 
-        assert!(error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
+        assert!(error.contains("configCaptures"), "{error}");
+        assert!(!error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
         assert!(directory_names(&profiles).is_empty());
         assert!(
             list_manifest_files(profiles.to_str().expect("profiles path"))
@@ -2773,7 +2847,8 @@ mod profile_validation_tests {
         )
         .expect_err("generation payload fallback bare import must fail");
 
-        assert!(error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
+        assert!(error.contains("protected config payload root"), "{error}");
+        assert!(!error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
         assert!(directory_names(&profiles).is_empty());
         assert!(
             list_manifest_files(profiles.to_str().expect("profiles path"))
