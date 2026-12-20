@@ -800,23 +800,15 @@ fn web_link(target: &str) -> Option<String> {
 }
 
 /// Whether `path` names an existing folder that is safe to hand to the system
-/// opener. A UNC path is refused before any probe, because `is_dir` on
-/// `\\host\share` makes the OS contact that host. A macOS `.app` bundle is a
+/// opener. A UNC share is a valid storage folder, so it stays openable: the
+/// storage commands already reach the same host. A macOS `.app` bundle is a
 /// folder that `open` launches, so it is refused on every OS, one rule.
 fn is_openable_folder(path: &str) -> bool {
-    let mut chars = path.chars();
-    let unc = matches!(
-        (chars.next(), chars.next()),
-        (Some('/' | '\\'), Some('/' | '\\'))
-    );
     let folder = Path::new(path);
     let app_bundle = folder
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("app"));
-    !unc && !app_bundle
-        && !path.chars().any(char::is_control)
-        && folder.is_absolute()
-        && folder.is_dir()
+    !app_bundle && !path.chars().any(char::is_control) && folder.is_absolute() && folder.is_dir()
 }
 
 /// Hands `target` to the system opener. A Linux AppImage passes the opener a
@@ -3179,19 +3171,12 @@ mod external_target_tests {
     }
 
     #[test]
-    fn a_network_path_is_refused_before_it_is_probed() {
-        // `//` is the root folder on Linux, an existing folder: the refusal is the prefix, not a missing path.
-        for unc in [
-            "//",
-            "//server/share",
-            "\\\\server\\share",
-            "/\\server/share",
-            "\\/server/share",
-        ] {
-            assert!(!is_openable_folder(unc), "{unc:?}");
-            assert!(open_folder(unc).is_err(), "{unc:?}");
-            assert!(open_external(unc).is_err(), "{unc:?}");
-        }
+    #[cfg(unix)]
+    fn a_double_slash_prefix_is_judged_like_any_folder() {
+        // A storage folder on a share (`\\server\share`) must stay openable, so the
+        // prefix alone refuses nothing. On Unix `//` is the root folder, which exists.
+        assert!(is_openable_folder("//"));
+        assert!(!is_openable_folder("//no-such-folder-endstate/share"));
     }
 
     #[test]

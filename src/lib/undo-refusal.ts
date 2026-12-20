@@ -38,7 +38,7 @@ export function undoRefusal(
       return {
         title: 'Undo has to finish a restore first',
         message: 'A restore was interrupted.',
-        nextStep: 'Choose Undo to finish it.',
+        nextStep: 'Choose Undo to finish it and undo your last setup.',
         offerUndo: true,
       };
     }

@@ -446,7 +446,7 @@ describe('SetupFlow — Undo refused by the engine', () => {
       expect(screen.getByText('Undo has to finish a restore first')).toBeInTheDocument();
     });
     expect(screen.getByText(/restore was interrupted/i)).toBeInTheDocument();
-    expect(screen.getByText('Choose Undo to finish it.')).toBeInTheDocument();
+    expect(screen.getByText('Choose Undo to finish it and undo your last setup.')).toBeInTheDocument();
     expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
     expect(onExecute).not.toHaveBeenCalled();
 
