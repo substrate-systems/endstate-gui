@@ -484,6 +484,28 @@ describe('SetupFlow — Undo refused by the engine', () => {
   });
 });
 
+describe('SetupFlow — an undo preview that fails', () => {
+  it('shows what the engine said and never reads meaning from its text', async () => {
+    // An engine that cannot undo is caught before the call by its capabilities, so this text is plain output.
+    const onDryRun = vi.fn().mockResolvedValue({
+      success: false,
+      error: { kind: 'command_failed', message: 'revert failed', stderr: 'unknown command "revert"' },
+      stdout: '',
+      stderr: 'unknown command "revert"',
+      exitCode: 2,
+    });
+
+    renderWithProviders(
+      <SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={vi.fn()} />,
+    );
+
+    screen.getByRole('button', { name: /undo changes/i }).click();
+
+    expect(await screen.findByText('unknown command "revert"')).toBeInTheDocument();
+    expect(screen.queryByText(/installed CLI does not support undo/i)).toBeNull();
+  });
+});
+
 describe('SetupFlow — a run that was undone', () => {
   const profile = { name: 'editor', path: '/profiles/editor.jsonc', displayName: 'Editor setup' };
   const rollback = async (_runId: string, dryRun: boolean) => ({

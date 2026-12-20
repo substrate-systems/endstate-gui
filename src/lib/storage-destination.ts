@@ -32,6 +32,7 @@ export const unsupportedSyncFolders = (): SyncProviderDiscovery[] =>
     provider, status: 'unsupported', locations: [], message: 'Automatic discovery is available on Windows. You can still choose a custom folder.',
   }));
 
+// Sync-provider folders are discovered on Windows only, and Windows paths ignore case and take both separators.
 function windowsPath(path: string): string { return path.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase(); }
 export function isWithinWindowsPath(path: string, root: string): boolean {
   const p = windowsPath(path), r = windowsPath(root);

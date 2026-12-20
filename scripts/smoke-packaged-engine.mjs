@@ -216,7 +216,8 @@ async function main() {
 
     console.log(`PASS ${resolve(installer)}: extracted engine loaded apps.git from ${catalog.moduleCount} packaged modules in read-only dry-run; restore preview + live restore + revert stayed inside the temporary root`);
   } finally {
-    await rm(temporaryRoot, { recursive: true, force: true });
+    // The Windows release runner still holds handles briefly after the smoke; Node retries ENOTEMPTY, EBUSY and EPERM with this delay.
+    await rm(temporaryRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 

@@ -941,13 +941,9 @@ export function SetupFlow({
           setPhase('undo-error');
           return;
         }
-        const combinedOutput = `${result.stdout ?? ''} ${result.stderr ?? ''} ${result.error.stderr ?? ''}`;
-        if (/unknown command/i.test(combinedOutput)) {
-          setUndoError('The installed CLI does not support undo. Please update or re-bootstrap endstate.');
-        } else {
-          const stderr = (result.stderr || result.error.stderr || '').trim();
-          setUndoError(stderr || result.error.message);
-        }
+        // An engine that cannot undo never gets here: the host checks its capabilities before the call.
+        const stderr = (result.stderr || result.error.stderr || '').trim();
+        setUndoError(stderr || result.error.message);
         setPhase('undo-error');
         return;
       }
