@@ -1,4 +1,5 @@
 import { StorageLocation } from './components/app/settings/storage-location';
+import { UpdatesCard } from './components/app/settings/updates-card';
 import { HostOsContext, hostOsFromCapabilities, isUnixHost } from './lib/host-os';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
@@ -79,7 +80,7 @@ import { cn } from './lib/utils';
 import { useMicroFeedback } from './lib/micro-feedback';
 import { InlineFeedbackPopover } from './components/ui/inline-feedback-popover';
 import { copyText } from './lib/clipboard';
-import { UpdatePrompt, runUpdateCheck } from './components/UpdatePrompt';
+import { UpdatePrompt } from './components/UpdatePrompt';
 import { AuthPane } from './components/app/auth/auth-pane';
 import {
   INITIAL_AUTH_SESSION_TRUTH,
@@ -4425,28 +4426,7 @@ function AppContent() {
               </Card>
             )}
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Updates</CardTitle>
-                <CardDescription>
-                  Endstate checks for updates automatically on launch. You can also check manually.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button
-                  variant="secondary"
-                  onClick={() => { void runUpdateCheck({ manual: true }); }}
-                  disabled={!isTauriRuntime()}
-                >
-                  Check for updates
-                </Button>
-                {!isTauriRuntime() && (
-                  <p className="text-xs text-muted-foreground mt-2">
-                    Updates are only available in the desktop app.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
+            <UpdatesCard />
 
           </div>
         );
