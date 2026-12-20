@@ -583,6 +583,13 @@ fn open_folder(path: String) -> Result<(), String> {
     cmd_impl::open_folder(&path)
 }
 
+/// Open a web link (`http` or `https`) or an existing folder in the system's
+/// default handler, started without the app's own environment. Refuses anything else.
+#[tauri::command]
+fn open_external(target: String) -> Result<(), String> {
+    cmd_impl::open_external(&target)
+}
+
 /// Run endstate with streaming output.
 ///
 /// Spawns the process and emits events to the specified channel:
@@ -980,6 +987,7 @@ pub fn run() {
             import_zip_from_base64,
             show_file_dialog,
             open_folder,
+            open_external,
             read_text_file,
             read_file_base64,
             write_file_base64,

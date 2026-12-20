@@ -55,7 +55,7 @@ import { loadLastRunForCommand, migrateLegacyLastRun, type LastRunData } from '.
 import { loadLifecycleState, recordLifecycleEvent, formatRelativeTime, type LifecycleState, type LifecycleEvent } from './lib/lifecycle-state';
 import { loadSidebarVisible, saveSidebarVisible } from './lib/ui-mode';
 import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow } from './components/app/intent';
-import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openFolder, invoke, listen } from './lib/tauri-bridge';
+import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
 import { shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
@@ -111,7 +111,6 @@ import { AutoBackupSetting } from './components/app/settings/auto-backup-setting
 import { ContinuousProtectionSetting } from './components/app/settings/continuous-protection-setting';
 import { runAutoBackup } from './lib/auto-backup';
 import { autoBackupAvailable, endstateCloudAvailable, engineSupportsIfChanged, engineSupportsRename, hasManagedCloudAccountEvidence, normalizeIssuerUrl } from './lib/backup-capabilities';
-import { open as openExternal } from '@tauri-apps/plugin-shell';
 import {
   scheduleEnable,
   scheduleDisable,

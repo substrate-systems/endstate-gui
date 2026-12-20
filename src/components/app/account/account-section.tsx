@@ -10,7 +10,7 @@
 import { useCallback, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { open as openExternal } from '@tauri-apps/plugin-shell';
+import { openExternal } from '@/lib/tauri-bridge';
 import { useToast } from '@/components/ui/toast';
 import {
   backupLogout,

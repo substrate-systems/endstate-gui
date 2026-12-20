@@ -38,6 +38,8 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
       (window as any).__test_deleteFileCalls = (window as any).__test_deleteFileCalls || [];
       (window as any).__test_writeFileCalls = (window as any).__test_writeFileCalls || [];
       (window as any).__test_fileContents = (window as any).__test_fileContents || new Map<string, string>();
+      // Targets the app asked the system to open (links and folders) through `open_external`.
+      (window as any).__test_externalOpenCalls = (window as any).__test_externalOpenCalls || [];
       if (zipImport) {
         (window as any).__test_fileContents.set(zipImport.manifestPath, zipImport.manifestContent);
       }
@@ -50,6 +52,10 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
 
       const defaultHandlers: { [key: string]: (args?: any) => any } = {
         ensure_dir: () => null,
+        open_external: (args?: any) => {
+          (window as any).__test_externalOpenCalls.push(args?.target);
+          return null;
+        },
         read_dir: () => [],
         list_manifest_files: () => {
           const profileFiles = (window as any).__test_profileFiles;
@@ -295,6 +301,8 @@ export async function installTauriMockOnContext(context: BrowserContext, options
       (window as any).__test_deleteFileCalls = (window as any).__test_deleteFileCalls || [];
       (window as any).__test_writeFileCalls = (window as any).__test_writeFileCalls || [];
       (window as any).__test_fileContents = (window as any).__test_fileContents || new Map<string, string>();
+      // Targets the app asked the system to open (links and folders) through `open_external`.
+      (window as any).__test_externalOpenCalls = (window as any).__test_externalOpenCalls || [];
 
       // In-memory plugin-store implementation
       const pluginStoreData = new Map<string, any>();
@@ -304,6 +312,10 @@ export async function installTauriMockOnContext(context: BrowserContext, options
 
       const defaultHandlers: { [key: string]: (args?: any) => any } = {
         ensure_dir: () => null,
+        open_external: (args?: any) => {
+          (window as any).__test_externalOpenCalls.push(args?.target);
+          return null;
+        },
         read_dir: () => [],
         list_manifest_files: () => {
           const profileFiles = (window as any).__test_profileFiles;

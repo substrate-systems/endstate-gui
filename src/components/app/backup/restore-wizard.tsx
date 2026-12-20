@@ -32,7 +32,6 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
 import { invoke } from '@/lib/tauri-bridge';
-import { open as openExternal } from '@tauri-apps/plugin-shell';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import {
   backupList,
@@ -394,12 +393,7 @@ export function RestoreWizard({
                     try {
                       await invoke('open_folder', { path: parentDir });
                     } catch {
-                      // Fall back to opening the file URL externally.
-                      try {
-                        await openExternal(parentDir.startsWith('/') ? `file://${parentDir}` : `file:///${parentDir}`);
-                      } catch {
-                        // ignore
-                      }
+                      // ignore
                     }
                   }}
                 >

@@ -40,7 +40,6 @@ const backupListMock = vi.mocked(backupList);
 const backupDeleteMock = vi.mocked(backupDelete);
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
-vi.mock('@tauri-apps/plugin-shell', () => ({ open: vi.fn() }));
 
 const { showToastSpy } = vi.hoisted(() => ({ showToastSpy: vi.fn() }));
 vi.mock('@/components/ui/toast', async () => {

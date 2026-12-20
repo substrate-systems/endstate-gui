@@ -46,7 +46,6 @@ vi.mock('@/lib/backup-bridge', async () => {
 
 // Tauri plugins are imported at module top; stub so the import resolves in jsdom.
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
-vi.mock('@tauri-apps/plugin-shell', () => ({ open: vi.fn() }));
 
 const SETTINGS = {} as AppSettings;
 const BACKUP = {

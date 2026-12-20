@@ -752,6 +752,18 @@ async fn handle_invoke(
                 Err(e) => err_response(e),
             }
         }
+        "open_external" => {
+            let target = req
+                .args
+                .get("target")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match crate::cmd::open_external(&target) {
+                Ok(()) => ok_response(serde_json::json!(null)),
+                Err(e) => err_response(e),
+            }
+        }
         "cleanup_capture_cache" => match crate::cmd::cleanup_capture_cache() {
             Ok(()) => ok_response(serde_json::json!(null)),
             Err(e) => err_response(e),

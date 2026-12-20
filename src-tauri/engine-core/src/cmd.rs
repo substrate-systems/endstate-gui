@@ -746,27 +746,55 @@ pub fn rename_file(old_path: &str, new_path: &str) -> Result<(), String> {
 }
 
 pub fn open_folder(path: &str) -> Result<(), String> {
+    open_with_system_handler(path).map_err(|e| format!("Failed to open folder: {}", e))
+}
+
+/// Opens a web link or a folder in the system's default handler, for the app's
+/// own screens (checkout, billing, a self-hosted endpoint, a restored folder).
+///
+/// This replaces the shell plugin's `open`, which started the handler with the
+/// app's own environment and so failed from an AppImage. Anything that is not an
+/// `http(s)` link or an existing folder is refused: the webview must not be able
+/// to start an arbitrary file, a `file:` link or an app-specific URL scheme.
+pub fn open_external(target: &str) -> Result<(), String> {
+    require_external_target(target)?;
+    open_with_system_handler(target).map_err(|e| format!("Failed to open the link: {}", e))
+}
+
+fn require_external_target(target: &str) -> Result<(), String> {
+    let refused = || "Only web links and existing folders can be opened.".to_string();
+    if target.is_empty() || target.chars().any(char::is_control) {
+        return Err(refused());
+    }
+    let lowered = target.to_ascii_lowercase();
+    let web_link = ["http://", "https://"].iter().any(|scheme| {
+        lowered.strip_prefix(scheme).is_some_and(|rest| {
+            !rest.is_empty() && !rest.starts_with('/') && !rest.contains(char::is_whitespace)
+        })
+    });
+    let path = std::path::Path::new(target);
+    if web_link || (path.is_absolute() && path.is_dir()) {
+        Ok(())
+    } else {
+        Err(refused())
+    }
+}
+
+fn open_with_system_handler(target: &str) -> std::io::Result<()> {
     #[cfg(target_os = "windows")]
-    {
-        crate::child_env::host_command("explorer")
-            .arg(path)
-            .spawn()
-            .map_err(|e| format!("Failed to open folder: {}", e))?;
-    }
+    let program = "explorer";
     #[cfg(target_os = "macos")]
-    {
-        crate::child_env::host_command("open")
-            .arg(path)
-            .spawn()
-            .map_err(|e| format!("Failed to open folder: {}", e))?;
-    }
+    let program = "open";
     #[cfg(target_os = "linux")]
-    {
-        crate::child_env::host_command("xdg-open")
-            .arg(path)
-            .spawn()
-            .map_err(|e| format!("Failed to open folder: {}", e))?;
-    }
+    let program = "xdg-open";
+    let mut child = crate::child_env::host_command(program)
+        .arg(target)
+        .spawn()?;
+    // The handler exits once it has passed the target on; reap it so a long
+    // session does not accumulate defunct processes.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
     Ok(())
 }
 
@@ -3010,5 +3038,45 @@ mod profile_validation_tests {
             !result.valid,
             "two captures sharing one payloadRoot must be rejected"
         );
+    }
+}
+
+#[cfg(test)]
+mod external_target_tests {
+    use super::{open_external, require_external_target};
+
+    #[test]
+    fn web_links_and_existing_folders_are_the_only_targets_it_opens() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let folder_path = folder.path().to_string_lossy().to_string();
+        let file_path = folder.path().join("run.sh");
+        std::fs::write(&file_path, "#!/bin/sh\n").expect("file");
+
+        for allowed in [
+            "https://example.com/checkout?plan=a&seat=2",
+            "HTTP://example.com",
+            folder_path.as_str(),
+        ] {
+            assert!(require_external_target(allowed).is_ok(), "{allowed}");
+        }
+        for refused in [
+            "",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "ms-settings:privacy",
+            "mailto:someone@example.com",
+            "ftp://example.com/file",
+            "https://",
+            "https:///no-host",
+            "https://example.com/a b",
+            "https://example.com/\nsecond",
+            "relative/folder",
+            file_path.to_string_lossy().as_ref(),
+            "/definitely/not/a/folder",
+        ] {
+            assert!(require_external_target(refused).is_err(), "{refused:?}");
+        }
+        // A refused target never reaches a process, so this stays side-effect free.
+        assert!(open_external("file:///etc/passwd").is_err());
     }
 }

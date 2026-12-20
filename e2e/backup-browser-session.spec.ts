@@ -6,14 +6,14 @@ import { forceAdvancedMode } from './helpers/ui-mode';
  *
  * **Wiring test, not true end-to-end.** Validates that the GUI correctly
  * invokes `endstate backup browser-session` for the Manage button (active /
- * grace) and opens `${accountUrl}?session=${sessionToken}` via `shell.open`.
- * Engine, substrate, and `shell.open` are all mocked. A separate manual
+ * grace) and opens `${accountUrl}?session=${sessionToken}` via `open_external`.
+ * Engine, substrate, and `open_external` are all mocked. A separate manual
  * smoke against a real Tauri build with the bundled engine ≥ v2.4.0 plus
  * substrate's `/account` deploy is required to validate the actual portal
  * flow.
  *
  * Pattern mirrors `backup-subscribe.spec.ts` — same `installBackupMock`
- * shape, same `plugin:shell|open` capture, same per-test config on
+ * shape, same `open_external` capture, same per-test config on
  * `window.__test_backupConfig`.
  *
  * See hosted-backup-contract.md §5 and the Endstate Account Portal
@@ -89,7 +89,6 @@ const BROWSER_SESSION_OK = {
 async function installBackupMock(page: Page, config: BackupConfig) {
   await page.addInitScript((cfg) => {
     (window as any).__test_backupConfig = cfg;
-    (window as any).__test_shellOpenCalls = [];
 
     const dispatchEndstateExec = async (params: { exe: string; args: string[] }) => {
       const args = params.args ?? [];
@@ -159,10 +158,6 @@ async function installBackupMock(page: Page, config: BackupConfig) {
 
     (window as any).__TAURI_INTERNALS__ = {
       invoke: async (cmd: string, args?: any) => {
-        if (cmd === 'plugin:shell|open') {
-          (window as any).__test_shellOpenCalls.push(args?.path);
-          return null;
-        }
         const fallback = (window as any).__TAURI__?.core?.invoke;
         if (typeof fallback === 'function') return fallback(cmd, args);
         return null;
@@ -208,12 +203,12 @@ test.describe('Hosted Backup — Manage subscription / Account Portal handoff', 
     await btn.click();
 
     await expect
-      .poll(() => page.evaluate(() => (window as any).__test_shellOpenCalls?.length ?? 0), {
+      .poll(() => page.evaluate(() => (window as any).__test_externalOpenCalls?.length ?? 0), {
         timeout: 5000,
       })
       .toBeGreaterThan(0);
 
-    const opened = await page.evaluate(() => (window as any).__test_shellOpenCalls);
+    const opened = await page.evaluate(() => (window as any).__test_externalOpenCalls);
     expect(opened[0]).toContain('/account/start');
     expect(opened[0]).toContain('session=eyJhbGciOiJFZERTQSJ9.test.signature');
   });
@@ -237,12 +232,12 @@ test.describe('Hosted Backup — Manage subscription / Account Portal handoff', 
     await btn.click();
 
     await expect
-      .poll(() => page.evaluate(() => (window as any).__test_shellOpenCalls?.length ?? 0), {
+      .poll(() => page.evaluate(() => (window as any).__test_externalOpenCalls?.length ?? 0), {
         timeout: 5000,
       })
       .toBeGreaterThan(0);
 
-    const opened = await page.evaluate(() => (window as any).__test_shellOpenCalls);
+    const opened = await page.evaluate(() => (window as any).__test_externalOpenCalls);
     expect(opened[0]).toContain('session=');
   });
 
@@ -264,7 +259,7 @@ test.describe('Hosted Backup — Manage subscription / Account Portal handoff', 
     await expect(page.getByTestId('backup-pane')).toBeVisible();
     await expect(page.getByTestId('backup-pane-signed-out')).toHaveCount(0);
 
-    const opened = await page.evaluate(() => (window as any).__test_shellOpenCalls);
+    const opened = await page.evaluate(() => (window as any).__test_externalOpenCalls);
     expect(opened).toHaveLength(0);
     await expect(page.getByTestId('backup-pane-error')).toHaveCount(0);
   });
@@ -287,7 +282,7 @@ test.describe('Hosted Backup — Manage subscription / Account Portal handoff', 
     await expect(btn).toBeDisabled({ timeout: 2000 });
 
     await expect
-      .poll(() => page.evaluate(() => (window as any).__test_shellOpenCalls?.length ?? 0), {
+      .poll(() => page.evaluate(() => (window as any).__test_externalOpenCalls?.length ?? 0), {
         timeout: 5000,
       })
       .toBeGreaterThan(0);

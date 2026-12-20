@@ -205,7 +205,7 @@ For v1, the Subscribe / Manage links go to:
 - `https://substratesystems.io/account` — Manage subscription
   (state `active` / `grace` / `cancelled`)
 
-Both open via Tauri's shell plugin (`@tauri-apps/plugin-shell`).
+Both open through the app's `open_external` command, which starts the system handler without the AppImage environment.
 
 ### Engine compatibility gate
 

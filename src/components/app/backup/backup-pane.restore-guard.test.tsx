@@ -43,7 +43,6 @@ const backupListMock = vi.mocked(backupList);
 const backupVersionsMock = vi.mocked(backupVersions);
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
-vi.mock('@tauri-apps/plugin-shell', () => ({ open: vi.fn() }));
 const saveDialogMock = vi.mocked(saveDialog);
 
 // Toasts render through sonner's portal (not mounted in jsdom) — assert on

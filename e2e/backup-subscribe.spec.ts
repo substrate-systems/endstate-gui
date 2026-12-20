@@ -6,20 +6,18 @@ import { forceAdvancedMode } from './helpers/ui-mode';
  *
  * **Wiring test, not true end-to-end.** This validates that the GUI
  * components correctly invoke `endstate backup subscribe` and react to its
- * envelope responses. Engine, substrate, and `shell.open` are all mocked. A
+ * envelope responses. Engine, substrate, and `open_external` are all mocked. A
  * separate manual smoke against a real Tauri build with the bundled v2.1.0
  * engine is required to validate the actual checkout flow.
  *
  * Backup commands flow through `endstate_exec` in this harness. The
  * mechanism (load-bearing for anyone copying this pattern): stubbing
- * `window.__TAURI_INTERNALS__` (required so `@tauri-apps/plugin-shell`'s
- * `open()` doesn't TypeError) also flips `isTauriRuntime()` to true at
+ * `window.__TAURI_INTERNALS__` flips `isTauriRuntime()` to true at
  * `tauri-bridge.ts:58`. That routes `runEndstateOnce` through the Tauri
  * invoke path — i.e. `invoke('endstate_exec', ...)` — *not* the
  * `__ENDSTATE_MOCK_ENGINE__.runEndstateOnce` branch. So we wrap
- * `__TAURI__.core.invoke` to dispatch `endstate_exec`, and stub
- * `__TAURI_INTERNALS__.invoke` to capture `plugin:shell|open`. Full
- * mechanism comment is inline at `installBackupMock` below.
+ * `__TAURI__.core.invoke` to dispatch `endstate_exec`. Full mechanism
+ * comment is inline at `installBackupMock` below.
  *
  * Pattern for future backup specs:
  *  - per-test config on `window.__test_backupConfig` (status, subscribe
@@ -27,7 +25,8 @@ import { forceAdvancedMode } from './helpers/ui-mode';
  *  - sidebar is hidden on intent pages (landing/save/setup); navigate via the
  *    command palette (`Ctrl+K → "Go to Backup"`), matching
  *    `reports-log-visibility.spec.ts`.
- *  - `plugin:shell|open` is captured into `window.__test_shellOpenCalls`.
+ *  - `open_external` targets are captured into `window.__test_externalOpenCalls`
+ *    by the shared Tauri mock.
  */
 
 // ---------------------------------------------------------------------------
@@ -127,24 +126,15 @@ const SUBSCRIBE_OK = {
 async function installBackupMock(page: Page, config: BackupConfig) {
   await page.addInitScript((cfg) => {
     (window as any).__test_backupConfig = cfg;
-    (window as any).__test_shellOpenCalls = [];
 
     // -----------------------------------------------------------------------
-    // Two invoke paths need mocking, for different reasons:
-    //
-    // 1. `@tauri-apps/plugin-shell`'s `open()` imports `invoke` from
-    //    `@tauri-apps/api/core`, which calls `window.__TAURI_INTERNALS__.invoke(...)`
-    //    directly — bypassing `tauri-bridge.ts` and the fixture's
-    //    `__TAURI__.core.invoke` mock. So we stub `__TAURI_INTERNALS__` to
-    //    capture `plugin:shell|open` calls.
-    //
-    // 2. Setting `__TAURI_INTERNALS__` makes `isTauriRuntime()` return true
-    //    (see `tauri-bridge.ts:58`). That routes `runEndstateOnce` through
-    //    the Tauri-invoke path (`invoke('endstate_exec', ...)`) instead of
-    //    the mock-engine path. We then wrap `__TAURI__.core.invoke` to
-    //    handle `endstate_exec` from `window.__test_backupConfig`, falling
-    //    through to the fixture's defaults for everything else (plugin-store
-    //    etc.).
+    // Stubbing `__TAURI_INTERNALS__` makes `isTauriRuntime()` return true
+    // (see `tauri-bridge.ts:58`). That routes `runEndstateOnce` through
+    // the Tauri-invoke path (`invoke('endstate_exec', ...)`) instead of
+    // the mock-engine path. We then wrap `__TAURI__.core.invoke` to
+    // handle `endstate_exec` from `window.__test_backupConfig`, falling
+    // through to the fixture's defaults for everything else (plugin-store,
+    // `open_external`, etc.).
     //
     // Functions live in this page-level addInitScript body (not passed via
     // `tauriMockOptions.invoke`) because Playwright JSON-serializes the
@@ -227,13 +217,9 @@ async function installBackupMock(page: Page, config: BackupConfig) {
     };
     if (!installInvokeWrap()) queueMicrotask(installInvokeWrap);
 
-    // Stub __TAURI_INTERNALS__ for `@tauri-apps/api/core` direct consumers.
+    // Stub __TAURI_INTERNALS__ so the app takes the Tauri-runtime path.
     (window as any).__TAURI_INTERNALS__ = {
       invoke: async (cmd: string, args?: any) => {
-        if (cmd === 'plugin:shell|open') {
-          (window as any).__test_shellOpenCalls.push(args?.path);
-          return null;
-        }
         const fallback = (window as any).__TAURI__?.core?.invoke;
         if (typeof fallback === 'function') return fallback(cmd, args);
         return null;
@@ -256,7 +242,7 @@ async function navigateToBackup(page: Page) {
 }
 
 // ---------------------------------------------------------------------------
-// Fixture: capture shell.open URLs via the Tauri invoke mock
+// Fixture: capture opened links via the Tauri invoke mock
 // ---------------------------------------------------------------------------
 
 test.use({
@@ -291,12 +277,12 @@ test.describe('Hosted Backup — Subscribe / Renew checkout wiring', () => {
     await btn.click();
 
     await expect
-      .poll(() => page.evaluate(() => (window as any).__test_shellOpenCalls?.length ?? 0), {
+      .poll(() => page.evaluate(() => (window as any).__test_externalOpenCalls?.length ?? 0), {
         timeout: 5000,
       })
       .toBeGreaterThan(0);
 
-    const opened = await page.evaluate(() => (window as any).__test_shellOpenCalls);
+    const opened = await page.evaluate(() => (window as any).__test_externalOpenCalls);
     expect(opened[0]).toContain('_ptxn=txn_e2e_abc');
   });
 
@@ -321,12 +307,12 @@ test.describe('Hosted Backup — Subscribe / Renew checkout wiring', () => {
     await btn.click();
 
     await expect
-      .poll(() => page.evaluate(() => (window as any).__test_shellOpenCalls?.length ?? 0), {
+      .poll(() => page.evaluate(() => (window as any).__test_externalOpenCalls?.length ?? 0), {
         timeout: 5000,
       })
       .toBeGreaterThan(0);
 
-    const opened = await page.evaluate(() => (window as any).__test_shellOpenCalls);
+    const opened = await page.evaluate(() => (window as any).__test_externalOpenCalls);
     expect(opened[0]).toContain('_ptxn=txn_e2e_abc');
   });
 
@@ -352,7 +338,7 @@ test.describe('Hosted Backup — Subscribe / Renew checkout wiring', () => {
     await expect(page.getByTestId('backup-pane')).toBeVisible();
     await expect(page.getByTestId('backup-pane-signed-out')).toHaveCount(0);
 
-    const opened = await page.evaluate(() => (window as any).__test_shellOpenCalls);
+    const opened = await page.evaluate(() => (window as any).__test_externalOpenCalls);
     expect(opened).toHaveLength(0);
     await expect(page.getByTestId('backup-pane-error')).toHaveCount(0);
 
@@ -382,7 +368,7 @@ test.describe('Hosted Backup — Subscribe / Renew checkout wiring', () => {
     await expect(btn).toBeDisabled({ timeout: 2000 });
 
     await expect
-      .poll(() => page.evaluate(() => (window as any).__test_shellOpenCalls?.length ?? 0), {
+      .poll(() => page.evaluate(() => (window as any).__test_externalOpenCalls?.length ?? 0), {
         timeout: 5000,
       })
       .toBeGreaterThan(0);

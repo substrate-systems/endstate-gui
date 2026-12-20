@@ -55,7 +55,7 @@ import type { AppSettings } from '@/settings';
 import type { BackupListItem, BackupStatusData } from '@/types';
 import { useToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
-import { open as openExternal } from '@tauri-apps/plugin-shell';
+import { openExternal } from '@/lib/tauri-bridge';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { hasSeenFirstPushFor, markFirstPushFor } from '@/lib/first-push-flag';
 import { anotherComputer, useHostOs } from '@/lib/host-os';
