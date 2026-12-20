@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.16.1](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.16.0...gui-v3.16.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* make setup, undo, links and scheduled checks work from the Linux AppImage ([#265](https://github.com/substrate-systems/endstate-gui/issues/265)) ([c8ee89c](https://github.com/substrate-systems/endstate-gui/commit/c8ee89c4c82b64df761530cbc1d5f182eeeaeff8))
+
 ## [3.16.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.15.0...gui-v3.16.0) (2026-12-20)
 
 
