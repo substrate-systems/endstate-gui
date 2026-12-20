@@ -20,12 +20,7 @@ interface E2EHookDependencies {
     draftText: string;
     apps: string[];
   }) => void;
-  openProfileNameModal: (
-    existingName: string,
-    suggestedName: string,
-    mode: 'save' | 'rename',
-    initialValue: string
-  ) => void;
+  openProfileNameModal: (existingName: string, suggestedName: string) => void;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   setActionResultByAction: React.Dispatch<React.SetStateAction<Record<string, ActionResult | null>>>;
   setActionStatusByAction: React.Dispatch<React.SetStateAction<Record<string, 'idle' | 'running' | 'success' | 'partial' | 'error'>>>;
@@ -60,7 +55,7 @@ export function installE2EHooks(deps: E2EHookDependencies): () => void {
       draftText: draftText || '{}',
       apps: [],
     });
-    openProfileNameModal('', suggestedName, 'save', suggestedName);
+    openProfileNameModal(suggestedName, suggestedName);
   };
 
   // Hook to show toast messages

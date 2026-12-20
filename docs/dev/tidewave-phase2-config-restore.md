@@ -17,10 +17,7 @@ Before making changes, read these files to understand the current architecture:
 - `src/lib/streaming-events.ts` — NDJSON event types and parser
 - `src/lib/apply-utils.ts` — Status mapping, StatusKey, UI_STATUS_MAP, phase-aware resolution
 - `src/types.ts` — ApplyItem, ApplyCounts, envelope types
-- `src/components/app/overview/types.ts` — ActionResult, LiveCounters, SetupIntent
-- `src/components/app/apply-result-modal.tsx` — Current result modal
-- `src/components/app/overview/use-overview-state.ts` — State management
-- `src/engine-bridge.ts` — Engine event types and subscriptions
+- `src/components/app/overview/types.ts` — ActionResult, LiveCounters
 - `src/lib/engine-exec.ts` — Command building (buildEngineCommand)
 - `docs/ux-language.md` — Status/phase semantic contract
 - `docs/ux-guardrails.md` — Forbidden behaviors (restore OFF by default, no silent restore)

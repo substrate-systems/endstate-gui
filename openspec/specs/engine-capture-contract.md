@@ -136,21 +136,18 @@ The GUI MUST use `data.appsIncluded` as the **ONLY canonical source** for the ca
 - `counts.included` MUST equal `appsIncluded.length` (engine guarantees this)
 - GUI MUST NOT filter or transform `appsIncluded` in ways that change count
 - If mismatch detected: log warning, display `appsIncluded.length` as truth
-- **Enforced by**: `src/lib/capture-continuity.test.ts`
 
 ### INV-DETAILS-1: Capture Details Must Render App List {#inv-details-1}
 
 - Capture Details modal MUST show scrollable list of captured apps
 - Source: `appsIncluded` converted to `AppEvent[]` via `capturedAppsToAppEvents()`
 - Count displayed MUST equal list length shown
-- **Implementation**: `src/lib/capture-continuity.ts`
 
 ### INV-SANITIZE-1: GUI Relies on Engine Sanitization {#inv-sanitize-1}
 
 - Engine guarantees all IDs in `appsIncluded` are sanitized (per engine INV-SANITIZE-IDS-1)
 - GUI MUST NOT re-sanitize app IDs
 - GUI MAY validate IDs defensively but MUST NOT modify them
-- **Enforced by**: `src/lib/capture-continuity.test.ts` (detection tests)
 
 ### INV-FALLBACK-1: Fallback Warning Toast Only {#inv-fallback-1}
 
@@ -232,10 +229,6 @@ See `src/types.ts`:
 - **Option A**: MODAL - shows "No applications were detected" ONLY when appsIncluded.length === 0
 - **Option A**: MODAL - never shows "No applications were detected" when appsIncluded.length > 0
 
-See: `src/lib/capture-continuity.test.ts`
-
 ## Implementation References
 
-- `src/lib/capture-continuity.ts` - Continuity validation helpers
 - `src/App.tsx` - `handleCaptureFromOverview()` processes envelope
-- `src/components/app/overview/components/action-details-modal.tsx` - Renders app list

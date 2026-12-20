@@ -35,7 +35,7 @@ import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPha
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag, undoPreviewBlock } from './lib/apply-capabilities';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
-import { joinLocalPath, withLocalFileName } from './lib/local-path';
+import { joinLocalPath } from './lib/local-path';
 import {
   isConfigMigrationEvent,
   isConfigResolutionEvent,
@@ -59,23 +59,20 @@ import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, op
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
 import { shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
-import { saveNewProfile, saveProfileMetadata, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
-import { validateProfileFilename, getExtension, type ValidExtension } from './lib/filename-validation';
+import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
 import { loadRunSummaries, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, type RunBundle, type RunSummary } from './lib/run-artifacts';
 import { AppShell } from './components/layout/app-shell';
 import { CommandPalette } from './components/layout/command-palette';
 import { PageHeader } from './components/app/page-header';
-import { RenameFileModal } from './components/app/rename-file-modal';
 import { LogViewerModal } from './components/app/log-viewer-modal';
 import { ToastProvider, useToast } from './components/ui/toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';
 import { Button } from './components/ui/button';
 import { Switch } from './components/ui/switch';
-import { NavButton } from './components/ui/nav-button';
 import { Input } from './components/ui/input';
 import { RadioGroup, RadioGroupItem } from './components/ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from './components/ui/dialog';
-import { Loader2, Copy, ChevronDown, ChevronRight, ChevronUp, FolderOpen, FileText, CheckCircle2, HardDrive, Download } from 'lucide-react';
+import { Loader2, Copy, ChevronDown, ChevronRight, FolderOpen, FileText, CheckCircle2, HardDrive, Download } from 'lucide-react';
 import { cn } from './lib/utils';
 import { useMicroFeedback } from './lib/micro-feedback';
 import { InlineFeedbackPopover } from './components/ui/inline-feedback-popover';
@@ -651,10 +648,7 @@ function AppContent() {
   
   // Profile naming modal state
   const [showProfileNameModal, setShowProfileNameModal] = useState(false);
-  const [profileNameModalPath, setProfileNameModalPath] = useState(''); // Path for rename mode only (not used for draft)
   const [profileNameModalValue, setProfileNameModalValue] = useState(''); // User-typed display name
-  const [profileNameModalMode, setProfileNameModalMode] = useState<'save' | 'rename'>('save');
-  const [profileNameModalMoreOptions, setProfileNameModalMoreOptions] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_pendingSuggestedName, setPendingSuggestedName] = useState(''); // Suggested filename for new profile (reserved for future use)
   const [profileNameModalSuccess, setProfileNameModalSuccess] = useState(false); // Transitory success state
@@ -665,10 +659,6 @@ function AppContent() {
   const [deleteProfilePath, setDeleteProfilePath] = useState('');
   const [deleteProfileName, setDeleteProfileName] = useState('');
   
-  // Profile file rename modal state
-  const [showRenameFileModal, setShowRenameFileModal] = useState(false);
-  const [renameFilePath, setRenameFilePath] = useState('');
-  const [renameFileCurrentName, setRenameFileCurrentName] = useState('');
   
   // Run artifacts state for Report page
   const [runArtifacts, setRunArtifacts] = useState<Array<{ bundle: RunBundle; summary: RunSummary }>>([]);
@@ -918,15 +908,9 @@ function AppContent() {
     }
   };
 
-  const openProfileNameModal = (profilePath: string, existingName: string = '', mode: 'save' | 'rename' = 'save', suggestedName: string = '') => {
-    // For save mode, profilePath is ignored (draft comes from store)
-    // For rename mode, profilePath is the profile file to rename
-    if (mode === 'rename') {
-      setProfileNameModalPath(profilePath);
-    }
+  const openProfileNameModal = (existingName: string = '', suggestedName: string = '') => {
+    // The draft comes from the store; the modal only asks for a name.
     setProfileNameModalValue(existingName);
-    setProfileNameModalMode(mode);
-    setProfileNameModalMoreOptions(false);
     setPendingSuggestedName(suggestedName);
     setShowProfileNameModal(true);
   };
@@ -1075,68 +1059,59 @@ function AppContent() {
     try {
       const trimmedValue = profileNameModalValue.trim();
       
-      if (profileNameModalMode === 'save') {
-        // Save mode: write draft text to profiles directory
-        // INV-SAVE-2: Resolve and validate draft content before proceeding
-        const draftContent = await resolveDraftContent(pendingCaptureDraft);
-        if (!draftContent) {
-          showToast('No capture draft available. Please run Capture again.', 'error');
-          setShowProfileNameModal(false);
-          setProfileNameModalPath('');
-          setProfileNameModalValue('');
-          setProfileNameModalMoreOptions(false);
-          setPendingSuggestedName('');
-          return;
-        }
-        
-        // Get profiles directory as destination
-        const profilesDir = await loadProfilesDirectory();
-        if (!profilesDir) {
-          throw new Error('Failed to determine profiles directory');
-        }
-        await ensureDirectory(profilesDir);
-        
-        const extension = '.jsonc';
-        let newFilename: string;
-        let destPath: string;
-        
-        if (trimmedValue) {
-          // Sanitize the name for use as filename
-          const sanitized = trimmedValue
-            .replace(/[<>:"/\\|?*]/g, '_') // Replace invalid chars
-            .replace(/\s+/g, '_') // Replace spaces with underscores
-            .slice(0, 100); // Limit length
-          
-          // Generate new filename with collision avoidance
-          newFilename = `${sanitized}${extension}`;
-          destPath = joinLocalPath(profilesDir, newFilename);
-          
-          // Check for collision and add suffix if needed
-          let suffix = 1;
-          while (true) {
-            if (!(await profilePathTaken(destPath))) break;
-            newFilename = `${sanitized}_${suffix}${extension}`;
-            destPath = joinLocalPath(profilesDir, newFilename);
-            suffix++;
-            if (suffix > 100) break; // Safety limit
-          }
-        } else {
-          // No name provided, use timestamp-based name
-          const timestamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 19);
-          newFilename = `setup_${timestamp}${extension}`;
-          destPath = joinLocalPath(profilesDir, newFilename);
-        }
-        
-        // INV-SAVE-MANIFEST: Write manifest JSONC to .jsonc file
-        // draftContent contains the captured manifest (apps, version, etc.), NOT metadata
-        await saveNewProfile(destPath, draftContent, trimmedValue || undefined);
-      } else {
-        // Rename mode: just update display name metadata
-        await saveProfileMetadata(profileNameModalPath, { 
-          displayName: trimmedValue || undefined 
-        });
+      // Write the draft text to the profiles directory
+      // INV-SAVE-2: Resolve and validate draft content before proceeding
+      const draftContent = await resolveDraftContent(pendingCaptureDraft);
+      if (!draftContent) {
+        showToast('No capture draft available. Please run Capture again.', 'error');
+        setShowProfileNameModal(false);
+        setProfileNameModalValue('');
+        setPendingSuggestedName('');
+        return;
       }
       
+      // Get profiles directory as destination
+      const profilesDir = await loadProfilesDirectory();
+      if (!profilesDir) {
+        throw new Error('Failed to determine profiles directory');
+      }
+      await ensureDirectory(profilesDir);
+      
+      const extension = '.jsonc';
+      let newFilename: string;
+      let destPath: string;
+      
+      if (trimmedValue) {
+        // Sanitize the name for use as filename
+        const sanitized = trimmedValue
+          .replace(/[<>:"/\\|?*]/g, '_') // Replace invalid chars
+          .replace(/\s+/g, '_') // Replace spaces with underscores
+          .slice(0, 100); // Limit length
+        
+        // Generate new filename with collision avoidance
+        newFilename = `${sanitized}${extension}`;
+        destPath = joinLocalPath(profilesDir, newFilename);
+        
+        // Check for collision and add suffix if needed
+        let suffix = 1;
+        while (true) {
+          if (!(await profilePathTaken(destPath))) break;
+          newFilename = `${sanitized}_${suffix}${extension}`;
+          destPath = joinLocalPath(profilesDir, newFilename);
+          suffix++;
+          if (suffix > 100) break; // Safety limit
+        }
+      } else {
+        // No name provided, use timestamp-based name
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 19);
+        newFilename = `setup_${timestamp}${extension}`;
+        destPath = joinLocalPath(profilesDir, newFilename);
+      }
+      
+      // INV-SAVE-MANIFEST: Write manifest JSONC to .jsonc file
+      // draftContent contains the captured manifest (apps, version, etc.), NOT metadata
+      await saveNewProfile(destPath, draftContent, trimmedValue || undefined);
+
       // INV-SAVE-REFRESH: Post-save state updates
       // 1. Refresh profiles list from disk
       await refreshProfiles();
@@ -1145,7 +1120,7 @@ function AppContent() {
       let savedProfileForAnimation: DiscoveredProfile | null = null;
       
       // If this was a save from capture draft, complete post-save flow
-      if (profileNameModalMode === 'save' && pendingCaptureDraft) {
+      if (pendingCaptureDraft) {
         // 2. Select the newly saved profile
         const dir = await loadProfilesDirectory();
         if (dir) {
@@ -1190,9 +1165,7 @@ function AppContent() {
       // Auto-close after 1500ms to show success state
       setTimeout(() => {
         setShowProfileNameModal(false);
-        setProfileNameModalPath('');
         setProfileNameModalValue('');
-        setProfileNameModalMoreOptions(false);
         setPendingSuggestedName('');
         setProfileNameModalSuccess(false);
         setSavedProfileDisplayName('');
@@ -1203,32 +1176,24 @@ function AppContent() {
       
       // Handle draft missing error
       if (errorMessage.includes('Draft capture missing')) {
-        if (profileNameModalMode === 'save' && pendingCaptureDraft) {
+        if (pendingCaptureDraft) {
           await clearDraft();
           setPendingCaptureDraft(null);
         }
         setShowProfileNameModal(false);
-        setProfileNameModalPath('');
         setProfileNameModalValue('');
-        setProfileNameModalMoreOptions(false);
         setPendingSuggestedName('');
         setProfileNameModalSuccess(false);
         setSavedProfileDisplayName('');
         showToast('Draft capture missing — please run Capture again.', 'error');
       } else if (errorMessage.includes('Source file no longer exists') || errorMessage.includes('does not exist')) {
-        // Profile file missing (rename mode)
+        // Profile file missing
         setShowProfileNameModal(false);
-        setProfileNameModalPath('');
         setProfileNameModalValue('');
-        setProfileNameModalMoreOptions(false);
         setPendingSuggestedName('');
         setProfileNameModalSuccess(false);
         setSavedProfileDisplayName('');
-        if (profileNameModalMode === 'rename') {
-          showToast('Previously selected profile not found — please select a profile.', 'error');
-        } else {
-          showToast('Profile file not found — please select a profile.', 'error');
-        }
+        showToast('Profile file not found — please select a profile.', 'error');
       } else {
         showToast(`Failed to save profile: ${errorMessage}`, 'error');
         // Do NOT close modal or clear pendingCaptureDraft on other errors - user can retry
@@ -1245,9 +1210,7 @@ function AppContent() {
     
     // Close modal and reset modal-specific state only
     setShowProfileNameModal(false);
-    setProfileNameModalPath('');
     setProfileNameModalValue('');
-    setProfileNameModalMoreOptions(false);
     setPendingSuggestedName('');
   };
 
@@ -1288,68 +1251,6 @@ function AppContent() {
     setShowDeleteProfileModal(false);
     setDeleteProfilePath('');
     setDeleteProfileName('');
-  };
-
-
-  const openRenameFileModal = (path: string, currentFilename: string) => {
-    setRenameFilePath(path);
-    setRenameFileCurrentName(currentFilename);
-    setShowRenameFileModal(true);
-  };
-
-  const handleRenameFile = async (newFilename: string) => {
-    if (!renameFilePath || !newFilename) return;
-    
-    // Non-bypassable Zod validation guard
-    const originalExtension: ValidExtension = getExtension(renameFileCurrentName);
-    const validation = validateProfileFilename(newFilename, originalExtension);
-    if (!validation.success) {
-      showToast(validation.error, 'error');
-      return;
-    }
-    
-    try {
-      // Dynamically import to avoid circular dependency
-      const { getMetaPath } = await import('./file-discovery');
-      
-      // Get directory and construct new path
-      const newPath = withLocalFileName(renameFilePath, newFilename);
-      
-      // Check if target file already exists
-      const exists = await invoke<boolean>('check_file_exists', { path: newPath });
-      if (exists) {
-        showToast('A file with this name already exists', 'error');
-        return;
-      }
-      
-      // Rename the manifest file
-      await invoke('rename_file', { oldPath: renameFilePath, newPath });
-      
-      // Rename the metadata file if it exists
-      const oldMetaPath = getMetaPath(renameFilePath);
-      const newMetaPath = getMetaPath(newPath);
-      const metaExists = await invoke<boolean>('check_file_exists', { path: oldMetaPath });
-      if (metaExists) {
-        await invoke('rename_file', { oldPath: oldMetaPath, newPath: newMetaPath });
-      }
-      
-      // Update selected profile if it was the renamed one
-      if (renameFilePath === selectedProfilePath) {
-        const newName = newFilename.replace(/\.(jsonc?|json5)$/i, '');
-        setSelectedProfile(newName);
-        setSelectedProfilePath(newPath);
-      }
-      
-      await refreshProfiles();
-      showToast('File renamed successfully', 'success');
-    } catch (err) {
-      console.error('Failed to rename file:', err);
-      showToast(`Failed to rename file: ${err}`, 'error');
-    }
-    
-    setShowRenameFileModal(false);
-    setRenameFilePath('');
-    setRenameFileCurrentName('');
   };
 
 
@@ -4615,16 +4516,14 @@ function AppContent() {
             // Normal input state
             <>
               <DialogHeader>
-                <DialogTitle>{profileNameModalMode === 'rename' ? 'Rename profile' : 'Save profile'}</DialogTitle>
+                <DialogTitle>Save profile</DialogTitle>
                 <DialogDescription>
-                  {profileNameModalMode === 'rename' 
-                    ? 'Enter a new name for this profile. Leave empty to use filename.'
-                    : 'Give this profile a name (optional). Leave empty to use filename.'}
+                  Give this profile a name (optional). Leave empty to use filename.
                 </DialogDescription>
               </DialogHeader>
               <div className="py-4 space-y-3">
-            {/* Capture summary in save mode */}
-            {profileNameModalMode === 'save' && pendingCaptureDraft && settings.showDetails && (
+            {/* Capture summary */}
+            {pendingCaptureDraft && settings.showDetails && (
               <div className="p-2 bg-muted/30 rounded text-xs">
                 <span className="font-mono">{pendingCaptureDraft.capturedAppsCount} apps captured</span>
               </div>
@@ -4642,55 +4541,13 @@ function AppContent() {
                 }
               }}
             />
-            {profileNameModalMode === 'rename' && settings.showDetails && (
-              <div>
-                <NavButton
-                  onClick={() => setProfileNameModalMoreOptions(!profileNameModalMoreOptions)}
-                  aria-expanded={profileNameModalMoreOptions}
-                  className="gap-1 text-xs"
-                >
-                  {profileNameModalMoreOptions ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-                  {profileNameModalMoreOptions ? 'Hide' : 'Details'}
-                </NavButton>
-                {profileNameModalMoreOptions && (() => {
-                  const parts = profileNameModalPath.split(/[\\/]/);
-                  const filename = parts[parts.length - 1] || '';
-                  return (
-                    <div className="mt-2 p-3 bg-muted/30 rounded-md space-y-2 text-xs">
-                      <div>
-                        <span className="text-muted-foreground">Filename: </span>
-                        <span className="font-mono">{filename}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground">Path: </span>
-                        <span className="font-mono text-[10px] break-all">{profileNameModalPath}</span>
-                      </div>
-                      <div className="pt-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setShowProfileNameModal(false);
-                            openRenameFileModal(profileNameModalPath, filename);
-                          }}
-                          className="h-7 text-xs gap-1"
-                        >
-                          <FileText className="h-3 w-3" />
-                          Rename file
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
               </div>
               <DialogFooter className="gap-2 sm:gap-0">
                 <Button variant="secondary" onClick={handleCancelProfileName} data-testid="profile-name-cancel">
                   Cancel
                 </Button>
                 <Button onClick={handleSaveProfileName} data-testid="profile-name-save" disabled={isSavingProfile}>
-                  {isSavingProfile ? 'Saving...' : (profileNameModalMode === 'rename' ? 'Rename' : 'Save profile')}
+                  {isSavingProfile ? 'Saving...' : 'Save profile'}
                 </Button>
               </DialogFooter>
             </>
@@ -4718,15 +4575,6 @@ function AppContent() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* Rename File Modal */}
-      <RenameFileModal
-        open={showRenameFileModal}
-        onOpenChange={setShowRenameFileModal}
-        currentFilename={renameFileCurrentName}
-        currentDirectory={renameFilePath ? withLocalFileName(renameFilePath, '') : profilesDirectory}
-        onConfirm={handleRenameFile}
-      />
 
       {/* Log Viewer Modal */}
       <LogViewerModal

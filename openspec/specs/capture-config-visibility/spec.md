@@ -57,11 +57,3 @@ The system SHALL store `configsIncluded`, `configsSkipped`, `configsCaptureError
 ## Implementation References
 
 - `src/types.ts` — `EndstateCaptureData` with config fields
-- `src/lib/capture-continuity.ts` — `getCapturedConfigCount()`, `deriveCaptureSummaryText()`, `buildCaptureActionResult()`
-- `src/components/app/overview/components/capture-config-summary.tsx` — Config module list component
-- `src/components/app/overview/components/action-details-modal.tsx` — Renders `CaptureConfigSummary` for zip captures
-
-## Test Coverage
-
-- `src/lib/capture-continuity.test.ts` — Config count helpers, summary text with config, buildCaptureActionResult with config data
-- `src/components/app/overview/components/capture-config-summary.test.tsx` — Component rendering for all config states

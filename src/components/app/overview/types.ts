@@ -1,28 +1,9 @@
-/**
- * Types for the Overview Screen components
- */
+/** Result and counter shapes the run flows share. */
 
-import type { UiPhase, AppEvent } from '@/lib/apply-utils';
-import type { LifecycleState } from '@/lib/lifecycle-state';
-import type { DiscoveredProfile } from '@/file-discovery';
-import type { RestoreResult, RestoreIntent, CaptureConfigModule } from '@/types';
+import type { AppEvent } from '@/lib/apply-utils';
+import type { RestoreResult, CaptureConfigModule } from '@/types';
 
 export type ActionType = 'capture' | 'setup' | 'check' | null;
-export type ActionStatus = 'idle' | 'running' | 'success' | 'partial' | 'error';
-export type SetupIntent = 'preview' | 'apply';
-export type ActiveFlow = 'none' | 'capture' | 'setup';
-
-/** Options for config restore during apply */
-export interface RestoreOptions {
-  restoreIntent: RestoreIntent;
-  selectedModules?: string[];
-}
-
-export interface ActionProgress {
-  message: string;
-  detail?: string;
-  phase?: UiPhase;  // Current engine phase for UI clarity
-}
 
 export interface ActionResult {
   action: ActionType;
@@ -75,52 +56,4 @@ export interface LiveCounters {
   configsRestored?: number;
   configsSkipped?: number;
   configsFailed?: number;
-}
-
-export interface OverviewScreenProps {
-  sidebarVisible?: boolean;
-  engineConnected?: boolean;
-  lifecycleState: LifecycleState;
-  selectedProfile: string;
-  profiles: DiscoveredProfile[];
-  profilesDirectory: string;
-  isRunning: boolean;
-  runningAction: ActionType;
-  actionStatus: ActionStatus;
-  actionProgress: ActionProgress | null;
-  actionResult: ActionResult | null;
-  actionStatusByAction: Record<string, ActionStatus>;
-  actionProgressByAction: Record<string, ActionProgress | null>;
-  actionResultByAction: Record<string, ActionResult | null>;
-  liveAppEvents?: AppEvent[];
-  liveCounters?: LiveCounters;
-  initialExpandedCard?: ActionType;
-  lastSavedProfileSummary?: {
-    appCount: number;
-    finishedAt: string;
-    profileName?: string;
-  } | null;
-  onNavigate: (page: 'report' | 'settings') => void;
-  onCapture: () => void;
-  onSetup: (intent: SetupIntent, restoreOptions?: RestoreOptions) => void;
-  onCheck: () => void;
-  onProfileChange: (profile: string, path: string) => void;
-  onDismissResult: () => void;
-  onOpenProfilesFolder: () => void;
-  onRefreshProfiles: () => Promise<void>;
-  onRenameProfile?: (path: string, currentName: string) => void;
-  onDeleteProfile?: (path: string, displayName: string) => void;
-  onSetActiveProfile?: (profile: DiscoveredProfile) => void;
-  onClearExpandedCard?: () => void;
-  onSaveProfile?: () => void;
-  onDiscardDraft?: () => void;
-  pendingCaptureDraft?: {
-    capturedAppsCount: number;
-    capturedAt: string;
-    draftText: string;
-    apps: string[];
-  } | null;
-  /** Cloud-backup index keyed by profile name. Pass-through to FlowSelector
-   *  and ManageProfilesModal so cloud-backed profiles render a badge. */
-  cloudBackupIndex?: Map<string, import('@/types').BackupListItem>;
 }

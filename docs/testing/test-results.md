@@ -136,7 +136,6 @@
 
 ### Unchanged (Not Used)
 - `src/cli-bridge.ts` - Legacy abstraction layer (not used by new minimal GUI)
-- `src/engine-bridge.ts` - Legacy streaming layer (not used by new minimal GUI)
 - `src/tauri-bridge.ts` - Legacy wrapper (not used by new minimal GUI)
 
 ## How Endstate is Spawned
