@@ -690,16 +690,14 @@ async fn handle_invoke(
                 Err(e) => err_response(e),
             }
         }
-        "full_folder_path_problem" => {
+        "prepare_storage_folder" => {
             let path = req
                 .args
                 .get("path")
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
-            ok_response(serde_json::json!(crate::cmd::full_folder_path_problem(
-                &path
-            )))
+            ok_response(serde_json::json!(crate::cmd::prepare_storage_folder(&path)))
         }
         "import_profile" => {
             let source_path = req

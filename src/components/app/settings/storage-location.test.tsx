@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { StorageLocation } from './storage-location';
 import { invoke, browseStorageFolder, getProfilesDirectory } from '@/lib/tauri-bridge';
-import { unsupportedSyncFolders } from '@/lib/storage-destination';
+import { unsupportedSyncFolders, type StorageDestination } from '@/lib/storage-destination';
 import { HostOsContext } from '@/lib/host-os';
 
 vi.mock('@/lib/tauri-bridge', () => ({ invoke: vi.fn(), browseStorageFolder: vi.fn(), getProfilesDirectory: vi.fn() }));
@@ -14,9 +15,9 @@ const DISCOVERED = [
   { provider: 'google-drive', status: 'error', locations: [], message: 'Cannot read Google Drive account data' },
   { provider: 'dropbox', status: 'not-detected', locations: [] },
 ];
-/** The host answers the folder check with its refusal text, or null for a full path. */
+/** The host makes the typed folder and answers null, or answers the one plain line that refuses it. */
 const hostSays = (problem: string | null, discovery: unknown = DISCOVERED) =>
-  vi.mocked(invoke).mockImplementation(async (command: string) => (command === 'full_folder_path_problem' ? problem : discovery) as never);
+  vi.mocked(invoke).mockImplementation(async (command: string) => (command === 'prepare_storage_folder' ? problem : discovery) as never);
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getProfilesDirectory).mockResolvedValue('C:\\OneDrive\\Documents\\Endstate\\Setups');
@@ -92,12 +93,30 @@ describe('Storage location', () => {
         render(<StorageLocation destination={null} onChange={onChange} />);
         const box = typeInto(value);
         expect(await screen.findByRole('alert')).toHaveTextContent(REFUSAL);
-        expect(vi.mocked(invoke)).toHaveBeenCalledWith('full_folder_path_problem', { path: value });
+        expect(vi.mocked(invoke)).toHaveBeenCalledWith('prepare_storage_folder', { path: value });
         expect(onChange).not.toHaveBeenCalled();
         hostSays(null);
         fireEvent.change(box, { target: { value: '/srv/setups' } });
         expect(screen.queryByRole('alert')).toBeNull();
       });
+    it('keeps the Default folder selected after the host refuses a typed folder', async () => {
+      hostSays('That path is a file, not a folder. Enter a folder instead.');
+      render(<StorageLocation destination={null} onChange={vi.fn()} />);
+      typeInto('/home/x/setup.endstate');
+      expect(await screen.findByRole('alert')).toHaveTextContent('That path is a file, not a folder.');
+      expect(screen.getByRole('radio', { name: /Default folder|Documents \(default\)/ })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByRole('radio', { name: 'Custom folder' })).toHaveAttribute('aria-checked', 'false');
+    });
+    it('selects Custom folder only once the host has kept the folder', async () => {
+      const Harness = () => {
+        const [destination, setDestination] = useState<StorageDestination | null>(null);
+        return <StorageLocation destination={destination} onChange={setDestination} />;
+      };
+      render(<Harness />);
+      typeInto('/home/x/Setups');
+      await waitFor(() => expect(screen.getByRole('radio', { name: 'Custom folder' })).toHaveAttribute('aria-checked', 'true'));
+      expect(screen.getByRole('radio', { name: /Documents \(default\)/ })).toHaveAttribute('aria-checked', 'false');
+    });
     it('keeps a folder the host accepts, exactly as typed', async () => {
       const onChange = vi.fn();
       render(<StorageLocation destination={null} onChange={onChange} />);
@@ -108,7 +127,7 @@ describe('Storage location', () => {
     it('keeps nothing and says so when the host cannot be asked', async () => {
       const onChange = vi.fn();
       vi.mocked(invoke).mockImplementation(async (command: string) => {
-        if (command === 'full_folder_path_problem') throw new Error('Endstate is not reachable');
+        if (command === 'prepare_storage_folder') throw new Error('Endstate is not reachable');
         return DISCOVERED as never;
       });
       render(<StorageLocation destination={null} onChange={onChange} />);

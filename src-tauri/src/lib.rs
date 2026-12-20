@@ -293,10 +293,12 @@ fn ensure_dir(path: String) -> Result<(), String> {
     cmd_impl::ensure_dir(&path)
 }
 
-/// The reason a typed storage folder is not a full path on this computer, or `None` when it is.
+/// Makes a typed storage folder when it is missing. Returns the one plain line that refuses the
+/// folder, or `None` when it is ready. A refusal is a value, not an error, so the field shows
+/// it as written and not wrapped in the transport's failure text.
 #[tauri::command]
-fn full_folder_path_problem(path: String) -> Option<String> {
-    cmd_impl::full_folder_path_problem(&path)
+fn prepare_storage_folder(path: String) -> Option<String> {
+    cmd_impl::prepare_storage_folder(&path)
 }
 
 /// Validate, stage, and commit a ZIP profile through the shared core importer.
@@ -986,7 +988,7 @@ pub fn run() {
             get_default_profiles_directory,
             get_capture_cache_directory,
             ensure_dir,
-            full_folder_path_problem,
+            prepare_storage_folder,
             import_profile,
             import_profile_text,
             extract_zip_profile,

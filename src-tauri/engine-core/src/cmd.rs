@@ -200,8 +200,22 @@ pub fn cleanup_capture_cache() -> Result<(), String> {
 /// and create a folder named after it there. `~` is refused, not expanded: the
 /// stored text is the folder, and nothing else in the app expands it.
 /// Windows keeps its valid forms: `C:\x`, `C:/x` and `\\server\share\x`.
+///
+/// The folder is also refused when it is an app bundle (see `is_app_bundle`) or holds a
+/// control character: `is_openable_folder` refuses both, so a folder that the field keeps
+/// is always one that "Open folder" can open. This is the one rule, and the field gets it
+/// through `ensure_dir`.
 pub fn require_full_folder_path(path: &Path) -> Result<(), String> {
-    if path.is_absolute() && !path.to_string_lossy().contains('\0') {
+    if has_control_character(path) {
+        return Err(
+            "That path has a character that a folder name can't hold. Retype it or choose a folder."
+                .to_string(),
+        );
+    }
+    if is_app_bundle(path) {
+        return Err("That folder is an app bundle. Choose a different folder.".to_string());
+    }
+    if path.is_absolute() {
         return Ok(());
     }
     Err(if cfg!(windows) {
@@ -214,19 +228,57 @@ pub fn require_full_folder_path(path: &Path) -> Result<(), String> {
     .to_string())
 }
 
-/// The refusal that `require_full_folder_path` gives for a typed folder, or None when it
-/// is a full path. The storage field asks this before it keeps a draft, so the field and
-/// every command that takes the folder (`ensure_dir`, `save_profile`) share one rule.
-pub fn full_folder_path_problem(path: &str) -> Option<String> {
-    require_full_folder_path(Path::new(path)).err()
+/// A control character (NUL included) cannot be typed into a folder name and breaks the
+/// handler that opens the folder.
+fn has_control_character(path: &Path) -> bool {
+    path.to_string_lossy().chars().any(char::is_control)
 }
 
+/// A macOS `.app` bundle is a folder that `open` launches, so it is refused on every OS, one rule.
+fn is_app_bundle(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("app"))
+}
+
+/// The one plain line for a folder that cannot be read or created, so no screen shows the
+/// OS error text. The folder's own state decides the line; `error` only tells a refused
+/// access from the rest, because that kind is the same on every OS.
+pub(crate) fn plain_folder_problem(path: &Path, error: &std::io::Error, action: &str) -> String {
+    // The first part of the path that exists is the one that is not a folder, whether it is
+    // the path itself or a folder above it.
+    if path
+        .ancestors()
+        .find(|part| part.exists())
+        .is_some_and(|part| !part.is_dir())
+    {
+        return "That path is a file, not a folder. Enter a folder instead.".to_string();
+    }
+    match error.kind() {
+        std::io::ErrorKind::NotFound => {
+            "That folder doesn't exist. Choose one that does.".to_string()
+        }
+        std::io::ErrorKind::PermissionDenied => {
+            format!("Endstate isn't allowed to {action} that folder. Choose one you can use.")
+        }
+        _ => format!("Endstate can't {action} that folder. Choose a different one."),
+    }
+}
+
+/// Makes the folder when it is missing, with every check of `require_full_folder_path`. A
+/// path that is a file, or sits under one, is refused: the folder it names cannot exist.
 pub fn ensure_dir(path: &str) -> Result<(), String> {
     if path.is_empty() {
         return Err("Directory path cannot be empty".to_string());
     }
     require_full_folder_path(Path::new(path))?;
-    fs::create_dir_all(path).map_err(|e| format!("Failed to create directory: {}", e))
+    fs::create_dir_all(path).map_err(|e| plain_folder_problem(Path::new(path), &e, "create"))
+}
+
+/// What the storage field asks before it keeps a typed folder: the folder is made when it
+/// is missing, and the answer is the plain line that refuses it, or None when it is ready.
+/// The field and every command that takes the folder share `ensure_dir`'s rules.
+pub fn prepare_storage_folder(path: &str) -> Option<String> {
+    ensure_dir(path).err()
 }
 
 const IMPORT_STAGING_PREFIX: &str = ".endstate-import-staging-";
@@ -801,14 +853,14 @@ fn web_link(target: &str) -> Option<String> {
 
 /// Whether `path` names an existing folder that is safe to hand to the system
 /// opener. A UNC share is a valid storage folder, so it stays openable: the
-/// storage commands already reach the same host. A macOS `.app` bundle is a
-/// folder that `open` launches, so it is refused on every OS, one rule.
+/// storage commands already reach the same host. The storage field refuses the same
+/// names (`require_full_folder_path`), so a kept folder is always one that opens.
 fn is_openable_folder(path: &str) -> bool {
     let folder = Path::new(path);
-    let app_bundle = folder
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("app"));
-    !app_bundle && !path.chars().any(char::is_control) && folder.is_absolute() && folder.is_dir()
+    !is_app_bundle(folder)
+        && !has_control_character(folder)
+        && folder.is_absolute()
+        && folder.is_dir()
 }
 
 /// Hands `target` to the system opener. A Linux AppImage passes the opener a
@@ -1708,9 +1760,9 @@ pub fn validate_profile(path: &str) -> Result<ValidationResult, String> {
 #[cfg(test)]
 mod profile_validation_tests {
     use super::{
-        copy_file, ensure_dir, extract_zip_profile, full_folder_path_problem, import_profile,
-        import_profile_text, import_zip_from_base64, list_manifest_files, require_full_folder_path,
-        validate_config_payload_root, validate_profile_object,
+        copy_file, ensure_dir, extract_zip_profile, import_profile, import_profile_text,
+        import_zip_from_base64, list_manifest_files, prepare_storage_folder,
+        require_full_folder_path, validate_config_payload_root, validate_profile_object,
     };
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use serde_json::json;
@@ -1923,12 +1975,9 @@ mod profile_validation_tests {
         assert!(!Path::new(&format!("{tag}-Documents")).exists());
     }
 
-    /// The storage field shows this text, so it must be the text every command gives.
+    /// The storage field shows the text of `ensure_dir`, so it must be the text every command gives.
     #[test]
     fn the_storage_field_gets_the_same_answer_as_the_commands_that_take_the_folder() {
-        let root = TestDir::new("field-answer");
-        let full = root.path().to_str().expect("folder path").to_string();
-        assert_eq!(full_folder_path_problem(&full), None);
         for typed in [
             "Documents",
             "~/Setups",
@@ -1936,11 +1985,26 @@ mod profile_validation_tests {
             " /tmp/x",
             "C:\\Users\\x",
         ] {
-            let problem =
-                full_folder_path_problem(typed).unwrap_or_else(|| panic!("{typed:?} accepted"));
+            let problem = require_full_folder_path(Path::new(typed))
+                .err()
+                .unwrap_or_else(|| panic!("{typed:?} accepted"));
             assert!(problem.contains("isn't a full folder path"), "{problem}");
-            assert_eq!(ensure_dir(typed).err(), Some(problem));
+            assert_eq!(ensure_dir(typed).err(), Some(problem.clone()));
+            assert_eq!(prepare_storage_folder(typed), Some(problem));
         }
+    }
+
+    /// The field keeps a folder only when the host answers None, and by then the folder exists.
+    #[test]
+    fn the_field_gets_a_made_folder_or_one_plain_refusal() {
+        let root = TestDir::new("prepare-folder");
+        let made = root.path().join("Setups").join("deep");
+        assert_eq!(prepare_storage_folder(made.to_str().expect("path")), None);
+        assert!(made.is_dir());
+        let file = root.path().join("setup.endstate");
+        fs::write(&file, "x").expect("write file");
+        let refusal = prepare_storage_folder(file.to_str().expect("path")).expect("refused");
+        assert!(refusal.contains("a file, not a folder"), "{refusal}");
     }
 
     #[test]
@@ -1951,6 +2015,48 @@ mod profile_validation_tests {
         assert!(require_full_folder_path(Path::new(nested)).is_ok());
         ensure_dir(nested).expect("create folder");
         assert!(Path::new(nested).is_dir());
+        // A second call finds the folder and leaves it alone.
+        ensure_dir(nested).expect("existing folder");
+    }
+
+    /// An app bundle is a folder that the system launches, and a control character cannot be
+    /// typed into a folder name. The open commands refuse both, so the storage field must too.
+    #[test]
+    fn a_folder_named_like_an_app_bundle_or_holding_a_control_character_is_refused() {
+        let root = TestDir::new("refused-names");
+        let base = root.path().to_str().expect("folder path");
+        for refused in [
+            format!("{base}/Editor.app"),
+            format!("{base}/Editor.APP"),
+            format!("{base}/Setups\nnext"),
+            format!("{base}/Setups\u{7}"),
+        ] {
+            assert!(
+                require_full_folder_path(Path::new(&refused)).is_err(),
+                "{refused:?}"
+            );
+            assert!(ensure_dir(&refused).is_err(), "{refused:?}");
+            assert!(!Path::new(&refused).exists(), "{refused:?} was created");
+        }
+        // The same rule keeps `is_openable_folder` and the field in step.
+        assert!(require_full_folder_path(Path::new(&format!("{base}/Applications"))).is_ok());
+    }
+
+    /// The field shows these lines as they are, so none of them may carry the OS error text.
+    #[test]
+    fn a_path_that_is_a_file_or_sits_under_a_file_is_refused_in_plain_words() {
+        let root = TestDir::new("file-not-folder");
+        let file = root.path().join("setup.endstate");
+        fs::write(&file, "x").expect("write file");
+        let under_file = file.join("nested");
+        for refused in [file.clone(), under_file.clone()] {
+            let problem = ensure_dir(refused.to_str().expect("path")).expect_err("refused");
+            assert!(!problem.contains("os error"), "{problem}");
+            assert!(!problem.contains("Failed to"), "{problem}");
+            assert!(problem.ends_with('.'), "{problem}");
+        }
+        assert!(file.is_file(), "the file was left alone");
+        assert!(!under_file.exists());
     }
 
     #[test]

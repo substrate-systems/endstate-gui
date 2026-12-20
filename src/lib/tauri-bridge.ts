@@ -21,7 +21,7 @@ import { httpInvoke, httpListen } from './http-bridge';
 // Commands that have safe web fallbacks (used in web-only E2E tests)
 const WEB_FALLBACK_COMMANDS: Record<string, () => any> = {
   'ensure_dir': () => null,
-  'full_folder_path_problem': () => null,
+  'prepare_storage_folder': () => null,
   'check_file_exists': () => null,
   'read_dir': () => [],
   'list_manifest_files': () => [],

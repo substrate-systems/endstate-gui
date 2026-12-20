@@ -382,7 +382,7 @@ pub fn list_profile_entries(directory: &str) -> Result<Vec<ProfileEntry>, String
     }
     let mut entries = vec![];
     visit(Path::new(directory), false, &mut entries)
-        .map_err(|e| format!("Could not list storage folder: {e}"))?;
+        .map_err(|e| crate::cmd::plain_folder_problem(Path::new(directory), &e, "open"))?;
     entries.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(entries)
 }
@@ -729,6 +729,20 @@ mod tests {
         let value = list_manifest_files_value(pending.to_str().unwrap(), true).unwrap();
         assert_eq!(value["folderMissing"], false);
         assert_eq!(value["entries"].as_array().unwrap().len(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    /// The screen shows this line as it is, so it names the problem and not the OS error code.
+    #[test]
+    fn a_folder_that_cannot_be_listed_is_refused_in_plain_words() {
+        let dir = test_dir();
+        let file = dir.join("setup.endstate");
+        fs::write(&file, "data").unwrap();
+        let orphan = dir.join("missing-parent").join("Endstate");
+        for refused in [file.as_path(), orphan.as_path()] {
+            let problem = list_manifest_files_value(refused.to_str().unwrap(), true).unwrap_err();
+            assert!(!problem.contains("os error"), "{problem}");
+            assert!(problem.ends_with('.'), "{problem}");
+        }
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
