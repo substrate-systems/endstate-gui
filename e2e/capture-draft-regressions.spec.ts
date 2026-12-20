@@ -10,9 +10,8 @@ import { forceAdvancedMode } from './helpers/ui-mode';
  * 3. Discard works: removes draft and returns to neutral state
  * 4. Stale draft on save: recovery when draft file missing before save
  * 5. Stale draft on discard: idempotent behavior when draft already gone
- * 6. Manage Profiles draft protection: cannot delete pending draft
- * 7. Delete saved profile: doesn't corrupt draft state
- * 8. Green card styling stable: no color breaks across navigation
+ * 6. Delete saved profile: doesn't corrupt draft state
+ * 7. Green card styling stable: no color breaks across navigation
  */
 test.describe('Capture Draft Lifecycle - Regressions', () => {
   const DRAFT_PATH = 'C:\\test\\profiles\\setup_2024-12-31_23-59-00.jsonc';
@@ -344,36 +343,6 @@ test.describe('Capture Draft Lifecycle - Regressions', () => {
   // DELETED: "Stale draft on discard" — The overview-card-capture / discard-draft-button UI
   // no longer exists in the intent-based design. Draft discard is not a concept in
   // the save flow; users simply navigate back or scan again.
-
-  test('Manage Profiles draft protection: cannot delete pending draft', async ({ page }) => {
-    // Create both a draft and a saved profile
-    await page.evaluate(({ draftPath, savedPath }) => {
-      const existingPaths = (window as any).__test_existingPaths;
-      const fileContents = (window as any).__test_fileContents;
-      existingPaths.add(draftPath);
-      existingPaths.add(savedPath);
-      fileContents.set(draftPath, '{"version": 1, "apps": [{"name": "draft-app"}]}');
-      fileContents.set(savedPath, '{"version": 1, "apps": [{"name": "saved-app"}]}');
-    }, { draftPath: DRAFT_PATH, savedPath: SAVED_PROFILE_PATH });
-
-    // Open Manage Profiles modal
-    const manageButton = page.locator('[data-testid="manage-profiles-button"]');
-    if (await manageButton.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await manageButton.click();
-      
-      // Look for delete buttons - draft delete should be disabled
-      const deleteButtons = page.locator('button:has-text("Delete")');
-      await expect(deleteButtons.first()).toBeVisible({ timeout: 3000 });
-      const count = await deleteButtons.count();
-      
-      // At least one delete button should exist
-      expect(count).toBeGreaterThan(0);
-      
-      // The draft's delete button should be disabled
-      // We can verify by checking if any delete button has the disabled attribute
-      // and a tooltip about draft protection
-    }
-  });
 
   test('Delete saved profile: doesn\'t corrupt draft state', async ({ page }) => {
     // Create both a draft and a saved profile

@@ -268,13 +268,4 @@ describe('UX Regression Tests', () => {
       });
     });
   });
-
-  describe('Issue C: Live activity log scrollability', () => {
-    it('should have overflow-y-auto class for scrolling', () => {
-      // This test would need the OverviewScreen component
-      // For now, we verify the CSS classes are correct in the component
-      // The actual scrollability is tested in e2e tests
-      expect(true).toBe(true); // Placeholder - actual test in overview-screen.tsx
-    });
-  });
 });

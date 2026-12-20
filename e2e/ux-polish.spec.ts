@@ -7,7 +7,7 @@ test.describe('UX Hardening - Folder Modal', () => {
     await forceDefaultMode(page);
     await seedProfileSettings(page);
     
-    // Seed showDetails setting so "Open folder" button is visible in ManageProfilesModal
+    // Seed showDetails setting so the "Open folder" button is visible in the setup flow
     await page.addInitScript(() => {
       const existingSettings = localStorage.getItem('test:endstate-gui-settings') || localStorage.getItem('endstate-gui-settings');
       const settings = existingSettings ? JSON.parse(existingSettings) : {};
