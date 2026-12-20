@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import ts from 'typescript';
+
+/**
+ * Every host command the frontend calls must exist in the desktop host (`generate_handler!` in
+ * src-tauri/src/lib.rs) and in the dev bridge (src-tauri/engine-core/src/bridge.rs). A mocked host
+ * answers any name, so only this check notices a call the real host does not have.
+ */
+
+// Commands that read Tauri state the dev bridge does not have. Each entry must stay a host command
+// and stay absent from the bridge; the test fails when an entry goes stale.
+const HOST_ONLY = {
+  setup_destination_choices: "stores choices under the app's own data folder, which only Tauri resolves",
+  take_opened_file_args: 'drains the launch arguments that the Tauri host parks before the window exists',
+};
+
+// The one place that forwards a name it did not write: it receives the command name as a parameter.
+const FORWARDER = 'src/lib/tauri-bridge.ts';
+const INVOKERS = new Set(['invoke', 'safeInvoke']);
+
+function sourceFiles(directory) {
+  return readdirSync(directory, { recursive: true })
+    .map((name) => join(directory, name))
+    .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path) && !path.includes(`${join('src', 'test')}`));
+}
+
+function parse(path) {
+  return ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+}
+
+function calleeName(call) {
+  const callee = call.expression;
+  if (ts.isIdentifier(callee)) return callee.text;
+  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+  return '';
+}
+
+/** The command names the frontend passes to `invoke`/`safeInvoke`, and the calls that pass a name it cannot read. */
+function frontendCommands() {
+  const names = new Map();
+  const unreadable = [];
+  for (const path of sourceFiles('src')) {
+    const file = parse(path);
+    const visit = (node) => {
+      if (ts.isCallExpression(node) && INVOKERS.has(calleeName(node))) {
+        const [name] = node.arguments;
+        if (name && (ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name))) {
+          names.set(name.text, [...(names.get(name.text) ?? []), path]);
+        } else if (path.replaceAll('\\', '/') !== FORWARDER) {
+          const { line } = file.getLineAndCharacterOfPosition(node.getStart());
+          unreadable.push(`${path}:${line + 1}`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+  }
+  return { names, unreadable };
+}
+
+/** The keys of the table of commands that have a web fallback. */
+function webFallbackCommands() {
+  const file = parse(FORWARDER);
+  const keys = [];
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && node.name.getText() === 'WEB_FALLBACK_COMMANDS' && node.initializer && ts.isObjectLiteralExpression(node.initializer)) {
+      for (const property of node.initializer.properties) {
+        if (ts.isPropertyAssignment(property) && (ts.isStringLiteral(property.name) || ts.isIdentifier(property.name))) keys.push(property.name.text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return keys;
+}
+
+/** The names in `tauri::generate_handler![ a, b, c ]`: a plain list of function names. */
+function hostCommands() {
+  const source = readFileSync('src-tauri/src/lib.rs', 'utf8');
+  const start = source.indexOf('generate_handler![');
+  assert.ok(start >= 0, 'lib.rs has no generate_handler! list');
+  const list = source.slice(start + 'generate_handler!['.length, source.indexOf(']', start));
+  return list.split(',').map((name) => name.trim()).filter(Boolean);
+}
+
+/** The command names the dev bridge answers: the string literal that starts each arm of its dispatch. */
+function bridgeCommands() {
+  const source = readFileSync('src-tauri/engine-core/src/bridge.rs', 'utf8');
+  return [...source.matchAll(/^ {8}"([a-z0-9_]+)" =>/gm)].map((match) => match[1]);
+}
+
+test('the readers find the lists they read', () => {
+  const { names, unreadable } = frontendCommands();
+  assert.ok(names.has('endstate_exec'), 'the frontend scan did not reach src/lib/engine-exec.ts');
+  assert.ok(hostCommands().includes('endstate_exec'), 'the host list was not read');
+  assert.ok(bridgeCommands().includes('endstate_exec'), 'the bridge arms were not read');
+  assert.ok(webFallbackCommands().includes('ensure_dir'), 'the web fallback table was not read');
+  assert.deepEqual(unreadable, [], 'a command name that is not a string literal cannot be checked');
+});
+
+test('every host command the frontend calls exists in the desktop host', () => {
+  const host = new Set(hostCommands());
+  const { names } = frontendCommands();
+  const missing = [...names].filter(([name]) => !host.has(name)).map(([name, files]) => `${name} (called in ${[...new Set(files)].join(', ')})`);
+  assert.deepEqual(missing, [], 'the frontend calls commands the desktop host does not register');
+});
+
+test('every host command the frontend calls exists in the dev bridge, except those that need Tauri state', () => {
+  const bridge = new Set(bridgeCommands());
+  const { names } = frontendCommands();
+  const missing = [...names.keys()].filter((name) => !bridge.has(name) && !(name in HOST_ONLY));
+  assert.deepEqual(missing, [], 'the dev bridge cannot answer these calls');
+});
+
+test('every command with a web fallback is a host command', () => {
+  const host = new Set(hostCommands());
+  assert.deepEqual(webFallbackCommands().filter((name) => !host.has(name)), []);
+});
+
+test('the dev bridge answers only host commands, and a host-only exemption is still true', () => {
+  const host = new Set(hostCommands());
+  const bridge = new Set(bridgeCommands());
+  assert.deepEqual([...bridge].filter((name) => !host.has(name)), [], 'the bridge answers commands the host does not have');
+  for (const name of Object.keys(HOST_ONLY)) {
+    assert.ok(host.has(name), `${name} is exempt from the bridge but is not a host command`);
+    assert.ok(!bridge.has(name), `${name} is now in the bridge; remove its exemption`);
+  }
+});

@@ -358,15 +358,6 @@ async fn handle_invoke(
                 Err(e) => err_response(format!("Task error: {}", e)),
             }
         }
-        "engine_get_run_id" => {
-            let run_state = state.run_state.clone();
-            match tokio::task::spawn_blocking(move || crate::engine::get_current_run_id(&run_state))
-                .await
-            {
-                Ok(result) => ok_response(serde_json::json!(result)),
-                Err(e) => err_response(format!("Task error: {}", e)),
-            }
-        }
         "engine_run" => {
             let exe = req
                 .args
@@ -584,6 +575,24 @@ async fn handle_invoke(
                 Err(e) => err_response(e),
             }
         }
+        "list_saved_runs" => {
+            let text = |keys: [&str; 2]| {
+                keys.iter()
+                    .find_map(|key| req.args.get(*key).and_then(|v| v.as_str()))
+                    .unwrap_or("")
+                    .to_string()
+            };
+            let runs_directory = text(["runsDirectory", "runs_directory"]);
+            let summary_file = text(["summaryFile", "summary_file"]);
+            let Some(limit) = req.args.get("limit").and_then(|v| v.as_u64()) else {
+                return err_response("Missing limit");
+            };
+            match crate::saved_runs::list_saved_runs(&runs_directory, &summary_file, limit as usize)
+            {
+                Ok(runs) => ok_response(serde_json::json!(runs)),
+                Err(e) => err_response(e),
+            }
+        }
         "read_text_file" => {
             let path = req
                 .args
@@ -634,26 +643,6 @@ async fn handle_invoke(
                 .unwrap_or("")
                 .to_string();
             match crate::cmd::delete_file_silent(&path) {
-                Ok(()) => ok_response(serde_json::json!(null)),
-                Err(e) => err_response(e),
-            }
-        }
-        "rename_file" => {
-            let old_path = req
-                .args
-                .get("oldPath")
-                .or_else(|| req.args.get("old_path"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let new_path = req
-                .args
-                .get("newPath")
-                .or_else(|| req.args.get("new_path"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            match crate::cmd::rename_file(&old_path, &new_path) {
                 Ok(()) => ok_response(serde_json::json!(null)),
                 Err(e) => err_response(e),
             }
@@ -745,10 +734,6 @@ async fn handle_invoke(
                 Err(e) => err_response(e),
             }
         }
-        "show_file_dialog" => match crate::cmd::show_file_dialog() {
-            Ok(path) => ok_response(serde_json::json!(path)),
-            Err(e) => err_response(e),
-        },
         "open_folder" => {
             let path = req
                 .args
@@ -841,6 +826,25 @@ async fn handle_invoke(
                     }
                     Err(e) => err_response(format!("Failed to read file: {}", e)),
                 }
+            }
+        }
+        "write_file_base64" => {
+            let path = req
+                .args
+                .get("path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let data = req
+                .args
+                .get("dataBase64")
+                .or_else(|| req.args.get("data_base64"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match crate::cmd::write_file_base64(&path, &data) {
+                Ok(()) => ok_response(serde_json::json!(null)),
+                Err(e) => err_response(e),
             }
         }
         "write_text_file_debug" => {

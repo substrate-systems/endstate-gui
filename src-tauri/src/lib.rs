@@ -182,15 +182,6 @@ fn engine_is_running(run_state: State<'_, SharedRunState>) -> bool {
     engine_adapter::is_run_active(&run_state)
 }
 
-/// Get the current run ID if a run is active.
-///
-/// # Returns
-/// * `Some(runId)` if a run is active, `None` otherwise
-#[tauri::command]
-fn engine_get_run_id(run_state: State<'_, SharedRunState>) -> Option<String> {
-    engine_adapter::get_current_run_id(&run_state)
-}
-
 /// Check if a file exists at the given path.
 ///
 /// # Arguments
@@ -205,6 +196,17 @@ fn check_file_exists(path: String) -> Result<bool, String> {
 
     let file_path = Path::new(&path);
     Ok(file_path.exists() && file_path.is_file())
+}
+
+/// List the runs the app saved under `<profiles>/Runs`: the newest `limit` summaries and the number of
+/// run folders. A missing Runs folder holds no runs; one that cannot be read is an error.
+#[tauri::command]
+fn list_saved_runs(
+    runs_directory: String,
+    summary_file: String,
+    limit: usize,
+) -> Result<endstate_engine_core::saved_runs::SavedRuns, String> {
+    endstate_engine_core::saved_runs::list_saved_runs(&runs_directory, &summary_file, limit)
 }
 
 /// Get the default profiles directory path.
@@ -333,16 +335,6 @@ fn import_profile_text(
     endstate_engine_core::cmd::import_profile_text(&content, &file_name, &profiles_dir)
 }
 
-/// Show a file picker dialog for selecting a profile file.
-///
-/// # Returns
-/// * `Ok(Some(String))` - Selected file path
-/// * `Ok(None)` - User cancelled
-#[tauri::command]
-fn show_file_dialog() -> Result<Option<String>, String> {
-    endstate_engine_core::cmd::show_file_dialog()
-}
-
 /// List manifest files in a directory.
 ///
 /// Searches for *.json, *.jsonc, *.json5 files in the specified directory.
@@ -418,17 +410,7 @@ fn read_text_file(path: String) -> Result<String, String> {
 /// `@tauri-apps/plugin-fs`. Decodes base64 in Rust and writes the raw bytes.
 #[tauri::command]
 fn write_file_base64(path: String, data_base64: String) -> Result<(), String> {
-    use base64::{engine::general_purpose::STANDARD, Engine as _};
-    let bytes = STANDARD
-        .decode(&data_base64)
-        .map_err(|e| format!("Failed to decode base64: {}", e))?;
-    if let Some(parent) = std::path::Path::new(&path).parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed to create parent directory: {}", e))?;
-        }
-    }
-    fs::write(&path, &bytes).map_err(|e| format!("Failed to write file: {}", e))
+    endstate_engine_core::cmd::write_file_base64(&path, &data_base64)
 }
 
 /// Read a binary file and return its contents as base64.
@@ -478,35 +460,6 @@ fn delete_file(path: String) -> Result<(), String> {
     }
 
     fs::remove_file(file_path).map_err(|e| format!("Failed to delete file: {}", e))
-}
-
-/// Rename a file on disk.
-///
-/// # Arguments
-/// * `old_path` - Current path to the file
-/// * `new_path` - New path for the file
-///
-/// # Returns
-/// * `Ok(())` - File renamed successfully
-/// * `Err(String)` - Failed to rename file
-#[tauri::command]
-fn rename_file(old_path: String, new_path: String) -> Result<(), String> {
-    use std::path::Path;
-
-    let old_file = Path::new(&old_path);
-    let new_file = Path::new(&new_path);
-
-    if !old_file.exists() {
-        return Err("Source file does not exist".to_string());
-    }
-    if !old_file.is_file() {
-        return Err("Source path is not a file".to_string());
-    }
-    if new_file.exists() {
-        return Err("Target file already exists".to_string());
-    }
-
-    fs::rename(old_file, new_file).map_err(|e| format!("Failed to rename file: {}", e))
 }
 
 /// Validate a profile manifest against the Endstate profile contract.
@@ -961,13 +914,13 @@ pub fn run() {
             engine_run,
             engine_cancel,
             engine_is_running,
-            engine_get_run_id,
             list_manifest_files,
             discover_sync_folders,
             save_profile,
             setup_destination_choices,
             run_endstate_streaming,
             check_file_exists,
+            list_saved_runs,
             get_default_profiles_directory,
             get_capture_cache_directory,
             ensure_dir,
@@ -976,7 +929,6 @@ pub fn run() {
             import_profile_text,
             extract_zip_profile,
             import_zip_from_base64,
-            show_file_dialog,
             open_folder,
             open_external,
             read_text_file,
@@ -986,7 +938,6 @@ pub fn run() {
             write_text_file_debug,
             delete_file,
             delete_file_silent,
-            rename_file,
             copy_file,
             cleanup_capture_cache,
             validate_profile,

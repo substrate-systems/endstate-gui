@@ -278,11 +278,6 @@ pub fn is_run_active(run_state: &SharedRunState) -> bool {
     run_state.lock().run_id.is_some()
 }
 
-/// Get the current run ID if a run is active.
-pub fn get_current_run_id(run_state: &SharedRunState) -> Option<String> {
-    run_state.lock().run_id.clone()
-}
-
 /// Set cancellation + kill the active child, returning whether a run was active.
 /// Tauri-free (the app crate's `cancel_engine` adds Tauri event emission on top).
 pub fn request_cancel(run_state: &SharedRunState) -> Result<Option<String>, EngineError> {
@@ -387,7 +382,6 @@ mod tests {
         let h = std::thread::spawn(move || {
             for _ in 0..50 {
                 let _ = is_run_active(&c);
-                let _ = get_current_run_id(&c);
             }
         });
         for _ in 0..50 {

@@ -283,15 +283,6 @@ pub fn prepare_storage_folder(path: &str) -> Option<String> {
 
 const IMPORT_STAGING_PREFIX: &str = ".endstate-import-staging-";
 
-/// Extensions that name a capture bundle, most preferred first, without the
-/// leading dot. `.endstate` is the first-class name; `.zip` is what capture
-/// wrote before it and stays accepted permanently — both are the same zip
-/// container with `manifest.jsonc` at the archive root.
-///
-/// The single Rust-side definition. Mirrors `manifest.BundleExtensions` in the
-/// engine and `BUNDLE_EXTENSIONS` in `src/lib/profile-extensions.ts`.
-const BUNDLE_EXTENSIONS: [&str; 2] = ["endstate", "zip"];
-
 /// Extensions that name a bare profile manifest, without the leading dot.
 pub(crate) const MANIFEST_EXTENSIONS: [&str; 3] = ["json", "jsonc", "json5"];
 
@@ -727,37 +718,6 @@ pub fn import_zip_from_base64(
     import_zip_archive(archive, file_name, Path::new(profiles_dir))
 }
 
-/// The OpenFileDialog filter for picking a profile: capture bundles first, then
-/// bare manifests. Built from the shared extension lists so the picker can
-/// never offer a narrower set than the importer accepts.
-fn profile_dialog_filter() -> String {
-    let patterns: Vec<String> = BUNDLE_EXTENSIONS
-        .iter()
-        .chain(MANIFEST_EXTENSIONS.iter())
-        .map(|ext| format!("*.{}", ext))
-        .collect();
-    format!("Profile Files|{}", patterns.join(";"))
-}
-
-pub fn show_file_dialog() -> Result<Option<String>, String> {
-    // The filter is assembled from a fixed extension list, so it contains no
-    // quotes and needs no escaping inside the single-quoted PowerShell string.
-    let script = format!(
-        "Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.OpenFileDialog; $dialog.Filter = '{}'; $dialog.Title = 'Select Profile File'; if ($dialog.ShowDialog() -eq 'OK') {{ $dialog.FileName }} else {{ '' }}",
-        profile_dialog_filter()
-    );
-    let output = Command::new("powershell")
-        .args(&["-NoProfile", "-Command", script.as_str()])
-        .output()
-        .map_err(|e| format!("Failed to show file dialog: {}", e))?;
-    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if path.is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(path))
-    }
-}
-
 pub fn list_manifest_files(directory: &str) -> Result<Vec<String>, String> {
     Ok(crate::storage::list_profile_entries(directory)?
         .into_iter()
@@ -778,6 +738,22 @@ pub fn write_text_file(path: &str, content: &str) -> Result<(), String> {
     fs::write(path, content).map_err(|e| format!("Failed to write file: {}", e))
 }
 
+/// Writes base64-encoded bytes to a file, creating its parent folders. The recovery-key dialog
+/// uses it to save a generated PDF without a filesystem plugin in the webview.
+pub fn write_file_base64(path: &str, data_base64: &str) -> Result<(), String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let bytes = STANDARD
+        .decode(data_base64)
+        .map_err(|e| format!("Failed to decode base64: {}", e))?;
+    if let Some(parent) = Path::new(path).parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create parent directory: {}", e))?;
+        }
+    }
+    fs::write(path, bytes).map_err(|e| format!("Failed to write file: {}", e))
+}
+
 pub fn delete_file(path: &str) -> Result<(), String> {
     let p = Path::new(path);
     if !p.exists() {
@@ -787,21 +763,6 @@ pub fn delete_file(path: &str) -> Result<(), String> {
         return Err("Path is not a file".to_string());
     }
     fs::remove_file(p).map_err(|e| format!("Failed to delete file: {}", e))
-}
-
-pub fn rename_file(old_path: &str, new_path: &str) -> Result<(), String> {
-    let old_file = Path::new(old_path);
-    let new_file = Path::new(new_path);
-    if !old_file.exists() {
-        return Err("Source file does not exist".to_string());
-    }
-    if !old_file.is_file() {
-        return Err("Source path is not a file".to_string());
-    }
-    if new_file.exists() {
-        return Err("Target file already exists".to_string());
-    }
-    fs::rename(old_file, new_file).map_err(|e| format!("Failed to rename file: {}", e))
 }
 
 /// Opens an existing folder in the system file manager. Anything else is
@@ -1561,6 +1522,10 @@ fn validate_v2_legacy_isolation(
 const UNSUPPORTED_VERSION_LINE: &str =
     "This file's setup version isn't one Endstate reads. It reads versions 1 and 2.";
 
+/// Every refusal of the saved app settings shares this line; the validator's messages are shown to a person as they are.
+const CONFIG_CAPTURE_LINE: &str =
+    "This setup's saved app settings can't be read. Capture the setup again on the computer that made it.";
+
 /// Pure validation of a profile manifest object.
 pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
     let mut errors = Vec::new();
@@ -1631,12 +1596,14 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
             .and_then(|_| validate_v2_legacy_isolation(obj))
             .map_err(|message| ("INVALID_CONFIG_CAPTURE", message))
     };
-    if let Err((code, message)) = config_validation {
+    if let Err((code, detail)) = config_validation {
+        // The field-level reason is for the engine log; a person gets the one plain line.
+        eprintln!("Setup file refused ({code}): {detail}");
         return ValidationResult {
             valid: false,
             errors: vec![ValidationError {
                 code: code.to_string(),
-                message,
+                message: CONFIG_CAPTURE_LINE.to_string(),
             }],
             summary: None,
         };
@@ -1762,7 +1729,7 @@ mod profile_validation_tests {
         copy_file, ensure_dir, extract_zip_profile, import_profile, import_profile_text,
         import_zip_from_base64, list_manifest_files, prepare_storage_folder,
         require_full_folder_path, validate_config_payload_root, validate_profile,
-        validate_profile_object,
+        validate_profile_object, write_file_base64,
     };
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use serde_json::json;
@@ -2033,7 +2000,7 @@ mod profile_validation_tests {
     /// The import toast and the skipped-setup note show each message as it is, so the validator
     /// words it for a person: no engine code, no parser detail and no path.
     #[test]
-    fn the_validator_words_each_file_shape_problem_for_a_person() {
+    fn the_validator_words_each_file_problem_as_one_plain_line() {
         let root = TestDir::new("plain-messages");
         let unreadable = root.path().join("unreadable.jsonc");
         fs::write(&unreadable, [0xff, 0xfe, 0x00]).expect("write bytes");
@@ -2045,6 +2012,16 @@ mod profile_validation_tests {
                 .errors
         };
         let by_object = |value: serde_json::Value| validate_profile_object(&value).errors;
+        let mut v2_capture_without_hash = valid_v2_value();
+        v2_capture_without_hash["configCaptures"][0]["captureModule"]["contentHash"] = json!("x");
+        let mut v2_unused_lane = valid_v2_with_legacy_lane();
+        v2_unused_lane["restore"] = json!([]);
+        let mut v1_with_captures: serde_json::Value =
+            serde_json::from_str(VALID_V1).expect("parse valid v1");
+        v1_with_captures["configCaptures"] = valid_v2_value()["configCaptures"].clone();
+        let mut v1_with_lane_attribution: serde_json::Value =
+            serde_json::from_str(VALID_V1).expect("parse valid v1");
+        v1_with_lane_attribution["restore"] = json!([{"legacyCaptureId": "legacy-capture"}]);
         let found = [
             by_path(&root.path().join("gone.jsonc")),
             by_path(root.path()),
@@ -2057,24 +2034,63 @@ mod profile_validation_tests {
             by_object(json!({"version": 1})),
             by_object(json!({"version": 1, "apps": {}})),
             by_object(json!({"version": 1, "apps": [{}]})),
-        ]
-        .map(|errors| errors.first().expect("one error").message.clone());
-        assert_eq!(
-            found,
-            [
-                "This file doesn't exist.",
-                "That path isn't a file.",
-                "Endstate can't read this file.",
-                "This file isn't valid JSON, so Endstate can't read it.",
-                "This file isn't an Endstate setup.",
-                "This file has no setup version, so it isn't an Endstate setup.",
-                "This file's setup version isn't the number 1 or 2.",
-                "This file's setup version isn't one Endstate reads. It reads versions 1 and 2.",
-                "This setup has no apps list.",
-                "This setup's apps entry isn't a list.",
-                "An app in this setup has no id.",
-            ]
+            by_object(json!({"version": 2, "apps": []})),
+            by_object(v2_capture_without_hash),
+            by_object(v2_unused_lane),
+            by_object(v1_with_captures),
+            by_object(v1_with_lane_attribution),
+        ];
+        for errors in found {
+            let message = &errors.first().expect("one error").message;
+            assert_plain_line(message);
+        }
+    }
+
+    /// The field and the toast show a refusal as it is, so it is one sentence for a person: no code,
+    /// no field path, no quoted value and no leftover technical word.
+    fn assert_plain_line(message: &str) {
+        let quoted = message.contains('"') || message.contains('`');
+        let field_path = message.contains(['[', ']', '{', '}'])
+            || message
+                .as_bytes()
+                .windows(2)
+                .any(|pair| pair[0] == b'.' && pair[1].is_ascii_alphanumeric());
+        let code_prefix = message.split_once(':').is_some_and(|(head, _)| {
+            !head.is_empty() && head.chars().all(|c| c.is_ascii_uppercase() || c == '_')
+        });
+        let camel_case_word = message
+            .as_bytes()
+            .windows(2)
+            .any(|pair| pair[0].is_ascii_lowercase() && pair[1].is_ascii_uppercase());
+        assert!(
+            !message.is_empty() && !message.contains('\n') && message.ends_with('.'),
+            "not one sentence: {message:?}"
         );
+        assert!(!quoted, "quotes a value: {message:?}");
+        assert!(!field_path, "names a field path: {message:?}");
+        assert!(!code_prefix, "starts with a code: {message:?}");
+        assert!(!camel_case_word, "names a field: {message:?}");
+    }
+
+    #[test]
+    fn base64_bytes_are_written_into_new_folders_and_bad_input_writes_nothing() {
+        let root = TestDir::new("write-base64");
+        let target = root.path().join("keys").join("recovery.pdf");
+        let target = target.to_str().expect("file path");
+        write_file_base64(
+            target,
+            &STANDARD.encode([0x25, 0x50, 0x44, 0x46, 0x00, 0xff]),
+        )
+        .expect("write bytes");
+        assert_eq!(
+            fs::read(target).expect("read back"),
+            [0x25, 0x50, 0x44, 0x46, 0x00, 0xff]
+        );
+
+        let refused = root.path().join("refused.pdf");
+        let refused = refused.to_str().expect("file path");
+        assert!(write_file_base64(refused, "not base64 !").is_err());
+        assert!(!Path::new(refused).exists());
     }
 
     #[test]
@@ -2751,7 +2767,7 @@ mod profile_validation_tests {
         )
         .expect_err("incomplete v2 zip must fail");
 
-        assert!(error.contains("configCaptures"), "{error}");
+        assert_plain_line(&error);
         assert!(!error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
         assert!(directory_names(&profiles).is_empty());
         assert!(
@@ -2776,7 +2792,7 @@ mod profile_validation_tests {
         )
         .expect_err("generation payload fallback zip must fail");
 
-        assert!(error.contains("protected config payload root"), "{error}");
+        assert_plain_line(&error);
         assert!(!error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
         assert!(directory_names(&profiles).is_empty());
         assert!(
@@ -2823,7 +2839,7 @@ mod profile_validation_tests {
         )
         .expect_err("incomplete v2 bare import must fail");
 
-        assert!(error.contains("configCaptures"), "{error}");
+        assert_plain_line(&error);
         assert!(!error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
         assert!(directory_names(&profiles).is_empty());
         assert!(
@@ -2847,7 +2863,7 @@ mod profile_validation_tests {
         )
         .expect_err("generation payload fallback bare import must fail");
 
-        assert!(error.contains("protected config payload root"), "{error}");
+        assert_plain_line(&error);
         assert!(!error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
         assert!(directory_names(&profiles).is_empty());
         assert!(

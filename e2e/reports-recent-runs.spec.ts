@@ -4,10 +4,10 @@ import { installTauriMock } from './helpers/tauri-mock';
 
 /**
  * Recent Runs lists every saved run, newest first, and says how many it shows.
- * The saved runs are the per-run folders the app writes under <profiles>/Runs.
+ * The saved runs are the per-run folders the app writes under <profiles>/Runs, read through the
+ * host's `list_saved_runs` command; the mock below answers with the name, arguments and reply of that command.
  */
 
-const RUNS_DIR = 'C:\\test\\profiles\\Runs';
 const MODES = ['capture', 'preview', 'apply'] as const;
 
 function pad(n: number): string {
@@ -36,19 +36,8 @@ function savedRun(n: number) {
 async function openReportsWithSavedRuns(page: Page, baseURL: string | undefined, count: number, runsFolderUnreadable = false) {
   await forceAdvancedMode(page);
   const runs = Array.from({ length: count }, (_, i) => savedRun(i + 1));
-  await installTauriMock(page, {
-    invoke: { read_dir: runs.map((run) => `${RUNS_DIR}\\${run.runId}`) },
-  });
+  await installTauriMock(page);
   await page.addInitScript((saved) => {
-    const files = (window as any).__test_profileFiles as Set<string>;
-    const contents = (window as any).__test_fileContents as Map<string, string>;
-    files.add(saved.runsDir);
-    for (const run of saved.runs) {
-      const summaryPath = `${saved.runsDir}\\${run.runId}\\summary.json`;
-      files.add(summaryPath);
-      contents.set(summaryPath, JSON.stringify(run.summary));
-    }
-
     // The app starts by asking the engine for its capabilities and report.
     const engine = (params?: { args?: string[] }) => {
       const command = params?.args?.[0] ?? '';
@@ -58,11 +47,20 @@ async function openReportsWithSavedRuns(page: Page, baseURL: string | undefined,
       const envelope = { schemaVersion: '1.0', cliVersion: '2.35.6', command, runId: 'e2e', timestampUtc: '2026-01-01T00:00:00Z', success: true, data, error: null };
       return { exitCode: 0, stdout: JSON.stringify(envelope), stderr: '' };
     };
+    // The host command: the newest `limit` run summaries and the number of run folders.
+    const listSavedRuns = (args?: { runsDirectory?: unknown; summaryFile?: unknown; limit?: unknown }) => {
+      if (typeof args?.runsDirectory !== 'string' || typeof args.summaryFile !== 'string' || typeof args.limit !== 'number') {
+        throw new Error('invalid args for command `list_saved_runs`');
+      }
+      if (saved.unreadable) throw new Error('Failed to read the saved runs: permission denied');
+      const newest = [...saved.runs].sort((a, b) => b.runId.localeCompare(a.runId)).slice(0, args.limit);
+      return { runs: newest, total: saved.runs.length };
+    };
     const core = (window as any).__TAURI__.core;
     const mocked = core.invoke;
     core.invoke = async (cmd: string, args?: any) => {
       if (cmd === 'endstate_exec') return engine(args);
-      if (cmd === 'read_dir' && saved.unreadable && String(args?.path).endsWith('Runs')) throw new Error('permission denied');
+      if (cmd === 'list_saved_runs') return listSavedRuns(args);
       return mocked(cmd, args);
     };
     (window as any).__TAURI__.invoke = core.invoke;
@@ -73,7 +71,7 @@ async function openReportsWithSavedRuns(page: Page, baseURL: string | undefined,
       transformCallback: (cb: Function) => cb,
       unregisterCallback: () => undefined,
     };
-  }, { runsDir: RUNS_DIR, runs, unreadable: runsFolderUnreadable });
+  }, { runs, unreadable: runsFolderUnreadable });
   await page.goto(baseURL || '/');
   await page.waitForLoadState('networkidle');
   await page.keyboard.press('Control+k');

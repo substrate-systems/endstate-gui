@@ -8,7 +8,6 @@ test.describe('Save Profile Modal - Blocking Behavior', () => {
         list_manifest_files: () => ['C:\\test\\profiles\\profile.jsonc'],
         write_text_file: () => null,
         check_file_exists: () => false,
-        rename_file: () => null,
         validate_profile: () => ({ valid: true, errors: [], summary: { name: 'test', version: 1, appCount: 0 } }),
       }
     });

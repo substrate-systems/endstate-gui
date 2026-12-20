@@ -11,32 +11,23 @@ const mockInvoke = vi.mocked(invoke);
 
 const DIR = '/profiles';
 
-function folder(n: number): string {
-  return `${DIR}/Runs/2026-01-01T00-${String(n).padStart(2, '0')}-00_r${n}`;
-}
-
-function summaryJson(folderPath: string): string {
-  const runId = folderPath.split('/').pop() as string;
-  const minute = runId.split('T00-')[1].slice(0, 2);
-  return JSON.stringify({
+function summary(n: number) {
+  const runId = `2026-01-01T00-${String(n).padStart(2, '0')}-00_r${n}`;
+  return {
     runId,
     command: 'apply',
     mode: 'apply',
-    timestamp: `2026-01-01T00:${minute}:00.000Z`,
+    timestamp: `2026-01-01T00:${String(n).padStart(2, '0')}:00.000Z`,
     outcome: 'success',
-  });
+  };
 }
 
-/** A Runs folder holding `count` saved runs, listed in no particular order. */
-function savedRuns(count: number) {
-  const folders = Array.from({ length: count }, (_, i) => folder(i + 1)).reverse();
-  folders.splice(1, 0, folders.pop() as string);
-  mockInvoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-    const path = String(args?.path);
-    if (cmd === 'check_file_exists') return true;
-    if (cmd === 'read_dir') return folders;
-    if (cmd === 'read_text_file') return summaryJson(path.replace(/\/summary\.json$/, ''));
-    throw new Error(`unexpected ${cmd}`);
+/** The host's `list_saved_runs` reply for `count` saved runs: newest first, at most `limit` listed. */
+function hostListsRuns(count: number, limit: number, listed: number = count) {
+  mockInvoke.mockImplementation(async (cmd: string) => {
+    if (cmd !== 'list_saved_runs') throw new Error(`the host has no command ${cmd}`);
+    const newest = Array.from({ length: Math.min(listed, limit) }, (_, i) => summary(count - i));
+    return { runs: newest.map((entry) => ({ runId: entry.runId, summary: entry })), total: count };
   });
 }
 
@@ -45,34 +36,34 @@ describe('loadRunSummaries', () => {
     mockInvoke.mockReset();
   });
 
+  it('asks the host once, by the name and shape the host defines', async () => {
+    hostListsRuns(3, 5);
+    await loadRunSummaries(DIR, 5);
+    expect(mockInvoke.mock.calls).toEqual([
+      ['list_saved_runs', { runsDirectory: '/profiles/Runs', summaryFile: 'summary.json', limit: 5 }],
+    ]);
+  });
+
   it('returns the newest runs first and the number of saved runs behind them', async () => {
-    savedRuns(9);
+    hostListsRuns(9, 5);
     const { runs, total } = await loadRunSummaries(DIR, 5);
     expect(total).toBe(9);
     expect(runs.map((run) => run.summary.runId.split('_')[1])).toEqual(['r9', 'r8', 'r7', 'r6', 'r5']);
+    expect(runs[0].bundle.summaryPath).toBe('/profiles/Runs/2026-01-01T00-09-00_r9/summary.json');
   });
 
-  it('reads no more summaries than it shows', async () => {
-    savedRuns(40);
-    await loadRunSummaries(DIR, 10);
-    const summaryReads = mockInvoke.mock.calls.filter(([cmd]) => cmd === 'read_text_file');
-    expect(summaryReads).toHaveLength(10);
+  it('counts a summary that does not match the schema without listing it', async () => {
+    mockInvoke.mockResolvedValue({
+      runs: [{ runId: '2026-01-01T00-02-00_r2', summary: { runId: 'x' } }, { runId: summary(1).runId, summary: summary(1) }],
+      total: 2,
+    });
+    const { runs, total } = await loadRunSummaries(DIR, 5);
+    expect([runs.length, total]).toEqual([1, 2]);
   });
 
   it('refuses to report an unreadable Runs folder as no runs', async () => {
-    mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === 'check_file_exists') return true;
-      throw new Error('permission denied');
-    });
+    mockInvoke.mockRejectedValue(new Error('Failed to read the saved runs: permission denied'));
     await expect(loadRunSummaries(DIR, 5)).rejects.toThrow('permission denied');
-  });
-
-  it('reports a Runs folder that does not exist as none saved', async () => {
-    mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === 'check_file_exists') return false;
-      throw new Error(`unexpected ${cmd}`);
-    });
-    await expect(loadRunSummaries(DIR, 5)).resolves.toEqual({ runs: [], total: 0 });
   });
 });
 

@@ -55,7 +55,7 @@ test.describe('Capture Draft Lifecycle - Regressions', () => {
               return null;
             }
             
-            if (cmd === 'read_dir') return [];
+            if (cmd === 'list_saved_runs') return { runs: [], total: 0 };
             
             if (cmd === 'list_manifest_files') {
               return Array.from(existingPaths);
@@ -115,27 +115,6 @@ test.describe('Capture Draft Lifecycle - Regressions', () => {
               existingPaths.delete(path);
               fileContents.delete(path);
               metadataFiles.delete(path);
-              return null;
-            }
-            
-            if (cmd === 'rename_file') {
-              const oldPath = args?.oldPath;
-              const newPath = args?.newPath;
-              operations.push({ type: 'rename_file', oldPath, newPath });
-              
-              // Check if source file exists
-              if (!existingPaths.has(oldPath)) {
-                throw new Error(`Source file does not exist: ${oldPath}`);
-              }
-              
-              // Move file
-              const content = fileContents.get(oldPath);
-              if (content) {
-                fileContents.set(newPath, content);
-                fileContents.delete(oldPath);
-              }
-              existingPaths.delete(oldPath);
-              existingPaths.add(newPath);
               return null;
             }
             
@@ -288,7 +267,7 @@ test.describe('Capture Draft Lifecycle - Regressions', () => {
     // Save should succeed
     await expect(page.locator('[data-testid="profile-name-modal"]')).not.toBeVisible({ timeout: 3000 });
     
-    // Verify write was called (save operation uses write_text_file, not rename_file)
+    // Verify write was called (save operation uses write_text_file)
     const finalOps = await page.evaluate(() => (window as any).__test_operations);
     const writeOps = finalOps.filter((op: any) => op.type === 'save_profile');
     expect(writeOps.length).toBeGreaterThan(0);
@@ -334,10 +313,6 @@ test.describe('Capture Draft Lifecycle - Regressions', () => {
     
     // Should show recovery toast/message
     // The UI should have cleared the stale draft state
-    // Verify no rename operation was attempted
-    const operations = await page.evaluate(() => (window as any).__test_operations);
-    const renameOps = operations.filter((op: any) => op.type === 'rename_file');
-    expect(renameOps.length).toBe(0);
   });
 
   // DELETED: "Stale draft on discard" — The overview-card-capture / discard-draft-button UI

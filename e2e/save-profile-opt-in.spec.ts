@@ -19,7 +19,7 @@ test.describe('Save Profile - Opt-in Behavior', () => {
     await forceAdvancedMode(page);
     
     // Use the updated Tauri mock with built-in test trackers
-    // The mock now initializes __test_profileFiles, __test_renameFileCalls, etc.
+    // The mock now initializes __test_profileFiles, etc.
     await installTauriMock(page, {
       initialProfileFiles: [EXISTING_PROFILE_PATH],
       invoke: {
@@ -140,10 +140,6 @@ test.describe('Save Profile - Opt-in Behavior', () => {
 
     // Modal should close
     await expect(page.locator('[data-testid="profile-name-modal"]')).not.toBeVisible();
-
-    // Verify rename_file was NOT called (filename unchanged)
-    const renameCalls = await page.evaluate(() => (window as any).__test_renameFileCalls);
-    expect(renameCalls.length).toBe(0);
 
     // Verify delete_file was NOT called
     const deleteCalls = await page.evaluate(() => (window as any).__test_deleteFileCalls);

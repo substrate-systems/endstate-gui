@@ -153,13 +153,12 @@ async function installMarketingMocks(context, { apps, restoreModules, configModu
     (window).__test_operations = [];
     (window).__test_writeFileCalls = [];
     (window).__test_deleteFileCalls = [];
-    (window).__test_renameFileCalls = [];
 
     const pluginStoreData = new Map();
 
     const handlers = {
       ensure_dir: () => null,
-      read_dir: () => [],
+      list_saved_runs: () => ({ runs: [], total: 0 }),
       list_manifest_files: () => Array.from(profileFiles),
       get_default_profiles_directory: () => 'C:\\test\\profiles',
       get_capture_cache_directory: () => 'C:\\test\\cache',
@@ -168,11 +167,9 @@ async function installMarketingMocks(context, { apps, restoreModules, configModu
       validate_profile: () => ({ valid: true, summary: { name: 'work-laptop', version: 1, appCount: 72 } }),
       delete_file: () => null,
       delete_file_silent: () => null,
-      rename_file: () => null,
       write_text_file: (args) => { if (args?.path) { profileFiles.add(args.path); fileContents.set(args.path, args.content); } return null; },
       copy_file: () => null,
       cleanup_capture_cache: () => null,
-      show_file_dialog: () => null,
       'plugin:store|load': () => { const r = {}; pluginStoreData.forEach((v, k) => { r[k] = v; }); return r; },
       'plugin:store|save': () => null,
       'plugin:store|get': (args) => pluginStoreData.get(args?.key) ?? null,

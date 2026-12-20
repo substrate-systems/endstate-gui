@@ -15,6 +15,7 @@ pub mod child_env;
 pub mod cmd;
 pub mod destination_choices;
 pub mod engine;
+pub mod saved_runs;
 pub mod storage;
 
 #[cfg(feature = "bridge")]

@@ -34,7 +34,6 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
       // These MUST be initialized before any invoke handlers run
       (window as any).__test_operations = (window as any).__test_operations || [];
       (window as any).__test_profileFiles = (window as any).__test_profileFiles || new Set<string>(initialProfileFiles);
-      (window as any).__test_renameFileCalls = (window as any).__test_renameFileCalls || [];
       (window as any).__test_deleteFileCalls = (window as any).__test_deleteFileCalls || [];
       (window as any).__test_writeFileCalls = (window as any).__test_writeFileCalls || [];
       (window as any).__test_fileContents = (window as any).__test_fileContents || new Map<string, string>();
@@ -57,7 +56,7 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
           (window as any).__test_externalOpenCalls.push(args?.target);
           return null;
         },
-        read_dir: () => [],
+        list_saved_runs: () => ({ runs: [], total: 0 }),
         list_manifest_files: () => {
           const profileFiles = (window as any).__test_profileFiles;
           return Array.from(profileFiles);
@@ -119,18 +118,6 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
           profileFiles.delete(path);
           return null;
         },
-        rename_file: (args?: any) => {
-          const operations = (window as any).__test_operations;
-          const renameFileCalls = (window as any).__test_renameFileCalls;
-          const profileFiles = (window as any).__test_profileFiles;
-          const oldPath = args?.oldPath;
-          const newPath = args?.newPath;
-          operations.push({ type: 'rename_file', oldPath, newPath });
-          renameFileCalls.push({ oldPath, newPath });
-          profileFiles.delete(oldPath);
-          profileFiles.add(newPath);
-          return null;
-        },
         discover_sync_folders: () => ['onedrive', 'google-drive', 'dropbox'].map(provider => ({ provider, status: 'unsupported', locations: [], message: 'Automatic discovery is available on Windows.' })),
         save_profile: (args?: any) => {
           const { path, content, metadata, createNew } = args;
@@ -165,7 +152,6 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
         },
         copy_file: () => null,
         cleanup_capture_cache: () => null,
-        show_file_dialog: () => null,
         // Plugin-store commands with in-memory implementation
         'plugin:store|load': () => {
           // Return all stored data as an object
@@ -298,7 +284,6 @@ export async function installTauriMockOnContext(context: BrowserContext, options
       // These MUST be initialized before any invoke handlers run
       (window as any).__test_operations = (window as any).__test_operations || [];
       (window as any).__test_profileFiles = (window as any).__test_profileFiles || new Set<string>(initialProfileFiles);
-      (window as any).__test_renameFileCalls = (window as any).__test_renameFileCalls || [];
       (window as any).__test_deleteFileCalls = (window as any).__test_deleteFileCalls || [];
       (window as any).__test_writeFileCalls = (window as any).__test_writeFileCalls || [];
       (window as any).__test_fileContents = (window as any).__test_fileContents || new Map<string, string>();
@@ -318,7 +303,7 @@ export async function installTauriMockOnContext(context: BrowserContext, options
           (window as any).__test_externalOpenCalls.push(args?.target);
           return null;
         },
-        read_dir: () => [],
+        list_saved_runs: () => ({ runs: [], total: 0 }),
         list_manifest_files: () => {
           const profileFiles = (window as any).__test_profileFiles;
           return Array.from(profileFiles);
@@ -358,18 +343,6 @@ export async function installTauriMockOnContext(context: BrowserContext, options
           profileFiles.delete(path);
           return null;
         },
-        rename_file: (args?: any) => {
-          const operations = (window as any).__test_operations;
-          const renameFileCalls = (window as any).__test_renameFileCalls;
-          const profileFiles = (window as any).__test_profileFiles;
-          const oldPath = args?.oldPath;
-          const newPath = args?.newPath;
-          operations.push({ type: 'rename_file', oldPath, newPath });
-          renameFileCalls.push({ oldPath, newPath });
-          profileFiles.delete(oldPath);
-          profileFiles.add(newPath);
-          return null;
-        },
         discover_sync_folders: () => ['onedrive', 'google-drive', 'dropbox'].map(provider => ({ provider, status: 'unsupported', locations: [], message: 'Automatic discovery is available on Windows.' })),
         save_profile: (args?: any) => {
           const { path, content, metadata, createNew } = args;
@@ -404,7 +377,6 @@ export async function installTauriMockOnContext(context: BrowserContext, options
         },
         copy_file: () => null,
         cleanup_capture_cache: () => null,
-        show_file_dialog: () => null,
         // Plugin-store commands with in-memory implementation
         'plugin:store|load': () => {
           // Return all stored data as an object

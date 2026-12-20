@@ -23,7 +23,7 @@ use tauri::{AppHandle, Emitter};
 // `crate::engine_adapter::*` paths resolve unchanged.
 pub use endstate_engine_core::engine::{
     create_cancelled_result, create_fallback_result, create_run_state, extract_command_name_pub,
-    generate_run_id, get_current_run_id, inject_run_id, is_result_event, is_run_active, parse_line,
+    generate_run_id, inject_run_id, is_result_event, is_run_active, parse_line,
     parse_line_with_run_id, EngineError, SharedRunState, EVENT_CHANNEL,
 };
 

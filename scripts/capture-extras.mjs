@@ -164,19 +164,18 @@ async function installMocks(context, { apps, restoreModules, configModuleMap, ca
     (window).__test_operations = [];
     (window).__test_writeFileCalls = [];
     (window).__test_deleteFileCalls = [];
-    (window).__test_renameFileCalls = [];
     const pluginStoreData = new Map();
     const handlers = {
-      ensure_dir: () => null, read_dir: () => [],
+      ensure_dir: () => null, list_saved_runs: () => ({ runs: [], total: 0 }),
       list_manifest_files: () => Array.from(profileFiles),
       get_default_profiles_directory: () => 'C:\\test\\profiles',
       get_capture_cache_directory: () => 'C:\\test\\cache',
       read_text_file: (a) => fileContents.get(a?.path) || '{"version": 1, "apps": []}',
       check_file_exists: (a) => profileFiles.has(a?.path),
       validate_profile: () => ({ valid: true, summary: { name: 'work-laptop', version: 1, appCount: 72 } }),
-      delete_file: () => null, delete_file_silent: () => null, rename_file: () => null,
+      delete_file: () => null, delete_file_silent: () => null,
       write_text_file: (a) => { if (a?.path) { profileFiles.add(a.path); fileContents.set(a.path, a.content); } return null; },
-      copy_file: () => null, cleanup_capture_cache: () => null, show_file_dialog: () => null,
+      copy_file: () => null, cleanup_capture_cache: () => null,
       'plugin:store|load': () => { const r = {}; pluginStoreData.forEach((v,k) => { r[k] = v; }); return r; },
       'plugin:store|save': () => null,
       'plugin:store|get': (a) => pluginStoreData.get(a?.key) ?? null,
