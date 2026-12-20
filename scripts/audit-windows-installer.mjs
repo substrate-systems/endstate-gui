@@ -3,7 +3,7 @@ import { extname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { MIN_MODULE_COUNT, validateEngineResources } from './engine-resources.mjs';
-import { isMainModule, parseAuditArguments } from './packaged-engine-checks.mjs';
+import { isMainModule, parseAuditArguments, reportAuditResult } from './packaged-engine-checks.mjs';
 
 function portableName(value) {
   const normalized = String(value).replaceAll('\\', '/');
@@ -137,17 +137,13 @@ function main() {
   const { stageRoot, packages: artifacts } = parseAuditArguments(process.argv);
   if (artifacts.length === 0) throw new Error('usage: node scripts/audit-windows-installer.mjs <installer.msi|installer.exe> [...]');
   const expectedModuleCount = validateEngineResources(stageRoot).moduleCount;
-  let failed = false;
   for (const artifact of artifacts) {
     const result = auditInstaller(artifact, expectedModuleCount);
-    if (result.valid) {
-      console.log(`PASS ${result.artifact}: ${result.fileCount} files, exact ${result.moduleCount}-module staged catalog at engine/modules, endstate.exe and engine/SCHEMA_VERSION present`);
-    } else {
-      failed = true;
-      console.error(`FAIL ${result.artifact}: ${result.errors.join('; ')}`);
-    }
+    reportAuditResult({
+      ...result,
+      summary: `${result.fileCount} files, exact ${result.moduleCount}-module staged catalog at engine/modules, endstate.exe and engine/SCHEMA_VERSION present`,
+    });
   }
-  if (failed) process.exitCode = 1;
 }
 
 if (isMainModule(import.meta.url)) {

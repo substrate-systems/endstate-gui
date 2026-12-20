@@ -7,7 +7,7 @@ import { basename, extname, join, resolve } from 'node:path';
 import engineTargets from './engine-target.cjs';
 import { validateEngineResources } from './engine-resources.mjs';
 import {
-  isMainModule, parseAuditArguments, parseSuccessfulEnvelope, run, runCatalogSmokeApply, validateCatalogMappingEnvelope,
+  isMainModule, parseAuditArguments, parseSuccessfulEnvelope, reportAuditResult, run, runCatalogSmokeApply, validateCatalogMappingEnvelope,
 } from './packaged-engine-checks.mjs';
 
 // The engine release excludes these from the package (engine-bundling spec).
@@ -172,17 +172,9 @@ async function main() {
   const target = engineTargets.engineTarget();
   if (target.goos !== 'linux') throw new Error(`the Linux package audit needs a Linux target, got ${target.goos}`);
 
-  let failed = false;
   for (const artifact of artifacts) {
-    const result = await auditArtifact(artifact, { productName, stageRoot, target });
-    if (result.errors.length === 0) {
-      console.log(`PASS ${result.artifact}: ${result.summary}`);
-    } else {
-      failed = true;
-      console.error(`FAIL ${result.artifact}: ${result.errors.join('; ')}`);
-    }
+    reportAuditResult(await auditArtifact(artifact, { productName, stageRoot, target }));
   }
-  if (failed) process.exitCode = 1;
 }
 
 if (isMainModule(import.meta.url)) {

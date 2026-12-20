@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { describeEngineTarget } from './engine-target.cjs';
-import { validateCatalogMappingEnvelope } from './packaged-engine-checks.mjs';
+import { reportAuditResult, validateCatalogMappingEnvelope } from './packaged-engine-checks.mjs';
 
 test('each platform keeps its sidecar name, and a deb sidecar cannot shadow a CLI install', async () => {
   const linux = describeEngineTarget('x86_64-unknown-linux-gnu');
@@ -39,4 +39,23 @@ test('catalogue smoke rejects an engine that reports success without loading its
   };
   assert.throws(() => validateCatalogMappingEnvelope(unloaded), /could not load its module catalog/);
   assert.throws(() => validateCatalogMappingEnvelope({ success: true, data: { actions: [] } }), /apps\.git/);
+});
+
+test('an audit prints PASS for a clean package and FAIL with every error, and only a failure sets the exit code', (t) => {
+  const printed = [];
+  t.mock.method(console, 'log', (line) => printed.push(['log', line]));
+  t.mock.method(console, 'error', (line) => printed.push(['error', line]));
+  const previousExitCode = process.exitCode;
+  t.after(() => { process.exitCode = previousExitCode; });
+
+  process.exitCode = undefined;
+  reportAuditResult({ artifact: '/p/one.deb', errors: [], summary: '12 files' });
+  assert.equal(process.exitCode, undefined);
+
+  reportAuditResult({ artifact: '/p/two.deb', errors: ['no sidecar', 'no catalogue'] });
+  assert.equal(process.exitCode, 1);
+  assert.deepEqual(printed, [
+    ['log', 'PASS /p/one.deb: 12 files'],
+    ['error', 'FAIL /p/two.deb: no sidecar; no catalogue'],
+  ]);
 });

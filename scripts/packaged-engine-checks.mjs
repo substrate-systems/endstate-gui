@@ -21,6 +21,16 @@ export function parseAuditArguments(argv, defaultStageRoot = 'src-tauri/engine')
   };
 }
 
+// Prints the PASS or FAIL line of one audited package. A failure sets the exit code, so the caller loops without bookkeeping.
+export function reportAuditResult({ artifact, errors, summary }) {
+  if (errors.length === 0) {
+    console.log(`PASS ${artifact}: ${summary}`);
+  } else {
+    console.error(`FAIL ${artifact}: ${errors.join('; ')}`);
+    process.exitCode = 1;
+  }
+}
+
 export function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: 'utf8', ...options });
   if (result.status !== 0) {
