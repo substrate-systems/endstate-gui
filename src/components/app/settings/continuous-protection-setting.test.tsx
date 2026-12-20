@@ -56,6 +56,26 @@ describe('Scheduled setup checks setting', () => {
     ).not.toBeDisabled();
   });
 
+  it('says why the engine cannot register the schedule, with its remedy, before checks are turned on', () => {
+    renderSetting({
+      registrationBlock: { reason: 'EPHEMERAL_EXECUTABLE', remedy: 'Install the deb package, then try again.' },
+    });
+    const notice = screen.getByTestId('continuous-protection-registration-block');
+    expect(notice).toHaveTextContent(/AppImage/);
+    expect(notice).toHaveTextContent('Install the deb package, then try again.');
+    expect(
+      screen.getByRole('switch', { name: /check this computer for drift daily/i }),
+    ).toBeDisabled();
+  });
+
+  it('still shows the engine remedy for a reason it has no wording for, and allows turning OFF', () => {
+    renderSetting({ enabled: true, registrationBlock: { reason: 'SOMETHING_NEW', remedy: 'Do the engine thing.' } });
+    expect(screen.getByTestId('continuous-protection-registration-block')).toHaveTextContent('Do the engine thing.');
+    expect(
+      screen.getByRole('switch', { name: /check this computer for drift daily/i }),
+    ).not.toBeDisabled();
+  });
+
   it('defaults the check time to 09:00', () => {
     renderSetting();
     expect(screen.getByLabelText(/check at/i)).toHaveValue('09:00');

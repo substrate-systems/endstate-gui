@@ -11,12 +11,17 @@
  * engine capability (`features.schedule.autoPush`) and the auto-backup runtime
  * conditions hold (`autoPushAvailable`). Rendered only when the engine
  * advertises `features.schedule.supported` (the caller gates visibility).
+ *
+ * When the engine reports that it cannot register the schedule on this
+ * computer (`registrationBlock`), the screen says why and what to do, and the
+ * toggle cannot turn checks on. Turning them off stays possible.
  */
 
 import { useState } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import type { ScheduleRegistrationBlock } from '@/lib/schedule-bridge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 export interface ContinuousProtectionSettingProps {
@@ -32,6 +37,8 @@ export interface ContinuousProtectionSettingProps {
   autoPushAvailable: boolean;
   /** Whether a saved capture exists to verify against. */
   manifestAvailable: boolean;
+  /** Set when the engine cannot register the schedule here. */
+  registrationBlock?: ScheduleRegistrationBlock | null;
   /** Disables controls while an enable/disable call is in flight. */
   busy?: boolean;
   /** Present only for a legacy ambiguous queued upload. */
@@ -42,6 +49,22 @@ export interface ContinuousProtectionSettingProps {
   onAutoPushToggle: (enabled: boolean) => void;
 }
 
+/**
+ * The wording for each reason the engine gives. The codes are the engine's own
+ * closed set; a code this screen does not know still shows the engine's remedy.
+ */
+function registrationBlockText(block: ScheduleRegistrationBlock): { summary: string; remedy?: string } {
+  if (block.reason === 'EPHEMERAL_EXECUTABLE') {
+    return {
+      summary:
+        'Scheduled checks cannot be turned on while Endstate runs from an AppImage. It unpacks into a temporary folder that disappears when you close it, so the schedule would stop working.',
+      remedy:
+        block.remedy ?? 'Install the Endstate deb package or the command-line tool, then turn scheduled checks on again.',
+    };
+  }
+  return { summary: 'Scheduled checks cannot be turned on on this computer.', remedy: block.remedy };
+}
+
 export function ContinuousProtectionSetting({
   providerKind = 'endstate-cloud',
   enabled,
@@ -49,6 +72,7 @@ export function ContinuousProtectionSetting({
   autoPush,
   autoPushAvailable,
   manifestAvailable,
+  registrationBlock = null,
   busy = false,
   uploadUncertainArtifactSha256,
   onDiscardAmbiguousUpload,
@@ -57,8 +81,10 @@ export function ContinuousProtectionSetting({
   onAutoPushToggle,
 }: ContinuousProtectionSettingProps) {
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
-  // Turning OFF is always allowed; turning ON requires a saved capture.
-  const switchDisabled = busy || (!enabled && !manifestAvailable);
+  // Turning OFF is always allowed; turning ON requires a saved capture and a
+  // scheduler the engine can register with.
+  const switchDisabled = busy || (!enabled && (!manifestAvailable || !!registrationBlock));
+  const blockText = registrationBlock ? registrationBlockText(registrationBlock) : null;
 
   return (
     <div className="space-y-4">
@@ -87,6 +113,16 @@ export function ContinuousProtectionSetting({
           aria-labelledby="continuous-protection-label"
         />
       </div>
+
+      {blockText && (
+        <div
+          className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm"
+          data-testid="continuous-protection-registration-block"
+        >
+          <p className="font-medium">{blockText.summary}</p>
+          {blockText.remedy && <p className="mt-1 text-muted-foreground">{blockText.remedy}</p>}
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-4">
         <label htmlFor="continuous-protection-time" className="text-sm text-muted-foreground">

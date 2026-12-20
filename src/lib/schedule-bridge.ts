@@ -240,6 +240,27 @@ export function engineSupportsSchedule(
   return caps?.features?.schedule?.supported === true;
 }
 
+/** Why the engine cannot register the schedule on this computer. */
+export interface ScheduleRegistrationBlock {
+  /** The engine's stable reason code, for example `EPHEMERAL_EXECUTABLE`. */
+  reason: string;
+  /** The engine's remedy, when it sends one. */
+  remedy?: string;
+}
+
+/**
+ * Set when the engine says it cannot register the schedule here, so the screen
+ * can say so before the person turns checks on. An engine that sends no
+ * `registration` block is not blocked: that is what older engines do.
+ */
+export function scheduleRegistrationBlock(
+  caps: EndstateCapabilitiesData | null | undefined,
+): ScheduleRegistrationBlock | null {
+  const registration = caps?.features?.schedule?.registration;
+  if (registration?.supported !== false) return null;
+  return { reason: registration.reason ?? 'UNKNOWN', remedy: registration.remedy ?? registration.detail };
+}
+
 /**
  * Whether the engine advertises `schedule run --auto-push` (backup on drift).
  * Defaults to FALSE when unknown.

@@ -17,6 +17,7 @@ import {
   driftStateFromStatus,
   isBundlePath,
   resolveScheduleBaselinePath,
+  scheduleRegistrationBlock,
   ScheduleCommandError,
   scheduleErrorText,
   ScheduleStatusSequencer,
@@ -158,6 +159,29 @@ describe('scheduleDisable / scheduleStatus', () => {
     expect(cliArgs()).toEqual([
       'discard-upload', '--artifact-sha256', 'sha256:ambiguous', '--confirm',
     ]);
+  });
+});
+
+describe('scheduleRegistrationBlock', () => {
+  it('reads the reason and remedy from the capabilities data', () => {
+    expect(
+      scheduleRegistrationBlock({
+        features: {
+          schedule: {
+            supported: true,
+            autoPush: false,
+            registration: { supported: false, reason: 'EPHEMERAL_EXECUTABLE', remedy: 'Install the deb package.' },
+          },
+        },
+      }),
+    ).toEqual({ reason: 'EPHEMERAL_EXECUTABLE', remedy: 'Install the deb package.' });
+  });
+
+  it('is not blocked when registration is supported or the engine does not say', () => {
+    const schedule = { supported: true, autoPush: false };
+    expect(scheduleRegistrationBlock({ features: { schedule: { ...schedule, registration: { supported: true } } } })).toBeNull();
+    expect(scheduleRegistrationBlock({ features: { schedule } })).toBeNull();
+    expect(scheduleRegistrationBlock(null)).toBeNull();
   });
 });
 

@@ -123,6 +123,8 @@ import {
   driftStateFromStatus,
   resolveScheduleBaselinePath,
   scheduleBaselineSupported,
+  scheduleRegistrationBlock,
+  type ScheduleRegistrationBlock,
   ScheduleCommandError,
   scheduleErrorText,
   ScheduleStatusSequencer,
@@ -440,6 +442,7 @@ function AppContent() {
   const [scheduleAutoPushCapable, setScheduleAutoPushCapable] = useState(false);
   const [scheduleBackupIdCapable, setScheduleBackupIdCapable] = useState(false);
   const [scheduleBundleManifestCapable, setScheduleBundleManifestCapable] = useState(false);
+  const [scheduleRegistrationBlocked, setScheduleRegistrationBlocked] = useState<ScheduleRegistrationBlock | null>(null);
   const [scheduleStatusData, setScheduleStatusData] = useState<ScheduleStatusData | null>(null);
   const scheduleStatusSequencerRef = useRef(new ScheduleStatusSequencer());
   const [scheduleBusy, setScheduleBusy] = useState(false);
@@ -1474,6 +1477,13 @@ function AppContent() {
         message: 'No saved capture to verify against. Save this computer first.',
       });
     }
+    if (scheduleRegistrationBlocked) {
+      throw new ScheduleCommandError({
+        code: 'NOT_SUPPORTED',
+        message: 'This engine cannot register scheduled checks on this computer.',
+        remediation: scheduleRegistrationBlocked.remedy,
+      });
+    }
     if (!scheduleBaselineSupported(manifest, scheduleBundleManifestCapable)) {
       throw new ScheduleCommandError({
         code: 'BUNDLE_MANIFEST_UNSUPPORTED',
@@ -1848,6 +1858,8 @@ function AppContent() {
       const schedAutoPushCapable = engineSupportsScheduleAutoPush(capResult.envelope.data);
       const schedBackupIdCapable = engineSupportsScheduleBackupId(capResult.envelope.data);
       const schedBundleManifestCapable = engineSupportsScheduleBundleManifest(capResult.envelope.data);
+      const schedRegistrationBlock = scheduleRegistrationBlock(capResult.envelope.data);
+      setScheduleRegistrationBlocked(schedRegistrationBlock);
       setScheduleSupported(schedSupported);
       setScheduleAutoPushCapable(schedAutoPushCapable);
       setScheduleBackupIdCapable(schedBackupIdCapable);
@@ -1862,6 +1874,7 @@ function AppContent() {
           const manifest = schedStatus.manifest || settings.scheduleManifestPath || undefined;
           if (
             settings.scheduleEnabled &&
+            !schedRegistrationBlock &&
             manifest &&
             scheduleBaselineSupported(manifest, schedBundleManifestCapable)
           ) {
@@ -3376,7 +3389,13 @@ function AppContent() {
                   setOverviewRunningAction(null);
                 }
               }}
-              onUndoDryRun={() => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run'])}
+              onUndoDryRun={async () => {
+                // An engine without the flag runs the real revert for this call.
+                if (!engineSupportsCommandFlag(state.capabilities?.data, 'revert', '--dry-run')) {
+                  throw new Error('This version of Endstate cannot preview an undo, so nothing was changed. Update Endstate and try again.');
+                }
+                return runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run']);
+              }}
               onUndoExecute={() => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', [])}
               onVerifyRun={async (profile, choicesPath, onlyAppIds, restoredModules) => {
                 const args = ['--profile', profile.path];
@@ -4402,6 +4421,7 @@ function AppContent() {
                       })
                     }
                     manifestAvailable={!!settings.scheduleManifestPath}
+                    registrationBlock={scheduleRegistrationBlocked}
                     busy={scheduleBusy}
                     uploadUncertainArtifactSha256={
                       scheduleDrift.kind === 'upload-uncertain'

@@ -2359,7 +2359,7 @@ export function SetupFlow({
                 )}
 
                 <p className="text-xs text-amber-500 mb-4">
-                  Undo replaces the current files and keeps no other copy of them.
+                  Undo backs up the current files first, then replaces them.
                 </p>
 
                 <DetailsDisclosure title="Details">
@@ -2441,6 +2441,11 @@ export function SetupFlow({
                     </p>
                   </div>
                 </div>
+                {undoExecuteData.backupLocation && (
+                  <p className="text-xs text-muted-foreground mb-4 break-all">
+                    The files it replaced were backed up to: <span className="font-mono">{undoExecuteData.backupLocation}</span>
+                  </p>
+                )}
                 <Button onClick={handleBackToProfiles}>
                   Done
                 </Button>
@@ -2483,6 +2488,11 @@ export function SetupFlow({
                       <div className="flex items-center gap-2">
                         <span className="text-red-500 font-medium">Failed</span>
                         <span>{undoExecuteData.failCount}</span>
+                      </div>
+                    )}
+                    {undoExecuteData.backupLocation && (
+                      <div className="break-all">
+                        Replaced files were backed up to: <span className="font-mono">{undoExecuteData.backupLocation}</span>
                       </div>
                     )}
                   </div>

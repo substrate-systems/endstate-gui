@@ -194,6 +194,20 @@ export interface EndstateCapabilitiesData {
       autoPush: boolean;
       /** Engine can read a manifest directly from .endstate and legacy .zip bundles. */
       bundleManifestSupported?: boolean;
+      /**
+       * Whether the engine can register the schedule with this computer's
+       * scheduler. Manual runs (`supported`) work without it. Absent on engines
+       * that predate it. `reason` is a stable code, for example
+       * `EPHEMERAL_EXECUTABLE` when the engine runs from an AppImage mount;
+       * `remedy` (else `detail`) says what to do about it.
+       */
+      registration?: {
+        supported: boolean;
+        backend?: string;
+        reason?: string;
+        detail?: string;
+        remedy?: string;
+      };
     };
   };
   platform?: {

@@ -33,7 +33,7 @@ export function engineSupportsApplyRestoreTarget(
 
 export function engineSupportsCommandFlag(
   caps: EndstateCapabilitiesData | null | undefined,
-  command: 'apply' | 'verify' | 'capture',
+  command: 'apply' | 'verify' | 'capture' | 'revert',
   flag: string,
 ): boolean {
   if (!caps) return false;

@@ -194,6 +194,22 @@ describe('SetupFlow — Undo settings', () => {
     expect(screen.getByRole('button', { name: /done/i })).toBeInTheDocument();
   });
 
+  it('says undo backs up the current files and names the backup folder the engine returns', async () => {
+    const onDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, backupLocation: null }));
+    const onExecute = vi.fn().mockResolvedValue(makeRevertResult({ backupLocation: '/state/backups/revert-run-1' }));
+
+    renderWithProviders(
+      <SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={onExecute} />,
+    );
+
+    screen.getByRole('button', { name: /undo changes/i }).click();
+    await screen.findByText(/undo backs up the current files first/i);
+    expect(screen.queryByText(/no other copy/i)).not.toBeInTheDocument();
+
+    screen.getByRole('button', { name: /^undo$/i }).click();
+    expect(await screen.findByText('/state/backups/revert-run-1')).toBeInTheDocument();
+  });
+
   it('shows undo-error with counts on partial failure', async () => {
     const onDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true }));
     const onExecute = vi.fn().mockResolvedValue(makeRevertResult({

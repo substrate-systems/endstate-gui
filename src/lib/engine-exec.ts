@@ -89,7 +89,8 @@ const MOCK_CAPABILITIES = {
   success: true,
   data: {
     supportedSchemaVersions: { min: '1.0', max: '1.0' },
-    commands: ['capabilities', 'verify', 'apply', 'capture', 'report'],
+    // The map the real engine sends. Undo previews only when `revert` lists `--dry-run`.
+    commands: { capabilities: {}, verify: {}, apply: {}, capture: {}, report: {}, revert: { flags: ['--dry-run'] } },
   },
 };
 
