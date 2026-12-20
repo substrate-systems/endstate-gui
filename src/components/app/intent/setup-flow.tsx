@@ -2362,7 +2362,7 @@ export function SetupFlow({
                 )}
 
                 <p className="text-xs text-amber-500 mb-4">
-                  Your current settings will be backed up first.
+                  Undo replaces the current files and keeps no other copy of them.
                 </p>
 
                 <DetailsDisclosure title="Details">
