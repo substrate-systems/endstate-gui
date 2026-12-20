@@ -219,7 +219,7 @@ Config modules define verify entries. Display alongside app verification. Missin
 
 ### 4. REVERT
 
-Available from: apply result modal, profile context menu, standalone action. Reads restore-journal-{runId}.json, processes entries in reverse, creates new backup before reverting. One level deep only.
+Available from: apply result modal, profile context menu, standalone action. Reads restore-journal-{runId}.json and processes entries in reverse. It puts back each file from the backup that the restore made, and deletes a file that the restore created. It makes no new backup. Each revert undoes only the newest outstanding restore run.
 
 ### 5. PROFILE VIEW
 

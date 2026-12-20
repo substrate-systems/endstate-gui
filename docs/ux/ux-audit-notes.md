@@ -104,7 +104,7 @@ Date: YYYY-MM-DD
 
 ## Risk 5: Capture Failure Shows Generic Error
 
-**Risk:** Capture fails, UI shows "Something went wrong" without indicating what failed, whether system is safe, or what to do next.
+**Risk:** Capture fails. The save flow headlines "Scan failed" or "Save failed", shows the engine's message and offers "Try again". It does not yet say whether the system is safe. The "Something went wrong" headline remains on the setup and undo failure cards.
 
 **Contract violated:**
 - **E-1 Errors Are First-Class States**
