@@ -3,8 +3,8 @@ import { joinLocalPath, withLocalFileName } from './local-path';
 
 describe('joinLocalPath', () => {
   it('joins with the separator the backend path uses', () => {
-    expect(joinLocalPath('/home/user/.local/share/Endstate/cache/captures', 'recovery-1.txt')).toBe(
-      '/home/user/.local/share/Endstate/cache/captures/recovery-1.txt',
+    expect(joinLocalPath('/home/user/.cache/endstate/captures', 'recovery-1.txt')).toBe(
+      '/home/user/.cache/endstate/captures/recovery-1.txt',
     );
     expect(joinLocalPath('C:\\Users\\me\\AppData\\Local\\Endstate\\cache\\captures', 'recovery-1.txt')).toBe(
       'C:\\Users\\me\\AppData\\Local\\Endstate\\cache\\captures\\recovery-1.txt',

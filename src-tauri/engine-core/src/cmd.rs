@@ -134,12 +134,17 @@ pub fn get_default_profiles_directory() -> Result<String, String> {
 /// The one place that names the capture cache folder. Recovery-file cleanup
 /// only works while the folder that writes and the folder that cleans agree.
 fn capture_cache_dir() -> Option<std::path::PathBuf> {
-    dirs::data_local_dir().map(|d| d.join("Endstate").join("cache").join("captures"))
+    match std::env::consts::OS {
+        // Linux and macOS keep disposable files in the user cache folder, named
+        // in lowercase like the CLI's own folders. Windows keeps LocalAppData.
+        "linux" | "macos" => dirs::cache_dir().map(|d| d.join("endstate").join("captures")),
+        _ => dirs::data_local_dir().map(|d| d.join("Endstate").join("cache").join("captures")),
+    }
 }
 
 pub fn get_capture_cache_directory() -> Result<String, String> {
     let cache_dir = capture_cache_dir()
-        .ok_or_else(|| "Failed to determine LocalAppData directory".to_string())?;
+        .ok_or_else(|| "Failed to determine the capture cache directory".to_string())?;
     fs::create_dir_all(&cache_dir)
         .map_err(|e| format!("Failed to create capture cache directory: {}", e))?;
     cache_dir
@@ -1831,6 +1836,17 @@ mod profile_validation_tests {
             assert!(!Path::new(value).exists(), "{value} was created");
         }
         assert!(!Path::new(&format!("{tag}-Documents")).exists());
+    }
+
+    /// Recovery files pile up here, so the folder belongs with the user's caches.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn captures_are_cached_in_the_user_cache_folder_in_lowercase() {
+        let expected = dirs::cache_dir()
+            .expect("cache folder")
+            .join("endstate")
+            .join("captures");
+        assert_eq!(super::capture_cache_dir(), Some(expected));
     }
 
     #[test]
