@@ -1597,7 +1597,8 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
             .map_err(|message| ("INVALID_CONFIG_CAPTURE", message))
     };
     if let Err((code, detail)) = config_validation {
-        // The field-level reason is for the engine log; a person gets the one plain line.
+        // A person gets the one plain line. The field-level reason goes to stderr, which a dev run
+        // and a Linux terminal show; a Windows release build has no console, so it is not kept there.
         eprintln!("Setup file refused ({code}): {detail}");
         return ValidationResult {
             valid: false,

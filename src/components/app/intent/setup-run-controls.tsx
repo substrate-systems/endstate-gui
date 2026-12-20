@@ -55,8 +55,10 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
   const summary = verification?.data?.summary;
   const items = verification?.data?.results;
   const failed = items?.filter(item => item.status === 'fail');
-  const apps = items?.filter(item => item.type !== 'setting');
-  const passedApps = apps?.filter(item => item.status === 'pass').length ?? 0;
+  // Settings have their own list below; every other result that did not pass is named here.
+  const unsettled = items?.filter(item => item.type !== 'setting' && item.status !== 'pass');
+  // Only app results count as apps: captured configuration and manifest checks are checks, not apps.
+  const passedApps = items?.filter(item => item.type === 'app' && item.status === 'pass').length ?? 0;
   const incomplete = !summary || !items || summary.total !== items.length ||
     summary.total !== summary.pass + summary.fail + (summary.skipped ?? 0);
   const verificationTitle = !verification ? 'Verification result unavailable'
@@ -114,7 +116,7 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
             {verificationTitle}
           </p>
           {summary && <p>{summary.pass} of {summary.total} checks passed</p>}
-          {apps?.filter(item => item.status !== 'pass').map(item => (
+          {unsettled?.map(item => (
             <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · {appVerdict(item)}</p>
           ))}
           {passedApps > 0 && <p>{passedApps} {passedApps === 1 ? 'app' : 'apps'} passed</p>}

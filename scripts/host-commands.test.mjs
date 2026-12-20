@@ -78,6 +78,8 @@ function webFallbackCommands() {
 }
 
 /** The names in `tauri::generate_handler![ a, b, c ]`: a plain list of function names. */
+// Text slicing, not a Rust parser: no Rust parser runs in this Node test, and the self-check
+// "the readers find the lists they read" fails loudly if lib.rs or bridge.rs change shape.
 function hostCommands() {
   const source = readFileSync('src-tauri/src/lib.rs', 'utf8');
   const start = source.indexOf('generate_handler![');

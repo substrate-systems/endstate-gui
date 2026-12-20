@@ -196,6 +196,27 @@ describe('SetupRunControls verify', () => {
     expect(screen.getByText(/editor\.fontSize/).closest('li')).toHaveTextContent('Verified');
   });
 
+  it('counts only apps in the passed line, not captured configuration or manifest checks', async () => {
+    const verify = async () => ({
+      success: true,
+      envelope: {
+        schemaVersion: '1.0', cliVersion: 'test', command: 'verify', runId: 'run', timestampUtc: '2026-12-20T00:00:00Z', success: true,
+        data: {
+          summary: { total: 3, pass: 3, fail: 0, skipped: 0 },
+          results: [
+            { type: 'app', id: 'editor', name: 'Editor', status: 'pass' },
+            { type: 'config', id: 'apps.editor', name: 'Editor settings', status: 'pass' },
+            { type: 'verify', id: 'file-exists', name: 'Manifest check', status: 'pass' },
+          ],
+        },
+      },
+    }) as never;
+    renderWithProviders(<SetupRunControls onVerify={verify} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Verify setup' }));
+    expect(await screen.findByText('3 of 3 checks passed')).toBeInTheDocument();
+    expect(screen.getByText('1 app passed')).toBeInTheDocument();
+  });
+
   it('says one app passed in the singular', async () => {
     const verify = async () => ({
       success: true,
