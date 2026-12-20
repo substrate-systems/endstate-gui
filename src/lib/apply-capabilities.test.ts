@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   engineSupportsApplyOnly,
   engineSupportsApplyRestoreTarget,
+  undoPreviewBlock,
 } from './apply-capabilities';
 import type { EndstateCapabilitiesData } from '../types';
 
@@ -64,5 +65,27 @@ describe('engineSupportsApplyRestoreTarget', () => {
     expect(engineSupportsApplyRestoreTarget(capsWithApplyFlags(['--restore-target']))).toBe(true);
     expect(engineSupportsApplyRestoreTarget(capsWithApplyFlags(['--only']))).toBe(false);
     expect(engineSupportsApplyRestoreTarget(undefined)).toBe(false);
+  });
+});
+
+describe('undoPreviewBlock', () => {
+  const withRevertFlags = (flags: string[]) =>
+    ({ commands: { revert: { supported: true, flags } } }) as unknown as EndstateCapabilitiesData;
+
+  it('lets the preview start when the engine advertises revert --dry-run', () => {
+    expect(undoPreviewBlock(withRevertFlags(['--dry-run']))).toBeNull();
+  });
+
+  it('says the engine is too old when the capabilities loaded without the flag', () => {
+    expect(undoPreviewBlock(withRevertFlags(['--json']))).toMatch(/cannot preview an undo.*Update Endstate/);
+  });
+
+  it('says the capabilities could not be read, not that the version is too old, when there are none', () => {
+    for (const missing of [null, undefined]) {
+      const message = undoPreviewBlock(missing);
+      expect(message).toMatch(/could not read what this version supports/);
+      expect(message).toMatch(/Restart Endstate/);
+      expect(message).not.toMatch(/cannot preview/);
+    }
   });
 });

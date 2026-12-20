@@ -48,3 +48,19 @@ export function engineSupportsCommandFlag(
 
   return false;
 }
+
+/**
+ * Why an undo preview cannot start, or null when it can. An engine whose
+ * capabilities could not be read and an engine without `revert --dry-run` are
+ * different problems with different next steps, and an engine without the flag
+ * would run the real revert for the preview.
+ */
+export function undoPreviewBlock(caps: EndstateCapabilitiesData | null | undefined): string | null {
+  if (!caps) {
+    return 'Endstate could not read what this version supports, so nothing was changed. Restart Endstate and try again.';
+  }
+  if (!engineSupportsCommandFlag(caps, 'revert', '--dry-run')) {
+    return 'This version of Endstate cannot preview an undo, so nothing was changed. Update Endstate and try again.';
+  }
+  return null;
+}

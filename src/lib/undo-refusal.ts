@@ -26,7 +26,7 @@ export function undoRefusal(
   if (reason === 'target_changed_since_restore') {
     return {
       title: 'Nothing was undone',
-      message: 'A settings file was edited after your last setup, so Undo left every file as it is.',
+      message: 'A settings file was edited after your last setup.',
       nextStep: remediation ?? 'Change the setting back to the value setup wrote or to its earlier value, then undo again.',
       offerUndo: false,
     };
@@ -37,8 +37,8 @@ export function undoRefusal(
       // The engine's own remediation here talks of previewing a revert; the screen's next step is its Undo button.
       return {
         title: 'Undo has to finish a restore first',
-        message: 'A restore was interrupted, so the settings to undo cannot be listed yet.',
-        nextStep: 'Undo finishes the restore first, then undoes your last setup.',
+        message: 'A restore was interrupted.',
+        nextStep: 'Choose Undo to finish it.',
         offerUndo: true,
       };
     }

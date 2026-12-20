@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen, waitFor } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
-import type { EndstateEnvelope, EndstateRevertData } from '../../../types';
+import type { ConfigResolution, EndstateEnvelope, EndstateRevertData } from '../../../types';
+import { reconcileLiveActivity } from '../../../lib/apply-utils';
+import { restoreEventToAppEvent } from '../../../lib/restore-activity';
 import type { EngineExecResult } from '../../../lib/engine-exec';
 
 function makeRevertResult(
@@ -61,7 +63,7 @@ function makeNoHistoryResult(): EngineExecResult<EndstateEnvelope<EndstateRevert
 
 function makeRefusalResult(
   reason: string,
-  extra: { message?: string; remediation?: string } = {},
+  extra: { message?: string; remediation?: string; backupLocation?: string } = {},
 ): EngineExecResult<EndstateEnvelope<EndstateRevertData>> {
   const message = extra.message ?? 'The engine could not complete the revert.';
   return {
@@ -78,7 +80,11 @@ function makeRefusalResult(
       error: {
         code: 'RESTORE_FAILED',
         message,
-        detail: { reason, diagnostic: 'sha256 mismatch at C:\\Users\\test\\.config\\app\\settings.json' },
+        detail: {
+          reason,
+          diagnostic: 'sha256 mismatch at C:\\Users\\test\\.config\\app\\settings.json',
+          ...(extra.backupLocation ? { backupLocation: extra.backupLocation } : {}),
+        },
         ...(extra.remediation ? { remediation: extra.remediation } : {}),
       },
     },
@@ -395,6 +401,30 @@ describe('SetupFlow — Undo refused by the engine', () => {
     });
     expect(screen.getByText(/change the setting back to the value setup wrote/i)).toBeInTheDocument();
     expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
+    expect(screen.queryByText(/backed up to/i)).toBeNull();
+  });
+
+  it('says where the replaced files were backed up when a live undo fails after replacing some', async () => {
+    const onDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true }));
+    const onExecute = vi.fn().mockResolvedValue(
+      makeRefusalResult('target_changed_since_restore', { backupLocation: '/home/test/.local/share/endstate/state/backups/20261220-101500' }),
+    );
+
+    renderWithProviders(
+      <SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={onExecute} />,
+    );
+
+    screen.getByRole('button', { name: /undo changes/i }).click();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^undo$/i })).toBeInTheDocument();
+    });
+    screen.getByRole('button', { name: /^undo$/i }).click();
+
+    await waitFor(() => {
+      expect(screen.getByText('Nothing was undone')).toBeInTheDocument();
+    });
+    expect(screen.getByText('/home/test/.local/share/endstate/state/backups/20261220-101500')).toBeInTheDocument();
+    expect(screen.getByText(/replaced files were backed up to/i)).toBeInTheDocument();
   });
 
   it('tells the person Undo finishes an interrupted restore, and Undo then runs the live undo', async () => {
@@ -416,7 +446,7 @@ describe('SetupFlow — Undo refused by the engine', () => {
       expect(screen.getByText('Undo has to finish a restore first')).toBeInTheDocument();
     });
     expect(screen.getByText(/restore was interrupted/i)).toBeInTheDocument();
-    expect(screen.getByText(/undo finishes the restore first/i)).toBeInTheDocument();
+    expect(screen.getByText('Choose Undo to finish it.')).toBeInTheDocument();
     expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
     expect(onExecute).not.toHaveBeenCalled();
 
@@ -487,9 +517,77 @@ describe('SetupFlow — a run that was undone', () => {
     expect(await screen.findByText('To remove · VSCodium')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Confirm undo' }));
 
-    expect(await screen.findByText('Setup undone')).toBeInTheDocument();
+    expect(await screen.findByText('App installs undone')).toBeInTheDocument();
     expect(screen.queryByText('Setup complete')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Verify setup' })).toBeNull();
     expect(screen.getByText('Removed · VSCodium')).toBeInTheDocument();
+  });
+
+  it('keeps the restored settings rows and the way to undo them once the apps are removed', async () => {
+    // Rollback removes packages only: a settings file the run restored is still on disk,
+    // so the screen must not report the whole setup as undone or drop its rows.
+    const preview = {
+      installed: 2, alreadyPresent: 0,
+      appEvents: [
+        { app: 'Git.Git', action: 'To install', name: 'Git', timestamp: 1, statusKey: 'to_install' },
+        { app: 'Mozilla.Firefox', action: 'To install', name: 'Firefox', timestamp: 2, statusKey: 'to_install' },
+      ],
+      restoreModulesAvailable: [{ id: 'git', displayName: 'Git' }],
+      configModuleMap: { 'Git.Git': 'apps.git' } as Record<string, string>,
+    };
+    const actions = [
+      { id: 'git-git', ref: 'Git.Git', driver: 'flatpak', name: 'Git', status: 'installed' },
+      { id: 'firefox', ref: 'Mozilla.Firefox', driver: 'flatpak', name: 'Firefox', status: 'installed' },
+    ];
+    const installedRows = preview.appEvents.map(event => ({ ...event, action: 'Installed', statusKey: 'installed' as const }));
+    const restoreRow = restoreEventToAppEvent({
+      event: 'restore-item', version: 1, runId: 'apply', timestamp: '2026-12-20T00:00:00.000Z',
+      id: 'copy:./configs/git/.gitconfig', module: 'apps.git', restorer: 'copy',
+      source: './configs/git/.gitconfig', target: '$HOME/.gitconfig',
+      status: 'restored', reason: null, backupPath: null, targetExisted: true,
+    }, { restoreModulesAvailable: preview.restoreModulesAvailable });
+    const resolution: ConfigResolution = {
+      moduleId: 'apps.git', configSetId: 'gitconfig', captureId: 'git-config', resolution: 'incompatible',
+      label: 'Settings saved by a newer Git', targetCandidates: [], reason: null, migrationPath: [],
+      resolvedTargets: [], status: 'skipped', message: 'Update Git before restoring these settings.', remediation: null,
+    };
+    const onApply = vi.fn().mockResolvedValue({
+      installed: 2, alreadyPresent: 0, failed: 0, skipped: 0, stateRunId: 'run-1',
+      appEvents: reconcileLiveActivity([...installedRows, restoreRow], actions),
+      actions,
+      configModuleMap: preview.configModuleMap,
+      configResolutions: [resolution],
+    });
+    const rollbackRemoving = async (_runId: string, dryRun: boolean) => ({
+      success: true,
+      envelope: {
+        schemaVersion: '1.0', cliVersion: 'test', command: 'rollback', runId: 'rb', timestampUtc: '2026-12-20T00:00:00Z', success: true,
+        data: { dryRun, removedRefs: ['Git.Git', 'Mozilla.Firefox'] },
+      },
+    }) as never;
+    const profile = { name: 'editor', path: '/profiles/editor.jsonc', displayName: 'Editor setup' };
+    renderWithProviders(
+      <SetupFlow {...baseProps} profiles={[profile]} onPreview={vi.fn().mockResolvedValue(preview)} onApply={onApply}
+        onVerifyRun={vi.fn()} onRollbackRun={rollbackRemoving} onUndoDryRun={vi.fn()} onUndoExecute={vi.fn()} />,
+    );
+    await userEvent.click(screen.getByTestId('profile-card-editor'));
+    await userEvent.click(await screen.findByRole('radio', { name: /settings/i }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /^Git/ }));
+    await userEvent.click(screen.getByTestId('setup-flow-apply'));
+    expect(await screen.findByText('Setup complete')).toBeInTheDocument();
+    expect(screen.getByText('Firefox')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+
+    expect(await screen.findByText('App installs undone')).toBeInTheDocument();
+    // The removed packages' rows are gone and the app counts no longer claim them.
+    expect(screen.queryByText('Firefox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /\d+ (apps?|installed|present)/ })).toBeNull();
+    // What rollback left in place stays on the screen, with the way to undo it.
+    expect(screen.getByRole('button', { name: '1 setting restored' })).toBeInTheDocument();
+    expect(screen.getByText('Git · .gitconfig')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Settings compatibility' })).toHaveTextContent('Settings saved by a newer Git');
+    expect(screen.getByRole('button', { name: /undo settings/i })).toBeInTheDocument();
   });
 });

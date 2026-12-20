@@ -33,7 +33,7 @@ import { runEngineStreaming } from './lib/engine';
 import { LogBuffer } from './log-buffer';
 import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildOnlyFlagValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
-import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag } from './lib/apply-capabilities';
+import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag, undoPreviewBlock } from './lib/apply-capabilities';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
 import { joinLocalPath, withLocalFileName } from './lib/local-path';
 import {
@@ -3391,9 +3391,8 @@ function AppContent() {
               }}
               onUndoDryRun={async () => {
                 // An engine without the flag runs the real revert for this call.
-                if (!engineSupportsCommandFlag(state.capabilities?.data, 'revert', '--dry-run')) {
-                  throw new Error('This version of Endstate cannot preview an undo, so nothing was changed. Update Endstate and try again.');
-                }
+                const blocked = undoPreviewBlock(state.capabilities?.data);
+                if (blocked) throw new Error(blocked);
                 return runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run']);
               }}
               onUndoExecute={() => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', [])}

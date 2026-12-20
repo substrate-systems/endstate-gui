@@ -68,6 +68,13 @@ describe('Scheduled setup checks setting', () => {
     ).toBeDisabled();
   });
 
+  it('says what to do in one line when the engine sent no remedy', () => {
+    renderSetting({ registrationBlock: { reason: 'EPHEMERAL_EXECUTABLE' } });
+    const notice = screen.getByTestId('continuous-protection-registration-block');
+    expect(notice).toHaveTextContent('Scheduled checks cannot be turned on from an AppImage.');
+    expect(notice).toHaveTextContent('Install the Endstate deb package or the command-line tool.');
+  });
+
   it('still shows the engine remedy for a reason it has no wording for, and allows turning OFF', () => {
     renderSetting({ enabled: true, registrationBlock: { reason: 'SOMETHING_NEW', remedy: 'Do the engine thing.' } });
     expect(screen.getByTestId('continuous-protection-registration-block')).toHaveTextContent('Do the engine thing.');
