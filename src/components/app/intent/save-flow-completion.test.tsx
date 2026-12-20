@@ -94,6 +94,21 @@ it('requests a portable transfer and shows the settings that the engine actually
   expect(screen.queryByText('App install only')).toBeNull();
 });
 
+it('counts the captured settings of a module, not the module, and counts a portable preference once', async () => {
+  const capture = {
+    ...captureResultWithSettings,
+    count: 2,
+    apps: [
+      { id: 'Microsoft.VisualStudioCode', name: 'Visual Studio Code', settingIds: ['editor.fontSize', 'editor.tabSize', 'editor.theme'] },
+      { id: 'VideoLAN.VLC', name: 'VLC media player', settingIds: ['audio.volume'] },
+    ],
+  };
+  await scanCapture(capture);
+
+  // vscode lists 3 settings and cursor lists none (it counts once); VLC has no module, so its preference stands alone.
+  expect(screen.getByText('Found 2 apps · 1 portable preference · 4 settings captured')).toBeInTheDocument();
+});
+
 async function saveCapture(onSaveToFile: SaveFlowProps['onSaveToFile'], onBack = vi.fn()) {
   renderWithProviders(
     <SaveFlow

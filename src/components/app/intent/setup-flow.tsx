@@ -61,6 +61,7 @@ import {
   SETTINGS_GROUP_COPY,
   appModuleKey,
   settingsKind,
+  settingIdsOfModules,
   settingsModulesPhrase,
 } from '@/lib/settings-kind';
 import { formatAppIdentity } from '@/lib/app-identity';
@@ -208,19 +209,15 @@ function setupRestoreModules(preview: PreviewResult | null): RestoreModuleRef[] 
   return [...modules.values()];
 }
 
-/**
- * One id per setting the engine lists for these modules, so the settings phrases
- * count settings and not the modules that hold them. An engine that lists no
- * setting rows for a module leaves one id for it.
- */
-function settingIdsOfModules(preview: PreviewResult | null, moduleIds: readonly string[]): string[] {
-  const perModule = new Map<string, number>();
+/** The settings of these modules the preview lists, one id per setting (see `settingIdsOfModules`). */
+function previewSettingIds(preview: PreviewResult | null, moduleIds: readonly string[]): string[] {
+  const rows = new Map<string, number>();
   for (const setting of preview?.settings ?? []) {
     if (isSelectableSetting(setting) && setting.moduleId) {
-      perModule.set(setting.moduleId, (perModule.get(setting.moduleId) ?? 0) + 1);
+      rows.set(setting.moduleId, (rows.get(setting.moduleId) ?? 0) + 1);
     }
   }
-  return moduleIds.flatMap(id => Array<string>(perModule.get(id) ?? 1).fill(id));
+  return settingIdsOfModules(moduleIds, rows);
 }
 
 export interface SetupPreviewOptions {
@@ -1405,7 +1402,7 @@ export function SetupFlow({
           const restoreModules = setupRestoreModules(previewResult);
           const availableModuleIds = restoreModules.map((ref) => ref.id);
           const settingsCount = availableModuleIds.length;
-          const availableSettingIds = settingIdsOfModules(previewResult, availableModuleIds);
+          const availableSettingIds = previewSettingIds(previewResult, availableModuleIds);
           // Active settings reflect the user's restore selection
           const activeModuleIds = restoreIntent === 'apps-and-settings' ? selectedModules : [];
           const activeSettingsCount = activeModuleIds.length;
@@ -1500,7 +1497,7 @@ export function SetupFlow({
                         ].filter(Boolean).join(', ')}
                         {previewResult.appEvents.length === 0 && settingsCount > 0 && ' · '}
                         {settingsCount > 0 && (activeSettingsCount > 0
-                          ? `${settingsModulesPhrase(settingIdsOfModules(previewResult, activeModuleIds))} selected`
+                          ? `${settingsModulesPhrase(previewSettingIds(previewResult, activeModuleIds))} selected`
                           : `${settingsModulesPhrase(availableSettingIds)} available`)}
                       </p>
                     )}

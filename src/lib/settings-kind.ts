@@ -72,6 +72,18 @@ export function countSettingsPhrase(kind: Exclude<SettingsKind, 'app'>, count: n
   return `${count} ${count === 1 ? copy.singular : copy.plural}`;
 }
 
+/**
+ * One id per setting of these modules, so the settings phrases count settings
+ * and not the modules that hold them. `rows` is how many settings the engine
+ * lists for a module; a module it lists none for leaves one id.
+ */
+export function settingIdsOfModules(
+  moduleIds: readonly string[],
+  rows: ReadonlyMap<string, number>,
+): string[] {
+  return moduleIds.flatMap((id) => Array<string>(rows.get(id) ?? 1).fill(id));
+}
+
 /** Joins phrases as an English list: "a", "a and b", "a, b and c". */
 export function joinPhrases(parts: readonly string[]): string {
   if (parts.length <= 1) return parts[0] ?? '';
