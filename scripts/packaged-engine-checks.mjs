@@ -31,11 +31,13 @@ export function reportAuditResult({ artifact, errors, summary }) {
   }
 }
 
-export function run(command, args, options = {}) {
+// `stage` names the step in the failure, so a tool that exits without a message still says where the audit stopped.
+export function run(command, args, { stage, ...options } = {}) {
   const result = spawnSync(command, args, { encoding: 'utf8', ...options });
   if (result.status !== 0) {
-    const detail = result.error?.message || result.stderr || result.stdout || `${command} exited ${result.status}`;
-    throw new Error(detail.trim());
+    const ended = result.signal ? `${command} was stopped by ${result.signal}` : `${command} exited ${result.status}`;
+    const detail = (result.error?.message || result.stderr || result.stdout || ended).trim();
+    throw new Error(stage ? `${stage}: ${detail}` : detail);
   }
   return result;
 }

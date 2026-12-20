@@ -100,12 +100,12 @@ async function smokePackagedSidecar({ sidecar, engineRoot, workDirectory }) {
   };
 
   const capabilities = parseSuccessfulEnvelope(
-    run(sidecar, ['capabilities', '--json'], { env, cwd: workDirectory, timeout: 120_000 }),
+    run(sidecar, ['capabilities', '--json'], { env, cwd: workDirectory, timeout: 120_000, stage: 'run the packaged sidecar' }),
     'capabilities',
   );
 
   const apply = parseSuccessfulEnvelope(
-    await runCatalogSmokeApply(sidecar, join(workDirectory, 'catalog-smoke.jsonc'), { env, cwd: workDirectory, timeout: 120_000 }),
+    await runCatalogSmokeApply(sidecar, join(workDirectory, 'catalog-smoke.jsonc'), { env, cwd: workDirectory, timeout: 120_000, stage: 'map the catalogue with the packaged sidecar' }),
     'apply',
   );
   validateCatalogMappingEnvelope(apply);
@@ -117,14 +117,14 @@ async function extractPackage(artifact, workDirectory) {
   if (extension === '.deb') {
     const root = join(workDirectory, 'deb-root');
     await mkdir(root, { recursive: true });
-    run('dpkg-deb', ['-x', resolve(artifact), root]);
+    run('dpkg-deb', ['-x', resolve(artifact), root], { stage: 'extract the deb' });
     return root;
   }
   if (extension === '.rpm') {
-    // rpm2cpio writes the payload as a cpio stream; cpio rebuilds the install tree under root.
+    // bsdtar reads the rpm directly, one tool and one exit status. A two-tool pipe failed in CI with no message.
     const root = join(workDirectory, 'rpm-root');
     await mkdir(root, { recursive: true });
-    run('bash', ['-o', 'pipefail', '-c', 'rpm2cpio "$1" | cpio --quiet -idm', 'extract-rpm', resolve(artifact)], { cwd: root });
+    run('bsdtar', ['-xf', resolve(artifact), '-C', root], { stage: 'extract the rpm' });
     return root;
   }
   if (extension === '.appimage') {
@@ -132,7 +132,7 @@ async function extractPackage(artifact, workDirectory) {
     const copy = join(workDirectory, 'package.AppImage');
     await copyFile(resolve(artifact), copy);
     await chmod(copy, 0o755);
-    run(copy, ['--appimage-extract'], { cwd: workDirectory, timeout: 300_000 });
+    run(copy, ['--appimage-extract'], { cwd: workDirectory, timeout: 300_000, stage: 'extract the AppImage' });
     return join(workDirectory, 'squashfs-root');
   }
   throw new Error(`unsupported package type: ${artifact}`);
@@ -179,8 +179,12 @@ async function main() {
   const target = engineTargets.engineTarget();
   if (target.goos !== 'linux') throw new Error(`the Linux package audit needs a Linux target, got ${target.goos}`);
 
+  // A package that cannot be audited fails on its own line, and the packages after it are still audited.
   for (const artifact of artifacts) {
-    reportAuditResult(await auditArtifact(artifact, { productName, stageRoot, target }));
+    reportAuditResult(await auditArtifact(artifact, { productName, stageRoot, target }).catch(error => ({
+      artifact: resolve(artifact),
+      errors: [error instanceof Error ? error.message : String(error)],
+    })));
   }
 }
 
