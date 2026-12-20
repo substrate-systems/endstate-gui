@@ -89,7 +89,9 @@ test.describe('Reports - Recent Runs', () => {
     await expect(card.locator('[data-testid="recent-run-row"]')).toHaveCount(9);
     await expect(card.locator('[data-testid="recent-run-row"]').first()).toContainText('run-09');
     await expect(card.locator('[data-testid="recent-run-row"]').last()).toContainText('run-01');
-    await expect(card.locator('[data-testid="recent-runs-count"]')).toHaveText('9 runs');
+    await expect(card.locator('[data-testid="recent-runs-count"]')).toHaveText('Captures, previews and setups · 9 runs');
+    // Run 8 is a setup: the row says "Setup", the word the setup screen uses.
+    await expect(card.locator('[data-testid="recent-run-row"]').filter({ hasText: 'run-08' })).toContainText('Setup');
   });
 
   test('says how many of the saved runs it shows when there are more than it reads', async ({ page, baseURL }) => {
@@ -98,7 +100,8 @@ test.describe('Reports - Recent Runs', () => {
     const card = page.locator('[data-testid="recent-runs-card"]');
     await expect(card.locator('[data-testid="recent-run-row"]')).toHaveCount(50);
     await expect(card.locator('[data-testid="recent-run-row"]').first()).toContainText('run-60');
-    await expect(card.locator('[data-testid="recent-runs-count"]')).toHaveText('Showing 50 of 60 runs');
+    await expect(card.locator('[data-testid="recent-runs-count"]')).toHaveText('Showing 50 of 60 captures, previews and setups');
+    await expect(page.locator('[data-testid="run-artifacts-count"]')).toHaveText('Showing 10 of 60 captures, previews and setups');
   });
 
   test('says so when the saved runs cannot be read, instead of an empty list', async ({ page, baseURL }) => {

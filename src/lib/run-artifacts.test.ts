@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { loadRunSummaries, runCountLabel } from './run-artifacts';
+import { loadRunSummaries, runCountLabel, runKindLabel } from './run-artifacts';
 
 vi.mock('./tauri-bridge', () => ({
   invoke: vi.fn(),
@@ -77,9 +77,17 @@ describe('loadRunSummaries', () => {
 });
 
 describe('runCountLabel', () => {
-  it('names the shown count only when it is a part of the whole', () => {
-    expect(runCountLabel(9, 9)).toBe('9 runs');
-    expect(runCountLabel(1, 1)).toBe('1 run');
-    expect(runCountLabel(50, 60)).toBe('Showing 50 of 60 runs');
+  it('names the kinds of run it counts, since checks and undos save no run folder', () => {
+    expect(runCountLabel(9, 9)).toBe('Captures, previews and setups · 9 runs');
+    expect(runCountLabel(1, 1)).toBe('Captures, previews and setups · 1 run');
+    expect(runCountLabel(50, 60)).toBe('Showing 50 of 60 captures, previews and setups');
+  });
+});
+
+describe('runKindLabel', () => {
+  it('words each saved kind as the setup and capture screens do', () => {
+    expect(runKindLabel('capture')).toBe('Capture');
+    expect(runKindLabel('preview')).toBe('Preview');
+    expect(runKindLabel('apply')).toBe('Setup');
   });
 });

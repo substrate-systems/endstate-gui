@@ -283,10 +283,23 @@ export async function loadRunSummaries(
   return { runs, total: runIds.length };
 }
 
-/** What a run list says it holds: all of the saved runs, or a part of them. */
+/** The kinds that save a run folder. Checks and undos save none, so a count names its kinds. */
+const SAVED_RUN_KINDS = 'captures, previews and setups';
+
+/** What a run list says it holds: all of the saved runs of those kinds, or a part of them. */
 export function runCountLabel(shown: number, total: number): string {
-  if (shown < total) return `Showing ${shown} of ${total} runs`;
-  return `${total} ${total === 1 ? 'run' : 'runs'}`;
+  if (shown < total) return `Showing ${shown} of ${total} ${SAVED_RUN_KINDS}`;
+  return `${SAVED_RUN_KINDS.charAt(0).toUpperCase()}${SAVED_RUN_KINDS.slice(1)} · ${total} ${total === 1 ? 'run' : 'runs'}`;
+}
+
+/** A saved run's kind in the words of the capture and setup screens ("apply" is the engine's word). */
+export function runKindLabel(mode: RunSummary['mode']): string {
+  switch (mode) {
+    case 'capture': return 'Capture';
+    case 'preview': return 'Preview';
+    case 'apply': return 'Setup';
+    case 'verify': return 'Check';
+  }
 }
 
 /** Generate diagnostics text for a run */

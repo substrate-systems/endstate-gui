@@ -60,7 +60,7 @@ import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engi
 import { inspectProfileContents } from './lib/profile-contents';
 import { shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
-import { loadRunSummaries, runCountLabel, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, type SavedRuns } from './lib/run-artifacts';
+import { loadRunSummaries, runCountLabel, runKindLabel, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, type SavedRuns } from './lib/run-artifacts';
 import { AppShell } from './components/layout/app-shell';
 import { CommandPalette } from './components/layout/command-palette';
 import { PageHeader } from './components/app/page-header';
@@ -3769,7 +3769,7 @@ function AppContent() {
           : lifecycleRuns;
         const recentRunsCount = saved
           ? runCountLabel(saved.runs.length, saved.total)
-          : lifecycleRuns.length > 0 ? 'Latest of each kind' : null;
+          : lifecycleRuns.length > 0 ? 'Latest capture, preview and setup' : null;
         
         return (
           <div className="space-y-6">
@@ -3860,7 +3860,7 @@ function AppContent() {
                               run.status === 'partial' || run.status === 'unknown' ? 'bg-warning' : 'bg-destructive'
                             }`} />
                             <div>
-                              <span className="font-medium capitalize">{run.mode}</span>
+                              <span className="font-medium">{runKindLabel(run.mode)}</span>
                               {run.profile && (
                                 <span className="text-muted-foreground ml-2">• {run.profile}</span>
                               )}
@@ -3954,7 +3954,7 @@ function AppContent() {
                                       variant="ghost"
                                       size="sm"
                                       className="h-7 text-xs gap-1"
-                                      onClick={() => openLogViewer(run.artifactPaths!.logFile!, `${run.mode.charAt(0).toUpperCase() + run.mode.slice(1)} Log`)}
+                                      onClick={() => openLogViewer(run.artifactPaths!.logFile!, `${runKindLabel(run.mode)} Log`)}
                                     >
                                       <FileText className="h-3 w-3" />
                                       View log
@@ -4001,7 +4001,7 @@ function AppContent() {
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">Run Artifacts</CardTitle>
-                  <CardDescription className="text-xs">
+                  <CardDescription className="text-xs" data-testid="run-artifacts-count">
                     {runCountLabel(Math.min(savedRuns.runs.length, 10), savedRuns.total)}
                   </CardDescription>
                 </CardHeader>
@@ -4015,7 +4015,7 @@ function AppContent() {
                               summary.outcome === 'success' ? 'bg-success' : 
                               summary.outcome === 'partial' || summary.outcome === 'unknown' ? 'bg-warning' : 'bg-destructive'
                             }`} />
-                            <span className="text-sm font-medium capitalize">{summary.mode}</span>
+                            <span className="text-sm font-medium">{runKindLabel(summary.mode)}</span>
                             {summary.outcome === 'unknown' && <span className="text-xs text-muted-foreground">Outcome unknown</span>}
                             {summary.profileName && (
                               <span className="text-xs text-muted-foreground">• {summary.profileName}</span>
@@ -4049,7 +4049,7 @@ function AppContent() {
                                 className="h-7 text-xs gap-1"
                                 onClick={() => {
                                   const logPath = summary.artifactPaths?.logFile || bundle.logPath;
-                                  openLogViewer(logPath, `${summary.mode.charAt(0).toUpperCase() + summary.mode.slice(1)} Log`);
+                                  openLogViewer(logPath, `${runKindLabel(summary.mode)} Log`);
                                 }}
                               >
                                 <FileText className="h-3 w-3" />
