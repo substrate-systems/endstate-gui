@@ -92,3 +92,6 @@ tmp.json
 # Nested engine repo clone (sibling work, not part of GUI tree)
 /endstate/
 .claude/settings.local.json
+
+# Tool state written under a relative HOME or XDG_STATE_HOME during tests
+.local/
