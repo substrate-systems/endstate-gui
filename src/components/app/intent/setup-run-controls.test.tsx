@@ -35,6 +35,43 @@ describe('SetupRunControls undo', () => {
     expect(screen.getByRole('button', { name: 'Confirm undo' })).toBeInTheDocument();
   });
 
+  it('names the packages a generation switch removes by app, and drops the caveat that said it could not', async () => {
+    const actions = [{ id: 'codium', ref: 'com.vscodium.codium', name: 'VSCodium', status: 'to_install' }];
+    const onRollback = async () => rollbackResult(true, {
+      toNative: 'previous',
+      removedRefs: ['nixpkgs#vscodium', 'nixpkgs#ripgrep'],
+      removedPackages: [{ id: 'codium', ref: 'nixpkgs#vscodium' }, { ref: 'nixpkgs#ripgrep' }],
+    });
+    renderWithProviders(<SetupRunControls onRollback={onRollback} actions={actions as never} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
+    expect(await screen.findByText('To remove · VSCodium')).toBeInTheDocument();
+    expect(screen.getByText('To remove · nixpkgs#ripgrep')).toBeInTheDocument();
+    expect(screen.getAllByText(/^To remove/)).toHaveLength(2);
+    expect(screen.queryByText(/removes packages that this preview does not name/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirm undo' })).toBeInTheDocument();
+  });
+
+  it('keeps the caveat when a preview from an older engine names no removed packages', async () => {
+    await openPreview(async () => rollbackResult(true, { toNative: 'previous', removedPackages: [] }));
+    expect(await screen.findByText(/removes packages that this preview does not name/)).toBeInTheDocument();
+  });
+
+  it('does not repeat the apply note about the user bin folder on the undo card', async () => {
+    await openPreview(async dryRun => rollbackResult(true, {
+      dryRun,
+      removedRefs: ['org.example.Editor'],
+      warnings: [
+        { code: 'user_bin_not_on_path', message: 'Add ~/.local/bin to PATH to use the managed commands.' },
+        { code: 'packages_kept', message: "This run's apps stay installed with the kept preferences." },
+      ],
+    }));
+    expect(await screen.findByText(/apps stay installed/)).toBeInTheDocument();
+    expect(screen.queryByText(/Add ~\/\.local\/bin to PATH/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(screen.queryByText(/Add ~\/\.local\/bin to PATH/)).toBeNull();
+  });
+
   it('headlines a confirmed undo that kept a preference as partial and names the kept row', async () => {
     await openPreview(async dryRun => dryRun
       ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })

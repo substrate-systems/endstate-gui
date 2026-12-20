@@ -545,6 +545,37 @@ describe('SetupFlow — a run that was undone', () => {
     expect(screen.getByText('Removed · VSCodium')).toBeInTheDocument();
   });
 
+  it('stops advising the user bin folder once the run that needed it is undone', async () => {
+    const pathNote = { code: 'user_bin_not_on_path', message: 'Add ~/.local/bin to PATH to use the managed commands.' };
+    const actions = [{ id: 'VSCodium.VSCodium', ref: 'com.vscodium.codium', driver: 'flatpak', name: 'VSCodium', status: 'installed' }];
+    const onApply = vi.fn().mockResolvedValue({
+      installed: 1, alreadyPresent: 0, failed: 0, skipped: 0, stateRunId: 'run-1', warnings: [pathNote],
+      appEvents: [{ app: 'VSCodium.VSCodium', action: 'INSTALLED', name: 'VSCodium', timestamp: 1, statusKey: 'installed' }],
+      actions,
+    });
+    // An engine before 2.35.7 repeats the apply's note in its rollback result.
+    const rollbackRepeatingTheNote = async (_runId: string, dryRun: boolean) => ({
+      success: true,
+      envelope: {
+        schemaVersion: '1.0', cliVersion: 'test', command: 'rollback', runId: 'rb', timestampUtc: '2026-12-20T00:00:00Z', success: true,
+        data: { dryRun, removedRefs: ['com.vscodium.codium'], warnings: [pathNote] },
+      },
+    }) as never;
+    renderWithProviders(
+      <SetupFlow {...baseProps} profiles={[profile]} onPreview={vi.fn().mockResolvedValue({ installed: 1, alreadyPresent: 0, appEvents: [], actions })} onApply={onApply}
+        onVerifyRun={vi.fn()} onRollbackRun={rollbackRepeatingTheNote} />,
+    );
+    await userEvent.click(screen.getByTestId('profile-card-editor'));
+    await userEvent.click(await screen.findByTestId('setup-flow-apply'));
+    expect(await screen.findByText('Setup complete')).toBeInTheDocument();
+    expect(screen.getByText(pathNote.message)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText('App installs undone')).toBeInTheDocument();
+    expect(screen.queryByText(pathNote.message)).toBeNull();
+  });
+
   it('keeps the restored settings rows and the way to undo them once the apps are removed', async () => {
     // Rollback removes packages only: a settings file the run restored is still on disk,
     // so the screen must not report the whole setup as undone or drop its rows.

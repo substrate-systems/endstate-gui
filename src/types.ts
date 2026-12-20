@@ -821,6 +821,8 @@ export interface EndstateRollbackData {
   fromNative?: string;
   toNative?: string;
   removedRefs?: string[];
+  /** On a native dry run, each removed package paired with its app; `id` is absent for an older generation record. Engines before 2.35.7 omit the list. */
+  removedPackages?: Array<{ id?: string; ref: string }>;
   failedRefs?: string[];
   partial?: boolean;
   warning?: string;

@@ -42,7 +42,14 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
   const canConfirm = rollback?.envelope?.success === true && data?.dryRun === true && !data.partial;
   const finished = data?.dryRun === false;
   const undone = !!rollback && undoCompleted(rollback);
-  const appName = (ref: string) => actions?.find(action => action.ref === ref)?.name || ref;
+  // The app's id names it best; a package ref is the fallback, then the ref itself.
+  const packageName = (ref: string, id?: string) =>
+    (id ? actions?.find(action => action.id === id)?.name : undefined) || actions?.find(action => action.ref === ref)?.name || ref;
+  const removedPackages = data?.removedPackages ?? [];
+  const namedRefs = new Set(removedPackages.map(item => item.ref));
+  // The engine's own rollback result repeats the apply's note about the user bin folder (engines before 2.35.7).
+  // An undo may have removed the commands that note advises about, so it is not shown as current.
+  const undoWarnings = data?.warnings?.filter(warning => warning.code !== 'user_bin_not_on_path');
   // A confirmed undo that failed or ended partial leaves the run outstanding in the engine, so the card offers a new preview.
   const retryable = finished && (rollback?.envelope?.success !== true || data?.partial === true);
   const verification = checked?.envelope;
@@ -120,11 +127,12 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
           </p>
           {rollback.envelope?.error && <p role="alert">{rollback.envelope.error.message}</p>}
           {data?.warning && <p>{data.warning}</p>}
-          {data?.warnings?.map(warning => <p key={warning.code}>{warning.message}</p>)}
+          {undoWarnings?.map(warning => <p key={warning.code}>{warning.message}</p>)}
           {data?.toNative && <p>Package generation {data.toNative}</p>}
-          {canConfirm && data?.toNative && <p>The package generation switch removes packages that this preview does not name.</p>}
-          {data?.removedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {appName(ref)}</p>)}
-          {data?.failedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {appName(ref)}</p>)}
+          {canConfirm && data?.toNative && removedPackages.length === 0 && <p>The package generation switch removes packages that this preview does not name.</p>}
+          {removedPackages.map(item => <p key={item.ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {packageName(item.ref, item.id)}</p>)}
+          {data?.removedRefs?.filter(ref => !namedRefs.has(ref)).map(ref => <p key={ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {packageName(ref)}</p>)}
+          {data?.failedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {packageName(ref)}</p>)}
           <SetupSettingResults items={data?.settings} undo />
           {canConfirm && (
             <div className="flex flex-wrap gap-2">
