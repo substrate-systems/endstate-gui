@@ -195,14 +195,32 @@ interface PreviewResult {
   destinationChoicesPath?: string;
 }
 
+function isSelectableSetting(setting: NonNullable<PreviewResult['settings']>[number]): boolean {
+  return setting.status === 'planned' || setting.reason === 'restore_disabled';
+}
+
 function setupRestoreModules(preview: PreviewResult | null): RestoreModuleRef[] {
   const modules = new Map((preview?.restoreModulesAvailable ?? []).map(module => [module.id, module]));
   for (const setting of preview?.settings ?? []) {
-    const selectable = setting.status === 'planned' || setting.reason === 'restore_disabled';
     const id = setting.moduleId;
-    if (selectable && id && !modules.has(id)) modules.set(id, { id, displayName: id });
+    if (isSelectableSetting(setting) && id && !modules.has(id)) modules.set(id, { id, displayName: id });
   }
   return [...modules.values()];
+}
+
+/**
+ * One id per setting the engine lists for these modules, so the settings phrases
+ * count settings and not the modules that hold them. An engine that lists no
+ * setting rows for a module leaves one id for it.
+ */
+function settingIdsOfModules(preview: PreviewResult | null, moduleIds: readonly string[]): string[] {
+  const perModule = new Map<string, number>();
+  for (const setting of preview?.settings ?? []) {
+    if (isSelectableSetting(setting) && setting.moduleId) {
+      perModule.set(setting.moduleId, (perModule.get(setting.moduleId) ?? 0) + 1);
+    }
+  }
+  return moduleIds.flatMap(id => Array<string>(perModule.get(id) ?? 1).fill(id));
 }
 
 export interface SetupPreviewOptions {
@@ -504,6 +522,8 @@ export function SetupFlow({
   const [undoDryRunData, setUndoDryRunData] = useState<EndstateRevertData | null>(null);
   const [undoExecuteData, setUndoExecuteData] = useState<EndstateRevertData | null>(null);
   const [undoError, setUndoError] = useState('');
+  // The run whose package changes a confirmed undo reversed, so its results stop reading as installed.
+  const [undoneRunId, setUndoneRunId] = useState<string | null>(null);
   const previewGenerationRef = useRef(0);
   const activePreviewRef = useRef<{
     profilePath: string;
@@ -574,6 +594,7 @@ export function SetupFlow({
   );
   const partialApply = applyResult?.outcome === 'partial';
   const unknownApply = isUnknownApplyOutcome(applyResult?.outcome);
+  const runUndone = !!applyResult?.stateRunId && applyResult.stateRunId === undoneRunId;
   let applyVerdict = 'Setup complete';
   if (unknownApply) applyVerdict = applyResult?.dryRun ? 'Preview result unknown' : 'Setup result unknown';
   else if (applyResult?.dryRun) {
@@ -581,6 +602,7 @@ export function SetupFlow({
   } else if (applyResult?.outcome === 'failed') applyVerdict = 'Setup failed';
   else if (applyHasErrors) applyVerdict = 'Setup completed with errors';
   else if (partialApply) applyVerdict = 'Setup partially completed';
+  if (runUndone) applyVerdict = 'Setup undone';
   const reduced = prefersReducedMotion();
   const transition = reduced
     ? { duration: 0.01 }
@@ -1383,6 +1405,7 @@ export function SetupFlow({
           const restoreModules = setupRestoreModules(previewResult);
           const availableModuleIds = restoreModules.map((ref) => ref.id);
           const settingsCount = availableModuleIds.length;
+          const availableSettingIds = settingIdsOfModules(previewResult, availableModuleIds);
           // Active settings reflect the user's restore selection
           const activeModuleIds = restoreIntent === 'apps-and-settings' ? selectedModules : [];
           const activeSettingsCount = activeModuleIds.length;
@@ -1477,8 +1500,8 @@ export function SetupFlow({
                         ].filter(Boolean).join(', ')}
                         {previewResult.appEvents.length === 0 && settingsCount > 0 && ' · '}
                         {settingsCount > 0 && (activeSettingsCount > 0
-                          ? `${settingsModulesPhrase(activeModuleIds)} selected`
-                          : `${settingsModulesPhrase(availableModuleIds)} available`)}
+                          ? `${settingsModulesPhrase(settingIdsOfModules(previewResult, activeModuleIds))} selected`
+                          : `${settingsModulesPhrase(availableSettingIds)} available`)}
                       </p>
                     )}
                   </div>
@@ -1702,7 +1725,7 @@ export function SetupFlow({
                         className="rounded-lg border border-border bg-muted/20 px-4 py-3 text-xs text-muted-foreground"
                         data-testid="settings-restore-off-summary"
                       >
-                        {settingsModulesPhrase(availableModuleIds)} {settingsCount === 1 ? 'is' : 'are'} available but won&apos;t be restored
+                        {settingsModulesPhrase(availableSettingIds)} {availableSettingIds.length === 1 ? 'is' : 'are'} available but won&apos;t be restored
                       </div>
                     )}
                     <RestoreIntentToggle
@@ -1919,13 +1942,15 @@ export function SetupFlow({
             exit={{ opacity: 0, y: -8 }}
             transition={transition}
           >
-            <Card className={`border-l-2 ${applyHasErrors || partialApply || unknownApply ? 'border-l-amber-500/50' : 'border-l-green-500/50'}`}>
+            <Card className={`border-l-2 ${runUndone ? 'border-l-border' : applyHasErrors || partialApply || unknownApply ? 'border-l-amber-500/50' : 'border-l-green-500/50'}`}>
               <CardContent className="py-6 px-6">
                 {/* The verdict only: the filter chips below are the one place
                     for the counts. A run with no rows has no chips, so its
                     header keeps the app counts. */}
                 <div className="flex items-center gap-3 mb-4">
-                  {applyHasErrors || partialApply || unknownApply ? (
+                  {runUndone ? (
+                    <RotateCcw className="h-5 w-5 flex-shrink-0 text-muted-foreground" />
+                  ) : applyHasErrors || partialApply || unknownApply ? (
                     <XCircle className="h-5 w-5 flex-shrink-0 text-amber-500" />
                   ) : (
                     <CheckCircle2 className="h-5 w-5 flex-shrink-0 text-green-500" />
@@ -1934,7 +1959,7 @@ export function SetupFlow({
                     <p className="text-sm font-medium">
                       {applyVerdict}
                     </p>
-                    {applyResult.appEvents.length === 0 && applyDisplayAppCounts.total > 0 && (
+                    {!runUndone && applyResult.appEvents.length === 0 && applyDisplayAppCounts.total > 0 && (
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {applyResult.dryRun
                           ? `${applyDisplayAppCounts.installed} would be installed, ${applyDisplayAppCounts.present} already present`
@@ -1947,7 +1972,9 @@ export function SetupFlow({
                   </div>
                 </div>
 
-                {applyResult.error && (
+                {/* After an undo, the run's own rows (INSTALLED, Restored) are no longer true;
+                    the undo result below lists what was reversed. */}
+                {!runUndone && applyResult.error && (
                   <div className="mb-4 rounded-md border border-red-500/30 bg-red-500/5 px-3 py-2" role="alert">
                     <p className="text-sm text-foreground">{applyResult.error.message}</p>
                     {applyResult.error.remediation && (
@@ -1958,10 +1985,10 @@ export function SetupFlow({
                   </div>
                 )}
 
-                <CommandWarningList warnings={applyResult.warnings} />
-                <DestinationSetupDetails actions={applyResult.actions} />
-                <SetupSettingResults items={applyResult.settings} />
-                {restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (
+                {!runUndone && <CommandWarningList warnings={applyResult.warnings} />}
+                {!runUndone && <DestinationSetupDetails actions={applyResult.actions} />}
+                {!runUndone && <SetupSettingResults items={applyResult.settings} />}
+                {!runUndone && restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (
                   <ConfigResolutionList
                     resolutions={applyResult.configResolutions ?? []}
                     moduleDisplayNames={applyModuleDisplayNames}
@@ -1969,7 +1996,7 @@ export function SetupFlow({
                 )}
 
                 {/* Activity summary */}
-                {applyResult.appEvents.length > 0 && (() => {
+                {!runUndone && applyResult.appEvents.length > 0 && (() => {
                   const fullConfigMap = applyProfileConfigMap;
                   // Filter config map to only include entries for modules the user selected
                   const applyConfigMap = selectedModules.length > 0
@@ -2214,6 +2241,8 @@ export function SetupFlow({
                     key={applyResult.stateRunId}
                     onVerify={onVerifyRun ? () => onVerifyRun(selectedProfile, previewResult?.destinationChoicesPath, applyResult.onlyAppIds, applyResult.restoredModules) : undefined}
                     onRollback={onRollbackRun ? dryRun => onRollbackRun(applyResult.stateRunId!, dryRun) : undefined}
+                    onUndone={() => setUndoneRunId(applyResult.stateRunId ?? null)}
+                    actions={applyResult.actions}
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">

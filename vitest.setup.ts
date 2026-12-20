@@ -4,11 +4,15 @@ import '@testing-library/jest-dom/vitest';
 import * as React from 'react';
 
 // Mock framer-motion to avoid animation issues in tests
+// One component per element name: a new component on every access would remount the
+// whole subtree on each render, which the real library never does.
+const motionComponents = new Map<string | symbol, unknown>();
 vi.mock('framer-motion', () => ({
   motion: new Proxy(
     {},
     {
       get: (_target, prop) => {
+        if (motionComponents.has(prop)) return motionComponents.get(prop);
         const Component = React.forwardRef((props: any, ref: any) => {
           const { children, ...rest } = props;
           // Remove framer-motion specific props
@@ -27,6 +31,7 @@ vi.mock('framer-motion', () => ({
           return React.createElement(prop as string, { ...cleanProps, ref }, children);
         });
         Component.displayName = `motion.${String(prop)}`;
+        motionComponents.set(prop, Component);
         return Component;
       },
     }

@@ -1,14 +1,25 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { EngineExecResult } from '@/lib/engine-exec';
-import type { EndstateEnvelope, EndstateRollbackData, EndstateVerifyData } from '@/types';
+import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, EndstateVerifyData } from '@/types';
 import { SetupSettingResults, reasonText } from './destination-setup-details';
 
 type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
 
-export function SetupRunControls({ onVerify, onRollback }: {
+/** A confirmed undo that reversed everything it set out to. */
+function undoCompleted(result: CheckResult<EndstateRollbackData>): boolean {
+  const data = result.envelope?.data;
+  return data?.dryRun === false && result.envelope?.success === true && !data.partial
+    && !data.settings?.some(item => item.status === 'kept');
+}
+
+export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
   onVerify?: () => Promise<CheckResult<EndstateVerifyData>>;
   onRollback?: (dryRun: boolean) => Promise<CheckResult<EndstateRollbackData>>;
+  /** Called once a confirmed undo has reversed the run, so the screen can stop describing it as installed. */
+  onUndone?: () => void;
+  /** The run's apps, to name the packages that undo lists by reference. */
+  actions?: ApplyAction[];
 }) {
   const [pending, setPending] = useState('');
   const working = pending !== '';
@@ -19,6 +30,8 @@ export function SetupRunControls({ onVerify, onRollback }: {
   const data = rollback?.envelope?.data;
   const canConfirm = rollback?.envelope?.success === true && data?.dryRun === true && !data.partial;
   const finished = data?.dryRun === false;
+  const undone = !!rollback && undoCompleted(rollback);
+  const appName = (ref: string) => actions?.find(action => action.ref === ref)?.name || ref;
   // A confirmed undo that failed or ended partial leaves the run outstanding in the engine, so the card offers a new preview.
   const retryable = finished && (rollback?.envelope?.success !== true || data?.partial === true);
   const verification = checked?.envelope;
@@ -56,7 +69,9 @@ export function SetupRunControls({ onVerify, onRollback }: {
     setPreviewed(dryRun);
     if (!dryRun) setChecked(null);
     try {
-      setRollback(await onRollback(dryRun));
+      const result = await onRollback(dryRun);
+      setRollback(result);
+      if (undoCompleted(result)) onUndone?.();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Undo result unavailable.');
     } finally {
@@ -67,7 +82,7 @@ export function SetupRunControls({ onVerify, onRollback }: {
   return (
     <section aria-label="Run actions" className="mt-4 space-y-3">
       <div className="flex flex-wrap gap-2">
-        {onVerify && <Button variant="secondary" disabled={working} onClick={() => void verify()}>Verify setup</Button>}
+        {onVerify && !undone && <Button variant="secondary" disabled={working} onClick={() => void verify()}>Verify setup</Button>}
         {onRollback && !canConfirm && (!finished || retryable) && (
           <Button variant="secondary" disabled={working} title="Reverses the apps and portable preferences this setup changed. Restored configuration files stay with Undo settings. Files that Home Manager activated on Linux stay as they are." onClick={() => void undo(true)}>Preview undo</Button>
         )}
@@ -93,15 +108,15 @@ export function SetupRunControls({ onVerify, onRollback }: {
       {rollback && (
         <div className="space-y-2 rounded-md border p-3 text-xs">
           <p className="font-medium">
-            {canConfirm ? 'Undo preview' : previewed && rollback.envelope ? 'Undo preview unavailable' : data?.partial || data?.settings?.some(item => item.status === 'kept') ? 'Undo partially completed' : finished && rollback.envelope?.success ? 'Undo complete' : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
+            {canConfirm ? 'Undo preview' : previewed && rollback.envelope ? 'Undo preview unavailable' : data?.partial || data?.settings?.some(item => item.status === 'kept') ? 'Undo partially completed' : undone ? 'Undo complete' : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
           </p>
           {rollback.envelope?.error && <p role="alert">{rollback.envelope.error.message}</p>}
           {data?.warning && <p>{data.warning}</p>}
           {data?.warnings?.map(warning => <p key={warning.code}>{warning.message}</p>)}
           {data?.toNative && <p>Package generation {data.toNative}</p>}
           {canConfirm && data?.toNative && <p>The package generation switch removes packages that this preview does not name.</p>}
-          {data?.removedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {ref}</p>)}
-          {data?.failedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {ref}</p>)}
+          {data?.removedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {appName(ref)}</p>)}
+          {data?.failedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {appName(ref)}</p>)}
           <SetupSettingResults items={data?.settings} undo />
           {canConfirm && (
             <div className="flex flex-wrap gap-2">

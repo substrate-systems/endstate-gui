@@ -358,6 +358,25 @@ describe('SetupFlow — Restore module selection', () => {
     );
   });
 
+  it('counts the settings the engine lists, not the modules that hold them', async () => {
+    const row = (moduleId: string, id: string) => ({
+      appId: moduleId, moduleId, id, class: 'app', status: 'skipped', reason: 'restore_disabled',
+    });
+    const onPreview = vi.fn().mockResolvedValue({
+      ...makePreviewWithModules(),
+      settings: [row('vscode', 'editor.fontSize'), row('vscode', 'editor.tabSize'), row('vscode', 'workbench.theme'), row('git', 'user.name')],
+    });
+
+    renderWithProviders(<SetupFlow {...baseProps} onPreview={onPreview} />);
+
+    await userEvent.click(screen.getByText('test-profile'));
+    await screen.findByText('Preview complete');
+    expect(screen.getByText(/4 settings available/)).toBeInTheDocument();
+    expect(screen.getByTestId('settings-restore-off-summary')).toHaveTextContent(
+      "4 settings are available but won't be restored",
+    );
+  });
+
   it('keeps Windows settings out of the preview settings chip and counts them apart', async () => {
     const preview = makePreviewWithModules();
     const onPreview = vi.fn().mockResolvedValue({

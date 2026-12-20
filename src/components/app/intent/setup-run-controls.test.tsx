@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen } from '../../../test/test-utils';
 import { SetupRunControls } from './setup-run-controls';
@@ -67,6 +67,35 @@ describe('SetupRunControls undo retry', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     expect(await screen.findByText('Undo complete')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Preview undo' })).toBeNull();
+  });
+});
+
+describe('SetupRunControls undone run', () => {
+  const actions = [{ id: 'VSCodium', ref: 'com.vscodium.codium', driver: 'flatpak', name: 'VSCodium', status: 'to_install' }];
+
+  it('names packages by app, and tells the screen the run is undone instead of offering to verify it', async () => {
+    const onUndone = vi.fn();
+    const onRollback = async (dryRun: boolean) => rollbackResult(true, { dryRun, removedRefs: ['com.vscodium.codium', 'org.example.Unknown'] });
+    renderWithProviders(<SetupRunControls onVerify={vi.fn() as never} onRollback={onRollback} onUndone={onUndone} actions={actions as never} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
+    expect(await screen.findByText('To remove · VSCodium')).toBeInTheDocument();
+    expect(screen.getByText('To remove · org.example.Unknown')).toBeInTheDocument();
+    expect(onUndone).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText('Removed · VSCodium')).toBeInTheDocument();
+    expect(onUndone).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Verify setup' })).toBeNull();
+  });
+
+  it('does not call a partly kept undo undone', async () => {
+    const onUndone = vi.fn();
+    const onRollback = async (dryRun: boolean) => rollbackResult(true, dryRun ? {} : { dryRun: false, partial: true });
+    renderWithProviders(<SetupRunControls onVerify={vi.fn() as never} onRollback={onRollback} onUndone={onUndone} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(onUndone).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Verify setup' })).toBeInTheDocument();
   });
 });
 

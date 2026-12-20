@@ -148,7 +148,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await page.getByRole('option', { name: 'Keep current output' }).click();
   await expect(output).toContainText('Keep current output');
   const nonFree = page.getByRole('checkbox', { name: 'Allow non-free software' });
-  const media = page.getByRole('combobox', { name: 'Destination choice for winget:Example.Media' });
+  const media = page.getByRole('combobox', { name: 'Destination choice for Media App' });
   await expect(nonFree).not.toBeChecked();
   await media.click();
   await page.getByRole('option', { name: 'Allow this match with differences' }).click();
@@ -161,7 +161,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await media.click();
   await page.getByRole('option', { name: 'Use default match' }).click();
   await expect(media).toContainText('Use default match');
-  const choice = page.getByRole('combobox', { name: 'Destination choice for winget:Example.Editor' });
+  const choice = page.getByRole('combobox', { name: /^Destination choice for (Source|Alternate) Editor$/ });
   await choice.click();
   const cdp = await page.context().newCDPSession(page);
   const { nodes } = await cdp.send('Accessibility.getFullAXTree');

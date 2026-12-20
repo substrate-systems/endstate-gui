@@ -21,6 +21,8 @@ const reasons = new Map(Object.entries({
   setting_owner_unavailable: 'This setting needs a matching installation of the original app.',
   invalid_setting: 'This value is outside the supported range.',
   setting_unreadable: 'Endstate could not read this setting.',
+  // Engine reason on an install row whose package is not on this computer yet.
+  missing: 'Not installed on this computer yet.',
   no_package_identity: 'The profile has no package ID for this app.',
   conflicting_install_claim: 'The catalogue lists conflicting packages.',
   ambiguous_install: 'The catalogue lists several possible installers.',
@@ -85,6 +87,7 @@ export function DestinationSetupDetails({
             <p className="break-words text-muted-foreground">
               {reason ?? (mapping.class === 'exact' ? 'Exact match' : mapping.class === 'lossy' ? 'Approved match with differences' : 'Mapping status unknown')}
             </p>
+            {!native && action.ref && <p className="break-words text-muted-foreground">Matched package · {action.ref}</p>}
             {mapping.note && <p className="mt-1 break-words text-muted-foreground">{mapping.note}</p>}
             {native && (
               <details className="mt-2 break-words">
@@ -117,7 +120,7 @@ export function DestinationSetupDetails({
                   if (alternative) onChange(sourceId, { alternative: alternative.id });
                 }
               }}>
-                <SelectTrigger aria-label={`Destination choice for ${sourceId}`} className="mt-2 h-8">
+                <SelectTrigger aria-label={`Destination choice for ${name}`} className="mt-2 h-8">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

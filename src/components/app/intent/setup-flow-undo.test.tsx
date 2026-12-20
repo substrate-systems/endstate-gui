@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen, waitFor } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 import type { EndstateEnvelope, EndstateRevertData } from '../../../types';
@@ -298,5 +299,45 @@ describe('SetupFlow — Undo settings', () => {
     await waitFor(() => {
       expect(screen.getByText('Test Profile')).toBeInTheDocument();
     });
+  });
+});
+
+describe('SetupFlow — a run that was undone', () => {
+  const profile = { name: 'editor', path: '/profiles/editor.jsonc', displayName: 'Editor setup' };
+  const rollback = async (_runId: string, dryRun: boolean) => ({
+    success: true,
+    envelope: {
+      schemaVersion: '1.0', cliVersion: 'test', command: 'rollback', runId: 'rb', timestampUtc: '2026-12-20T00:00:00Z', success: true,
+      data: { dryRun, removedRefs: ['com.vscodium.codium'] },
+    },
+  }) as never;
+
+  it('stops calling the setup complete once its apps are removed, and names them by app', async () => {
+    const onPreview = vi.fn().mockResolvedValue({
+      installed: 1, alreadyPresent: 0,
+      appEvents: [{ app: 'VSCodium.VSCodium', action: 'To install', name: 'VSCodium', timestamp: 1, statusKey: 'to_install' }],
+      actions: [{ id: 'VSCodium.VSCodium', ref: 'com.vscodium.codium', driver: 'flatpak', name: 'VSCodium', status: 'to_install' }],
+    });
+    const onApply = vi.fn().mockResolvedValue({
+      installed: 1, alreadyPresent: 0, failed: 0, skipped: 0, stateRunId: 'run-1',
+      appEvents: [{ app: 'VSCodium.VSCodium', action: 'INSTALLED', name: 'VSCodium', timestamp: 1, statusKey: 'installed' }],
+      actions: [{ id: 'VSCodium.VSCodium', ref: 'com.vscodium.codium', driver: 'flatpak', name: 'VSCodium', status: 'installed' }],
+    });
+    renderWithProviders(
+      <SetupFlow {...baseProps} profiles={[profile]} onPreview={onPreview} onApply={onApply}
+        onVerifyRun={vi.fn()} onRollbackRun={rollback} />,
+    );
+    await userEvent.click(screen.getByTestId('profile-card-editor'));
+    await userEvent.click(await screen.findByTestId('setup-flow-apply'));
+    expect(await screen.findByText('Setup complete')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
+    expect(await screen.findByText('To remove · VSCodium')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm undo' }));
+
+    expect(await screen.findByText('Setup undone')).toBeInTheDocument();
+    expect(screen.queryByText('Setup complete')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Verify setup' })).toBeNull();
+    expect(screen.getByText('Removed · VSCodium')).toBeInTheDocument();
   });
 });
