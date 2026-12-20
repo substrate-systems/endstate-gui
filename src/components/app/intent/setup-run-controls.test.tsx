@@ -131,4 +131,25 @@ describe('SetupRunControls verify', () => {
     expect(screen.getByText(/Player · Not checked · You chose to skip this app\./)).toBeInTheDocument();
     expect(screen.getByText(/Settings restoration is off\./)).toBeInTheDocument();
   });
+
+  it('names each app the check passed, as it does each setting', async () => {
+    const verify = async () => ({
+      success: true,
+      envelope: {
+        schemaVersion: '1.0', cliVersion: 'test', command: 'verify', runId: 'run', timestampUtc: '2026-12-20T00:00:00Z', success: true,
+        data: {
+          summary: { total: 2, pass: 2, fail: 0 },
+          results: [
+            { type: 'app', id: 'VSCodium', name: 'VSCodium', status: 'pass' },
+            { type: 'setting', id: 'editor.fontSize', name: 'apps.vscodium', status: 'pass' },
+          ],
+        },
+      },
+    }) as never;
+    renderWithProviders(<SetupRunControls onVerify={verify} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Verify setup' }));
+    expect(await screen.findByText('2 of 2 checks passed')).toBeInTheDocument();
+    expect(screen.getByText('VSCodium · Verified')).toBeInTheDocument();
+    expect(screen.getByText(/editor\.fontSize/).closest('li')).toHaveTextContent('Verified');
+  });
 });

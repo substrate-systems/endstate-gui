@@ -14,6 +14,15 @@ function undoCompleted(result: CheckResult<EndstateRollbackData>): boolean {
     && !data.settings?.some(item => item.status === 'kept');
 }
 
+type VerifyItem = NonNullable<EndstateVerifyData['results']>[number];
+
+/** What the check found for one app, in the words the setting rows use. */
+function appVerdict(item: VerifyItem): string {
+  if (item.status === 'pass') return 'Verified';
+  if (item.status === 'skipped') return `Not checked${item.message ? ` · ${item.message}` : item.reason ? ` · ${reasonText(item.reason)}` : ''}`;
+  return item.message || 'Check failed';
+}
+
 export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
   onVerify?: () => Promise<CheckResult<EndstateVerifyData>>;
   onRollback?: (dryRun: boolean) => Promise<CheckResult<EndstateRollbackData>>;
@@ -97,11 +106,8 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
             {verificationTitle}
           </p>
           {summary && <p>{summary.pass} of {summary.total} checks passed</p>}
-          {failed?.filter(item => item.type !== 'setting').map(item => (
-            <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · {item.message || 'Check failed'}</p>
-          ))}
-          {items?.filter(item => item.status === 'skipped' && item.type !== 'setting').map(item => (
-            <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · Not checked{item.message ? ` · ${item.message}` : item.reason ? ` · ${reasonText(item.reason)}` : ''}</p>
+          {items?.filter(item => item.type !== 'setting').map(item => (
+            <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · {appVerdict(item)}</p>
           ))}
           {checked.envelope?.error && <p>{checked.envelope.error.message}</p>}
           <SetupSettingResults items={checked.envelope?.data?.results?.filter(item => item.type === 'setting')} />
