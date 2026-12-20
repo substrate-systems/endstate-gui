@@ -84,7 +84,7 @@ pub struct ProfileSummary {
 /// All engine process spawn sites MUST use this helper instead of Command::new(exe)
 /// directly. See CLAUDE.md (Rust Backend).
 pub fn build_engine_command(exe: impl AsRef<OsStr>, args: &[String]) -> Command {
-    let mut cmd = Command::new(exe);
+    let mut cmd = crate::child_env::host_command(exe);
     cmd.args(args);
 
     // Pass through ENDSTATE_ROOT so the Go binary can find modules/, payload/, etc.
@@ -712,21 +712,21 @@ pub fn rename_file(old_path: &str, new_path: &str) -> Result<(), String> {
 pub fn open_folder(path: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer")
+        crate::child_env::host_command("explorer")
             .arg(path)
             .spawn()
             .map_err(|e| format!("Failed to open folder: {}", e))?;
     }
     #[cfg(target_os = "macos")]
     {
-        Command::new("open")
+        crate::child_env::host_command("open")
             .arg(path)
             .spawn()
             .map_err(|e| format!("Failed to open folder: {}", e))?;
     }
     #[cfg(target_os = "linux")]
     {
-        Command::new("xdg-open")
+        crate::child_env::host_command("xdg-open")
             .arg(path)
             .spawn()
             .map_err(|e| format!("Failed to open folder: {}", e))?;

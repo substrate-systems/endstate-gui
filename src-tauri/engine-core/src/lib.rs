@@ -11,6 +11,7 @@
 //! existing call sites keep compiling; the standalone binary uses `bridge`.
 
 pub mod broadcast;
+pub mod child_env;
 pub mod cmd;
 pub mod destination_choices;
 pub mod engine;
