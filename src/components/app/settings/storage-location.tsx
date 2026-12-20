@@ -4,12 +4,14 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { browseStorageFolder, getProfilesDirectory, invoke } from '@/lib/tauri-bridge';
+import { fullFolderPathMessage, isFullFolderPath, isUnixHost, useHostOs } from '@/lib/host-os';
 import { PROVIDER_NAMES, isWithinWindowsPath, syncDestination, unsupportedSyncFolders, type StorageDestination, type SyncProviderDiscovery } from '@/lib/storage-destination';
 
 export function StorageLocation({ destination, onChange }: {
   destination: StorageDestination | null;
   onChange: (destination: StorageDestination | null) => void;
 }) {
+  const hostOs = useHostOs();
   const [providers, setProviders] = useState<SyncProviderDiscovery[]>([]);
   const [defaultPath, setDefaultPath] = useState('');
   const [error, setError] = useState('');
@@ -20,8 +22,11 @@ export function StorageLocation({ destination, onChange }: {
   useEffect(() => { if (destination === null) setCustom(false); }, [destination]);
   useEffect(() => { setDraft(destination?.path || ''); }, [destination?.path]);
   const commitDraft = () => {
-    if (!draft.trim()) { setDraft(destination?.path || ''); return; }
-    if (draft !== destination?.path) onChange({ kind: 'folder', path: draft });
+    if (!draft.trim()) { setDraft(destination?.path || ''); setError(''); return; }
+    if (draft === destination?.path) return;
+    if (!isFullFolderPath(draft, hostOs)) { setError(fullFolderPathMessage(hostOs)); return; }
+    setError('');
+    onChange({ kind: 'folder', path: draft });
   };
   useEffect(() => {
     let cancelled = false;
@@ -38,6 +43,9 @@ export function StorageLocation({ destination, onChange }: {
   const selected = custom ? 'custom' : destination === null ? 'default' :
     (!custom && locations.find(l => isWithinWindowsPath(destination.path, syncDestination(l.path).path) &&
       isWithinWindowsPath(syncDestination(l.path).path, destination.path))?.id) || 'custom';
+  // Sync-folder discovery only exists on Windows, so on Linux and macOS every
+  // provider answers "unsupported" with the same text: show it once, unlabelled.
+  const discoveryUnsupported = isUnixHost(hostOs) && providers.length > 0 && providers.every(p => p.status === 'unsupported');
   const syncedDefault = providers.find(p => p.provider === 'onedrive')?.locations.some(l => isWithinWindowsPath(defaultPath, l.path));
   return <Card>
     <CardHeader>
@@ -55,13 +63,14 @@ export function StorageLocation({ destination, onChange }: {
       }}>
         <div className="flex items-start gap-2">
           <RadioGroupItem id="storage-default" value="default" />
-          <label htmlFor="storage-default" className="text-sm">Documents (default)
+          <label htmlFor="storage-default" className="text-sm">{isUnixHost(hostOs) ? 'Default folder' : 'Documents (default)'}
             {syncedDefault && <span className="block text-xs text-muted-foreground">Synced with OneDrive</span>}
             <span className="block text-xs text-muted-foreground break-all">{defaultPath}</span>
           </label>
         </div>
         {providers.length === 0 && <p className="text-sm text-muted-foreground">Looking for sync folders...</p>}
-        {providers.map(provider => <div key={provider.provider} className="space-y-2">
+        {discoveryUnsupported && <p className="text-xs text-muted-foreground">{providers[0].message}</p>}
+        {!discoveryUnsupported && providers.map(provider => <div key={provider.provider} className="space-y-2">
           {provider.locations.map(location => <div key={location.id} className="flex items-start gap-2">
             <RadioGroupItem id={`storage-${location.id}`} value={location.id} />
             <label htmlFor={`storage-${location.id}`} className="text-sm">{location.label}
@@ -80,7 +89,7 @@ export function StorageLocation({ destination, onChange }: {
       <div className="flex gap-2">
         <Input aria-label="Custom storage folder" value={draft}
           placeholder="Enter a folder path"
-          onChange={e => { setCustom(true); setDraft(e.target.value); }}
+          onChange={e => { setCustom(true); setError(''); setDraft(e.target.value); }}
           onBlur={commitDraft}
           onKeyDown={e => { if (e.key === 'Enter') commitDraft(); }} />
         <Button variant="secondary" onClick={async () => {

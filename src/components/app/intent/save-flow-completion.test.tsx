@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, renderWithProviders, screen, waitFor } from '../../../test/test-utils';
 import { SaveFlow, type SaveFlowProps } from './save-flow';
+import { HostOsContext, type HostOs } from '@/lib/host-os';
 
 const captureResult = {
   count: 1,
@@ -59,9 +60,9 @@ const captureResultMixedCoverage = {
   ],
 };
 
-async function scanCapture(result: unknown = captureResultWithSettings) {
+async function scanCapture(result: unknown = captureResultWithSettings, hostOs: HostOs | null = null) {
   renderWithProviders(
-    <SaveFlow
+    <HostOsContext.Provider value={hostOs}><SaveFlow
       onBack={vi.fn()}
       engineConnected={true}
       isRunning={false}
@@ -69,7 +70,7 @@ async function scanCapture(result: unknown = captureResultWithSettings) {
       liveAppEvents={[]}
       onStartCapture={vi.fn().mockResolvedValue(result)}
       onSaveToFile={vi.fn()}
-    />,
+    /></HostOsContext.Provider>,
   );
 
   fireEvent.click(screen.getByRole('button', { name: /start scan/i }));
@@ -118,6 +119,13 @@ describe('SaveFlow completion', () => {
 
     expect(screen.getByText('Apps found on this PC')).toBeInTheDocument();
     expect(screen.getByText(/included for setup/i)).toBeInTheDocument();
+  });
+
+  it('names the computer the scan ran on without saying PC on Linux', async () => {
+    await scanCapture(captureResultWithSettings, 'linux');
+
+    expect(screen.getByText('Apps found on this computer')).toBeInTheDocument();
+    expect(screen.queryByText(/this PC/)).toBeNull();
   });
 
   it('labels captured settings without implying installer ownership', async () => {

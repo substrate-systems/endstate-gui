@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, screen } from '@/test/test-utils';
 import userEvent from '@testing-library/user-event';
 import { HostedBackupSignedOut } from './hosted-backup-signed-out';
+import { HostOsContext } from '@/lib/host-os';
 
 describe('HostedBackupSignedOut', () => {
   it('limits the restore claim to another Windows PC and supported setup content', () => {
@@ -17,6 +18,17 @@ describe('HostedBackupSignedOut', () => {
     expect(screen.getByText(/Endstate application list and supported non-secret settings/i)).toBeInTheDocument();
     expect(screen.queryByText(/any machine/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/€4|billed monthly|substratesystems\.io/i)).not.toBeInTheDocument();
+  });
+
+  it('does not promise a Windows PC to a Linux or macOS host', () => {
+    renderWithProviders(
+      <HostOsContext.Provider value="darwin">
+        <HostedBackupSignedOut onSignIn={vi.fn()} onCreateAccount={vi.fn()} onUsePurchaseCode={vi.fn()} />
+      </HostOsContext.Provider>,
+    );
+
+    expect(screen.getByText(/ready to restore on another computer/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Windows/)).toBeNull();
   });
 
   it('exposes purchase-code fallback beside sign-in and account creation', async () => {

@@ -155,6 +155,7 @@ pub fn copy_file(source_path: &str, dest_path: &str) -> Result<(), String> {
         return Err(format!("Source file does not exist: {}", source_path));
     }
     if let Some(parent) = dest.parent() {
+        require_full_folder_path(parent)?;
         fs::create_dir_all(parent)
             .map_err(|e| format!("Failed to create destination directory: {}", e))?;
     }
@@ -188,10 +189,31 @@ pub fn cleanup_capture_cache() -> Result<(), String> {
     Ok(())
 }
 
+/// A folder that a person chose for their setups must be a full path on this
+/// computer. Anything else, such as `Documents`, `~/Setups`, a `file://` address
+/// or a path of another OS, would resolve against the app's working directory
+/// and create a folder named after it there. `~` is refused, not expanded: the
+/// stored text is the folder, and nothing else in the app expands it.
+/// Windows keeps its valid forms: `C:\x`, `C:/x` and `\\server\share\x`.
+pub fn require_full_folder_path(path: &Path) -> Result<(), String> {
+    if path.is_absolute() && !path.to_string_lossy().contains('\0') {
+        return Ok(());
+    }
+    Err(if cfg!(windows) {
+        "That isn't a full folder path. Enter one that starts with a drive letter, like C:\\Users\\you\\Setups."
+    } else if cfg!(target_os = "macos") {
+        "That isn't a full folder path. Enter one that starts with /, like /Users/you/Setups."
+    } else {
+        "That isn't a full folder path. Enter one that starts with /, like /home/you/Setups."
+    }
+    .to_string())
+}
+
 pub fn ensure_dir(path: &str) -> Result<(), String> {
     if path.is_empty() {
         return Err("Directory path cannot be empty".to_string());
     }
+    require_full_folder_path(Path::new(path))?;
     fs::create_dir_all(path).map_err(|e| format!("Failed to create directory: {}", e))
 }
 
@@ -216,6 +238,7 @@ struct StagingDirectory {
 
 impl StagingDirectory {
     fn create(profiles_dir: &Path) -> Result<Self, String> {
+        require_full_folder_path(profiles_dir)?;
         fs::create_dir_all(profiles_dir)
             .map_err(|e| format!("Failed to create profiles directory: {}", e))?;
 
@@ -410,6 +433,7 @@ fn require_valid_profile(path: &Path) -> Result<(), String> {
 }
 
 fn create_staged_manifest(profiles_dir: &Path, content: &[u8]) -> Result<PathBuf, String> {
+    require_full_folder_path(profiles_dir)?;
     fs::create_dir_all(profiles_dir)
         .map_err(|e| format!("Failed to create profiles directory: {}", e))?;
 
@@ -1594,8 +1618,9 @@ pub fn validate_profile(path: &str) -> Result<ValidationResult, String> {
 #[cfg(test)]
 mod profile_validation_tests {
     use super::{
-        extract_zip_profile, import_profile, import_profile_text, import_zip_from_base64,
-        list_manifest_files, validate_config_payload_root, validate_profile_object,
+        copy_file, ensure_dir, extract_zip_profile, import_profile, import_profile_text,
+        import_zip_from_base64, list_manifest_files, require_full_folder_path,
+        validate_config_payload_root, validate_profile_object,
     };
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use serde_json::json;
@@ -1762,6 +1787,60 @@ mod profile_validation_tests {
             .collect::<Vec<_>>();
         names.sort();
         names
+    }
+
+    /// A stored value that is not a full path used to create a folder named after
+    /// it in the working directory. Each unique name proves that nothing is made.
+    #[test]
+    fn a_storage_folder_that_is_not_a_full_path_is_refused_and_creates_nothing() {
+        let source = TestDir::new("refused-source");
+        let profile = source.path().join("setup.jsonc");
+        fs::write(&profile, VALID_V1).expect("write profile");
+        let tag = format!("endstate-refused-{}", std::process::id());
+        let rejected = [
+            format!("C:\\Users\\x\\{tag}\\Endstate"),
+            format!("\\\\server\\share\\{tag}"),
+            format!("~/{tag}"),
+            format!("file:///tmp/{tag}"),
+            format!("{tag}-Documents"),
+            format!("./{tag}"),
+        ];
+        for value in &rejected {
+            assert!(
+                require_full_folder_path(Path::new(value)).is_err(),
+                "{value}"
+            );
+            assert!(ensure_dir(value).is_err(), "{value}");
+            assert!(
+                import_profile_text(VALID_V1, "setup.jsonc", value).is_err(),
+                "{value}"
+            );
+            assert!(
+                import_profile(profile.to_str().expect("profile path"), value).is_err(),
+                "{value}"
+            );
+            let dest = format!("{value}/setup.jsonc");
+            assert!(
+                copy_file(profile.to_str().expect("profile path"), &dest).is_err(),
+                "{value}"
+            );
+            assert!(
+                crate::storage::save_profile(&dest, VALID_V1, None, true).is_err(),
+                "{value}"
+            );
+            assert!(!Path::new(value).exists(), "{value} was created");
+        }
+        assert!(!Path::new(&format!("{tag}-Documents")).exists());
+    }
+
+    #[test]
+    fn a_full_path_on_this_computer_is_accepted_and_created() {
+        let root = TestDir::new("accepted-folder");
+        let nested = root.path().join("Setups").join("deep");
+        let nested = nested.to_str().expect("folder path");
+        assert!(require_full_folder_path(Path::new(nested)).is_ok());
+        ensure_dir(nested).expect("create folder");
+        assert!(Path::new(nested).is_dir());
     }
 
     #[test]

@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen } from '@/test/test-utils';
 import { SubscriptionBanner } from './subscription-banner';
+import { HostOsContext } from '@/lib/host-os';
 import type { SubscriptionStatus } from '@/types';
 
 // Banner is presentational — no side-effecting imports to mock. Side effects
@@ -81,6 +82,13 @@ describe('SubscriptionBanner', () => {
     expect(screen.getByText(/another Windows PC/i)).toBeInTheDocument();
     expect(screen.getByText(/Encrypted Endstate application lists and supported non-secret settings/i)).toBeInTheDocument();
     expect(screen.queryByText(/any machine/i)).not.toBeInTheDocument();
+  });
+
+  it('does not promise a Windows PC to a Linux or macOS host', () => {
+    renderWithProviders(<HostOsContext.Provider value="linux"><SubscriptionBanner status="none" /></HostOsContext.Provider>);
+
+    expect(screen.getByText(/ready for another computer/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Windows/)).toBeNull();
   });
 
   it('invokes onCheckout when Subscribe is clicked (none state)', async () => {

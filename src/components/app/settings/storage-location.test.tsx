@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { StorageLocation } from './storage-location';
 import { invoke, browseStorageFolder, getProfilesDirectory } from '@/lib/tauri-bridge';
 import { unsupportedSyncFolders } from '@/lib/storage-destination';
+import { HostOsContext, type HostOs } from '@/lib/host-os';
 
 vi.mock('@/lib/tauri-bridge', () => ({ invoke: vi.fn(), browseStorageFolder: vi.fn(), getProfilesDirectory: vi.fn() }));
 beforeEach(() => {
@@ -40,10 +41,10 @@ describe('Storage location', () => {
     vi.mocked(browseStorageFolder).mockResolvedValue('E:\\My setups');
     render(<StorageLocation destination={{ kind: 'folder', path: 'Z:\\Unavailable' }} onChange={onChange} />);
     expect(screen.getByRole('textbox', { name: 'Custom storage folder' })).toHaveValue('Z:\\Unavailable');
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: ' D:\\Exact path ' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'D:\\Exact path ' } });
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.blur(screen.getByRole('textbox'));
-    expect(onChange).toHaveBeenLastCalledWith({ kind: 'folder', path: ' D:\\Exact path ' });
+    expect(onChange).toHaveBeenLastCalledWith({ kind: 'folder', path: 'D:\\Exact path ' });
     fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ kind: 'folder', path: 'E:\\My setups' }));
     fireEvent.click(screen.getByRole('radio', { name: /Documents \(default\)/ }));
@@ -71,5 +72,53 @@ describe('Storage location', () => {
     expect(await screen.findAllByText(/Automatic discovery is available on Windows/)).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Picker unavailable');
+  });
+  describe('a folder that is not a full path on this computer', () => {
+    const renderOn = (os: HostOs, onChange = vi.fn()) => {
+      render(<HostOsContext.Provider value={os}>
+        <StorageLocation destination={null} onChange={onChange} />
+      </HostOsContext.Provider>);
+      return { onChange, box: screen.getByRole('textbox', { name: 'Custom storage folder' }) };
+    };
+    it.each([
+      ['linux', 'C:\\Users\\x\\Documents\\Endstate'],
+      ['linux', '\\\\server\\share\\setups'],
+      ['linux', '~/Documents'],
+      ['linux', 'file:///tmp/x'],
+      ['linux', 'Documents'],
+      ['darwin', 'C:\\Users\\x'],
+      ['windows', '/tmp/x'],
+      ['windows', 'Documents'],
+      ['windows', 'file:///C:/x'],
+    ] as const)('refuses %s: %s and says what to enter', async (os, value) => {
+      const { onChange, box } = renderOn(os);
+      fireEvent.change(box, { target: { value } });
+      fireEvent.blur(box);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(await screen.findByRole('alert')).toHaveTextContent(/isn't a full folder path/);
+      fireEvent.change(box, { target: { value: os === 'windows' ? 'D:\\Sync' : '/srv/setups' } });
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+    it.each([
+      ['linux', '/home/x/Setups'],
+      ['darwin', '/Users/x/Setups'],
+      ['windows', 'C:\\Users\\x\\Documents\\Endstate'],
+      ['windows', 'C:/Users/x/Setups'],
+      ['windows', '\\\\server\\share\\setups'],
+    ] as const)('keeps %s: %s', (os, value) => {
+      const { onChange, box } = renderOn(os);
+      fireEvent.change(box, { target: { value } });
+      fireEvent.blur(box);
+      expect(onChange).toHaveBeenCalledWith({ kind: 'folder', path: value });
+    });
+    it('names the default folder and the missing sync discovery in terms of this OS', async () => {
+      vi.mocked(getProfilesDirectory).mockResolvedValue('/home/x/.local/share/endstate/profiles');
+      vi.mocked(invoke).mockResolvedValue(unsupportedSyncFolders().map(p => ({ ...p, message: "Sync folders aren't detected automatically on Linux. Choose a custom folder." })));
+      renderOn('linux');
+      expect(await screen.findByText("Sync folders aren't detected automatically on Linux. Choose a custom folder.")).toBeVisible();
+      expect(screen.getByRole('radio', { name: /Default folder/ })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.queryByText(/Documents/)).toBeNull();
+      expect(screen.queryByText(/OneDrive:/)).toBeNull();
+    });
   });
 });

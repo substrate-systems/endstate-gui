@@ -290,13 +290,7 @@ fn cleanup_capture_cache() -> Result<(), String> {
 /// * `Err(String)` - Failed to create directory
 #[tauri::command]
 fn ensure_dir(path: String) -> Result<(), String> {
-    if path.is_empty() {
-        return Err("Directory path cannot be empty".to_string());
-    }
-
-    fs::create_dir_all(&path).map_err(|e| format!("Failed to create directory: {}", e))?;
-
-    Ok(())
+    cmd_impl::ensure_dir(&path)
 }
 
 /// Validate, stage, and commit a ZIP profile through the shared core importer.

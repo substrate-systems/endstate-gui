@@ -21,6 +21,7 @@ import {
   getPhaseAwareStatusForEvent,
 } from '@/lib/apply-utils';
 import { formatAppIdentity } from '@/lib/app-identity';
+import { thisComputer, useHostOs } from '@/lib/host-os';
 import type { CaptureConfigModule, CaptureWarning, SubscriptionStatus } from '@/types';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { CommandWarningDetails } from '@/components/app/command-warning-list';
@@ -224,6 +225,7 @@ export function SaveFlow({
   onCloudInvitationShown,
   onCloudInvitationDismissed,
 }: SaveFlowProps) {
+  const hostOs = useHostOs();
   const [portable, setPortable] = useState(false);
   const [phase, setPhase] = useState<CapturePhase>('idle');
   const [result, setResult] = useState<CaptureResult | null>(null);
@@ -696,7 +698,7 @@ export function SaveFlow({
                 {result.apps.length > 0 && (
                   <div className="mt-3 border-t pt-3">
                     <div className="mb-2">
-                      <p className="text-xs font-medium">Apps found on this PC</p>
+                      <p className="text-xs font-medium">Apps found on {thisComputer(hostOs)}</p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
                         These apps are included for setup on another computer.
                       </p>

@@ -1,4 +1,5 @@
 import { StorageLocation } from './components/app/settings/storage-location';
+import { HostOsContext, hostOsFromCapabilities, isUnixHost } from './lib/host-os';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -295,6 +296,7 @@ function AppContent() {
   const [cloudInvitationAvailable, setCloudInvitationAvailable] = useState(false);
   const cloudInvitationAvailableRef = useRef(false);
   const [backupStatusData, setBackupStatusData] = useState<BackupStatusData | null>(null);
+  const hostOs = hostOsFromCapabilities(state.capabilities?.data?.platform?.os);
   const advertisedProviderKind = state.capabilities?.data?.features?.hostedBackup?.providerKind;
   const backupProviderKind = advertisedProviderKind === 'endstate-cloud' || advertisedProviderKind === 'self-hosted'
     ? advertisedProviderKind
@@ -3410,7 +3412,7 @@ function AppContent() {
               }}
               // Run undo has only run against the engine's Linux and macOS lanes
               // (describe-cross-os-setup task 2.5), so it needs a known non-Windows engine host.
-              onRollbackRun={['linux', 'darwin'].includes(state.capabilities?.data?.platform?.os ?? '') ? async (runId, dryRun) => {
+              onRollbackRun={isUnixHost(hostOs) ? async (runId, dryRun) => {
                 setIsRunning(true);
                 try {
                   return await runEndstateOnce<EndstateEnvelope<EndstateRollbackData>>(
@@ -4472,7 +4474,7 @@ function AppContent() {
   };
 
   return (
-    <>
+    <HostOsContext.Provider value={hostOs}>
       <AppShell
         currentPage={currentPage}
         onNavigate={handleNavigate}
@@ -4834,7 +4836,7 @@ function AppContent() {
         onRetry={() => void retryClaimSessionCheck()}
       />
 
-    </>
+    </HostOsContext.Provider>
   );
 }
 

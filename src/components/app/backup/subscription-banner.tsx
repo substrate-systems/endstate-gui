@@ -15,6 +15,7 @@
 
 import { Button } from '@/components/ui/button';
 import type { SubscriptionStatus } from '@/types';
+import { anotherComputer, useHostOs } from '@/lib/host-os';
 import { CheckCircle2, AlertTriangle, OctagonX, Sparkles } from 'lucide-react';
 
 export interface SubscriptionBannerProps {
@@ -69,6 +70,7 @@ export function SubscriptionBanner({
   onManage,
   managePending = false,
 }: SubscriptionBannerProps) {
+  const hostOs = useHostOs();
   if (!managedService) return null;
   const effective = status ?? 'none';
 
@@ -149,7 +151,7 @@ export function SubscriptionBanner({
       tone="info"
       icon={<Sparkles className="h-5 w-5" />}
       title="Subscribe to enable Endstate Cloud"
-      description="Encrypted Endstate application lists and supported non-secret settings, ready for another Windows PC."
+      description={`Encrypted Endstate application lists and supported non-secret settings, ready for ${anotherComputer(hostOs)}.`}
       action={
         <Button
           type="button"

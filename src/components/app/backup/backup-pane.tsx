@@ -58,6 +58,7 @@ import { Button } from '@/components/ui/button';
 import { open as openExternal } from '@tauri-apps/plugin-shell';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { hasSeenFirstPushFor, markFirstPushFor } from '@/lib/first-push-flag';
+import { anotherComputer, useHostOs } from '@/lib/host-os';
 
 export interface BackupPaneProps {
   settings: AppSettings;
@@ -133,6 +134,7 @@ export function BackupPane({
     isReauthOpen,
   });
   const { showToast } = useToast();
+  const hostOs = useHostOs();
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ backupId: string; currentName: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -246,10 +248,10 @@ export function BackupPane({
         if (managedService && !hasSeenFirstPushFor(email)) {
           showToast(
             managedService
-              ? 'First Endstate Cloud backup saved. Your Endstate application list and supported non-secret settings are available on another Windows PC.'
+              ? `First Endstate Cloud backup saved. Your Endstate application list and supported non-secret settings are available on ${anotherComputer(hostOs)}.`
               : selfHostedService
-                ? 'First self-hosted backup saved. Your Endstate application list and supported non-secret settings are available on another Windows PC.'
-                : 'First backup saved. Your Endstate application list and supported non-secret settings are available on another Windows PC.',
+                ? `First self-hosted backup saved. Your Endstate application list and supported non-secret settings are available on ${anotherComputer(hostOs)}.`
+                : `First backup saved. Your Endstate application list and supported non-secret settings are available on ${anotherComputer(hostOs)}.`,
             'success',
           );
           markFirstPushFor(email);
@@ -271,7 +273,7 @@ export function BackupPane({
         }
       }
     },
-    [managedService, selectedProfileName, settings, state, showToast],
+    [managedService, selectedProfileName, settings, state, showToast, hostOs],
   );
 
   // Manual push → soft-warn first if it would approach/exceed quota, then push.

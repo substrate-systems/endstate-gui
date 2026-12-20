@@ -1,5 +1,6 @@
 import { TicketCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { anotherComputer, useHostOs } from '@/lib/host-os';
 
 interface HostedBackupSignedOutProps {
   providerKind?: 'endstate-cloud' | 'self-hosted' | 'unknown';
@@ -14,6 +15,7 @@ export function HostedBackupSignedOut({
   onCreateAccount,
   onUsePurchaseCode,
 }: HostedBackupSignedOutProps) {
+  const hostOs = useHostOs();
   const selfHosted = providerKind === 'self-hosted';
   const managedService = providerKind === 'endstate-cloud';
   return (
@@ -24,7 +26,7 @@ export function HostedBackupSignedOut({
           {selfHosted
             ? 'Use the configured self-hosted service for your Endstate application list and supported non-secret settings.'
             : managedService
-              ? 'Endstate Cloud keeps your Endstate application list and supported non-secret settings in encrypted cloud storage, ready to restore on another Windows PC.'
+              ? `Endstate Cloud keeps your Endstate application list and supported non-secret settings in encrypted cloud storage, ready to restore on ${anotherComputer(hostOs)}.`
               : 'Sign in to use the configured backup service for your Endstate application list and supported non-secret settings.'}
         </p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">

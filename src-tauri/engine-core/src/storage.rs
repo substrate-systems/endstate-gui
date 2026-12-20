@@ -251,9 +251,14 @@ pub fn discover_sync_folders() -> Vec<ProviderDiscovery> {
             .map(|p| {
                 let mut result = ProviderDiscovery::new(p);
                 result.status = "unsupported".into();
-                result.message = Some(
-                    "Automatic discovery is available on Windows. Choose a custom folder.".into(),
-                );
+                result.message = Some(format!(
+                    "Sync folders aren't detected automatically on {}. Choose a custom folder.",
+                    if cfg!(target_os = "macos") {
+                        "macOS"
+                    } else {
+                        "Linux"
+                    }
+                ));
                 result
             })
             .collect()
@@ -398,6 +403,7 @@ pub fn list_manifest_files_value(
     directory: &str,
     include_availability: bool,
 ) -> Result<serde_json::Value, String> {
+    crate::cmd::require_full_folder_path(Path::new(directory))?;
     if include_availability {
         // A chosen sync destination such as <OneDrive>\Endstate does not exist
         // until the first save creates it. That is an empty folder, not an
@@ -476,6 +482,7 @@ pub fn copy_profile(source: &str, destination: &str) -> Result<(), String> {
     if destination.to_string_lossy().contains('\0') {
         return Err("Invalid destination path".into());
     }
+    crate::cmd::require_full_folder_path(destination.parent().unwrap_or(destination))?;
     if let Some(parent) = destination.parent() {
         retry_cleanup(parent);
     }
@@ -505,6 +512,7 @@ pub fn save_profile(
     {
         return Err("Choose a valid setup file path".into());
     }
+    crate::cmd::require_full_folder_path(path.parent().unwrap_or(path))?;
     if metadata.is_some() && !create_new {
         return Err("Metadata can only accompany a new setup".into());
     }
