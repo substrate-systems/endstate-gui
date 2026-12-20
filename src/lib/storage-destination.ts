@@ -1,3 +1,5 @@
+import { joinLocalPath } from './local-path';
+
 export type StorageDestination = { kind: 'folder'; path: string };
 
 /** Migration preserves user paths exactly, including whitespace and separators. */
@@ -36,5 +38,5 @@ export function isWithinWindowsPath(path: string, root: string): boolean {
   return p === r || p.startsWith(`${r}\\`);
 }
 export function syncDestination(root: string): StorageDestination {
-  return { kind: 'folder', path: `${root.replace(/[\\/]+$/, '')}\\Endstate` };
+  return { kind: 'folder', path: joinLocalPath(root.replace(/[\\/]+$/, ''), 'Endstate') };
 }

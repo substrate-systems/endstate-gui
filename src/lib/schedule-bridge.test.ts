@@ -18,6 +18,7 @@ import {
   isBundlePath,
   resolveScheduleBaselinePath,
   ScheduleCommandError,
+  scheduleErrorText,
   ScheduleStatusSequencer,
 } from './schedule-bridge';
 import type { AppSettings } from '../settings';
@@ -535,5 +536,24 @@ describe('resolveScheduleBaselinePath', () => {
     ]) {
       expect(resolveScheduleBaselinePath(savePath)).toBe(savePath);
     }
+  });
+});
+
+describe('scheduleErrorText', () => {
+  it('gives the engine message and then the remedy, so a refusal says why and what to do', () => {
+    const refused = new ScheduleCommandError({
+      code: 'TASK_REGISTRATION_FAILED',
+      message: 'The schedule cannot run from a mounted AppImage.',
+      remediation: 'Install Endstate, then turn scheduled checks on again.',
+    });
+    expect(scheduleErrorText(refused)).toBe(
+      'The schedule cannot run from a mounted AppImage. Install Endstate, then turn scheduled checks on again.',
+    );
+  });
+
+  it('does not repeat a remedy the message already holds, and passes other errors through', () => {
+    const same = new ScheduleCommandError({ code: 'X', message: 'Save a capture first.', remediation: 'Save a capture first.' });
+    expect(scheduleErrorText(same)).toBe('Save a capture first.');
+    expect(scheduleErrorText(new Error('boom'))).toBe('boom');
   });
 });

@@ -125,6 +125,7 @@ import {
   resolveScheduleBaselinePath,
   scheduleBaselineSupported,
   ScheduleCommandError,
+  scheduleErrorText,
   ScheduleStatusSequencer,
 } from './lib/schedule-bridge';
 import {
@@ -1548,13 +1549,7 @@ function AppContent() {
       }
       await refreshScheduleStatus();
     } catch (err) {
-      const msg =
-        err instanceof ScheduleCommandError
-          ? err.remediation ?? err.message
-          : err instanceof Error
-            ? err.message
-            : String(err);
-      showToast(`Could not ${enabled ? 'turn on' : 'turn off'} scheduled setup checks — ${msg}`, 'error');
+      showToast(`Could not ${enabled ? 'turn on' : 'turn off'} scheduled setup checks — ${scheduleErrorText(err)}`, 'error');
     } finally {
       setScheduleBusy(false);
     }
@@ -1585,8 +1580,7 @@ function AppContent() {
       }
       await refreshScheduleStatus();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      showToast(`Could not update scheduled setup check time — ${msg}`, 'error');
+      showToast(`Could not update scheduled setup check time — ${scheduleErrorText(err)}`, 'error');
     } finally {
       setScheduleBusy(false);
     }
@@ -1617,8 +1611,7 @@ function AppContent() {
       }
       await refreshScheduleStatus();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      showToast(`Could not update scheduled setup check upload setting — ${msg}`, 'error');
+      showToast(`Could not update scheduled setup check upload setting — ${scheduleErrorText(err)}`, 'error');
     } finally {
       setScheduleBusy(false);
     }

@@ -396,7 +396,7 @@ export function RestoreWizard({
                     } catch {
                       // Fall back to opening the file URL externally.
                       try {
-                        await openExternal(`file:///${parentDir}`);
+                        await openExternal(parentDir.startsWith('/') ? `file://${parentDir}` : `file:///${parentDir}`);
                       } catch {
                         // ignore
                       }

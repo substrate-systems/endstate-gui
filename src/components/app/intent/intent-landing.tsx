@@ -13,6 +13,7 @@ import markUrl from '../../../../assets/brand/mark-sidebar.svg?url';
 import { HardDrive, Download } from 'lucide-react';
 import { prefersReducedMotion, DURATIONS, EASING } from '@/lib/motion';
 import { pluralize } from '@/lib/pluralize';
+import { computerNoun, useHostOs } from '@/lib/host-os';
 
 interface IntentLandingProps {
   onSelectSave: () => void;
@@ -53,6 +54,7 @@ export function IntentLanding({
   managedBackupService = false,
   backupProviderKind = 'unknown',
 }: IntentLandingProps) {
+  const hostOs = useHostOs();
   const reduced = prefersReducedMotion();
   const disabled = !engineConnected;
 
@@ -104,7 +106,7 @@ export function IntentLanding({
           <div className="space-y-2">
             <h2 className="text-xl font-semibold">Save this computer</h2>
             <p className="text-sm text-muted-foreground leading-relaxed max-w-[240px]">
-              On your old PC: scan your apps and settings, then save everything as a portable file
+              On your old {computerNoun(hostOs)}: scan your apps and settings, then save everything as a portable file
             </p>
           </div>
           {/* Chip slot — one chip at a time. Drift (engine-reported, amber)
@@ -222,7 +224,7 @@ export function IntentLanding({
           <div className="space-y-2">
             <h2 className="text-xl font-semibold">Set up this computer</h2>
             <p className="text-sm text-muted-foreground leading-relaxed max-w-[240px]">
-              On your new PC: import the saved setup or choose an existing profile to install your apps
+              On your new {computerNoun(hostOs)}: import the saved setup or choose an existing profile to install your apps
             </p>
           </div>
           {setupHasSession && (

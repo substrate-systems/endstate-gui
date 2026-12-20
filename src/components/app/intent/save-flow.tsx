@@ -21,7 +21,7 @@ import {
   getPhaseAwareStatusForEvent,
 } from '@/lib/apply-utils';
 import { formatAppIdentity } from '@/lib/app-identity';
-import { thisComputer, useHostOs } from '@/lib/host-os';
+import { computerNoun, thisComputer, useHostOs } from '@/lib/host-os';
 import type { CaptureConfigModule, CaptureWarning, SubscriptionStatus } from '@/types';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { CommandWarningDetails } from '@/components/app/command-warning-list';
@@ -805,7 +805,7 @@ export function SaveFlow({
                         {SETTINGS_GROUP_COPY[kind].heading}
                       </p>
                       <p className="text-[11px] text-muted-foreground mt-0.5 mb-2">
-                        Saved with this setup. On the new PC, you choose whether to restore them.
+                        Saved with this setup. On the new {computerNoun(hostOs)}, you choose whether to restore them.
                       </p>
                       <div className="space-y-1">
                         {modules.map(mod => (

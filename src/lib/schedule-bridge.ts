@@ -48,6 +48,17 @@ export class ScheduleCommandError extends Error {
   }
 }
 
+/**
+ * What a person reads when a schedule command is refused: the engine's own
+ * message first, then what to do about it. Showing only the remedy left out why
+ * the engine refused, for instance a schedule registered from a mounted AppImage.
+ */
+export function scheduleErrorText(err: unknown): string {
+  if (!(err instanceof ScheduleCommandError)) return err instanceof Error ? err.message : String(err);
+  const remedy = err.remediation && !err.message.includes(err.remediation) ? err.remediation : '';
+  return [err.message, remedy].filter(Boolean).join(' ');
+}
+
 /** Run a one-shot `schedule` subcommand and return typed `data`. */
 async function runScheduleOnce<T>(
   settings: AppSettings,
