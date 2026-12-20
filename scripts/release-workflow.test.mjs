@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { parse } from 'yaml';
 
@@ -22,25 +22,34 @@ function namedStep(job, name) {
 /**
  * Runs a workflow step's shell script with `gh` replaced by a function that records its arguments.
  * A function needs no executable file, so a temporary folder mounted noexec still works.
+ * HOME and the XDG folders point into the same throwaway folder, so a real CLI that slips past the
+ * function writes its state there and never into the repository; the folder is removed afterwards.
  */
 async function runStepScript(step, { env = {}, packageVersion = '0.0.0' } = {}) {
-  const directory = await mkdtemp(join(tmpdir(), 'workflow-step-'));
-  const ghLog = join(directory, 'gh.log');
-  await writeFile(join(directory, 'package.json'), JSON.stringify({ version: packageVersion }));
-  await writeFile(ghLog, '');
-  const result = spawnSync('bash', ['-c', `gh() { echo "$*" >> "$GH_LOG"; }\n${step.run}`], {
-    cwd: directory,
-    encoding: 'utf8',
-    env: {
-      PATH: process.env.PATH,
-      GH_LOG: ghLog,
-      GITHUB_STEP_SUMMARY: join(directory, 'summary.md'),
-      GITHUB_REPOSITORY: 'example/repository',
-      ...env,
-    },
-  });
-  const calls = (await readFile(ghLog, 'utf8')).split('\n').filter(Boolean);
-  return { status: result.status, output: result.stdout + result.stderr, calls };
+  const directory = await mkdtemp(join(resolve(tmpdir()), 'workflow-step-'));
+  try {
+    const ghLog = join(directory, 'gh.log');
+    await writeFile(join(directory, 'package.json'), JSON.stringify({ version: packageVersion }));
+    await writeFile(ghLog, '');
+    const result = spawnSync('bash', ['-c', `gh() { echo "$*" >> "$GH_LOG"; }\n${step.run}`], {
+      cwd: directory,
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH,
+        HOME: directory,
+        XDG_CONFIG_HOME: join(directory, '.config'),
+        XDG_STATE_HOME: join(directory, '.local', 'state'),
+        GH_LOG: ghLog,
+        GITHUB_STEP_SUMMARY: join(directory, 'summary.md'),
+        GITHUB_REPOSITORY: 'example/repository',
+        ...env,
+      },
+    });
+    const calls = (await readFile(ghLog, 'utf8')).split('\n').filter(Boolean);
+    return { status: result.status, output: result.stdout + result.stderr, calls };
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 test('release-please creates tagged draft releases for pre-publish verification', async () => {
