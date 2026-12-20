@@ -18,6 +18,10 @@ tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros", "net",
 zip = { version = "2", default-features = false, features = ["deflate"] }
 base64 = "0.22"
 tempfile = "3.27"
+# Opens a link or folder as the removed shell plugin did: ShellExecute on Windows, `open` on macOS,
+# and on Linux the crate's opener list (xdg-open, gio, kde-open) run with a clean environment.
+open = { version = "5", features = ["shellexecute-on-windows"] }
+url = "2"
 # Bridge-only deps: gated so the app crate (which links engine-core WITHOUT the
 # `bridge` feature) does not enable these server dependencies through engine-core.
 axum = { version = "0.8", optional = true }

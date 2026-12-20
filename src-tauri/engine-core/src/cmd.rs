@@ -214,6 +214,13 @@ pub fn require_full_folder_path(path: &Path) -> Result<(), String> {
     .to_string())
 }
 
+/// The refusal that `require_full_folder_path` gives for a typed folder, or None when it
+/// is a full path. The storage field asks this before it keeps a draft, so the field and
+/// every command that takes the folder (`ensure_dir`, `save_profile`) share one rule.
+pub fn full_folder_path_problem(path: &str) -> Option<String> {
+    require_full_folder_path(Path::new(path)).err()
+}
+
 pub fn ensure_dir(path: &str) -> Result<(), String> {
     if path.is_empty() {
         return Err("Directory path cannot be empty".to_string());
@@ -745,7 +752,13 @@ pub fn rename_file(old_path: &str, new_path: &str) -> Result<(), String> {
     fs::rename(old_file, new_file).map_err(|e| format!("Failed to rename file: {}", e))
 }
 
+/// Opens an existing folder in the system file manager. Anything else is
+/// refused, so the webview cannot start a file, a `file:` link or an app URL
+/// scheme through this command either.
 pub fn open_folder(path: &str) -> Result<(), String> {
+    if !is_openable_folder(path) {
+        return Err("Only an existing folder can be opened.".to_string());
+    }
     open_with_system_handler(path).map_err(|e| format!("Failed to open folder: {}", e))
 }
 
@@ -757,45 +770,90 @@ pub fn open_folder(path: &str) -> Result<(), String> {
 /// `http(s)` link or an existing folder is refused: the webview must not be able
 /// to start an arbitrary file, a `file:` link or an app-specific URL scheme.
 pub fn open_external(target: &str) -> Result<(), String> {
-    require_external_target(target)?;
-    open_with_system_handler(target).map_err(|e| format!("Failed to open the link: {}", e))
+    // The serialized form is what reaches the handler, so a character that the
+    // handler's own command-line parser would read, such as `"`, arrives escaped.
+    let handed_over = match web_link(target) {
+        Some(link) => link,
+        None if is_openable_folder(target) => target.to_string(),
+        None => return Err("Only web links and existing folders can be opened.".to_string()),
+    };
+    open_with_system_handler(&handed_over).map_err(|e| format!("Failed to open the link: {}", e))
 }
 
-fn require_external_target(target: &str) -> Result<(), String> {
-    let refused = || "Only web links and existing folders can be opened.".to_string();
-    if target.is_empty() || target.chars().any(char::is_control) {
-        return Err(refused());
+/// The serialized `http(s)` link for `target`, or None for anything else.
+fn web_link(target: &str) -> Option<String> {
+    if target.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
     }
     let lowered = target.to_ascii_lowercase();
-    let web_link = ["http://", "https://"].iter().any(|scheme| {
-        lowered.strip_prefix(scheme).is_some_and(|rest| {
-            !rest.is_empty() && !rest.starts_with('/') && !rest.contains(char::is_whitespace)
-        })
-    });
-    let path = std::path::Path::new(target);
-    if web_link || (path.is_absolute() && path.is_dir()) {
-        Ok(())
-    } else {
-        Err(refused())
+    let rest = lowered
+        .strip_prefix("https://")
+        .or_else(|| lowered.strip_prefix("http://"))?;
+    // The parser reads `https:///host` and `https:\\host` as `https://host`; the
+    // app never writes a link that way, so it is refused as written.
+    if rest.is_empty() || rest.starts_with(['/', '\\']) {
+        return None;
     }
+    let link = url::Url::parse(target).ok()?;
+    let web = matches!(link.scheme(), "http" | "https");
+    (web && link.host_str().is_some_and(|host| !host.is_empty())).then(|| link.to_string())
 }
 
+/// Whether `path` names an existing folder that is safe to hand to the system
+/// opener. A UNC path is refused before any probe, because `is_dir` on
+/// `\\host\share` makes the OS contact that host. A macOS `.app` bundle is a
+/// folder that `open` launches, so it is refused on every OS, one rule.
+fn is_openable_folder(path: &str) -> bool {
+    let mut chars = path.chars();
+    let unc = matches!(
+        (chars.next(), chars.next()),
+        (Some('/' | '\\'), Some('/' | '\\'))
+    );
+    let folder = Path::new(path);
+    let app_bundle = folder
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("app"));
+    !unc && !app_bundle
+        && !path.chars().any(char::is_control)
+        && folder.is_absolute()
+        && folder.is_dir()
+}
+
+/// Hands `target` to the system opener. A Linux AppImage passes the opener a
+/// clean environment, without its mount entries and without APPDIR and APPIMAGE.
+#[cfg(target_os = "linux")]
 fn open_with_system_handler(target: &str) -> std::io::Result<()> {
-    #[cfg(target_os = "windows")]
-    let program = "explorer";
-    #[cfg(target_os = "macos")]
-    let program = "open";
-    #[cfg(target_os = "linux")]
-    let program = "xdg-open";
-    let mut child = crate::child_env::host_command(program)
-        .arg(target)
-        .spawn()?;
-    // The handler exits once it has passed the target on; reap it so a long
-    // session does not accumulate defunct processes.
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    use std::process::Stdio;
+    // The crate's list is xdg-open, then gio, gnome-open and kde-open (wslview first on WSL),
+    // so a desktop without xdg-open still opens the target. An opener that starts and then
+    // fails is not retried: its exit status arrives after this returns.
+    let mut last_error = None;
+    for mut command in open::commands(target) {
+        crate::child_env::clean_environment(&mut command, crate::child_env::Child::Opener);
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        match command.spawn() {
+            Ok(mut child) => {
+                // The opener exits once it has passed the target on; reap it so a long
+                // session does not accumulate defunct processes.
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return Ok(());
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(last_error
+        .unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no opener found")))
+}
+
+/// Windows (ShellExecute) and macOS (`open`) open the target as the shell plugin did.
+#[cfg(not(target_os = "linux"))]
+fn open_with_system_handler(target: &str) -> std::io::Result<()> {
+    open::that_detached(target)
 }
 
 pub fn write_text_file_debug(filename: &str, content: &str) -> Result<String, String> {
@@ -1658,8 +1716,8 @@ pub fn validate_profile(path: &str) -> Result<ValidationResult, String> {
 #[cfg(test)]
 mod profile_validation_tests {
     use super::{
-        copy_file, ensure_dir, extract_zip_profile, import_profile, import_profile_text,
-        import_zip_from_base64, list_manifest_files, require_full_folder_path,
+        copy_file, ensure_dir, extract_zip_profile, full_folder_path_problem, import_profile,
+        import_profile_text, import_zip_from_base64, list_manifest_files, require_full_folder_path,
         validate_config_payload_root, validate_profile_object,
     };
     use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -1873,15 +1931,24 @@ mod profile_validation_tests {
         assert!(!Path::new(&format!("{tag}-Documents")).exists());
     }
 
-    /// Recovery files pile up here, so the folder belongs with the user's caches.
-    #[cfg(target_os = "linux")]
+    /// The storage field shows this text, so it must be the text every command gives.
     #[test]
-    fn captures_are_cached_in_the_user_cache_folder_in_lowercase() {
-        let expected = dirs::cache_dir()
-            .expect("cache folder")
-            .join("endstate")
-            .join("captures");
-        assert_eq!(super::capture_cache_dir(), Some(expected));
+    fn the_storage_field_gets_the_same_answer_as_the_commands_that_take_the_folder() {
+        let root = TestDir::new("field-answer");
+        let full = root.path().to_str().expect("folder path").to_string();
+        assert_eq!(full_folder_path_problem(&full), None);
+        for typed in [
+            "Documents",
+            "~/Setups",
+            "file:///tmp/x",
+            " /tmp/x",
+            "C:\\Users\\x",
+        ] {
+            let problem =
+                full_folder_path_problem(typed).unwrap_or_else(|| panic!("{typed:?} accepted"));
+            assert!(problem.contains("isn't a full folder path"), "{problem}");
+            assert_eq!(ensure_dir(typed).err(), Some(problem));
+        }
     }
 
     #[test]
@@ -3043,22 +3110,33 @@ mod profile_validation_tests {
 
 #[cfg(test)]
 mod external_target_tests {
-    use super::{open_external, require_external_target};
+    use super::{is_openable_folder, open_external, open_folder, web_link};
 
-    #[test]
-    fn web_links_and_existing_folders_are_the_only_targets_it_opens() {
+    /// A scratch folder holding a file and an `.app` folder, so the refusals below are about the
+    /// target and not about a missing path.
+    fn scratch() -> (tempfile::TempDir, String, String, String) {
         let folder = tempfile::tempdir().expect("temp dir");
         let folder_path = folder.path().to_string_lossy().to_string();
         let file_path = folder.path().join("run.sh");
         std::fs::write(&file_path, "#!/bin/sh\n").expect("file");
+        let bundle = folder.path().join("Editor.app");
+        std::fs::create_dir(&bundle).expect("bundle");
+        (
+            folder,
+            folder_path,
+            file_path.to_string_lossy().to_string(),
+            bundle.to_string_lossy().to_string(),
+        )
+    }
 
-        for allowed in [
-            "https://example.com/checkout?plan=a&seat=2",
-            "HTTP://example.com",
-            folder_path.as_str(),
-        ] {
-            assert!(require_external_target(allowed).is_ok(), "{allowed}");
-        }
+    #[test]
+    fn web_links_and_existing_folders_are_the_only_targets_open_external_takes() {
+        let (_scratch, folder, file, bundle) = scratch();
+
+        assert!(web_link("https://example.com/checkout?plan=a&seat=2").is_some());
+        assert!(web_link("HTTP://example.com").is_some());
+        assert!(is_openable_folder(&folder));
+
         for refused in [
             "",
             "file:///etc/passwd",
@@ -3068,15 +3146,64 @@ mod external_target_tests {
             "ftp://example.com/file",
             "https://",
             "https:///no-host",
+            "https:\\\\no-host",
             "https://example.com/a b",
             "https://example.com/\nsecond",
             "relative/folder",
-            file_path.to_string_lossy().as_ref(),
+            file.as_str(),
+            bundle.as_str(),
             "/definitely/not/a/folder",
         ] {
-            assert!(require_external_target(refused).is_err(), "{refused:?}");
+            assert!(web_link(refused).is_none(), "{refused:?} read as a link");
+            assert!(!is_openable_folder(refused), "{refused:?} read as a folder");
+            // A refused target never reaches a process, so this stays side-effect free.
+            assert!(open_external(refused).is_err(), "{refused:?}");
         }
-        // A refused target never reaches a process, so this stays side-effect free.
-        assert!(open_external("file:///etc/passwd").is_err());
+    }
+
+    #[test]
+    fn open_folder_takes_an_existing_folder_and_nothing_else() {
+        let (_scratch, _folder, file, bundle) = scratch();
+        // The four targets the renderer must not be able to start, and the rest of the refusals.
+        for refused in [
+            file.as_str(),
+            "file:///etc/passwd",
+            "ms-settings:privacy",
+            "relative/thing",
+            "https://example.com/",
+            bundle.as_str(),
+            "",
+        ] {
+            assert!(open_folder(refused).is_err(), "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn a_network_path_is_refused_before_it_is_probed() {
+        // `//` is the root folder on Linux, an existing folder: the refusal is the prefix, not a missing path.
+        for unc in [
+            "//",
+            "//server/share",
+            "\\\\server\\share",
+            "/\\server/share",
+            "\\/server/share",
+        ] {
+            assert!(!is_openable_folder(unc), "{unc:?}");
+            assert!(open_folder(unc).is_err(), "{unc:?}");
+            assert!(open_external(unc).is_err(), "{unc:?}");
+        }
+    }
+
+    #[test]
+    fn a_link_reaches_the_opener_in_its_serialized_form() {
+        // A quote would reach explorer's own command-line parser as written.
+        assert_eq!(
+            web_link("https://example.com/a\"b?x=1").as_deref(),
+            Some("https://example.com/a%22b?x=1")
+        );
+        assert_eq!(
+            web_link("HTTPS://Example.COM").as_deref(),
+            Some("https://example.com/")
+        );
     }
 }

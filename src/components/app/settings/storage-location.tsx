@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { browseStorageFolder, getProfilesDirectory, invoke } from '@/lib/tauri-bridge';
-import { fullFolderPathMessage, isFullFolderPath, isUnixHost, useHostOs } from '@/lib/host-os';
+import { isUnixHost, useHostOs } from '@/lib/host-os';
 import { PROVIDER_NAMES, isWithinWindowsPath, syncDestination, unsupportedSyncFolders, type StorageDestination, type SyncProviderDiscovery } from '@/lib/storage-destination';
 
 export function StorageLocation({ destination, onChange }: {
@@ -21,10 +21,18 @@ export function StorageLocation({ destination, onChange }: {
   const [draft, setDraft] = useState(destination?.path || '');
   useEffect(() => { if (destination === null) setCustom(false); }, [destination]);
   useEffect(() => { setDraft(destination?.path || ''); }, [destination?.path]);
-  const commitDraft = () => {
+  const commitDraft = async () => {
     if (!draft.trim()) { setDraft(destination?.path || ''); setError(''); return; }
     if (draft === destination?.path) return;
-    if (!isFullFolderPath(draft, hostOs)) { setError(fullFolderPathMessage(hostOs)); return; }
+    // The host decides what a full folder path is, with the text every command that takes the folder gives.
+    let problem: string | null;
+    try {
+      problem = await invoke<string | null>('full_folder_path_problem', { path: draft });
+    } catch (e) {
+      setError(String(e));
+      return;
+    }
+    if (problem) { setError(problem); return; }
     setError('');
     onChange({ kind: 'folder', path: draft });
   };

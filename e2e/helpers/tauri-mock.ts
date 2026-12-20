@@ -52,6 +52,7 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
 
       const defaultHandlers: { [key: string]: (args?: any) => any } = {
         ensure_dir: () => null,
+        full_folder_path_problem: () => null,
         open_external: (args?: any) => {
           (window as any).__test_externalOpenCalls.push(args?.target);
           return null;
@@ -312,6 +313,7 @@ export async function installTauriMockOnContext(context: BrowserContext, options
 
       const defaultHandlers: { [key: string]: (args?: any) => any } = {
         ensure_dir: () => null,
+        full_folder_path_problem: () => null,
         open_external: (args?: any) => {
           (window as any).__test_externalOpenCalls.push(args?.target);
           return null;

@@ -22,7 +22,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 endstate-engine-core = { path = "engine-core" }
 tauri = { version = "2", features = [] }
-tauri-plugin-shell = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dirs = "5"

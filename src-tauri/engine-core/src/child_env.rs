@@ -1,12 +1,13 @@
 //! The environment of every child process the app starts: the engine, and the
-//! file manager that `open_folder` opens.
+//! opener (xdg-open, gio, kde-open) that starts a browser or file manager.
 //!
 //! An AppImage points the app's own loader and GTK runtime into its mount
 //! (`APPDIR`) through environment variables. A host tool that inherits them
 //! loads the mount's libraries instead of its own and fails, for example
 //! flatpak and nix with exit 127 and "symbol lookup error". `host_command`
-//! returns a command whose environment has those entries removed. Outside an
-//! AppImage it is plain `Command::new`.
+//! returns a command whose environment has those entries removed; the opener
+//! also loses `APPDIR` and `APPIMAGE`, which only the engine reads. Outside an
+//! AppImage nothing changes.
 
 use std::ffi::OsStr;
 use std::process::Command;
@@ -40,9 +41,19 @@ const APP_RUNTIME_VARIABLES: &[&str] = &[
 ];
 
 /// The engine reads APPDIR to refuse a schedule that would point into the
-/// mount, and APPIMAGE names the file to schedule instead.
+/// mount, and APPIMAGE names the file to schedule instead. Nothing else needs them.
 #[cfg(target_os = "linux")]
-const KEPT_VARIABLES: &[&str] = &["APPDIR", "APPIMAGE"];
+const ENGINE_ONLY_VARIABLES: &[&str] = &["APPDIR", "APPIMAGE"];
+
+/// Which child the environment is cleaned for.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Child {
+    /// The engine: it reads APPDIR and APPIMAGE.
+    Engine,
+    /// A link or folder opener: it gets neither.
+    Opener,
+}
 
 #[cfg(target_os = "linux")]
 #[derive(Debug, PartialEq, Eq)]
@@ -51,12 +62,40 @@ enum EnvEdit {
     Remove(OsString),
 }
 
+/// The mount roots this process runs from, empty when it does not run from an
+/// AppImage. APPDIR alone is not proof: a stray value in a terminal or a
+/// script would otherwise strip the host's PATH and GTK settings from the
+/// engine. The test is the engine's own: the executable lies under APPDIR,
+/// compared as resolved paths. `roots` holds APPDIR as the runtime exports it
+/// and its resolved form; the AppRun builds its entries from the latter.
+#[cfg(target_os = "linux")]
+fn mount_roots(appdir: &Path, exe: Option<&Path>) -> Vec<PathBuf> {
+    let Some(exe) = exe else {
+        return Vec::new();
+    };
+    let exe = exe.canonicalize().unwrap_or_else(|_| exe.to_path_buf());
+    let mut roots = vec![appdir.to_path_buf()];
+    if let Ok(resolved) = appdir.canonicalize() {
+        if resolved != appdir {
+            roots.push(resolved);
+        }
+    }
+    if roots.iter().any(|root| exe.starts_with(root)) {
+        roots
+    } else {
+        Vec::new()
+    }
+}
+
 /// The edits that take every AppImage entry out of `env`. Entries are compared
 /// as paths, so `<APPDIR>//usr/lib` and `<APPDIR>/usr/lib/` match and
-/// `<APPDIR>-other/lib` does not. `roots` holds APPDIR as the runtime exports
-/// it and its resolved form; the AppRun builds its entries from the latter.
+/// `<APPDIR>-other/lib` does not.
 #[cfg(target_os = "linux")]
-fn appimage_env_edits(roots: &[PathBuf], env: &[(OsString, OsString)]) -> Vec<EnvEdit> {
+fn appimage_env_edits(
+    roots: &[PathBuf],
+    env: &[(OsString, OsString)],
+    child: Child,
+) -> Vec<EnvEdit> {
     // An empty or root APPDIR would match every path, and remove the whole environment.
     let roots: Vec<&Path> = roots
         .iter()
@@ -74,7 +113,13 @@ fn appimage_env_edits(roots: &[PathBuf], env: &[(OsString, OsString)]) -> Vec<En
 
     let mut edits = Vec::new();
     for (name, value) in env {
-        if KEPT_VARIABLES.iter().any(|kept| OsStr::new(kept) == name) {
+        if ENGINE_ONLY_VARIABLES
+            .iter()
+            .any(|engine_only| OsStr::new(engine_only) == name)
+        {
+            if child == Child::Opener {
+                edits.push(EnvEdit::Remove(name.clone()));
+            }
             continue;
         }
         if APP_RUNTIME_VARIABLES
@@ -115,30 +160,28 @@ fn apply_edits(cmd: &mut Command, edits: Vec<EnvEdit>) {
     }
 }
 
-/// A command for a host program (the engine, `xdg-open`) without the AppImage
-/// entries in its environment. Set a variable the child needs, such as
+/// Take the AppImage entries out of the environment `cmd` will inherit, when
+/// this process runs from an AppImage. Set a variable the child needs, such as
 /// ENDSTATE_ROOT, after this call: an explicit value always wins.
 #[cfg(target_os = "linux")]
-pub fn host_command(program: impl AsRef<OsStr>) -> Command {
-    let mut cmd = Command::new(program);
-    if let Some(appdir) = std::env::var_os("APPDIR") {
-        let appdir = PathBuf::from(appdir);
-        let mut roots = vec![appdir.clone()];
-        if let Ok(resolved) = appdir.canonicalize() {
-            if resolved != appdir {
-                roots.push(resolved);
-            }
-        }
-        let env: Vec<_> = std::env::vars_os().collect();
-        apply_edits(&mut cmd, appimage_env_edits(&roots, &env));
-    }
-    cmd
+pub fn clean_environment(cmd: &mut Command, child: Child) {
+    let Some(appdir) = std::env::var_os("APPDIR") else {
+        return;
+    };
+    let exe = std::env::current_exe().ok();
+    let roots = mount_roots(Path::new(&appdir), exe.as_deref());
+    let env: Vec<_> = std::env::vars_os().collect();
+    apply_edits(cmd, appimage_env_edits(&roots, &env, child));
 }
 
-/// A command for a host program. Only a Linux AppImage needs its environment cleaned.
-#[cfg(not(target_os = "linux"))]
+/// A command for the engine, without the AppImage entries in its environment.
+/// Outside an AppImage, and on Windows and macOS, it is plain `Command::new`.
 pub fn host_command(program: impl AsRef<OsStr>) -> Command {
-    Command::new(program)
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(program);
+    #[cfg(target_os = "linux")]
+    clean_environment(&mut cmd, Child::Engine);
+    cmd
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -211,7 +254,7 @@ mod tests {
     #[test]
     fn a_child_sees_no_entry_of_the_mount_and_keeps_the_hosts_own() {
         let start = appimage_env();
-        let child = child_env(&start, appimage_env_edits(&roots(), &start));
+        let child = child_env(&start, appimage_env_edits(&roots(), &start, Child::Engine));
 
         assert!(
             child
@@ -238,7 +281,7 @@ mod tests {
     #[test]
     fn a_variable_with_nothing_left_of_the_hosts_is_unset() {
         let start = appimage_env();
-        let child = child_env(&start, appimage_env_edits(&roots(), &start));
+        let child = child_env(&start, appimage_env_edits(&roots(), &start, Child::Engine));
         let names: Vec<&str> = child
             .iter()
             .filter_map(|line| line.split('=').next())
@@ -264,7 +307,7 @@ mod tests {
             ("APPDIR", MOUNT.into()),
             ("LD_LIBRARY_PATH", format!("{MOUNT}-other/lib:{MOUNT}/lib")),
         ]);
-        let child = child_env(&start, appimage_env_edits(&roots(), &start));
+        let child = child_env(&start, appimage_env_edits(&roots(), &start, Child::Engine));
         assert!(child
             .iter()
             .any(|line| line == "LD_LIBRARY_PATH=/tmp/.mount_Endstabc123-other/lib"));
@@ -280,7 +323,7 @@ mod tests {
             PathBuf::from("/tmp/link/.mount_X"),
             PathBuf::from("/real/.mount_X"),
         ];
-        let child = child_env(&start, appimage_env_edits(&both, &start));
+        let child = child_env(&start, appimage_env_edits(&both, &start, Child::Engine));
         assert!(child.iter().any(|line| line == "PATH=/usr/bin"));
     }
 
@@ -291,14 +334,58 @@ mod tests {
             ("GDK_BACKEND", "wayland".into()),
             ("GTK_THEME", "Breeze".into()),
         ]);
-        assert!(appimage_env_edits(&[], &start).is_empty());
+        assert!(appimage_env_edits(&[], &start, Child::Engine).is_empty());
     }
 
     #[test]
     fn an_empty_or_root_appdir_cannot_clear_the_environment() {
         let start = env(&[("PATH", "/usr/bin".into()), ("GDK_BACKEND", "x11".into())]);
         for bad in ["", "/", "relative/mount"] {
-            assert!(appimage_env_edits(&[PathBuf::from(bad)], &start).is_empty());
+            assert!(appimage_env_edits(&[PathBuf::from(bad)], &start, Child::Engine).is_empty());
         }
+    }
+
+    #[test]
+    fn the_opener_loses_the_variables_only_the_engine_reads() {
+        let start = appimage_env();
+        let child = child_env(&start, appimage_env_edits(&roots(), &start, Child::Opener));
+        let names: Vec<&str> = child
+            .iter()
+            .filter_map(|line| line.split('=').next())
+            .collect();
+        for gone in ["APPDIR", "APPIMAGE"] {
+            assert!(!names.contains(&gone), "{gone} still set in {child:?}");
+        }
+        for kept in ["PATH=/usr/local/bin:/usr/bin", "HOME=/home/someone"] {
+            assert!(
+                child.iter().any(|line| line == kept),
+                "{kept} missing from {child:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stray_appdir_outside_an_appimage_cleans_nothing() {
+        // The probe: APPDIR exported in a terminal, the executable elsewhere.
+        let exe = std::env::current_exe().expect("current exe");
+        assert!(mount_roots(Path::new("/opt/not-the-mount"), Some(&exe)).is_empty());
+        assert!(mount_roots(Path::new(MOUNT), None).is_empty());
+    }
+
+    #[test]
+    fn the_mount_counts_only_when_the_executable_runs_from_it() {
+        let mount = tempfile::tempdir().expect("mount");
+        let exe = mount.path().join("usr/bin/endstate-gui");
+        std::fs::create_dir_all(exe.parent().unwrap()).expect("bin dir");
+        std::fs::write(&exe, "").expect("exe");
+        let sibling = tempfile::tempdir().expect("sibling");
+        std::fs::write(sibling.path().join("endstate-gui"), "").expect("sibling exe");
+
+        assert!(!mount_roots(mount.path(), Some(&exe)).is_empty());
+        assert!(mount_roots(mount.path(), Some(&sibling.path().join("endstate-gui"))).is_empty());
+        // A mount reached through a symlink still holds the executable.
+        let link = sibling.path().join("link");
+        std::os::unix::fs::symlink(mount.path(), &link).expect("symlink");
+        assert!(!mount_roots(&link, Some(&exe)).is_empty());
     }
 }

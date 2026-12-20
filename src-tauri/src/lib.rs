@@ -293,6 +293,12 @@ fn ensure_dir(path: String) -> Result<(), String> {
     cmd_impl::ensure_dir(&path)
 }
 
+/// The reason a typed storage folder is not a full path on this computer, or `None` when it is.
+#[tauri::command]
+fn full_folder_path_problem(path: String) -> Option<String> {
+    cmd_impl::full_folder_path_problem(&path)
+}
+
 /// Validate, stage, and commit a ZIP profile through the shared core importer.
 #[tauri::command]
 fn extract_zip_profile(zip_path: String, profiles_dir: String) -> Result<String, String> {
@@ -928,7 +934,6 @@ pub fn run() {
 
     builder
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -981,6 +986,7 @@ pub fn run() {
             get_default_profiles_directory,
             get_capture_cache_directory,
             ensure_dir,
+            full_folder_path_problem,
             import_profile,
             import_profile_text,
             extract_zip_profile,

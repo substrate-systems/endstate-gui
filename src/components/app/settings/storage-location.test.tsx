@@ -3,20 +3,24 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { StorageLocation } from './storage-location';
 import { invoke, browseStorageFolder, getProfilesDirectory } from '@/lib/tauri-bridge';
 import { unsupportedSyncFolders } from '@/lib/storage-destination';
-import { HostOsContext, type HostOs } from '@/lib/host-os';
+import { HostOsContext } from '@/lib/host-os';
 
 vi.mock('@/lib/tauri-bridge', () => ({ invoke: vi.fn(), browseStorageFolder: vi.fn(), getProfilesDirectory: vi.fn() }));
+const DISCOVERED = [
+  { provider: 'onedrive', status: 'detected', locations: [
+    { id: 'one', provider: 'onedrive', label: 'OneDrive personal', path: 'C:\\OneDrive' },
+    { id: 'two', provider: 'onedrive', label: 'OneDrive business', path: 'D:\\Work' },
+  ] },
+  { provider: 'google-drive', status: 'error', locations: [], message: 'Cannot read Google Drive account data' },
+  { provider: 'dropbox', status: 'not-detected', locations: [] },
+];
+/** The host answers the folder check with its refusal text, or null for a full path. */
+const hostSays = (problem: string | null, discovery: unknown = DISCOVERED) =>
+  vi.mocked(invoke).mockImplementation(async (command: string) => (command === 'full_folder_path_problem' ? problem : discovery) as never);
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getProfilesDirectory).mockResolvedValue('C:\\OneDrive\\Documents\\Endstate\\Setups');
-  vi.mocked(invoke).mockResolvedValue([
-    { provider: 'onedrive', status: 'detected', locations: [
-      { id: 'one', provider: 'onedrive', label: 'OneDrive personal', path: 'C:\\OneDrive' },
-      { id: 'two', provider: 'onedrive', label: 'OneDrive business', path: 'D:\\Work' },
-    ] },
-    { provider: 'google-drive', status: 'error', locations: [], message: 'Cannot read Google Drive account data' },
-    { provider: 'dropbox', status: 'not-detected', locations: [] },
-  ]);
+  hostSays(null);
 });
 describe('Storage location', () => {
   it('keeps the default null and labels OneDrive Known Folder Move truthfully', async () => {
@@ -44,20 +48,20 @@ describe('Storage location', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'D:\\Exact path ' } });
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.blur(screen.getByRole('textbox'));
-    expect(onChange).toHaveBeenLastCalledWith({ kind: 'folder', path: 'D:\\Exact path ' });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ kind: 'folder', path: 'D:\\Exact path ' }));
     fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ kind: 'folder', path: 'E:\\My setups' }));
     fireEvent.click(screen.getByRole('radio', { name: /Documents \(default\)/ }));
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
-  it('commits typed paths only on Enter or blur, and never clears to the default', () => {
+  it('commits typed paths only on Enter or blur, and never clears to the default', async () => {
     const onChange = vi.fn();
     render(<StorageLocation destination={{ kind: 'folder', path: 'D:\\Old' }} onChange={onChange} />);
     const box = screen.getByRole('textbox', { name: 'Custom storage folder' });
     for (const partial of ['D', 'D:', 'D:\\', 'D:\\Sync']) fireEvent.change(box, { target: { value: partial } });
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(onChange).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
     expect(onChange).toHaveBeenLastCalledWith({ kind: 'folder', path: 'D:\\Sync' });
     fireEvent.change(box, { target: { value: '' } });
     fireEvent.blur(box);
@@ -66,55 +70,58 @@ describe('Storage location', () => {
     expect(screen.getByRole('radio', { name: /Documents \(default\)/ })).toHaveAttribute('aria-checked', 'false');
   });
   it('keeps unsupported providers visible and reports picker failures', async () => {
-    vi.mocked(invoke).mockResolvedValue(unsupportedSyncFolders());
+    hostSays(null, unsupportedSyncFolders());
     vi.mocked(browseStorageFolder).mockRejectedValue(new Error('Picker unavailable'));
     render(<StorageLocation destination={null} onChange={vi.fn()} />);
     expect(await screen.findAllByText(/Automatic discovery is available on Windows/)).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Picker unavailable');
   });
-  describe('a folder that is not a full path on this computer', () => {
-    const renderOn = (os: HostOs, onChange = vi.fn()) => {
-      render(<HostOsContext.Provider value={os}>
-        <StorageLocation destination={null} onChange={onChange} />
-      </HostOsContext.Provider>);
-      return { onChange, box: screen.getByRole('textbox', { name: 'Custom storage folder' }) };
-    };
-    it.each([
-      ['linux', 'C:\\Users\\x\\Documents\\Endstate'],
-      ['linux', '\\\\server\\share\\setups'],
-      ['linux', '~/Documents'],
-      ['linux', 'file:///tmp/x'],
-      ['linux', 'Documents'],
-      ['darwin', 'C:\\Users\\x'],
-      ['windows', '/tmp/x'],
-      ['windows', 'Documents'],
-      ['windows', 'file:///C:/x'],
-    ] as const)('refuses %s: %s and says what to enter', async (os, value) => {
-      const { onChange, box } = renderOn(os);
+  describe('a typed folder is checked by the host', () => {
+    const REFUSAL = "That isn't a full folder path. Enter one that starts with /, like /home/you/Setups.";
+    const typeInto = (value: string) => {
+      const box = screen.getByRole('textbox', { name: 'Custom storage folder' });
       fireEvent.change(box, { target: { value } });
       fireEvent.blur(box);
-      expect(onChange).not.toHaveBeenCalled();
-      expect(await screen.findByRole('alert')).toHaveTextContent(/isn't a full folder path/);
-      fireEvent.change(box, { target: { value: os === 'windows' ? 'D:\\Sync' : '/srv/setups' } });
+      return box;
+    };
+    it.each(['Documents', '~/Documents', 'file:///tmp/x', 'C:\\Users\\x\\Documents\\Endstate'])(
+      'shows the host refusal for %s and does not keep it', async value => {
+        const onChange = vi.fn();
+        hostSays(REFUSAL);
+        render(<StorageLocation destination={null} onChange={onChange} />);
+        const box = typeInto(value);
+        expect(await screen.findByRole('alert')).toHaveTextContent(REFUSAL);
+        expect(vi.mocked(invoke)).toHaveBeenCalledWith('full_folder_path_problem', { path: value });
+        expect(onChange).not.toHaveBeenCalled();
+        hostSays(null);
+        fireEvent.change(box, { target: { value: '/srv/setups' } });
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+    it('keeps a folder the host accepts, exactly as typed', async () => {
+      const onChange = vi.fn();
+      render(<StorageLocation destination={null} onChange={onChange} />);
+      typeInto('/home/x/Setups');
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith({ kind: 'folder', path: '/home/x/Setups' }));
       expect(screen.queryByRole('alert')).toBeNull();
     });
-    it.each([
-      ['linux', '/home/x/Setups'],
-      ['darwin', '/Users/x/Setups'],
-      ['windows', 'C:\\Users\\x\\Documents\\Endstate'],
-      ['windows', 'C:/Users/x/Setups'],
-      ['windows', '\\\\server\\share\\setups'],
-    ] as const)('keeps %s: %s', (os, value) => {
-      const { onChange, box } = renderOn(os);
-      fireEvent.change(box, { target: { value } });
-      fireEvent.blur(box);
-      expect(onChange).toHaveBeenCalledWith({ kind: 'folder', path: value });
+    it('keeps nothing and says so when the host cannot be asked', async () => {
+      const onChange = vi.fn();
+      vi.mocked(invoke).mockImplementation(async (command: string) => {
+        if (command === 'full_folder_path_problem') throw new Error('Endstate is not reachable');
+        return DISCOVERED as never;
+      });
+      render(<StorageLocation destination={null} onChange={onChange} />);
+      typeInto('/home/x/Setups');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Endstate is not reachable');
+      expect(onChange).not.toHaveBeenCalled();
     });
     it('names the default folder and the missing sync discovery in terms of this OS', async () => {
       vi.mocked(getProfilesDirectory).mockResolvedValue('/home/x/.local/share/endstate/profiles');
-      vi.mocked(invoke).mockResolvedValue(unsupportedSyncFolders().map(p => ({ ...p, message: "Sync folders aren't detected automatically on Linux. Choose a custom folder." })));
-      renderOn('linux');
+      hostSays(null, unsupportedSyncFolders().map(p => ({ ...p, message: "Sync folders aren't detected automatically on Linux. Choose a custom folder." })));
+      render(<HostOsContext.Provider value="linux">
+        <StorageLocation destination={null} onChange={vi.fn()} />
+      </HostOsContext.Provider>);
       expect(await screen.findByText("Sync folders aren't detected automatically on Linux. Choose a custom folder.")).toBeVisible();
       expect(screen.getByRole('radio', { name: /Default folder/ })).toHaveAttribute('aria-checked', 'true');
       expect(screen.queryByText(/Documents/)).toBeNull();
