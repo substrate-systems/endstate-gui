@@ -7,6 +7,10 @@
  * Each chunk advances through these states; the dialog shows the dominant
  * sub-phase and overall percent complete (counting only `decrypted` toward
  * progress, since that's the terminal "this chunk is done" state).
+ *
+ * It has no Cancel button: the host starts a restore as a child process it
+ * keeps no handle to, so it cannot stop one, and a button that did nothing
+ * would say otherwise.
  */
 
 import {
@@ -16,10 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
-import { invoke } from '@/lib/tauri-bridge';
-import { useToast } from '@/components/ui/toast';
 
 export type PullSubPhase = 'downloading' | 'verifying' | 'decrypting' | 'idle';
 
@@ -61,8 +62,6 @@ export function PullProgressDialog({
   currentChunkIndex,
   retryState,
 }: PullProgressDialogProps) {
-  const { showToast } = useToast();
-
   const percent =
     totalChunks > 0 ? Math.min(100, Math.round((decryptedChunks / totalChunks) * 100)) : 0;
   const retryLabel = retryState
@@ -72,18 +71,6 @@ export function PullProgressDialog({
         } (attempt ${retryState.attempt} of ${retryState.maxAttempts})`
       : 'Retrying…'
     : null;
-
-  const handleCancel = async () => {
-    try {
-      await invoke('engine_cancel');
-      showToast('Restore cancelled.', 'info');
-    } catch (err) {
-      showToast(
-        err instanceof Error ? `Cancel failed: ${err.message}` : 'Cancel failed',
-        'warning',
-      );
-    }
-  };
 
   return (
     <Dialog open={open}>
@@ -139,11 +126,6 @@ export function PullProgressDialog({
           <SubPhaseStat label="Verified" count={verifiedChunks} total={totalChunks} />
           <SubPhaseStat label="Decrypted" count={decryptedChunks} total={totalChunks} />
         </dl>
-        <div className="flex justify-end">
-          <Button type="button" variant="ghost" onClick={handleCancel}>
-            Cancel
-          </Button>
-        </div>
       </DialogContent>
     </Dialog>
   );

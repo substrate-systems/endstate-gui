@@ -30,8 +30,7 @@ export type E2EScenario =
   // (non-dry-run) apply invocation — init and preview stay healthy so the app
   // can boot and reach the Apply button. See getScenarioForCommand.
   | 'crash_mid_run'          // engine dies mid-run: no terminal envelope, nonzero exit
-  | 'malformed_line_then_ok' // one corrupted line mid-stream, then normal completion
-  | 'cancel_mid_run';        // honors the app's cancel invoke, ends the run canceled
+  | 'malformed_line_then_ok'; // one corrupted line mid-stream, then normal completion
 
 // Deterministic timestamps for stable tests
 const BASE_TIMESTAMP = '2025-01-01T00:00:00.000Z';
@@ -161,7 +160,7 @@ const SCENARIOS: Record<E2EScenario, {
   envelope: any;
   exitCode: number;
   /** Marks an unhappy-path scenario handled by runFaultScenario. */
-  fault?: 'crash' | 'malformed' | 'cancel';
+  fault?: 'crash' | 'malformed';
 }> = {
   preview_ok_minimal: {
     events: [
@@ -343,27 +342,6 @@ const SCENARIOS: Record<E2EScenario, {
     exitCode: 0,
     fault: 'malformed',
   },
-
-  // Honors the app's cancel invoke: streams a little progress, waits for the
-  // cancel signal, then ends the run canceled (never success).
-  cancel_mid_run: {
-    events: [
-      { type: 'phase', data: { phase: 'start', command: 'apply', timestamp: BASE_TIMESTAMP } },
-      { type: 'item', data: { id: 'App.One', driver: 'winget', status: 'ok', reason: 'installing', name: 'App One' } },
-    ],
-    envelope: {
-      schemaVersion: '1.0',
-      cliVersion: MOCK_ENGINE_VERSION,
-      command: 'apply',
-      runId: 'apply-e2e-mock',
-      timestampUtc: BASE_TIMESTAMP,
-      success: false,
-      data: null,
-      error: { code: 'CANCELLED', message: 'Setup was canceled before it finished.', remediation: null },
-    },
-    exitCode: 130,
-    fault: 'cancel',
-  },
 };
 
 // Get current scenario from window
@@ -378,7 +356,6 @@ function getCurrentScenario(): E2EScenario {
 const FAULT_SCENARIOS = new Set<E2EScenario>([
   'crash_mid_run',
   'malformed_line_then_ok',
-  'cancel_mid_run',
 ]);
 
 // Get scenario for a specific command
@@ -514,7 +491,7 @@ export async function runEndstateStreaming<T>(
   }
 
   // Unhappy-path scenarios have their own streaming shape (crash without a
-  // terminal envelope, corrupted line, cancel handshake).
+  // terminal envelope, corrupted line).
   if (scenarioData.fault) {
     return runFaultScenario<T>(scenarioData, onEvent, _options);
   }
@@ -548,30 +525,6 @@ export async function runEndstateStreaming<T>(
 }
 
 /**
- * Wait until the app requests cancellation, or a bounded budget elapses.
- *
- * The E2E Tauri mock sets `__ENDSTATE_E2E_CANCEL_REQUESTED__` from its
- * `engine_cancel` handler. Resolving on timeout too (not just on the flag)
- * guarantees the cancel scenario always resolves to its non-success envelope —
- * a timing miss can never leave the run hanging or flip it to success.
- */
-function waitForCancel(budgetMs = 8000): Promise<void> {
-  return new Promise((resolve) => {
-    const start = Date.now();
-    const tick = () => {
-      const requested = typeof window !== 'undefined'
-        && (window as any).__ENDSTATE_E2E_CANCEL_REQUESTED__ === true;
-      if (requested || Date.now() - start >= budgetMs) {
-        resolve();
-        return;
-      }
-      setTimeout(tick, 25);
-    };
-    tick();
-  });
-}
-
-/**
  * Stream an unhappy-path scenario. Each fault keeps the same envelope-first
  * contract as the happy path so the GUI's own success/failure logic is what's
  * under test — the mock only controls whether a terminal envelope arrives.
@@ -581,7 +534,7 @@ async function runFaultScenario<T>(
     events: Array<{ type: 'item' | 'phase' | 'artifact'; data: any }>;
     envelope: any;
     exitCode: number;
-    fault?: 'crash' | 'malformed' | 'cancel';
+    fault?: 'crash' | 'malformed';
   },
   onEvent?: (event: StreamEvent) => void,
   options?: { onNdjsonEvent?: (event: any) => void },
@@ -616,13 +569,7 @@ async function runFaultScenario<T>(
     return { exitCode: scenarioData.exitCode, stdout: '', stderr, envelope: null, ndjsonEvents };
   }
 
-  // cancel: stream a little progress, then honor the app's cancel invoke.
-  for (const event of scenarioData.events) {
-    await emit(event.data);
-  }
-  await waitForCancel();
-  const stdout = JSON.stringify(scenarioData.envelope);
-  return { exitCode: scenarioData.exitCode, stdout, stderr: '', envelope: scenarioData.envelope, ndjsonEvents };
+  throw new Error('runFaultScenario was called for a scenario that sets no fault');
 }
 
 /**

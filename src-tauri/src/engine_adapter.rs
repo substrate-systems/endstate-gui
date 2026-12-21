@@ -3,23 +3,19 @@
 //! The Tauri-FREE primitives (run-state, the engine-path resolver, errors) now
 //! live in `endstate_engine_core::engine` and are re-exported below so existing
 //! `crate::engine_adapter::*` call sites keep working. What remains here is only
-//! the code that genuinely needs Tauri:
-//! `cancel_engine` (which emits via `AppHandle`) and the production
-//! `build_bundled_command` (which resolves `ENDSTATE_ROOT` from the Tauri
-//! resource directory).
+//! the code that genuinely needs Tauri: the production `build_bundled_command`
+//! (which resolves `ENDSTATE_ROOT` from the Tauri resource directory).
 //!
 //! The dev HTTP bridge that used to live in-process was extracted to the
 //! standalone `endstate-dev-bridge` binary (no tao/wry/webview2-com), removing
 //! the native GUI layer responsible for the intermittent 0xc0000374 crash.
 
-use serde_json::Value;
-use std::sync::atomic::Ordering;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 // Re-export the shared, Tauri-free primitives so the app crate's existing
 // `crate::engine_adapter::*` paths resolve unchanged.
 pub use endstate_engine_core::engine::{
-    create_run_state, is_run_active, EngineError, SharedRunState, EVENT_CHANNEL,
+    create_run_state, is_run_active, EngineError, SharedRunState,
 };
 
 /// Build a `Command` for the bundled sidecar binary (production / Tauri path).
@@ -58,49 +54,4 @@ pub fn build_bundled_command(
     };
 
     Ok(command)
-}
-
-/// Emit an event to both Tauri and the (in-process) broadcaster.
-fn emit_event(app: &AppHandle, broadcaster: &EventBroadcaster, event: &Value) {
-    let _ = app.emit(EVENT_CHANNEL, event);
-    if let Ok(json) = serde_json::to_string(event) {
-        broadcaster.send(&json);
-    }
-}
-
-use endstate_engine_core::broadcast::EventBroadcaster;
-
-/// Cancel the currently running engine process, emitting any warning via Tauri.
-pub fn cancel_engine(
-    app: &AppHandle,
-    run_state: &SharedRunState,
-    broadcaster: &EventBroadcaster,
-) -> Result<(), EngineError> {
-    let mut state = run_state.lock();
-
-    if state.run_id.is_none() {
-        return Err(EngineError {
-            code: "NO_RUN_ACTIVE".to_string(),
-            message: "No run is currently active to cancel.".to_string(),
-        });
-    }
-
-    state.cancel_requested.store(true, Ordering::SeqCst);
-
-    if let Some(ref mut child) = state.child {
-        if let Err(e) = child.kill() {
-            if e.kind() != std::io::ErrorKind::InvalidInput {
-                let run_id = state.run_id.clone().unwrap_or_default();
-                let log_event = serde_json::json!({
-                    "type": "log",
-                    "level": "warn",
-                    "message": format!("Failed to kill process: {}", e),
-                    "runId": run_id
-                });
-                emit_event(app, broadcaster, &log_event);
-            }
-        }
-    }
-
-    Ok(())
 }

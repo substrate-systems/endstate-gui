@@ -2,9 +2,9 @@
  * Push progress dialog.
  *
  * Subscribes to `backup-chunk` streaming events while `endstate backup push`
- * is running. Renders chunks-uploaded / total and the current verb. Includes
- * a Cancel button wired to the existing `engine_cancel` Tauri command per
- * the design decision in `openspec/changes/add-hosted-backup-gui/design.md`.
+ * is running. Renders chunks-uploaded / total and the current verb. It has no
+ * Cancel button: the host starts a push as a child process it keeps no handle
+ * to, so it cannot stop one, and a button that did nothing would say otherwise.
  */
 
 import {
@@ -14,10 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
-import { invoke } from '@/lib/tauri-bridge';
-import { useToast } from '@/components/ui/toast';
 
 export interface PushRetryState {
   chunkIndex: number;
@@ -47,8 +44,6 @@ export function PushProgressDialog({
   currentChunkIndex,
   retryState,
 }: PushProgressDialogProps) {
-  const { showToast } = useToast();
-
   const percent =
     totalChunks > 0 ? Math.min(100, Math.round((uploadedChunks / totalChunks) * 100)) : 0;
   const retryLabel = retryState
@@ -58,18 +53,6 @@ export function PushProgressDialog({
         } (attempt ${retryState.attempt} of ${retryState.maxAttempts})`
       : 'Retrying…'
     : null;
-
-  const handleCancel = async () => {
-    try {
-      await invoke('engine_cancel');
-      showToast('Push cancelled. Partial upload will be cleared automatically.', 'info');
-    } catch (err) {
-      showToast(
-        err instanceof Error ? `Cancel failed: ${err.message}` : 'Cancel failed',
-        'warning',
-      );
-    }
-  };
 
   return (
     <Dialog open={open}>
@@ -122,11 +105,6 @@ export function PushProgressDialog({
         <p className="text-xs text-muted-foreground" data-testid="push-progress-text">
           {uploadedChunks} of {totalChunks || '?'} chunks uploaded ({percent}%).
         </p>
-        <div className="flex justify-end">
-          <Button type="button" variant="ghost" onClick={handleCancel}>
-            Cancel
-          </Button>
-        </div>
       </DialogContent>
     </Dialog>
   );

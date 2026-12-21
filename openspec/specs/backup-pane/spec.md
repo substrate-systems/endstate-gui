@@ -121,12 +121,11 @@ The Push action SHALL invoke `endstate backup push --profile <p> --backup-id <id
 - **AND** on `success: true` envelope, a toast "Backup uploaded" appears
 - **AND** the version list refreshes to include the new `versionId`
 
-#### Scenario: Push cancellation
-- **GIVEN** a push is in progress
-- **WHEN** the user clicks Cancel
-- **THEN** the GUI invokes `engine_cancel`
-- **AND** shows a calm toast "Push cancelled. Partial upload will be cleared automatically."
-- **AND** does not call any substrate cancel API
+#### Scenario: Push and restore progress offer no Cancel
+- **GIVEN** a push or a restore is in progress
+- **WHEN** its progress dialog is open
+- **THEN** the dialog shows no Cancel button, because the host keeps no handle to the engine process that runs it and cannot stop it
+- **AND** the dialog closes when the engine reports the result
 
 #### Scenario: Quota exceeded error
 - **GIVEN** the engine returns `error.code === "STORAGE_QUOTA_EXCEEDED"`

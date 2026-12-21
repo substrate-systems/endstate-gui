@@ -23,7 +23,6 @@ use std::convert::Infallible;
 use std::future::IntoFuture;
 use std::io::{BufRead, BufReader, Write};
 use std::process::Stdio;
-use std::sync::atomic::Ordering;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::StreamExt;
 use tower_http::cors::CorsLayer;
@@ -78,39 +77,6 @@ fn err_response(msg: impl ToString) -> Json<InvokeResponse> {
         data: serde_json::Value::Null,
         error: Some(msg.to_string()),
     })
-}
-
-/// Cancel engine via HTTP bridge (no AppHandle needed).
-fn cancel_engine_http(
-    run_state: &SharedRunState,
-    broadcaster: &EventBroadcaster,
-) -> Result<(), String> {
-    let mut state = run_state.lock();
-
-    if state.run_id.is_none() {
-        return Err("No run is currently active to cancel.".to_string());
-    }
-
-    state.cancel_requested.store(true, Ordering::SeqCst);
-
-    if let Some(ref mut child) = state.child {
-        if let Err(e) = child.kill() {
-            if e.kind() != std::io::ErrorKind::InvalidInput {
-                let run_id = state.run_id.clone().unwrap_or_default();
-                let log_event = serde_json::json!({
-                    "type": "log",
-                    "level": "warn",
-                    "message": format!("Failed to kill process: {}", e),
-                    "runId": run_id
-                });
-                if let Ok(json) = serde_json::to_string(&log_event) {
-                    broadcaster.send(&json);
-                }
-            }
-        }
-    }
-
-    Ok(())
 }
 
 /// Run endstate streaming via HTTP bridge.
@@ -199,17 +165,6 @@ async fn handle_invoke(
                 .await
             {
                 Ok(result) => ok_response(serde_json::json!(result)),
-                Err(e) => err_response(format!("Task error: {}", e)),
-            }
-        }
-        "engine_cancel" => {
-            let run_state = state.run_state.clone();
-            let broadcaster = state.broadcaster.clone();
-            match tokio::task::spawn_blocking(move || cancel_engine_http(&run_state, &broadcaster))
-                .await
-            {
-                Ok(Ok(())) => ok_response(serde_json::json!(null)),
-                Ok(Err(e)) => err_response(e),
                 Err(e) => err_response(format!("Task error: {}", e)),
             }
         }

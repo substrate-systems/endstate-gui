@@ -3,15 +3,11 @@
 //! The shared run-state and a Tauri-free engine-path resolver. They were lifted out of
 //! the app crate's `engine_adapter.rs` so both the Tauri app and the standalone dev
 //! bridge share one implementation with no `tauri`/`tao`/`wry` linkage.
-//!
-//! The Tauri-coupled cancel path (`cancel_engine`, which takes an `&AppHandle` and
-//! emits via Tauri events) stays in the app crate.
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::process::Command;
 use std::sync::Arc;
 
 // Keep the legacy Windows filename for existing installations. The names sit outside the
@@ -29,9 +25,6 @@ const SIDECAR_CANDIDATES: &[&str] = &["endstate.exe"];
 const SIDECAR_CANDIDATES: &[&str] = &["endstate-engine"];
 #[cfg(all(unix, not(target_os = "linux")))]
 const SIDECAR_CANDIDATES: &[&str] = &["endstate"];
-
-/// Event channel name for all engine events
-pub const EVENT_CHANNEL: &str = "endstate://event";
 
 /// Error type for engine adapter operations
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,27 +135,15 @@ fn sidecar_command(sidecar_path: &Path, endstate_root: &Path, args: &[String]) -
     cmd
 }
 
-/// Shared state for the currently running engine process
+/// Shared state for `engine_is_running`, the dev bridge's availability probe.
+///
+/// No engine run registers here: runs go through `run_endstate_streaming`, which owns its child
+/// process, so the host has no handle to stop one. Add the child here only together with a stop
+/// that is proven safe for each command it can reach.
+#[derive(Default)]
 pub struct RunState {
-    /// The running child process (if any)
-    pub child: Option<Child>,
     /// The current run ID (if a run is active)
     pub run_id: Option<String>,
-    /// The command being run (for cancellation result)
-    pub command: Option<String>,
-    /// Flag to indicate cancellation was requested
-    pub cancel_requested: AtomicBool,
-}
-
-impl Default for RunState {
-    fn default() -> Self {
-        Self {
-            child: None,
-            run_id: None,
-            command: None,
-            cancel_requested: AtomicBool::new(false),
-        }
-    }
 }
 
 /// Global run state protected by a mutex
@@ -176,24 +157,6 @@ pub fn create_run_state() -> SharedRunState {
 /// Check if a run is currently active.
 pub fn is_run_active(run_state: &SharedRunState) -> bool {
     run_state.lock().run_id.is_some()
-}
-
-/// Set cancellation + kill the active child, returning whether a run was active.
-/// Tauri-free (the app crate's `cancel_engine` adds Tauri event emission on top).
-pub fn request_cancel(run_state: &SharedRunState) -> Result<Option<String>, EngineError> {
-    let mut state = run_state.lock();
-    if state.run_id.is_none() {
-        return Err(EngineError {
-            code: "NO_RUN_ACTIVE".to_string(),
-            message: "No run is currently active to cancel.".to_string(),
-        });
-    }
-    state.cancel_requested.store(true, Ordering::SeqCst);
-    let run_id = state.run_id.clone();
-    if let Some(ref mut child) = state.child {
-        let _ = child.kill();
-    }
-    Ok(run_id)
 }
 
 #[cfg(test)]
