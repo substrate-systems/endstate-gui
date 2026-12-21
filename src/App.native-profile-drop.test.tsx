@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,6 +63,8 @@ let discoveredProfilePaths: string[];
 let nativeImportCompletion: Promise<string> | null;
 let profileManifestText: string;
 let capabilitiesFeatures: Record<string, unknown>;
+let deleteRefusal: string | null;
+let choiceWrites: Array<{ profileKey: string; apps: unknown }>;
 
 async function runSuccessfulPreview<T>(): Promise<RunResult<T>> {
   return {
@@ -152,6 +155,8 @@ describe('App native profile drag ownership', () => {
     nativeImportCompletion = null;
     profileManifestText = JSON.stringify({ apps: [{ id: 'existing-profile' }] });
     capabilitiesFeatures = {};
+    deleteRefusal = null;
+    choiceWrites = [];
     nativeSaveDialog.mockReset();
     nativeSaveDialog.mockResolvedValue(null);
 
@@ -173,7 +178,12 @@ describe('App native profile drag ownership', () => {
             if (command === 'check_file_exists') return !!args?.path && discoveredProfilePaths.includes(args.path);
             if (command === 'read_text_file') return profileManifestText;
             if (command === 'create_directory') return null;
+            if (command === 'setup_destination_choices') {
+              choiceWrites.push(args as unknown as { profileKey: string; apps: unknown });
+              return { apps: {}, path: null };
+            }
             if (command === 'delete_profile') {
+              if (deleteRefusal) throw new Error(deleteRefusal);
               const path = args?.path;
               if (path) discoveredProfilePaths = discoveredProfilePaths.filter((candidate) => candidate !== path);
               return null;
@@ -318,6 +328,35 @@ describe('App native profile drag ownership', () => {
     expect(screen.queryByTestId('profile-missing-modal')).not.toBeInTheDocument();
     const stored = JSON.parse(localStorage.getItem('tauri:endstate-gui-settings') ?? '{}');
     expect(stored.selectedProfileName).toBeNull();
+  });
+
+  it('tells the person when a setup cannot be deleted, and keeps what was not deleted', async () => {
+    const user = userEvent.setup();
+    deleteRefusal = 'Endstate can\'t delete this setup. Close any app using it and try again.';
+    renderWithProviders(<App />);
+
+    await user.click(await screen.findByTestId('intent-setup'));
+    const card = await screen.findByTestId('profile-card-existing-profile');
+    await user.click(within(card).getByLabelText('Delete existing-profile'));
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText(`Couldn't delete existing-profile: ${deleteRefusal}`)).toBeInTheDocument();
+    expect(screen.getByTestId('profile-card-existing-profile')).toBeInTheDocument();
+    expect(choiceWrites).toEqual([]);
+  });
+
+  it('removes the destination choices saved for a setup once it is deleted', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<App />);
+
+    await user.click(await screen.findByTestId('intent-setup'));
+    const card = await screen.findByTestId('profile-card-existing-profile');
+    await user.click(within(card).getByLabelText('Delete existing-profile'));
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.queryByTestId('profile-card-existing-profile')).not.toBeInTheDocument());
+    const expectedKey = createHash('sha256').update('C:\\test\\profiles\\existing-profile.jsonc').digest('hex');
+    expect(choiceWrites).toEqual([{ profileKey: expectedKey, apps: {} }]);
   });
 
   it('keeps a pending native import visible across every global navigation route', async () => {

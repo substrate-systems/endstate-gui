@@ -1,6 +1,7 @@
 //! Local sync-folder discovery and profile I/O. No provider network requests.
 use serde::Serialize;
 use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -330,6 +331,17 @@ fn ignored(name: &str) -> bool {
         || name.starts_with(".endstate-import-")
         || name.eq_ignore_ascii_case("runs")
 }
+/// The one rule for which directory entries the listing offers as setups: a file, not a link
+/// or a folder, with a manifest extension, that is not scratch. `delete_profile` asks the same
+/// function which other setups share a folder with the one it removes.
+fn is_listed_file(name: &str, kind: &fs::FileType, path: &Path) -> bool {
+    let extension = path.extension().unwrap_or_default().to_string_lossy();
+    let extension = extension.to_lowercase();
+    !ignored(name)
+        && !kind.is_dir()
+        && !kind.is_symlink()
+        && crate::cmd::MANIFEST_EXTENSIONS.contains(&extension.as_str())
+}
 pub fn list_profile_entries(directory: &str) -> Result<Vec<ProfileEntry>, String> {
     fn visit(directory: &Path, nested: bool, out: &mut Vec<ProfileEntry>) -> io::Result<()> {
         retry_cleanup(directory);
@@ -361,13 +373,7 @@ pub fn list_profile_entries(directory: &str) -> Result<Vec<ProfileEntry>, String
             let path = entry.path();
             if kind.is_dir() && !nested && !offline {
                 let _ = visit(&path, true, out);
-            } else if !kind.is_dir()
-                && !kind.is_symlink()
-                && path.extension().is_some_and(|e| {
-                    crate::cmd::MANIFEST_EXTENSIONS
-                        .contains(&e.to_string_lossy().to_lowercase().as_str())
-                })
-            {
+            } else if is_listed_file(&name, &kind, &path) {
                 let meta = path.with_extension("meta.json");
                 out.push(ProfileEntry {
                     path: path.to_string_lossy().into_owned(),
@@ -546,34 +552,43 @@ pub fn save_profile(
     Ok(())
 }
 
-/// Delete a profile and only what it owns inside `profiles_dir`. An imported bundle
-/// owns its folder (`<profiles_dir>/<name>/manifest.jsonc`, beside its metadata and
-/// configs); any other profile owns its manifest file and its `.meta.json` sidecar.
-/// Nothing outside `profiles_dir` is touched: containment is checked on the real paths,
-/// so a link that leaves it is refused, and `profiles_dir` itself is never removed.
+// The screen shows these two lines as they are, with no OS error text in them.
+const DELETE_FAILED: &str =
+    "Endstate can't delete this setup. Close any app using it and try again.";
+const SETUPS_FOLDER_GONE: &str =
+    "The setups folder is not available. Check the storage location in Settings.";
+
+/// Delete a profile and only what it owns inside `profiles_dir`. An imported bundle that is
+/// alone in its folder (`<profiles_dir>/<name>/manifest.jsonc`, beside its metadata and
+/// configs) owns the folder; any other profile owns its manifest file and its `.meta.json`
+/// sidecar. A folder that lists another setup, such as a sync conflict copy, loses only the
+/// chosen file. Nothing outside `profiles_dir` is touched: containment is checked on the real
+/// paths, so a link that leaves it is refused, and `profiles_dir` itself is never removed.
 pub fn delete_profile(path: &str, profiles_dir: &str) -> Result<(), String> {
-    let failed = |e: io::Error| format!("Failed to delete setup: {e}");
+    let failed = |e: io::Error| {
+        eprintln!("Delete setup failed: {e}");
+        DELETE_FAILED.to_string()
+    };
     let manifest = Path::new(path);
     let Some(name) = manifest.file_name() else {
         return Err("Choose a valid setup file path".to_string());
     };
     let Ok(root) = fs::canonicalize(profiles_dir) else {
-        return Err("The setups folder is not available".to_string());
+        return Err(SETUPS_FOLDER_GONE.to_string());
     };
     let Ok(folder) = fs::canonicalize(manifest.parent().unwrap_or(manifest)) else {
-        return Err("This setup no longer exists".to_string());
+        return Err("This setup no longer exists.".to_string());
     };
     // Containment is decided on the real paths, so `..` and links cannot leave the root.
     if !folder.starts_with(&root) {
-        return Err("This setup is not in the setups folder".to_string());
+        return Err("This setup is not in the setups folder.".to_string());
     }
     let manifest = folder.join(name);
     if !is_file_or_link(&manifest) {
-        return Err("This setup no longer exists".to_string());
+        return Err("This setup no longer exists.".to_string());
     }
-    let name_text = name.to_string_lossy();
-    let is_bundle = name_text.eq_ignore_ascii_case("manifest.jsonc");
-    if is_bundle && folder.parent() == Some(root.as_path()) {
+    let is_bundle = name.to_string_lossy().eq_ignore_ascii_case("manifest.jsonc");
+    if is_bundle && folder.parent() == Some(root.as_path()) && !holds_other_setup(&folder, name) {
         return fs::remove_dir_all(&folder).map_err(failed);
     }
     fs::remove_file(&manifest).map_err(failed)?;
@@ -582,6 +597,26 @@ pub fn delete_profile(path: &str, profiles_dir: &str) -> Result<(), String> {
         fs::remove_file(&sidecar).map_err(failed)?;
     }
     Ok(())
+}
+
+/// True when `folder` lists a setup other than `chosen`. Sidecars (`*.meta.json`) and a
+/// bundle's `metadata.json` are listed files, but the screen shows them as no setup of
+/// their own (`isMetaFile` and `isBundleMetadata` in `file-discovery.ts`). A folder that
+/// cannot be read counts as holding one: the delete then stays narrow.
+fn holds_other_setup(folder: &Path, chosen: &OsStr) -> bool {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return true;
+    };
+    entries.filter_map(Result::ok).any(|entry| {
+        let file_name = entry.file_name();
+        let name = file_name.to_string_lossy();
+        let lower = name.to_lowercase();
+        let is_data = lower.ends_with(".meta.json") || lower == "metadata.json";
+        let Ok(kind) = entry.file_type() else {
+            return false;
+        };
+        file_name != chosen && !is_data && is_listed_file(&name, &kind, &entry.path())
+    })
 }
 
 fn is_file_or_link(path: &Path) -> bool {
@@ -734,6 +769,44 @@ mod tests {
         assert!(!bundle.exists());
         assert!(other.exists());
         assert!(root.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A folder that lists another setup, such as a sync conflict copy or a hand-made file,
+    /// is not the chosen bundle's alone: deleting one setup never removes a listed other.
+    #[test]
+    fn delete_never_removes_another_listed_setup_that_shares_the_bundle_folder() {
+        let root = test_dir();
+        let conflicted = root.join("conflicted");
+        let shared = root.join("shared");
+        fs::create_dir_all(&conflicted).unwrap();
+        fs::create_dir_all(&shared).unwrap();
+        for file in [
+            "manifest.jsonc",
+            "manifest (conflicted copy).jsonc",
+            "metadata.json",
+        ] {
+            fs::write(conflicted.join(file), "{}").unwrap();
+        }
+        for file in ["manifest.jsonc", "laptop.jsonc"] {
+            fs::write(shared.join(file), "{}").unwrap();
+        }
+        delete(&conflicted.join("manifest.jsonc"), &root).unwrap();
+        delete(&shared.join("manifest.jsonc"), &root).unwrap();
+        let listed = list_profile_entries(root.to_str().unwrap())
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.path)
+            .collect::<Vec<_>>();
+        let kept = [
+            conflicted.join("manifest (conflicted copy).jsonc"),
+            shared.join("laptop.jsonc"),
+        ];
+        for path in kept {
+            assert!(listed.contains(&path.to_string_lossy().into_owned()), "{path:?}");
+        }
+        assert!(!conflicted.join("manifest.jsonc").exists());
+        assert!(!shared.join("manifest.jsonc").exists());
         fs::remove_dir_all(root).unwrap();
     }
 

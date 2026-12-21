@@ -1224,11 +1224,15 @@ function AppContent() {
 
   const handleDeleteProfile = async () => {
     if (!deleteProfilePath) return;
+    const name = deleteProfileName;
 
     try {
       const deletedProfile = profiles.find((profile) => profile.path === deleteProfilePath);
       // The native delete removes the setup, its sidecar, and an imported bundle's folder
       await deleteProfileFiles(deleteProfilePath, profilesDirectory || (await loadProfilesDirectory()) || '');
+      // The choices saved under this path go with the setup; a setup made at the same path later starts clean.
+      // The setup is already gone, so a choice that cannot be cleared is left behind without a message.
+      await savedDestinationChoices(deleteProfilePath, {}).catch(() => undefined);
       if (recentlyImportedProfile?.path === deleteProfilePath) {
         setRecentlyImportedProfile(null);
       }
@@ -1254,6 +1258,9 @@ function AppContent() {
       }
     } catch (err) {
       console.error('Failed to delete profile:', err);
+      showToast(`Couldn't delete ${name}: ${backendErrorMessage(err)}`, 'error', { id: 'profile-delete' });
+      // A setup that is already gone leaves the list.
+      void refreshProfiles();
     }
     setShowDeleteProfileModal(false);
     setDeleteProfilePath('');
