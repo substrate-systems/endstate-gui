@@ -92,11 +92,16 @@ function isMetaFile(filename: string): boolean {
 /**
  * A capture bundle's root holds `manifest.jsonc` beside `metadata.json`
  * (engine docs/contracts/capture-artifact-contract.md, INV-CAPTURE-5), so the
- * metadata of an extracted bundle is bundle data, not a profile.
+ * metadata of an extracted bundle is bundle data, not a profile. In a folder below the setups
+ * folder it stays bundle data when the manifest is gone, for example after a delete that left a
+ * sync conflict copy: the copy still reads it, and nothing may delete it. A `metadata.json`
+ * loose in the setups folder itself is bundle data only with a `manifest.jsonc` beside it.
  */
-function isBundleMetadata(path: string, listed: readonly string[]): boolean {
+function isBundleMetadata(path: string, listed: readonly string[], directory: string): boolean {
   if (fileNameOf(path).toLowerCase() !== 'metadata.json') return false;
   const folder = path.slice(0, path.length - fileNameOf(path).length);
+  const root = (text: string) => text.replace(/[\\/]+$/, '');
+  if (root(folder) !== root(directory)) return true;
   return listed.some((other) =>
     other.slice(0, other.length - fileNameOf(other).length) === folder
     && fileNameOf(other).toLowerCase() === 'manifest.jsonc');
@@ -173,7 +178,7 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
     const candidateFiles = files.filter(path => {
       if (!path || typeof path !== 'string') return false;
       const filename = path.split(/[/\\]/).pop() || '';
-      return !isMetaFile(filename) && !isBundleMetadata(path, files);
+      return !isMetaFile(filename) && !isBundleMetadata(path, files, directory);
     });
     
     // Validate each candidate and only include valid profiles

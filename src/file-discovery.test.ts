@@ -216,6 +216,50 @@ describe('file-discovery', () => {
       expect(describeSkippedProfiles(discovery.skipped)).toBeNull();
     });
 
+    // Deleting a bundle's manifest.jsonc beside a sync conflict copy leaves the copy, which still reads
+    // the bundle's metadata.json. The delete keeps that file, so the list must not call it a profile.
+    it('keeps the metadata of a bundle folder out of the skip notice when its manifest.jsonc is gone', async () => {
+      const profilesDir = 'C:\\Setups';
+      const listed = [`${profilesDir}\\old-pc\\manifest (conflict).jsonc`, `${profilesDir}\\old-pc\\metadata.json`];
+      vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+        if (cmd === 'list_manifest_files') return listed;
+        if (cmd === 'validate_profile') {
+          return (args as { path: string }).path.endsWith('metadata.json')
+            ? invalidResult('MISSING_VERSION', "No 'version' field present")
+            : validResult('old-pc');
+        }
+        if (cmd === 'check_file_exists') return false;
+        return null;
+      });
+
+      const discovery = await discoverProfileDescriptors(profilesDir);
+
+      expect(discovery.descriptors.map((d) => d.setupPath)).toEqual([listed[0]]);
+      expect(discovery.skipped).toEqual([]);
+    });
+
+    it('still reports a metadata.json loose in the setups folder unless a manifest.jsonc sits beside it', async () => {
+      const profilesDir = '/home/example/Setups/';
+      const answer = (listed: string[]) => vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+        if (cmd === 'list_manifest_files') return listed;
+        if (cmd === 'validate_profile') {
+          return (args as { path: string }).path.endsWith('metadata.json')
+            ? invalidResult('MISSING_VERSION', "No 'version' field present")
+            : validResult('loose');
+        }
+        if (cmd === 'check_file_exists') return false;
+        return null;
+      });
+
+      answer([`${profilesDir}metadata.json`, `${profilesDir}laptop.jsonc`]);
+      const alone = await discoverProfileDescriptors(profilesDir);
+      expect(alone.skipped.map((file) => file.path)).toEqual([`${profilesDir}metadata.json`]);
+
+      answer([`${profilesDir}metadata.json`, `${profilesDir}manifest.jsonc`]);
+      const withManifest = await discoverProfileDescriptors(profilesDir);
+      expect(withManifest.skipped).toEqual([]);
+    });
+
     it('excludes .meta.json files and returns ProfileDescriptor objects', async () => {
       vi.mocked(invoke)
         .mockImplementation(async (cmd: string) => {

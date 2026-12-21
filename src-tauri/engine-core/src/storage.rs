@@ -828,6 +828,37 @@ mod tests {
         }
         assert!(!conflicted.join("manifest.jsonc").exists());
         assert!(!shared.join("manifest.jsonc").exists());
+        // The kept copy still reads the bundle's metadata: `profile inspect` warns without it.
+        assert!(conflicted.join("metadata.json").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Deleting the conflict copy keeps the bundle's own manifest, metadata and configs, and a
+    /// manifest loose in the setups folder owns its sidecar only, never a `metadata.json` there.
+    #[test]
+    fn delete_removes_only_the_chosen_setups_own_files() {
+        let root = test_dir();
+        let bundle = root.join("editor");
+        let settings = bundle.join("configs").join("editor").join("settings.json");
+        fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        fs::write(&settings, "{}").unwrap();
+        for file in ["manifest.jsonc", "manifest (conflict).jsonc", "metadata.json"] {
+            fs::write(bundle.join(file), "{}").unwrap();
+        }
+        delete(&bundle.join("manifest (conflict).jsonc"), &root).unwrap();
+        for kept in ["manifest.jsonc", "metadata.json"] {
+            assert!(bundle.join(kept).exists(), "{kept}");
+        }
+        assert!(settings.exists());
+        assert!(!bundle.join("manifest (conflict).jsonc").exists());
+        for file in ["manifest.jsonc", "manifest.meta.json", "metadata.json"] {
+            fs::write(root.join(file), "{}").unwrap();
+        }
+        delete(&root.join("manifest.jsonc"), &root).unwrap();
+        assert!(!root.join("manifest.jsonc").exists());
+        assert!(!root.join("manifest.meta.json").exists());
+        assert!(root.join("metadata.json").exists());
+        assert!(bundle.join("manifest.jsonc").exists());
         fs::remove_dir_all(root).unwrap();
     }
 
