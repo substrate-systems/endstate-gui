@@ -66,7 +66,7 @@ import {
 } from '@/lib/settings-kind';
 import { formatAppIdentity } from '@/lib/app-identity';
 import type { SourceInventory } from '@/lib/source-inventory';
-import { UNDO_COMPLETE, UNDO_LABEL } from '@/lib/undo-copy';
+import { UNDO_LABEL, undoneVerdict } from '@/lib/undo-copy';
 import type { ConfigModuleInfo, SubscriptionStatus } from '@/types';
 import { HostedBackupChip } from '@/components/app/backup/hosted-backup-chip';
 import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
@@ -622,8 +622,10 @@ export function SetupFlow({
   } else if (applyResult?.outcome === 'failed') applyVerdict = 'Setup failed';
   else if (applyHasErrors) applyVerdict = 'Setup completed with errors';
   else if (partialApply) applyVerdict = 'Setup partially completed';
+  // An undo of the apps leaves the settings files that the run restored. The restore rows say whether any stay.
+  const restoredSettingsRemain = applyRestoreCounts.restored > 0;
   // The undo's own verdict, said once: the undo card below this header leaves its title out.
-  if (runUndone) applyVerdict = UNDO_COMPLETE;
+  if (runUndone) applyVerdict = undoneVerdict(restoredSettingsRemain);
   const reduced = prefersReducedMotion();
   const transition = reduced
     ? { duration: 0.01 }
@@ -2308,6 +2310,7 @@ export function SetupFlow({
                     actions={applyResult.actions}
                     settings={applyResult.settings}
                     undoneAbove={runUndone}
+                    restoredSettingsRemain={restoredSettingsRemain}
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">
@@ -2378,6 +2381,7 @@ export function SetupFlow({
                   onRollback={dryRun => onRollbackRun!(undefined, dryRun)}
                   actions={applyResult?.actions}
                   earlierActions={appliedActions}
+                  restoredSettingsRemain={restoredSettingsRemain}
                   settings={applyResult?.settings}
                 />
                 <div className="mt-6">

@@ -637,7 +637,9 @@ describe('SetupFlow — a run that was undone', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
 
-    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    // The verdict names what was undone and what stays, never "Undo complete" while a restored file remains.
+    expect(await screen.findByText('App installs undone, restored settings stay')).toBeInTheDocument();
+    expect(screen.queryByText('Undo complete')).toBeNull();
     // The removed packages' rows are gone and the app counts no longer claim them.
     expect(screen.queryByText('Firefox')).toBeNull();
     expect(screen.queryByRole('button', { name: /\d+ (apps?|installed|present)/ })).toBeNull();

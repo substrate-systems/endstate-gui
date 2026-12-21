@@ -6,5 +6,11 @@
 /** The action that starts an undo of the last setup, wherever it is offered. */
 export const UNDO_LABEL = 'Undo changes';
 
-/** The verdict of an undo that reversed everything it set out to. */
-export const UNDO_COMPLETE = 'Undo complete';
+/**
+ * The verdict of an undo that finished. A package undo leaves the configuration files that the
+ * setup restored where they are, so "Undo complete" holds only when no such file remains: the
+ * verdict says what was undone and what stays.
+ */
+export function undoneVerdict(restoredSettingsRemain: boolean): string {
+  return restoredSettingsRemain ? 'App installs undone, restored settings stay' : 'Undo complete';
+}
