@@ -3,24 +3,24 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { runUpdateCheck } from '@/components/UpdatePrompt';
 import { isTauriRuntime } from '@/lib/tauri-bridge';
-import { UPDATES_UNAVAILABLE, canInstallUpdates } from '@/lib/update-support';
+import { UPDATES_UNAVAILABLE, updateSupport, type UpdateSupport } from '@/lib/update-support';
 
 /** `undefined` while the runtime has not answered. */
-function useCanInstallUpdates(enabled: boolean): boolean | undefined {
-  const [canInstall, setCanInstall] = useState<boolean | undefined>(undefined);
+function useUpdateSupport(enabled: boolean): UpdateSupport | undefined {
+  const [support, setSupport] = useState<UpdateSupport | undefined>(undefined);
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    void canInstallUpdates().then((answer) => { if (!cancelled) setCanInstall(answer); });
+    void updateSupport().then((answer) => { if (!cancelled) setSupport(answer); });
     return () => { cancelled = true; };
   }, [enabled]);
-  return canInstall;
+  return support;
 }
 
 export function UpdatesCard() {
   const desktop = isTauriRuntime();
-  const canInstall = useCanInstallUpdates(desktop);
-  if (canInstall === false) {
+  const support = useUpdateSupport(desktop);
+  if (support === 'none') {
     return <Card>
       <CardHeader>
         <CardTitle>Updates</CardTitle>
@@ -41,7 +41,7 @@ export function UpdatesCard() {
       <Button
         variant="secondary"
         onClick={() => { void runUpdateCheck({ manual: true }); }}
-        disabled={!desktop || canInstall === undefined}
+        disabled={!desktop || support === undefined}
       >
         Check for updates
       </Button>

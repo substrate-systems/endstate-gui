@@ -9,18 +9,19 @@
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { isTauriRuntime, openExternal } from '../lib/tauri-bridge';
-import { RELEASES_URL, canInstallUpdates } from '../lib/update-support';
+import { RELEASES_URL, updateSupport, type UpdateSupport } from '../lib/update-support';
 
 type UpdaterModule = typeof import('@tauri-apps/plugin-updater');
 type ProcessModule = typeof import('@tauri-apps/plugin-process');
 
 // The only import of the updater plugin, and the gate sits in front of it: no launch check,
-// manual check or install reaches the updater for a build that cannot install an update.
-async function loadUpdater(): Promise<UpdaterModule | null> {
+// manual check or install reaches the updater for a build that cannot take an update.
+async function loadUpdater(): Promise<{ updater: UpdaterModule; support: Exclude<UpdateSupport, 'none'> } | null> {
   if (!isTauriRuntime()) return null;
-  if (!(await canInstallUpdates())) return null;
+  const support = await updateSupport();
+  if (support === 'none') return null;
   try {
-    return await import('@tauri-apps/plugin-updater');
+    return { updater: await import('@tauri-apps/plugin-updater'), support };
   } catch (err) {
     console.warn('[updater] plugin not available:', err);
     return null;
@@ -35,6 +36,10 @@ async function loadProcess(): Promise<ProcessModule | null> {
     console.warn('[updater] process plugin not available:', err);
     return null;
   }
+}
+
+function openReleasePage(): void {
+  void openExternal(RELEASES_URL).catch((openError) => console.error('[updater] could not open the release page:', openError));
 }
 
 async function downloadAndInstall(update: Awaited<ReturnType<UpdaterModule['check']>>): Promise<void> {
@@ -81,16 +86,14 @@ async function downloadAndInstall(update: Awaited<ReturnType<UpdaterModule['chec
     await update.install();
   } catch (err) {
     // An AppImage that its folder does not let the updater rewrite, or a refused password
-    // prompt for a deb or rpm, ends here. The update is not retried: the person installs it.
+    // prompt for a deb, ends here. The update is not retried: the person installs it.
     toast.dismiss(progressId);
     console.error('[updater] install failed:', err);
     toast.error('Update could not be installed. Download the new version instead.', {
       duration: 15_000,
       action: {
         label: 'Download',
-        onClick: () => {
-          void openExternal(RELEASES_URL).catch((openError) => console.error('[updater] could not open the release page:', openError));
-        },
+        onClick: openReleasePage,
       },
     });
     return;
@@ -114,19 +117,20 @@ function reportUpdateFailure(progressId: string | number, err: unknown): void {
   console.error('[updater] update failed:', err);
 }
 
-function promptForUpdate(update: NonNullable<Awaited<ReturnType<UpdaterModule['check']>>>): void {
+function promptForUpdate(
+  update: NonNullable<Awaited<ReturnType<UpdaterModule['check']>>>,
+  support: Exclude<UpdateSupport, 'none'>,
+): void {
   const title = `Endstate ${update.version} is available`;
-  const description = update.body?.trim() || 'A new version is ready to install.';
+  const installs = support === 'install';
+  const description = update.body?.trim() || (installs ? 'A new version is ready to install.' : 'A new version is ready to download.');
 
   toast(title, {
     description,
     duration: Infinity,
-    action: {
-      label: 'Install and restart',
-      onClick: () => {
-        void downloadAndInstall(update);
-      },
-    },
+    action: installs
+      ? { label: 'Install and restart', onClick: () => { void downloadAndInstall(update); } }
+      : { label: 'Download', onClick: openReleasePage },
     cancel: {
       label: 'Later',
       onClick: () => {
@@ -155,11 +159,12 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
     return;
   }
 
-  const updater = await loadUpdater();
-  if (!updater) {
+  const loaded = await loadUpdater();
+  if (!loaded) {
     if (manual) toast.error('Update check unavailable');
     return;
   }
+  const { updater, support } = loaded;
 
   const checkingId = manual ? toast.loading('Checking for updates…') : null;
 
@@ -168,7 +173,7 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
     if (checkingId !== null) toast.dismiss(checkingId);
 
     if (update) {
-      promptForUpdate(update);
+      promptForUpdate(update, support);
     } else if (manual) {
       toast.success('Endstate is up to date');
     }

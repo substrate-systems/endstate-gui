@@ -86,6 +86,25 @@ describe('Checking for an update', () => {
   );
 });
 
+describe('An update on an rpm install', () => {
+  // The release's rpm is unsigned, and Fedora's RPM refuses the plain `rpm -U` that the updater runs on it.
+  it('offers the release page and never the in-place install', async () => {
+    mocks.getBundleType.mockResolvedValue('rpm');
+    const update = anUpdate();
+    mocks.check.mockResolvedValue(update);
+    await runUpdateCheck();
+
+    const prompt = mocks.toast.mock.calls.find(([title]) => String(title).includes('is available'));
+    expect(prompt, 'the update prompt was not shown').toBeDefined();
+    expect(prompt![1].action.label).toBe('Download');
+
+    prompt![1].action.onClick();
+    expect(mocks.openExternal).toHaveBeenCalledExactlyOnceWith(RELEASES_URL);
+    expect(update.download).not.toHaveBeenCalled();
+    expect(update.install).not.toHaveBeenCalled();
+  });
+});
+
 describe('Installing an update', () => {
   it('restarts the app after the update installs', async () => {
     await acceptUpdate(anUpdate());
@@ -93,7 +112,7 @@ describe('Installing an update', () => {
     expect(mocks.toast.error).not.toHaveBeenCalled();
   });
 
-  // An AppImage in a read-only folder, or a refused password prompt for a deb or rpm.
+  // An AppImage in a read-only folder, or a refused password prompt for a deb.
   it('shows one plain line with the download link when the install fails, and does not try again', async () => {
     const update = anUpdate({ install: vi.fn().mockRejectedValue('Permission denied (os error 13)') });
     await acceptUpdate(update);

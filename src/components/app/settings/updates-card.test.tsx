@@ -21,7 +21,7 @@ describe('Updates card', () => {
     vi.mocked(isLinuxRuntime).mockReset();
   });
 
-  // The updater replaces a deb or rpm through the package manager and an AppImage in place.
+  // A deb installs through the package manager and an AppImage in place; an rpm still checks, and then offers the release page.
   it.each(['deb', 'rpm', 'appimage'] as const)('offers the check on Linux for an installed %s', async (bundle) => {
     runtime(bundle, true);
     render(<UpdatesCard />);
