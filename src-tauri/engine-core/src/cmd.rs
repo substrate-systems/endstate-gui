@@ -708,14 +708,15 @@ fn import_zip_archive<R: Read + Seek>(
     Ok(committed_manifest_string)
 }
 
-/// What a person sees when a bundle is refused. Each is one plain line: the file name
-/// inside the archive, the zip library's wording ("Could not find EOCD") and the name of
-/// a file-format field say nothing a person can act on, so they go to the log instead.
-const DAMAGED_BUNDLE: &str =
-    "This bundle can't be read. The file may be damaged or incomplete, so export it again.";
+/// What a person sees when a bundle is refused, after the "We couldn't import <file>:" that
+/// `friendlyImportError` adds. Each is one plain line that gives the reason and the next
+/// step without repeating that prefix. The file name inside the archive, the zip library's
+/// wording ("Could not find EOCD") and the name of a file-format field say nothing a person
+/// can act on, so they go to the log instead.
+const DAMAGED_BUNDLE: &str = "The file looks damaged or incomplete. Export it again.";
 const UNSAFE_BUNDLE: &str =
-    "This bundle holds a file that can't be unpacked safely, so nothing was imported.";
-const EMPTY_BUNDLE: &str = "This bundle has no setup in it, so export it again.";
+    "It holds a file that can't be unpacked safely. Export it again from Endstate.";
+const EMPTY_BUNDLE: &str = "It has no setup inside. Export it again.";
 
 fn refused_bundle(line: &str, detail: &str) -> String {
     eprintln!("Bundle refused: {detail}");

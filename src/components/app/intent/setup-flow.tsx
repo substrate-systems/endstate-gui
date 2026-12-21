@@ -1055,6 +1055,8 @@ export function SetupFlow({
             <p className="text-sm text-muted-foreground mt-0.5">
               {phase === 'browse'
                 ? 'Import a saved setup or choose a profile to install your apps'
+                : phase === 'undo-rollback'
+                ? 'Undo the apps and settings from your last setup'
                 : phase.startsWith('undo')
                 ? 'Undo settings changes from your last setup'
                 : `Setting up from ${selectedProfile?.displayName || selectedProfile?.name || 'profile'}`}
@@ -2359,14 +2361,13 @@ export function SetupFlow({
                   <RotateCcw className="h-5 w-5 text-amber-500" />
                   <div>
                     <p className="text-sm font-medium">Undo your last setup</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Its apps and settings undo together
-                    </p>
                   </div>
                 </div>
                 <SetupRunControls
                   initialRollback={undoRollbackPreview}
                   onRollback={dryRun => onRollbackRun!(undefined, dryRun)}
+                  actions={applyResult?.actions}
+                  settings={applyResult?.settings}
                 />
                 <div className="mt-6">
                   <Button variant="ghost" onClick={handleBackToProfiles}>

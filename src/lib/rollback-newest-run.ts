@@ -20,6 +20,7 @@ export async function rollbackNewestRun(
   const mode = dryRun ? '--dry-run' : '--confirm';
   const together = await run(['--enable-restore', mode]);
   if (together.envelope?.error?.code !== 'GENERATION_NOT_FOUND') return together;
+  // Relies on engine 2.35.7: a bare rollback with --enable-restore fails with GENERATION_NOT_FOUND on the Nix path only (the driver path ignores the flag, --run-id drops it), and the confirm call is not pinned to the previewed run.
   return run([mode]);
 }
 

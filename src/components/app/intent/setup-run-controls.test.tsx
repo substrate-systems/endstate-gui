@@ -47,6 +47,18 @@ describe('SetupRunControls undo', () => {
     expect(screen.queryByText(/generation/i)).toBeNull();
   });
 
+  it('shows a package\'s ref, never its manifest id, when the run names no app for it', async () => {
+    const onRollback = async () => rollbackResult(true, {
+      toNative: 'previous',
+      removedRefs: ['org.example.Editor'],
+      removedPackages: [{ id: 'editor', ref: 'org.example.Editor' }],
+    });
+    renderWithProviders(<SetupRunControls onRollback={onRollback} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
+    expect(await screen.findByText('To remove · org.example.Editor')).toBeInTheDocument();
+    expect(screen.queryByText('To remove · editor')).toBeNull();
+  });
+
   it('names the packages a generation switch removes by app', async () => {
     const actions = [{ id: 'codium', ref: 'com.vscodium.codium', name: 'VSCodium', status: 'to_install' }];
     const onRollback = async () => rollbackResult(true, {

@@ -45,9 +45,9 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, sett
   const canConfirm = rollback?.envelope?.success === true && data?.dryRun === true && !data.partial;
   const finished = data?.dryRun === false;
   const undone = !!rollback && undoCompleted(rollback);
-  // The run's app name when the screen has it, else the app's id the engine paired with the package; the ref is the last resort.
+  // The run's app name when the screen has it, else the package's own ref. A manifest id is never shown: it names nothing a person knows.
   const packageName = (ref: string, id?: string) =>
-    (id ? actions?.find(action => action.id === id)?.name : undefined) || actions?.find(action => action.ref === ref)?.name || id || ref;
+    (id ? actions?.find(action => action.id === id)?.name : undefined) || actions?.find(action => action.ref === ref)?.name || ref;
   const removedPackages = data?.removedPackages ?? [];
   const namedRefs = new Set(removedPackages.map(item => item.ref));
   // The engine's own rollback result repeats the apply's note about the user bin folder (engines before 2.35.7).
