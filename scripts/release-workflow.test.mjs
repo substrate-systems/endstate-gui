@@ -233,30 +233,62 @@ test('bundle workflow always reports a gate and builds Windows and Linux only wh
   // The installed-package check needs the Linux packages that tauri-bundle-linux uploads.
   assert.deepEqual(jobs['linux-package-lifecycle'].needs, ['classify-bundle', 'tauri-bundle-linux']);
   assert.equal(jobs['linux-package-lifecycle'].if, "needs.classify-bundle.outputs.required == 'true'");
-  assert.deepEqual(jobs['bundle-gate'].needs, ['classify-bundle', 'tauri-bundle', 'tauri-bundle-linux', 'linux-package-lifecycle']);
+  // The update check builds its own throwaway versions; the journey drives the packages that tauri-bundle-linux uploads.
+  assert.equal(jobs['linux-update-build'].needs, 'classify-bundle');
+  assert.deepEqual(jobs['linux-update'].needs, ['classify-bundle', 'linux-update-build']);
+  assert.deepEqual(jobs['linux-journey'].needs, ['classify-bundle', 'tauri-bundle-linux']);
+  for (const installedJob of ['linux-update-build', 'linux-update', 'linux-journey']) {
+    assert.equal(jobs[installedJob].if, "needs.classify-bundle.outputs.required == 'true'", installedJob);
+  }
+  assert.deepEqual(jobs['bundle-gate'].needs, ['classify-bundle', 'tauri-bundle', 'tauri-bundle-linux', 'linux-package-lifecycle', 'linux-update', 'linux-journey']);
   assert.equal(jobs['bundle-gate'].if, '${{ always() }}');
+});
+
+// The in-app update check builds two throwaway versions that accept plain http from a local endpoint.
+// A shipped app that did the same would take an update from anyone on the network path.
+test('only the throwaway update-check build allows plain http updates', async () => {
+  for (const file of ['src-tauri/tauri.conf.json', 'src-tauri/tauri.linux.conf.json']) {
+    const updater = JSON.parse(await readFile(file, 'utf8')).plugins?.updater;
+    assert.equal(updater?.dangerousInsecureTransportProtocol, undefined, file);
+    assert.ok((updater?.endpoints ?? []).every((url) => url.startsWith('https://')), file);
+  }
+  for (const name of ['release-please', 'release-linux', 'release-rehearsal', 'linux-package-lifecycle']) {
+    const text = await readFile(`.github/workflows/${name}.yml`, 'utf8');
+    assert.ok(!text.includes('dangerousInsecureTransportProtocol'), `${name} must not build with the throwaway updater override`);
+  }
 });
 
 test('the bundle gate passes only the results the classification calls for', async () => {
   const { jobs } = await loadWorkflow('bundle-check');
   const gate = namedStep(jobs['bundle-gate'], 'Enforce classified bundle result');
-  const run = async (classify, required, windows, linux, install = linux) => (await runStepScript(gate, {
-    env: {
-      CLASSIFY_RESULT: classify,
-      BUNDLE_REQUIRED: required,
-      WINDOWS_BUNDLE_RESULT: windows,
-      LINUX_BUNDLE_RESULT: linux,
-      LINUX_INSTALL_RESULT: install,
-    },
-  })).status;
+  // Each job's result, which is `success` for a required bundle and `skipped` for one that policy skips.
+  const run = async (classify, required, results = {}) => {
+    const expected = required === 'true' ? 'success' : 'skipped';
+    const { windows = expected, linux = expected, install = expected, update = expected, journey = expected } = results;
+    return (await runStepScript(gate, {
+      env: {
+        CLASSIFY_RESULT: classify,
+        BUNDLE_REQUIRED: required,
+        WINDOWS_BUNDLE_RESULT: windows,
+        LINUX_BUNDLE_RESULT: linux,
+        LINUX_INSTALL_RESULT: install,
+        LINUX_UPDATE_RESULT: update,
+        LINUX_JOURNEY_RESULT: journey,
+      },
+    })).status;
+  };
 
-  assert.equal(await run('success', 'true', 'success', 'success'), 0);
-  assert.equal(await run('success', 'false', 'skipped', 'skipped'), 0);
-  assert.equal(await run('success', 'true', 'success', 'failure'), 1, 'a required Linux bundle must pass');
-  assert.equal(await run('success', 'true', 'success', 'success', 'failure'), 1, 'the installed Linux packages must pass');
-  assert.equal(await run('success', 'true', 'success', 'success', 'skipped'), 1, 'the installed-package check must not be skipped');
-  assert.equal(await run('success', 'true', 'skipped', 'success'), 1, 'a required Windows bundle must not be skipped');
-  assert.equal(await run('success', 'false', 'skipped', 'success'), 1, 'a bundle that policy skips must not run');
-  assert.equal(await run('failure', 'false', 'skipped', 'skipped'), 1, 'a failed classification must not pass');
-  assert.equal(await run('success', '', 'skipped', 'skipped'), 1, 'an unreadable classification must not pass');
+  assert.equal(await run('success', 'true'), 0);
+  assert.equal(await run('success', 'false'), 0);
+  assert.equal(await run('success', 'true', { linux: 'failure' }), 1, 'a required Linux bundle must pass');
+  assert.equal(await run('success', 'true', { install: 'failure' }), 1, 'the installed Linux packages must pass');
+  assert.equal(await run('success', 'true', { install: 'skipped' }), 1, 'the installed-package check must not be skipped');
+  assert.equal(await run('success', 'true', { update: 'failure' }), 1, 'the in-app update check must pass');
+  assert.equal(await run('success', 'true', { update: 'skipped' }), 1, 'the in-app update check must not be skipped');
+  assert.equal(await run('success', 'true', { journey: 'failure' }), 1, 'the installed-package journey must pass');
+  assert.equal(await run('success', 'true', { journey: 'skipped' }), 1, 'the installed-package journey must not be skipped');
+  assert.equal(await run('success', 'true', { windows: 'skipped' }), 1, 'a required Windows bundle must not be skipped');
+  assert.equal(await run('success', 'false', { linux: 'success' }), 1, 'a bundle that policy skips must not run');
+  assert.equal(await run('failure', 'false'), 1, 'a failed classification must not pass');
+  assert.equal(await run('success', ''), 1, 'an unreadable classification must not pass');
 });
