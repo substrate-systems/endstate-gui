@@ -254,8 +254,13 @@ pub(crate) fn plain_folder_problem(path: &Path, error: &std::io::Error, action: 
         return "That path is a file, not a folder. Enter a folder instead.".to_string();
     }
     match error.kind() {
-        std::io::ErrorKind::NotFound => {
+        // Only reading a folder can say it is missing; a folder that could not be made
+        // (for example under `/proc`) has to say it could not be made there.
+        std::io::ErrorKind::NotFound if action == "open" => {
             "That folder doesn't exist. Choose one that does.".to_string()
+        }
+        std::io::ErrorKind::NotFound => {
+            format!("Endstate can't {action} that folder there. Choose a different place.")
         }
         std::io::ErrorKind::PermissionDenied => {
             format!("Endstate isn't allowed to {action} that folder. Choose one you can use.")
@@ -266,12 +271,28 @@ pub(crate) fn plain_folder_problem(path: &Path, error: &std::io::Error, action: 
 
 /// Makes the folder when it is missing, with every check of `require_full_folder_path`. A
 /// path that is a file, or sits under one, is refused: the folder it names cannot exist.
+/// A folder that exists but cannot be written, such as `/`, is refused too.
 pub fn ensure_dir(path: &str) -> Result<(), String> {
     if path.is_empty() {
         return Err("Directory path cannot be empty".to_string());
     }
-    require_full_folder_path(Path::new(path))?;
-    fs::create_dir_all(path).map_err(|e| plain_folder_problem(Path::new(path), &e, "create"))
+    let folder = Path::new(path);
+    require_full_folder_path(folder)?;
+    fs::create_dir_all(folder).map_err(|e| plain_folder_problem(folder, &e, "create"))?;
+    require_writable_folder(folder)
+}
+
+/// The check is a real write, a probe file made and removed again: a permission bit, a
+/// read-only mount or an ACL each decide the answer, and a list of paths would not.
+fn require_writable_folder(folder: &Path) -> Result<(), String> {
+    let probe = folder.join(unique_name(WRITE_CHECK_PREFIX));
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .map_err(|e| plain_folder_problem(folder, &e, "write to"))?;
+    let _ = fs::remove_file(&probe);
+    Ok(())
 }
 
 /// What the storage field asks before it keeps a typed folder: the folder is made when it
@@ -282,6 +303,7 @@ pub fn prepare_storage_folder(path: &str) -> Option<String> {
 }
 
 const IMPORT_STAGING_PREFIX: &str = ".endstate-import-staging-";
+const WRITE_CHECK_PREFIX: &str = ".endstate-write-check-";
 
 /// Extensions that name a bare profile manifest, without the leading dot.
 pub(crate) const MANIFEST_EXTENSIONS: [&str; 3] = ["json", "jsonc", "json5"];
@@ -324,10 +346,14 @@ impl Drop for StagingDirectory {
 }
 
 fn unique_staging_name() -> String {
+    unique_name(IMPORT_STAGING_PREFIX)
+}
+
+fn unique_name(prefix: &str) -> String {
     static NEXT_ID: AtomicU64 = AtomicU64::new(0);
     format!(
         "{}{}-{}",
-        IMPORT_STAGING_PREFIX,
+        prefix,
         std::process::id(),
         NEXT_ID.fetch_add(1, Ordering::Relaxed)
     )
@@ -609,11 +635,11 @@ fn import_zip_archive<R: Read + Seek>(
             .map_err(|e| format!("Failed to read zip entry {}: {}", index, e))?;
         let entry_name = entry.name().to_string();
         if zip_entry_is_unsafe(&entry_name) {
-            return Err(format!("Unsafe zip entry path rejected: {}", entry_name));
+            return Err(unsafe_entry(&entry_name));
         }
         let enclosed_name = entry
             .enclosed_name()
-            .ok_or_else(|| format!("Unsafe zip entry path rejected: {}", entry_name))?;
+            .ok_or_else(|| unsafe_entry(&entry_name))?;
         let output_path = staging.path.join(enclosed_name);
 
         if entry.is_dir() {
@@ -641,9 +667,9 @@ fn import_zip_archive<R: Read + Seek>(
                     .map_err(|e| format!("Failed to finish zip entry {}: {}", entry_name, e))?
                     != 0
             {
-                return Err(format!(
-                    "Zip entry {} does not match its declared size",
-                    entry_name
+                return Err(refused_bundle(
+                    DAMAGED_BUNDLE,
+                    &format!("entry {entry_name} does not match its declared size"),
                 ));
             }
         }
@@ -651,7 +677,7 @@ fn import_zip_archive<R: Read + Seek>(
 
     let staged_manifest = staging.path.join("manifest.jsonc");
     if !staged_manifest.is_file() {
-        return Err("Zip archive must contain manifest.jsonc at the archive root".to_string());
+        return Err(refused_bundle(EMPTY_BUNDLE, "manifest.jsonc is not at the archive root"));
     }
     require_valid_profile(&staged_manifest)?;
 
@@ -681,13 +707,26 @@ fn import_zip_archive<R: Read + Seek>(
     Ok(committed_manifest_string)
 }
 
-/// What a person sees when a bundle cannot be opened as an archive. The zip
-/// library's own wording ("Could not find EOCD") names a file-format field, which
-/// says nothing a person can act on. The detail goes to the log instead.
+/// What a person sees when a bundle is refused. Each is one plain line: the file name
+/// inside the archive, the zip library's wording ("Could not find EOCD") and the name of
+/// a file-format field say nothing a person can act on, so they go to the log instead.
+const DAMAGED_BUNDLE: &str =
+    "This bundle can't be read. The file may be damaged or incomplete, so export it again.";
+const UNSAFE_BUNDLE: &str =
+    "This bundle holds a file that can't be unpacked safely, so nothing was imported.";
+const EMPTY_BUNDLE: &str = "This bundle has no setup in it, so export it again.";
+
+fn refused_bundle(line: &str, detail: &str) -> String {
+    eprintln!("Bundle refused: {detail}");
+    line.to_string()
+}
+
+fn unsafe_entry(entry_name: &str) -> String {
+    refused_bundle(UNSAFE_BUNDLE, &format!("unsafe entry path {entry_name}"))
+}
+
 fn unreadable_bundle(error: zip::result::ZipError) -> String {
-    eprintln!("Bundle could not be opened as an archive: {error}");
-    "This bundle can't be read. The file may be damaged or incomplete, so export it again."
-        .to_string()
+    refused_bundle(DAMAGED_BUNDLE, &format!("could not be opened as an archive: {error}"))
 }
 
 pub fn extract_zip_profile(zip_path: &str, profiles_dir: &str) -> Result<String, String> {
@@ -1730,7 +1769,7 @@ mod profile_validation_tests {
         copy_file, ensure_dir, extract_zip_profile, import_profile, import_profile_text,
         import_zip_from_base64, list_manifest_files, prepare_storage_folder,
         require_full_folder_path, validate_config_payload_root, validate_profile,
-        validate_profile_object, write_file_base64,
+        validate_profile_object, write_file_base64, DAMAGED_BUNDLE, EMPTY_BUNDLE, UNSAFE_BUNDLE,
     };
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use serde_json::json;
@@ -2144,6 +2183,30 @@ mod profile_validation_tests {
         }
         assert!(file.is_file(), "the file was left alone");
         assert!(!under_file.exists());
+    }
+
+    /// A folder that cannot be made says so, not that it "doesn't exist" (the old line for
+    /// a path under `/proc`), and a folder that exists but takes no files is refused too.
+    /// `/proc` refuses new entries for every user, root included, so the test needs no
+    /// permission tricks.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_that_cannot_be_made_or_written_is_refused_in_plain_words() {
+        let made = ensure_dir("/proc/endstate-qa-x").expect_err("refused");
+        assert!(made.contains("can't create that folder there"), "{made}");
+        assert!(!made.contains("doesn't exist"), "{made}");
+        let written = ensure_dir("/proc").expect_err("refused");
+        assert!(written.contains("write to that folder"), "{written}");
+        for problem in [&made, &written] {
+            assert!(!problem.contains("os error"), "{problem}");
+        }
+    }
+
+    #[test]
+    fn the_write_check_leaves_nothing_behind_in_the_folder() {
+        let root = TestDir::new("write-check");
+        ensure_dir(root.path().to_str().expect("folder path")).expect("writable");
+        assert_eq!(fs::read_dir(root.path()).expect("read folder").count(), 0);
     }
 
     #[test]
@@ -2659,7 +2722,7 @@ mod profile_validation_tests {
             )
             .expect_err("inconsistent expanded size must fail");
 
-            assert!(error.contains("declared size"), "{error}");
+            assert_eq!(error, DAMAGED_BUNDLE);
             assert!(directory_names(&profiles).is_empty());
             assert_eq!(fs::read(&zip_path).expect("read source bundle"), bytes);
         }
@@ -2698,9 +2761,34 @@ mod profile_validation_tests {
             )
             .expect_err("unsafe zip must fail");
 
-            assert!(error.contains("Unsafe zip entry"), "{error}");
+            assert_eq!(error, UNSAFE_BUNDLE, "{label}");
+            assert!(!error.contains(unsafe_name), "{label}: {error}");
             assert!(directory_names(&profiles).is_empty(), "{label}");
         }
+    }
+
+    /// A bundle with no manifest at its root used to be refused with the manifest's file
+    /// name and "archive root", which are a file name and a layout term.
+    #[test]
+    fn a_bundle_without_a_setup_is_refused_in_one_plain_line() {
+        let temp = TestDir::new("no-manifest-zip");
+        let profiles = temp.path().join("profiles");
+        let zip_path = temp.path().join("nomanifest.zip");
+        fs::create_dir(&profiles).expect("create profiles");
+        write_zip(&zip_path, &[("notes.txt", "hello")]);
+
+        let error = extract_zip_profile(
+            zip_path.to_str().expect("zip path"),
+            profiles.to_str().expect("profiles path"),
+        )
+        .expect_err("a bundle without a manifest must fail");
+
+        assert_eq!(error, EMPTY_BUNDLE);
+        assert!(
+            !error.contains("manifest") && !error.contains(".jsonc") && !error.contains("root"),
+            "{error}"
+        );
+        assert!(directory_names(&profiles).is_empty());
     }
 
     #[test]
