@@ -770,7 +770,10 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     const editorProfile = { name: 'editor', path: '/profiles/editor.jsonc', displayName: 'Editor setup' };
 
     // Applies a setup, then starts the undo as the command palette does, while the results still show.
-    async function undoFromTheResults(run: Record<string, unknown>) {
+    async function undoFromTheResults(
+      run: Record<string, unknown>,
+      onRollbackRun: (runId: string | undefined, dryRun: boolean) => Promise<never> = async (_runId, dryRun) => rollbackAnswer(dryRun, undoable),
+    ) {
       const props = {
         ...baseProps, profiles: [editorProfile], onVerifyRun: vi.fn(),
         onPreview: vi.fn().mockResolvedValue({ installed: 1, alreadyPresent: 0, appEvents: [], actions }),
@@ -779,7 +782,7 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
           appEvents: [{ app: 'Editor', action: 'INSTALLED', name: 'Editor', timestamp: 1, statusKey: 'installed' }],
           ...run,
         }),
-        onRollbackRun: async (_runId: string | undefined, dryRun: boolean) => rollbackAnswer(dryRun, undoable),
+        onRollbackRun,
         onUndoDryRun: vi.fn().mockResolvedValue(makeNoHistoryResult()), onUndoExecute: vi.fn(),
       };
       const view = renderWithProviders(<SetupFlow {...props} />);
@@ -799,6 +802,23 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
       await undoFromTheResults({ homeManager: { flake: '/home/example/dotfiles#example', generated: false, activated: true } });
       expect(await screen.findByText('Undo finished, settings files stay')).toBeInTheDocument();
       expect(screen.queryByText('Undo complete')).toBeNull();
+    });
+
+    it('undoes the run on screen by its id when it is the newest outstanding run', async () => {
+      const onRollbackRun = vi.fn(async (_runId: string | undefined, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
+      await undoFromTheResults({}, onRollbackRun);
+      expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+      expect(onRollbackRun.mock.calls.every(([runId]) => runId === 'run-1')).toBe(true);
+    });
+
+    it('cannot say what stays when the undo rolls back an earlier run than the one on screen', async () => {
+      // The engine refuses a named run that is not the newest outstanding one, so the card undoes the newest, unnamed.
+      const onRollbackRun = vi.fn(async (runId: string | undefined, dryRun: boolean) =>
+        runId ? rollbackAnswer(dryRun, null, 'ROLLBACK_RUN_NOT_LATEST') : rollbackAnswer(dryRun, undoable));
+      await undoFromTheResults({}, onRollbackRun);
+      expect(await screen.findByText('Undo finished, other files may stay')).toBeInTheDocument();
+      expect(screen.queryByText('Undo complete')).toBeNull();
+      expect(onRollbackRun.mock.calls.filter(([, dryRun]) => !dryRun).every(([runId]) => runId === undefined)).toBe(true);
     });
   });
 

@@ -18,6 +18,11 @@ describe('setupLeftover', () => {
     expect(setupLeftover(null, 0)).toBe('unknown');
     expect(setupLeftover({ dryRun: true }, 0)).toBe('unknown');
   });
+
+  it('cannot tell when a settings change could not be proven restored', () => {
+    expect(setupLeftover({ configResolutions: [{ status: 'rollback_failed' }] }, 0)).toBe('unknown');
+    expect(setupLeftover({ configResolutions: [{ status: 'rollback_failed' }, { status: 'restored' }] }, 0)).toBe('files');
+  });
 });
 
 describe('undoneVerdict', () => {

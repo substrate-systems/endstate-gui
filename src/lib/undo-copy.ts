@@ -29,7 +29,9 @@ export function setupLeftover(
   const placed = restoredRows > 0
     || run.homeManager?.activated === true
     || !!run.configResolutions?.some((resolution) => resolution.status === 'restored');
-  return placed ? 'files' : 'nothing';
+  if (placed) return 'files';
+  // A settings change whose restoration could not be proven may have left a file partly changed.
+  return run.configResolutions?.some((resolution) => resolution.status === 'rollback_failed') ? 'unknown' : 'nothing';
 }
 
 /**

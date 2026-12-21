@@ -538,6 +538,8 @@ export function SetupFlow({
   const [undoExecuteData, setUndoExecuteData] = useState<EndstateRevertData | null>(null);
   // The newest setup run's undo preview, when the restore journal has nothing but the package history does.
   const [undoRollbackPreview, setUndoRollbackPreview] = useState<RollbackResult | null>(null);
+  // The run the undo card rolls back when it is the run on screen; otherwise the newest outstanding run, unnamed.
+  const [undoRollbackRunId, setUndoRollbackRunId] = useState<string | undefined>(undefined);
   const [undoError, setUndoError] = useState('');
   // Where the files a failed live undo had already replaced were backed up, when the engine says.
   const [undoErrorBackup, setUndoErrorBackup] = useState<string | null>(null);
@@ -974,7 +976,13 @@ export function SetupFlow({
       if (!data.revertedRestoreRunId) {
         // The restore journal holds only files restored by a copy. A setup whose settings went through
         // the package generation has its undo in the rollback, so the answer is not "nothing" yet.
-        const rollback = onRollbackRun ? await onRollbackRun(undefined, true) : null;
+        // The run on screen is previewed first: the engine undoes a named run only when it is the newest
+        // outstanding one, and only then does that run's data say what the undo leaves.
+        const screenRunId = applyResult && !applyResult.dryRun && !runUndone ? applyResult.stateRunId : undefined;
+        const screenRollback = onRollbackRun && screenRunId ? await onRollbackRun(screenRunId, true) : null;
+        const ownRun = !!screenRollback && rollbackHasChanges(screenRollback);
+        const rollback = ownRun ? screenRollback : onRollbackRun ? await onRollbackRun(undefined, true) : null;
+        setUndoRollbackRunId(ownRun ? screenRunId : undefined);
         // A refusal that is not "no outstanding run" still names an undo that exists, so the card shows it.
         if (rollback && (rollbackHasChanges(rollback) || (rollback.envelope?.success !== true && !rollbackFoundNoRun(rollback)))) {
           setUndoRollbackPreview(rollback);
@@ -2379,10 +2387,10 @@ export function SetupFlow({
                 </div>
                 <SetupRunControls
                   initialRollback={undoRollbackPreview}
-                  onRollback={dryRun => onRollbackRun!(undefined, dryRun)}
+                  onRollback={dryRun => onRollbackRun!(undoRollbackRunId, dryRun)}
                   actions={applyResult?.actions}
                   earlierActions={appliedActions}
-                  leftover={undoLeftover}
+                  leftover={undoRollbackRunId ? undoLeftover : 'unknown'}
                   settings={applyResult?.settings}
                 />
                 <div className="mt-6">
