@@ -204,6 +204,18 @@ function PlaybackDeviceChoice({ sourceId, appName, devices, choices, onChange }:
   );
 }
 
+/**
+ * The app a setting belongs to, as a person knows it. `appId` is the id of one of the run's
+ * apps, and that app carries the display name; the ids are the fallback when the run has none.
+ */
+export function settingAppName(
+  item: { appId?: string; moduleId?: string; name?: string },
+  actions: ReadonlyArray<Pick<ApplyAction, 'id' | 'name'>> | undefined,
+): string | undefined {
+  return (item.appId && actions?.find(action => action.id === item.appId)?.name)
+    || item.name || item.appId || item.moduleId || undefined;
+}
+
 export function SetupSettingResults({ items, actions, undo = false, choices, onChange }: {
   choices?: DestinationChoices;
   /** The run's apps, to name the app that a setting belongs to: `settings[].appId` is `actions[].id`. */
@@ -219,7 +231,7 @@ export function SetupSettingResults({ items, actions, undo = false, choices, onC
       <ul className="max-h-64 space-y-1 overflow-y-auto text-xs">
         {items.map((item, index) => (
           <li key={JSON.stringify([item.appId, item.moduleId, item.id, index])} className="break-words rounded-md border px-2 py-1.5">
-            <span className="font-medium">{[item.name ?? item.moduleId, item.id].filter(Boolean).join(' · ')}</span>
+            <span className="font-medium">{[settingAppName(item, actions), item.id].filter(Boolean).join(' · ')}</span>
             <span className="text-muted-foreground">
               {' · '}{undo && item.status === 'planned' ? 'To undo' : settingStatuses.get(item.status) ?? 'Unknown'}
               {item.reason ? ` · ${reasonText(item.reason)}` : ''}
@@ -227,7 +239,7 @@ export function SetupSettingResults({ items, actions, undo = false, choices, onC
             {choices && onChange && item.sourceId && item.playbackDevices?.length ? (
               <PlaybackDeviceChoice
                 sourceId={item.sourceId}
-                appName={actions?.find(action => action.id === item.appId)?.name || item.name || item.appId || item.moduleId || item.sourceId}
+                appName={settingAppName(item, actions) || item.sourceId}
                 devices={item.playbackDevices}
                 choices={choices}
                 onChange={onChange}

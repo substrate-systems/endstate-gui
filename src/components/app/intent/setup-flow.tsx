@@ -71,7 +71,7 @@ import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
 import { profileKeyFor } from '@/lib/profile-key';
 import { ProfileStorageChip } from '@/components/app/backup/profile-storage-chip';
 import { CommandWarningList } from '@/components/app/command-warning-list';
-import { DestinationSetupDetails, SetupSettingResults } from './destination-setup-details';
+import { DestinationSetupDetails, SetupSettingResults, settingAppName } from './destination-setup-details';
 import { SetupRunControls } from './setup-run-controls';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
@@ -207,7 +207,9 @@ function setupRestoreModules(preview: PreviewResult | null): RestoreModuleRef[] 
   const modules = new Map((preview?.restoreModulesAvailable ?? []).map(module => [module.id, module]));
   for (const setting of preview?.settings ?? []) {
     const id = setting.moduleId;
-    if (isSelectableSetting(setting) && id && !modules.has(id)) modules.set(id, { id, displayName: id });
+    if (isSelectableSetting(setting) && id && !modules.has(id)) {
+      modules.set(id, { id, displayName: settingAppName(setting, preview?.actions) ?? id });
+    }
   }
   return [...modules.values()];
 }
@@ -2033,7 +2035,7 @@ export function SetupFlow({
 
                 {!runUndone && <CommandWarningList warnings={applyResult.warnings} />}
                 {!runUndone && <DestinationSetupDetails actions={applyResult.actions} />}
-                {!runUndone && <SetupSettingResults items={applyResult.settings} />}
+                {!runUndone && <SetupSettingResults items={applyResult.settings} actions={applyResult.actions} />}
                 {restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (
                   <ConfigResolutionList
                     resolutions={applyResult.configResolutions ?? []}
@@ -2293,6 +2295,7 @@ export function SetupFlow({
                     onRollback={onRollbackRun ? dryRun => onRollbackRun(applyResult.stateRunId!, dryRun) : undefined}
                     onUndone={() => setUndoneRunId(applyResult.stateRunId ?? null)}
                     actions={applyResult.actions}
+                    settings={applyResult.settings}
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">

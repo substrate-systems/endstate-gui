@@ -175,6 +175,24 @@ describe('SetupRunControls verify', () => {
     expect(screen.getByText(/Settings restoration is off\./)).toBeInTheDocument();
   });
 
+  it('names a verified setting by the app that owns its module in this run', async () => {
+    const verify = async () => ({
+      success: true,
+      envelope: {
+        schemaVersion: '1.0', cliVersion: 'test', command: 'verify', runId: 'run', timestampUtc: '2026-12-21T00:00:00Z', success: true,
+        data: {
+          summary: { total: 1, pass: 1, fail: 0, skipped: 0 },
+          results: [{ type: 'setting', id: 'editor.fontSize', name: 'apps.vscodium', status: 'pass' }],
+        },
+      },
+    }) as never;
+    const settings = [{ appId: 'vscodium-1', moduleId: 'apps.vscodium', id: 'editor.fontSize', class: 'exact', status: 'applied' }];
+    renderWithProviders(<SetupRunControls onVerify={verify} settings={settings} actions={[{ id: 'vscodium-1', name: 'VSCodium', status: 'installed' }]} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Verify setup' }));
+    expect(await screen.findByText('VSCodium · editor.fontSize')).toBeInTheDocument();
+    expect(screen.queryByText(/apps\.vscodium/)).toBeNull();
+  });
+
   it('counts the apps the check passed on one line and names the ones that need attention', async () => {
     const passed = Array.from({ length: 40 }, (_, index) => ({ type: 'app', id: `app${index}`, name: `App ${index}`, status: 'pass' }));
     const verify = async () => ({

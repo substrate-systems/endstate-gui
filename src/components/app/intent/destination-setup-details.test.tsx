@@ -46,3 +46,18 @@ describe('SetupSettingResults playback device choice', () => {
     expect(screen.getByRole('combobox', { name: 'Playback device for Player' })).toBeInTheDocument();
   });
 });
+
+describe('SetupSettingResults row names', () => {
+  const restored = { appId: 'vscodium-1', moduleId: 'apps.vscodium', id: 'editor.fontSize', class: 'exact', status: 'applied' };
+
+  it('names the setting by its app, not by the module id', () => {
+    renderWithProviders(<SetupSettingResults items={[restored]} actions={[{ ...crossOsAction, id: 'vscodium-1' }]} />);
+    expect(screen.getByText('VSCodium · editor.fontSize')).toBeInTheDocument();
+    expect(screen.queryByText(/apps\.vscodium/)).toBeNull();
+  });
+
+  it('falls back to the ids only when the run names nothing', () => {
+    renderWithProviders(<SetupSettingResults items={[restored]} />);
+    expect(screen.getByText('vscodium-1 · editor.fontSize')).toBeInTheDocument();
+  });
+});

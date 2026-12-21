@@ -75,6 +75,32 @@ describe('SetupFlow — Restore module selection', () => {
     expect(within(selector).getByText('Git')).toBeInTheDocument();
   });
 
+  // A portable-settings profile gets no module list from the engine: the toggle and the row
+  // are built from the preview's settings, and a person knows the app, not `apps.<id>`.
+  it('names the module toggle and the settings row by the app, not by its module id', async () => {
+    const onPreview = vi.fn().mockResolvedValue({
+      installed: 1,
+      alreadyPresent: 0,
+      appEvents: [{ app: 'com.vscodium.codium', action: 'To install', name: 'VSCodium', timestamp: 1 }],
+      actions: [{ id: 'vscodium-1', ref: 'com.vscodium.codium', name: 'VSCodium', status: 'to_install' }],
+      settings: [{
+        appId: 'vscodium-1', moduleId: 'apps.vscodium', id: 'editor.fontSize', class: 'exact',
+        status: 'skipped', reason: 'restore_disabled',
+      }],
+    });
+
+    renderWithProviders(<SetupFlow {...baseProps} onPreview={onPreview} />);
+
+    await userEvent.click(screen.getByText('test-profile'));
+    await waitFor(() => expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
+
+    const selector = await screen.findByTestId('config-module-selector');
+    expect(within(selector).getByText('VSCodium')).toBeInTheDocument();
+    expect(screen.getByText(/VSCodium · editor\.fontSize/)).toBeInTheDocument();
+    expect(screen.queryByText(/apps\.vscodium/)).toBeNull();
+  });
+
   it('all modules default to unchecked', async () => {
     const onPreview = vi.fn().mockResolvedValue(makePreviewWithModules());
 
