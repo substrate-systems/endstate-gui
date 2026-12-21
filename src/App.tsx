@@ -59,7 +59,8 @@ import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow } from '.
 import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
-import { shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
+import { readProfilePackages } from './lib/profile-packages';
+import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
 import { loadRunSummaries, runCountLabel, runKindLabel, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, type SavedRuns } from './lib/run-artifacts';
 import { AppShell } from './components/layout/app-shell';
@@ -2066,7 +2067,7 @@ function AppContent() {
     }
 
     // Validate draft content is non-empty and contains manifest structure
-    if (!draftText || draftText.trim() === '' || draftText.trim() === '{}') {
+    if (isEmptyCapture(draftText, envelopeData, envelopeOutputPath)) {
       throw new Error('Capture output is empty or invalid. Please try again.');
     }
 
@@ -3044,6 +3045,7 @@ function AppContent() {
                     configsIncluded: result.envelopeData?.configsIncluded,
                     configModules: result.envelopeData?.configModules,
                     warnings: result.envelopeData?.warnings,
+                    sourceInventoryCounts: result.envelopeData?.sourceInventoryCounts,
                   };
                 } finally {
                   setIsRunning(false);
@@ -3119,6 +3121,10 @@ function AppContent() {
                     } catch {
                       if (captureResult.portable) {
                         throw new Error('Could not read the transfer file. Try saving again.');
+                      }
+                      // A package-only capture has no manifest text to fall back to.
+                      if (!captureResult.draftText.trim()) {
+                        throw new Error('Could not read the capture file. Try saving again.');
                       }
                       // read_file_base64 unavailable — fall back to jsonc text
                       blob = new Blob([captureResult.draftText], { type: 'application/json' });
@@ -3264,6 +3270,7 @@ function AppContent() {
               restoreTargetSupported={restoreTargetSupported}
               profileInspectionSupported={state.capabilities?.data?.features?.profileInspection === true}
               onInspectProfile={(manifestPath) => inspectProfileContents(settings, manifestPath)}
+              onReadProfilePackages={readProfilePackages}
               onPreview={async (profile, previewOptions) => {
                 setIsRunning(true);
                 setLiveAppEvents([]);

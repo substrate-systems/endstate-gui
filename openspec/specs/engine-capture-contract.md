@@ -33,6 +33,7 @@ If engine output changes, this document MUST be updated to match.
 | `data.configsCaptureErrors` | Treat as empty array | No errors section |
 | `data.warnings` | Treat as empty array | No capture warnings region |
 | `data.configModules[].warnings` | Treat as empty array | No module notes behind Details |
+| `data.sourceInventoryCounts` | Claim no packages; absent is not a count of 0 | No package phrase in the scan result |
 
 ## Engine Envelope Shape {#envelope-shape}
 
@@ -72,6 +73,7 @@ If engine output changes, this document MUST be updated to match.
         "warnings": ["Some Example Editor settings were not captured because the module marks the same registry location as private. The rest of its settings were captured."]
       }
     ],
+    "sourceInventoryCounts": { "apt": 12 },
     "captureWarnings": ["WINGET_EXPORT_FAILED_FALLBACK_USED"],
     "warnings": [
       {
@@ -107,6 +109,7 @@ If engine output changes, this document MUST be updated to match.
 
 - `counts.sensitiveExcludedCount` counts the secret files and the secret registry keys and values that capture removed; a value inside a removed key counts only as part of that key. The GUI does not display it.
 - `configModules[].warnings` is an optional array of plain-language notes for one module, for example a skipped registry entry or a setting that is not set on this PC. The GUI shows the notes of a settings group that belongs to no app (for example Windows settings) behind Details.
+- `sourceInventoryCounts` is an optional object that maps a package manager (`apt`, `dnf`, `pacman`, `zypper`) to the number of native packages the capture recorded, for example `{ "apt": 12 }`. The GUI names each manager that holds packages in the scan result ("Found 12 apt packages"), beside the app count when apps exist and in its place when none do. A capture that holds packages and no app is a valid capture, and the GUI saves it.
 
 ## Canonical Sources {#canonical-source}
 

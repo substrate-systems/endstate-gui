@@ -65,6 +65,7 @@ import {
   settingsModulesPhrase,
 } from '@/lib/settings-kind';
 import { formatAppIdentity } from '@/lib/app-identity';
+import type { SourceInventory } from '@/lib/source-inventory';
 import type { ConfigModuleInfo, SubscriptionStatus } from '@/types';
 import { HostedBackupChip } from '@/components/app/backup/hosted-backup-chip';
 import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
@@ -454,6 +455,7 @@ export interface SetupFlowProps {
   profileInspectionSupported?: boolean;
   /** Inspects a saved manifest without selecting or previewing it. */
   onInspectProfile?: (manifestPath: string) => Promise<ProfileInspectionData>;
+  onReadProfilePackages?: (manifestPath: string) => Promise<SourceInventory | null>;
 }
 
 export function SetupFlow({
@@ -499,6 +501,7 @@ export function SetupFlow({
   onPushProfileToCloud,
   profileInspectionSupported = false,
   onInspectProfile,
+  onReadProfilePackages,
 }: SetupFlowProps) {
   const [refreshing, setRefreshing] = useState(false);
   const backupServiceName = hostedBackupProviderKind === 'self-hosted'
@@ -2683,6 +2686,7 @@ export function SetupFlow({
         }
         profileInspectionSupported={profileInspectionSupported}
         onInspectProfile={onInspectProfile}
+        onReadPackages={onReadProfilePackages}
       />
     </motion.div>
   );

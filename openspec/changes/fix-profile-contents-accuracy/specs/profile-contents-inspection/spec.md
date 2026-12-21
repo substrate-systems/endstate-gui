@@ -152,6 +152,15 @@ A profile carrying no settings, or no applications, SHALL be described in calm, 
 - **THEN** the summary states that the profile carries app settings but includes no apps
 - **AND** the **App settings** tab is initially active
 
+#### Scenario: Package-only profile
+- **WHEN** a profile's manifest lists native packages in `sourceInventory` and declares no applications or settings
+- **THEN** the summary names the packages per package manager and lists them
+- **AND** it does not state that the profile has no apps or app settings
+
+#### Scenario: Unreadable package list claims nothing
+- **WHEN** the manifest's package list cannot be read
+- **THEN** the summary names no packages, and the rest of the summary is unchanged
+
 ### Requirement: The summary never exposes raw provenance ids
 
 The default summary SHALL NOT use a module id, capture id, config-set id, or file path as user-facing label text. Every profile-owned settings module SHALL remain represented even when no friendly name or unique application association resolves; such a module SHALL use neutral unidentified-app copy rather than disappearing from the list. Exact identifiers, ambiguous candidates, and the manifest path SHALL be exposed only through **Configuration details**, consistent with `config-generation-presentation`.

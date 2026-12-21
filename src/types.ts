@@ -729,6 +729,11 @@ export interface EndstateCaptureData {
   configsCaptureErrors?: string[];
   /** Structured config module metadata (engine-provided appId associations) */
   configModules?: CaptureConfigModule[];
+  /**
+   * Native packages the capture recorded, as a count per package manager
+   * (e.g. `{ "apt": 12 }`). Absent when the manifest records none: absent is not zero.
+   */
+  sourceInventoryCounts?: Record<string, number>;
 }
 
 /** Manual app metadata from the engine for apps that can't be auto-installed. */

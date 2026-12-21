@@ -23,6 +23,7 @@ import {
 import { formatAppIdentity } from '@/lib/app-identity';
 import { computerNoun, thisComputer, useHostOs } from '@/lib/host-os';
 import type { CaptureConfigModule, CaptureWarning, SubscriptionStatus } from '@/types';
+import { packageCountPhrases, type SourceInventoryCounts } from '@/lib/source-inventory';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { CommandWarningDetails } from '@/components/app/command-warning-list';
 import {
@@ -64,6 +65,8 @@ interface CaptureResult {
   configModules?: CaptureConfigModule[];
   /** Engine-authored non-fatal warnings; success remains authoritative. */
   warnings?: CaptureWarning[];
+  /** Native packages the capture recorded, per package manager. Absent when the engine reported none. */
+  sourceInventoryCounts?: SourceInventoryCounts;
 }
 
 // `code` is the engine's documented warning enum (cli-json-contract.md, "Command Warnings").
@@ -472,6 +475,14 @@ export function SaveFlow({
     .filter((app) => !appsWithSettingRows.has(app.id))
     .reduce((total, app) => total + (app.settingIds?.length ?? 0), 0);
   const appsOnlyTransfer = result?.portable && result.count > 0 && preferences.length === 0;
+  // A capture that holds packages and no app says the packages, not "0 apps". Packages are named
+  // only when the engine reported them: an absent count says nothing about packages.
+  const packagePhrases = packageCountPhrases(result?.sourceInventoryCounts);
+  const holdsApps = !!result && (result.count > 0 || packagePhrases.length === 0);
+  const foundPhrase = joinPhrases([
+    ...(holdsApps && result ? [`${result.count} ${result.count === 1 ? 'app' : 'apps'}`] : []),
+    ...packagePhrases,
+  ]);
   const settingsByApp = new Set((result?.apps ?? []).filter(app => app.settingIds?.length).map(app => app.id));
   for (const mod of settingsToShow) {
     for (const ref of mod.wingetRefs ?? []) {
@@ -656,7 +667,7 @@ export function SaveFlow({
                   <div>
                     <p className="text-sm font-medium">Scan complete</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Found {result.count} {result.count === 1 ? 'app' : 'apps'}
+                      Found {foundPhrase}
                       {/* The headline and the cloud invitation count the same
                           captured settings (`capturedSettingIds`), one number
                           per settings group. `settingsToShow` falls back to
@@ -972,7 +983,8 @@ export function SaveFlow({
                             <p className="text-sm font-medium">Your setup is saved locally</p>
                             <p className="text-xs text-muted-foreground mt-0.5">
                               {joinPhrases([
-                                `${result.count} ${result.count === 1 ? 'application' : 'applications'}`,
+                                ...(holdsApps ? [`${result.count} ${result.count === 1 ? 'application' : 'applications'}`] : []),
+                                ...packagePhrases,
                                 ...settingsModulesParts(capturedSettingIds),
                               ])} were captured.
                             </p>
