@@ -1227,8 +1227,8 @@ function AppContent() {
 
     try {
       const deletedProfile = profiles.find((profile) => profile.path === deleteProfilePath);
-      // Delete both setup and metadata files
-      await deleteProfileFiles(deleteProfilePath);
+      // The native delete removes the setup, its sidecar, and an imported bundle's folder
+      await deleteProfileFiles(deleteProfilePath, profilesDirectory || (await loadProfilesDirectory()) || '');
       if (recentlyImportedProfile?.path === deleteProfilePath) {
         setRecentlyImportedProfile(null);
       }

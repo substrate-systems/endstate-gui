@@ -546,6 +546,48 @@ pub fn save_profile(
     Ok(())
 }
 
+/// Delete a profile and only what it owns inside `profiles_dir`. An imported bundle
+/// owns its folder (`<profiles_dir>/<name>/manifest.jsonc`, beside its metadata and
+/// configs); any other profile owns its manifest file and its `.meta.json` sidecar.
+/// Nothing outside `profiles_dir` is touched: containment is checked on the real paths,
+/// so a link that leaves it is refused, and `profiles_dir` itself is never removed.
+pub fn delete_profile(path: &str, profiles_dir: &str) -> Result<(), String> {
+    let failed = |e: io::Error| format!("Failed to delete setup: {e}");
+    let manifest = Path::new(path);
+    let Some(name) = manifest.file_name() else {
+        return Err("Choose a valid setup file path".to_string());
+    };
+    let Ok(root) = fs::canonicalize(profiles_dir) else {
+        return Err("The setups folder is not available".to_string());
+    };
+    let Ok(folder) = fs::canonicalize(manifest.parent().unwrap_or(manifest)) else {
+        return Err("This setup no longer exists".to_string());
+    };
+    // Containment is decided on the real paths, so `..` and links cannot leave the root.
+    if !folder.starts_with(&root) {
+        return Err("This setup is not in the setups folder".to_string());
+    }
+    let manifest = folder.join(name);
+    if !is_file_or_link(&manifest) {
+        return Err("This setup no longer exists".to_string());
+    }
+    let name_text = name.to_string_lossy();
+    let is_bundle = name_text.eq_ignore_ascii_case("manifest.jsonc");
+    if is_bundle && folder.parent() == Some(root.as_path()) {
+        return fs::remove_dir_all(&folder).map_err(failed);
+    }
+    fs::remove_file(&manifest).map_err(failed)?;
+    let sidecar = manifest.with_extension("meta.json");
+    if is_file_or_link(&sidecar) {
+        fs::remove_file(&sidecar).map_err(failed)?;
+    }
+    Ok(())
+}
+
+fn is_file_or_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_dir())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -672,6 +714,74 @@ mod tests {
         ));
         fs::create_dir(&path).unwrap();
         path
+    }
+    fn delete(manifest: &Path, root: &Path) -> Result<(), String> {
+        delete_profile(manifest.to_str().unwrap(), root.to_str().unwrap())
+    }
+    #[test]
+    fn delete_removes_an_imported_bundle_folder_and_nothing_else() {
+        let root = test_dir();
+        let bundle = root.join("editor");
+        let nested = bundle.join("configs").join("editor");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(bundle.join("manifest.jsonc"), "{}").unwrap();
+        fs::write(bundle.join("metadata.json"), "{}").unwrap();
+        fs::write(nested.join("settings.json"), "{}").unwrap();
+        let other = root.join("other.jsonc");
+        fs::write(&other, "{}").unwrap();
+        delete(&bundle.join("manifest.jsonc"), &root).unwrap();
+        assert!(!bundle.exists());
+        assert!(other.exists());
+        assert!(root.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn delete_removes_a_loose_manifest_with_its_sidecar_and_keeps_its_folder() {
+        let root = test_dir();
+        let group = root.join("work");
+        fs::create_dir(&group).unwrap();
+        for file in ["a.jsonc", "a.meta.json", "b.jsonc", "notes.txt"] {
+            fs::write(group.join(file), "{}").unwrap();
+        }
+        delete(&group.join("a.jsonc"), &root).unwrap();
+        assert!(!group.join("a.jsonc").exists());
+        assert!(!group.join("a.meta.json").exists());
+        assert!(group.join("b.jsonc").exists());
+        assert!(group.join("notes.txt").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn delete_never_reaches_outside_the_setups_folder() {
+        let parent = test_dir();
+        let root = parent.join("setups");
+        let outside = parent.join("outside");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("manifest.jsonc"), "{}").unwrap();
+        // A path that names a file outside the root, directly and through `..`.
+        assert!(delete(&outside.join("manifest.jsonc"), &root).is_err());
+        let dotted = root.join("..").join("outside").join("manifest.jsonc");
+        assert!(delete(&dotted, &root).is_err());
+        // The setups folder's own manifest.jsonc removes the file, never the folder.
+        fs::write(root.join("manifest.jsonc"), "{}").unwrap();
+        delete(&root.join("manifest.jsonc"), &root).unwrap();
+        assert!(root.exists());
+        assert!(outside.join("manifest.jsonc").exists());
+        fs::remove_dir_all(parent).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]
+    fn delete_refuses_a_bundle_folder_that_links_out_of_the_setups_folder() {
+        let parent = test_dir();
+        let root = parent.join("setups");
+        let target = parent.join("elsewhere");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("manifest.jsonc"), "{}").unwrap();
+        std::os::unix::fs::symlink(&target, root.join("linked")).unwrap();
+        assert!(delete(&root.join("linked").join("manifest.jsonc"), &root).is_err());
+        assert!(target.join("manifest.jsonc").exists());
+        fs::remove_dir_all(parent).unwrap();
     }
     #[test]
     fn save_commits_complete_profile_and_sidecar_without_clobbering() {

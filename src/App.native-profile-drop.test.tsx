@@ -173,7 +173,7 @@ describe('App native profile drag ownership', () => {
             if (command === 'check_file_exists') return !!args?.path && discoveredProfilePaths.includes(args.path);
             if (command === 'read_text_file') return profileManifestText;
             if (command === 'create_directory') return null;
-            if (command === 'delete_file') {
+            if (command === 'delete_profile') {
               const path = args?.path;
               if (path) discoveredProfilePaths = discoveredProfilePaths.filter((candidate) => candidate !== path);
               return null;

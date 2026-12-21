@@ -108,6 +108,14 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
           profileFiles.delete(path);
           return null;
         },
+        delete_profile: (args?: any) => {
+          const operations = (window as any).__test_operations;
+          const profileFiles = (window as any).__test_profileFiles;
+          const path = args?.path;
+          operations.push({ type: 'delete_profile', path });
+          profileFiles.delete(path);
+          return null;
+        },
         delete_file_silent: (args?: any) => {
           const operations = (window as any).__test_operations;
           const deleteFileCalls = (window as any).__test_deleteFileCalls;
@@ -330,6 +338,14 @@ export async function installTauriMockOnContext(context: BrowserContext, options
           const path = args?.path;
           operations.push({ type: 'delete_file', path });
           deleteFileCalls.push(path);
+          profileFiles.delete(path);
+          return null;
+        },
+        delete_profile: (args?: any) => {
+          const operations = (window as any).__test_operations;
+          const profileFiles = (window as any).__test_profileFiles;
+          const path = args?.path;
+          operations.push({ type: 'delete_profile', path });
           profileFiles.delete(path);
           return null;
         },

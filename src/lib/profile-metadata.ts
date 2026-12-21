@@ -52,22 +52,10 @@ export async function saveProfileMetadata(setupPath: string, metadata: ProfileMe
 }
 
 /**
- * Delete profile files (setup + metadata).
- * Deletes the setup file and its metadata file if present.
+ * Delete a profile and what it owns inside the setups folder: its manifest and
+ * sidecar, or an imported bundle's whole folder. The native command decides what
+ * the profile owns and refuses anything outside the setups folder.
  */
-export async function deleteProfileFiles(setupPath: string): Promise<void> {
-  const metaPath = getMetaPath(setupPath);
-  
-  // Delete the setup file
-  await invoke('delete_file', { path: setupPath });
-  
-  // Try to delete the metadata file (may not exist)
-  try {
-    const metaExists = await invoke<boolean>('check_file_exists', { path: metaPath });
-    if (metaExists) {
-      await invoke('delete_file', { path: metaPath });
-    }
-  } catch {
-    // Metadata file may not exist, ignore errors
-  }
+export async function deleteProfileFiles(setupPath: string, profilesDirectory: string): Promise<void> {
+  await invoke('delete_profile', { path: setupPath, profilesDir: profilesDirectory });
 }

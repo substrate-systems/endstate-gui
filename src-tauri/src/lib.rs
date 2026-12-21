@@ -322,6 +322,13 @@ fn save_profile(
     endstate_engine_core::storage::save_profile(&path, &content, metadata.as_deref(), create_new)
 }
 
+/// Delete a profile and what it owns inside the setups folder: its manifest and sidecar,
+/// or an imported bundle's whole folder. Nothing outside the setups folder is touched.
+#[tauri::command]
+fn delete_profile(path: String, profiles_dir: String) -> Result<(), String> {
+    endstate_engine_core::storage::delete_profile(&path, &profiles_dir)
+}
+
 #[tauri::command]
 fn setup_destination_choices(
     app: AppHandle,
@@ -887,6 +894,7 @@ pub fn run() {
             write_text_file,
             write_text_file_debug,
             delete_file,
+            delete_profile,
             delete_file_silent,
             copy_file,
             cleanup_capture_cache,
