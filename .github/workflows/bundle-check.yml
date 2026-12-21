@@ -14,8 +14,9 @@ name: bundle-check
 # after merge. The pre-merge builds skip signing and publishing (MSI + NSIS on
 # Windows, AppImage + deb + rpm on Linux, updater artifacts disabled); their goal is
 # only to exercise resource bundling, not to ship anything. The Linux packages are
-# kept as short-lived workflow artifacts so a person can launch them, and the deb
-# and rpm are installed, upgraded and removed (linux-package-lifecycle).
+# kept as short-lived workflow artifacts so a person can launch them. The deb is
+# installed, upgraded and removed, and the rpm is installed, reinstalled and removed
+# (linux-package-lifecycle).
 
 on:
   pull_request:
@@ -182,7 +183,7 @@ jobs:
 
       - uses: ./.github/actions/audit-linux-packages
 
-  # Installs the deb and the rpm that tauri-bundle-linux just built, upgrades and removes them.
+  # Installs the deb that tauri-bundle-linux just built, upgrades and removes it, and installs, reinstalls and removes the rpm.
   linux-package-lifecycle:
     needs: [classify-bundle, tauri-bundle-linux]
     if: needs.classify-bundle.outputs.required == 'true'

@@ -1,11 +1,15 @@
 name: release-rehearsal
 
 # Rehearses the Linux half of a release without publishing anything. It
-# creates a throwaway draft release on a throwaway tag, builds and signs the
-# Linux packages into it with the same workflow that the release build calls
-# (release-linux.yml), verifies the draft like the publish job does, and then
-# deletes the draft and its tag. No job here publishes: a draft is never
-# public, and the cleanup job deletes it even when an earlier job fails.
+# creates a throwaway draft release on a throwaway tag and seeds it with the
+# Windows installers, signatures and updater entries of the latest published
+# release, so the Linux build merges into a real three-key latest.json. It
+# builds and signs the Linux packages into the draft with the same workflow that
+# the release build calls (release-linux.yml), verifies both platforms like the
+# publish job does, and then deletes the draft and its tag. No job here
+# publishes: a draft is never public, and the cleanup job deletes it even when an
+# earlier job fails. It does not build Windows, run the publish job, mint the
+# release App token or run hold-on-failure.
 #
 # Run it from the Actions tab or with:
 #   gh workflow run release-rehearsal.yml --ref <branch>
@@ -20,10 +24,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # latest.json entry that the Linux build must keep: the release build writes the Windows entries first.
-  SEEDED_KEY: windows-x86_64
-
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -31,6 +31,7 @@ jobs:
       contents: write
     outputs:
       tag_name: ${{ steps.draft.outputs.tag_name }}
+      seeded_signatures: ${{ steps.seed.outputs.signatures }}
 
     steps:
       - name: Create a throwaway draft release
@@ -44,16 +45,29 @@ jobs:
             --title "Rehearsal $tag" --notes "Throwaway draft. The rehearsal run deletes it and its tag."
           echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Seed a latest.json entry that the Linux build must keep
+      # The release build writes the Windows entries first, and the Linux build must keep them.
+      # The latest published release holds them for real: its installers, signatures and latest.json.
+      # Only the entry URLs change, to point at the installers that this throwaway release now holds.
+      - name: Seed the latest published release's Windows assets and entries
+        id: seed
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.draft.outputs.tag_name }}
         run: |
-          jq -n --arg key "$SEEDED_KEY" \
-            '{version: "0.0.0", notes: "", pub_date: "2000-01-01T00:00:00Z", platforms: {($key): {signature: "seeded-signature", url: "https://example.invalid/seeded"}}}' \
-            > latest.json
-          gh release upload "$TAG" latest.json --repo "$GITHUB_REPOSITORY"
+          set -euo pipefail
+          published="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          mkdir seed
+          gh release download "$published" --repo "$GITHUB_REPOSITORY" --dir seed \
+            --pattern '*.msi' --pattern '*.msi.sig' --pattern '*.exe' --pattern '*.exe.sig' --pattern latest.json
+          jq --arg from "/releases/download/$published/" --arg to "/releases/download/$TAG/" \
+            '.platforms |= (with_entries(select(.key | startswith("windows-"))) | map_values(.url |= (split($from) | join($to))))' \
+            seed/latest.json > seed/latest.seeded.json
+          mv seed/latest.seeded.json seed/latest.json
+          [ "$(jq '.platforms | length' seed/latest.json)" -eq 3 ] || { echo "::error::$published does not carry three Windows updater entries"; exit 1; }
+          gh release upload "$TAG" seed/* --repo "$GITHUB_REPOSITORY"
+          echo "signatures=$(jq -c '[.platforms[].signature] | sort' seed/latest.json)" >> "$GITHUB_OUTPUT"
+          echo "Seeded $TAG from $published: $(ls seed | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
 
   linux:
     needs: prepare
@@ -63,7 +77,10 @@ jobs:
     with:
       tag_name: ${{ needs.prepare.outputs.tag_name }}
       ref: ${{ github.sha }}
-    secrets: inherit
+    secrets:
+      ENGINE_REPO_TOKEN: ${{ secrets.ENGINE_REPO_TOKEN }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   verify:
     needs: [prepare, linux]
@@ -83,22 +100,25 @@ jobs:
       - name: Install minisign
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
 
-      # The same check that the publish job runs, for the platform that this rehearsal built.
-      - name: Verify the Linux packages, signatures and latest.json entries
+      # The same check, with the same arguments, that the publish job runs. The Windows signatures are the
+      # real ones from the latest published release, so this also runs the Windows minisign verification.
+      - name: Verify the Windows and Linux installers, signatures and latest.json entries
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag_name }}
-        run: node scripts/verify-release-assets.mjs --tag "$TAG" --platform linux | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node scripts/verify-release-assets.mjs --tag "$TAG" --platform windows --platform linux | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Check the Linux build kept the seeded entry
+      - name: Check the Linux build kept the three Windows entries unchanged
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag_name }}
+          SEEDED_SIGNATURES: ${{ needs.prepare.outputs.seeded_signatures }}
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --output latest.json
-          jq -e --arg key "$SEEDED_KEY" '.platforms[$key].signature == "seeded-signature"' latest.json
+          jq -e --argjson seeded "$SEEDED_SIGNATURES" \
+            '([.platforms | to_entries[] | select(.key | startswith("windows-")) | .value.signature] | sort) == $seeded and ($seeded | length) == 3' latest.json
           echo "latest.json keys: $(jq -r '.platforms | keys | join(" ")' latest.json)" | tee -a "$GITHUB_STEP_SUMMARY"
 
   cleanup:

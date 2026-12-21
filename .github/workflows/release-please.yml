@@ -140,9 +140,12 @@ jobs:
           TAG: ${{ needs.release-please.outputs.tag_name || github.event.inputs.tag_name }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=true --prerelease=false --latest=false
 
+      # The commit this run started on. A push builds the release commit; a manual
+      # dispatch builds the commit of the ref it was run on. `main` would build whatever
+      # lands there after the release was cut, and the two halves could differ.
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
 
       - name: Read ENGINE_VERSION
         id: read_engine_ver
@@ -278,8 +281,11 @@ jobs:
     uses: ./.github/workflows/release-linux.yml
     with:
       tag_name: ${{ needs.release-please.outputs.tag_name || github.event.inputs.tag_name }}
-      ref: main
-    secrets: inherit
+      ref: ${{ github.sha }}
+    secrets:
+      ENGINE_REPO_TOKEN: ${{ secrets.ENGINE_REPO_TOKEN }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   # The only job that publishes. It runs after every platform's installers are
   # uploaded and checks them all, so one platform failing keeps the release a

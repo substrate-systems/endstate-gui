@@ -6,21 +6,26 @@
 2. `release-please-action` (in `.github/workflows/release-please.yml`) opens or updates a release PR titled `chore(main): release gui X.Y.Z`.
 3. Merging that PR creates tag `gui-vX.Y.Z` and a GitHub Release with the changelog.
 4. The `build` job of the same workflow runs on `windows-latest`:
+   - Checks out the commit the run started on (`github.sha`), which is the release commit. The Linux job builds the same commit.
    - Reads `ENGINE_VERSION` at the repo root.
    - Verifies `vX.Y.Z` release exists on [`substrate-systems/endstate`](https://github.com/substrate-systems/endstate/releases).
    - Downloads `endstate.exe` and `endstate.exe.sha256` from that release.
    - Verifies the SHA-256, places the binary at the Tauri sidecar location.
    - Calls `tauri-apps/tauri-action@v0` to build, sign, and upload `.msi`, `.exe`, and `latest.json` to the draft GitHub release.
-5. The `build-linux` job starts after `build` and calls `.github/workflows/release-linux.yml` on `ubuntu-22.04`. It builds and signs the AppImage, deb and rpm into the same draft release, adds their entries to `latest.json`, audits the packages, then installs the deb on Ubuntu and the rpm on Fedora (`linux-package-lifecycle.yml`). It runs after `build` because each build rewrites `latest.json` from the copy on the release.
+5. The `build-linux` job starts after `build` and calls `.github/workflows/release-linux.yml` on `ubuntu-22.04`. It builds and signs the AppImage, deb and rpm and uploads them to the same draft release with their `latest.json` entries. Only after that upload does it audit the packages and run the installed-package checks (`linux-package-lifecycle.yml`). The deb is installed on Ubuntu, upgraded with the updater's own install command and removed. The rpm is installed on Fedora, reinstalled and removed, and no rpm upgrade is checked, because Fedora refuses the updater's `rpm -U` for the unsigned rpm. A failed audit or check fails the job, so `publish` never runs and the release stays a draft. The job runs after `build` because each build rewrites `latest.json` from the copy on the release.
 6. The `publish` job runs `scripts/verify-release-assets.mjs` for both platforms: every installer, its `.sig` asset and its `latest.json` entry must be present, and every signature must verify against the updater public key. Only then does it publish the release. If any job fails, `hold-on-failure` keeps the release a draft and out of Latest.
 
 ## Rehearsing the Linux release without publishing
 
-`release-rehearsal.yml` builds, signs and verifies the Linux packages with the same `release-linux.yml` that the release calls, in a draft release on a throwaway `gui-rehearsal-*` tag. It deletes the draft and its tag at the end, also after a failure, and has no publish step.
+`release-rehearsal.yml` builds, signs and verifies the Linux packages with the same `release-linux.yml` that the release calls, in a draft release on a throwaway `gui-rehearsal-*` tag. It first copies the latest published release's Windows installers, signatures and three `latest.json` entries into the draft, so the Linux build merges into a real Windows `latest.json`. It then runs `verify-release-assets.mjs` for both platforms, as `publish` does, which includes the Windows minisign verification. It deletes the draft and its tag at the end, also after a failure, and has no publish step. The seeded Windows assets must carry the version of the tree under test, so run it from a branch cut from the commit of the latest release.
 
 ```bash
 gh workflow run release-rehearsal.yml --repo substrate-systems/endstate-gui --ref <branch>
 ```
+
+### Not rehearsed
+
+The combined release path has never run. The rehearsal does not run the `build` job, the `publish` job, the App token that `publish` mints, or `hold-on-failure`, and it does not run the Windows and Linux jobs in one workflow run. The first release after the Linux job merges is the first run of that path. Until it has run, keep the pull request a draft. If the release fails, `hold-on-failure` keeps it a draft and the updater keeps serving the previous release.
 
 ## The engine pin contract
 
@@ -71,4 +76,4 @@ gh release view gui-v<VERSION> --json assets --jq '.assets[].name'
 
 ## Manual re-trigger reference
 
-The `workflow_dispatch` trigger on `release-please.yml` (input: `tag_name`) is the one-stop manual handle. The `release-please` job will no-op when no new release is needed; the `build`, `build-linux` and `publish` jobs run anyway because of the `workflow_dispatch` arm of their `if:` conditions. Use the same command to rebuild any past tag against its current `ENGINE_VERSION` pin.
+The `workflow_dispatch` trigger on `release-please.yml` (input: `tag_name`) is the one-stop manual handle. The `release-please` job will no-op when no new release is needed; the `build`, `build-linux` and `publish` jobs run anyway because of the `workflow_dispatch` arm of their `if:` conditions. A dispatch builds the commit of the ref it runs on. From `main`, the default, it rebuilds the tag with `main`'s current code and `ENGINE_VERSION` pin, which can be newer than the commit the tag was cut from. To rebuild what the tag shipped, run it on the tag's ref (`gh workflow run release-please.yml --ref gui-vX.Y.Z -f tag_name=gui-vX.Y.Z`), which runs the workflow file as it was at that tag. `publish` always reads `main` to decide whether the tag becomes Latest.

@@ -94,7 +94,6 @@ test('the Linux build runs under the same condition as the Windows build, after 
   assert.equal(jobs['build-linux'].if, jobs.build.if);
   assert.equal(jobs['build-linux'].uses, './.github/workflows/release-linux.yml');
   assert.equal(jobs['build-linux'].with.tag_name, RELEASE_TAG);
-  assert.equal(jobs['build-linux'].secrets, 'inherit');
 
   // Only the publish job edits a release to non-draft, and it waits for every platform.
   assert.deepEqual(jobs.publish.needs, ['release-please', 'build', 'build-linux']);
@@ -114,6 +113,28 @@ test('the Linux build runs under the same condition as the Windows build, after 
   // The package audit runs after the upload, so the signed packages are the ones audited.
   const stepNames = build.steps.map((step) => step.name ?? step.uses);
   assert.ok(stepNames.indexOf('./.github/actions/audit-linux-packages') > stepNames.indexOf(upload.name));
+});
+
+test('a release builds the commit it was cut from and passes each reusable workflow only the secrets it declares', async () => {
+  const { jobs } = await loadWorkflow('release-please');
+  const linux = await loadWorkflow('release-linux');
+  const rehearsal = await loadWorkflow('release-rehearsal');
+
+  // `main` moves on after a release is cut, so a build from `main` can differ between the two platforms; the run's own commit cannot.
+  const windowsCheckout = jobs.build.steps.find((step) => step.uses === 'actions/checkout@v4' && !step.with?.repository);
+  assert.equal(windowsCheckout.with.ref, '${{ github.sha }}');
+  assert.equal(jobs['build-linux'].with.ref, '${{ github.sha }}');
+
+  const declared = Object.keys(linux.on.workflow_call.secrets).sort();
+  for (const caller of [jobs['build-linux'], rehearsal.jobs.linux]) {
+    assert.notEqual(caller.secrets, 'inherit');
+    assert.deepEqual(Object.keys(caller.secrets).sort(), declared);
+  }
+});
+
+test('the Fedora container that installs the rpm is pinned by digest', async () => {
+  const { jobs } = await loadWorkflow('linux-package-lifecycle');
+  assert.match(jobs.rpm.container, /@sha256:[0-9a-f]{64}$/);
 });
 
 test('the publish job verifies every platform before it publishes', async () => {

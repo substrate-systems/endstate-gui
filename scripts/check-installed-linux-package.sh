@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Installs a built Endstate deb or rpm and proves the installed package: the
 # bundled engine runs from its installed path, a CLI install keeps the `endstate`
-# command, the in-app updater's own install command upgrades it (an rpm that
-# Fedora refuses to update this way is reported, see below), and removal
-# leaves no files behind. Runs as root, or through sudo.
+# command, and removal leaves no files behind. A deb is also upgraded from an older
+# build with the in-app updater's own install command, which must replace its files.
+# An rpm is reinstalled instead: no rpm upgrade or stale-file check runs, because
+# Fedora refuses the updater's rpm command for an unsigned rpm (see the probe below).
+# Runs as root, or through sudo.
 #
 # usage: scripts/check-installed-linux-package.sh deb|rpm <package file>
 set -euo pipefail
@@ -49,17 +51,16 @@ case "$kind" in
     relations() { { rpm -qp --conflicts "$package"; rpm -qp --obsoletes "$package"; rpm -qp --provides "$package"; } | grep -Ev "^(\(none\)|$name\b)" || true; }
     available_elsewhere() { dnf -q list --available "$name" > /dev/null 2>&1; }
     install_package() { "${sudo_cmd[@]}" dnf install -y --setopt=install_weak_deps=False "$1"; }
-    # The in-app updater installs a downloaded rpm with this command (tauri-plugin-updater).
+    # The in-app updater would install a downloaded rpm with this command (tauri-plugin-updater), and the app does not
+    # use it: rpm 6, on current Fedora, refuses a package without a signature, and the command has no way to ask for less.
+    # The release does not sign its rpm, so an rpm install takes updates from the release page. Only probed below.
     updater_install() { "${sudo_cmd[@]}" rpm -U --replacepkgs "$package"; }
-    # rpm 6, on current Fedora, refuses a package without a signature, and the updater's command has no way to ask for less.
-    # The release does not sign its rpm, so that refusal is reported and the install a person makes from the release page is checked.
-    updater_refusal_is_known=1
-    manual_install() { "${sudo_cmd[@]}" dnf reinstall -y "$package"; }
+    reinstall_package() { "${sudo_cmd[@]}" dnf reinstall -y "$package"; }
     remove_package() { "${sudo_cmd[@]}" dnf remove -y "$name"; }
     is_installed() { rpm -q "$name" > /dev/null 2>&1; }
     installed_version() { rpm -q --qf '%{VERSION}-%{RELEASE}' "$name"; }
     package_version() { rpm -qp --qf '%{VERSION}-%{RELEASE}' "$package"; }
-    # Rebuilding an rpm at another version needs rpmbuild; the rpm upgrade reinstalls the same build.
+    # Rebuilding an rpm at another version needs rpmbuild, so no older rpm exists and no stale-file check runs for it.
     make_older_package() { older=""; }
     ;;
   *) fail "unknown package kind: $kind" ;;
@@ -105,17 +106,25 @@ check_cli_untouched
 # The app runs the sidecar with ENDSTATE_ROOT under /usr/lib/Endstate/engine; this runs it the same way.
 node scripts/audit-linux-package.mjs --installed
 
-step "upgrade with the in-app updater's own install command"
-if ! updater_output="$(updater_install 2>&1)"; then
-  echo "$updater_output"
-  [ "${updater_refusal_is_known:-0}" = 1 ] || fail "the updater's own install command failed"
-  echo "::warning::the in-app updater's own rpm command was refused here ($(rpm --version)), so an rpm install cannot update itself in the app; the package installs from the release page instead"
-  manual_install
+if [ "$kind" = deb ]; then
+  step "upgrade with the in-app updater's own install command"
+  updater_install || fail "the updater's own install command failed"
+  [ "$(installed_version)" = "$(package_version)" ] || fail "the upgrade left version $(installed_version), not $(package_version)"
+  [ ! -e /usr/lib/Endstate/engine/modules/stale-from-older-build.txt ] || fail "the upgrade left a file of the older build behind"
 else
-  echo "$updater_output"
+  step "reinstall the same build (this is not an upgrade check)"
+  reinstall_package
+  [ "$(installed_version)" = "$(package_version)" ] || fail "the reinstall left version $(installed_version), not $(package_version)"
+
+  # Reported, never a pass or a failure: the app offers an rpm install only the release page while this is refused.
+  step "probe: the updater's own rpm command (not an upgrade check)"
+  if probe_output="$(updater_install 2>&1)"; then
+    echo "::notice::the updater's own rpm command succeeded here ($(rpm --version)); an rpm could update in place once an installed rpm has updated itself in the app"
+  else
+    echo "$probe_output"
+    echo "::notice::the updater's own rpm command was refused here ($(rpm --version)), so the app offers an rpm install only the release page"
+  fi
 fi
-[ "$(installed_version)" = "$(package_version)" ] || fail "the upgrade left version $(installed_version), not $(package_version)"
-[ ! -e /usr/lib/Endstate/engine/modules/stale-from-older-build.txt ] || fail "the upgrade left a file of the older build behind"
 check_cli_untouched
 node scripts/audit-linux-package.mjs --installed
 
@@ -137,4 +146,8 @@ if [ -e /usr/lib/Endstate ]; then
 fi
 
 echo
-echo "PASS installed $kind $name: engine ran from its installed path, the CLI install stayed first on PATH, upgrade and removal left no file behind"
+if [ "$kind" = deb ]; then
+  echo "PASS installed deb $name: engine ran from its installed path, the CLI install stayed first on PATH, the updater's install command upgraded it with no stale file, and removal left no file behind"
+else
+  echo "PASS installed rpm $name: engine ran from its installed path, the CLI install stayed first on PATH, a reinstall worked, and removal left no file behind (no rpm upgrade was checked)"
+fi

@@ -1,7 +1,10 @@
 name: release-linux
 
 # Builds, signs and uploads the Linux packages (AppImage, deb and rpm) to a
-# draft GitHub release, then installs the signed deb and rpm. The release build
+# draft GitHub release, audits the uploaded packages, then installs the deb and
+# rpm. The audit and the install checks run after tauri-action has uploaded, so a
+# failed audit leaves the packages on the release; the release stays a draft, and
+# this workflow fails, so the publish job never runs. The release build
 # (release-please.yml) and the rehearsal (release-rehearsal.yml) both call it,
 # so a rehearsal proves the same steps that a release runs. This workflow
 # never publishes; the caller decides what happens to the draft.
@@ -22,6 +25,16 @@ on:
         description: Git ref to build.
         type: string
         required: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        description: Updater signing key.
+        required: true
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        description: Password of the updater signing key, empty when the key has none.
+        required: false
+      ENGINE_REPO_TOKEN:
+        description: Token that reads the engine repository; the workflow token is used when it is empty.
+        required: false
 
 permissions:
   contents: read
