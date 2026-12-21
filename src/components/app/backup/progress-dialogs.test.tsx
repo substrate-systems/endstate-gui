@@ -4,7 +4,8 @@ import { PullProgressDialog } from './pull-progress-dialog';
 import { PushProgressDialog } from './push-progress-dialog';
 
 // The host starts a push or a restore as a child process it keeps no handle to, so it cannot stop
-// one. A Cancel button here toasted "cancelled" while the transfer ran on.
+// one. The Cancel button here called `engine_cancel`, which always answered NO_RUN_ACTIVE, so it
+// toasted "Cancel failed" while the transfer ran on.
 describe('backup progress dialogs', () => {
   it('offers no Cancel while a push runs, because nothing can stop it', () => {
     render(<PushProgressDialog open totalChunks={4} uploadedChunks={1} currentChunkIndex={1} />);
