@@ -157,6 +157,17 @@ describe('Storage location', () => {
       await waitFor(() => expect(onChange).toHaveBeenCalledWith({ kind: 'folder', path: '/home/x/Setups' }));
       expect(screen.queryByRole('alert')).toBeNull();
     });
+    // A comma is legal in a folder name, so a list-looking entry is one folder and the field must show it as typed.
+    it('keeps a comma in the folder as one path, shown back exactly', async () => {
+      const onChange = vi.fn();
+      const typed = '/home/x/a, /home/x/b';
+      render(<StorageLocation destination={null} onChange={onChange} />);
+      const box = typeInto(typed);
+      await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith('prepare_storage_folder', { path: typed });
+      expect(onChange).toHaveBeenCalledWith({ kind: 'folder', path: typed });
+      expect(box).toHaveValue(typed);
+    });
     it('keeps nothing and says so when the host cannot be asked', async () => {
       const onChange = vi.fn();
       vi.mocked(invoke).mockImplementation(async (command: string) => {
