@@ -9,13 +9,16 @@
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { isTauriRuntime, openExternal } from '../lib/tauri-bridge';
-import { RELEASES_URL } from '../lib/update-support';
+import { RELEASES_URL, canInstallUpdates } from '../lib/update-support';
 
 type UpdaterModule = typeof import('@tauri-apps/plugin-updater');
 type ProcessModule = typeof import('@tauri-apps/plugin-process');
 
+// The only import of the updater plugin, and the gate sits in front of it: no launch check,
+// manual check or install reaches the updater for a build that cannot install an update.
 async function loadUpdater(): Promise<UpdaterModule | null> {
   if (!isTauriRuntime()) return null;
+  if (!(await canInstallUpdates())) return null;
   try {
     return await import('@tauri-apps/plugin-updater');
   } catch (err) {

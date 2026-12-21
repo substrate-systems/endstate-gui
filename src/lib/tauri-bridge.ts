@@ -237,6 +237,16 @@ export async function getBundleType(): Promise<BundleType | null> {
   }
 }
 
+/**
+ * Whether the webview runs on Linux, which a Tauri webview reports as WebKitGTK. Only the
+ * update gate asks, to tell an unstamped Linux binary from an unstamped Windows or macOS one.
+ * The engine's host OS cannot serve: it arrives only after the capabilities load, and the
+ * launch check runs before that.
+ */
+export function isLinuxRuntime(): boolean {
+  return typeof navigator !== 'undefined' && navigator.userAgent.includes('Linux');
+}
+
 export const invoke = safeInvoke;
 export const listen = safeListen;
 

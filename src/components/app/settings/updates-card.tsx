@@ -2,36 +2,31 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { runUpdateCheck } from '@/components/UpdatePrompt';
-import { useHostOs } from '@/lib/host-os';
-import { getBundleType, isTauriRuntime, type BundleType } from '@/lib/tauri-bridge';
-import { canUpdateOnLinux } from '@/lib/update-support';
+import { isTauriRuntime } from '@/lib/tauri-bridge';
+import { UPDATES_UNAVAILABLE, canInstallUpdates } from '@/lib/update-support';
 
-/** `undefined` while the runtime has not answered; `null` when it answered "unknown". */
-function useBundleType(enabled: boolean): BundleType | null | undefined {
-  const [bundleType, setBundleType] = useState<BundleType | null | undefined>(undefined);
+/** `undefined` while the runtime has not answered. */
+function useCanInstallUpdates(enabled: boolean): boolean | undefined {
+  const [canInstall, setCanInstall] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    void getBundleType().then((type) => { if (!cancelled) setBundleType(type); });
+    void canInstallUpdates().then((answer) => { if (!cancelled) setCanInstall(answer); });
     return () => { cancelled = true; };
   }, [enabled]);
-  return bundleType;
+  return canInstall;
 }
 
 export function UpdatesCard() {
   const desktop = isTauriRuntime();
-  const hostOs = useHostOs();
-  const onLinux = hostOs === 'linux';
-  const bundleType = useBundleType(onLinux);
-  // A Linux update installs only into a package that the updater knows how to replace.
-  // Any other build, including one whose bundle type the runtime cannot report, gets no check.
-  if (onLinux && bundleType !== undefined && !canUpdateOnLinux(bundleType)) {
+  const canInstall = useCanInstallUpdates(desktop);
+  if (canInstall === false) {
     return <Card>
       <CardHeader>
         <CardTitle>Updates</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="text-sm text-muted-foreground">Updates for Linux are not published yet.</p>
+        <p className="text-sm text-muted-foreground">{UPDATES_UNAVAILABLE}</p>
       </CardContent>
     </Card>;
   }
@@ -46,7 +41,7 @@ export function UpdatesCard() {
       <Button
         variant="secondary"
         onClick={() => { void runUpdateCheck({ manual: true }); }}
-        disabled={!desktop || (onLinux && bundleType === undefined)}
+        disabled={!desktop || canInstall === undefined}
       >
         Check for updates
       </Button>

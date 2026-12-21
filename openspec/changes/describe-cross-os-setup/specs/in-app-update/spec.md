@@ -1,19 +1,20 @@
 ## ADDED Requirements
 
-### Requirement: Linux updates install only into a package the updater can replace
+### Requirement: Updates are offered only for a build that can install them
 
-The Settings page SHALL offer "Check for updates" on Linux only when the runtime reports that the app was installed as a deb, an rpm or an AppImage. The runtime's bundle type SHALL decide this, not the executable's path. A build whose bundle type is unknown SHALL show "Updates for Linux are not published yet." and no check. The check SHALL stay unavailable until the runtime has answered.
+The app SHALL check for, offer or attempt an update only when the runtime says the build can install one. On Linux that means a deb, an rpm or an AppImage. The runtime's bundle type SHALL decide this, not the executable's path. One gate SHALL serve the launch check, the manual check and the Settings card. Where the build cannot, Settings SHALL show "Updates are not available for this build." and no check.
 
 #### Scenario: An installed Linux package offers the check
 
 - **WHEN** Settings opens in an app that the runtime reports as a deb, an rpm or an AppImage
 - **THEN** "Check for updates" SHALL be enabled
 
-#### Scenario: A Linux build with no bundle type offers no check
+#### Scenario: A Linux build with no bundle type offers no update
 
-- **WHEN** Settings opens on Linux in a build for which the runtime reports no bundle type
-- **THEN** "Check for updates" SHALL NOT be shown
-- **AND** the line "Updates for Linux are not published yet." SHALL be shown in its place
+- **WHEN** the app starts on Linux in a build for which the runtime reports no bundle type
+- **THEN** the launch check SHALL NOT ask the updater for an update
+- **AND** Settings SHALL NOT show "Check for updates"
+- **AND** Settings SHALL show the line "Updates are not available for this build." in its place
 
 ## MODIFIED Requirements
 

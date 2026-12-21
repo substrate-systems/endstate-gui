@@ -1,5 +1,6 @@
+import { render } from '@testing-library/react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { runUpdateCheck } from './UpdatePrompt';
+import { UpdatePrompt, runUpdateCheck } from './UpdatePrompt';
 import { RELEASES_URL } from '@/lib/update-support';
 
 const mocks = vi.hoisted(() => {
@@ -10,13 +11,25 @@ const mocks = vi.hoisted(() => {
     success: vi.fn(),
     info: vi.fn(),
   });
-  return { toast, check: vi.fn(), relaunch: vi.fn(), openExternal: vi.fn().mockResolvedValue(undefined) };
+  return {
+    toast,
+    check: vi.fn(),
+    relaunch: vi.fn(),
+    openExternal: vi.fn().mockResolvedValue(undefined),
+    getBundleType: vi.fn(),
+    isLinuxRuntime: vi.fn(),
+  };
 });
 
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('@tauri-apps/plugin-updater', () => ({ check: mocks.check }));
 vi.mock('@tauri-apps/plugin-process', () => ({ relaunch: mocks.relaunch }));
-vi.mock('../lib/tauri-bridge', () => ({ isTauriRuntime: () => true, openExternal: mocks.openExternal }));
+vi.mock('../lib/tauri-bridge', () => ({
+  isTauriRuntime: () => true,
+  openExternal: mocks.openExternal,
+  getBundleType: mocks.getBundleType,
+  isLinuxRuntime: mocks.isLinuxRuntime,
+}));
 
 /** An update as plugin-updater hands it over: download and install are separate steps. */
 function anUpdate({ download = vi.fn().mockResolvedValue(undefined), install = vi.fn().mockResolvedValue(undefined) } = {}) {
@@ -38,9 +51,42 @@ async function acceptUpdate(update: ReturnType<typeof anUpdate>) {
   prompt![1].action.onClick();
 }
 
-describe('Installing an update', () => {
-  beforeEach(() => vi.clearAllMocks());
+/** An installed deb on Linux, unless a test says otherwise. */
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.getBundleType.mockResolvedValue('deb');
+  mocks.isLinuxRuntime.mockReturnValue(true);
+});
 
+describe('Checking for an update', () => {
+  // An unstamped Linux binary would get the AppImage entry, and the updater would rewrite the running binary.
+  it('never asks the updater at launch on a Linux build that cannot install an update', async () => {
+    mocks.getBundleType.mockResolvedValue(null);
+    mocks.check.mockResolvedValue(anUpdate());
+    render(<UpdatePrompt />);
+    await new Promise((resolve) => setTimeout(resolve, 50)); // the launch check starts on mount and has no completion to await
+    expect(mocks.check).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it('never asks the updater for a manual check on a Linux build that cannot install an update', async () => {
+    mocks.getBundleType.mockResolvedValue(null);
+    await runUpdateCheck({ manual: true });
+    expect(mocks.check).not.toHaveBeenCalled();
+  });
+
+  it.each([['deb', true], ['appimage', true], ['rpm', true], ['nsis', false], ['msi', false], [null, false], ['app', false]] as const)(
+    'checks at launch for bundle type %s (Linux: %s)', async (bundle, onLinux) => {
+      mocks.getBundleType.mockResolvedValue(bundle);
+      mocks.isLinuxRuntime.mockReturnValue(onLinux);
+      mocks.check.mockResolvedValue(null);
+      render(<UpdatePrompt />);
+      await vi.waitFor(() => expect(mocks.check).toHaveBeenCalledTimes(1));
+    },
+  );
+});
+
+describe('Installing an update', () => {
   it('restarts the app after the update installs', async () => {
     await acceptUpdate(anUpdate());
     await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledTimes(1));
