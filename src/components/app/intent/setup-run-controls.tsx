@@ -4,7 +4,7 @@ import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, EndstateVerifyData, PortableSettingResult } from '@/types';
 import { SetupSettingResults, reasonText, settingAppName } from './destination-setup-details';
 import { useOneRun } from '@/lib/use-one-run';
-import { undoneVerdict } from '@/lib/undo-copy';
+import { undoneVerdict, type SetupLeftover } from '@/lib/undo-copy';
 
 type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
 
@@ -23,7 +23,7 @@ function appVerdict(item: VerifyItem): string {
   return item.message || 'Check failed';
 }
 
-export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earlierActions, settings, initialRollback, undoneAbove = false, restoredSettingsRemain = false }: {
+export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earlierActions, settings, initialRollback, undoneAbove = false, leftover = 'unknown' }: {
   onVerify?: () => Promise<CheckResult<EndstateVerifyData>>;
   onRollback?: (dryRun: boolean) => Promise<CheckResult<EndstateRollbackData>>;
   /** Called once a confirmed undo has reversed the run, so the screen can stop describing it as installed. */
@@ -38,8 +38,8 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
   initialRollback?: CheckResult<EndstateRollbackData>;
   /** Set when the card above this one already says the undo is complete, so its verdict is not said twice. */
   undoneAbove?: boolean;
-  /** Settings files that the run restored and an undo of its apps leaves in place. */
-  restoredSettingsRemain?: boolean;
+  /** What the run's own data shows an undo of its apps leaves in place. Unknown when no run data is at hand. */
+  leftover?: SetupLeftover;
 }) {
   const [pending, setPending] = useState('');
   const oneRun = useOneRun();
@@ -146,7 +146,7 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
       {rollback && (
         <div className="space-y-2 rounded-md border p-3 text-xs">
           {!(undone && undoneAbove) && <p className="font-medium">
-            {canConfirm ? 'Undo preview' : previewed && rollback.envelope ? 'Undo preview unavailable' : data?.partial || data?.settings?.some(item => item.status === 'kept') ? 'Undo partially completed' : undone ? undoneVerdict(restoredSettingsRemain) : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
+            {canConfirm ? 'Undo preview' : previewed && rollback.envelope ? 'Undo preview unavailable' : data?.partial || data?.settings?.some(item => item.status === 'kept') ? 'Undo partially completed' : undone ? undoneVerdict(leftover) : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
           </p>}
           {rollback.envelope?.error && <p role="alert">{rollback.envelope.error.message}</p>}
           {data?.warning && <p>{data.warning}</p>}

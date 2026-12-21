@@ -666,6 +666,12 @@ export interface EndstateApplyData {
   restoreJournalFile?: string;
   restoreFilter?: string[];
   restoreModulesAvailable?: RestoreModuleRef[];
+  /**
+   * The Home Manager configuration stage, present only when it ran (Nix realizer, apply with
+   * restore on). `activated` is false on a dry run. A rollback of a run never reverts it: a
+   * run-selected rollback is package-only for Home Manager (cli-json-contract.md, "rollback").
+   */
+  homeManager?: { flake?: string; generated?: boolean; activated?: boolean };
   /** Generation-aware configuration results; omitted for config-free input. */
   configResolutions?: ConfigResolution[];
   /** Engine-owned counts for configResolutions; omitted for config-free input. */

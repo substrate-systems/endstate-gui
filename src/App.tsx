@@ -2695,6 +2695,7 @@ function AppContent() {
       restoreModulesAvailable: restoreModulesAvailableResult,
       configResolutions: envelopeData?.configResolutions,
       configResolutionSummary: envelopeData?.configResolutionSummary,
+      homeManager: envelopeData?.homeManager,
       warnings: envelopeData?.warnings,
       outcome,
       stateRunId: envelopeData?.stateRunId,

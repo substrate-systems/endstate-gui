@@ -580,6 +580,32 @@ describe('SetupFlow — a run that was undone', () => {
     expect(screen.queryByText(pathNote.message)).toBeNull();
   });
 
+  it('does not call an undo complete while the files that Home Manager activated stay', async () => {
+    // A run-selected rollback is package-only for Home Manager, and its result says nothing of it:
+    // only the apply result on screen knows that a configuration was activated.
+    const actions = [{ id: 'VSCodium.VSCodium', ref: 'com.vscodium.codium', driver: 'flatpak', name: 'VSCodium', status: 'installed' }];
+    const onApply = vi.fn().mockResolvedValue({
+      installed: 1, alreadyPresent: 0, failed: 0, skipped: 0, stateRunId: 'run-1',
+      appEvents: [{ app: 'VSCodium.VSCodium', action: 'INSTALLED', name: 'VSCodium', timestamp: 1, statusKey: 'installed' }],
+      actions,
+      homeManager: { flake: '/home/example/dotfiles#example', generated: false, activated: true },
+    });
+    renderWithProviders(
+      <SetupFlow {...baseProps} profiles={[profile]} onPreview={vi.fn().mockResolvedValue({ installed: 1, alreadyPresent: 0, appEvents: [], actions })}
+        onApply={onApply} onVerifyRun={vi.fn()} onRollbackRun={rollback} />,
+    );
+    await userEvent.click(screen.getByTestId('profile-card-editor'));
+    await userEvent.click(await screen.findByTestId('setup-flow-apply'));
+    expect(await screen.findByText('Setup complete')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+
+    expect(await screen.findByText('Undo finished, settings files stay')).toBeInTheDocument();
+    expect(screen.queryByText('Undo complete')).toBeNull();
+    expect(screen.getAllByText(/undone|undo (complete|finished)/i)).toHaveLength(1);
+  });
+
   it('keeps the restored settings rows and the way to undo them once the apps are removed', async () => {
     // Rollback removes packages only: a settings file the run restored is still on disk,
     // so the screen must not report the whole setup as undone or drop its rows.
@@ -637,8 +663,8 @@ describe('SetupFlow — a run that was undone', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
 
-    // The verdict names what was undone and what stays, never "Undo complete" while a restored file remains.
-    expect(await screen.findByText('App installs undone, restored settings stay')).toBeInTheDocument();
+    // The verdict names what stays, never "Undo complete" while a restored file remains.
+    expect(await screen.findByText('Undo finished, settings files stay')).toBeInTheDocument();
     expect(screen.queryByText('Undo complete')).toBeNull();
     // The removed packages' rows are gone and the app counts no longer claim them.
     expect(screen.queryByText('Firefox')).toBeNull();
@@ -729,12 +755,51 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     expect(onRollbackRun).toHaveBeenCalledWith(undefined, true);
   });
 
-  it('confirms that undo for the newest run, with no run id', async () => {
+  it('confirms that undo for the newest run, with no run id, and does not claim the whole setup is gone', async () => {
     const onRollbackRun = vi.fn(async (_runId: string | undefined, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
     await openUndoEntry(onRollbackRun);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    // The flow holds no run here and the rollback result says nothing of placed files, so nothing proves them gone.
+    expect(await screen.findByText('Undo finished, other files may stay')).toBeInTheDocument();
+    expect(screen.queryByText('Undo complete')).toBeNull();
     expect(onRollbackRun).toHaveBeenLastCalledWith(undefined, false);
+  });
+
+  describe('with the run still on screen', () => {
+    const actions = [{ id: 'Editor', ref: 'org.example.Editor', driver: 'flatpak', name: 'Editor', status: 'installed' }];
+    const editorProfile = { name: 'editor', path: '/profiles/editor.jsonc', displayName: 'Editor setup' };
+
+    // Applies a setup, then starts the undo as the command palette does, while the results still show.
+    async function undoFromTheResults(run: Record<string, unknown>) {
+      const props = {
+        ...baseProps, profiles: [editorProfile], onVerifyRun: vi.fn(),
+        onPreview: vi.fn().mockResolvedValue({ installed: 1, alreadyPresent: 0, appEvents: [], actions }),
+        onApply: vi.fn().mockResolvedValue({
+          installed: 1, alreadyPresent: 0, failed: 0, skipped: 0, stateRunId: 'run-1', actions,
+          appEvents: [{ app: 'Editor', action: 'INSTALLED', name: 'Editor', timestamp: 1, statusKey: 'installed' }],
+          ...run,
+        }),
+        onRollbackRun: async (_runId: string | undefined, dryRun: boolean) => rollbackAnswer(dryRun, undoable),
+        onUndoDryRun: vi.fn().mockResolvedValue(makeNoHistoryResult()), onUndoExecute: vi.fn(),
+      };
+      const view = renderWithProviders(<SetupFlow {...props} />);
+      await userEvent.click(screen.getByTestId('profile-card-editor'));
+      await userEvent.click(await screen.findByTestId('setup-flow-apply'));
+      expect(await screen.findByText('Setup complete')).toBeInTheDocument();
+      view.rerender(<SetupFlow {...props} pendingUndo onPendingUndoConsumed={vi.fn()} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    }
+
+    it('says "Undo complete" when the run placed no file', async () => {
+      await undoFromTheResults({});
+      expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    });
+
+    it('says which files stay when the run activated a Home Manager configuration', async () => {
+      await undoFromTheResults({ homeManager: { flake: '/home/example/dotfiles#example', generated: false, activated: true } });
+      expect(await screen.findByText('Undo finished, settings files stay')).toBeInTheDocument();
+      expect(screen.queryByText('Undo complete')).toBeNull();
+    });
   });
 
   it('words the screen the same in every phase of the undo', async () => {

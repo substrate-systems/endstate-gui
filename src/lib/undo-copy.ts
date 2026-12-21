@@ -6,11 +6,37 @@
 /** The action that starts an undo of the last setup, wherever it is offered. */
 export const UNDO_LABEL = 'Undo changes';
 
+/** What of a setup stays after an undo of its apps: nothing, placed files, or not known. */
+export type SetupLeftover = 'nothing' | 'files' | 'unknown';
+
 /**
- * The verdict of an undo that finished. A package undo leaves the configuration files that the
- * setup restored where they are, so "Undo complete" holds only when no such file remains: the
- * verdict says what was undone and what stays.
+ * What the run's own data shows that an undo of its apps leaves in place. A package undo never
+ * reverts the files a run placed: restored configuration files stay with "Undo settings", and a
+ * run-selected rollback is package-only for Home Manager, so the files it activated stay too. The
+ * rollback result reports neither, so the run's data is the only evidence. With no run at hand,
+ * or a preview that placed nothing, the data cannot say what the run left: 'unknown', never
+ * 'nothing'.
  */
-export function undoneVerdict(restoredSettingsRemain: boolean): string {
-  return restoredSettingsRemain ? 'App installs undone, restored settings stay' : 'Undo complete';
+export function setupLeftover(
+  run: {
+    dryRun?: boolean;
+    homeManager?: { activated?: boolean };
+    configResolutions?: ReadonlyArray<{ status: string }>;
+  } | null | undefined,
+  restoredRows: number,
+): SetupLeftover {
+  if (!run || run.dryRun) return 'unknown';
+  const placed = restoredRows > 0
+    || run.homeManager?.activated === true
+    || !!run.configResolutions?.some((resolution) => resolution.status === 'restored');
+  return placed ? 'files' : 'nothing';
+}
+
+/**
+ * The verdict of an undo that finished. "Undo complete" holds only when the run's data shows that
+ * nothing of the setup remains; otherwise the verdict says what stays, or that it may.
+ */
+export function undoneVerdict(leftover: SetupLeftover): string {
+  if (leftover === 'nothing') return 'Undo complete';
+  return leftover === 'files' ? 'Undo finished, settings files stay' : 'Undo finished, other files may stay';
 }

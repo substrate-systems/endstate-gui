@@ -66,7 +66,7 @@ import {
 } from '@/lib/settings-kind';
 import { formatAppIdentity } from '@/lib/app-identity';
 import type { SourceInventory } from '@/lib/source-inventory';
-import { UNDO_LABEL, undoneVerdict } from '@/lib/undo-copy';
+import { UNDO_LABEL, setupLeftover, undoneVerdict } from '@/lib/undo-copy';
 import type { ConfigModuleInfo, SubscriptionStatus } from '@/types';
 import { HostedBackupChip } from '@/components/app/backup/hosted-backup-chip';
 import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
@@ -356,6 +356,7 @@ interface ApplyResult {
   restoreModulesAvailable?: RestoreModuleRef[];
   configResolutions?: ConfigResolution[];
   configResolutionSummary?: ConfigResolutionSummary;
+  homeManager?: EndstateApplyData['homeManager'];
   warnings?: CommandWarning[];
   error?: EndstateError | null;
   outcome?: string;
@@ -622,10 +623,10 @@ export function SetupFlow({
   } else if (applyResult?.outcome === 'failed') applyVerdict = 'Setup failed';
   else if (applyHasErrors) applyVerdict = 'Setup completed with errors';
   else if (partialApply) applyVerdict = 'Setup partially completed';
-  // An undo of the apps leaves the settings files that the run restored. The restore rows say whether any stay.
-  const restoredSettingsRemain = applyRestoreCounts.restored > 0;
+  // An undo of the apps leaves the files that the run placed. The run's own data says whether any stay.
+  const undoLeftover = setupLeftover(applyResult, applyRestoreCounts.restored);
   // The undo's own verdict, said once: the undo card below this header leaves its title out.
-  if (runUndone) applyVerdict = undoneVerdict(restoredSettingsRemain);
+  if (runUndone) applyVerdict = undoneVerdict(undoLeftover);
   const reduced = prefersReducedMotion();
   const transition = reduced
     ? { duration: 0.01 }
@@ -2310,7 +2311,7 @@ export function SetupFlow({
                     actions={applyResult.actions}
                     settings={applyResult.settings}
                     undoneAbove={runUndone}
-                    restoredSettingsRemain={restoredSettingsRemain}
+                    leftover={undoLeftover}
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">
@@ -2381,7 +2382,7 @@ export function SetupFlow({
                   onRollback={dryRun => onRollbackRun!(undefined, dryRun)}
                   actions={applyResult?.actions}
                   earlierActions={appliedActions}
-                  restoredSettingsRemain={restoredSettingsRemain}
+                  leftover={undoLeftover}
                   settings={applyResult?.settings}
                 />
                 <div className="mt-6">

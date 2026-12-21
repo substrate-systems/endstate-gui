@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen } from '../../../test/test-utils';
 import { SetupRunControls } from './setup-run-controls';
+import type { SetupLeftover } from '../../../lib/undo-copy';
 import type { EndstateRollbackData } from '../../../types';
 
 function rollbackResult(success: boolean, data?: Partial<EndstateRollbackData>, message?: string) {
@@ -16,8 +17,8 @@ function rollbackResult(success: boolean, data?: Partial<EndstateRollbackData>, 
   } as never;
 }
 
-async function openPreview(onRollback: (dryRun: boolean) => Promise<never>) {
-  renderWithProviders(<SetupRunControls onRollback={onRollback} />);
+async function openPreview(onRollback: (dryRun: boolean) => Promise<never>, leftover?: SetupLeftover) {
+  renderWithProviders(<SetupRunControls onRollback={onRollback} leftover={leftover} />);
   await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
 }
 
@@ -82,7 +83,7 @@ describe('SetupRunControls undo', () => {
         { code: 'user_bin_not_on_path', message: 'Add ~/.local/bin to PATH to use the managed commands.' },
         { code: 'packages_kept', message: "This run's apps stay installed with the kept preferences." },
       ],
-    }));
+    }), 'nothing');
     expect(await screen.findByText(/apps stay installed/)).toBeInTheDocument();
     expect(screen.queryByText(/Add ~\/\.local\/bin to PATH/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Confirm undo' }));
@@ -105,6 +106,37 @@ describe('SetupRunControls undo', () => {
   });
 });
 
+describe('SetupRunControls verdict of a confirmed undo', () => {
+  const removing = async (dryRun: boolean) => rollbackResult(true, { dryRun, removedRefs: ['org.example.Editor'] });
+  const keeping = async (dryRun: boolean) => dryRun
+    ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
+    : rollbackResult(true, {
+      dryRun: false,
+      settings: [{ appId: 'editor', moduleId: 'apps.editor', id: 'wrap', class: 'exact', status: 'kept', reason: 'setting_conflict' }],
+    } as never);
+
+  it.each<[SetupLeftover | undefined, string]>([
+    ['nothing', 'Undo complete'],
+    ['files', 'Undo finished, settings files stay'],
+    // No run data at hand and nothing in the rollback result about placed files: completeness is not claimed.
+    [undefined, 'Undo finished, other files may stay'],
+  ])('with what the run left being %s, says "%s"', async (leftover, verdict) => {
+    await openPreview(removing, leftover);
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText(verdict)).toBeInTheDocument();
+  });
+
+  it.each<SetupLeftover | undefined>(['nothing', 'files', 'unknown', undefined])(
+    'calls an undo that kept a preference partial, whatever the run left (%s)',
+    async (leftover) => {
+      await openPreview(keeping, leftover);
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+      expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+      expect(screen.queryByText(/^Undo (complete|finished)/)).toBeNull();
+    },
+  );
+});
+
 describe('SetupRunControls undo retry', () => {
   it('offers a new preview after a confirmed undo ended partial, and not after a complete one', async () => {
     await openPreview(async dryRun => dryRun
@@ -118,7 +150,7 @@ describe('SetupRunControls undo retry', () => {
   it('hides the preview once an undo completed', async () => {
     await openPreview(async dryRun => dryRun
       ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
-      : rollbackResult(true, { dryRun: false, removedRefs: ['org.example.Editor'] }));
+      : rollbackResult(true, { dryRun: false, removedRefs: ['org.example.Editor'] }), 'nothing');
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     expect(await screen.findByText('Undo complete')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Preview undo' })).toBeNull();
