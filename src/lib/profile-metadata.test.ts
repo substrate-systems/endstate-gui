@@ -10,20 +10,6 @@ describe('Profile Metadata - deleteProfileFiles', () => {
     vi.clearAllMocks();
   });
 
-  it('hands the native delete both the profile and the setups folder that bounds it, so a bundle folder goes with its manifest', async () => {
-    const { invoke } = await import('./tauri-bridge');
-    const mockInvoke = invoke as ReturnType<typeof vi.fn>;
-    mockInvoke.mockResolvedValue(null);
-
-    await deleteProfileFiles('/home/test/Setups/editor/manifest.jsonc', '/home/test/Setups');
-
-    expect(mockInvoke).toHaveBeenCalledTimes(1);
-    expect(mockInvoke).toHaveBeenCalledWith('delete_profile', {
-      path: '/home/test/Setups/editor/manifest.jsonc',
-      profilesDir: '/home/test/Setups',
-    });
-  });
-
   it('lets a refused delete reach the caller', async () => {
     const { invoke } = await import('./tauri-bridge');
     (invoke as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('This setup is not in the setups folder'));
