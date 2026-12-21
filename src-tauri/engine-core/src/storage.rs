@@ -587,7 +587,9 @@ pub fn delete_profile(path: &str, profiles_dir: &str) -> Result<(), String> {
     if !is_file_or_link(&manifest) {
         return Err("This setup no longer exists.".to_string());
     }
-    let is_bundle = name.to_string_lossy().eq_ignore_ascii_case("manifest.jsonc");
+    let is_bundle = name
+        .to_string_lossy()
+        .eq_ignore_ascii_case("manifest.jsonc");
     if is_bundle && folder.parent() == Some(root.as_path()) && !holds_other_setup(&folder, name) {
         return fs::remove_dir_all(&folder).map_err(failed);
     }
@@ -803,7 +805,10 @@ mod tests {
             shared.join("laptop.jsonc"),
         ];
         for path in kept {
-            assert!(listed.contains(&path.to_string_lossy().into_owned()), "{path:?}");
+            assert!(
+                listed.contains(&path.to_string_lossy().into_owned()),
+                "{path:?}"
+            );
         }
         assert!(!conflicted.join("manifest.jsonc").exists());
         assert!(!shared.join("manifest.jsonc").exists());
