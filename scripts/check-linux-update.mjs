@@ -153,7 +153,14 @@ try {
 
   step('install and restart');
   // The restart ends the WebDriver session, so the click can end in an error that is not a failure.
-  const clickError = await session.click(install).then(() => null, error => error);
+  // The offer is a toast that slides in, and WebKit refuses a click on it as "not interactable" until it settles.
+  // Retry only that refusal. Any other error can come from the restart ending the session, which is not a failure.
+  let clickError = null;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    clickError = await session.click(install).then(() => null, error => error);
+    if (!clickError || !/not interactable/.test(clickError.message)) break;
+    await sleep(500);
+  }
   if (clickError) console.error(`the click ended with: ${clickError.message}`);
   let relaunched;
   try {
