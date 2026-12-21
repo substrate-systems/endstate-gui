@@ -8,7 +8,8 @@
 
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
-import { isTauriRuntime } from '../lib/tauri-bridge';
+import { isTauriRuntime, openExternal } from '../lib/tauri-bridge';
+import { RELEASES_URL } from '../lib/update-support';
 
 type UpdaterModule = typeof import('@tauri-apps/plugin-updater');
 type ProcessModule = typeof import('@tauri-apps/plugin-process');
@@ -40,8 +41,10 @@ async function downloadAndInstall(update: Awaited<ReturnType<UpdaterModule['chec
   let contentLength = 0;
   let downloaded = 0;
 
+  // Download and install run as two steps so a failure to install, which the person can
+  // work around by installing by hand, is told apart from a failure to download.
   try {
-    await update.downloadAndInstall((event) => {
+    await update.download((event) => {
       switch (event.event) {
         case 'Started':
           contentLength = event.data.contentLength ?? 0;
@@ -66,19 +69,46 @@ async function downloadAndInstall(update: Awaited<ReturnType<UpdaterModule['chec
           break;
       }
     });
+  } catch (err) {
+    reportUpdateFailure(progressId, err);
+    return;
+  }
 
+  try {
+    await update.install();
+  } catch (err) {
+    // An AppImage that its folder does not let the updater rewrite, or a refused password
+    // prompt for a deb or rpm, ends here. The update is not retried: the person installs it.
     toast.dismiss(progressId);
+    console.error('[updater] install failed:', err);
+    toast.error('Update could not be installed. Download the new version instead.', {
+      duration: 15_000,
+      action: {
+        label: 'Download',
+        onClick: () => {
+          void openExternal(RELEASES_URL).catch((openError) => console.error('[updater] could not open the release page:', openError));
+        },
+      },
+    });
+    return;
+  }
 
+  toast.dismiss(progressId);
+  try {
     const proc = await loadProcess();
     if (proc) {
       await proc.relaunch();
     }
   } catch (err) {
-    toast.dismiss(progressId);
-    const msg = err instanceof Error ? err.message : String(err);
-    toast.error('Update failed', { description: msg });
-    console.error('[updater] install failed:', err);
+    reportUpdateFailure(progressId, err);
   }
+}
+
+function reportUpdateFailure(progressId: string | number, err: unknown): void {
+  toast.dismiss(progressId);
+  const msg = err instanceof Error ? err.message : String(err);
+  toast.error('Update failed', { description: msg });
+  console.error('[updater] update failed:', err);
 }
 
 function promptForUpdate(update: NonNullable<Awaited<ReturnType<UpdaterModule['check']>>>): void {

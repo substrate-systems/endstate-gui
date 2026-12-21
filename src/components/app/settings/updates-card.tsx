@@ -1,16 +1,31 @@
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { runUpdateCheck } from '@/components/UpdatePrompt';
 import { useHostOs } from '@/lib/host-os';
-import { isTauriRuntime } from '@/lib/tauri-bridge';
+import { getBundleType, isTauriRuntime, type BundleType } from '@/lib/tauri-bridge';
+import { canUpdateOnLinux } from '@/lib/update-support';
+
+/** `undefined` while the runtime has not answered; `null` when it answered "unknown". */
+function useBundleType(enabled: boolean): BundleType | null | undefined {
+  const [bundleType, setBundleType] = useState<BundleType | null | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    void getBundleType().then((type) => { if (!cancelled) setBundleType(type); });
+    return () => { cancelled = true; };
+  }, [enabled]);
+  return bundleType;
+}
 
 export function UpdatesCard() {
   const desktop = isTauriRuntime();
   const hostOs = useHostOs();
-  // No signed Linux updater entries are published yet, so the check would only fail
-  // with the updater's raw platform error. describe-cross-os-setup task 2.4
-  // (openspec/changes/describe-cross-os-setup) publishes them and removes this branch.
-  if (hostOs === 'linux') {
+  const onLinux = hostOs === 'linux';
+  const bundleType = useBundleType(onLinux);
+  // A Linux update installs only into a package that the updater knows how to replace.
+  // Any other build, including one whose bundle type the runtime cannot report, gets no check.
+  if (onLinux && bundleType !== undefined && !canUpdateOnLinux(bundleType)) {
     return <Card>
       <CardHeader>
         <CardTitle>Updates</CardTitle>
@@ -28,7 +43,11 @@ export function UpdatesCard() {
       </CardDescription>
     </CardHeader>
     <CardContent>
-      <Button variant="secondary" onClick={() => { void runUpdateCheck({ manual: true }); }} disabled={!desktop}>
+      <Button
+        variant="secondary"
+        onClick={() => { void runUpdateCheck({ manual: true }); }}
+        disabled={!desktop || (onLinux && bundleType === undefined)}
+      >
         Check for updates
       </Button>
       {!desktop && (

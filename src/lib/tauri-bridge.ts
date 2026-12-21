@@ -217,6 +217,26 @@ export async function openExternal(target: string): Promise<void> {
   await safeInvoke('open_external', { target });
 }
 
+/** How the Tauri bundler packaged the running app, as it stamps the type into the binary. */
+export type BundleType = 'deb' | 'rpm' | 'appimage' | 'msi' | 'nsis' | 'app';
+
+/**
+ * The runtime's own answer to "how was this app installed". `null` means the answer is
+ * unknown: a binary that no bundler stamped (a dev or `cargo build` binary), a web
+ * preview, or a runtime that cannot answer. Never inferred from the executable's path.
+ */
+export async function getBundleType(): Promise<BundleType | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    const { getBundleType: bundleType } = await import('@tauri-apps/api/app');
+    // The API types the result as always present, but the runtime returns null for an unstamped binary.
+    return ((await bundleType()) as BundleType | null) ?? null;
+  } catch (err) {
+    console.warn('[bundle-type] unavailable:', err);
+    return null;
+  }
+}
+
 export const invoke = safeInvoke;
 export const listen = safeListen;
 
