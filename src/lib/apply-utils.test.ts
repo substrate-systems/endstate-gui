@@ -483,16 +483,17 @@ describe('apply-utils', () => {
       expect(real.secondary).toBe("Couldn't install this app");
     });
 
-    it('rebuilds a left-behind native package row with the package as its name and the manager beside it', () => {
-      const liveEvents: AppEvent[] = [{ app: 'apt:example-container-toolkit', action: 'Skipped', timestamp: 1000, name: 'example-container-toolkit', secondary: 'apt' }];
+    it('rebuilds a failed source package row in the words of a package, without its raw identity', () => {
+      const liveEvents: AppEvent[] = [{ app: 'xbps:example-tool', action: 'Processing', timestamp: 1000, name: 'example-tool', secondary: 'xbps' }];
       const envelopeItems: ApplyItem[] = [
-        { id: 'apt:example-container-toolkit', name: 'apt:example-container-toolkit', driver: 'catalog', status: 'skipped', reason: 'unsupported_on_linux' },
+        { id: 'xbps:example-tool', name: 'xbps:example-tool', driver: 'catalog', status: 'failed', reason: 'missing', message: 'not installed' },
       ];
 
       const [row] = reconcileLiveActivity(liveEvents, envelopeItems);
 
-      expect(row.name).toBe('example-container-toolkit');
-      expect(row.secondary).toBe('apt');
+      expect(row.name).toBe('example-tool');
+      expect(row.secondary).toBe("xbps · Couldn't install this package");
+      expect(row.title).toBe("example-tool · Couldn't install this package\nnot installed");
     });
 
     it('updates Working entry to Failed when envelope shows failure', () => {

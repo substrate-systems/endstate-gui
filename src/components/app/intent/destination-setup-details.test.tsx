@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen } from '../../../test/test-utils';
 import { DestinationSetupDetails, SetupSettingResults } from './destination-setup-details';
 
@@ -96,24 +97,33 @@ describe('DestinationSetupDetails on a skipped row', () => {
 });
 
 describe('DestinationSetupDetails on a package left to the user', () => {
-  // The engine names such a row by its `<manager>:<name>` identity.
+  // The engine names such a row by its `<manager>:<name>` identity, id, name and sourceId alike.
   const packageRow = {
-    id: 'apt:example-container-toolkit',
+    id: 'xbps:example-container-toolkit',
     ref: null,
     driver: 'catalog',
-    name: 'apt:example-container-toolkit',
+    name: 'xbps:example-container-toolkit',
     status: 'skipped',
     reason: 'unsupported_on_linux',
-    mapping: { sourceId: 'apt:example-container-toolkit', reason: 'unsupported_on_linux', class: 'unsupported', moduleId: '' },
+    mapping: { sourceId: 'xbps:example-container-toolkit', reason: 'unsupported_on_linux', class: 'unsupported', moduleId: '' },
   };
 
-  it('titles the row by the package and shows the package manager beside it', () => {
+  it('titles the row by the package, with its manager beside it, and speaks of a package', async () => {
     renderWithProviders(<DestinationSetupDetails actions={[packageRow]} choices={{}} onChange={vi.fn()} />);
 
     expect(screen.getByText('example-container-toolkit')).toBeInTheDocument();
-    expect(screen.getByText(/· apt$/)).toBeInTheDocument();
-    expect(screen.queryByText(/apt:example-container-toolkit/)).toBeNull();
-    expect(screen.getByRole('combobox', { name: 'Destination choice for example-container-toolkit' })).toBeInTheDocument();
+    expect(screen.getByText(/· xbps$/)).toBeInTheDocument();
+    expect(screen.getByText('This package is unavailable on Linux.')).toBeInTheDocument();
+    expect(screen.queryByText(/xbps:example-container-toolkit/)).toBeNull();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Destination choice for example-container-toolkit' }));
+    expect(await screen.findByRole('option', { name: 'Skip this package' })).toBeInTheDocument();
+  });
+
+  it('says a skipped package was skipped by choice in the words of a package', () => {
+    const action = { ...packageRow, reason: 'excluded_by_profile', mapping: { ...packageRow.mapping, reason: 'excluded_by_profile' } };
+    renderWithProviders(<DestinationSetupDetails actions={[action]} />);
+
+    expect(screen.getByText('You chose to skip this package.')).toBeInTheDocument();
   });
 
   it('keeps another app id with a colon as it is', () => {

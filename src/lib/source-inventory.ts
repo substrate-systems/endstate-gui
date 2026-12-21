@@ -9,19 +9,33 @@ export type SourceInventoryCounts = Record<string, number>;
 /** Package names per package manager, as the manifest's `sourceInventory` lists them. */
 export type SourceInventory = Record<string, string[]>;
 
-// The managers a source inventory can name are a closed set: the manifest validator accepts only
-// these four. Plan rows identify such a package as `<manager>:<name>` (the `driver:ref` identity
-// of cli-json-contract.md). Other `x:y` ids, such as `winget:Example.App`, are not package rows.
-const INVENTORY_MANAGERS: readonly string[] = ['apt', 'dnf', 'pacman', 'zypper'];
-
-/** `apt:htop` as `{ manager: 'apt', name: 'htop' }`; null for any other text. */
+/**
+ * Splits a package identity `<manager>:<name>` (the `driver:ref` package identity of
+ * cli-json-contract.md) at its first ':', so a name may hold more. Any other text gives null.
+ * Whether a row is a package row is `packageRowIdentity`'s call, never a list of managers.
+ */
 export function splitPackageIdentity(identity: string | undefined | null): { manager: string; name: string } | null {
   if (!identity) return null;
   const separator = identity.indexOf(':');
   if (separator <= 0) return null;
   const manager = identity.slice(0, separator);
   const name = identity.slice(separator + 1);
-  return INVENTORY_MANAGERS.includes(manager) && name ? { manager, name } : null;
+  return name ? { manager, name } : null;
+}
+
+/**
+ * The package a row stands for, or null for any other row. The engine names a source package that
+ * it leaves to the person by its identity alone: the row's `id` and `name` both equal it, and so
+ * does `mapping.sourceId` on a plan row (engine resolve.go, v2.35.8). A row with a display name of
+ * its own is an app, whatever its id looks like.
+ */
+export function packageRowIdentity(
+  row: { id?: string | null; name?: string | null },
+  sourceId?: string | null,
+): { manager: string; name: string } | null {
+  if (!row.id || row.name !== row.id) return null;
+  if (sourceId && sourceId !== row.id) return null;
+  return splitPackageIdentity(row.id);
 }
 
 function positive(value: unknown): value is number {

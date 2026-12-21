@@ -293,23 +293,26 @@ describe('itemEventToAppEvent - Streaming Event Conversion', () => {
     expect(itemEventToAppEvent(failed, 'apply').action).toBe("Couldn't install this app (no details provided)");
   });
 
-  it('titles a skipped native package by its name, with its package manager as the secondary text', () => {
-    // The engine names such an item by its `<manager>:<name>` identity.
-    const skipped = {
+  it('speaks of a package, and never shows its raw identity, when a source package fails', () => {
+    // The engine names such an item by its `<manager>:<name>` identity, id and name alike.
+    const failed = {
       version: 1,
-      runId: 'preview-package',
+      runId: 'verify-package',
       event: 'item',
-      id: 'apt:example-container-toolkit',
+      id: 'xbps:example-tool',
       driver: 'catalog',
-      status: 'skipped',
-      reason: 'unsupported_on_linux',
-      name: 'apt:example-container-toolkit',
+      status: 'failed',
+      reason: 'missing',
+      message: 'xbps:example-tool is not installed',
+      name: 'xbps:example-tool',
     } as unknown as ItemEvent;
 
-    const row = itemEventToAppEvent(skipped, 'plan');
-    expect(row.name).toBe('example-container-toolkit');
-    expect(row.secondary).toBe('apt');
-    expect(row.app).toBe('apt:example-container-toolkit');
+    const row = itemEventToAppEvent(failed, 'verify');
+    expect(row.name).toBe('example-tool');
+    expect(row.secondary).toBe("xbps · Couldn't verify this package");
+    expect(row.title).toBe("example-tool · Couldn't verify this package\nxbps:example-tool is not installed");
+    expect(itemEventToAppEvent({ ...failed, message: '' } as unknown as ItemEvent, 'verify').action)
+      .toBe("Couldn't verify this package (no details provided)");
   });
 
   it('keeps the name of an app whose id has a colon', () => {
