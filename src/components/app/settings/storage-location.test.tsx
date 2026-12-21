@@ -150,6 +150,43 @@ describe('Storage location', () => {
       expect(vi.mocked(invoke)).toHaveBeenCalledWith('prepare_storage_folder', { path: '/home/x/setup.app' });
       expect(onChange).not.toHaveBeenCalled();
     });
+    describe('after a refused typed path, the field never shows a path that is not the folder in use unless an alert says why', () => {
+      const IN_USE = '/home/x/Setups';
+      const REFUSED = '/etc/endstate';
+      const refusedTypedPath = async () => {
+        hostSays(null);
+        render(<StorageLocation destination={{ kind: 'folder', path: IN_USE }} onChange={vi.fn()} />);
+        const box = screen.getByRole('textbox', { name: 'Custom storage folder' });
+        hostSays('Endstate cannot save setups in that folder. Choose another.');
+        fireEvent.change(box, { target: { value: REFUSED } });
+        fireEvent.blur(box);
+        await screen.findByRole('alert');
+        return box as HTMLInputElement;
+      };
+      it('keeps the alert when the picker is cancelled', async () => {
+        const box = await refusedTypedPath();
+        vi.mocked(browseStorageFolder).mockResolvedValue(null);
+        fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+        await waitFor(() => expect(browseStorageFolder).toHaveBeenCalled());
+        await waitFor(() => expect(box.value === IN_USE || screen.queryByRole('alert') !== null).toBe(true));
+        expect(screen.getByRole('radio', { name: 'Custom folder' })).toHaveAttribute('aria-checked', 'true');
+      });
+      it('shows the folder in use when the picker picks it', async () => {
+        const box = await refusedTypedPath();
+        hostSays(null);
+        vi.mocked(browseStorageFolder).mockResolvedValue(IN_USE);
+        fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+        await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+        expect(box.value).toBe(IN_USE);
+      });
+      it('shows the picked folder beside the refusal of that folder', async () => {
+        const box = await refusedTypedPath();
+        vi.mocked(browseStorageFolder).mockResolvedValue('/proc/endstate');
+        fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+        await waitFor(() => expect(box.value).toBe('/proc/endstate'));
+        expect(screen.getByRole('alert')).toHaveTextContent('Endstate cannot save setups');
+      });
+    });
     it('keeps a folder the host accepts, exactly as typed', async () => {
       const onChange = vi.fn();
       render(<StorageLocation destination={null} onChange={onChange} />);

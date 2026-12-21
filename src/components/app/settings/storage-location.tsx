@@ -112,10 +112,18 @@ export function StorageLocation({ destination, onChange }: {
           onKeyDown={e => { if (e.key === 'Enter') commitDraft(); }} />
         <Button variant="secondary" onClick={async () => {
           try {
-            setError('');
             const folder = await browseStorageFolder();
-            if (folder) await keepFolder(folder);
-          } catch (e) { setError(String(e)); }
+            // Cancelling the picker changes nothing: a refused typed path keeps its alert, so the field
+            // never shows a path that is not the folder in use while no alert says why.
+            if (!folder) return;
+            // The picked folder replaces the typed text, so the field and any alert name the same path,
+            // also when the pick is the folder already in use and the stored destination does not change.
+            setDraft(folder);
+            await keepFolder(folder);
+          } catch (e) {
+            setDraft(destination?.path || '');
+            setError(String(e));
+          }
         }}>Browse</Button>
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
