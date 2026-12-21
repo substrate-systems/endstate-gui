@@ -1568,7 +1568,7 @@ export function SetupFlow({
                   </div>
                 )}
 
-                <CommandWarningList warnings={previewResult.warnings} />
+                <CommandWarningList warnings={previewResult.warnings} actions={previewResult.actions} />
                 <DestinationSetupDetails
                   actions={previewResult.actions}
                   choices={previewResult.destinationChoices}
@@ -2038,7 +2038,7 @@ export function SetupFlow({
                   </div>
                 )}
 
-                {!runUndone && <CommandWarningList warnings={applyResult.warnings} />}
+                {!runUndone && <CommandWarningList warnings={applyResult.warnings} actions={applyResult.actions} />}
                 {!runUndone && <DestinationSetupDetails actions={applyResult.actions} />}
                 {!runUndone && <SetupSettingResults items={applyResult.settings} actions={applyResult.actions} />}
                 {restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (

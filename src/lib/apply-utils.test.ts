@@ -483,6 +483,18 @@ describe('apply-utils', () => {
       expect(real.secondary).toBe("Couldn't install this app");
     });
 
+    it('rebuilds a left-behind native package row with the package as its name and the manager beside it', () => {
+      const liveEvents: AppEvent[] = [{ app: 'apt:example-container-toolkit', action: 'Skipped', timestamp: 1000, name: 'example-container-toolkit', secondary: 'apt' }];
+      const envelopeItems: ApplyItem[] = [
+        { id: 'apt:example-container-toolkit', name: 'apt:example-container-toolkit', driver: 'catalog', status: 'skipped', reason: 'unsupported_on_linux' },
+      ];
+
+      const [row] = reconcileLiveActivity(liveEvents, envelopeItems);
+
+      expect(row.name).toBe('example-container-toolkit');
+      expect(row.secondary).toBe('apt');
+    });
+
     it('updates Working entry to Failed when envelope shows failure', () => {
       const liveEvents: AppEvent[] = [
         { app: 'Notepad++.Notepad++', action: 'Processing', timestamp: 1000 },

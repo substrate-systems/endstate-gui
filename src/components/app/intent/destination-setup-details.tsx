@@ -1,6 +1,8 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { ApplyAction, DestinationChoice, DestinationChoices, PortableSettingResult } from '@/types';
+import { moduleNamesFromActions } from '@/lib/module-names';
+import { splitPackageIdentity } from '@/lib/source-inventory';
 
 const reasons = new Map(Object.entries({
   host_provided: 'Already installed on this computer.',
@@ -47,6 +49,22 @@ export function reasonText(reason: string | undefined) {
   return reasons.get(reason) ?? reason;
 }
 
+/**
+ * Why a row is as it is, in plain words. A reason code the GUI knows reads as its own text. For a
+ * code it does not know, the engine's sentence stands, without the `(module <id>)` and `: <note>`
+ * parts that the engine appends: people do not read module ids, and the note has its own line.
+ */
+function rowReason(action: ApplyAction): string | null {
+  const mapping = action.mapping;
+  const code = mapping?.reason ?? action.reason;
+  const known = code ? reasons.get(code) : undefined;
+  if (known) return known;
+  let sentence = action.message?.trim() ?? '';
+  if (mapping?.note && sentence.endsWith(`: ${mapping.note}`)) sentence = sentence.slice(0, -(mapping.note.length + 2));
+  if (mapping?.moduleId) sentence = sentence.replace(` (module ${mapping.moduleId})`, '');
+  return sentence || null;
+}
+
 export function DestinationSetupDetails({
   actions,
   choices,
@@ -78,12 +96,17 @@ export function DestinationSetupDetails({
         if (choice && 'alternative' in choice) selected = `alternative:${choice.alternative}`;
         const suggestions = mapping.suggestions ?? [];
         const allowLossy = mapping.reason === 'consent_required' || lossyApproved;
-        const name = action.name || sourceId || action.id;
-        const reason = action.message || reasonText(mapping.reason ?? action.reason);
+        // An unmatched package is named by `<manager>:<name>`; the row shows the package, and its manager beside it.
+        const identity = splitPackageIdentity(action.name || sourceId || action.id);
+        const name = identity?.name ?? (action.name || sourceId || action.id);
+        const reason = rowReason(action);
         const native = mapping.native;
         return (
           <div key={action.id} className="rounded-md border p-3 text-xs">
-            <p className="break-words font-medium">{name}</p>
+            <p className="break-words font-medium">
+              {name}
+              {identity && <span className="font-normal text-muted-foreground"> · {identity.manager}</span>}
+            </p>
             <p className="break-words text-muted-foreground">
               {reason ?? (mapping.class === 'exact' ? 'Exact match' : mapping.class === 'lossy' ? 'Approved match with differences' : 'Mapping status unknown')}
             </p>
@@ -210,10 +233,12 @@ function PlaybackDeviceChoice({ sourceId, appName, devices, choices, onChange }:
  */
 export function settingAppName(
   item: { appId?: string; moduleId?: string; name?: string },
-  actions: ReadonlyArray<Pick<ApplyAction, 'id' | 'name'>> | undefined,
+  actions: ReadonlyArray<Pick<ApplyAction, 'id' | 'name' | 'mapping'>> | undefined,
 ): string | undefined {
   return (item.appId && actions?.find(action => action.id === item.appId)?.name)
-    || item.name || item.appId || item.moduleId || undefined;
+    || item.name
+    || (item.moduleId && moduleNamesFromActions(actions).get(item.moduleId))
+    || item.appId || item.moduleId || undefined;
 }
 
 export function SetupSettingResults({ items, actions, undo = false, choices, onChange }: {

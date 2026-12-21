@@ -61,3 +61,75 @@ describe('SetupSettingResults row names', () => {
     expect(screen.getByText('vscodium-1 · editor.fontSize')).toBeInTheDocument();
   });
 });
+
+// Rows as the engine reports them for a Windows profile previewed on Linux. The message
+// repeats the module id and the note, which the row shows in its own places.
+const skippedNote = 'Not installed. It ships with the desktop app and cannot be installed from here.';
+const skippedCatalogRow = {
+  id: 'example-tool',
+  ref: null,
+  driver: 'catalog',
+  name: 'Example Tool',
+  status: 'skipped',
+  reason: 'unsupported_on_linux',
+  message: `No linux install in the catalogue (module apps.example-tool): ${skippedNote}`,
+  mapping: { sourceId: 'winget:Example.Tool', reason: 'unsupported_on_linux', class: 'unsupported', moduleId: 'apps.example-tool', note: skippedNote },
+};
+
+describe('DestinationSetupDetails on a skipped row', () => {
+  it('gives the reason once, then the note once, and no module id', () => {
+    renderWithProviders(<DestinationSetupDetails actions={[skippedCatalogRow]} />);
+
+    expect(screen.getAllByText('This app is unavailable on Linux.')).toHaveLength(1);
+    expect(screen.getAllByText(skippedNote)).toHaveLength(1);
+    expect(screen.queryByText(/apps\.example-tool|module/)).toBeNull();
+  });
+
+  it('shows the engine sentence for a reason code it does not know, without the module id or the note repeated', () => {
+    const action = { ...skippedCatalogRow, reason: 'held_back', mapping: { ...skippedCatalogRow.mapping, reason: 'held_back' }, message: `Held back by the catalogue (module apps.example-tool): ${skippedNote}` };
+    renderWithProviders(<DestinationSetupDetails actions={[action]} />);
+
+    expect(screen.getByText('Held back by the catalogue')).toBeInTheDocument();
+    expect(screen.getAllByText(skippedNote)).toHaveLength(1);
+    expect(screen.queryByText(/held_back|apps\.example-tool/)).toBeNull();
+  });
+});
+
+describe('DestinationSetupDetails on a package left to the user', () => {
+  // The engine names such a row by its `<manager>:<name>` identity.
+  const packageRow = {
+    id: 'apt:example-container-toolkit',
+    ref: null,
+    driver: 'catalog',
+    name: 'apt:example-container-toolkit',
+    status: 'skipped',
+    reason: 'unsupported_on_linux',
+    mapping: { sourceId: 'apt:example-container-toolkit', reason: 'unsupported_on_linux', class: 'unsupported', moduleId: '' },
+  };
+
+  it('titles the row by the package and shows the package manager beside it', () => {
+    renderWithProviders(<DestinationSetupDetails actions={[packageRow]} choices={{}} onChange={vi.fn()} />);
+
+    expect(screen.getByText('example-container-toolkit')).toBeInTheDocument();
+    expect(screen.getByText(/· apt$/)).toBeInTheDocument();
+    expect(screen.queryByText(/apt:example-container-toolkit/)).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Destination choice for example-container-toolkit' })).toBeInTheDocument();
+  });
+
+  it('keeps another app id with a colon as it is', () => {
+    const action = { ...packageRow, id: 'tool', name: undefined, mapping: { ...packageRow.mapping, sourceId: 'winget:Example.ObscureTool' } };
+    renderWithProviders(<DestinationSetupDetails actions={[action]} />);
+
+    expect(screen.getByText('winget:Example.ObscureTool')).toBeInTheDocument();
+  });
+});
+
+describe('SetupSettingResults for a setting that names only its module', () => {
+  it('names the app that owns the module in this run, not the module id', () => {
+    const setting = { moduleId: 'apps.example-tool', id: 'editor.fontSize', status: 'applied' };
+    renderWithProviders(<SetupSettingResults items={[setting]} actions={[skippedCatalogRow]} />);
+
+    expect(screen.getByText('Example Tool · editor.fontSize')).toBeInTheDocument();
+    expect(screen.queryByText(/apps\.example-tool/)).toBeNull();
+  });
+});

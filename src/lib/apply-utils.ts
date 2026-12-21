@@ -1,4 +1,5 @@
 import type { ApplyAction, ApplyItem, RestoreResultStatus } from '../types';
+import { splitPackageIdentity } from './source-inventory';
 import type { EngineItemStatus, ItemEvent, EnginePhase } from './streaming-events';
 import type { SettingsKind } from './settings-kind';
 
@@ -422,6 +423,16 @@ function appFailureText(name: string, message: string | null | undefined, kind: 
 }
 
 /**
+ * The row title and secondary text of a native package that the setup leaves to the user.
+ * The engine names such a row by its raw `<manager>:<name>` identity; the row shows the
+ * package name and the manager beside it. Any other row keeps the engine's name.
+ */
+function packageRowLabel(name: string | undefined, id: string): Pick<AppEvent, 'name' | 'secondary'> {
+  const pkg = splitPackageIdentity(name || id);
+  return pkg ? { name: pkg.name, secondary: pkg.manager } : name ? { name } : {};
+}
+
+/**
  * Convert an ItemEvent from streaming to an AppEvent for UI display.
  * Uses EnginePhase which includes 'plan' | 'apply' | 'verify' | 'capture'.
  * Note: 'plan' phase maps to 'apply' for UI purposes (preview behaves like apply).
@@ -452,7 +463,7 @@ export function itemEventToAppEvent(event: ItemEvent, phase?: EnginePhase): AppE
     statusKey,
     phase: uiPhase,
     reason: event.reason,
-    name: event.name,
+    ...packageRowLabel(event.name, event.id),
     driver: event.driver,
     ...(statusKey === 'failed' ? appFailureText(event.name || event.id, event.message, failureKind) : {}),
   };
@@ -1141,7 +1152,8 @@ export function reconcileLiveActivity(
       timestamp: existing?.timestamp ?? Date.now(),
       phase: existing?.phase,
       reason: action.reason ?? existing?.reason,
-      name: action.name ?? existing?.name,
+      name: existing?.name,
+      ...packageRowLabel(action.name, action.id),
       driver: action.driver ?? existing?.driver,
       ref: action.ref ?? existing?.ref,
       // The envelope's message wins; a streamed failure keeps its own.

@@ -293,6 +293,42 @@ describe('itemEventToAppEvent - Streaming Event Conversion', () => {
     expect(itemEventToAppEvent(failed, 'apply').action).toBe("Couldn't install this app (no details provided)");
   });
 
+  it('titles a skipped native package by its name, with its package manager as the secondary text', () => {
+    // The engine names such an item by its `<manager>:<name>` identity.
+    const skipped = {
+      version: 1,
+      runId: 'preview-package',
+      event: 'item',
+      id: 'apt:example-container-toolkit',
+      driver: 'catalog',
+      status: 'skipped',
+      reason: 'unsupported_on_linux',
+      name: 'apt:example-container-toolkit',
+    } as unknown as ItemEvent;
+
+    const row = itemEventToAppEvent(skipped, 'plan');
+    expect(row.name).toBe('example-container-toolkit');
+    expect(row.secondary).toBe('apt');
+    expect(row.app).toBe('apt:example-container-toolkit');
+  });
+
+  it('keeps the name of an app whose id has a colon', () => {
+    const skipped = {
+      version: 1,
+      runId: 'preview-other',
+      event: 'item',
+      id: 'winget:Example.ObscureTool',
+      driver: 'catalog',
+      status: 'skipped',
+      reason: 'unsupported_on_linux',
+      name: 'Obscure Tool',
+    } as unknown as ItemEvent;
+
+    const row = itemEventToAppEvent(skipped, 'plan');
+    expect(row.name).toBe('Obscure Tool');
+    expect(row.secondary).toBeUndefined();
+  });
+
   it('maps the engine 2.24.1 captured compatibility status to detected during capture', () => {
     const itemEvent = {
       version: 1,
