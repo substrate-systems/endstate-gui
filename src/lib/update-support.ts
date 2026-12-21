@@ -33,7 +33,7 @@ const LINUX_UPDATE_SUPPORT: Partial<Record<BundleType, UpdateSupport>> = {
  * downloaded file, and macOS replaces the app bundle, so a binary with no bundle type
  * there still updates.
  */
-export function updateSupportFor(bundleType: BundleType | null, onLinux: boolean): UpdateSupport {
+function updateSupportFor(bundleType: BundleType | null, onLinux: boolean): UpdateSupport {
   if (!onLinux) return 'install';
   return (bundleType && LINUX_UPDATE_SUPPORT[bundleType]) || 'none';
 }

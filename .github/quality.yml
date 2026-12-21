@@ -115,6 +115,10 @@ javascript:
       - "scripts/capture-extras.mjs"
       - "scripts/record-demo.mjs"
       - "scripts/bridge-invoke.cjs"
+      # The Linux gates in bundle-check.yml run these inside a multi-line `run:` that
+      # knip's GitHub Actions plugin does not resolve.
+      - "scripts/check-linux-update.mjs"
+      - "scripts/check-linux-journey.mjs"
     ignore:
       # Not dead, though nothing imports it: scripts/check-version-sync.mjs (the
       # version-sync pre-push hook) reads it, scripts/bump-version.mjs rewrites it,
