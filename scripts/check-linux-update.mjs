@@ -153,11 +153,19 @@ try {
 
   step('install and restart');
   // The restart ends the WebDriver session, so the click can end in an error that is not a failure.
-  await session.click(install).catch(() => {});
-  const relaunched = await waitUntil('a relaunched app process', () => {
-    const fresh = processesNamed(APP).filter(pid => !oldPids.includes(pid));
-    return fresh.length > 0 ? fresh : null;
-  }, { timeoutMs: 300_000, intervalMs: 1_000 });
+  const clickError = await session.click(install).then(() => null, error => error);
+  if (clickError) console.error(`the click ended with: ${clickError.message}`);
+  let relaunched;
+  try {
+    relaunched = await waitUntil('a relaunched app process', () => {
+      const fresh = processesNamed(APP).filter(pid => !oldPids.includes(pid));
+      return fresh.length > 0 ? fresh : null;
+    }, { timeoutMs: 300_000, intervalMs: 1_000 });
+  } catch (error) {
+    // The screen says whether the download or the install failed, so print it with the timeout.
+    const page = await session.pageText().catch(pageError => `unreadable (${pageError.message})`);
+    fail(`${error.message}; the app shows: ${page.slice(0, 600)}`);
+  }
   const newImage = await runningImage(relaunched[0]);
   if (newImage.sha256 !== toSha256) fail(`the relaunched process does not run the ${to} executable (${newImage.path})`);
   await waitUntil('the old process to exit', () => oldPids.every(pid => !isRunning(pid)), { timeoutMs: 30_000 });
