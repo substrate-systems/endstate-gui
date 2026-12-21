@@ -61,9 +61,15 @@ async function openReportsWithSavedRuns(page: Page, baseURL: string | undefined,
     core.invoke = async (cmd: string, args?: any) => {
       if (cmd === 'endstate_exec') return engine(args);
       if (cmd === 'list_saved_runs') return listSavedRuns(args);
+      if (cmd === 'read_text_file') return `diagnostics of ${args.path}`;
       return mocked(cmd, args);
     };
     (window as any).__TAURI__.invoke = core.invoke;
+
+    // The copy buttons write to the clipboard; keep what they wrote where the test can read it.
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => { (window as any).__copied = text; } },
+    });
 
     // Saved runs exist only in the desktop app; the stub makes isTauriRuntime() true.
     (window as any).__TAURI_INTERNALS__ = {
@@ -99,7 +105,20 @@ test.describe('Reports - Recent Runs', () => {
     await expect(card.locator('[data-testid="recent-run-row"]')).toHaveCount(50);
     await expect(card.locator('[data-testid="recent-run-row"]').first()).toContainText('run-60');
     await expect(card.locator('[data-testid="recent-runs-count"]')).toHaveText('Showing 50 of 60 captures, previews and setups');
-    await expect(page.locator('[data-testid="run-artifacts-count"]')).toHaveText('Showing 10 of 60 captures, previews and setups');
+  });
+
+  test('lists each saved run once, with its actions on that row', async ({ page, baseURL }) => {
+    await openReportsWithSavedRuns(page, baseURL, 9);
+
+    // A second list of the same runs (an "artifacts" card) would show run-09 twice.
+    await expect(page.getByText('run-09')).toHaveCount(1);
+    await expect(page.getByText('Run Artifacts')).toHaveCount(0);
+
+    const row = page.locator('[data-testid="recent-run-row"]').filter({ hasText: 'run-09' });
+    await row.locator('summary').click();
+    await row.getByRole('button', { name: 'Copy diagnostics' }).click();
+    const copied = await page.evaluate(() => (window as any).__copied as string);
+    expect(copied).toMatch(/^diagnostics of .*_r09[\\/]diagnostics\.txt$/);
   });
 
   test('says so when the saved runs cannot be read, instead of an empty list', async ({ page, baseURL }) => {

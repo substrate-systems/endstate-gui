@@ -10,7 +10,7 @@
  */
 
 import { z } from 'zod';
-import { invoke, isTauriRuntime } from './tauri-bridge';
+import { invoke, isEngineAvailable, isTauriRuntime } from './tauri-bridge';
 import { joinLocalPath } from './local-path';
 
 /** Maximum log size before truncation (100KB) */
@@ -219,7 +219,8 @@ export async function loadRunSummaries(
   profilesDirectory: string,
   limit: number = RECENT_RUNS_LIMIT
 ): Promise<SavedRuns> {
-  if (!isTauriRuntime()) return { runs: [], total: 0 };
+  // Reading is the one saved-run step the dev bridge can do too; writing a run folder stays desktop-only.
+  if (!isEngineAvailable()) return { runs: [], total: 0 };
 
   const runsDir = getRunsDirectory(profilesDirectory);
   const reply = await invoke<SavedRunsReply>('list_saved_runs', {

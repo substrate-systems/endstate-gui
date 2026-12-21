@@ -4,10 +4,13 @@ import { loadRunSummaries, runCountLabel, runKindLabel } from './run-artifacts';
 vi.mock('./tauri-bridge', () => ({
   invoke: vi.fn(),
   isTauriRuntime: vi.fn(() => true),
+  isEngineAvailable: vi.fn(() => true),
 }));
 
-import { invoke } from './tauri-bridge';
+import { invoke, isEngineAvailable, isTauriRuntime } from './tauri-bridge';
 const mockInvoke = vi.mocked(invoke);
+const mockIsEngineAvailable = vi.mocked(isEngineAvailable);
+const mockIsTauriRuntime = vi.mocked(isTauriRuntime);
 
 const DIR = '/profiles';
 
@@ -59,6 +62,20 @@ describe('loadRunSummaries', () => {
     });
     const { runs, total } = await loadRunSummaries(DIR, 5);
     expect([runs.length, total]).toEqual([1, 2]);
+  });
+
+  it('reads the saved runs through the dev bridge, which has an engine but is not the desktop runtime', async () => {
+    mockIsTauriRuntime.mockReturnValueOnce(false);
+    hostListsRuns(2, 5);
+    const { total } = await loadRunSummaries(DIR, 5);
+    expect(total).toBe(2);
+  });
+
+  it('lists nothing and asks no host in a plain web page', async () => {
+    mockIsEngineAvailable.mockReturnValueOnce(false);
+    mockIsTauriRuntime.mockReturnValueOnce(false);
+    expect(await loadRunSummaries(DIR, 5)).toEqual({ runs: [], total: 0 });
+    expect(mockInvoke).not.toHaveBeenCalled();
   });
 
   it('refuses to report an unreadable Runs folder as no runs', async () => {
