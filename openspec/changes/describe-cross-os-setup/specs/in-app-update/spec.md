@@ -2,7 +2,7 @@
 
 ### Requirement: Updates are offered only for a build that can take them
 
-The app SHALL check for, offer or attempt an update only when the runtime's bundle type says the build can take one. A deb or an AppImage SHALL be offered "Install and restart". An rpm SHALL be offered only the release page until it is signed and proven to update itself, because Fedora's RPM refuses an unsigned rpm. One gate SHALL serve the launch check, the manual check and the Settings card. A build that cannot take an update SHALL show "Updates are not available for this build." in Settings.
+On Linux, the app SHALL check for, offer or attempt an update only when the runtime's bundle type says the build can take one. A deb or an AppImage SHALL be offered "Install and restart". An rpm SHALL be offered only the release page until it is signed and proven to update itself, since Fedora refuses an unsigned rpm. One gate SHALL serve the launch check, the manual check and the Settings card. A build that cannot take an update SHALL show "Updates are not available for this build."
 
 #### Scenario: An installed Linux deb or AppImage offers the check and the in-place update
 

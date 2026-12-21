@@ -16,6 +16,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { EPHEMERAL_EXECUTABLE_REASON } from './packaged-engine-checks.mjs';
 import { AppSession, hermeticHome, processesNamed, startDriver, waitUntil } from './linux-webdriver.mjs';
 
 const APP = 'endstate-gui';
@@ -78,7 +79,7 @@ async function checkAppImageSchedule(session, profilePath) {
   const enable = await engine(session, 'schedule', 'enable', '--manifest', profilePath, '--json');
   const error = enable.envelope.error;
   if (enable.exitCode === 0 || enable.envelope.success !== false) fail(`the engine registered a schedule from the AppImage: ${enable.stdout}`);
-  if (error?.code !== 'NOT_SUPPORTED' || error.detail?.reason !== 'EPHEMERAL_EXECUTABLE') fail(`the engine refused for another reason: ${enable.stdout}`);
+  if (error?.code !== 'NOT_SUPPORTED' || error.detail?.reason !== EPHEMERAL_EXECUTABLE_REASON) fail(`the engine refused for another reason: ${enable.stdout}`);
   if (!String(error.detail.executable).startsWith(`${appDir}/`)) fail(`the refused executable is not inside the AppImage mount ${appDir}: ${error.detail.executable}`);
 
   console.log(`    the engine refused: ${error.code} ${error.detail.reason} for ${error.detail.executable}`);

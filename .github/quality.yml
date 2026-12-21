@@ -43,6 +43,12 @@ classes:
     - ".github/FUNDING.yml"
     - ".github/workflows/ci.yml"
     - ".github/workflows/bundle-check.yml"
+    # Signs a throwaway draft and deletes it; publishes nothing.
+    - ".github/workflows/release-rehearsal.yml"
+    # The Linux pre-merge gates that bundle-check runs on throwaway builds.
+    - "scripts/check-linux-update.mjs"
+    - "scripts/check-linux-journey.mjs"
+    - "scripts/linux-webdriver.mjs"
     - ".github/workflows/verify-engine-pin.yml"
     - ".github/workflows/engine-drift-check.yml"
     # Agent commands and skills, lint, hooks and the local env template.
@@ -56,7 +62,6 @@ classes:
     - "scripts/bump-version.mjs"
     - "scripts/check-version-sync.mjs"
     - "scripts/ci-bundle-policy.mjs"
-    - "scripts/audit-linux-package.mjs" # run only by bundle-check, which ships nothing
     - "scripts/refresh-engine.mjs"
     - "scripts/run-dev-bridge.cjs"
     - "scripts/bridge-session.cjs"

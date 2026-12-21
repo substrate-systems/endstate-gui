@@ -32,6 +32,10 @@ const BUNDLE_SENSITIVE_FILES = new Set([
   'scripts/linux-webdriver.mjs',
   'scripts/check-linux-update.mjs',
   'scripts/check-linux-journey.mjs',
+  // The update flow that the linux-update gate drives.
+  'src/lib/update-support.ts',
+  'src/lib/tauri-bridge.ts',
+  'src/components/UpdatePrompt.tsx',
   'scripts/release-workflow.test.mjs',
   'scripts/ci-bundle-policy.mjs',
   'scripts/ci-bundle-policy.test.mjs',

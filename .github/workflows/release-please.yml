@@ -236,7 +236,7 @@ jobs:
       # The prebuild script (rebuild-engine.cjs) auto-detects the pre-placed
       # binary in src-tauri/binaries/ and skips the Go build automatically.
       - name: Build, sign, and upload Tauri installers
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # action-v0.6.2; it receives the signing key
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

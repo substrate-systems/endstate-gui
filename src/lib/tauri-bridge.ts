@@ -1,3 +1,4 @@
+import type { BundleType as TauriBundleType } from '@tauri-apps/api/app';
 import type { StorageDestination } from './storage-destination';
 import { unsupportedSyncFolders } from './storage-destination';
 /**
@@ -218,7 +219,8 @@ export async function openExternal(target: string): Promise<void> {
 }
 
 /** How the Tauri bundler packaged the running app, as it stamps the type into the binary. */
-export type BundleType = 'deb' | 'rpm' | 'appimage' | 'msi' | 'nsis' | 'app';
+// Derived from Tauri's enum, so a renamed or added bundle type fails to compile instead of falling through to 'none'.
+export type BundleType = `${TauriBundleType}`;
 
 /**
  * The runtime's own answer to "how was this app installed". `null` means the answer is

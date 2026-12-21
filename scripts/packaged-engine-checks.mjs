@@ -84,7 +84,7 @@ export function validateCatalogMappingEnvelope(envelope) {
 
 // The engine refuses to register a schedule for an executable inside the AppImage mount, which is gone
 // once the app closes. `reason` is the engine's documented machine-readable cause (capabilities handshake).
-const EPHEMERAL_EXECUTABLE_REASON = 'EPHEMERAL_EXECUTABLE';
+export const EPHEMERAL_EXECUTABLE_REASON = 'EPHEMERAL_EXECUTABLE';
 
 // `insideAppImage` says whether the engine ran with APPDIR set to a tree that holds it.
 export function validateScheduleRegistration(capabilities, { insideAppImage }) {
