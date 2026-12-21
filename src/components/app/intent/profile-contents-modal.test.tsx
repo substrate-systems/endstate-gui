@@ -240,6 +240,40 @@ describe("ProfileContentsModal", () => {
     ).toBeVisible();
   });
 
+  describe("a profile that lists native packages", () => {
+    const noAppsOrSettings = () =>
+      inspection({
+        apps: [],
+        settingsApps: [],
+        summary: {
+          appCount: 0,
+          settingsRowCount: 0,
+          verifiedSettingsAppCount: 0,
+          unidentifiedSettingsRowCount: 0,
+        },
+      });
+
+    it("lists the packages by manager instead of saying the profile is empty", async () => {
+      renderModal(noAppsOrSettings(), {
+        onReadPackages: vi.fn().mockResolvedValue({ apt: ["htop", "git"], dnf: [] }),
+      });
+
+      expect(await screen.findByText("2 apt packages")).toBeVisible();
+      expect(screen.getByRole("tab", { name: "Packages (2)" })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByText("htop")).toBeVisible();
+      expect(screen.queryByText("This profile has no apps or app settings.")).not.toBeInTheDocument();
+    });
+
+    it("claims no packages when the manifest could not be read", async () => {
+      renderModal(noAppsOrSettings(), {
+        onReadPackages: vi.fn().mockResolvedValue(null),
+      });
+
+      expect(await screen.findByText("This profile has no apps or app settings.")).toBeVisible();
+      expect(screen.queryByRole("tab", { name: /Packages/ })).not.toBeInTheDocument();
+    });
+  });
+
   it("supports standard keyboard tab activation and focus movement", async () => {
     const user = userEvent.setup();
     renderModal();

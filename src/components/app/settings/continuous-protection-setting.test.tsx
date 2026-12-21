@@ -56,13 +56,13 @@ describe('Scheduled setup checks setting', () => {
     ).not.toBeDisabled();
   });
 
-  it('says why the engine cannot register the schedule, with its remedy, before checks are turned on', () => {
+  it('says why the engine cannot register the schedule, with a remedy, before checks are turned on', () => {
     renderSetting({
       registrationBlock: { reason: 'EPHEMERAL_EXECUTABLE', remedy: 'Install the deb package, then try again.' },
     });
     const notice = screen.getByTestId('continuous-protection-registration-block');
     expect(notice).toHaveTextContent(/AppImage/);
-    expect(notice).toHaveTextContent('Install the deb package, then try again.');
+    expect(notice).toHaveTextContent('Install Endstate from a system package or install the command-line tool, then turn this on.');
     expect(
       screen.getByRole('switch', { name: /check this computer for drift daily/i }),
     ).toBeDisabled();
@@ -84,12 +84,14 @@ describe('Scheduled setup checks setting', () => {
     expect(screen.queryByTestId('continuous-protection-hint')).toBeNull();
   });
 
-  it('says what to do in one line when the engine sent no remedy', () => {
-    renderSetting({ registrationBlock: { reason: 'EPHEMERAL_EXECUTABLE' } });
-    const notice = screen.getByTestId('continuous-protection-registration-block');
-    expect(notice).toHaveTextContent('Scheduled checks cannot be turned on from an AppImage.');
-    expect(notice).toHaveTextContent('Install the Endstate deb package or the command-line tool.');
-  });
+  it.each([undefined, 'Install the Endstate deb package or the Endstate CLI, then register the schedule again from the installed copy.'])(
+    'names no one package format as the remedy for an AppImage, whatever the engine sent (%s)', remedy => {
+      renderSetting({ registrationBlock: { reason: 'EPHEMERAL_EXECUTABLE', remedy } });
+      const notice = screen.getByTestId('continuous-protection-registration-block');
+      expect(notice).toHaveTextContent('Scheduled checks cannot be turned on from an AppImage.');
+      expect(notice).toHaveTextContent('Install Endstate from a system package or install the command-line tool, then turn this on.');
+      expect(notice).not.toHaveTextContent(/\bdeb\b|\brpm\b/i);
+    });
 
   it('still shows the engine remedy for a reason it has no wording for, and allows turning OFF', () => {
     renderSetting({ enabled: true, registrationBlock: { reason: 'SOMETHING_NEW', remedy: 'Do the engine thing.' } });

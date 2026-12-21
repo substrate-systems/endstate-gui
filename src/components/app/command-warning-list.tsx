@@ -1,8 +1,11 @@
-import type { CommandWarning } from '@/types';
+import type { ApplyAction, CommandWarning } from '@/types';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
+import { moduleNamesFromActions, nameModulesInText } from '@/lib/module-names';
 
 interface CommandWarningListProps {
   warnings?: readonly CommandWarning[];
+  /** The run's actions: a module id in a message shows as the app's name when an action names it. */
+  actions?: readonly ApplyAction[];
 }
 
 /**
@@ -33,14 +36,15 @@ export function CommandWarningDetails({ warning, className = 'mt-1' }: { warning
 }
 
 /**
- * Engine warnings, rendered verbatim. The engine message is the visible line;
- * the code, driver, source, package reference and module are technical detail
- * and appear only behind the Details disclosure.
+ * Engine warnings. The engine message is the visible line, word for word except that a module
+ * id the run's actions name shows as the app's name; the code, driver, source, package
+ * reference and module are technical detail and appear only behind the Details disclosure.
  * Text uses theme tokens: the app's default theme is dark without a `dark`
  * class, so `dark:` variants never apply and amber-950 text was unreadable.
  */
-export function CommandWarningList({ warnings }: CommandWarningListProps) {
+export function CommandWarningList({ warnings, actions }: CommandWarningListProps) {
   if (!warnings?.length) return null;
+  const moduleNames = moduleNamesFromActions(actions);
 
   return (
     <section
@@ -50,7 +54,7 @@ export function CommandWarningList({ warnings }: CommandWarningListProps) {
       <ul className="space-y-2">
         {warnings.map((warning, index) => (
           <li key={`${warning.code}-${index}`} className="text-sm text-foreground">
-            <p>{warning.message}</p>
+            <p>{nameModulesInText(warning.message, moduleNames)}</p>
             <CommandWarningDetails warning={warning} />
           </li>
         ))}

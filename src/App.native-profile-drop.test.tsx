@@ -332,7 +332,7 @@ describe('App native profile drag ownership', () => {
 
   it('tells the person when a setup cannot be deleted, and keeps what was not deleted', async () => {
     const user = userEvent.setup();
-    deleteRefusal = 'Endstate can\'t delete this setup. Close any app using it and try again.';
+    deleteRefusal = 'Endstate has no permission to remove it. Check the folder\'s permissions and try again.';
     renderWithProviders(<App />);
 
     await user.click(await screen.findByTestId('intent-setup'));
@@ -391,7 +391,7 @@ describe('App native profile drag ownership', () => {
     expect(screen.getByTestId('profile-import-progress')).toBeVisible();
 
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    await user.click(await screen.findByRole('button', { name: /Undo Settings Changes/i }));
+    await user.click(await screen.findByRole('button', { name: /Undo changes/i }));
     expect(screen.getByTestId('profile-import-progress')).toBeVisible();
 
     act(() => {
@@ -401,7 +401,7 @@ describe('App native profile drag ownership', () => {
     const importedCard = await screen.findByTestId('profile-card-dropped-profile');
     expect(importedCard).toHaveTextContent('Imported');
     expect(importedCard).toHaveTextContent('Review setup');
-    expect(screen.queryByText('Undo settings changes from your last setup')).not.toBeInTheDocument();
+    expect(screen.queryByText('Undo the changes from your last setup')).not.toBeInTheDocument();
   });
 
 });

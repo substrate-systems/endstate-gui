@@ -103,27 +103,6 @@ fn endstate_exec(
     })
 }
 
-/// Cancel the currently running engine process.
-///
-/// This command terminates the running CLI process and emits a cancellation
-/// result event. If no run is active, returns an error.
-///
-/// # Arguments
-/// * `app` - Tauri app handle for emitting events
-/// * `run_state` - Shared state for tracking the running process
-///
-/// # Returns
-/// * `Ok(())` - Cancellation was initiated
-/// * `Err(String)` - No run is active or failed to cancel
-#[tauri::command]
-async fn engine_cancel(
-    app: AppHandle,
-    run_state: State<'_, SharedRunState>,
-    broadcaster: State<'_, EventBroadcaster>,
-) -> Result<(), String> {
-    engine_adapter::cancel_engine(&app, &run_state, &broadcaster.inner()).map_err(|e| e.to_string())
-}
-
 /// Check if an engine run is currently active.
 ///
 /// # Returns
@@ -846,7 +825,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             endstate_exec,
-            engine_cancel,
             engine_is_running,
             list_manifest_files,
             discover_sync_folders,

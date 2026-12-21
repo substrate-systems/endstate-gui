@@ -254,16 +254,6 @@ Copyright 2025-2026 Substrate Systems OÜ.
 
 ## Development Notes
 
-### Testing the Streaming UI
-
-1. Ensure `endstate` CLI is installed and on PATH
-2. Run `npm run tauri dev`
-3. Wait for CLI status to show "ready"
-4. Click **Capabilities** to test streaming output
-5. For **Verify** and **Apply**, update `SAMPLE_MANIFEST_PATH` in `src/App.tsx` to point to a valid manifest file
-6. The current **Run ID** is displayed above the log when a run is active
-7. Click **Cancel** to terminate a running process (emits a cancelled result)
-
 ### Running Rust Tests
 
 ```bash

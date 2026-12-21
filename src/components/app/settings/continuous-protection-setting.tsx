@@ -57,9 +57,11 @@ export interface ContinuousProtectionSettingProps {
  */
 function registrationBlockText(block: ScheduleRegistrationBlock): { summary: string; remedy?: string } {
   if (block.reason === 'EPHEMERAL_EXECUTABLE') {
+    // Always the screen's own line: the engine's remedy for this reason names a deb, and a deb is
+    // no install on every system that runs an AppImage.
     return {
       summary: 'Scheduled checks cannot be turned on from an AppImage.',
-      remedy: block.remedy ?? 'Install the Endstate deb package or the command-line tool.',
+      remedy: 'Install Endstate from a system package or install the command-line tool, then turn this on.',
     };
   }
   return { summary: 'Scheduled checks cannot be turned on on this computer.', remedy: block.remedy };

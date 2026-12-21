@@ -18,6 +18,7 @@ import type {
   ProfileInspectionData,
   ProfileInspectionSettingsApp,
 } from "@/types";
+import { packageCountPhrases, type SourceInventory } from "@/lib/source-inventory";
 import {
   NON_APP_SETTINGS_KINDS,
   SETTINGS_GROUP_COPY,
@@ -27,11 +28,12 @@ import {
 } from "@/lib/settings-kind";
 
 type NonAppSettingsKind = Exclude<SettingsKind, "app">;
-type ProfileContentsTab = "apps" | "settings" | NonAppSettingsKind;
+type ProfileContentsTab = "apps" | "settings" | "packages" | NonAppSettingsKind;
 
 const EMPTY_QUERIES: Record<ProfileContentsTab, string> = {
   apps: "",
   settings: "",
+  packages: "",
   windows: "",
   other: "",
 };
@@ -58,6 +60,11 @@ interface ProfileContentsModalProps {
   profileInspectionSupported?: boolean;
   /** One-shot read-only engine inspection supplied by App. */
   onInspectProfile?: (manifestPath: string) => Promise<ProfileInspectionData>;
+  /**
+   * The native packages the manifest lists, which `profile inspect` does not report. Null means
+   * they could not be read: unknown, never none.
+   */
+  onReadPackages?: (manifestPath: string) => Promise<SourceInventory | null>;
 }
 function formatCaptured(iso: string): string {
   const parsed = new Date(iso);
@@ -69,11 +76,18 @@ function pluralize(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-function defaultTab(contents: ProfileInspectionData): ProfileContentsTab {
+function defaultTab(contents: ProfileInspectionData, hasPackages: boolean): ProfileContentsTab {
   if (contents.apps.length > 0) return "apps";
   const kinds = new Set(contents.settingsApps.map(settingsRowKind));
   if (kinds.has("app")) return "settings";
-  return NON_APP_SETTINGS_KINDS.find((kind) => kinds.has(kind)) ?? "apps";
+  const nonApp = NON_APP_SETTINGS_KINDS.find((kind) => kinds.has(kind));
+  if (nonApp) return nonApp;
+  return hasPackages ? "packages" : "apps";
+}
+
+/** One row per listed package, in the manifest's order. */
+function flattenPackages(inventory: SourceInventory | null): Array<{ manager: string; name: string }> {
+  return Object.entries(inventory ?? {}).flatMap(([manager, names]) => names.map((name) => ({ manager, name })));
 }
 
 function rowMatches(query: string, values: string[]): boolean {
@@ -104,10 +118,12 @@ export function ProfileContentsModal({
   profileDisplayName,
   profileInspectionSupported = false,
   onInspectProfile,
+  onReadPackages,
 }: ProfileContentsModalProps) {
   const [contents, setContents] = useState<{
     profilePath: string;
     data: ProfileInspectionData;
+    packages: SourceInventory | null;
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ profilePath: string; message: string } | null>(null);
@@ -115,11 +131,13 @@ export function ProfileContentsModal({
   const [queries, setQueries] = useState(EMPTY_QUERIES);
   const requestId = useRef(0);
   const inspectRef = useRef(onInspectProfile);
+  const readPackagesRef = useRef(onReadPackages);
   const tabId = useId();
 
   useEffect(() => {
     inspectRef.current = onInspectProfile;
-  }, [onInspectProfile]);
+    readPackagesRef.current = onReadPackages;
+  }, [onInspectProfile, onReadPackages]);
 
   useEffect(() => {
     const currentRequest = ++requestId.current;
@@ -139,12 +157,13 @@ export function ProfileContentsModal({
     }
 
     setLoading(true);
-    void inspectRef
-      .current(profilePath)
-      .then((result) => {
+    // A package list that cannot be read is unknown, and shows nothing: it never fails the inspection.
+    const packagesRead = readPackagesRef.current?.(profilePath).catch(() => null) ?? Promise.resolve(null);
+    void Promise.all([inspectRef.current(profilePath), packagesRead])
+      .then(([result, packages]) => {
         if (requestId.current !== currentRequest) return;
-        setContents({ profilePath, data: result });
-        setActiveTab(defaultTab(result));
+        setContents({ profilePath, data: result, packages });
+        setActiveTab(defaultTab(result, flattenPackages(packages).length > 0));
       })
       .catch((err: unknown) => {
         if (requestId.current !== currentRequest) return;
@@ -170,6 +189,11 @@ export function ProfileContentsModal({
   const loadedContents = contents?.profilePath === profilePath ? contents.data : null;
   const loadedError = error?.profilePath === profilePath ? error.message : null;
   const appCount = loadedContents?.apps.length ?? 0;
+  const loadedPackages = contents?.profilePath === profilePath ? contents.packages : null;
+  const packageRows = flattenPackages(loadedPackages);
+  const packageCounts = Object.fromEntries(
+    Object.entries(loadedPackages ?? {}).map(([manager, names]) => [manager, names.length]),
+  );
   const settingsRowsByKind: Record<SettingsKind, ProfileInspectionSettingsApp[]> = {
     app: [],
     windows: [],
@@ -188,6 +212,9 @@ export function ProfileContentsModal({
   const tabs: Array<{ tab: ProfileContentsTab; label: string; searchLabel: string }> = [
     { tab: "apps", label: `Apps (${appCount})`, searchLabel: "Search apps" },
     { tab: "settings", label: `App settings (${settingsCount})`, searchLabel: "Search app settings" },
+    ...(packageRows.length > 0
+      ? [{ tab: "packages" as const, label: `Packages (${packageRows.length})`, searchLabel: "Search packages" }]
+      : []),
     ...nonAppGroups.map(({ kind, rows }) => ({
       tab: kind,
       label: `${SETTINGS_GROUP_COPY[kind].heading} (${rows.length})`,
@@ -198,6 +225,9 @@ export function ProfileContentsModal({
     loadedContents?.apps.filter((app) =>
       rowMatches(queries.apps, [app.displayName, ...app.packageRefs]),
     ) ?? [];
+  const filteredPackages = packageRows.filter((row) =>
+    rowMatches(queries.packages, [row.name, row.manager]),
+  );
   const filteredSettings = settingsRowsByKind.app.filter((row) =>
     rowMatches(queries.settings, [
       row.displayName,
@@ -280,6 +310,11 @@ export function ProfileContentsModal({
                   "apps",
                 )}
               </Badge>
+              {packageCountPhrases(packageCounts).map((phrase) => (
+                <Badge key={phrase} variant="secondary">
+                  {phrase}
+                </Badge>
+              ))}
               {nonAppGroups.map(({ kind, rows }) => (
                 <Badge key={kind} variant="secondary">
                   {countSettingsPhrase(kind, rows.length)}
@@ -323,7 +358,7 @@ export function ProfileContentsModal({
                 This profile includes apps but no app settings.
               </p>
             )}
-            {appCount === 0 && settingsCount === 0 && (
+            {appCount === 0 && settingsCount === 0 && packageRows.length === 0 && (
               <p className="text-sm text-muted-foreground">
                 This profile has no apps or app settings.
               </p>
@@ -432,6 +467,34 @@ export function ProfileContentsModal({
                             {settingsAssociationCopy(row)}
                           </p>
                         )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div
+                id={`${tabId}-packages-panel`}
+                role="tabpanel"
+                aria-labelledby={`${tabId}-packages-tab`}
+                hidden={activeTab !== "packages"}
+              >
+                {filteredPackages.length === 0 ? (
+                  <p className="py-4 text-sm text-muted-foreground">
+                    No packages match “{queries.packages.trim()}”.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {filteredPackages.map((row, index) => (
+                      <li
+                        key={`${row.manager}:${row.name}:${index}`}
+                        className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted/40"
+                      >
+                        <span className="min-w-0 truncate" title={row.name}>
+                          {row.name}
+                        </span>
+                        <span className="flex-shrink-0 text-xs text-muted-foreground">
+                          {row.manager}
+                        </span>
                       </li>
                     ))}
                   </ul>

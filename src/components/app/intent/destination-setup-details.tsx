@@ -1,8 +1,18 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { ApplyAction, DestinationChoice, DestinationChoices, PortableSettingResult } from '@/types';
+import { moduleNamesFromActions } from '@/lib/module-names';
+import { packageRowIdentity } from '@/lib/source-inventory';
 
-const reasons = new Map(Object.entries({
+/** The reasons whose sentence names what the row is: an app, or a source package left to the person. */
+const kindReasons = (noun: 'app' | 'package') => new Map(Object.entries({
+  excluded_by_profile: `You chose to skip this ${noun}.`,
+  unsupported_on_linux: `This ${noun} is unavailable on Linux.`,
+  unsupported_on_windows: `This ${noun} is unavailable on Windows.`,
+  unsupported_on_darwin: `This ${noun} is unavailable on macOS.`,
+}));
+
+const reasons = new Map([...kindReasons('app'), ...Object.entries({
   host_provided: 'Already installed on this computer.',
   native_unknown: 'The package manager could not check this package.',
   native_missing: 'No matching package in the configured repositories.',
@@ -28,23 +38,35 @@ const reasons = new Map(Object.entries({
   ambiguous_install: 'The catalogue lists several possible installers.',
   consent_required: 'This match needs your approval.',
   unfree_consent_required: 'This package needs approval for non-free software.',
-  excluded_by_profile: 'You chose to skip this app.',
   alternative_not_available: 'The saved alternative is unavailable.',
   duplicate_package: 'Another app in this setup uses the same package.',
-  unsupported_on_linux: 'This app is unavailable on Linux.',
-  unsupported_on_windows: 'This app is unavailable on Windows.',
-  unsupported_on_darwin: 'This app is unavailable on macOS.',
   restore_disabled: 'Settings restoration is off.',
   setting_unavailable: 'This setting is unavailable here.',
   package_unavailable: 'The app is unavailable.',
   setting_conflict: 'The setting changed after setup.',
   config_drift: 'The setting differs from the setup.',
   restore_not_enabled: 'Settings restoration was off.',
-}));
+})]);
 
 export function reasonText(reason: string | undefined) {
   if (!reason) return null;
   return reasons.get(reason) ?? reason;
+}
+
+/**
+ * Why a row is as it is, in plain words. A reason code the GUI knows reads as its own text. For a
+ * code it does not know, the engine's sentence stands, without the `(module <id>)` and `: <note>`
+ * parts that the engine appends: people do not read module ids, and the note has its own line.
+ */
+function rowReason(action: ApplyAction, noun: 'app' | 'package'): string | null {
+  const mapping = action.mapping;
+  const code = mapping?.reason ?? action.reason;
+  const known = code ? kindReasons(noun).get(code) ?? reasons.get(code) : undefined;
+  if (known) return known;
+  let sentence = action.message?.trim() ?? '';
+  if (mapping?.note && sentence.endsWith(`: ${mapping.note}`)) sentence = sentence.slice(0, -(mapping.note.length + 2));
+  if (mapping?.moduleId) sentence = sentence.replace(` (module ${mapping.moduleId})`, '');
+  return sentence || null;
 }
 
 export function DestinationSetupDetails({
@@ -78,12 +100,18 @@ export function DestinationSetupDetails({
         if (choice && 'alternative' in choice) selected = `alternative:${choice.alternative}`;
         const suggestions = mapping.suggestions ?? [];
         const allowLossy = mapping.reason === 'consent_required' || lossyApproved;
-        const name = action.name || sourceId || action.id;
-        const reason = action.message || reasonText(mapping.reason ?? action.reason);
+        // The engine names a source package it leaves to the person by `<manager>:<name>`: the row shows the package, its manager beside it, and speaks of a package.
+        const identity = packageRowIdentity({ id: action.id, name: action.name }, sourceId);
+        const noun = identity ? 'package' : 'app';
+        const name = identity?.name ?? (action.name || sourceId || action.id);
+        const reason = rowReason(action, noun);
         const native = mapping.native;
         return (
           <div key={action.id} className="rounded-md border p-3 text-xs">
-            <p className="break-words font-medium">{name}</p>
+            <p className="break-words font-medium">
+              {name}
+              {identity && <span className="font-normal text-muted-foreground"> · {identity.manager}</span>}
+            </p>
             <p className="break-words text-muted-foreground">
               {reason ?? (mapping.class === 'exact' ? 'Exact match' : mapping.class === 'lossy' ? 'Approved match with differences' : 'Mapping status unknown')}
             </p>
@@ -125,7 +153,7 @@ export function DestinationSetupDetails({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="default">Use default match</SelectItem>
-                  <SelectItem value="skip">Skip this app</SelectItem>
+                  <SelectItem value="skip">Skip this {noun}</SelectItem>
                   {allowLossy && <SelectItem value="allow-lossy">Allow this match with differences</SelectItem>}
                   {suggestions.map(option => (
                     <SelectItem key={option.id} value={`alternative:${option.id}`}>
@@ -210,10 +238,12 @@ function PlaybackDeviceChoice({ sourceId, appName, devices, choices, onChange }:
  */
 export function settingAppName(
   item: { appId?: string; moduleId?: string; name?: string },
-  actions: ReadonlyArray<Pick<ApplyAction, 'id' | 'name'>> | undefined,
+  actions: ReadonlyArray<Pick<ApplyAction, 'id' | 'name' | 'mapping'>> | undefined,
 ): string | undefined {
   return (item.appId && actions?.find(action => action.id === item.appId)?.name)
-    || item.name || item.appId || item.moduleId || undefined;
+    || item.name
+    || (item.moduleId && moduleNamesFromActions(actions).get(item.moduleId))
+    || item.appId || item.moduleId || undefined;
 }
 
 export function SetupSettingResults({ items, actions, undo = false, choices, onChange }: {

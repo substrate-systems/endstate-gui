@@ -483,6 +483,19 @@ describe('apply-utils', () => {
       expect(real.secondary).toBe("Couldn't install this app");
     });
 
+    it('rebuilds a failed source package row in the words of a package, without its raw identity', () => {
+      const liveEvents: AppEvent[] = [{ app: 'xbps:example-tool', action: 'Processing', timestamp: 1000, name: 'example-tool', secondary: 'xbps' }];
+      const envelopeItems: ApplyItem[] = [
+        { id: 'xbps:example-tool', name: 'xbps:example-tool', driver: 'catalog', status: 'failed', reason: 'missing', message: 'not installed' },
+      ];
+
+      const [row] = reconcileLiveActivity(liveEvents, envelopeItems);
+
+      expect(row.name).toBe('example-tool');
+      expect(row.secondary).toBe("xbps · Couldn't install this package");
+      expect(row.title).toBe("example-tool · Couldn't install this package\nnot installed");
+    });
+
     it('updates Working entry to Failed when envelope shows failure', () => {
       const liveEvents: AppEvent[] = [
         { app: 'Notepad++.Notepad++', action: 'Processing', timestamp: 1000 },

@@ -4,6 +4,7 @@ import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, EndstateVerifyData, PortableSettingResult } from '@/types';
 import { SetupSettingResults, reasonText, settingAppName } from './destination-setup-details';
 import { useOneRun } from '@/lib/use-one-run';
+import { undoneVerdict, type SetupLeftover } from '@/lib/undo-copy';
 
 type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
 
@@ -22,17 +23,23 @@ function appVerdict(item: VerifyItem): string {
   return item.message || 'Check failed';
 }
 
-export function SetupRunControls({ onVerify, onRollback, onUndone, actions, settings, initialRollback }: {
+export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earlierActions, settings, initialRollback, undoneAbove = false, leftover = 'unknown' }: {
   onVerify?: () => Promise<CheckResult<EndstateVerifyData>>;
   onRollback?: (dryRun: boolean) => Promise<CheckResult<EndstateRollbackData>>;
   /** Called once a confirmed undo has reversed the run, so the screen can stop describing it as installed. */
   onUndone?: () => void;
   /** The run's apps, to name the packages that undo lists by reference. */
   actions?: ApplyAction[];
+  /** The apps of setups this screen ran earlier. An undo that no card of its own started may belong to any of them, so only a package's ref names it from here. */
+  earlierActions?: ApplyAction[];
   /** The run's settings: a verify row names only its module, and these say which app owns that module. */
   settings?: PortableSettingResult[];
   /** An undo preview the screen already fetched, shown as if the person had asked for it here. */
   initialRollback?: CheckResult<EndstateRollbackData>;
+  /** Set when the card above this one already says the undo is complete, so its verdict is not said twice. */
+  undoneAbove?: boolean;
+  /** What the run's own data shows an undo of its apps leaves in place. Unknown when no run data is at hand. */
+  leftover?: SetupLeftover;
 }) {
   const [pending, setPending] = useState('');
   const oneRun = useOneRun();
@@ -47,7 +54,10 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, sett
   const undone = !!rollback && undoCompleted(rollback);
   // The run's app name when the screen has it, else the package's own ref. A manifest id is never shown: it names nothing a person knows.
   const packageName = (ref: string, id?: string) =>
-    (id ? actions?.find(action => action.id === id)?.name : undefined) || actions?.find(action => action.ref === ref)?.name || ref;
+    (id ? actions?.find(action => action.id === id)?.name : undefined)
+    || actions?.find(action => action.ref === ref)?.name
+    || earlierActions?.find(action => action.ref === ref)?.name
+    || ref;
   const removedPackages = data?.removedPackages ?? [];
   const namedRefs = new Set(removedPackages.map(item => item.ref));
   // The engine's own rollback result repeats the apply's note about the user bin folder (engines before 2.35.7).
@@ -135,9 +145,9 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, sett
       )}
       {rollback && (
         <div className="space-y-2 rounded-md border p-3 text-xs">
-          <p className="font-medium">
-            {canConfirm ? 'Undo preview' : previewed && rollback.envelope ? 'Undo preview unavailable' : data?.partial || data?.settings?.some(item => item.status === 'kept') ? 'Undo partially completed' : undone ? 'Undo complete' : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
-          </p>
+          {!(undone && undoneAbove) && <p className="font-medium">
+            {canConfirm ? 'Undo preview' : previewed && rollback.envelope ? 'Undo preview unavailable' : data?.partial || data?.settings?.some(item => item.status === 'kept') ? 'Undo partially completed' : undone ? undoneVerdict(leftover) : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
+          </p>}
           {rollback.envelope?.error && <p role="alert">{rollback.envelope.error.message}</p>}
           {data?.warning && <p>{data.warning}</p>}
           {undoWarnings?.map(warning => <p key={warning.code}>{warning.message}</p>)}

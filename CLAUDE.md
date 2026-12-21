@@ -70,7 +70,7 @@ User Action → React Component → Tauri invoke()
 ### Rust Backend (src-tauri/src/)
 
 - **`lib.rs`** — Tauri commands (`endstate_exec`, `run_endstate_streaming`, `engine_is_running`, etc.) and event emission
-- **`engine_adapter.rs`** — Tauri-coupled glue: the bundled-engine command builder and engine cancellation, over the shared run-state primitives in `engine-core`
+- **`engine_adapter.rs`** — Tauri-coupled glue: the bundled-engine command builder, over the shared run-state primitives in `engine-core`
 - **`cmd_impl.rs`** — Shared command builder. **Critical:** Windows `.cmd` PATH shims require `cmd /C` wrapping. All spawn sites MUST use `build_engine_command()` — never construct `Command::new(exe)` directly for engine invocation.
 
 ### Key Abstractions

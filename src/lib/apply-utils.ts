@@ -1,4 +1,5 @@
 import type { ApplyAction, ApplyItem, RestoreResultStatus } from '../types';
+import { packageRowIdentity } from './source-inventory';
 import type { EngineItemStatus, ItemEvent, EnginePhase } from './streaming-events';
 import type { SettingsKind } from './settings-kind';
 
@@ -393,32 +394,58 @@ export function engineStatusToStatusKey(engineStatus: EngineItemStatus, phase?: 
 }
 
 /**
- * A failed app row's secondary text, by what the run tried to do. The engine's
+ * A failed row's secondary text, by what the run tried to do. The engine's
  * message can name installer paths, so the row shows this plain line and the
  * hover title keeps the message, as on registry restore rows (docs/ux-language.md).
  * A preview or dry run installs nothing, so its failure says the check failed.
  */
-const APP_FAILED_TEXT = {
-  install: "Couldn't install this app",
-  check: "Couldn't check this app",
-  verify: "Couldn't verify this app",
-  capture: "Couldn't capture this app",
-} as const;
+type AppFailureKind = 'install' | 'check' | 'verify' | 'capture';
 
-type AppFailureKind = keyof typeof APP_FAILED_TEXT;
+/** What a row stands for: an app, or a source package that the setup leaves to the person. */
+type RowNoun = 'app' | 'package';
+
+function failedText(kind: AppFailureKind, noun: RowNoun): string {
+  return `Couldn't ${kind} this ${noun}`;
+}
 
 function failureKindForPhase(phase: EnginePhase | undefined): AppFailureKind {
   return phase === 'plan' ? 'check' : phase === 'verify' ? 'verify' : phase === 'capture' ? 'capture' : 'install';
 }
 
-/** Secondary text and hover title for a failed app row. */
-function appFailureText(name: string, message: string | null | undefined, kind: AppFailureKind): Pick<AppEvent, 'secondary' | 'title'> {
-  const text = APP_FAILED_TEXT[kind];
+/**
+ * Secondary text and hover title for a failed row. A package row keeps its manager in the
+ * secondary text and says "package"; `name` is already the name that the row shows.
+ */
+function failureText(
+  name: string,
+  message: string | null | undefined,
+  kind: AppFailureKind,
+  row: { noun: RowNoun; manager?: string },
+): Pick<AppEvent, 'secondary' | 'title'> {
+  const text = failedText(kind, row.noun);
   const detail = message?.trim();
   return {
-    secondary: text,
+    secondary: row.manager ? `${row.manager} · ${text}` : text,
     title: detail ? `${name} · ${text}\n${detail}` : undefined,
   };
+}
+
+/**
+ * How a row reads: its title, its secondary text and what it stands for. The engine names a
+ * source package that it leaves to the person by its raw `<manager>:<name>` identity; such a row
+ * shows the package name with the manager beside it and speaks of a package, never of the raw
+ * identity. Any other row keeps the engine's name and speaks of an app.
+ */
+function rowIdentity(name: string | undefined, id: string): {
+  noun: RowNoun;
+  manager?: string;
+  shown: string;
+  label: Pick<AppEvent, 'name' | 'secondary'>;
+} {
+  const pkg = packageRowIdentity({ id, name });
+  return pkg
+    ? { noun: 'package', manager: pkg.manager, shown: pkg.name, label: { name: pkg.name, secondary: pkg.manager } }
+    : { noun: 'app', shown: name || id, label: name ? { name } : {} };
 }
 
 /**
@@ -440,9 +467,10 @@ export function itemEventToAppEvent(event: ItemEvent, phase?: EnginePhase): AppE
   // fallback names what the run tried, so a preview never claims an install.
   const statusKey = engineStatusToStatusKey(event.status, phase);
   const failureKind = failureKindForPhase(phase);
+  const row = rowIdentity(event.name, event.id);
   let action = event.message || event.status;
   if (statusKey === 'failed' && (!event.message || !event.message.trim())) {
-    action = `${APP_FAILED_TEXT[failureKind]} (no details provided)`;
+    action = `${failedText(failureKind, row.noun)} (no details provided)`;
   }
   
   return {
@@ -452,9 +480,9 @@ export function itemEventToAppEvent(event: ItemEvent, phase?: EnginePhase): AppE
     statusKey,
     phase: uiPhase,
     reason: event.reason,
-    name: event.name,
+    ...row.label,
     driver: event.driver,
-    ...(statusKey === 'failed' ? appFailureText(event.name || event.id, event.message, failureKind) : {}),
+    ...(statusKey === 'failed' ? failureText(row.shown, event.message, failureKind, row) : {}),
   };
 }
 
@@ -1134,6 +1162,7 @@ export function reconcileLiveActivity(
   // never-installed app rendered as "Warp.Warp" beside friendly-named rows.
   const buildRow = (action: ApplyAction, existing: AppEvent | undefined): AppEvent => {
     const { action: actionLabel, statusKey } = reasonToAction(action);
+    const row = rowIdentity(action.name, action.id);
     return {
       app: action.id,
       action: actionLabel,
@@ -1141,13 +1170,19 @@ export function reconcileLiveActivity(
       timestamp: existing?.timestamp ?? Date.now(),
       phase: existing?.phase,
       reason: action.reason ?? existing?.reason,
-      name: action.name ?? existing?.name,
+      name: existing?.name,
+      ...row.label,
       driver: action.driver ?? existing?.driver,
       ref: action.ref ?? existing?.ref,
       // The envelope's message wins; a streamed failure keeps its own.
       ...(statusKey === 'failed'
         ? {
-            ...appFailureText(action.name ?? existing?.name ?? action.id, action.message, dryRun ? 'check' : 'install'),
+            ...failureText(
+              row.noun === 'package' ? row.shown : (action.name ?? existing?.name ?? action.id),
+              action.message,
+              dryRun ? 'check' : 'install',
+              row,
+            ),
             ...(!action.message?.trim() && existing?.title ? { title: existing.title } : {}),
           }
         : {}),

@@ -65,6 +65,8 @@ import {
   settingsModulesPhrase,
 } from '@/lib/settings-kind';
 import { formatAppIdentity } from '@/lib/app-identity';
+import type { SourceInventory } from '@/lib/source-inventory';
+import { UNDO_LABEL, setupLeftover, undoneVerdict } from '@/lib/undo-copy';
 import type { ConfigModuleInfo, SubscriptionStatus } from '@/types';
 import { HostedBackupChip } from '@/components/app/backup/hosted-backup-chip';
 import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
@@ -354,6 +356,7 @@ interface ApplyResult {
   restoreModulesAvailable?: RestoreModuleRef[];
   configResolutions?: ConfigResolution[];
   configResolutionSummary?: ConfigResolutionSummary;
+  homeManager?: EndstateApplyData['homeManager'];
   warnings?: CommandWarning[];
   error?: EndstateError | null;
   outcome?: string;
@@ -454,6 +457,7 @@ export interface SetupFlowProps {
   profileInspectionSupported?: boolean;
   /** Inspects a saved manifest without selecting or previewing it. */
   onInspectProfile?: (manifestPath: string) => Promise<ProfileInspectionData>;
+  onReadProfilePackages?: (manifestPath: string) => Promise<SourceInventory | null>;
 }
 
 export function SetupFlow({
@@ -499,6 +503,7 @@ export function SetupFlow({
   onPushProfileToCloud,
   profileInspectionSupported = false,
   onInspectProfile,
+  onReadProfilePackages,
 }: SetupFlowProps) {
   const [refreshing, setRefreshing] = useState(false);
   const backupServiceName = hostedBackupProviderKind === 'self-hosted'
@@ -511,6 +516,13 @@ export function SetupFlow({
   const [selectedProfile, setSelectedProfile] = useState<DiscoveredProfile | null>(null);
   const [previewResult, setPreviewResult] = useState<PreviewResult | null>(null);
   const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
+  // The apps of every setup this screen applied, kept after "Back to profiles" clears the result. An undo
+  // opened from the profile list removes those same packages, and a ref names one package in any run.
+  const [appliedActions, setAppliedActions] = useState<NonNullable<EndstateApplyData['actions']>>([]);
+  useEffect(() => {
+    const named = (applyResult && !applyResult.dryRun ? applyResult.actions ?? [] : []).filter(action => action.ref && action.name);
+    if (named.length) setAppliedActions(earlier => [...named, ...earlier.filter(old => !named.some(action => action.ref === old.ref))]);
+  }, [applyResult]);
   const [errorMessage, setErrorMessage] = useState('');
   const [errorRemediation, setErrorRemediation] = useState<string | null>(null);
   const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
@@ -611,8 +623,10 @@ export function SetupFlow({
   } else if (applyResult?.outcome === 'failed') applyVerdict = 'Setup failed';
   else if (applyHasErrors) applyVerdict = 'Setup completed with errors';
   else if (partialApply) applyVerdict = 'Setup partially completed';
-  // Rollback removes the packages and leaves restored settings files where they are.
-  if (runUndone) applyVerdict = 'App installs undone';
+  // An undo of the apps leaves the files that the run placed. The run's own data says whether any stay.
+  const undoLeftover = setupLeftover(applyResult, applyRestoreCounts.restored);
+  // The undo's own verdict, said once: the undo card below this header leaves its title out.
+  if (runUndone) applyVerdict = undoneVerdict(undoLeftover);
   const reduced = prefersReducedMotion();
   const transition = reduced
     ? { duration: 0.01 }
@@ -1055,10 +1069,8 @@ export function SetupFlow({
             <p className="text-sm text-muted-foreground mt-0.5">
               {phase === 'browse'
                 ? 'Import a saved setup or choose a profile to install your apps'
-                : phase === 'undo-rollback'
-                ? 'Undo the apps and settings from your last setup'
                 : phase.startsWith('undo')
-                ? 'Undo settings changes from your last setup'
+                ? 'Undo the changes from your last setup'
                 : `Setting up from ${selectedProfile?.displayName || selectedProfile?.name || 'profile'}`}
             </p>
           </div>
@@ -1173,7 +1185,7 @@ export function SetupFlow({
                   {onUndoDryRun && (
                     <Button variant="ghost" size="sm" onClick={handleStartUndo} disabled={interactionBlocked}>
                       <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
-                      Undo changes
+                      {UNDO_LABEL}
                     </Button>
                   )}
                 </div>
@@ -1565,7 +1577,7 @@ export function SetupFlow({
                   </div>
                 )}
 
-                <CommandWarningList warnings={previewResult.warnings} />
+                <CommandWarningList warnings={previewResult.warnings} actions={previewResult.actions} />
                 <DestinationSetupDetails
                   actions={previewResult.actions}
                   choices={previewResult.destinationChoices}
@@ -2035,7 +2047,7 @@ export function SetupFlow({
                   </div>
                 )}
 
-                {!runUndone && <CommandWarningList warnings={applyResult.warnings} />}
+                {!runUndone && <CommandWarningList warnings={applyResult.warnings} actions={applyResult.actions} />}
                 {!runUndone && <DestinationSetupDetails actions={applyResult.actions} />}
                 {!runUndone && <SetupSettingResults items={applyResult.settings} actions={applyResult.actions} />}
                 {restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (
@@ -2298,6 +2310,8 @@ export function SetupFlow({
                     onUndone={() => setUndoneRunId(applyResult.stateRunId ?? null)}
                     actions={applyResult.actions}
                     settings={applyResult.settings}
+                    undoneAbove={runUndone}
+                    leftover={undoLeftover}
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">
@@ -2367,6 +2381,8 @@ export function SetupFlow({
                   initialRollback={undoRollbackPreview}
                   onRollback={dryRun => onRollbackRun!(undefined, dryRun)}
                   actions={applyResult?.actions}
+                  earlierActions={appliedActions}
+                  leftover={undoLeftover}
                   settings={applyResult?.settings}
                 />
                 <div className="mt-6">
@@ -2683,6 +2699,7 @@ export function SetupFlow({
         }
         profileInspectionSupported={profileInspectionSupported}
         onInspectProfile={onInspectProfile}
+        onReadPackages={onReadProfilePackages}
       />
     </motion.div>
   );

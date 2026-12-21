@@ -293,6 +293,45 @@ describe('itemEventToAppEvent - Streaming Event Conversion', () => {
     expect(itemEventToAppEvent(failed, 'apply').action).toBe("Couldn't install this app (no details provided)");
   });
 
+  it('speaks of a package, and never shows its raw identity, when a source package fails', () => {
+    // The engine names such an item by its `<manager>:<name>` identity, id and name alike.
+    const failed = {
+      version: 1,
+      runId: 'verify-package',
+      event: 'item',
+      id: 'xbps:example-tool',
+      driver: 'catalog',
+      status: 'failed',
+      reason: 'missing',
+      message: 'xbps:example-tool is not installed',
+      name: 'xbps:example-tool',
+    } as unknown as ItemEvent;
+
+    const row = itemEventToAppEvent(failed, 'verify');
+    expect(row.name).toBe('example-tool');
+    expect(row.secondary).toBe("xbps · Couldn't verify this package");
+    expect(row.title).toBe("example-tool · Couldn't verify this package\nxbps:example-tool is not installed");
+    expect(itemEventToAppEvent({ ...failed, message: '' } as unknown as ItemEvent, 'verify').action)
+      .toBe("Couldn't verify this package (no details provided)");
+  });
+
+  it('keeps the name of an app whose id has a colon', () => {
+    const skipped = {
+      version: 1,
+      runId: 'preview-other',
+      event: 'item',
+      id: 'winget:Example.ObscureTool',
+      driver: 'catalog',
+      status: 'skipped',
+      reason: 'unsupported_on_linux',
+      name: 'Obscure Tool',
+    } as unknown as ItemEvent;
+
+    const row = itemEventToAppEvent(skipped, 'plan');
+    expect(row.name).toBe('Obscure Tool');
+    expect(row.secondary).toBeUndefined();
+  });
+
   it('maps the engine 2.24.1 captured compatibility status to detected during capture', () => {
     const itemEvent = {
       version: 1,

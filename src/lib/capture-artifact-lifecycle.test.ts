@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shouldDeleteCaptureArtifact } from './capture-artifact-lifecycle';
+import { isEmptyCapture, shouldDeleteCaptureArtifact } from './capture-artifact-lifecycle';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -22,5 +22,18 @@ describe('capture artifact lifecycle', () => {
     );
     expect(captureCleanup).toContain("await invoke('delete_file_silent', { path: outputPath })");
     expect(shouldDeleteCaptureArtifact(false, 'zip')).toBe(false);
+  });
+});
+
+describe('an empty capture', () => {
+  it('is not a bundle that records packages, though no app resolved', () => {
+    expect(isEmptyCapture('', { outputFormat: 'zip', sourceInventoryCounts: { apt: 12 } }, '/cache/capture.zip')).toBe(false);
+  });
+
+  it('is still empty when the engine reported no packages, or the output is not a bundle', () => {
+    expect(isEmptyCapture('', { outputFormat: 'zip' }, '/cache/capture.zip')).toBe(true);
+    expect(isEmptyCapture('', { outputFormat: 'zip', sourceInventoryCounts: { apt: 0 } }, '/cache/capture.zip')).toBe(true);
+    expect(isEmptyCapture('{}', { outputFormat: 'jsonc', sourceInventoryCounts: { apt: 12 } }, '/cache/capture.jsonc')).toBe(true);
+    expect(isEmptyCapture('{"version":1,"apps":[]}', undefined, undefined)).toBe(false);
   });
 });

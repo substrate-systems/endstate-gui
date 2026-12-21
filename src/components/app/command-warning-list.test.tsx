@@ -105,3 +105,24 @@ describe('CommandWarningList', () => {
     expect(items[1]).not.toHaveTextContent('Driver:');
   });
 });
+
+describe('CommandWarningList app names', () => {
+  const warning = { code: 'config_not_carried', message: 'Settings of apps.example-tool have no restore entries for linux and are not restored' };
+
+  it('shows the name of the app that a module id belongs to in this run', () => {
+    renderWithProviders(
+      <CommandWarningList
+        warnings={[warning]}
+        actions={[{ id: 'example-tool', status: 'skipped', name: 'Example Tool', mapping: { class: 'exact', moduleId: 'apps.example-tool' } }]}
+      />,
+    );
+
+    expect(screen.getByText('Settings of Example Tool have no restore entries for linux and are not restored')).toBeInTheDocument();
+  });
+
+  it('leaves the engine message as written when the run names no such app', () => {
+    renderWithProviders(<CommandWarningList warnings={[warning]} actions={[]} />);
+
+    expect(screen.getByText(warning.message)).toBeInTheDocument();
+  });
+});

@@ -101,6 +101,8 @@ export interface ProfileManifest {
   restore?: ProfileRestoreEntry[];
   /** Manifest v2 settings lane. */
   configCaptures?: ProfileConfigCapture[];
+  /** Native package names per package manager (apt, dnf, pacman, zypper). */
+  sourceInventory?: Record<string, unknown>;
 }
 
 export interface ProfileApp {
