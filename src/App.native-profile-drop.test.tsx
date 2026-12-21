@@ -332,7 +332,7 @@ describe('App native profile drag ownership', () => {
 
   it('tells the person when a setup cannot be deleted, and keeps what was not deleted', async () => {
     const user = userEvent.setup();
-    deleteRefusal = 'Endstate can\'t delete this setup. Close any app using it and try again.';
+    deleteRefusal = 'Endstate has no permission to remove it. Check the folder\'s permissions and try again.';
     renderWithProviders(<App />);
 
     await user.click(await screen.findByTestId('intent-setup'));

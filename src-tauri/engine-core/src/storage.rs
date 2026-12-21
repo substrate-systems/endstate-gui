@@ -552,11 +552,27 @@ pub fn save_profile(
     Ok(())
 }
 
-// The screen shows these two lines as they are, with no OS error text in them.
-const DELETE_FAILED: &str =
-    "Endstate can't delete this setup. Close any app using it and try again.";
+// The screen shows these lines as they are, after "Couldn't delete <name>:", with no OS error text
+// in them. Each says why and what to do next, and none says again that the delete failed.
 const SETUPS_FOLDER_GONE: &str =
     "The setups folder is not available. Check the storage location in Settings.";
+
+/// The reason and the next step for a delete that the OS refused, by what the OS reported.
+/// A held-open file is a Windows failure with no `ErrorKind` of its own (sharing violation 32,
+/// lock violation 33), so it is read from the raw code there; `ResourceBusy` is the Unix form.
+fn delete_failure_reason(error: &io::Error) -> &'static str {
+    let in_use = error.kind() == io::ErrorKind::ResourceBusy
+        || (cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)));
+    if in_use {
+        "Another app is using it. Close that app and try again."
+    } else if error.kind() == io::ErrorKind::PermissionDenied {
+        "Endstate has no permission to remove it. Check the folder's permissions and try again."
+    } else if error.kind() == io::ErrorKind::ReadOnlyFilesystem {
+        "The setups folder is read-only. Make it writable and try again."
+    } else {
+        "The system refused the change. Try again."
+    }
+}
 
 /// Delete a profile and only what it owns inside `profiles_dir`. An imported bundle that is
 /// alone in its folder (`<profiles_dir>/<name>/manifest.jsonc`, beside its metadata and
@@ -567,7 +583,7 @@ const SETUPS_FOLDER_GONE: &str =
 pub fn delete_profile(path: &str, profiles_dir: &str) -> Result<(), String> {
     let failed = |e: io::Error| {
         eprintln!("Delete setup failed: {e}");
-        DELETE_FAILED.to_string()
+        delete_failure_reason(&e).to_string()
     };
     let manifest = Path::new(path);
     let Some(name) = manifest.file_name() else {
@@ -849,6 +865,41 @@ mod tests {
         assert!(root.exists());
         assert!(outside.join("manifest.jsonc").exists());
         fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_delete_failure_gives_the_next_step_that_fits_what_the_os_reported() {
+        let reason = |kind| delete_failure_reason(&io::Error::from(kind));
+        assert!(reason(io::ErrorKind::ResourceBusy).starts_with("Another app is using it"));
+        assert!(reason(io::ErrorKind::PermissionDenied).contains("permission"));
+        assert!(reason(io::ErrorKind::ReadOnlyFilesystem).contains("read-only"));
+        // Whatever the cause, the line never says again that the delete failed.
+        for kind in [io::ErrorKind::Other, io::ErrorKind::PermissionDenied] {
+            assert!(!reason(kind).contains("delete"));
+        }
+        // An unclassified failure names no app: nothing says an app holds the file.
+        assert!(!reason(io::ErrorKind::Other).contains("app"));
+    }
+
+    /// The error a real refused delete gives, not a constructed one: a setups folder the user
+    /// cannot write to. A process that bypasses permissions (root) deletes it, so there is
+    /// nothing to refuse and the test ends.
+    #[cfg(unix)]
+    #[test]
+    fn delete_in_a_folder_without_write_permission_blames_permissions_not_a_busy_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = test_dir();
+        let manifest = root.join("a.jsonc");
+        fs::write(&manifest, "{}").unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).unwrap();
+        let result = delete(&manifest, &root);
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        if let Err(message) = result {
+            assert!(message.contains("permission"), "{message}");
+            assert!(!message.contains("Close"), "{message}");
+            assert!(manifest.exists());
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(unix)]
