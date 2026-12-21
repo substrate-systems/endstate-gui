@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import test from 'node:test';
 import ts from 'typescript';
 
@@ -19,12 +19,16 @@ const HOST_ONLY = {
 
 // The one place that forwards a name it did not write: it receives the command name as a parameter.
 const FORWARDER = 'src/lib/tauri-bridge.ts';
-const INVOKERS = new Set(['invoke', 'safeInvoke']);
+// `httpInvoke` is the dev bridge's own transport: a literal name passed to it is a command too.
+const INVOKERS = new Set(['invoke', 'safeInvoke', 'httpInvoke']);
+
+/** A frontend source file: not a test file, and not under the test-helper folder `src/test/` (a sibling such as `src/test-utils.ts` is source). */
+function isFrontendSource(path) {
+  return /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path) && !path.startsWith(`${join('src', 'test')}${sep}`);
+}
 
 function sourceFiles(directory) {
-  return readdirSync(directory, { recursive: true })
-    .map((name) => join(directory, name))
-    .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path) && !path.includes(`${join('src', 'test')}`));
+  return readdirSync(directory, { recursive: true }).map((name) => join(directory, name)).filter(isFrontendSource);
 }
 
 function parse(path) {
@@ -94,9 +98,17 @@ function bridgeCommands() {
   return [...source.matchAll(/^ {8}"([a-z0-9_]+)" =>/gm)].map((match) => match[1]);
 }
 
+test('only the test-helper folder and test files are left out of the scan', () => {
+  assert.equal(isFrontendSource(join('src', 'test', 'test-utils.tsx')), false);
+  assert.equal(isFrontendSource(join('src', 'lib', 'run-artifacts.test.ts')), false);
+  assert.equal(isFrontendSource(join('src', 'test-commands.ts')), true);
+  assert.equal(isFrontendSource(join('src', 'testing', 'host.ts')), true);
+});
+
 test('the readers find the lists they read', () => {
   const { names, unreadable } = frontendCommands();
   assert.ok(names.has('endstate_exec'), 'the frontend scan did not reach src/lib/engine-exec.ts');
+  assert.ok(names.get('engine_is_running')?.some((path) => path.endsWith('http-bridge.ts')), 'the frontend scan did not read the httpInvoke call in src/lib/http-bridge.ts');
   assert.ok(hostCommands().includes('endstate_exec'), 'the host list was not read');
   assert.ok(bridgeCommands().includes('endstate_exec'), 'the bridge arms were not read');
   assert.ok(webFallbackCommands().includes('ensure_dir'), 'the web fallback table was not read');

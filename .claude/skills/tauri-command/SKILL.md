@@ -18,7 +18,7 @@ Scaffold a new Tauri command with both Rust and TypeScript sides.
 2. **If the command spawns a CLI process**:
    - MUST use `build_engine_command()` from `cmd_impl.rs` — never bare `Command::new()`
    - This handles Windows `.cmd` PATH shim wrapping (`cmd /C` for `.cmd` files)
-   - Respect the one-run-at-a-time mutex guard via `SharedRunState`
+   - Start the run from a frontend handler that goes through the `useOneRun` latch
 
 3. **Add TypeScript bridge function** in the appropriate location:
    - For engine operations: `src/engine-bridge.ts`

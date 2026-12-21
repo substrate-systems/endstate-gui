@@ -46,4 +46,4 @@ To be confirmed once the engine prompt is implemented. Expected surface:
 - `endstate backup recover --email <email>` — recovery key flow
 - `endstate account delete` — GDPR account deletion
 
-The GUI invokes these via the existing `engine_run` Tauri command pattern and renders streaming events as it does today.
+The GUI runs these through the engine commands it already uses and renders their events as it does today.

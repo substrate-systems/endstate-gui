@@ -265,7 +265,7 @@ The GUI includes an **EngineAdapter** module (`src-tauri/src/engine_adapter.rs`)
 - Emits events to frontend via Tauri event channel `endstate://event`
 - Emits fallback result if CLI exits without a terminal result event
 - **runId tagging:** Every emitted event includes a `runId` field for tracking
-- **One-run-at-a-time guard (v1):** Only one CLI run can be active at a time
+- **One run per press:** The frontend starts one run for each press of a run control
 - **Cancellation support:** Running processes can be cancelled via `engine_cancel`
 
 **Event Types:**
@@ -292,7 +292,7 @@ To cancel a running command:
 3. A cancelled result event will be emitted with `summary.cancelled: true`
 4. The UI will show the run as failed with cancellation info
 
-**Note:** Only one run can be active at a time (v1 limitation). Attempting to start a new run while one is in progress will return an error.
+**Note:** Each press of a run control starts one run. A press while a run is in flight starts nothing.
 
 ### Running Rust Tests
 

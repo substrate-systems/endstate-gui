@@ -69,8 +69,8 @@ User Action → React Component → Tauri invoke()
 
 ### Rust Backend (src-tauri/src/)
 
-- **`lib.rs`** — Tauri commands (`engine_run`, `engine_cancel`, `engine_is_running`, etc.) and event emission
-- **`engine_adapter.rs`** — CLI streaming adapter: spawns process, reads stdout/stderr concurrently, parses NDJSON, injects runId on all events, enforces one-run-at-a-time mutex
+- **`lib.rs`** — Tauri commands (`endstate_exec`, `run_endstate_streaming`, `engine_is_running`, etc.) and event emission
+- **`engine_adapter.rs`** — Tauri-coupled glue: the bundled-engine command builder and engine cancellation, over the shared run-state primitives in `engine-core`
 - **`cmd_impl.rs`** — Shared command builder. **Critical:** Windows `.cmd` PATH shims require `cmd /C` wrapping. All spawn sites MUST use `build_engine_command()` — never construct `Command::new(exe)` directly for engine invocation.
 
 ### Key Abstractions
@@ -78,7 +78,7 @@ User Action → React Component → Tauri invoke()
 - **`EndstateEnvelope<T>`** — Standardized CLI response: `{ schemaVersion, cliVersion, command, runId, timestampUtc, success, data, error }`
 - **`EngineEvent`** — Union: LogEvent | ResultEvent | CliEnvelopeEvent
 - **Event filtering by runId** — Events from previous runs must not pollute current display
-- **One run at a time** — Mutex guard at Rust layer blocks concurrent CLI execution
+- **One run at a time** — The frontend latch (`use-one-run.ts`) starts one engine run per press
 
 ### Path Alias
 

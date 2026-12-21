@@ -23,8 +23,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e/real-engine',
   timeout: 60_000,
-  // Real engine spawns are serial at the Rust layer (one-run-at-a-time mutex),
-  // so parallel workers would only contend on the bridge. Keep it single-file.
+  // Real engine spawns share one bridge and one engine state folder,
+  // so parallel workers would only contend. Keep it single-file.
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

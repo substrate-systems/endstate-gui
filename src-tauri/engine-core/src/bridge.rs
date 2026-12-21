@@ -29,10 +29,7 @@ use tokio_stream::StreamExt;
 use tower_http::cors::CorsLayer;
 
 use crate::broadcast::EventBroadcaster;
-use crate::engine::{
-    create_cancelled_result, create_fallback_result, extract_command_name_pub, generate_run_id,
-    inject_run_id, is_result_event, parse_line, parse_line_with_run_id, SharedRunState,
-};
+use crate::engine::SharedRunState;
 
 /// Shared state for the HTTP server (Tauri-free; no AppHandle).
 #[derive(Clone)]
@@ -81,159 +78,6 @@ fn err_response(msg: impl ToString) -> Json<InvokeResponse> {
         data: serde_json::Value::Null,
         error: Some(msg.to_string()),
     })
-}
-
-/// Run engine via HTTP bridge.
-/// Emits events only through the broadcaster (SSE).
-fn run_engine_http(
-    exe: &str,
-    args: &[String],
-    run_state: &SharedRunState,
-    broadcaster: &EventBroadcaster,
-) -> Result<String, String> {
-    let run_id = generate_run_id();
-    let command_name = extract_command_name_pub(args);
-
-    // Acquire lock and check if another run is active
-    {
-        let mut state = run_state.lock();
-
-        if state.run_id.is_some() {
-            return Err(
-                "Another run is already in progress. Please wait or cancel it.".to_string(),
-            );
-        }
-
-        state.run_id = Some(run_id.clone());
-        state.command = Some(command_name.clone());
-        state.cancel_requested.store(false, Ordering::SeqCst);
-    }
-
-    // Spawn the process (resolve __bundled__ to the sidecar binary if needed)
-    let mut cmd = if exe == "__bundled__" {
-        match crate::engine::build_bundled_command(args) {
-            Ok(c) => c,
-            Err(e) => {
-                {
-                    let mut state = run_state.lock();
-                    state.run_id = None;
-                    state.command = None;
-                    state.child = None;
-                }
-                return Err(format!("{}: {}", e.code, e.message));
-            }
-        }
-    } else {
-        crate::cmd::build_engine_command(exe, args)
-    };
-    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-
-    let mut child = match cmd.spawn() {
-        Ok(child) => child,
-        Err(e) => {
-            {
-                let mut state = run_state.lock();
-                state.run_id = None;
-                state.command = None;
-                state.child = None;
-            }
-            return Err(format!("Failed to spawn process: {}", e));
-        }
-    };
-
-    let stdout = child.stdout.take().expect("stdout was piped");
-    let stderr = child.stderr.take().expect("stderr was piped");
-
-    // Store child for cancellation
-    {
-        let mut state = run_state.lock();
-        state.child = Some(child);
-    }
-
-    // Use mpsc channel for collecting messages
-    let (tx, rx) = std::sync::mpsc::channel();
-
-    let tx_stdout = tx.clone();
-    let stdout_handle = std::thread::spawn(move || {
-        let reader = BufReader::new(stdout);
-        for line in reader.lines().flatten() {
-            if !line.is_empty() {
-                if tx_stdout.send((false, line)).is_err() {
-                    break;
-                }
-            }
-        }
-    });
-
-    let tx_stderr = tx.clone();
-    let stderr_handle = std::thread::spawn(move || {
-        let reader = BufReader::new(stderr);
-        for line in reader.lines().flatten() {
-            if !line.is_empty() {
-                if tx_stderr.send((true, line)).is_err() {
-                    break;
-                }
-            }
-        }
-    });
-
-    drop(tx);
-
-    // Process messages — emit to broadcaster only (no AppHandle)
-    let mut received_result = false;
-
-    for (is_stderr, line) in rx {
-        if is_stderr {
-            let event = parse_line_with_run_id(&line, true, &run_id);
-            if let Ok(json) = serde_json::to_string(&event) {
-                broadcaster.send(&json);
-            }
-        } else {
-            let mut event = parse_line(&line, false);
-            if is_result_event(&event) {
-                received_result = true;
-            }
-            inject_run_id(&mut event, &run_id);
-            if let Ok(json) = serde_json::to_string(&event) {
-                broadcaster.send(&json);
-            }
-        }
-    }
-
-    let _ = stdout_handle.join();
-    let _ = stderr_handle.join();
-
-    // Get exit code and check cancellation
-    let (exit_code, was_cancelled) = {
-        let mut state = run_state.lock();
-
-        let was_cancelled = state.cancel_requested.load(Ordering::SeqCst);
-        let exit_code = if let Some(ref mut child) = state.child {
-            child.wait().ok().and_then(|s| s.code()).unwrap_or(-1)
-        } else {
-            -1
-        };
-
-        state.child = None;
-        state.run_id = None;
-        state.command = None;
-        state.cancel_requested.store(false, Ordering::SeqCst);
-
-        (exit_code, was_cancelled)
-    };
-
-    if !received_result {
-        let event = if was_cancelled {
-            create_cancelled_result(&run_id, &command_name, Some(exit_code))
-        } else {
-            create_fallback_result(exit_code, &run_id, &command_name)
-        };
-        if let Ok(json) = serde_json::to_string(&event) {
-            broadcaster.send(&json);
-        }
-    }
-
-    Ok(run_id)
 }
 
 /// Cancel engine via HTTP bridge (no AppHandle needed).
@@ -355,37 +199,6 @@ async fn handle_invoke(
                 .await
             {
                 Ok(result) => ok_response(serde_json::json!(result)),
-                Err(e) => err_response(format!("Task error: {}", e)),
-            }
-        }
-        "engine_run" => {
-            let exe = req
-                .args
-                .get("exe")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let args: Vec<String> = req
-                .args
-                .get("args")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|v| v.as_str().map(String::from))
-                        .collect()
-                })
-                .unwrap_or_default();
-
-            let run_state = state.run_state.clone();
-            let broadcaster = state.broadcaster.clone();
-
-            match tokio::task::spawn_blocking(move || {
-                run_engine_http(&exe, &args, &run_state, &broadcaster)
-            })
-            .await
-            {
-                Ok(Ok(run_id)) => ok_response(serde_json::json!(run_id)),
-                Ok(Err(e)) => err_response(e),
                 Err(e) => err_response(format!("Task error: {}", e)),
             }
         }

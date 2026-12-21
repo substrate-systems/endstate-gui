@@ -45,7 +45,8 @@ test('authenticated browser receives real engine capability events and disposes 
     const bridge = await import('/src/lib/http-bridge.ts');
     const state = window as typeof window & { bridgeAuthenticationEvent?: Promise<boolean>; disposeBridgeAuthentication?: () => void };
     try {
-      await bridge.httpInvoke('engine_run', { exe: '__bundled__', args: ['capabilities', '--json'] });
+      // The streaming command is the one the app calls to run the engine and publish its output on the event stream.
+      await bridge.httpInvoke('run_endstate_streaming', { exe: '__bundled__', args: ['capabilities', '--json'] });
       return { received: await state.bridgeAuthenticationEvent, hashCleared: location.hash === '' };
     } finally {
       state.disposeBridgeAuthentication?.();

@@ -14,7 +14,6 @@ use engine_adapter::{create_run_state, SharedRunState};
 use event_broadcast::EventBroadcaster;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Result of CLI execution returned to the frontend.
@@ -102,54 +101,6 @@ fn endstate_exec(
         stderr,
         exit_code,
     })
-}
-
-/// Run the Endstate CLI with streaming NDJSON output.
-///
-/// This command spawns the CLI process and streams events to the frontend
-/// via the "endstate://event" channel. Each line of output is parsed:
-/// - Valid JSON is emitted with runId injected
-/// - Plain text from stdout becomes {"type":"log","level":"info","message":"...","runId":"..."}
-/// - Plain text from stderr becomes {"type":"log","level":"error","message":"...","runId":"..."}
-///
-/// When the process exits, if no terminal "result" event was received,
-/// a fallback result is emitted.
-///
-/// Only one run can be active at a time. If another run is in progress,
-/// this command returns an error.
-///
-/// # Arguments
-/// * `app` - Tauri app handle for emitting events
-/// * `exe` - Path to the executable (typically "endstate")
-/// * `args` - Command line arguments to pass to the CLI
-/// * `stdin_input` - Optional payload written to child stdin and then closed.
-///                   Used by hosted-backup auth commands (signup, login, recover)
-///                   that accept secrets via stdin instead of flags.
-/// * `run_state` - Shared state for tracking the running process
-///
-/// # Returns
-/// * `Ok(String)` - The runId of the completed run
-/// * `Err(String)` - Failed to start the process or another run is active
-#[tauri::command]
-async fn engine_run(
-    app: AppHandle,
-    exe: String,
-    args: Vec<String>,
-    stdin_input: Option<String>,
-    run_state: State<'_, SharedRunState>,
-    broadcaster: State<'_, EventBroadcaster>,
-) -> Result<String, String> {
-    let run_state = Arc::clone(&run_state);
-    let broadcaster = broadcaster.inner().clone();
-
-    // Run in a blocking task to avoid blocking the async runtime
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        engine_adapter::run_engine(&app, &exe, &args, &run_state, &broadcaster, stdin_input)
-    })
-    .await
-    .map_err(|e| format!("Task join error: {}", e))?;
-
-    result.map_err(|e| e.to_string())
 }
 
 /// Cancel the currently running engine process.
@@ -911,7 +862,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             endstate_exec,
-            engine_run,
             engine_cancel,
             engine_is_running,
             list_manifest_files,
