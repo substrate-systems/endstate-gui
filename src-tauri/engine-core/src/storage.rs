@@ -842,7 +842,11 @@ mod tests {
         let settings = bundle.join("configs").join("editor").join("settings.json");
         fs::create_dir_all(settings.parent().unwrap()).unwrap();
         fs::write(&settings, "{}").unwrap();
-        for file in ["manifest.jsonc", "manifest (conflict).jsonc", "metadata.json"] {
+        for file in [
+            "manifest.jsonc",
+            "manifest (conflict).jsonc",
+            "metadata.json",
+        ] {
             fs::write(bundle.join(file), "{}").unwrap();
         }
         delete(&bundle.join("manifest (conflict).jsonc"), &root).unwrap();
