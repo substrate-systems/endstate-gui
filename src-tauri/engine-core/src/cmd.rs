@@ -677,7 +677,8 @@ fn import_zip_archive<R: Read + Seek>(
 
     let staged_manifest = staging.path.join("manifest.jsonc");
     if !staged_manifest.is_file() {
-        return Err(refused_bundle(EMPTY_BUNDLE, "manifest.jsonc is not at the archive root"));
+        let detail = "manifest.jsonc is not at the archive root";
+        return Err(refused_bundle(EMPTY_BUNDLE, detail));
     }
     require_valid_profile(&staged_manifest)?;
 
@@ -722,11 +723,13 @@ fn refused_bundle(line: &str, detail: &str) -> String {
 }
 
 fn unsafe_entry(entry_name: &str) -> String {
-    refused_bundle(UNSAFE_BUNDLE, &format!("unsafe entry path {entry_name}"))
+    let detail = format!("unsafe entry path {entry_name}");
+    refused_bundle(UNSAFE_BUNDLE, &detail)
 }
 
 fn unreadable_bundle(error: zip::result::ZipError) -> String {
-    refused_bundle(DAMAGED_BUNDLE, &format!("could not be opened as an archive: {error}"))
+    let detail = format!("could not be opened as an archive: {error}");
+    refused_bundle(DAMAGED_BUNDLE, &detail)
 }
 
 pub fn extract_zip_profile(zip_path: &str, profiles_dir: &str) -> Result<String, String> {

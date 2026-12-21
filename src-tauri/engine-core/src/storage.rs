@@ -718,6 +718,7 @@ mod tests {
     fn delete(manifest: &Path, root: &Path) -> Result<(), String> {
         delete_profile(manifest.to_str().unwrap(), root.to_str().unwrap())
     }
+
     #[test]
     fn delete_removes_an_imported_bundle_folder_and_nothing_else() {
         let root = test_dir();
@@ -735,6 +736,7 @@ mod tests {
         assert!(root.exists());
         fs::remove_dir_all(root).unwrap();
     }
+
     #[test]
     fn delete_removes_a_loose_manifest_with_its_sidecar_and_keeps_its_folder() {
         let root = test_dir();
@@ -750,6 +752,7 @@ mod tests {
         assert!(group.join("notes.txt").exists());
         fs::remove_dir_all(root).unwrap();
     }
+
     #[test]
     fn delete_never_reaches_outside_the_setups_folder() {
         let parent = test_dir();
@@ -769,6 +772,7 @@ mod tests {
         assert!(outside.join("manifest.jsonc").exists());
         fs::remove_dir_all(parent).unwrap();
     }
+
     #[cfg(unix)]
     #[test]
     fn delete_refuses_a_bundle_folder_that_links_out_of_the_setups_folder() {
