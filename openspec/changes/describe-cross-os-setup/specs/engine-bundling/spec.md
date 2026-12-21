@@ -30,19 +30,27 @@ The desktop build SHALL stage the engine for the package's operating system and 
 
 ### Requirement: Linux release promotion requires package and updater proof
 
-The Linux release SHALL verify its AppImage, deb and rpm packages on x86_64. It SHALL verify updater metadata and signatures before publication. An additional architecture SHALL qualify through its own installed-client, updater and signing proof.
+The initial Linux release SHALL verify AppImage and deb packages on advertised architectures. It SHALL verify updater metadata and signatures before publication. An RPM or an additional architecture SHALL qualify through its own installed-client, updater and signing proof.
 
 #### Scenario: A desktop target has no installed-client proof
 
 - **WHEN** a CLI release or a developer build succeeds for that target
 - **THEN** desktop promotion for that target remains pending
 
-#### Scenario: A built deb or rpm is installed before it ships
+#### Scenario: A built deb is installed and upgraded before it ships
 
 - **WHEN** the release workflow has built and signed the Linux packages
-- **THEN** it SHALL install the deb on Ubuntu and the rpm on Fedora, run the installed engine from its installed path, upgrade the package with the updater's own install command, and remove it
+- **THEN** it SHALL install the deb on Ubuntu, run the installed engine from its installed path, upgrade it from an older build with the updater's own install command, and remove it
 - **AND** `endstate` on PATH SHALL still resolve to a CLI install after the package installs, because the package installs no `endstate` command and declares no package relation
 - **AND** removal SHALL leave none of the package's files behind
+
+#### Scenario: The rpm has its installed-client proof, and no updater or signing proof
+
+- **WHEN** the release workflow has built the rpm
+- **THEN** its installed-client proof SHALL be an install on Fedora, a run of the installed engine from its installed path, a reinstall of the same build and a removal, with the same CLI and file-removal checks as the deb
+- **AND** it SHALL have no updater proof: Fedora's RPM refuses the updater's `rpm -U` for an unsigned package, no upgrade or stale-file check runs for the rpm, and no installed rpm has updated itself
+- **AND** it SHALL have no signing proof: the rpm carries no package signature, and only the updater's `.sig` over the file is verified
+- **AND** the app SHALL offer an rpm install only the release page until both proofs exist
 
 #### Scenario: A schedule cannot point into the AppImage mount
 

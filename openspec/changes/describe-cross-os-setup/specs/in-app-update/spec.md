@@ -1,13 +1,20 @@
 ## ADDED Requirements
 
-### Requirement: Updates are offered only for a build that can install them
+### Requirement: Updates are offered only for a build that can take them
 
-The app SHALL check for, offer or attempt an update only when the runtime says the build can install one. On Linux that means a deb, an rpm or an AppImage. The runtime's bundle type SHALL decide this, not the executable's path. One gate SHALL serve the launch check, the manual check and the Settings card. Where the build cannot, Settings SHALL show "Updates are not available for this build." and no check.
+The app SHALL check for, offer or attempt an update only when the runtime's bundle type says the build can take one. A deb or an AppImage SHALL be offered "Install and restart". An rpm SHALL be offered only the release page, because the release's rpm is unsigned and Fedora's RPM refuses an unsigned package. One gate SHALL serve the launch check, the manual check and the Settings card. For a build that cannot, Settings SHALL show "Updates are not available for this build." and no check.
 
-#### Scenario: An installed Linux package offers the check
+#### Scenario: An installed Linux deb or AppImage offers the check and the in-place update
 
-- **WHEN** Settings opens in an app that the runtime reports as a deb, an rpm or an AppImage
+- **WHEN** Settings opens in an app that the runtime reports as a deb or an AppImage
 - **THEN** "Check for updates" SHALL be enabled
+- **AND** an update that the check finds SHALL be offered with "Install and restart"
+
+#### Scenario: An installed Linux rpm offers the release page, never the in-place update
+
+- **WHEN** an app that the runtime reports as an rpm finds an update
+- **THEN** the prompt SHALL offer "Download", which opens the release page in the system browser
+- **AND** the app SHALL NOT download or install the update itself
 
 #### Scenario: A Linux build with no bundle type offers no update
 
@@ -39,7 +46,7 @@ When the user accepts an update, the app SHALL download the signed bundle, verif
 
 #### Scenario: Install failure
 
-- **WHEN** the download succeeds and the install step fails, for example because an AppImage's file or folder is not writable or a refused password prompt stops a deb or rpm install
+- **WHEN** the download succeeds and the install step fails, for example because an AppImage's file or folder is not writable or a refused password prompt stops a deb install
 - **THEN** the progress toast SHALL be dismissed
 - **AND** one plain error line SHALL be shown, with a "Download" action that opens the release page in the system browser
 - **AND** the app SHALL NOT retry the install
