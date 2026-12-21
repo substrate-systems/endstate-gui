@@ -81,3 +81,22 @@ export function validateCatalogMappingEnvelope(envelope) {
     throw new Error('packaged engine did not map git to the expected catalog module apps.git');
   }
 }
+
+// The engine refuses to register a schedule for an executable inside the AppImage mount, which is gone
+// once the app closes. `reason` is the engine's documented machine-readable cause (capabilities handshake).
+export const EPHEMERAL_EXECUTABLE_REASON = 'EPHEMERAL_EXECUTABLE';
+
+// `insideAppImage` says whether the engine ran with APPDIR set to a tree that holds it.
+export function validateScheduleRegistration(capabilities, { insideAppImage }) {
+  const registration = capabilities?.data?.features?.schedule?.registration;
+  if (!registration || typeof registration.supported !== 'boolean') {
+    throw new Error('capabilities did not report the schedule registration state');
+  }
+  const refusedAsEphemeral = registration.supported === false && registration.reason === EPHEMERAL_EXECUTABLE_REASON;
+  if (insideAppImage && !refusedAsEphemeral) {
+    throw new Error('the engine would register a schedule that points into the temporary AppImage mount');
+  }
+  if (!insideAppImage && registration.reason === EPHEMERAL_EXECUTABLE_REASON) {
+    throw new Error('the engine refuses to register a schedule from an installed package');
+  }
+}

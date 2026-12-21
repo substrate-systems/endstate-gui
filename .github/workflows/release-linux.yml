@@ -1,0 +1,73 @@
+name: release-linux
+
+# Builds, signs and uploads the Linux packages (AppImage, deb and rpm) to a
+# draft GitHub release, then installs the signed deb and rpm. The release build
+# (release-please.yml) and the rehearsal (release-rehearsal.yml) both call it,
+# so a rehearsal proves the same steps that a release runs. This workflow
+# never publishes; the caller decides what happens to the draft.
+#
+# tauri-action rewrites latest.json by reading the copy on the release and
+# adding its own entries. Two builds writing it at once would lose one set of
+# entries, so the release build calls this workflow only after the Windows
+# build has finished.
+
+on:
+  workflow_call:
+    inputs:
+      tag_name:
+        description: Tag of the draft release that receives the packages.
+        type: string
+        required: true
+      ref:
+        description: Git ref to build.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # ubuntu-22.04 keeps the AppImage's glibc floor low enough for current distributions.
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+
+    steps:
+      # The release must be a draft before any asset changes, so a failure
+      # cannot expose a partly uploaded release or change /releases/latest.
+      - name: Hold release as draft until packages are verified
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=true --prerelease=false --latest=false
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: ./.github/actions/prepare-linux-build
+        with:
+          engine-repo-token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Signing env vars are read natively by the Tauri CLI. The release exists
+      # as a draft, so tauri-action must match that state to find it by tag.
+      - name: Build, sign, and upload Tauri packages
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        with:
+          tagName: ${{ inputs.tag_name }}
+          releaseDraft: true
+          args: --bundles appimage,deb,rpm
+
+      - uses: ./.github/actions/audit-linux-packages
+
+  lifecycle:
+    needs: build
+    uses: ./.github/workflows/linux-package-lifecycle.yml

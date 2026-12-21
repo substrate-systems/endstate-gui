@@ -30,12 +30,24 @@ The desktop build SHALL stage the engine for the package's operating system and 
 
 ### Requirement: Linux release promotion requires package and updater proof
 
-The initial Linux release SHALL verify AppImage and deb packages on advertised architectures. It SHALL verify updater metadata and signatures before publication. An RPM or an additional architecture SHALL qualify through its own installed-client, updater and signing proof.
+The Linux release SHALL verify its AppImage, deb and rpm packages on x86_64. It SHALL verify updater metadata and signatures before publication. An additional architecture SHALL qualify through its own installed-client, updater and signing proof.
 
 #### Scenario: A desktop target has no installed-client proof
 
 - **WHEN** a CLI release or a developer build succeeds for that target
 - **THEN** desktop promotion for that target remains pending
+
+#### Scenario: A built deb or rpm is installed before it ships
+
+- **WHEN** the release workflow has built and signed the Linux packages
+- **THEN** it SHALL install the deb on Ubuntu and the rpm on Fedora, run the installed engine from its installed path, upgrade the package with the updater's own install command, and remove it
+- **AND** `endstate` on PATH SHALL still resolve to a CLI install after the package installs, because the package installs no `endstate` command and declares no package relation
+- **AND** removal SHALL leave none of the package's files behind
+
+#### Scenario: A schedule cannot point into the AppImage mount
+
+- **WHEN** the packaged engine runs with the AppImage's `APPDIR` set
+- **THEN** it SHALL report schedule registration as unsupported with the reason `EPHEMERAL_EXECUTABLE`
 
 ## REMOVED Requirements
 

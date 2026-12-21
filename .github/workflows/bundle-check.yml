@@ -14,7 +14,8 @@ name: bundle-check
 # after merge. The pre-merge builds skip signing and publishing (MSI + NSIS on
 # Windows, AppImage + deb + rpm on Linux, updater artifacts disabled); their goal is
 # only to exercise resource bundling, not to ship anything. The Linux packages are
-# kept as short-lived workflow artifacts so a person can launch them.
+# kept as short-lived workflow artifacts so a person can launch them, and the deb
+# and rpm are installed, upgraded and removed (linux-package-lifecycle).
 
 on:
   pull_request:
@@ -167,48 +168,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read ENGINE_VERSION
-        id: read_engine_ver
-        run: echo "version=$(cat ENGINE_VERSION | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
-
-      # Shallow checkout of the engine repo at the pinned version to obtain the
-      # resource files (modules/, catalog/ and SCHEMA_VERSION) bundled into the packages.
-      - uses: actions/checkout@v4
+      # The release build runs the same preparation, so the two cannot drift.
+      - uses: ./.github/actions/prepare-linux-build
         with:
-          repository: substrate-systems/endstate
-          ref: v${{ steps.read_engine_ver.outputs.version }}
-          path: endstate
-          fetch-depth: 1
-          token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - name: Install Tauri Linux build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
-            libxdo-dev libssl-dev patchelf file rpm libarchive-tools
-
-      - name: Install npm dependencies
-        run: npm ci
-
-      # Downloads endstate-linux-amd64 for ENGINE_VERSION, verifies its SHA-256 and
-      # places it at the Tauri sidecar location for this target.
-      - name: Download and verify the pinned engine
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run engine:refresh
-
-      - name: Test engine resource and release contracts
-        run: npm run engine:test-resources
-
-      - name: Stage and validate engine resources
-        run: npm run engine:stage
+          engine-repo-token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       # The real bundler, with updater artifacts off (no signing key required).
       - name: Tauri bundle check (no signing, no publish)
@@ -216,74 +180,16 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: 1
         run: npm run tauri build -- --bundles appimage,deb,rpm --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
-      - name: Collect packages
-        id: packages
-        run: |
-          set -euo pipefail
-          bundle_root=src-tauri/target/release/bundle
-          shopt -s nullglob
-          appimages=("$bundle_root"/appimage/*.AppImage)
-          debs=("$bundle_root"/deb/*.deb)
-          rpms=("$bundle_root"/rpm/*.rpm)
-          if [ "${#appimages[@]}" -ne 1 ] || [ "${#debs[@]}" -ne 1 ] || [ "${#rpms[@]}" -ne 1 ]; then
-            echo "::error::Expected exactly one AppImage, one deb and one rpm under $bundle_root."
-            exit 1
-          fi
-          echo "appimage=${appimages[0]}" >> "$GITHUB_OUTPUT"
-          echo "deb=${debs[0]}" >> "$GITHUB_OUTPUT"
-          echo "rpm=${rpms[0]}" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/audit-linux-packages
 
-      # Kept before the audit so a failing audit leaves the rpm to inspect.
-      - name: Upload rpm
-        if: ${{ always() && steps.packages.outputs.rpm != '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: endstate-linux-rpm
-          path: ${{ steps.packages.outputs.rpm }}
-          retention-days: 7
-          if-no-files-found: error
-
-      # Extracts each package, checks the sidecar and the engine catalogue, then runs
-      # the packaged sidecar against the packaged catalogue with a throwaway home.
-      - name: Audit and smoke AppImage, deb and rpm
-        env:
-          APPIMAGE: ${{ steps.packages.outputs.appimage }}
-          DEB: ${{ steps.packages.outputs.deb }}
-          RPM: ${{ steps.packages.outputs.rpm }}
-        run: npm run engine:audit-linux-package -- "$DEB" "$RPM" "$APPIMAGE"
-
-      - name: List deb contents outside the catalogue
-        env:
-          DEB: ${{ steps.packages.outputs.deb }}
-        run: |
-          dpkg-deb -I "$DEB"
-          dpkg-deb -c "$DEB" | grep -Ev '/engine/(modules|catalog|bundles)/.'
-
-      - name: List rpm contents outside the catalogue
-        env:
-          RPM: ${{ steps.packages.outputs.rpm }}
-        run: |
-          rpm -qpi "$RPM"
-          rpm -qpl "$RPM" | grep -Ev '/engine/(modules|catalog|bundles)/.'
-
-      - name: Upload AppImage
-        uses: actions/upload-artifact@v4
-        with:
-          name: endstate-linux-appimage
-          path: ${{ steps.packages.outputs.appimage }}
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Upload deb
-        uses: actions/upload-artifact@v4
-        with:
-          name: endstate-linux-deb
-          path: ${{ steps.packages.outputs.deb }}
-          retention-days: 7
-          if-no-files-found: error
+  # Installs the deb and the rpm that tauri-bundle-linux just built, upgrades and removes them.
+  linux-package-lifecycle:
+    needs: [classify-bundle, tauri-bundle-linux]
+    if: needs.classify-bundle.outputs.required == 'true'
+    uses: ./.github/workflows/linux-package-lifecycle.yml
 
   bundle-gate:
-    needs: [classify-bundle, tauri-bundle, tauri-bundle-linux]
+    needs: [classify-bundle, tauri-bundle, tauri-bundle-linux, linux-package-lifecycle]
     if: ${{ always() }}
     runs-on: ubuntu-latest
 
@@ -295,6 +201,7 @@ jobs:
           BUNDLE_REQUIRED: ${{ needs.classify-bundle.outputs.required }}
           WINDOWS_BUNDLE_RESULT: ${{ needs.tauri-bundle.result }}
           LINUX_BUNDLE_RESULT: ${{ needs.tauri-bundle-linux.result }}
+          LINUX_INSTALL_RESULT: ${{ needs.linux-package-lifecycle.result }}
         run: |
           set -euo pipefail
 
@@ -312,7 +219,7 @@ jobs:
           esac
 
           failed=0
-          for entry in "Windows:$WINDOWS_BUNDLE_RESULT" "Linux:$LINUX_BUNDLE_RESULT"; do
+          for entry in "Windows:$WINDOWS_BUNDLE_RESULT" "Linux:$LINUX_BUNDLE_RESULT" "Linux install:$LINUX_INSTALL_RESULT"; do
             platform="${entry%%:*}"
             result="${entry#*:}"
             if [ "$BUNDLE_REQUIRED" = "true" ]; then

@@ -1,0 +1,50 @@
+name: linux-package-lifecycle
+
+# Installs the built deb on Ubuntu and the built rpm in a Fedora container, then
+# runs scripts/check-installed-linux-package.sh against each: the engine runs
+# from the installed path, a CLI install keeps the `endstate` command, the
+# updater's install command upgrades the package and removal leaves no files.
+# Called by bundle-check (unsigned packages) and by the release build (signed
+# packages) after the audit-linux-packages action has uploaded the packages.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    # Matches the runner that builds the packages, so the deb installs on its own glibc floor.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: endstate-linux-deb
+          path: packages
+
+      - name: Install, upgrade and remove the deb
+        run: scripts/check-installed-linux-package.sh deb packages/*.deb
+
+  rpm:
+    runs-on: ubuntu-22.04
+    container: fedora:latest
+    steps:
+      - name: Install tools that the checkout and the check need
+        run: dnf install -y git tar jq nodejs rpm
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: endstate-linux-rpm
+          path: packages
+
+      - name: Install, upgrade and remove the rpm
+        run: scripts/check-installed-linux-package.sh rpm packages/*.rpm

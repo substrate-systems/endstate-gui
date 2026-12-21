@@ -10,8 +10,17 @@
    - Verifies `vX.Y.Z` release exists on [`substrate-systems/endstate`](https://github.com/substrate-systems/endstate/releases).
    - Downloads `endstate.exe` and `endstate.exe.sha256` from that release.
    - Verifies the SHA-256, places the binary at the Tauri sidecar location.
-   - Calls `tauri-apps/tauri-action@v0` to build, sign, and upload `.msi`, `.exe`, and `latest.json` to the GUI release.
-5. A final step asserts `latest.json` is present — if missing, the run fails loudly.
+   - Calls `tauri-apps/tauri-action@v0` to build, sign, and upload `.msi`, `.exe`, and `latest.json` to the draft GitHub release.
+5. The `build-linux` job starts after `build` and calls `.github/workflows/release-linux.yml` on `ubuntu-22.04`. It builds and signs the AppImage, deb and rpm into the same draft release, adds their entries to `latest.json`, audits the packages, then installs the deb on Ubuntu and the rpm on Fedora (`linux-package-lifecycle.yml`). It runs after `build` because each build rewrites `latest.json` from the copy on the release.
+6. The `publish` job runs `scripts/verify-release-assets.mjs` for both platforms: every installer, its `.sig` asset and its `latest.json` entry must be present, and every signature must verify against the updater public key. Only then does it publish the release. If any job fails, `hold-on-failure` keeps the release a draft and out of Latest.
+
+## Rehearsing the Linux release without publishing
+
+`release-rehearsal.yml` builds, signs and verifies the Linux packages with the same `release-linux.yml` that the release calls, in a draft release on a throwaway `gui-rehearsal-*` tag. It deletes the draft and its tag at the end, also after a failure, and has no publish step.
+
+```bash
+gh workflow run release-rehearsal.yml --repo substrate-systems/endstate-gui --ref <branch>
+```
 
 ## The engine pin contract
 
@@ -57,9 +66,9 @@ Confirm assets:
 
 ```bash
 gh release view gui-v<VERSION> --json assets --jq '.assets[].name'
-# Expect: Endstate_X.Y.Z_x64-setup.exe, Endstate_X.Y.Z_x64_en-US.msi, latest.json, .sig files
+# Expect: Endstate_X.Y.Z_x64-setup.exe, Endstate_X.Y.Z_x64_en-US.msi, Endstate_X.Y.Z_amd64.AppImage, Endstate_X.Y.Z_amd64.deb, Endstate-X.Y.Z-1.x86_64.rpm, latest.json, .sig files
 ```
 
 ## Manual re-trigger reference
 
-The `workflow_dispatch` trigger on `release-please.yml` (input: `tag_name`) is the one-stop manual handle. The `release-please` job will no-op when no new release is needed; the `build` job runs anyway because of the `workflow_dispatch` arm of its `if:` condition. Use the same command to rebuild any past tag against its current `ENGINE_VERSION` pin.
+The `workflow_dispatch` trigger on `release-please.yml` (input: `tag_name`) is the one-stop manual handle. The `release-please` job will no-op when no new release is needed; the `build`, `build-linux` and `publish` jobs run anyway because of the `workflow_dispatch` arm of their `if:` conditions. Use the same command to rebuild any past tag against its current `ENGINE_VERSION` pin.
