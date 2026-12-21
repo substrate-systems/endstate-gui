@@ -23,9 +23,9 @@
 gh workflow run release-rehearsal.yml --repo substrate-systems/endstate-gui --ref <branch>
 ```
 
-### Not rehearsed
+### What only a real release runs
 
-The combined release path has never run. The rehearsal does not run the `build` job, the `publish` job, the App token that `publish` mints, or `hold-on-failure`, and it does not run the Windows and Linux jobs in one workflow run. The first release after the Linux job merges is the first run of that path. Until it has run, keep the pull request a draft. If the release fails, `hold-on-failure` keeps it a draft and the updater keeps serving the previous release.
+The rehearsal does not run the `build` job, the `publish` job, the App token that `publish` mints, or `hold-on-failure`, and it does not run the Windows and Linux jobs in one workflow run. Only a real release runs that combined path. If a job fails, `hold-on-failure` keeps the release a draft and the updater keeps serving the previous release.
 
 ## The engine pin contract
 

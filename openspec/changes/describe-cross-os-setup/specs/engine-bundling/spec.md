@@ -28,9 +28,9 @@ The desktop build SHALL stage the engine for the package's operating system and 
 - **WHEN** the desktop runner starts from Cargo output
 - **THEN** the matching executable and its catalogue are available in that layout
 
-### Requirement: Linux release promotion requires package and updater proof
+### Requirement: Linux release promotion requires package proof, and updater and signing proof for in-place updates
 
-The initial Linux release SHALL verify AppImage and deb packages on advertised architectures. It SHALL verify updater metadata and signatures before publication. An RPM or an additional architecture SHALL qualify through its own installed-client, updater and signing proof.
+The initial Linux release SHALL verify AppImage and deb packages on advertised architectures. It SHALL verify updater metadata and signatures before publication. The rpm SHALL ship with its installed-client proof and with download-only updates. The rpm's updater proof and signing proof SHALL gate only its in-place "Install and restart". An additional architecture SHALL qualify through its own installed-client, updater and signing proof.
 
 #### Scenario: A desktop target has no installed-client proof
 
@@ -50,7 +50,7 @@ The initial Linux release SHALL verify AppImage and deb packages on advertised a
 - **THEN** its installed-client proof SHALL be an install on Fedora, a run of the installed engine from its installed path, a reinstall of the same build and a removal, with the same CLI and file-removal checks as the deb
 - **AND** it SHALL have no updater proof: Fedora's RPM refuses the updater's `rpm -U` for an unsigned package, no upgrade or stale-file check runs for the rpm, and no installed rpm has updated itself
 - **AND** it SHALL have no signing proof: the rpm carries no package signature, and only the updater's `.sig` over the file is verified
-- **AND** the app SHALL offer an rpm install only the release page until both proofs exist
+- **AND** the rpm SHALL still ship, with download-only updates: the app offers an rpm install only the release page until both proofs exist
 
 #### Scenario: A schedule cannot point into the AppImage mount
 
