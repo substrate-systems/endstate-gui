@@ -15,6 +15,7 @@ import {
   HardDrive,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { UNDO_LABEL } from '@/lib/undo-copy';
 
 interface Command {
   id: string;
@@ -124,7 +125,7 @@ export function CommandPalette({
   if (onUndoSettings) {
     commands.push({
       id: 'undo-settings',
-      label: 'Undo Settings Changes',
+      label: UNDO_LABEL,
       icon: RotateCcw,
       action: () => {
         onUndoSettings();

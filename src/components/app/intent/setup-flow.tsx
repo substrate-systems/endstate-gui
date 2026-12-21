@@ -66,6 +66,7 @@ import {
 } from '@/lib/settings-kind';
 import { formatAppIdentity } from '@/lib/app-identity';
 import type { SourceInventory } from '@/lib/source-inventory';
+import { UNDO_COMPLETE, UNDO_LABEL } from '@/lib/undo-copy';
 import type { ConfigModuleInfo, SubscriptionStatus } from '@/types';
 import { HostedBackupChip } from '@/components/app/backup/hosted-backup-chip';
 import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
@@ -514,6 +515,13 @@ export function SetupFlow({
   const [selectedProfile, setSelectedProfile] = useState<DiscoveredProfile | null>(null);
   const [previewResult, setPreviewResult] = useState<PreviewResult | null>(null);
   const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
+  // The apps of every setup this screen applied, kept after "Back to profiles" clears the result. An undo
+  // opened from the profile list removes those same packages, and a ref names one package in any run.
+  const [appliedActions, setAppliedActions] = useState<NonNullable<EndstateApplyData['actions']>>([]);
+  useEffect(() => {
+    const named = (applyResult && !applyResult.dryRun ? applyResult.actions ?? [] : []).filter(action => action.ref && action.name);
+    if (named.length) setAppliedActions(earlier => [...named, ...earlier.filter(old => !named.some(action => action.ref === old.ref))]);
+  }, [applyResult]);
   const [errorMessage, setErrorMessage] = useState('');
   const [errorRemediation, setErrorRemediation] = useState<string | null>(null);
   const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
@@ -614,8 +622,8 @@ export function SetupFlow({
   } else if (applyResult?.outcome === 'failed') applyVerdict = 'Setup failed';
   else if (applyHasErrors) applyVerdict = 'Setup completed with errors';
   else if (partialApply) applyVerdict = 'Setup partially completed';
-  // Rollback removes the packages and leaves restored settings files where they are.
-  if (runUndone) applyVerdict = 'App installs undone';
+  // The undo's own verdict, said once: the undo card below this header leaves its title out.
+  if (runUndone) applyVerdict = UNDO_COMPLETE;
   const reduced = prefersReducedMotion();
   const transition = reduced
     ? { duration: 0.01 }
@@ -1058,10 +1066,8 @@ export function SetupFlow({
             <p className="text-sm text-muted-foreground mt-0.5">
               {phase === 'browse'
                 ? 'Import a saved setup or choose a profile to install your apps'
-                : phase === 'undo-rollback'
-                ? 'Undo the apps and settings from your last setup'
                 : phase.startsWith('undo')
-                ? 'Undo settings changes from your last setup'
+                ? 'Undo the changes from your last setup'
                 : `Setting up from ${selectedProfile?.displayName || selectedProfile?.name || 'profile'}`}
             </p>
           </div>
@@ -1176,7 +1182,7 @@ export function SetupFlow({
                   {onUndoDryRun && (
                     <Button variant="ghost" size="sm" onClick={handleStartUndo} disabled={interactionBlocked}>
                       <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
-                      Undo changes
+                      {UNDO_LABEL}
                     </Button>
                   )}
                 </div>
@@ -2301,6 +2307,7 @@ export function SetupFlow({
                     onUndone={() => setUndoneRunId(applyResult.stateRunId ?? null)}
                     actions={applyResult.actions}
                     settings={applyResult.settings}
+                    undoneAbove={runUndone}
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">
@@ -2370,6 +2377,7 @@ export function SetupFlow({
                   initialRollback={undoRollbackPreview}
                   onRollback={dryRun => onRollbackRun!(undefined, dryRun)}
                   actions={applyResult?.actions}
+                  earlierActions={appliedActions}
                   settings={applyResult?.settings}
                 />
                 <div className="mt-6">
