@@ -397,29 +397,6 @@ fn write_text_file(path: String, content: String) -> Result<(), String> {
     fs::write(&path, content).map_err(|e| format!("Failed to write file: {}", e))
 }
 
-/// Delete a file from disk.
-///
-/// # Arguments
-/// * `path` - Path to the file to delete
-///
-/// # Returns
-/// * `Ok(())` - File deleted successfully
-/// * `Err(String)` - Failed to delete file
-#[tauri::command]
-fn delete_file(path: String) -> Result<(), String> {
-    use std::path::Path;
-
-    let file_path = Path::new(&path);
-    if !file_path.exists() {
-        return Err("File does not exist".to_string());
-    }
-    if !file_path.is_file() {
-        return Err("Path is not a file".to_string());
-    }
-
-    fs::remove_file(file_path).map_err(|e| format!("Failed to delete file: {}", e))
-}
-
 /// Validate a profile manifest against the Endstate profile contract.
 ///
 /// This is a pure file-based validation - reads the file, parses JSON/JSONC,
@@ -893,7 +870,6 @@ pub fn run() {
             write_file_base64,
             write_text_file,
             write_text_file_debug,
-            delete_file,
             delete_profile,
             delete_file_silent,
             copy_file,

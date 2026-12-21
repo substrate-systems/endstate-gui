@@ -103,9 +103,9 @@ test.describe('Capture Draft Lifecycle - Regressions', () => {
               return { valid: true, summary: { name: 'test', version: 1, appCount: 1 } };
             }
             
-            if (cmd === 'delete_file') {
+            if (cmd === 'delete_file_silent') {
               const path = args?.path;
-              operations.push({ type: 'delete_file', path });
+              operations.push({ type: 'delete_file_silent', path });
               
               // Check if file exists before deleting
               if (!existingPaths.has(path) && !metadataFiles.has(path)) {
@@ -249,7 +249,7 @@ test.describe('Capture Draft Lifecycle - Regressions', () => {
     
     // Verify NO delete was called
     const operations = await page.evaluate(() => (window as any).__test_operations);
-    const deleteOps = operations.filter((op: any) => op.type === 'delete_file' && op.path === DRAFT_PATH);
+    const deleteOps = operations.filter((op: any) => op.type === 'delete_file_silent' && op.path === DRAFT_PATH);
     expect(deleteOps.length).toBe(0);
     
     // Draft can still be saved afterward - open modal again

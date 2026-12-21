@@ -173,7 +173,7 @@ async function installMocks(context, { apps, restoreModules, configModuleMap, ca
       read_text_file: (a) => fileContents.get(a?.path) || '{"version": 1, "apps": []}',
       check_file_exists: (a) => profileFiles.has(a?.path),
       validate_profile: () => ({ valid: true, summary: { name: 'work-laptop', version: 1, appCount: 72 } }),
-      delete_file: () => null, delete_file_silent: () => null,
+      delete_file_silent: () => null,
       write_text_file: (a) => { if (a?.path) { profileFiles.add(a.path); fileContents.set(a.path, a.content); } return null; },
       copy_file: () => null, cleanup_capture_cache: () => null,
       'plugin:store|load': () => { const r = {}; pluginStoreData.forEach((v,k) => { r[k] = v; }); return r; },

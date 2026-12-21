@@ -254,26 +254,6 @@ Copyright 2025-2026 Substrate Systems OÜ.
 
 ## Development Notes
 
-### Engine Adapter
-
-The GUI includes an **EngineAdapter** module (`src-tauri/src/engine_adapter.rs`) that provides streaming NDJSON output from the Endstate CLI to the frontend.
-
-**Features:**
-- Spawns the `endstate` CLI process with configurable arguments
-- Reads stdout/stderr concurrently (non-blocking)
-- Parses each line: valid JSON is passed through, plain text becomes log events
-- Emits events to frontend via Tauri event channel `endstate://event`
-- Emits fallback result if CLI exits without a terminal result event
-- **runId tagging:** Every emitted event includes a `runId` field for tracking
-- **One run per press:** The frontend starts one run for each press of a run control
-- **Cancellation support:** Running processes can be cancelled via `engine_cancel`
-
-**Event Types:**
-- **Log events:** `{"type":"log","level":"info|warn|error","message":"...","runId":"..."}`
-- **CLI envelope:** Full JSON response from CLI with `success`, `command`, `data`, `runId` fields
-- **Fallback result:** `{"type":"result","ok":true|false,"command":"...","summary":{"exitCode":N},"raw":null,"runId":"..."}`
-- **Cancelled result:** `{"type":"result","ok":false,"command":"...","summary":{"cancelled":true,"exitCode":N},"raw":null,"runId":"..."}`
-
 ### Testing the Streaming UI
 
 1. Ensure `endstate` CLI is installed and on PATH
@@ -284,16 +264,6 @@ The GUI includes an **EngineAdapter** module (`src-tauri/src/engine_adapter.rs`)
 6. The current **Run ID** is displayed above the log when a run is active
 7. Click **Cancel** to terminate a running process (emits a cancelled result)
 
-### Cancellation
-
-To cancel a running command:
-1. Click the **Cancel** button while a run is active
-2. The running CLI process will be terminated
-3. A cancelled result event will be emitted with `summary.cancelled: true`
-4. The UI will show the run as failed with cancellation info
-
-**Note:** Each press of a run control starts one run. A press while a run is in flight starts nothing.
-
 ### Running Rust Tests
 
 ```bash
@@ -301,7 +271,7 @@ cd src-tauri
 cargo test
 ```
 
-This runs unit tests for the parsing logic, runId injection, and cancellation in `engine_adapter.rs`.
+This runs the Rust unit tests.
 
 ---
 

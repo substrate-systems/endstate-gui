@@ -165,7 +165,6 @@ async function installMarketingMocks(context, { apps, restoreModules, configModu
       read_text_file: (args) => fileContents.get(args?.path) || '{"version": 1, "apps": []}',
       check_file_exists: (args) => profileFiles.has(args?.path),
       validate_profile: () => ({ valid: true, summary: { name: 'work-laptop', version: 1, appCount: 72 } }),
-      delete_file: () => null,
       delete_file_silent: () => null,
       write_text_file: (args) => { if (args?.path) { profileFiles.add(args.path); fileContents.set(args.path, args.content); } return null; },
       copy_file: () => null,

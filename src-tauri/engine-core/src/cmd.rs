@@ -797,17 +797,6 @@ pub fn write_file_base64(path: &str, data_base64: &str) -> Result<(), String> {
     fs::write(path, bytes).map_err(|e| format!("Failed to write file: {}", e))
 }
 
-pub fn delete_file(path: &str) -> Result<(), String> {
-    let p = Path::new(path);
-    if !p.exists() {
-        return Err("File does not exist".to_string());
-    }
-    if !p.is_file() {
-        return Err("Path is not a file".to_string());
-    }
-    fs::remove_file(p).map_err(|e| format!("Failed to delete file: {}", e))
-}
-
 /// Opens an existing folder in the system file manager. Anything else is
 /// refused, so the webview cannot start a file, a `file:` link or an app URL
 /// scheme through this command either.

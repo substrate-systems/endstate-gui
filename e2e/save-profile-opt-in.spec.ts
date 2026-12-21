@@ -48,7 +48,7 @@ test.describe('Save Profile - Opt-in Behavior', () => {
   });
 
   test('Cancel button closes modal without deleting draft', async ({ page }) => {
-    // Old assertion: expected delete_file to be called on Cancel
+    // Old assertion: expected a file delete on Cancel
     // New contract: Cancel closes modal but draft persists for later save (per product spec)
     
     // Add the pending profile to the mock filesystem (simulates capture creating draft)
@@ -141,7 +141,7 @@ test.describe('Save Profile - Opt-in Behavior', () => {
     // Modal should close
     await expect(page.locator('[data-testid="profile-name-modal"]')).not.toBeVisible();
 
-    // Verify delete_file was NOT called
+    // Verify no file delete was called
     const deleteCalls = await page.evaluate(() => (window as any).__test_deleteFileCalls);
     expect(deleteCalls).not.toContain(PENDING_PROFILE_PATH);
 
@@ -151,7 +151,7 @@ test.describe('Save Profile - Opt-in Behavior', () => {
   });
 
   test('Escape key triggers cancel behavior without deleting draft', async ({ page }) => {
-    // Old assertion: expected delete_file to be called on Escape
+    // Old assertion: expected a file delete on Escape
     // New contract: Escape triggers Cancel which closes modal but draft persists (per product spec)
     
     // Add the pending profile to the mock filesystem (simulates capture creating draft)

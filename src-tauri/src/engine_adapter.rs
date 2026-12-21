@@ -1,9 +1,9 @@
 //! Engine Adapter Module (Tauri-coupled glue)
 //!
-//! The Tauri-FREE primitives (parse/run-id/result helpers, run-state, the
-//! engine-path resolver, errors) now live in `endstate_engine_core::engine` and
-//! are re-exported below so existing `crate::engine_adapter::*` call sites keep
-//! working. What remains here is only the code that genuinely needs Tauri:
+//! The Tauri-FREE primitives (run-state, the engine-path resolver, errors) now
+//! live in `endstate_engine_core::engine` and are re-exported below so existing
+//! `crate::engine_adapter::*` call sites keep working. What remains here is only
+//! the code that genuinely needs Tauri:
 //! `cancel_engine` (which emits via `AppHandle`) and the production
 //! `build_bundled_command` (which resolves `ENDSTATE_ROOT` from the Tauri
 //! resource directory).
@@ -19,9 +19,7 @@ use tauri::{AppHandle, Emitter};
 // Re-export the shared, Tauri-free primitives so the app crate's existing
 // `crate::engine_adapter::*` paths resolve unchanged.
 pub use endstate_engine_core::engine::{
-    create_cancelled_result, create_fallback_result, create_run_state, extract_command_name_pub,
-    generate_run_id, inject_run_id, is_result_event, is_run_active, parse_line,
-    parse_line_with_run_id, EngineError, SharedRunState, EVENT_CHANNEL,
+    create_run_state, is_run_active, EngineError, SharedRunState, EVENT_CHANNEL,
 };
 
 /// Build a `Command` for the bundled sidecar binary (production / Tauri path).

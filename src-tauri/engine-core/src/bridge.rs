@@ -436,18 +436,6 @@ async fn handle_invoke(
                 Err(e) => err_response(e),
             }
         }
-        "delete_file" => {
-            let path = req
-                .args
-                .get("path")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            match crate::cmd::delete_file(&path) {
-                Ok(()) => ok_response(serde_json::json!(null)),
-                Err(e) => err_response(e),
-            }
-        }
         "delete_profile" => {
             let Some(path) = req.args.get("path").and_then(|v| v.as_str()) else {
                 return err_response("Missing path");
