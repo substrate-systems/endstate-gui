@@ -22,28 +22,30 @@ function appVerdict(item: VerifyItem): string {
   return item.message || 'Check failed';
 }
 
-export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
+export function SetupRunControls({ onVerify, onRollback, onUndone, actions, initialRollback }: {
   onVerify?: () => Promise<CheckResult<EndstateVerifyData>>;
   onRollback?: (dryRun: boolean) => Promise<CheckResult<EndstateRollbackData>>;
   /** Called once a confirmed undo has reversed the run, so the screen can stop describing it as installed. */
   onUndone?: () => void;
   /** The run's apps, to name the packages that undo lists by reference. */
   actions?: ApplyAction[];
+  /** An undo preview the screen already fetched, shown as if the person had asked for it here. */
+  initialRollback?: CheckResult<EndstateRollbackData>;
 }) {
   const [pending, setPending] = useState('');
   const oneRun = useOneRun();
   const working = pending !== '';
   const [checked, setChecked] = useState<CheckResult<EndstateVerifyData> | null>(null);
-  const [rollback, setRollback] = useState<CheckResult<EndstateRollbackData> | null>(null);
+  const [rollback, setRollback] = useState<CheckResult<EndstateRollbackData> | null>(initialRollback ?? null);
   const [error, setError] = useState('');
   const [previewed, setPreviewed] = useState(true);
   const data = rollback?.envelope?.data;
   const canConfirm = rollback?.envelope?.success === true && data?.dryRun === true && !data.partial;
   const finished = data?.dryRun === false;
   const undone = !!rollback && undoCompleted(rollback);
-  // The app's id names it best; a package ref is the fallback, then the ref itself.
+  // The run's app name when the screen has it, else the app's id the engine paired with the package; the ref is the last resort.
   const packageName = (ref: string, id?: string) =>
-    (id ? actions?.find(action => action.id === id)?.name : undefined) || actions?.find(action => action.ref === ref)?.name || ref;
+    (id ? actions?.find(action => action.id === id)?.name : undefined) || actions?.find(action => action.ref === ref)?.name || id || ref;
   const removedPackages = data?.removedPackages ?? [];
   const namedRefs = new Set(removedPackages.map(item => item.ref));
   // The engine's own rollback result repeats the apply's note about the user bin folder (engines before 2.35.7).
@@ -132,8 +134,8 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions }: {
           {rollback.envelope?.error && <p role="alert">{rollback.envelope.error.message}</p>}
           {data?.warning && <p>{data.warning}</p>}
           {undoWarnings?.map(warning => <p key={warning.code}>{warning.message}</p>)}
-          {data?.toNative && <p>Package generation {data.toNative}</p>}
-          {canConfirm && data?.toNative && removedPackages.length === 0 && <p>The package generation switch removes packages that this preview does not name.</p>}
+          {/* The engine's native generation names (a number, "previous", "empty") mean nothing to a person; the rows below name each removal. */}
+          {data?.toNative && !data.partial && <p>{data.dryRun ? 'Packages return to their state before this setup' : 'Packages returned to their state before this setup'}</p>}
           {removedPackages.map(item => <p key={item.ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {packageName(item.ref, item.id)}</p>)}
           {data?.removedRefs?.filter(ref => !namedRefs.has(ref)).map(ref => <p key={ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {packageName(ref)}</p>)}
           {data?.failedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {packageName(ref)}</p>)}
