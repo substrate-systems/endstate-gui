@@ -12,7 +12,7 @@ Endstate is governed by a set of public principles documented in the engine repo
 
 [![CI](https://github.com/substrate-systems/endstate-gui/actions/workflows/ci.yml/badge.svg)](https://github.com/substrate-systems/endstate-gui/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/substrate-systems/endstate-gui?display_name=tag&label=release)](https://github.com/substrate-systems/endstate-gui/releases/latest)
-![engine pin](https://img.shields.io/badge/engine-v2.35.8-blue)
+![engine pin](https://img.shields.io/badge/engine-v2.36.0-blue)
 
 Endstate GUI is released and actively maintained. Download the latest signed installer from [Releases](https://github.com/substrate-systems/endstate-gui/releases/latest). The installer is the only download: it bundles the Endstate engine, so you do not install the CLI separately.
 
