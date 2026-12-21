@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.17.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.16.1...gui-v3.17.0) (2026-12-21)
+
+
+### Features
+
+* bump engine to v2.35.7 ([#272](https://github.com/substrate-systems/endstate-gui/issues/272)) ([ed8e19e](https://github.com/substrate-systems/endstate-gui/commit/ed8e19ee5c26110359e919a0f12a380dfabff26e))
+
+
+### Bug Fixes
+
+* Linux QA follow-ups, one run per press, honest run history and an rpm bundle check ([#270](https://github.com/substrate-systems/endstate-gui/issues/270)) ([c2db655](https://github.com/substrate-systems/endstate-gui/commit/c2db65594793c3b08a2514354c3d270f82e629bf))
+
 ## [3.16.1](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.16.0...gui-v3.16.1) (2026-12-20)
 
 
