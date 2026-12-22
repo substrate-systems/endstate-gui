@@ -1,89 +1,70 @@
 {
- "plan": {
-  "data": {
-   "target": "linux",
-   "manifest": {
-    "path": "/mnt/profile/manifest.jsonc",
-    "name": "example",
-    "hash": "55ae204f55963930"
-   },
-   "plan": {
-    "total": 2,
-    "toInstall": 2,
-    "alreadyPresent": 0,
-    "skipped": 0
-   },
-   "actions": [
-    {
-     "type": "app",
-     "id": "ripgrep",
-     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#ripgrep",
-     "driver": "nix",
-     "currentStatus": "missing",
-     "plannedAction": "install",
-     "displayName": "ripgrep"
-    },
-    {
-     "type": "app",
-     "id": "poetry",
-     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#poetry",
-     "driver": "nix",
-     "currentStatus": "missing",
-     "plannedAction": "install",
-     "displayName": "Poetry"
-    }
-   ],
-   "modules": [
-    {
-     "moduleId": "apps.ripgrep",
-     "displayName": "ripgrep",
-     "appIds": [
-      "ripgrep"
-     ],
-     "files": "unknown"
-    },
-    {
-     "moduleId": "apps.poetry",
-     "displayName": "Poetry",
-     "appIds": [
-      "poetry"
-     ],
-     "files": "unknown"
-    }
-   ]
+ "inspect": {
+  "profile": {
+   "name": "example",
+   "capturedAt": "2026-03-14T09:00:00Z",
+   "manifestVersion": 2,
+   "manifestPath": "/mnt/profile/manifest.jsonc"
   },
-  "events": [
+  "apps": [
    {
-    "event": "phase",
-    "phase": "plan"
+    "id": "app:poetry:1",
+    "manifestAppId": "poetry",
+    "displayName": "Poetry",
+    "packageRefs": [
+     "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#poetry"
+    ],
+    "hasSettings": false
    },
    {
-    "event": "item",
-    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#ripgrep",
-    "driver": "nix",
-    "name": "ripgrep",
-    "status": "missing",
-    "reason": "",
-    "message": "install"
-   },
-   {
-    "event": "item",
-    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#poetry",
-    "driver": "nix",
-    "name": "Poetry",
-    "status": "missing",
-    "reason": "",
-    "message": "install"
-   },
-   {
-    "event": "summary",
-    "phase": "plan",
-    "total": 2,
-    "success": 2,
-    "skipped": 0,
-    "failed": 0
+    "id": "app:ripgrep:1",
+    "manifestAppId": "ripgrep",
+    "displayName": "ripgrep",
+    "packageRefs": [
+     "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#ripgrep"
+    ],
+    "hasSettings": false
    }
-  ]
+  ],
+  "settingsApps": [
+   {
+    "id": "settings:module:poetry",
+    "displayName": "Poetry",
+    "associationStatus": "unresolved",
+    "ownerId": null,
+    "appId": null,
+    "appIncluded": false,
+    "packageRefs": [],
+    "moduleIds": [
+     "apps.poetry"
+    ],
+    "candidateAppIds": [],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:module:ripgrep",
+    "displayName": "ripgrep",
+    "associationStatus": "unresolved",
+    "ownerId": null,
+    "appId": null,
+    "appIncluded": false,
+    "packageRefs": [],
+    "moduleIds": [
+     "apps.ripgrep"
+    ],
+    "candidateAppIds": [],
+    "capturedEntryCount": 2,
+    "settingIds": []
+   }
+  ],
+  "warnings": [],
+  "summary": {
+   "appCount": 2,
+   "settingsRowCount": 2,
+   "verifiedSettingsAppCount": 0,
+   "unidentifiedSettingsRowCount": 2
+  }
  },
  "apply": {
   "data": {
@@ -92,7 +73,7 @@
    "manifest": {
     "path": "/mnt/profile/manifest.jsonc",
     "name": "example",
-    "hash": "55ae204f55963930"
+    "hash": ""
    },
    "summary": {
     "total": 2,
@@ -383,7 +364,7 @@
    "manifest": {
     "path": "/mnt/profile/manifest.jsonc",
     "name": "example",
-    "hash": "55ae204f55963930"
+    "hash": ""
    },
    "summary": {
     "total": 2,
@@ -848,665 +829,6 @@
    }
   ]
  },
- "parts": [
-  {
-   "args": [
-    "--only",
-    "ripgrep",
-    "--restore-filter",
-    "apps.ripgrep"
-   ],
-   "data": {
-    "outcome": "preview",
-    "dryRun": true,
-    "manifest": {
-     "path": "/mnt/profile/manifest.jsonc",
-     "name": "example",
-     "hash": "55ae204f55963930"
-    },
-    "summary": {
-     "total": 1,
-     "success": 0,
-     "skipped": 0,
-     "failed": 0
-    },
-    "actions": [
-     {
-      "id": "ripgrep",
-      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#ripgrep",
-      "driver": "nix",
-      "name": "ripgrep",
-      "status": "to_install",
-      "reason": "missing",
-      "manual": null
-     }
-    ],
-    "configResolutions": [
-     {
-      "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-      "moduleId": "apps.ripgrep",
-      "configSetId": "default",
-      "sourceInstance": {
-       "id": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-       "detectorId": "default",
-       "rawVersion": "",
-       "normalizedVersion": "",
-       "evidence": {
-        "type": "path",
-        "platform": "linux"
-       }
-      },
-      "sourceInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-      "targetInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-      "targetCandidates": [
-       {
-        "id": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-        "moduleId": "apps.ripgrep",
-        "detectorId": "default",
-        "rawVersion": "",
-        "normalizedVersion": "",
-        "evidence": {
-         "type": "path",
-         "platform": "linux"
-        },
-        "targetGeneration": "g2",
-        "targetGenerationFingerprint": "57322ef13d2162dd00557f1836ee628c7327e4b68456a05648830ecb8bd34c4b",
-        "restoreModuleRevision": "8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2"
-       }
-      ],
-      "sourcePlatform": "linux",
-      "targetPlatform": "linux",
-      "sourceGeneration": "g2",
-      "sourceGenerationFingerprint": "57322ef13d2162dd00557f1836ee628c7327e4b68456a05648830ecb8bd34c4b",
-      "targetGeneration": "g2",
-      "resolution": "direct",
-      "reason": null,
-      "migrationPath": [],
-      "captureModuleRevision": "8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2",
-      "restoreModuleRevision": "8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2",
-      "resolvedTargets": [
-       "/mnt/home/person/.config/ripgrep/config",
-       "/mnt/home/person/.config/ripgrep/ripgreprc",
-       "/mnt/home/person/.ripgreprc"
-      ],
-      "status": "planned",
-      "label": "Compatible",
-      "message": "Settings are compatible with the selected target.",
-      "remediation": null
-     },
-     {
-      "captureId": "capture-f2fa82b1921836e1c3cd26d4d5ff8fa409227efa2ebb0aa985bafad8ee481a41",
-      "moduleId": "apps.poetry",
-      "configSetId": "default",
-      "sourceInstance": {
-       "id": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-       "detectorId": "default",
-       "rawVersion": "",
-       "normalizedVersion": "",
-       "evidence": {
-        "type": "path",
-        "platform": "linux"
-       }
-      },
-      "sourceInstanceId": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-      "targetCandidates": [],
-      "sourcePlatform": "linux",
-      "sourceGeneration": "g1",
-      "sourceGenerationFingerprint": "412a10b0adc1bba663474bcc56106b0f80503fc22d2dfd6a2550e8043545def7",
-      "resolution": "unknown",
-      "reason": "restore_filtered",
-      "migrationPath": [],
-      "captureModuleRevision": "b6901b880b4b1f3f0ab7a7eca455b4af21cef25f344e8ee137a340d32dd70328",
-      "resolvedTargets": [],
-      "status": "skipped",
-      "label": "Compatibility unknown",
-      "message": "This config set was excluded by the restore filter.",
-      "remediation": "Change the restore filter to include this module and retry."
-     }
-    ],
-    "configResolutionSummary": {
-     "total": 2,
-     "direct": 1,
-     "migrate": 0,
-     "incompatible": 0,
-     "unknown": 1,
-     "legacyUnverified": 0,
-     "selected": 1,
-     "skipped": 1,
-     "failed": 0
-    },
-    "restoreItems": [
-     {
-      "id": "config:capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631:000000",
-      "source": "/tmp/.endstate-stage-0/apps/ripgrep/.ripgreprc",
-      "target": "/mnt/home/person/.ripgreprc",
-      "status": "restored",
-      "backupCreated": false,
-      "targetExistedBefore": false,
-      "restoreType": "copy",
-      "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-      "configSetId": "default",
-      "targetInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-      "sourceGeneration": "g2",
-      "targetGeneration": "g2"
-     },
-     {
-      "id": "config:capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631:000001",
-      "source": "/tmp/.endstate-stage-0/apps/ripgrep/config",
-      "target": "/mnt/home/person/.config/ripgrep/config",
-      "status": "restored",
-      "backupCreated": false,
-      "targetExistedBefore": false,
-      "restoreType": "copy",
-      "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-      "configSetId": "default",
-      "targetInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-      "sourceGeneration": "g2",
-      "targetGeneration": "g2"
-     }
-    ]
-   },
-   "events": [
-    {
-     "event": "phase",
-     "phase": "plan"
-    },
-    {
-     "event": "item",
-     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#ripgrep",
-     "driver": "nix",
-     "name": "ripgrep",
-     "status": "to_install",
-     "reason": "missing",
-     "message": "Will be installed"
-    },
-    {
-     "event": "summary",
-     "phase": "plan",
-     "total": 1,
-     "success": 1,
-     "skipped": 0,
-     "failed": 0
-    },
-    {
-     "event": "phase",
-     "phase": "restore"
-    },
-    {
-     "event": "config-migration",
-     "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-     "configSetId": "default",
-     "stage": "staging",
-     "status": "started",
-     "reason": null,
-     "message": "staging settings payload",
-     "remediation": null
-    },
-    {
-     "event": "config-migration",
-     "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-     "configSetId": "default",
-     "stage": "staging",
-     "status": "completed",
-     "reason": null,
-     "message": "settings payload staged",
-     "remediation": null
-    },
-    {
-     "event": "config-migration",
-     "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-     "configSetId": "default",
-     "stage": "validation",
-     "status": "started",
-     "reason": null,
-     "message": "validating staged settings",
-     "remediation": null
-    },
-    {
-     "event": "config-migration",
-     "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-     "configSetId": "default",
-     "stage": "validation",
-     "status": "completed",
-     "reason": null,
-     "message": "staged settings validated",
-     "remediation": null
-    },
-    {
-     "event": "config-resolution",
-     "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-     "moduleId": "apps.ripgrep",
-     "configSetId": "default",
-     "sourceInstance": {
-      "id": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-      "detectorId": "default",
-      "rawVersion": "",
-      "normalizedVersion": "",
-      "evidence": {
-       "type": "path",
-       "platform": "linux"
-      }
-     },
-     "sourceInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-     "targetInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-     "targetCandidates": [
-      {
-       "id": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-       "moduleId": "apps.ripgrep",
-       "detectorId": "default",
-       "rawVersion": "",
-       "normalizedVersion": "",
-       "evidence": {
-        "type": "path",
-        "platform": "linux"
-       },
-       "targetGeneration": "g2",
-       "targetGenerationFingerprint": "57322ef13d2162dd00557f1836ee628c7327e4b68456a05648830ecb8bd34c4b",
-       "restoreModuleRevision": "8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2"
-      }
-     ],
-     "sourcePlatform": "linux",
-     "targetPlatform": "linux",
-     "sourceGeneration": "g2",
-     "sourceGenerationFingerprint": "57322ef13d2162dd00557f1836ee628c7327e4b68456a05648830ecb8bd34c4b",
-     "targetGeneration": "g2",
-     "resolution": "direct",
-     "reason": null,
-     "migrationPath": [],
-     "captureModuleRevision": "8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2",
-     "restoreModuleRevision": "8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2",
-     "label": "Compatible",
-     "message": "Settings are compatible with the selected target.",
-     "remediation": null
-    },
-    {
-     "event": "config-resolution",
-     "captureId": "capture-f2fa82b1921836e1c3cd26d4d5ff8fa409227efa2ebb0aa985bafad8ee481a41",
-     "moduleId": "apps.poetry",
-     "configSetId": "default",
-     "sourceInstance": {
-      "id": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-      "detectorId": "default",
-      "rawVersion": "",
-      "normalizedVersion": "",
-      "evidence": {
-       "type": "path",
-       "platform": "linux"
-      }
-     },
-     "sourceInstanceId": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-     "targetCandidates": [],
-     "sourcePlatform": "linux",
-     "sourceGeneration": "g1",
-     "sourceGenerationFingerprint": "412a10b0adc1bba663474bcc56106b0f80503fc22d2dfd6a2550e8043545def7",
-     "resolution": "unknown",
-     "reason": "restore_filtered",
-     "migrationPath": [],
-     "captureModuleRevision": "b6901b880b4b1f3f0ab7a7eca455b4af21cef25f344e8ee137a340d32dd70328",
-     "label": "Compatibility unknown",
-     "message": "This config set was excluded by the restore filter.",
-     "remediation": "Change the restore filter to include this module and retry."
-    },
-    {
-     "event": "restore-item",
-     "id": "config:capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631:000000",
-     "module": "apps.ripgrep",
-     "restorer": "copy",
-     "source": "/tmp/.endstate-stage-0/apps/ripgrep/.ripgreprc",
-     "target": "/mnt/home/person/.ripgreprc",
-     "status": "restoring",
-     "reason": null,
-     "backupPath": null,
-     "targetExisted": false,
-     "message": "Checking settings",
-     "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-     "configSetId": "default",
-     "targetInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-     "sourceGeneration": "g2",
-     "targetGeneration": "g2"
-    },
-    {
-     "event": "restore-item",
-     "id": "config:capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631:000001",
-     "module": "apps.ripgrep",
-     "restorer": "copy",
-     "source": "/tmp/.endstate-stage-0/apps/ripgrep/config",
-     "target": "/mnt/home/person/.config/ripgrep/config",
-     "status": "restoring",
-     "reason": null,
-     "backupPath": null,
-     "targetExisted": false,
-     "message": "Checking settings",
-     "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-     "configSetId": "default",
-     "targetInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-     "sourceGeneration": "g2",
-     "targetGeneration": "g2"
-    },
-    {
-     "event": "restore-item",
-     "id": "config:capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631:000000",
-     "module": "apps.ripgrep",
-     "restorer": "copy",
-     "source": "/tmp/.endstate-stage-0/apps/ripgrep/.ripgreprc",
-     "target": "/mnt/home/person/.ripgreprc",
-     "status": "restored",
-     "reason": null,
-     "backupPath": null,
-     "targetExisted": false,
-     "message": "Would restore settings",
-     "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-     "configSetId": "default",
-     "targetInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-     "sourceGeneration": "g2",
-     "targetGeneration": "g2"
-    },
-    {
-     "event": "restore-item",
-     "id": "config:capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631:000001",
-     "module": "apps.ripgrep",
-     "restorer": "copy",
-     "source": "/tmp/.endstate-stage-0/apps/ripgrep/config",
-     "target": "/mnt/home/person/.config/ripgrep/config",
-     "status": "restored",
-     "reason": null,
-     "backupPath": null,
-     "targetExisted": false,
-     "message": "Would restore settings",
-     "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-     "configSetId": "default",
-     "targetInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-     "sourceGeneration": "g2",
-     "targetGeneration": "g2"
-    },
-    {
-     "event": "summary",
-     "phase": "restore",
-     "total": 2,
-     "success": 2,
-     "skipped": 0,
-     "failed": 0
-    }
-   ]
-  },
-  {
-   "args": [
-    "--only",
-    "poetry",
-    "--restore-filter",
-    "apps.poetry"
-   ],
-   "data": {
-    "outcome": "partial",
-    "dryRun": true,
-    "manifest": {
-     "path": "/mnt/profile/manifest.jsonc",
-     "name": "example",
-     "hash": "55ae204f55963930"
-    },
-    "summary": {
-     "total": 1,
-     "success": 0,
-     "skipped": 0,
-     "failed": 0
-    },
-    "actions": [
-     {
-      "id": "poetry",
-      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#poetry",
-      "driver": "nix",
-      "name": "Poetry",
-      "status": "to_install",
-      "reason": "missing",
-      "manual": null
-     }
-    ],
-    "configResolutions": [
-     {
-      "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-      "moduleId": "apps.ripgrep",
-      "configSetId": "default",
-      "sourceInstance": {
-       "id": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-       "detectorId": "default",
-       "rawVersion": "",
-       "normalizedVersion": "",
-       "evidence": {
-        "type": "path",
-        "platform": "linux"
-       }
-      },
-      "sourceInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-      "targetCandidates": [],
-      "sourcePlatform": "linux",
-      "sourceGeneration": "g2",
-      "sourceGenerationFingerprint": "57322ef13d2162dd00557f1836ee628c7327e4b68456a05648830ecb8bd34c4b",
-      "resolution": "unknown",
-      "reason": "restore_filtered",
-      "migrationPath": [],
-      "captureModuleRevision": "8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2",
-      "resolvedTargets": [],
-      "status": "skipped",
-      "label": "Compatibility unknown",
-      "message": "This config set was excluded by the restore filter.",
-      "remediation": "Change the restore filter to include this module and retry."
-     },
-     {
-      "captureId": "capture-f2fa82b1921836e1c3cd26d4d5ff8fa409227efa2ebb0aa985bafad8ee481a41",
-      "moduleId": "apps.poetry",
-      "configSetId": "default",
-      "sourceInstance": {
-       "id": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-       "detectorId": "default",
-       "rawVersion": "",
-       "normalizedVersion": "",
-       "evidence": {
-        "type": "path",
-        "platform": "linux"
-       }
-      },
-      "sourceInstanceId": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-      "targetInstanceId": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-      "targetCandidates": [
-       {
-        "id": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-        "moduleId": "apps.poetry",
-        "detectorId": "default",
-        "rawVersion": "",
-        "normalizedVersion": "",
-        "evidence": {
-         "type": "path",
-         "platform": "linux"
-        },
-        "targetGeneration": "g1",
-        "targetGenerationFingerprint": "412a10b0adc1bba663474bcc56106b0f80503fc22d2dfd6a2550e8043545def7",
-        "restoreModuleRevision": "b6901b880b4b1f3f0ab7a7eca455b4af21cef25f344e8ee137a340d32dd70328"
-       }
-      ],
-      "sourcePlatform": "linux",
-      "targetPlatform": "linux",
-      "sourceGeneration": "g1",
-      "sourceGenerationFingerprint": "412a10b0adc1bba663474bcc56106b0f80503fc22d2dfd6a2550e8043545def7",
-      "targetGeneration": "g1",
-      "resolution": "direct",
-      "reason": "settings_strategy_unavailable",
-      "migrationPath": [],
-      "captureModuleRevision": "b6901b880b4b1f3f0ab7a7eca455b4af21cef25f344e8ee137a340d32dd70328",
-      "restoreModuleRevision": "b6901b880b4b1f3f0ab7a7eca455b4af21cef25f344e8ee137a340d32dd70328",
-      "resolvedTargets": [
-       "/mnt/home/person/.config/pypoetry/config.toml"
-      ],
-      "status": "skipped",
-      "label": "Compatible",
-      "message": "The declared settings writer is unavailable for this config set.",
-      "remediation": "Use apply or rebuild with a supported Home Manager backend and file placement."
-     }
-    ],
-    "configResolutionSummary": {
-     "total": 2,
-     "direct": 1,
-     "migrate": 0,
-     "incompatible": 0,
-     "unknown": 1,
-     "legacyUnverified": 0,
-     "selected": 0,
-     "skipped": 2,
-     "failed": 0
-    },
-    "restoreItems": []
-   },
-   "events": [
-    {
-     "event": "phase",
-     "phase": "plan"
-    },
-    {
-     "event": "item",
-     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#poetry",
-     "driver": "nix",
-     "name": "Poetry",
-     "status": "to_install",
-     "reason": "missing",
-     "message": "Will be installed"
-    },
-    {
-     "event": "summary",
-     "phase": "plan",
-     "total": 1,
-     "success": 1,
-     "skipped": 0,
-     "failed": 0
-    },
-    {
-     "event": "phase",
-     "phase": "restore"
-    },
-    {
-     "event": "config-migration",
-     "captureId": "capture-f2fa82b1921836e1c3cd26d4d5ff8fa409227efa2ebb0aa985bafad8ee481a41",
-     "configSetId": "default",
-     "stage": "staging",
-     "status": "started",
-     "reason": null,
-     "message": "staging settings payload",
-     "remediation": null
-    },
-    {
-     "event": "config-migration",
-     "captureId": "capture-f2fa82b1921836e1c3cd26d4d5ff8fa409227efa2ebb0aa985bafad8ee481a41",
-     "configSetId": "default",
-     "stage": "staging",
-     "status": "completed",
-     "reason": null,
-     "message": "settings payload staged",
-     "remediation": null
-    },
-    {
-     "event": "config-migration",
-     "captureId": "capture-f2fa82b1921836e1c3cd26d4d5ff8fa409227efa2ebb0aa985bafad8ee481a41",
-     "configSetId": "default",
-     "stage": "validation",
-     "status": "started",
-     "reason": null,
-     "message": "validating staged settings",
-     "remediation": null
-    },
-    {
-     "event": "config-migration",
-     "captureId": "capture-f2fa82b1921836e1c3cd26d4d5ff8fa409227efa2ebb0aa985bafad8ee481a41",
-     "configSetId": "default",
-     "stage": "validation",
-     "status": "completed",
-     "reason": null,
-     "message": "staged settings validated",
-     "remediation": null
-    },
-    {
-     "event": "config-resolution",
-     "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
-     "moduleId": "apps.ripgrep",
-     "configSetId": "default",
-     "sourceInstance": {
-      "id": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-      "detectorId": "default",
-      "rawVersion": "",
-      "normalizedVersion": "",
-      "evidence": {
-       "type": "path",
-       "platform": "linux"
-      }
-     },
-     "sourceInstanceId": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
-     "targetCandidates": [],
-     "sourcePlatform": "linux",
-     "sourceGeneration": "g2",
-     "sourceGenerationFingerprint": "57322ef13d2162dd00557f1836ee628c7327e4b68456a05648830ecb8bd34c4b",
-     "resolution": "unknown",
-     "reason": "restore_filtered",
-     "migrationPath": [],
-     "captureModuleRevision": "8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2",
-     "label": "Compatibility unknown",
-     "message": "This config set was excluded by the restore filter.",
-     "remediation": "Change the restore filter to include this module and retry."
-    },
-    {
-     "event": "config-resolution",
-     "captureId": "capture-f2fa82b1921836e1c3cd26d4d5ff8fa409227efa2ebb0aa985bafad8ee481a41",
-     "moduleId": "apps.poetry",
-     "configSetId": "default",
-     "sourceInstance": {
-      "id": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-      "detectorId": "default",
-      "rawVersion": "",
-      "normalizedVersion": "",
-      "evidence": {
-       "type": "path",
-       "platform": "linux"
-      }
-     },
-     "sourceInstanceId": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-     "targetInstanceId": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-     "targetCandidates": [
-      {
-       "id": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
-       "moduleId": "apps.poetry",
-       "detectorId": "default",
-       "rawVersion": "",
-       "normalizedVersion": "",
-       "evidence": {
-        "type": "path",
-        "platform": "linux"
-       },
-       "targetGeneration": "g1",
-       "targetGenerationFingerprint": "412a10b0adc1bba663474bcc56106b0f80503fc22d2dfd6a2550e8043545def7",
-       "restoreModuleRevision": "b6901b880b4b1f3f0ab7a7eca455b4af21cef25f344e8ee137a340d32dd70328"
-      }
-     ],
-     "sourcePlatform": "linux",
-     "targetPlatform": "linux",
-     "sourceGeneration": "g1",
-     "sourceGenerationFingerprint": "412a10b0adc1bba663474bcc56106b0f80503fc22d2dfd6a2550e8043545def7",
-     "targetGeneration": "g1",
-     "resolution": "direct",
-     "reason": "settings_strategy_unavailable",
-     "migrationPath": [],
-     "captureModuleRevision": "b6901b880b4b1f3f0ab7a7eca455b4af21cef25f344e8ee137a340d32dd70328",
-     "restoreModuleRevision": "b6901b880b4b1f3f0ab7a7eca455b4af21cef25f344e8ee137a340d32dd70328",
-     "label": "Compatible",
-     "message": "The declared settings writer is unavailable for this config set.",
-     "remediation": "Use apply or rebuild with a supported Home Manager backend and file placement."
-    },
-    {
-     "event": "summary",
-     "phase": "restore",
-     "total": 0,
-     "success": 0,
-     "skipped": 0,
-     "failed": 0
-    }
-   ]
-  }
- ],
  "beforeSetup": {
   "apply": {
    "data": {
@@ -1515,7 +837,7 @@
     "manifest": {
      "path": "/mnt/profile/manifest.jsonc",
      "name": "example",
-     "hash": "55ae204f55963930"
+     "hash": ""
     },
     "summary": {
      "total": 2,
@@ -1749,7 +1071,7 @@
     "manifest": {
      "path": "/mnt/profile/manifest.jsonc",
      "name": "example",
-     "hash": "55ae204f55963930"
+     "hash": ""
     },
     "summary": {
      "total": 2,

@@ -1,233 +1,140 @@
 {
- "plan": {
-  "data": {
-   "target": "linux",
-   "settings": [
-    {
-     "appId": "vscodium-vscodium",
-     "moduleId": "apps.vscodium",
-     "id": "editor.tabSize",
-     "class": "exact",
-     "status": "drift"
-    }
-   ],
-   "manifest": {
-    "path": "/mnt/profile/manifest.jsonc",
-    "name": "example",
-    "hash": "d67b92dcb88de16a"
-   },
-   "plan": {
-    "total": 4,
-    "toInstall": 1,
-    "alreadyPresent": 0,
-    "skipped": 3
-   },
-   "actions": [
-    {
-     "type": "app",
-     "id": "vscodium-vscodium",
-     "ref": "com.vscodium.codium",
-     "driver": "flatpak",
-     "currentStatus": "missing",
-     "plannedAction": "install",
-     "displayName": "VSCodium",
-     "mapping": {
-      "sourceId": "winget:VSCodium.VSCodium",
-      "class": "exact",
-      "outcome": "same_app",
-      "moduleId": "apps.vscodium",
-      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled"
-     }
-    },
-    {
-     "type": "app",
-     "id": "notepad-plus-plus-notepad-plus-plus",
-     "ref": "",
-     "driver": "catalog",
-     "currentStatus": "skipped",
-     "plannedAction": "skip",
-     "displayName": "Notepad++",
-     "reason": "unsupported_on_linux",
-     "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
-     "mapping": {
-      "sourceId": "winget:Notepad++.Notepad++",
-      "reason": "unsupported_on_linux",
-      "suggestions": [
-       {
-        "id": "bottles",
-        "name": "Bottles",
-        "note": "Installs a Wine environment manager. Install the Windows app separately inside a bottle. Compatibility varies.",
-        "platform": "linux",
-        "from": [
-         "winget:Notepad++.Notepad++",
-         "winget:IrfanSkiljan.IrfanView",
-         "winget:PeterPawlowski.foobar2000"
-        ],
-        "install": {
-         "ref": "com.usebottles.bottles",
-         "driver": "flatpak"
-        },
-        "facts": {
-         "what": "Runs Windows apps",
-         "do": "Install the Windows app yourself, inside Bottles.",
-         "risk": "Not every Windows app works in it."
-        }
-       },
-       {
-        "id": "kate",
-        "name": "Kate",
-        "note": "The original editor's plugins and settings stay behind.",
-        "platform": "linux",
-        "from": [
-         "winget:Notepad++.Notepad++"
-        ],
-        "install": {
-         "ref": "org.kde.kate",
-         "driver": "flatpak"
-        },
-        "facts": {
-         "what": "Text editor",
-         "lose": "Notepad++ plugins do not work in it."
-        }
-       }
-      ],
-      "class": "unsupported",
-      "outcome": "stand_in",
-      "moduleId": "apps.notepad-plus-plus",
-      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
-      "facts": {
-       "what": "Text editor"
-      }
-     }
-    },
-    {
-     "type": "app",
-     "id": "sharkdp-bat",
-     "ref": "",
-     "driver": "catalog",
-     "currentStatus": "skipped",
-     "plannedAction": "skip",
-     "displayName": "bat",
-     "reason": "unsupported_on_linux",
-     "message": "No linux install in the catalogue (module apps.bat)",
-     "mapping": {
-      "sourceId": "winget:sharkdp.bat",
-      "reason": "unsupported_on_linux",
-      "class": "unsupported",
-      "outcome": "unknown",
-      "moduleId": "apps.bat"
-     }
-    },
-    {
-     "type": "app",
-     "id": "aria2-aria2",
-     "ref": "",
-     "driver": "catalog",
-     "currentStatus": "skipped",
-     "plannedAction": "skip",
-     "displayName": "aria2",
-     "reason": "unsupported_on_linux",
-     "message": "No linux install in the catalogue (module apps.aria2)",
-     "mapping": {
-      "sourceId": "winget:aria2.aria2",
-      "reason": "unsupported_on_linux",
-      "class": "unsupported",
-      "outcome": "unknown",
-      "moduleId": "apps.aria2"
-     }
-    }
-   ],
-   "modules": [
-    {
-     "moduleId": "apps.notepad-plus-plus",
-     "displayName": "Notepad++",
-     "appIds": [
-      "notepad-plus-plus-notepad-plus-plus"
-     ],
-     "files": "stays"
-    },
-    {
-     "moduleId": "apps.bat",
-     "displayName": "bat",
-     "appIds": [
-      "sharkdp-bat"
-     ],
-     "files": "stays"
-    },
-    {
-     "moduleId": "apps.vscodium",
-     "displayName": "VSCodium",
-     "appIds": [
-      "vscodium-vscodium"
-     ],
-     "files": "stays"
-    },
-    {
-     "moduleId": "apps.aria2",
-     "displayName": "aria2",
-     "appIds": [
-      "aria2-aria2"
-     ],
-     "files": "stays"
-    }
-   ],
-   "warnings": [
-    {
-     "code": "config_not_carried",
-     "message": "Local configuration and checks not carried to this system."
-    }
-   ]
+ "inspect": {
+  "profile": {
+   "name": "example",
+   "capturedAt": "2026-03-14T09:00:00Z",
+   "manifestVersion": 1,
+   "manifestPath": "/mnt/profile/manifest.jsonc"
   },
-  "events": [
+  "apps": [
    {
-    "event": "phase",
-    "phase": "plan"
+    "id": "app:aria2-aria2:1",
+    "manifestAppId": "aria2-aria2",
+    "displayName": "aria2",
+    "packageRefs": [
+     "aria2.aria2"
+    ],
+    "hasSettings": true
    },
    {
-    "event": "item",
-    "id": "notepad-plus-plus-notepad-plus-plus",
-    "driver": "catalog",
-    "name": "Notepad++",
-    "status": "skipped",
-    "reason": "unsupported_on_linux",
-    "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+    "id": "app:sharkdp-bat:1",
+    "manifestAppId": "sharkdp-bat",
+    "displayName": "bat",
+    "packageRefs": [
+     "sharkdp.bat"
+    ],
+    "hasSettings": true
    },
    {
-    "event": "item",
-    "id": "sharkdp-bat",
-    "driver": "catalog",
-    "name": "bat",
-    "status": "skipped",
-    "reason": "unsupported_on_linux",
-    "message": "No linux install in the catalogue (module apps.bat)"
+    "id": "app:notepad-plus-plus-notepad-plus-plus:1",
+    "manifestAppId": "notepad-plus-plus-notepad-plus-plus",
+    "displayName": "Notepad++",
+    "packageRefs": [
+     "Notepad++.Notepad++"
+    ],
+    "hasSettings": true
    },
    {
-    "event": "item",
-    "id": "aria2-aria2",
-    "driver": "catalog",
-    "name": "aria2",
-    "status": "skipped",
-    "reason": "unsupported_on_linux",
-    "message": "No linux install in the catalogue (module apps.aria2)"
-   },
-   {
-    "event": "item",
-    "id": "com.vscodium.codium",
-    "driver": "flatpak",
-    "name": "VSCodium",
-    "status": "missing",
-    "reason": "",
-    "message": "install"
-   },
-   {
-    "event": "summary",
-    "phase": "plan",
-    "total": 4,
-    "success": 1,
-    "skipped": 3,
-    "failed": 0
+    "id": "app:vscodium-vscodium:1",
+    "manifestAppId": "vscodium-vscodium",
+    "displayName": "VSCodium",
+    "packageRefs": [
+     "VSCodium.VSCodium"
+    ],
+    "hasSettings": true
    }
-  ]
+  ],
+  "settingsApps": [
+   {
+    "id": "settings:app:aria2-aria2:1",
+    "displayName": "aria2",
+    "associationStatus": "included",
+    "ownerId": "app:aria2-aria2:1",
+    "appId": "app:aria2-aria2:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "aria2.aria2"
+    ],
+    "moduleIds": [
+     "apps.aria2",
+     "aria2"
+    ],
+    "candidateAppIds": [
+     "app:aria2-aria2:1"
+    ],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:app:sharkdp-bat:1",
+    "displayName": "bat",
+    "associationStatus": "included",
+    "ownerId": "app:sharkdp-bat:1",
+    "appId": "app:sharkdp-bat:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "sharkdp.bat"
+    ],
+    "moduleIds": [
+     "apps.bat",
+     "bat"
+    ],
+    "candidateAppIds": [
+     "app:sharkdp-bat:1"
+    ],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:app:notepad-plus-plus-notepad-plus-plus:1",
+    "displayName": "Notepad++",
+    "associationStatus": "included",
+    "ownerId": "app:notepad-plus-plus-notepad-plus-plus:1",
+    "appId": "app:notepad-plus-plus-notepad-plus-plus:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "Notepad++.Notepad++"
+    ],
+    "moduleIds": [
+     "apps.notepad-plus-plus",
+     "notepad-plus-plus"
+    ],
+    "candidateAppIds": [
+     "app:notepad-plus-plus-notepad-plus-plus:1"
+    ],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:app:vscodium-vscodium:1",
+    "displayName": "VSCodium",
+    "associationStatus": "included",
+    "ownerId": "app:vscodium-vscodium:1",
+    "appId": "app:vscodium-vscodium:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "VSCodium.VSCodium"
+    ],
+    "moduleIds": [
+     "apps.vscodium",
+     "vscodium"
+    ],
+    "candidateAppIds": [
+     "app:vscodium-vscodium:1"
+    ],
+    "capturedEntryCount": 2,
+    "settingIds": [
+     "editor.tabSize"
+    ]
+   }
+  ],
+  "warnings": [],
+  "summary": {
+   "appCount": 4,
+   "settingsRowCount": 4,
+   "verifiedSettingsAppCount": 4,
+   "unidentifiedSettingsRowCount": 0
+  }
  },
  "apply": {
   "data": {
@@ -246,7 +153,7 @@
    "manifest": {
     "path": "/mnt/profile/manifest.jsonc",
     "name": "example",
-    "hash": "d67b92dcb88de16a"
+    "hash": ""
    },
    "summary": {
     "total": 4,
@@ -266,7 +173,6 @@
      "mapping": {
       "sourceId": "winget:VSCodium.VSCodium",
       "class": "exact",
-      "outcome": "same_app",
       "moduleId": "apps.vscodium",
       "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled"
      }
@@ -297,11 +203,6 @@
         "install": {
          "ref": "com.usebottles.bottles",
          "driver": "flatpak"
-        },
-        "facts": {
-         "what": "Runs Windows apps",
-         "do": "Install the Windows app yourself, inside Bottles.",
-         "risk": "Not every Windows app works in it."
         }
        },
        {
@@ -315,20 +216,12 @@
         "install": {
          "ref": "org.kde.kate",
          "driver": "flatpak"
-        },
-        "facts": {
-         "what": "Text editor",
-         "lose": "Notepad++ plugins do not work in it."
         }
        }
       ],
       "class": "unsupported",
-      "outcome": "stand_in",
       "moduleId": "apps.notepad-plus-plus",
-      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
-      "facts": {
-       "what": "Text editor"
-      }
+      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
      }
     },
     {
@@ -344,7 +237,6 @@
       "sourceId": "winget:sharkdp.bat",
       "reason": "unsupported_on_linux",
       "class": "unsupported",
-      "outcome": "unknown",
       "moduleId": "apps.bat"
      }
     },
@@ -361,7 +253,6 @@
       "sourceId": "winget:aria2.aria2",
       "reason": "unsupported_on_linux",
       "class": "unsupported",
-      "outcome": "unknown",
       "moduleId": "apps.aria2"
      }
     }
@@ -440,7 +331,7 @@
    "manifest": {
     "path": "/mnt/profile/manifest.jsonc",
     "name": "example",
-    "hash": "d67b92dcb88de16a"
+    "hash": ""
    },
    "summary": {
     "total": 4,
@@ -460,7 +351,6 @@
      "mapping": {
       "sourceId": "winget:VSCodium.VSCodium",
       "class": "exact",
-      "outcome": "same_app",
       "moduleId": "apps.vscodium",
       "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled"
      }
@@ -491,11 +381,6 @@
         "install": {
          "ref": "com.usebottles.bottles",
          "driver": "flatpak"
-        },
-        "facts": {
-         "what": "Runs Windows apps",
-         "do": "Install the Windows app yourself, inside Bottles.",
-         "risk": "Not every Windows app works in it."
         }
        },
        {
@@ -509,20 +394,12 @@
         "install": {
          "ref": "org.kde.kate",
          "driver": "flatpak"
-        },
-        "facts": {
-         "what": "Text editor",
-         "lose": "Notepad++ plugins do not work in it."
         }
        }
       ],
       "class": "unsupported",
-      "outcome": "stand_in",
       "moduleId": "apps.notepad-plus-plus",
-      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
-      "facts": {
-       "what": "Text editor"
-      }
+      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
      }
     },
     {
@@ -538,7 +415,6 @@
       "sourceId": "winget:sharkdp.bat",
       "reason": "unsupported_on_linux",
       "class": "unsupported",
-      "outcome": "unknown",
       "moduleId": "apps.bat"
      }
     },
@@ -555,7 +431,6 @@
       "sourceId": "winget:aria2.aria2",
       "reason": "unsupported_on_linux",
       "class": "unsupported",
-      "outcome": "unknown",
       "moduleId": "apps.aria2"
      }
     }
@@ -617,86 +492,5 @@
     "failed": 0
    }
   ]
- },
- "parts": [
-  {
-   "args": [
-    "--only",
-    "vscodium-vscodium",
-    "--restore-filter",
-    "apps.vscodium"
-   ],
-   "data": {
-    "outcome": "partial",
-    "settings": [
-     {
-      "appId": "vscodium-vscodium",
-      "moduleId": "apps.vscodium",
-      "id": "editor.tabSize",
-      "class": "exact",
-      "status": "planned"
-     }
-    ],
-    "dryRun": true,
-    "manifest": {
-     "path": "/mnt/profile/manifest.jsonc",
-     "name": "example",
-     "hash": "d67b92dcb88de16a"
-    },
-    "summary": {
-     "total": 1,
-     "success": 0,
-     "skipped": 0,
-     "failed": 0
-    },
-    "actions": [
-     {
-      "id": "vscodium-vscodium",
-      "ref": "com.vscodium.codium",
-      "driver": "flatpak",
-      "name": "VSCodium",
-      "status": "to_install",
-      "reason": "missing",
-      "manual": null,
-      "mapping": {
-       "sourceId": "winget:VSCodium.VSCodium",
-       "class": "exact",
-       "outcome": "same_app",
-       "moduleId": "apps.vscodium",
-       "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled"
-      }
-     }
-    ],
-    "warnings": [
-     {
-      "code": "config_not_carried",
-      "message": "Local configuration and checks not carried to this system."
-     }
-    ]
-   },
-   "events": [
-    {
-     "event": "phase",
-     "phase": "plan"
-    },
-    {
-     "event": "item",
-     "id": "com.vscodium.codium",
-     "driver": "flatpak",
-     "name": "VSCodium",
-     "status": "to_install",
-     "reason": "missing",
-     "message": "Will be installed"
-    },
-    {
-     "event": "summary",
-     "phase": "plan",
-     "total": 1,
-     "success": 1,
-     "skipped": 0,
-     "failed": 0
-    }
-   ]
-  }
- ]
+ }
 }

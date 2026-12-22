@@ -2,7 +2,7 @@
 
 ### Requirement: Per-module restore selection requires a matching restore-enabled preview
 
-When the user selects **Install apps and restore settings**, the GUI SHALL request a fresh restore-enabled preview before presenting module approval. When that matching preview reports modules, the GUI SHALL display per-module checkboxes and pass explicit selections as `--restore-filter`. The matching preview SHALL start with every app's settings checked that the engine can bring back, also those that it reports as `legacy_unverified`; that choice is the consent to them, and one line below it SHALL say what it means. Settings that belong to no app SHALL remain unchecked until the user selects them. The GUI SHALL keep the engine-authored compatibility message of each such module available before execution. The GUI SHALL NOT reuse module, target, or compatibility state from an install-only or different-profile preview, require an additional expert flag, or silently exclude legacy modules.
+When the user selects **Install apps and restore settings**, the GUI SHALL request a fresh restore-enabled preview before presenting module approval. When that matching preview reports modules, the GUI SHALL display per-module checkboxes and pass explicit selections as `--restore-filter`. The matching preview SHALL start with every app's settings checked that the engine can bring back, also those that it reports as `legacy_unverified`; that choice is the consent to them, and one line below it SHALL say what it means. Settings that belong to no app SHALL remain unchecked until the user selects them. A module that the user unchecked SHALL stay unchecked until the user checks it again or starts with another profile, through every retry, new preview, skipped app, changed match and change between the two choices, also when it was not offered in between. The GUI SHALL keep the engine-authored compatibility message of each such module available before execution. The GUI SHALL NOT reuse module, target, or compatibility state from an install-only or different-profile preview, require an additional expert flag, or silently exclude legacy modules.
 
 #### Scenario: Restore intent requests a matching preview
 - **GIVEN** the current result came from an install-only preview
@@ -20,6 +20,11 @@ When the user selects **Install apps and restore settings**, the GUI SHALL reque
 - **WHEN** the user presses "Retry settings preview"
 - **THEN** the other module is still checked and the first one is still unchecked
 - **AND** a module that the earlier preview did not offer is checked
+
+#### Scenario: An unchecked module goes away and comes back
+- **GIVEN** the user unchecked a module, and then skipped its app, so that the module was no longer offered
+- **WHEN** the user goes back to the default match, also when a preview in between failed
+- **THEN** the module is offered again and is still unchecked
 
 #### Scenario: Application curation survives settings preview
 - **GIVEN** the user curated the installable application selection before enabling restore
@@ -64,8 +69,8 @@ When the user selects **Install apps and restore settings**, the GUI SHALL reque
 #### Scenario: Switching back to apps only clears restore consent
 - **GIVEN** one or more modules or restore targets were selected
 - **WHEN** the user selects **Install apps only** or loads another profile
-- **THEN** selected modules and restore targets are cleared
-- **AND** a later restore-enabled preview starts from the settings of the apps again, not from the earlier selection
+- **THEN** nothing is selected and restore targets are cleared
+- **AND** a later restore-enabled preview of the same profile starts from the settings of the apps again, without those that the user unchecked
 
 ## REMOVED Requirements
 

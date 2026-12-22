@@ -18,7 +18,7 @@ import type {
   ProfileInspectionData,
   ProfileInspectionSettingsApp,
 } from "@/types";
-import { plainName } from "@/lib/setup-text";
+import { oneLine, plainName } from "@/lib/setup-text";
 import { packageCountPhrases, type SourceInventory } from "@/lib/source-inventory";
 import {
   NON_APP_SETTINGS_KINDS,
@@ -348,7 +348,7 @@ export function ProfileContentsModal({
                   className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-muted-foreground"
                   role="status"
                 >
-                  {warning.message}
+                  {oneLine(warning.message)}
                 </p>
               ))}
 
@@ -557,7 +557,7 @@ export function ProfileContentsModal({
                   app.packageRefs.length > 0 ? (
                     <div key={app.id} className="border-t pt-2">
                       <dt className="font-medium text-foreground">{app.displayName}</dt>
-                      <dd className="mt-1 break-all font-mono">{app.packageRefs.join(", ")}</dd>
+                      <dd className="mt-1 break-all font-mono">{oneLine(app.packageRefs.join(", "))}</dd>
                     </div>
                   ) : null,
                 )}
@@ -570,16 +570,16 @@ export function ProfileContentsModal({
                       {row.displayName}
                     </dt>
                     <dd className="mt-1 break-all font-mono">
-                      {row.moduleIds.join(", ")}
+                      {oneLine(row.moduleIds.join(", "))}
                     </dd>
                     {row.packageRefs.length > 0 && (
                       <dd className="mt-1 break-all font-mono">
-                        {row.packageRefs.join(", ")}
+                        {oneLine(row.packageRefs.join(", "))}
                       </dd>
                     )}
                     {row.candidateAppIds.length > 0 && (
                       <dd className="mt-1 break-all font-mono">
-                        Candidates: {row.candidateAppIds.join(", ")}
+                        Candidates: {oneLine(row.candidateAppIds.join(", "))}
                       </dd>
                     )}
                     <dd className="mt-1">
@@ -596,9 +596,9 @@ export function ProfileContentsModal({
                   .map((warning) => (
                     <div key={warning.code} className="border-t pt-2">
                       <dt className="font-medium text-foreground">
-                        {warning.code}
+                        {oneLine(warning.code)}
                       </dt>
-                      <dd>{warning.message}</dd>
+                      <dd>{oneLine(warning.message)}</dd>
                     </div>
                   ))}
                 </dl>

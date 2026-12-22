@@ -193,6 +193,17 @@ describe('SetupFlow — Config-only (manual) app distinction', () => {
     expect(screen.getByText('Claude Code')).toBeInTheDocument();
   });
 
+  it('does not list settings that the engine cannot bring back', async () => {
+    const preview = makePreviewWithManualApps();
+    await navigateToPreview({
+      ...preview,
+      configResolutions: [{ captureId: 'capture-1', moduleId: 'apps.claude-code', configSetId: 'all', targetCandidates: [], resolution: 'incompatible', status: 'skipped', reason: 'migration_path_missing', migrationPath: [], resolvedTargets: [], label: 'Label', message: 'Message', remediation: null }],
+    });
+    expect(screen.getByText('Adobe Lightroom Classic')).toBeInTheDocument();
+    expect(screen.queryByText('Claude Code')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 settings' })).toBeInTheDocument();
+  });
+
   it('does not show the settings-only section when no manual apps exist', async () => {
     await navigateToPreview(makePreviewWingetOnly());
 

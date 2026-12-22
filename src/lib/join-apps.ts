@@ -8,6 +8,7 @@
 
 import type { ApplyAction, EndstateVerifyData } from '@/types';
 import type { AppEvent } from './apply-utils';
+import { oneLine, plainName } from './setup-text';
 import { splitPackageIdentity } from './source-inventory';
 
 /** Endstate's own catalogue module. The engine never reports the app present on Linux or macOS (cli-json-contract.md). */
@@ -241,7 +242,7 @@ function rowEvent(row: ApplyAction, events: AppEvent[], configModuleMap: Record<
   const event: AppEvent = row.thisApp
     ? { ...lead, statusKey: 'present', action: 'OK', reason: undefined, secondary: THIS_APP_TEXT, title: undefined }
     : lead;
-  const name = row.name ?? event.name;
+  const name = plainName(row.name, event.name) || undefined;
   const sources = entriesOf(row).flatMap(entry => {
     const source = sourceOf(entry);
     return source ? [{ label: SOURCE_LABELS[source.manager] ?? source.manager, ref: source.ref }] : [];
@@ -255,7 +256,7 @@ function rowEvent(row: ApplyAction, events: AppEvent[], configModuleMap: Record<
     name,
     ...(settingsRef ? { ref: settingsRef } : {}),
     secondary: [labels.join(', '), event.secondary].filter(Boolean).join(' \u00b7 '),
-    title: [event.title, ...sources.map(source => `${source.label} \u00b7 ${source.ref}`)].filter(Boolean).join('\n'),
+    title: [event.title, ...sources.map(source => `${source.label} \u00b7 ${oneLine(source.ref)}`)].filter(Boolean).join('\n'),
   };
 }
 

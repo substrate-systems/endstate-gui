@@ -61,6 +61,7 @@ import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow } from '.
 import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
+import { moduleNamesFromInspection, needsModuleNames } from './lib/setup-settings';
 import { readProfilePackages } from './lib/profile-packages';
 import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
@@ -2255,6 +2256,11 @@ function AppContent() {
       throw new Error(applyResult.envelope ? 'Preview failed' : 'Preview result unavailable');
     }
 
+    // Without the names the preview still stands, so a failed look into the file only leaves them out.
+    const moduleNames = envelopeData && state.capabilities?.data?.features?.profileInspection === true && needsModuleNames(envelopeData)
+      ? await inspectProfileContents(settings, profilePath).then(moduleNamesFromInspection, () => undefined)
+      : undefined;
+
     return {
       success: previewSuccess,
       error: previewError,
@@ -2274,6 +2280,7 @@ function AppContent() {
       configResolutionSummary: envelopeData?.configResolutionSummary,
       warnings: envelopeData?.warnings,
       settings: envelopeData?.settings,
+      moduleNames,
       destinationChoices: savedChoices?.apps,
       destinationChoicesPath: savedChoices?.path ?? undefined,
     };

@@ -19,7 +19,7 @@ import { getRestoreUiStatus, RESTORE_OUTCOME_ORDER } from './apply-utils';
 import type { ArtifactEvent, RestoreItemEvent } from './streaming-events';
 import type { RestoreModuleRef, RestoreResultStatus } from '../types';
 import { appModuleKey, settingsKind } from './settings-kind';
-import { plainName } from './setup-text';
+import { oneLine, plainName } from './setup-text';
 
 /**
  * Resolution context sourced from the preview/apply envelope. Both fields are
@@ -139,7 +139,7 @@ function restoreRowSecondary(event: RestoreItemEvent, preview = false): string |
 /** Full raw source→target detail, for a hover title / disclosure only. */
 export function restoreRowTitle(event: RestoreItemEvent): string {
   // A restore type with no source file (such as `registry-set`) has only a target.
-  const detail = event.source ? `${event.source} → ${event.target}` : event.target;
+  const detail = oneLine(event.source ? `${event.source} → ${event.target}` : event.target);
   const message = event.message?.trim();
   return isRegistryRestore(event) && message ? `${detail}\n${message}` : detail;
 }

@@ -1191,7 +1191,7 @@ export function reconcileLiveActivity(
       ...(statusKey === 'failed'
         ? {
             ...failureText(
-              row.noun === 'package' ? row.shown : (action.name ?? existing?.name ?? action.id),
+              row.noun === 'package' ? row.shown : plainName(action.name, existing?.name, action.id),
               action.message,
               dryRun ? 'check' : 'install',
               row,

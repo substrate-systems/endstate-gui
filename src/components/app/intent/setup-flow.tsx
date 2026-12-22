@@ -81,7 +81,7 @@ import { UndoFacts } from './undo-facts';
 import { finishRestore, passRestore, revertChanges, undoRunFiles, type RevertResult, type RollbackResult } from '@/lib/run-undo';
 import { lookAtOwnUndo, lookAtUndo, offerWaits, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
-import { defaultModules, isSelectableSetting, isUnverified, settingsOffered } from '@/lib/setup-settings';
+import { changeSettingsChoice, chosenSettings, isSelectableSetting, isUnverified, settingsNamed, settingsOffered, withoutChecked, type SettingsChoice } from '@/lib/setup-settings';
 import { allEntries, entriesOf } from '@/lib/join-apps';
 import { GOES_ON, type UndoRefusal } from '@/lib/undo-refusal';
 import { problem, settingFacts, undoResult, type UndoResult } from '@/lib/undo-result';
@@ -209,6 +209,8 @@ interface PreviewResult {
   configResolutionSummary?: ConfigResolutionSummary;
   warnings?: CommandWarning[];
   settings?: EndstateApplyData['settings'];
+  /** The names of the settings in the file, by module key, from the engine's look into it. */
+  moduleNames?: Record<string, string>;
   destinationChoices?: DestinationChoices;
   destinationChoicesPath?: string;
 }
@@ -578,7 +580,10 @@ export function SetupFlow({
   const [errorRemediation, setErrorRemediation] = useState<string | null>(null);
   const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
   const [restoreIntent, setRestoreIntent] = useState<RestoreIntent>('apps-only');
-  const [selectedModules, setSelectedModules] = useState<string[]>([]);
+  // The one place that keeps what the person checked and unchecked. What is selected follows from it and from the
+  // preview, so no preview, retry or changed match can undo a choice of theirs.
+  const [settingsChoice, setSettingsChoice] = useState<SettingsChoice>({});
+  const selectedModules = restoreIntent === 'apps-and-settings' ? chosenSettings(previewResult, settingsChoice) : [];
   const [restoreTargets, setRestoreTargets] = useState<RestoreTargetMapping[]>([]);
   // Per-app picker: manifest app ids the user left OUT of the run (default
   // none). Kept as exclusions, so an app that a destination choice makes
@@ -604,16 +609,10 @@ export function SetupFlow({
   } | null>(null);
   const previewedProfilePathRef = useRef<string | null>(null);
   const recentlyImportedCardRef = useRef<HTMLDivElement | null>(null);
-  const previewModuleDisplayNames = moduleDisplayNameMap(settingsOffered(previewResult));
-  const applyModuleDisplayNames = moduleDisplayNameMap(
-    applyResult?.restoreModulesAvailable?.length
-      ? applyResult.restoreModulesAvailable
-      : settingsOffered(previewResult),
-  );
-  const previewProfileConfigMap = profileConfigModuleMap(
-    previewResult?.configModuleMap,
-    previewResult?.restoreModulesAvailable,
-  );
+  // Also the settings that do not come have a name on their card.
+  const previewModuleDisplayNames = moduleDisplayNameMap(previewResult ? settingsNamed(previewResult) : []);
+  const applyModuleDisplayNames = { ...previewModuleDisplayNames, ...moduleDisplayNameMap(applyResult?.restoreModulesAvailable) };
+  const previewProfileConfigMap = profileConfigModuleMap(previewResult?.configModuleMap, settingsOffered(previewResult));
   const applyRestoreModules = applyResult?.restoreModulesAvailable?.length
     ? applyResult.restoreModulesAvailable
     : previewResult?.restoreModulesAvailable;
@@ -708,7 +707,7 @@ export function SetupFlow({
       setErrorRemediation(null);
       setActiveFilters(new Set());
       setRestoreIntent('apps-only');
-      setSelectedModules([]);
+      setSettingsChoice({});
       setRestoreTargets([]);
       setUntickedAppIds(new Set());
       previewedProfilePathRef.current = null;
@@ -817,10 +816,15 @@ export function SetupFlow({
     });
   };
 
+  // A row that stands for settings alone says that Endstate brings them back, so it is there only for those on offer.
+  const offeredKeys = new Set(settingsOffered(previewResult).map((ref) => appModuleKey(ref.id)));
+  const standsForWhatComes = (e: AppEvent) => !isConfigOnlyApp(e, previewSynthesizedAppIds)
+    || offeredKeys.has(appModuleKey(previewResult?.configModuleMap?.[e.app] ?? e.app));
+
   // The rows the results list shows. A rollback removes packages, so afterwards their rows go; a
   // revert puts settings and files back, so afterwards the settings rows and the settings-only
   // entries go too.
-  const applyEvents = (applyResult?.appEvents ?? []).filter(e => {
+  const applyEvents = (applyResult?.appEvents ?? []).filter(standsForWhatComes).filter(e => {
     const installRow = isAppRow(e) && !isConfigOnlyApp(e, applySynthesizedAppIds);
     return installRow ? !appsUndone : !filesUndone;
   });
@@ -848,7 +852,7 @@ export function SetupFlow({
   const handleSelectProfile = (profile: DiscoveredProfile) => {
     setSelectedProfile(profile);
     setRestoreIntent('apps-only');
-    setSelectedModules([]);
+    setSettingsChoice({});
     setRestoreTargets([]);
     previewedProfilePathRef.current = null;
     setUntickedAppIds(new Set());
@@ -859,9 +863,7 @@ export function SetupFlow({
     profile: DiscoveredProfile,
     intent: RestoreIntent,
     destinationChoices?: DestinationChoices,
-    keepSelection = !!destinationChoices,
   ) => {
-    const offeredBefore = new Set(settingsOffered(previewResult).map(module => module.id));
     const generation = previewGenerationRef.current + 1;
     previewGenerationRef.current = generation;
     activePreviewRef.current = {
@@ -875,7 +877,6 @@ export function SetupFlow({
     setErrorMessage('');
     setErrorRemediation(null);
     setActiveFilters(new Set());
-    if (!keepSelection) setSelectedModules([]);
     setRestoreTargets([]);
     try {
       const result = await onPreview(profile, {
@@ -884,10 +885,6 @@ export function SetupFlow({
       });
       if (!previewIsActive(profile, intent, generation)) return;
       setPreviewResult(result);
-      const offered = new Set(settingsOffered(result).map(module => module.id));
-      // The person has not seen these yet, so the choice to restore settings covers them.
-      const added = intent === 'apps-and-settings' ? defaultModules(result).filter(id => !keepSelection || !offeredBefore.has(id)) : [];
-      setSelectedModules(current => [...(keepSelection ? current.filter(id => offered.has(id)) : []), ...added]);
       previewedProfilePathRef.current = profile.path;
       setPhase('preview-done');
     } catch (err) {
@@ -897,6 +894,12 @@ export function SetupFlow({
       setErrorRemediation(err instanceof EngineEnvelopeError ? err.remediation ?? null : null);
       setPhase('error');
     }
+  };
+
+  const chooseIntent = (profile: DiscoveredProfile, intent: RestoreIntent) => {
+    setRestoreIntent(intent);
+    if (intent === 'apps-only') setSettingsChoice(withoutChecked);
+    void handlePreview(profile, intent);
   };
 
   const handleReviewImportedProfile = (profile: DiscoveredProfile) => {
@@ -924,10 +927,10 @@ export function SetupFlow({
     void handlePreview(selectedProfile, restoreIntent, choices);
   };
 
-  /** Look again after the person ran the setup in a terminal; what they chose stays chosen. */
-  const checkSetupAgain = () => {
+  /** Look again: after the person ran the setup in a terminal, and after a run that did not go through. */
+  const checkAgain = () => {
     if (!selectedProfile || interactionBlocked) return;
-    void handlePreview(selectedProfile, restoreIntent, previewResult?.destinationChoices, true);
+    void handlePreview(selectedProfile, restoreIntent, previewResult?.destinationChoices);
   };
 
   const handleApply = (backendSetup?: BackendSetupAnswer) => oneRun(async () => {
@@ -999,7 +1002,7 @@ export function SetupFlow({
     setErrorMessage('');
     setErrorRemediation(null);
     setRestoreIntent('apps-only');
-    setSelectedModules([]);
+    setSettingsChoice({});
     setRestoreTargets([]);
     setUntickedAppIds(new Set());
     previewedProfilePathRef.current = null;
@@ -1569,12 +1572,13 @@ export function SetupFlow({
             configMap,
             previewSynthesizedAppIds,
           );
+          const listedEvents = previewResult.appEvents.filter(standsForWhatComes);
           const previewSettingsRowCount = settingsRowCount(
-            previewResult.appEvents,
+            listedEvents,
             configMap,
             previewSynthesizedAppIds,
           );
-          const allFilteredEvents = filterEvents(previewResult.appEvents, configMap, previewSynthesizedAppIds);
+          const allFilteredEvents = filterEvents(listedEvents, configMap, previewSynthesizedAppIds);
           const wingetEvents = allFilteredEvents.filter(e => !isConfigOnlyApp(e, previewSynthesizedAppIds));
           const configOnlyEvents = allFilteredEvents.filter(e => isConfigOnlyApp(e, previewSynthesizedAppIds));
           const showConfigOnlySection = configOnlyEvents.length > 0 && (activeFilters.size === 0 || activeFilters.has('settings'));
@@ -1632,7 +1636,7 @@ export function SetupFlow({
                   </div>
                 )}
 
-                <CommandWarningList warnings={withoutBackendSetup(previewResult.warnings)} actions={previewResult.actions} />
+                <CommandWarningList warnings={withoutBackendSetup(previewResult.warnings)} actions={previewResult.actions} moduleNames={previewResult.moduleNames} />
                 <DestinationSetupDetails
                   needsSetup={previewSetup.state !== 'none'}
                   actions={previewResult.actions}
@@ -1862,10 +1866,7 @@ export function SetupFlow({
                       restoreIntent={restoreIntent}
                       onRestoreIntentChange={(intent) => {
                         if (intent === restoreIntent || !selectedProfile) return;
-                        setRestoreIntent(intent);
-                        setSelectedModules([]);
-                        setRestoreTargets([]);
-                        void handlePreview(selectedProfile, intent);
+                        chooseIntent(selectedProfile, intent);
                       }}
                       configModuleCount={settingsCount}
                       unverified={isUnverified((previewResult.configResolutions ?? []).filter(item => isSelectedConfigModule(item.moduleId, selectedModules)))}
@@ -1893,7 +1894,7 @@ export function SetupFlow({
                         files: [],
                       });
                       const handleSelectionChange = (moduleIds: string[]) => {
-                        setSelectedModules(moduleIds);
+                        setSettingsChoice(choice => changeSettingsChoice(choice, previewResult, moduleIds));
                         const allowedCaptureIds = selectedCaptureIds(
                           previewResult.configResolutions,
                           moduleIds,
@@ -1974,7 +1975,7 @@ export function SetupFlow({
                 {/* Next to the run button, which must not hide that a setup is part of the run. */}
                 <BackendSetupNotice setup={previewSetup} rows={previewResult.actions}>
                   {previewSetup.state === 'needs-terminal' && (
-                    <Button variant="secondary" size="sm" disabled={interactionBlocked} onClick={checkSetupAgain}>
+                    <Button variant="secondary" size="sm" disabled={interactionBlocked} onClick={checkAgain}>
                       Check again
                     </Button>
                   )}
@@ -1984,7 +1985,7 @@ export function SetupFlow({
                   {previewResult.success === false
                     && selectedProfile
                     && restoreIntent === 'apps-and-settings' && (
-                      <Button onClick={() => void handlePreview(selectedProfile, 'apps-and-settings', previewResult.destinationChoices, true)}>
+                      <Button onClick={checkAgain}>
                         Retry settings preview
                       </Button>
                     )}
@@ -2158,7 +2159,7 @@ export function SetupFlow({
                       </Button>
                     )}
                     {(applySetup.state === 'needs-terminal' || applySetup.state === 'blocked') && (
-                      <Button variant="secondary" size="sm" disabled={interactionBlocked} onClick={checkSetupAgain}>
+                      <Button variant="secondary" size="sm" disabled={interactionBlocked} onClick={checkAgain}>
                         Check again
                       </Button>
                     )}
@@ -2173,7 +2174,7 @@ export function SetupFlow({
                     </Button>
                   </div>
                 )}
-                {!appsUndone && <CommandWarningList warnings={withoutBackendSetup(applyResult.warnings)} actions={applyResult.actions} />}
+                {!appsUndone && <CommandWarningList warnings={withoutBackendSetup(applyResult.warnings)} actions={applyResult.actions} moduleNames={previewResult?.moduleNames} />}
                 {!appsUndone && <DestinationSetupDetails needsSetup={applyNeedsSetup} actions={applyResult.actions} />}
                 {!appsUndone && <SetupSettingResults items={applyResult.settings} actions={applyResult.actions} warnings={applyResult.warnings} />}
                 {restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (
@@ -2761,6 +2762,12 @@ export function SetupFlow({
                   </div>
                 </div>
                 <div className="mt-2 flex items-center gap-2">
+                  {/* A run that failed keeps its preview. The next look at the computer shows what it changed, if anything. */}
+                  {selectedProfile && previewResult !== null && (
+                    <Button onClick={checkAgain}>
+                      Back to your choices
+                    </Button>
+                  )}
                   {selectedProfile && restoreIntent === 'apps-and-settings' && (
                     <>
                       {previewResult === null && (
@@ -2770,12 +2777,7 @@ export function SetupFlow({
                       )}
                       <Button
                         variant="secondary"
-                        onClick={() => {
-                          setRestoreIntent('apps-only');
-                          setSelectedModules([]);
-                          setRestoreTargets([]);
-                          void handlePreview(selectedProfile, 'apps-only');
-                        }}
+                        onClick={() => chooseIntent(selectedProfile, 'apps-only')}
                       >
                         Continue with apps only
                       </Button>

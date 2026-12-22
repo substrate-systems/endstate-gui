@@ -81,6 +81,7 @@ Whoever made a setup wrote the names in it: of apps, packages, settings, files a
 - **WHEN** a setup names an app with a line break, a control character or a direction character
 - **THEN** its rows show the name on one line without them
 - **AND** a name without anything left to show falls back to the id
+- **AND** the same holds for the name from `profile inspect`, the words of a module id, and the ids, package references and warnings under "Details"
 
 #### Scenario: A name stands in a sentence
 
@@ -151,15 +152,26 @@ The GUI SHALL present only options supplied by the engine for the current destin
 - **THEN** the GUI refreshes the preview with the updated choices
 - **AND** apply and verify use those choices for the same destination profile
 
-### Requirement: Settings that the engine does not speak of are not offered
+### Requirement: Only settings that the engine can bring back are offered
 
-An engine lists the settings that it restores in `restoreModulesAvailable` on Windows only. Elsewhere it sends a config resolution for each capture and a row for each preference, and no name for settings that it leaves on another system. The GUI SHALL offer, count and send only settings that one of these names and that the engine can bring back. It SHALL NOT read them from the file's `metadata.json`, whose `configModulesIncluded` holds module ids and says nothing about this computer.
+The GUI SHALL offer, count, check and send only settings that the engine names and can bring back. The engine speaks of them in the list `restoreModulesAvailable`, in config resolutions, in preference rows and in `config_not_carried` warnings. A no in one of the others SHALL win over the list, which on Linux can hold settings that do not come. The GUI SHALL NOT read settings from the file's `metadata.json`, which says nothing about this computer.
 
 #### Scenario: A file with settings from another system
 - **GIVEN** a Windows file with the settings of three apps, and a preview on Linux that names one preference of one of them
 - **WHEN** the preview completes
 - **THEN** the GUI offers the settings of that one app, and shows the engine's warning about the others
 - **AND** no count and no `--restore-filter` includes the others
+
+#### Scenario: The engine lists settings that it does not carry
+- **GIVEN** a Windows file that names no source system, and a preview on Linux whose `restoreModulesAvailable` holds a module that a `config_not_carried` warning names
+- **WHEN** the preview completes
+- **THEN** that module is not offered, not counted and not listed as "Settings only", and no `--restore-filter` includes it
+- **AND** the warning shows the app's name in place of the module id
+
+#### Scenario: A resolution takes back what the list holds
+- **GIVEN** a listed module whose only config resolution is `incompatible`, failed, or skipped for a reason that no later step of the run can change
+- **WHEN** the restore-enabled preview completes
+- **THEN** that module is not offered, and the card with the engine's message about it still has its name
 
 #### Scenario: A file with settings from this system
 - **GIVEN** a Linux file with the settings of two apps, and a preview without `restoreModulesAvailable` that has a config resolution for each
@@ -170,7 +182,27 @@ An engine lists the settings that it restores in `restoreModulesAvailable` on Wi
 - **GIVEN** a computer without the package manager, an app row with the reason `backend_unavailable`, and a config resolution with the reason `target_detection_failed`, because the engine cannot look for the app yet
 - **WHEN** the user selects **Install apps and restore settings**
 - **THEN** its settings are offered and checked, because the run sets the package manager up, installs the app and looks again
-- **AND** without such an app row that reason means that the settings cannot come back, and they are not offered
+- **AND** without such an app row, or when their own app does not wait, that reason means that the settings cannot come back, and they are not offered
+- **AND** settings that belong to no app wait for no package manager, so with that reason they are not offered
+
+#### Scenario: The engine refuses the run
+- **GIVEN** a run with some apps left out that the engine refuses
+- **WHEN** the error is shown and the user presses "Back to your choices"
+- **THEN** a new preview opens with the same apps and settings unchecked as before
+
+### Requirement: Settings have a name on every screen
+
+The GUI SHALL show the settings of a module by a name and never by the module id. It SHALL take the name that the engine lists, else the one from the engine's `profile inspect`, else the name of the app, else the words of the id. Each of these comes from the setup, so the rule for a name from a setup SHALL hold for it, wherever the name was found.
+
+#### Scenario: The engine names a module only in its look into the file
+- **GIVEN** a preview that has a config resolution for a module and no name for it, and an engine that supports `profile inspect`
+- **WHEN** the settings are offered
+- **THEN** the box, the cards and the engine's warnings show the name from `profile inspect`
+
+#### Scenario: No source has a name
+- **GIVEN** the module `desktop.example-clock` and an engine that names it nowhere
+- **WHEN** its settings are offered
+- **THEN** the box reads "Example clock"
 
 ### Requirement: Settings outcomes and run undo use the engine's result
 
