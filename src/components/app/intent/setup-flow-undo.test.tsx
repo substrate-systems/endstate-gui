@@ -304,6 +304,15 @@ describe('SetupFlow — Undo settings', () => {
       await screen.findByText('Some changes undone');
       expect(onExecute).toHaveBeenCalledWith(true);
     });
+
+    it('does not offer the setup before it when the engine cannot pass over a run', async () => {
+      const blocked = makeRevertResult({ dryRun: true, revertedRestoreRunId: null, revertCount: 0, pendingCount: 1, results: [waiting] });
+      renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(blocked)} onUndoExecute={vi.fn()} />);
+
+      screen.getByRole('button', { name: /undo changes/i }).click();
+      expect(await screen.findByText('These settings cannot be undone right now')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Undo the setup before it' })).not.toBeInTheDocument();
+    });
   });
 
   it('shows undo-error with counts on partial failure', async () => {
