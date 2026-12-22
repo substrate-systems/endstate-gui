@@ -401,7 +401,7 @@ describe('App native profile drag ownership', () => {
     const importedCard = await screen.findByTestId('profile-card-dropped-profile');
     expect(importedCard).toHaveTextContent('Imported');
     expect(importedCard).toHaveTextContent('Review setup');
-    expect(screen.queryByText('Undo the changes from your last setup')).not.toBeInTheDocument();
+    expect(screen.queryByText('Undo the changes from a setup')).not.toBeInTheDocument();
   });
 
 });

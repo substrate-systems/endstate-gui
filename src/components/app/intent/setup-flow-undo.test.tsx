@@ -43,6 +43,15 @@ function makeRevertResult(
   };
 }
 
+/** The engine's record of one apply run that changed packages. */
+const oneRecordedRun = async () => ({
+  success: true,
+  envelope: {
+    schemaVersion: '1.0', cliVersion: 'test', command: 'generations', runId: 'g', timestampUtc: '2026-12-21T00:00:00Z', success: true,
+    data: { generations: [{ runId: 'run-1' }] },
+  },
+}) as never;
+
 function makeErrorResult(message: string): EngineExecResult<EndstateEnvelope<EndstateRevertData>> {
   return {
     success: false,
@@ -227,7 +236,7 @@ describe('SetupFlow — Undo settings', () => {
       expect(screen.getByText('Changes undone')).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/3 settings restored successfully/i)).toBeInTheDocument();
+    expect(screen.getByText(/3 settings restored to how they were before/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /done/i })).toBeInTheDocument();
   });
 
@@ -297,9 +306,8 @@ describe('SetupFlow — Undo settings', () => {
       expect(await screen.findByText('These settings cannot be undone right now')).toBeInTheDocument();
       expect(screen.getByText(/Log in to a Plasma session/)).toBeInTheDocument();
       expect(screen.queryByText('Nothing to undo')).not.toBeInTheDocument();
-      expect(onDryRun).toHaveBeenLastCalledWith(false);
 
-      screen.getByRole('button', { name: 'Undo the setup before it' }).click();
+      screen.getByRole('button', { name: 'Show that undo' }).click();
       (await screen.findByRole('button', { name: /^undo$/i })).click();
       await screen.findByText('Some changes undone');
       expect(onExecute).toHaveBeenCalledWith(true);
@@ -327,13 +335,14 @@ describe('SetupFlow — Undo settings', () => {
       expect(await screen.findByText('1 setting stays as you changed it')).toBeInTheDocument();
     });
 
-    it('does not offer the setup before it when the engine cannot pass over a run', async () => {
+    it('never sends the flag to pass over a run to an engine that does not know it', async () => {
       const blocked = makeRevertResult({ dryRun: true, revertedRestoreRunId: null, revertCount: 0, pendingCount: 1, results: [waiting] });
-      renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(blocked)} onUndoExecute={vi.fn()} />);
+      const onDryRun = vi.fn().mockResolvedValue(blocked);
+      renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={vi.fn()} />);
 
       screen.getByRole('button', { name: /undo changes/i }).click();
       expect(await screen.findByText('These settings cannot be undone right now')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Undo the setup before it' })).not.toBeInTheDocument();
+      expect(onDryRun.mock.calls).toEqual([[false]]);
     });
   });
 
@@ -466,7 +475,7 @@ describe('SetupFlow — Undo refused by the engine', () => {
     await waitFor(() => {
       expect(screen.getByText('Nothing was undone')).toBeInTheDocument();
     });
-    expect(screen.getByText(/edited after your last setup/i)).toBeInTheDocument();
+    expect(screen.getByText(/edited after Endstate restored it/i)).toBeInTheDocument();
     expect(screen.getByText(engineRemediation)).toBeInTheDocument();
     expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
     expect(screen.queryByText('Failed to preview the revert.')).toBeNull();
@@ -538,7 +547,7 @@ describe('SetupFlow — Undo refused by the engine', () => {
       expect(screen.getByText('Undo has to finish a restore first')).toBeInTheDocument();
     });
     expect(screen.getByText(/restore was interrupted/i)).toBeInTheDocument();
-    expect(screen.getByText('Choose Undo to finish it and undo your last setup.')).toBeInTheDocument();
+    expect(screen.getByText(/^Choose Undo to try to put back what it changed\./)).toBeInTheDocument();
     expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
     expect(onExecute).not.toHaveBeenCalled();
 
@@ -555,7 +564,7 @@ describe('SetupFlow — Undo refused by the engine', () => {
     const onDryRun = vi.fn().mockResolvedValue(
       makeRefusalResult('store_unreadable', {
         message: 'Not recovery_required and not target_changed_since_restore: the store is unreadable.',
-        remediation: 'Do not show this remediation for an unknown reason.',
+        remediation: 'Restart the computer. Then run the command again.',
       }),
     );
 
@@ -571,7 +580,8 @@ describe('SetupFlow — Undo refused by the engine', () => {
     expect(screen.getByText(/the store is unreadable/i)).toBeInTheDocument();
     expect(screen.queryByText('Nothing was undone')).toBeNull();
     expect(screen.queryByText('Undo has to finish a restore first')).toBeNull();
-    expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
+    expect(screen.getByText('Restart the computer. Then run the command again.')).toBeInTheDocument();
+    expect(screen.getByText(/^Cause: .*sha256 mismatch/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^undo$/i })).toBeNull();
   });
 });
@@ -600,7 +610,7 @@ describe('SetupFlow — an undo preview that fails', () => {
 
 describe('SetupFlow — a run that was undone', () => {
   const profile = { name: 'editor', path: '/profiles/editor.jsonc', displayName: 'Editor setup' };
-  const rollback = async (_runId: string | undefined, dryRun: boolean) => ({
+  const rollback = async (_runId: string, dryRun: boolean) => ({
     success: true,
     envelope: {
       schemaVersion: '1.0', cliVersion: 'test', command: 'rollback', runId: 'rb', timestampUtc: '2026-12-20T00:00:00Z', success: true,
@@ -648,7 +658,7 @@ describe('SetupFlow — a run that was undone', () => {
       actions,
     });
     // An engine before 2.35.7 repeats the apply's note in its rollback result.
-    const rollbackRepeatingTheNote = async (_runId: string | undefined, dryRun: boolean) => ({
+    const rollbackRepeatingTheNote = async (_runId: string, dryRun: boolean) => ({
       success: true,
       envelope: {
         schemaVersion: '1.0', cliVersion: 'test', command: 'rollback', runId: 'rb', timestampUtc: '2026-12-20T00:00:00Z', success: true,
@@ -731,7 +741,7 @@ describe('SetupFlow — a run that was undone', () => {
       configModuleMap: preview.configModuleMap,
       configResolutions: [resolution],
     });
-    const rollbackRemoving = async (_runId: string | undefined, dryRun: boolean) => ({
+    const rollbackRemoving = async (_runId: string, dryRun: boolean) => ({
       success: true,
       envelope: {
         schemaVersion: '1.0', cliVersion: 'test', command: 'rollback', runId: 'rb', timestampUtc: '2026-12-20T00:00:00Z', success: true,
@@ -787,7 +797,7 @@ describe('SetupFlow — a run that was undone', () => {
       actions,
       configModuleMap: preview.configModuleMap,
     });
-    const rollbackRemoving = async (_runId: string | undefined, dryRun: boolean) => ({
+    const rollbackRemoving = async (_runId: string, dryRun: boolean) => ({
       success: true,
       envelope: {
         schemaVersion: '1.0', cliVersion: 'test', command: 'rollback', runId: 'rb', timestampUtc: '2026-12-21T00:00:00Z', success: true,
@@ -826,33 +836,31 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
   }
   const undoable = { removedRefs: ['org.example.Editor'], removedPackages: [{ id: 'Editor', ref: 'org.example.Editor' }], settings: [{ appId: 'Editor', moduleId: 'apps.editor', id: 'fontSize', class: 'exact', status: 'planned' }] };
 
-  async function openUndoEntry(onRollbackRun: (runId: string | undefined, dryRun: boolean) => Promise<never>) {
+  async function openUndoEntry(onRollbackRun: (runId: string, dryRun: boolean) => Promise<never>) {
     renderWithProviders(
-      <SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(makeNoHistoryResult())} onUndoExecute={vi.fn()} onRollbackRun={onRollbackRun} />,
+      <SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(makeNoHistoryResult())} onUndoExecute={vi.fn()} onRollbackRun={onRollbackRun} onListGenerations={oneRecordedRun} />,
     );
     await userEvent.click(screen.getByRole('button', { name: /undo changes/i }));
   }
 
   it('opens the newest run\'s undo preview, not "Nothing to undo", when the restore journal is empty', async () => {
-    const onRollbackRun = vi.fn(async (_runId: string | undefined, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
+    const onRollbackRun = vi.fn(async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
     await openUndoEntry(onRollbackRun);
     expect(await screen.findByText('Undo preview')).toBeInTheDocument();
-    expect(screen.getByText('Undo the changes from your last setup')).toBeInTheDocument();
-    // The flow holds no run here, so the package shows its own ref and never the manifest id the engine paired with it.
+        // The flow holds no run here, so the package shows its own ref and never the manifest id the engine paired with it.
     expect(screen.getByText('To remove · org.example.Editor')).toBeInTheDocument();
     expect(screen.queryByText('To remove · Editor')).toBeNull();
     expect(screen.queryByText('Nothing to undo')).toBeNull();
-    expect(onRollbackRun).toHaveBeenCalledWith(undefined, true);
+    expect(onRollbackRun).toHaveBeenCalledWith('run-1', true);
   });
 
-  it('confirms that undo for the newest run, with no run id, and does not claim the whole setup is gone', async () => {
-    const onRollbackRun = vi.fn(async (_runId: string | undefined, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
+  it('does not claim the whole setup is gone when it holds no data of the run', async () => {
+    const onRollbackRun = vi.fn(async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
     await openUndoEntry(onRollbackRun);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     // The flow holds no run here and the rollback result says nothing of placed files, so nothing proves them gone.
     expect(await screen.findByText('Undo finished, other files may stay')).toBeInTheDocument();
     expect(screen.queryByText('Undo complete')).toBeNull();
-    expect(onRollbackRun).toHaveBeenLastCalledWith(undefined, false);
   });
 
   describe('with the run still on screen', () => {
@@ -862,7 +870,7 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     // Applies a setup, then starts the undo as the command palette does, while the results still show.
     async function undoFromTheResults(
       run: Record<string, unknown>,
-      onRollbackRun: (runId: string | undefined, dryRun: boolean) => Promise<never> = async (_runId, dryRun) => rollbackAnswer(dryRun, undoable),
+      onRollbackRun: (runId: string, dryRun: boolean) => Promise<never> = async (_runId, dryRun) => rollbackAnswer(dryRun, undoable),
     ) {
       const props = {
         ...baseProps, profiles: [editorProfile], onVerifyRun: vi.fn(),
@@ -872,7 +880,7 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
           appEvents: [{ app: 'Editor', action: 'INSTALLED', name: 'Editor', timestamp: 1, statusKey: 'installed' }],
           ...run,
         }),
-        onRollbackRun,
+        onRollbackRun, onListGenerations: oneRecordedRun,
         onUndoDryRun: vi.fn().mockResolvedValue(makeNoHistoryResult()), onUndoExecute: vi.fn(),
       };
       const view = renderWithProviders(<SetupFlow {...props} />);
@@ -895,20 +903,17 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     });
 
     it('undoes the run on screen by its id when it is the newest outstanding run', async () => {
-      const onRollbackRun = vi.fn(async (_runId: string | undefined, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
+      const onRollbackRun = vi.fn(async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
       await undoFromTheResults({}, onRollbackRun);
       expect(await screen.findByText('Undo complete')).toBeInTheDocument();
       expect(onRollbackRun.mock.calls.every(([runId]) => runId === 'run-1')).toBe(true);
     });
 
     it('cannot say what stays when the undo rolls back an earlier run than the one on screen', async () => {
-      // The engine refuses a named run that is not the newest outstanding one, so the card undoes the newest, unnamed.
-      const onRollbackRun = vi.fn(async (runId: string | undefined, dryRun: boolean) =>
-        runId ? rollbackAnswer(dryRun, null, 'ROLLBACK_RUN_NOT_LATEST') : rollbackAnswer(dryRun, undoable));
-      await undoFromTheResults({}, onRollbackRun);
+      const onRollbackRun = vi.fn(async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
+      await undoFromTheResults({ stateRunId: 'run-2' }, onRollbackRun);
       expect(await screen.findByText('Undo finished, other files may stay')).toBeInTheDocument();
       expect(screen.queryByText('Undo complete')).toBeNull();
-      expect(onRollbackRun.mock.calls.filter(([, dryRun]) => !dryRun).every(([runId]) => runId === undefined)).toBe(true);
     });
   });
 
@@ -917,8 +922,8 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     const noHistory = () => vi.fn().mockResolvedValue(makeNoHistoryResult());
     const phases: Array<[string, ReactElement]> = [
       ['Undo settings changes', <SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true }))} onUndoExecute={vi.fn()} />],
-      ['Undo preview', <SetupFlow {...baseProps} onUndoDryRun={noHistory()} onUndoExecute={vi.fn()} onRollbackRun={async (_runId, dryRun) => rollbackAnswer(dryRun, undoable)} />],
-      ['Nothing to undo', <SetupFlow {...baseProps} onUndoDryRun={noHistory()} onUndoExecute={vi.fn()} onRollbackRun={async (_runId, dryRun) => rollbackAnswer(dryRun, null, 'GENERATION_NOT_FOUND')} />],
+      ['Undo preview', <SetupFlow {...baseProps} onUndoDryRun={noHistory()} onUndoExecute={vi.fn()} onListGenerations={oneRecordedRun} onRollbackRun={async (_runId, dryRun) => rollbackAnswer(dryRun, undoable)} />],
+      ['Nothing to undo', <SetupFlow {...baseProps} onUndoDryRun={noHistory()} onUndoExecute={vi.fn()} onListGenerations={oneRecordedRun} onRollbackRun={async (_runId, dryRun) => rollbackAnswer(dryRun, null, 'GENERATION_NOT_FOUND')} />],
     ];
     const subtitles: Array<string | null | undefined> = [];
     for (const [reached, screenUnderTest] of phases) {
@@ -950,11 +955,11 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
       appEvents: [{ app: 'VSCodium.VSCodium', action: 'INSTALLED', name: 'VSCodium', timestamp: 1, statusKey: 'installed' }],
       actions,
     });
-    const removing = async (_runId: string | undefined, dryRun: boolean) => rollbackAnswer(dryRun, { removedRefs: ['com.vscodium.codium'], removedPackages: [{ id: 'VSCodium.VSCodium', ref: 'com.vscodium.codium' }] });
+    const removing = async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, { removedRefs: ['com.vscodium.codium'], removedPackages: [{ id: 'VSCodium.VSCodium', ref: 'com.vscodium.codium' }] });
     const profile = { name: 'editor', path: '/profiles/editor.jsonc', displayName: 'Editor setup' };
     renderWithProviders(
       <SetupFlow {...baseProps} profiles={[profile]} onPreview={onPreview} onApply={onApply} onVerifyRun={vi.fn()}
-        onRollbackRun={removing} onUndoDryRun={vi.fn().mockResolvedValue(makeNoHistoryResult())} onUndoExecute={vi.fn()} />,
+        onRollbackRun={removing} onListGenerations={oneRecordedRun} onUndoDryRun={vi.fn().mockResolvedValue(makeNoHistoryResult())} onUndoExecute={vi.fn()} />,
     );
     await userEvent.click(screen.getByTestId('profile-card-editor'));
     await userEvent.click(await screen.findByTestId('setup-flow-apply'));
@@ -973,7 +978,7 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     ]) {
       const { unmount } = renderWithProviders(
         <SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(makeNoHistoryResult())} onUndoExecute={vi.fn()}
-          onRollbackRun={async (_runId, dryRun) => answer(dryRun)} />,
+          onListGenerations={oneRecordedRun} onRollbackRun={async (_runId, dryRun) => answer(dryRun)} />,
       );
       await userEvent.click(screen.getByRole('button', { name: /undo changes/i }));
       expect(await screen.findByText('Nothing to undo')).toBeInTheDocument();

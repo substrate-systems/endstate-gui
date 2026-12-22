@@ -27,7 +27,6 @@ import type {
   EndstateError,
   EndstateEnvelope,
   EndstateRevertData,
-  EndstateRollbackData,
   EndstateVerifyData,
   DestinationChoices,
   RestoreIntent,
@@ -78,12 +77,12 @@ import { readBackendSetup, withoutBackendSetup, type BackendSetupAnswer, type Ba
 import { DestinationSetupDetails, NEEDS_SETUP, programIdentity, reasonText, SetupSettingResults, settingAppName, skippedReason } from './destination-setup-details';
 import { SetupRunControls, type UndoReport } from './setup-run-controls';
 import { UndoExceptions } from './undo-exceptions';
-import { leftAloneReason, revertHasSomething, revertTarget, type RevertResult } from '@/lib/run-undo';
+import { finishRestore, revertChanges, undoRunFiles, type FilesUndo, type RevertResult, type RollbackResult } from '@/lib/run-undo';
+import { lookAtOwnUndo, lookAtUndo, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { allEntries, entriesOf } from '@/lib/join-apps';
-import { onlyPendingUndo, pendingUndoItems, undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
+import { onlyPendingUndo, pendingItemsOf, type UndoRefusal } from '@/lib/undo-refusal';
 import { useOneRun } from '@/lib/use-one-run';
-import { rollbackFoundNoRun, rollbackHasChanges, type RollbackResult } from '@/lib/rollback-newest-run';
 
 /** The outcomes of a setup after which the same consent can simply be given again. */
 const SETUP_RETRY_STATES: ReadonlySet<BackendSetupState | 'none'> = new Set(['cancelled', 'not-authorized', 'failed']);
@@ -434,12 +433,16 @@ export interface SetupFlowProps {
   /** The engine can pass over a run in which every setting has to wait. */
   canSkipPendingUndo?: boolean;
   /** `skipPending` passes over a run in which every setting has to wait. */
-  onUndoDryRun?: (skipPending: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
-  onUndoExecute?: (skipPending: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
+  onUndoDryRun?: (skipPending: boolean) => Promise<RevertResult>;
+  onUndoExecute?: (skipPending: boolean) => Promise<RevertResult>;
   onUndoComplete?: (data: EndstateRevertData) => void;
   onVerifyRun?: (profile: DiscoveredProfile, choicesPath?: string, onlyAppIds?: string[], restoredModules?: string[]) => Promise<EngineExecResult<EndstateEnvelope<EndstateVerifyData>>>;
-  /** Undo one setup run's apps and settings; without a run id, the newest outstanding run. */
-  onRollbackRun?: (runId: string | undefined, dryRun: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateRollbackData>>>;
+  /** Undo one setup run's apps and app preferences. */
+  onRollbackRun?: (runId: string, dryRun: boolean) => Promise<RollbackResult>;
+  /** The engine's recorded runs, to find the one that `onRollbackRun` can undo. */
+  onListGenerations?: () => Promise<GenerationsResult>;
+  /** The setups that this app saved, to name the one that an undo is about. */
+  onListSavedSetups?: () => Promise<SavedSetup[]>;
   pendingUndo?: boolean;
   onPendingUndoConsumed?: () => void;
   /** Increment to reset internal state (used when parent keeps component mounted) */
@@ -485,14 +488,29 @@ export interface SetupFlowProps {
   onReadProfilePackages?: (manifestPath: string) => Promise<SourceInventory | null>;
 }
 
-/** An app undo that the settings undo on screen does not cover, because it belongs to a different setup. */
-function OtherAppsUndo({ onShow }: { onShow: () => void }) {
-  return (
-    <div className="mb-4 space-y-2 text-xs text-muted-foreground">
-      <p>Apps and app preferences from a different setup are not part of this undo.</p>
-      <Button variant="secondary" size="sm" onClick={onShow}>Show that app undo</Button>
+/** What the screen knows of an undo from the look at it until its result. */
+interface UndoView {
+  outlook: UndoOutlook;
+  /** Set by a setup's own card: only that setup's settings may be undone from there. */
+  ownRunId?: string;
+  result?: FilesUndo;
+  /** The live undo was the one that finishes an interrupted restore. */
+  finishes?: boolean;
+}
+
+/** What of other setups can be undone, or why it cannot. */
+function OtherUndos({ others, disabled, onShow }: { others: UndoOutlook['others']; disabled?: boolean; onShow: (offer: UndoOffer) => void }) {
+  return others.map(({ text, offer }) => (
+    <div key={text} className="my-4 space-y-2 text-xs text-muted-foreground">
+      <p className="break-words">{text}</p>
+      {offer && <Button variant="secondary" size="sm" disabled={disabled} onClick={() => onShow(offer)}>Show that undo</Button>}
     </div>
-  );
+  ));
+}
+
+/** "1 setting restored to how it was before your last setup (Work, yesterday)", in the tense that `verb` gives. */
+function settingsPhrase(count: number, verb: string, setup: string): string {
+  return `${count} ${count === 1 ? 'setting' : 'settings'} ${verb} to how ${count === 1 ? 'it was' : 'they were'} before ${setup}`;
 }
 
 export function SetupFlow({
@@ -525,6 +543,8 @@ export function SetupFlow({
   onUndoComplete,
   onVerifyRun,
   onRollbackRun,
+  onListGenerations,
+  onListSavedSetups,
   pendingUndo,
   onPendingUndoConsumed,
   resetKey,
@@ -574,29 +594,13 @@ export function SetupFlow({
   // The answer to the one-time setup that the current run was started with.
   const [setupAnswer, setSetupAnswer] = useState<BackendSetupAnswer>();
   // Undo flow state
-  const [undoDryRunData, setUndoDryRunData] = useState<EndstateRevertData | null>(null);
-  const [undoExecuteData, setUndoExecuteData] = useState<EndstateRevertData | null>(null);
-  // The newest setup run's undo preview, when the restore journal has nothing but the package history does.
-  const [undoRollbackPreview, setUndoRollbackPreview] = useState<RollbackResult | null>(null);
-  // The run the undo card rolls back when it is the run on screen; otherwise the newest outstanding run, unnamed.
-  const [undoRollbackRunId, setUndoRollbackRunId] = useState<string | undefined>(undefined);
-  const [undoError, setUndoError] = useState('');
-  // Where the files a failed live undo had already replaced were backed up, when the engine says.
-  const [undoErrorBackup, setUndoErrorBackup] = useState<string | null>(null);
-  // Set when the engine refused the undo for a reason it names; it carries the screen's own title and next step.
-  const [undoSkipsPending, setUndoSkipsPending] = useState(false);
-  const [undoRefusalCopy, setUndoRefusalCopy] = useState<UndoRefusal | null>(null);
+  const [undo, setUndo] = useState<UndoView | null>(null);
+  // Why the last live undo could not finish an interrupted restore. The engine's preview never says it.
+  const [unfinishedRestore, setUnfinishedRestore] = useState<UndoRefusal | null>(null);
+  // A setup's card is undoing: leaving the screen now would lose the result.
+  const [cardUndoing, setCardUndoing] = useState(false);
   // The run whose package changes a confirmed undo reversed, so its results stop reading as installed.
   const [undone, setUndone] = useState<(UndoReport & { runId: string }) | null>(null);
-  // Set by a setup's own card: only that setup's settings may be undone from there.
-  const [undoOwnRunId, setUndoOwnRunId] = useState<string | undefined>(undefined);
-  /** Why a setup's own settings undo leaves the preview alone. */
-  const [undoLeftAlone, setUndoLeftAlone] = useState('');
-  /** The revert preview that goes with the rollback preview when both belong to one run. */
-  const [undoRevertPreview, setUndoRevertPreview] = useState<RevertResult | null>(null);
-  /** A package undo that the settings undo on screen does not cover, offered by itself. */
-  const [undoOtherApps, setUndoOtherApps] = useState<RollbackResult | null>(null);
-  const [undoNotViewed, setUndoNotViewed] = useState(false);
   const previewGenerationRef = useRef(0);
   const activePreviewRef = useRef<{
     profilePath: string;
@@ -717,12 +721,7 @@ export function SetupFlow({
       setRestoreTargets([]);
       setUntickedAppIds(new Set());
       previewedProfilePathRef.current = null;
-      setUndoDryRunData(null);
-      setUndoExecuteData(null);
-      setUndoError('');
-      setUndoErrorBackup(null);
-      setUndoRefusalCopy(null);
-      clearUndoScope();
+      setUndo(null);
     }
   }, [resetKey]);
 
@@ -998,16 +997,7 @@ export function SetupFlow({
     }
   });
 
-  const clearUndoScope = () => {
-    setUndoOwnRunId(undefined);
-    setUndoLeftAlone('');
-    setUndoRevertPreview(null);
-    setUndoOtherApps(null);
-    setUndoNotViewed(false);
-  };
-
   const handleBackToProfiles = () => {
-    clearUndoScope();
     previewGenerationRef.current += 1;
     activePreviewRef.current = null;
     setPhase('browse');
@@ -1021,180 +1011,61 @@ export function SetupFlow({
     setRestoreTargets([]);
     setUntickedAppIds(new Set());
     previewedProfilePathRef.current = null;
-    setUndoDryRunData(null);
-    setUndoExecuteData(null);
-    setUndoRollbackPreview(null);
-    setUndoError('');
-    setUndoErrorBackup(null);
-    setUndoRefusalCopy(null);
+    setUndo(null);
     onFlowReset?.();
   };
 
-  /** The newest setup's package undo, when it has something to undo. It is offered apart from a settings undo. */
-  const newestRunChanges = async () => {
-    if (!onRollbackRun) return null;
-    try {
-      const newest = await onRollbackRun(undefined, true);
-      return rollbackHasChanges(newest) ? newest : null;
-    } catch {
-      // The settings undo on screen stands without this offer.
-      return null;
-    }
+  const undoSources: UndoSources = {
+    revert: (dryRun, skipPending = false) => (dryRun ? onUndoDryRun! : onUndoExecute!)(skipPending),
+    canSkipPending: canSkipPendingUndo,
+    rollback: onRollbackRun,
+    generations: onListGenerations,
+    savedSetups: onListSavedSetups,
   };
 
-  const showOtherApps = () => {
-    setUndoRollbackPreview(undoOtherApps);
-    setUndoRollbackRunId(undefined);
-    setUndoRevertPreview(null);
-    setPhase('undo-rollback');
+  const showOutlook = (view: UndoView) => {
+    const { main, obstacle } = view.outlook;
+    setUndo(view);
+    setPhase(main ? (main.rollback ? 'undo-rollback' : 'undo-confirm') : obstacle ? 'undo-error' : 'undo-empty');
   };
 
-  /** A setup's own card never offers to pass over to the setup before it. */
-  const waitingCopy = (copy: UndoRefusal, ownRunId: string | undefined) => (ownRunId ? { ...copy, offerEarlier: false } : copy);
+  const lookForUndo = async (ownRunId?: string) => {
+    setPhase('undo-checking');
+    setUndo(null);
+    const outlook = ownRunId ? await lookAtOwnUndo(undoSources, ownRunId, unfinishedRestore) : await lookAtUndo(undoSources, unfinishedRestore);
+    showOutlook({ outlook, ownRunId });
+  };
 
   /**
-   * Start the undo checking flow — fires dry-run and transitions based on result.
+   * Look at what can be undone and show it.
    * `ownRunId` is set by a setup's own card, which may undo that setup's settings and no other.
    */
-  const handleStartUndo = (skipPending = false, ownRunId?: string) => oneRun(async () => {
+  const handleStartUndo = (ownRunId?: string) => oneRun(async () => {
     // A second undo beside a running one could revert a restore that the first one is about to reach.
-    if (!onUndoDryRun || isRunning) return;
-    setUndoSkipsPending(skipPending);
-    setPhase('undo-checking');
-    setUndoDryRunData(null);
-    setUndoExecuteData(null);
-    setUndoRollbackPreview(null);
-    setUndoError('');
-    setUndoErrorBackup(null);
-    setUndoRefusalCopy(null);
-    clearUndoScope();
-    setUndoOwnRunId(ownRunId);
-    try {
-      const result = await onUndoDryRun(skipPending);
-      if (!result.success) {
-        const refusal = undoRefusal(result.envelope?.error, 'preview');
-        // The engine can still undo apps and app preferences when it refuses the settings.
-        if (!ownRunId) setUndoOtherApps(await newestRunChanges());
-        if (refusal) {
-          // The refusal names no run, so a live undo from a setup's own card could reach another's.
-          setUndoRefusalCopy(ownRunId && refusal.offerUndo
-            ? { ...refusal, offerUndo: false, nextStep: 'Undo changes, in the profile list, can finish it.' }
-            : refusal);
-          setUndoError(refusal.message);
-          setPhase('undo-error');
-          return;
-        }
-        // An engine that cannot undo never gets here: the host checks its capabilities before the call.
-        const stderr = (result.stderr || result.error.stderr || '').trim();
-        setUndoError(stderr || result.error.message);
-        setPhase('undo-error');
-        return;
-      }
-      const envelope = result.envelope as EndstateEnvelope<EndstateRevertData>;
-      const data = envelope.data;
-      if (ownRunId && revertHasSomething(data) && revertTarget(data) !== ownRunId) {
-        setUndoLeftAlone(leftAloneReason(data));
-        setPhase('undo-empty');
-        return;
-      }
-      // An undo that only finishes an interrupted restore changes settings back and names no run.
-      if (!data.revertedRestoreRunId && data.revertCount === 0) {
-        // The restore journal holds only files restored by a copy. A setup whose settings went through
-        // the package generation has its undo in the rollback, so the answer is not "nothing" yet.
-        // The run on screen is previewed first: the engine undoes a named run only when it is the newest
-        // outstanding one, and only then does that run's data say what the undo leaves.
-        const onScreen = ownRunId ?? (applyResult && !applyResult.dryRun ? applyResult.stateRunId : undefined);
-        const screenRunId = appsUndone ? undefined : onScreen;
-        const screenRollback = onRollbackRun && screenRunId ? await onRollbackRun(screenRunId, true) : null;
-        const ownRun = !!screenRollback && rollbackHasChanges(screenRollback);
-        const rollback = ownRun || ownRunId ? screenRollback : onRollbackRun ? await onRollbackRun(undefined, true) : null;
-        setUndoRollbackRunId(ownRun || ownRunId ? screenRunId : undefined);
-        // A refusal that is not "no outstanding run" still names an undo that exists, so the card shows it.
-        if (rollback && (rollbackHasChanges(rollback) || (rollback.envelope?.success !== true && !rollbackFoundNoRun(rollback)))) {
-          setUndoNotViewed(!ownRun && !!screenRollback && rollbackFoundNoRun(screenRollback));
-          setUndoRollbackPreview(rollback);
-          setPhase('undo-rollback');
-          return;
-        }
-        // Not "nothing to undo": every setting left to undo waits for its desktop.
-        const waiting = onlyPendingUndo(data);
-        if (waiting) {
-          setUndoRefusalCopy(waitingCopy(waiting, ownRunId));
-          setUndoError(waiting.message);
-          setPhase('undo-error');
-          return;
-        }
-        setUndoDryRunData(data);
-        setPhase('undo-empty');
-        return;
-      }
-      // The revert names its setup, so that setup's apps and preferences are undone with it.
-      const target = revertTarget(data);
-      if (!ownRunId && onRollbackRun && target) {
-        const own = await onRollbackRun(target, true);
-        if (rollbackHasChanges(own) || (own.envelope?.success !== true && !rollbackFoundNoRun(own))) {
-          setUndoRollbackPreview(own);
-          setUndoRollbackRunId(target);
-          setUndoRevertPreview(result);
-          setPhase('undo-rollback');
-          return;
-        }
-        setUndoOtherApps(await newestRunChanges());
-      }
-      setUndoDryRunData(data);
-      setPhase('undo-confirm');
-    } catch (err) {
-      setUndoError(err instanceof Error ? err.message : String(err));
-      setPhase('undo-error');
-    }
+    if (!onUndoDryRun || isRunning || cardUndoing) return;
+    await lookForUndo(ownRunId);
   });
 
-  /** Execute the undo operation */
+  const showOtherUndo = (offer: UndoOffer) => {
+    if (undo) showOutlook({ outlook: { ...undo.outlook, main: offer, obstacle: null, others: [] } });
+  };
+
+  /** Undo the settings on screen, or finish the interrupted restore that stops them. */
   const handleExecuteUndo = () => oneRun(async () => {
-    if (!onUndoExecute) return;
+    if (!undo || !onUndoExecute) return;
+    const { outlook: { main }, ownRunId } = undo;
+    const finishes = !main || !!undo.result?.refusal?.tried;
     setPhase('undo-running');
-    setUndoRefusalCopy(null);
-    setUndoErrorBackup(null);
-    try {
-      // `revert` takes no run id, so a setup's own undo checks the newest restore again before it changes anything.
-      if (undoOwnRunId) {
-        const again = await onUndoDryRun?.(undoSkipsPending);
-        if (!again?.success || revertTarget(again.envelope!.data) !== undoOwnRunId) {
-          setUndoError('The latest settings restore changed since the preview, so nothing was undone.');
-          setPhase('undo-error');
-          return;
-        }
-      }
-      const result = await onUndoExecute(undoSkipsPending);
-      if (!result.success) {
-        const refusal = undoRefusal(result.envelope?.error, 'live');
-        const backup = result.envelope?.error?.detail?.backupLocation;
-        setUndoRefusalCopy(refusal);
-        setUndoErrorBackup(typeof backup === 'string' && backup ? backup : null);
-        setUndoError(refusal ? refusal.message : result.error.message);
-        setPhase('undo-error');
-        return;
-      }
-      const envelope = result.envelope as EndstateEnvelope<EndstateRevertData>;
-      const waiting = onlyPendingUndo(envelope.data);
-      if (waiting) {
-        setUndoRefusalCopy(waitingCopy(waiting, undoOwnRunId));
-        setUndoError(waiting.message);
-        setPhase('undo-error');
-        return;
-      }
-      setUndoExecuteData(envelope.data);
-      if (envelope.data.failCount > 0) {
-        setUndoError(`Failed to undo ${envelope.data.failCount} of ${envelope.data.revertCount + envelope.data.skipCount + envelope.data.failCount} settings`);
-        setPhase('undo-error');
-      } else {
-        setPhase('undo-done');
-        onUndoComplete?.(envelope.data);
-      }
-    } catch (err) {
-      setUndoError(err instanceof Error ? err.message : String(err));
-      setPhase('undo-error');
-    }
+    const result = finishes ? await finishRestore(undoSources.revert)
+      : await undoRunFiles((dryRun) => undoSources.revert(dryRun, main.skipPending), main.runId);
+    if (!result) return lookForUndo(ownRunId);
+    const refusal = result.refusal ?? (result.data && onlyPendingUndo(result.data));
+    setUnfinishedRestore(refusal?.tried ? refusal : null);
+    // From a setup's own card, finishing a restore could reach another setup's settings.
+    const shown = refusal && ownRunId ? { ...refusal, offerUndo: false } : refusal ?? undefined;
+    setUndo({ ...undo, finishes, result: { ...result, refusal: shown } });
+    setPhase(refusal ? 'undo-error' : 'undo-done');
+    if (!refusal && result.data!.revertCount > 0) onUndoComplete?.(result.data!);
   });
 
   // Auto-start undo when triggered from Command Palette
@@ -1225,7 +1096,7 @@ export function SetupFlow({
         onClick={phase === 'browse' ? onBack : handleBackToProfiles}
         className="mb-6"
         data-testid="setup-flow-back"
-        disabled={profileImportActive || phase === 'previewing' || phase === 'applying' || phase === 'undo-checking' || phase === 'undo-running'}
+        disabled={profileImportActive || phase === 'previewing' || phase === 'applying' || phase === 'undo-checking' || phase === 'undo-running' || cardUndoing}
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         {phase === 'browse' ? 'Back' : 'Back to profiles'}
@@ -1243,7 +1114,7 @@ export function SetupFlow({
               {phase === 'browse'
                 ? 'Import a saved setup or choose a profile to install your apps'
                 : phase.startsWith('undo')
-                ? 'Undo the changes from your last setup'
+                ? 'Undo the changes from a setup'
                 : `Setting up from ${selectedProfile?.displayName || selectedProfile?.name || 'profile'}`}
             </p>
           </div>
@@ -2573,6 +2444,7 @@ export function SetupFlow({
                     runId={applyResult.stateRunId}
                     restored={runRestored}
                     onUndone={report => setUndone({ ...report, runId: applyResult.stateRunId! })}
+                    onUndoing={setCardUndoing}
                     actions={applyResult.actions}
                     settings={applyResult.settings}
                     undoneAbove={runUndone}
@@ -2581,15 +2453,15 @@ export function SetupFlow({
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">
-                  <Button variant="ghost" disabled={isRunning} onClick={handleBackToProfiles}>
+                  <Button variant="ghost" disabled={isRunning || cardUndoing} onClick={handleBackToProfiles}>
                     Back to profiles
                   </Button>
                   {onUndoDryRun && !applyResult.dryRun && !filesUndone && restoreIntent === 'apps-and-settings' && (applyRestoreCounts.restored > 0 || Object.keys(applyProfileConfigMap).length > 0) && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      disabled={isRunning}
-                      onClick={() => handleStartUndo(false, applyResult.stateRunId)}
+                      disabled={isRunning || cardUndoing}
+                      onClick={() => handleStartUndo(applyResult.stateRunId)}
                       className="text-muted-foreground hover:text-foreground"
                     >
                       <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
@@ -2617,9 +2489,6 @@ export function SetupFlow({
                   <Loader2 className="h-5 w-5 text-amber-500 animate-spin" />
                   <div>
                     <p className="text-sm font-medium">Checking for recent changes...</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Looking for settings changes from your last setup
-                    </p>
                   </div>
                 </div>
               </CardContent>
@@ -2627,8 +2496,13 @@ export function SetupFlow({
           </motion.div>
         )}
 
-        {/* Undo: the newest setup run's apps and settings, previewed by its rollback */}
-        {phase === 'undo-rollback' && undoRollbackPreview && (
+        {/* Undo: a setup run's apps and settings, previewed by its rollback */}
+        {phase === 'undo-rollback' && undo?.outlook.main?.rollback && (() => {
+          const { main, others } = undo.outlook;
+          const { runId, setup, rollback, revert, skipPending } = main!;
+          // The run on screen knows its apps and what an undo leaves in place; no other run's data may stand in for it.
+          const shown = applyResult?.stateRunId === runId ? applyResult : null;
+          return (
           <motion.div
             key="undo-rollback"
             initial={{ opacity: 0, y: 8 }}
@@ -2641,39 +2515,39 @@ export function SetupFlow({
                 <div className="flex items-center gap-3">
                   <RotateCcw className="h-5 w-5 text-amber-500" />
                   <div>
-                    <p className="text-sm font-medium">Undo your last setup</p>
-                    {undoNotViewed && <p className="text-xs text-muted-foreground mt-0.5">This is not the setup you just viewed.</p>}
+                    <p className="text-sm font-medium">Undo {setup}</p>
                   </div>
                 </div>
                 {/* Keyed by the run, so a different run's undo starts from its own preview. */}
                 <SetupRunControls
-                  key={undoRollbackRunId ?? 'newest'}
-                  initialRollback={undoRollbackPreview}
-                  initialRevert={undoRevertPreview ?? undefined}
-                  onRollback={dryRun => onRollbackRun!(undoRollbackRunId, dryRun)}
-                  onRevert={undoRevertPreview && onUndoDryRun && onUndoExecute
-                    ? dryRun => (dryRun ? onUndoDryRun(undoSkipsPending) : onUndoExecute(undoSkipsPending))
-                    : undefined}
-                  runId={undoRollbackRunId}
-                  restored={!!undoRevertPreview}
-                  actions={applyResult?.actions}
+                  key={runId}
+                  initialRollback={rollback}
+                  initialRevert={revert}
+                  onRollback={dryRun => onRollbackRun!(runId!, dryRun)}
+                  onRevert={revert && (dryRun => undoSources.revert(dryRun, skipPending))}
+                  runId={runId!}
+                  restored={!!revert}
+                  onUndoing={setCardUndoing}
+                  actions={shown?.actions}
                   earlierActions={appliedActions}
-                  leftover={undoRollbackRunId && undoRollbackRunId === applyResult?.stateRunId ? undoLeftover : 'unknown'}
-                  leftoverAfterRevert={undoRollbackRunId && undoRollbackRunId === applyResult?.stateRunId ? setupLeftover(applyResult, 0, true) : 'unknown'}
-                  settings={applyResult?.settings}
+                  leftover={shown ? undoLeftover : 'unknown'}
+                  leftoverAfterRevert={shown ? setupLeftover(shown, 0, true) : 'unknown'}
+                  settings={shown?.settings}
                 />
+                <OtherUndos others={others} disabled={cardUndoing} onShow={showOtherUndo} />
                 <div className="mt-6">
-                  <Button variant="ghost" onClick={handleBackToProfiles}>
+                  <Button variant="ghost" disabled={cardUndoing} onClick={handleBackToProfiles}>
                     Back to profiles
                   </Button>
                 </div>
               </CardContent>
             </Card>
           </motion.div>
-        )}
+          );
+        })()}
 
         {/* Undo: Nothing to undo */}
-        {phase === 'undo-empty' && (
+        {phase === 'undo-empty' && undo && (
           <motion.div
             key="undo-empty"
             initial={{ opacity: 0, y: 8 }}
@@ -2686,15 +2560,15 @@ export function SetupFlow({
                 <div className="flex items-center gap-3 mb-4">
                   <Info className="h-5 w-5 text-muted-foreground" />
                   <div>
-                    <p className="text-sm font-medium">{undoLeftAlone ? 'Nothing was undone' : 'Nothing to undo'}</p>
+                    <p className="text-sm font-medium">{undo.outlook.leftAlone ? 'Nothing was undone' : 'Nothing to undo'}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {undoLeftAlone
-                        ? `${undoLeftAlone} Use Undo changes in the profile list.`
+                      {undo.outlook.leftAlone
+                        ? `${undo.outlook.leftAlone} Use Undo changes in the profile list.`
                         : 'No recent setup changes found. Undo only works after a setup that changed your settings.'}
                     </p>
                   </div>
                 </div>
-                {undoDryRunData && <UndoExceptions data={undoDryRunData} />}
+                {undo.outlook.empty && <UndoExceptions data={undo.outlook.empty} runId={null} />}
                 <Button variant="ghost" onClick={handleBackToProfiles}>
                   Back to profiles
                 </Button>
@@ -2704,11 +2578,11 @@ export function SetupFlow({
         )}
 
         {/* Undo: Confirm */}
-        {phase === 'undo-confirm' && undoDryRunData && (() => {
-          const actionableItems = undoDryRunData.results.filter(
-            (r) => r.status !== 'skip' && r.status !== 'skipped' && r.status !== 'pending' && r.status !== 'kept',
-          );
-          const actionableCount = actionableItems.length;
+        {phase === 'undo-confirm' && undo?.outlook.main?.revert?.success && (() => {
+          const { main, others } = undo.outlook;
+          const { runId, setup, revert } = main!;
+          const preview = (revert as Extract<RevertResult, { success: true }>).envelope.data;
+          const actionableItems = revertChanges(preview);
           return (
           <motion.div
             key="undo-confirm"
@@ -2724,12 +2598,12 @@ export function SetupFlow({
                   <div>
                     <p className="text-sm font-medium">Undo settings changes</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {actionableCount} {actionableCount === 1 ? 'setting' : 'settings'} will be restored to how they were before {undoOtherApps ? 'Endstate restored them' : 'your last setup'}
+                      {settingsPhrase(actionableItems.length, 'will be restored', setup)}
                     </p>
                   </div>
                 </div>
 
-                {actionableCount > 0 && (
+                {actionableItems.length > 0 && (
                   <div className="space-y-1 mb-4 max-h-48 overflow-y-auto">
                     {actionableItems.map((item, idx) => (
                       <div
@@ -2745,13 +2619,13 @@ export function SetupFlow({
                   </div>
                 )}
 
-                <UndoExceptions data={undoDryRunData} />
+                <UndoExceptions data={preview} runId={runId} />
 
                 <p className="text-xs text-amber-500 mb-4">
                   Undo backs up the current files first, then replaces them.
                 </p>
 
-                {undoOtherApps && <OtherAppsUndo onShow={showOtherApps} />}
+                <OtherUndos others={others} onShow={showOtherUndo} />
 
                 <DetailsDisclosure title="Details">
                   <div className="space-y-1 text-xs text-muted-foreground">
@@ -2760,13 +2634,13 @@ export function SetupFlow({
                         {item.targetPath}
                       </div>
                     ))}
-                    {undoDryRunData.revertedRestoreRunId && (
+                    {preview.revertedRestoreRunId && (
                       <div className="pt-1">
-                        Restore run: <span className="font-mono">{undoDryRunData.revertedRestoreRunId}</span>
+                        Restore run: <span className="font-mono">{preview.revertedRestoreRunId}</span>
                       </div>
                     )}
-                    {undoDryRunData.backupLocation && (
-                      <div>Backup to: <span className="font-mono truncate">{undoDryRunData.backupLocation}</span></div>
+                    {preview.backupLocation && (
+                      <div>Backup to: <span className="font-mono truncate">{preview.backupLocation}</span></div>
                     )}
                   </div>
                 </DetailsDisclosure>
@@ -2814,7 +2688,11 @@ export function SetupFlow({
         )}
 
         {/* Undo: Done */}
-        {phase === 'undo-done' && undoExecuteData && (
+        {phase === 'undo-done' && undo?.result?.data && (() => {
+          const { outlook: { main, nameOf }, finishes, result: { data } } = undo as UndoView & { result: { data: EndstateRevertData } };
+          const { revertedRestoreRunId: undoneRunId, revertCount, skipCount, backupLocation } = data;
+          const setup = undoneRunId ? nameOf(undoneRunId) : main && !finishes ? main.setup : 'the interrupted restore';
+          return (
           <motion.div
             key="undo-done"
             initial={{ opacity: 0, y: 8 }}
@@ -2828,18 +2706,23 @@ export function SetupFlow({
                   <CheckCircle2 className="h-5 w-5 text-green-500" />
                   <div>
                     <p className="text-sm font-medium">
-                      {pendingUndoItems(undoExecuteData).length > 0 ? 'Some changes undone' : 'Changes undone'}
+                      {pendingItemsOf(data, undoneRunId).length > 0 ? 'Some changes undone' : 'Changes undone'}
                     </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {undoExecuteData.revertCount} {undoExecuteData.revertCount === 1 ? 'setting' : 'settings'} restored successfully
-                      {undoExecuteData.skipCount > 0 && ` · ${undoExecuteData.skipCount} skipped`}
-                    </p>
+                    {finishes && (
+                      <p className="text-xs text-muted-foreground mt-0.5">What the interrupted restore changed was put back.</p>
+                    )}
+                    {(!finishes || undoneRunId || revertCount > 0) && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {settingsPhrase(revertCount, 'restored', setup)}
+                        {skipCount > 0 && ` · ${skipCount} skipped`}
+                      </p>
+                    )}
                   </div>
                 </div>
-                <UndoExceptions data={undoExecuteData} />
-                {undoExecuteData.backupLocation && (
+                <UndoExceptions data={data} runId={undoneRunId} />
+                {backupLocation && (
                   <p className="text-xs text-muted-foreground mb-4 break-all">
-                    The files it replaced were backed up to: <span className="font-mono">{undoExecuteData.backupLocation}</span>
+                    The files it replaced were backed up to: <span className="font-mono">{backupLocation}</span>
                   </p>
                 )}
                 <Button onClick={handleBackToProfiles}>
@@ -2848,10 +2731,15 @@ export function SetupFlow({
               </CardContent>
             </Card>
           </motion.div>
-        )}
+          );
+        })()}
 
         {/* Undo: Error */}
-        {phase === 'undo-error' && (
+        {phase === 'undo-error' && undo && (() => {
+          const { outlook: { obstacle, others }, result, ownRunId } = undo;
+          const refusal = (result?.refusal ?? obstacle)!;
+          const counts = result?.data && result.data.failCount > 0 ? result.data : null;
+          return (
           <motion.div
             key="undo-error"
             initial={{ opacity: 0, y: 8 }}
@@ -2859,63 +2747,50 @@ export function SetupFlow({
             exit={{ opacity: 0, y: -8 }}
             transition={transition}
           >
-            <Card className={`border-l-2 ${undoExecuteData ? 'border-l-amber-500/50' : 'border-l-red-500/50'}`}>
+            <Card className={`border-l-2 ${counts ? 'border-l-amber-500/50' : 'border-l-red-500/50'}`}>
               <CardContent className="py-6 px-6">
                 <div className="flex items-center gap-3 mb-4">
-                  <XCircle className={`h-5 w-5 ${undoExecuteData ? 'text-amber-500' : 'text-red-500'}`} />
+                  <XCircle className={`h-5 w-5 ${counts ? 'text-amber-500' : 'text-red-500'}`} />
                   <div>
-                    <p className="text-sm font-medium">
-                      {undoRefusalCopy?.title ?? (undoExecuteData ? 'Completed with errors' : 'Something went wrong')}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {undoError}
-                    </p>
-                    {undoRefusalCopy?.nextStep && (
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {undoRefusalCopy.nextStep}
+                    <p className="text-sm font-medium">{refusal.title}</p>
+                    {[refusal.message, refusal.nextStep, refusal.cause && `Cause: ${refusal.cause}`].map((line) => line && (
+                      <p key={line} className="text-xs text-muted-foreground mt-0.5 break-words">
+                        {line}
                       </p>
-                    )}
+                    ))}
                   </div>
                 </div>
-                {undoErrorBackup && (
-                  <div className="mb-4 break-all text-xs">
-                    Replaced files were backed up to: <span className="font-mono">{undoErrorBackup}</span>
-                  </div>
-                )}
-                {undoExecuteData && (
+                {counts && (
                   <div className="space-y-1 mb-4 text-xs">
-                    {undoExecuteData.revertCount > 0 && (
+                    {counts.revertCount > 0 && (
                       <div className="flex items-center gap-2">
                         <span className="text-green-500 font-medium">Undone</span>
-                        <span>{undoExecuteData.revertCount}</span>
+                        <span>{counts.revertCount}</span>
                       </div>
                     )}
-                    {undoExecuteData.failCount > 0 && (
-                      <div className="flex items-center gap-2">
-                        <span className="text-red-500 font-medium">Failed</span>
-                        <span>{undoExecuteData.failCount}</span>
-                      </div>
-                    )}
-                    {undoExecuteData.backupLocation && (
-                      <div className="break-all">
-                        Replaced files were backed up to: <span className="font-mono">{undoExecuteData.backupLocation}</span>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-2">
+                      <span className="text-red-500 font-medium">Failed</span>
+                      <span>{counts.failCount}</span>
+                    </div>
                   </div>
                 )}
-                {undoOtherApps && <OtherAppsUndo onShow={showOtherApps} />}
+                {result?.backupLocation && (
+                  <div className="mb-4 break-all text-xs">
+                    Replaced files were backed up to: <span className="font-mono">{result.backupLocation}</span>
+                  </div>
+                )}
+                <OtherUndos others={others} onShow={showOtherUndo} />
                 <div className="flex items-center gap-3">
-                  {undoRefusalCopy?.offerUndo && (
+                  {refusal.offerUndo ? (
                     <Button
                       onClick={handleExecuteUndo}
                       className="bg-amber-600 hover:bg-amber-700 text-white"
                     >
-                      Undo
+                      {refusal.tried ? 'Try again' : 'Undo'}
                     </Button>
-                  )}
-                  {undoRefusalCopy?.offerEarlier && canSkipPendingUndo && !undoSkipsPending && (
-                    <Button variant="secondary" onClick={() => handleStartUndo(true)}>
-                      Undo the setup before it
+                  ) : (
+                    <Button variant="secondary" onClick={() => handleStartUndo(ownRunId)}>
+                      Check again
                     </Button>
                   )}
                   <Button variant="ghost" onClick={handleBackToProfiles}>
@@ -2925,7 +2800,8 @@ export function SetupFlow({
               </CardContent>
             </Card>
           </motion.div>
-        )}
+          );
+        })()}
 
         {/* Error state */}
         {phase === 'error' && (

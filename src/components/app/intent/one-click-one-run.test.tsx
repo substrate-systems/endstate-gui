@@ -78,12 +78,14 @@ describe('one click starts one run', () => {
     const onUndoExecute = vi.fn(never);
     const onUndoDryRun = vi.fn().mockResolvedValue({
       success: true,
-      envelope: { success: true, data: { dryRun: true, revertedRestoreRunId: 'run-1', revertCount: 1, skipCount: 0, failCount: 0, results: [] } },
+      envelope: { success: true, data: { dryRun: true, revertedRestoreRunId: 'run-1', revertCount: 1, skipCount: 0, failCount: 0, results: [{ id: 'a', targetPath: '/home/example/.editorrc', type: 'revert', status: 'dry-run' }] } },
     });
     renderWithProviders(<SetupFlow {...setupProps} onPreview={vi.fn()} onApply={vi.fn()} onUndoDryRun={onUndoDryRun} onUndoExecute={onUndoExecute} />);
     await userEvent.click(screen.getByRole('button', { name: /undo changes/i }));
     pressTwice(await screen.findByRole('button', { name: /^undo$/i }));
-    expect(onUndoExecute).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onUndoExecute).toHaveBeenCalledTimes(1));
+    // One preview, and one check right before the undo.
+    expect(onUndoDryRun).toHaveBeenCalledTimes(2);
   });
 
   it('starts one verify when Verify setup is pressed twice', () => {

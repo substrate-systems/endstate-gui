@@ -4,11 +4,12 @@
  * restore, so its answer counts for a run only when it names that run.
  */
 import type { EngineExecResult } from './engine-exec';
-import type { ApplyAction, EndstateEnvelope, EndstateRevertData, PortableSettingResult, RevertResultItem } from '../types';
+import type { ApplyAction, EndstateEnvelope, EndstateRevertData, EndstateRollbackData, PortableSettingResult, RevertResultItem } from '../types';
 import { allEntries } from './join-apps';
-import { pendingUndoItems, undoRefusal } from './undo-refusal';
+import { engineRefusal, needsRecovery, pendingItemsOf, pendingUndoItems, undoRefusal, type FailedAnswer, type UndoRefusal } from './undo-refusal';
 
 export type RevertResult = EngineExecResult<EndstateEnvelope<EndstateRevertData>>;
+export type RollbackResult = EngineExecResult<EndstateEnvelope<EndstateRollbackData>>;
 
 /**
  * The part of a run's undo that `revert` does. ready: a preview lists changes. done: they are
@@ -18,7 +19,8 @@ export type RevertResult = EngineExecResult<EndstateEnvelope<EndstateRevertData>
 export interface FilesUndo {
   state: 'none' | 'ready' | 'done' | 'waiting' | 'held' | 'failed';
   data?: EndstateRevertData;
-  reason?: string;
+  /** Why this part is held, failed or waits as a whole. */
+  refusal?: UndoRefusal;
   backupLocation?: string;
   /** The live revert returned no answer of the engine's, so nothing says whether it changed files. */
   unknown?: boolean;
@@ -26,7 +28,22 @@ export interface FilesUndo {
 
 const NO_RESULT = 'Endstate returned no result.';
 const NOT_THIS_SETUP = 'The latest settings restore is not from this setup, so it is left alone.';
+const NOTHING_LEFT = 'Endstate found no settings of this setup to undo.';
 const NOT_TIED = 'Endstate does not tie the settings left to undo to this setup, so they are left alone.';
+
+const refused = (message: string, title = 'Nothing was undone'): UndoRefusal =>
+  ({ title, message, nextStep: null, offerUndo: false });
+
+/** Call the engine, with a call that throws or returns no data as a failed answer, so that no caller can lose one. */
+export async function asked<T extends { data?: unknown }>(call: () => Promise<EngineExecResult<T>>): Promise<EngineExecResult<T>> {
+  try {
+    const answer = await call();
+    return answer && (!answer.success || answer.envelope?.data) ? answer
+      : { success: false, error: { kind: 'command_failed', message: NO_RESULT } };
+  } catch (failure) {
+    return { success: false, error: { kind: 'command_failed', message: failure instanceof Error ? failure.message : String(failure) } };
+  }
+}
 
 /** The entries of a preview that a live revert would change. */
 export function revertChanges(data: EndstateRevertData): RevertResultItem[] {
@@ -44,62 +61,111 @@ export function revertTarget(data: EndstateRevertData): string | null {
   return data.revertCount === 0 && run && waiting.every((item) => item.restoreRunId === run) ? run : null;
 }
 
-/** Why a run leaves a preview alone that has something to undo but does not name that run. */
-export function leftAloneReason(data: EndstateRevertData): string {
-  return revertTarget(data) ? NOT_THIS_SETUP : NOT_TIED;
-}
-
 /** Whether a revert answer has anything left to undo, for any run. */
-export function revertHasSomething(data: EndstateRevertData): boolean {
+function revertHasSomething(data: EndstateRevertData): boolean {
   return !!data.revertedRestoreRunId || data.revertCount > 0 || pendingUndoItems(data).length > 0;
 }
 
 /**
- * What a revert preview means for one run. `restored` says that the run's own data shows a
- * restore: only then is a preview that cannot be used worth a word to the person.
+ * Why a setup's settings cannot be undone by themselves. An interrupted restore is finished only from
+ * "Undo changes": a live revert then goes on to the newest finished restore, which can be another
+ * setup's. A rollback that names the unusable record proves that finishing it cannot work now.
  */
-export function previewRunFiles(result: RevertResult | undefined, runId: string, restored: boolean): FilesUndo {
-  const held = (reason: string): FilesUndo => (restored ? { state: 'held', reason } : { state: 'none' });
-  if (result && !result.success) {
-    const refusal = undoRefusal(result.envelope?.error, 'preview');
-    if (!refusal) return held(result.error.message);
-    // The refusal's own next step names a button of the undo screen, which this card does not have.
-    return held(refusal.offerUndo
-      ? `${refusal.message} Undo changes, in the profile list, can finish it.`
-      : [refusal.message, refusal.nextStep].filter(Boolean).join(' '));
-  }
-  const data = result?.envelope?.data;
-  if (!data?.results) return held(NO_RESULT);
-  if (revertTarget(data) === runId) {
-    if (!data.revertedRestoreRunId) return { state: 'held', reason: 'These settings cannot be undone right now.', data };
-    return revertChanges(data).length || data.keptCount ? { state: 'ready', data } : { state: 'none' };
-  }
-  return revertHasSomething(data) ? held(leftAloneReason(data)) : { state: 'none' };
+export function ownRefusal(revert: FailedAnswer, rollback?: RollbackResult | null): UndoRefusal {
+  const refusal = undoRefusal(revert, 'preview');
+  if (!refusal.offerUndo) return refusal;
+  return recordsRefusal(rollback)
+    ?? { ...refusal, offerUndo: false, nextStep: 'Undo changes, in the profile list, tries to finish it first.' };
 }
 
-/** What a live revert did, for the run that its preview named. */
-export function runFilesResult(result: RevertResult | undefined, runId: string): FilesUndo {
-  if (result && !result.success) {
-    const refusal = undoRefusal(result.envelope?.error, 'live');
+/**
+ * What a revert preview means for one run; null stands for a revert that names no run, which only
+ * undoes an interrupted restore. `restored` says that the run's own data shows a restore: only then
+ * is a preview that cannot be used worth a word to the person. `rollback` is the run's other part.
+ */
+export function previewRunFiles(result: RevertResult, runId: string | null, restored: boolean, rollback?: RollbackResult | null): FilesUndo {
+  const held = (refusal: UndoRefusal, data?: EndstateRevertData): FilesUndo => (restored ? { state: 'held', refusal, data } : { state: 'none' });
+  if (!result.success) return held(ownRefusal(result, rollback));
+  const data = result.envelope.data;
+  if (revertTarget(data) === runId && (data.revertedRestoreRunId || data.revertCount > 0)) {
+    return revertChanges(data).length || data.keptCount ? { state: 'ready', data } : { state: 'none' };
+  }
+  // The run's settings can wait beside an older restore that the revert does name.
+  if (pendingItemsOf(data, runId).length && (runId === null || pendingItemsOf(data, runId).some((item) => item.restoreRunId))) {
+    return held(refused('These settings cannot be undone right now.'), data);
+  }
+  return revertHasSomething(data) ? held(refused(revertTarget(data) ? NOT_THIS_SETUP : NOT_TIED)) : { state: 'none', data };
+}
+
+/** What a live revert did. `runId` is what its preview named; without it, any run counts. */
+function runFilesResult(result: RevertResult, runId?: string | null): FilesUndo {
+  if (!result.success) {
     const backup = result.envelope?.error?.detail?.backupLocation;
     return {
       state: 'failed',
-      reason: refusal ? [refusal.message, refusal.nextStep].filter(Boolean).join(' ') : result.error.message,
+      refusal: undoRefusal(result, 'live'),
       ...(typeof backup === 'string' && backup ? { backupLocation: backup } : {}),
       ...(result.envelope?.error ? {} : { unknown: true }),
     };
   }
-  const data = result?.envelope?.data;
-  if (!data?.results) return { state: 'failed', reason: NO_RESULT, unknown: true };
+  const data = result.envelope.data;
   const backupLocation = data.revertCount > 0 && data.backupLocation ? data.backupLocation : undefined;
-  if (data.revertedRestoreRunId && data.revertedRestoreRunId !== runId) {
-    return { state: 'failed', reason: 'Endstate undid another settings restore than the preview named.', data, backupLocation };
+  const waits = pendingItemsOf(data, data.revertedRestoreRunId ?? runId ?? revertTarget(data)).length > 0;
+  if (runId !== undefined && data.revertedRestoreRunId !== runId && !waits) {
+    return data.revertedRestoreRunId || data.revertCount > 0
+      ? { state: 'failed', refusal: refused('Endstate undid another settings restore than the preview named.', 'Something went wrong'), data, backupLocation }
+      : { state: 'failed', refusal: refused(NOTHING_LEFT), data };
   }
   if (data.failCount > 0) {
     const total = data.revertCount + data.skipCount + data.failCount;
-    return { state: 'failed', reason: `Endstate could not undo ${data.failCount} of ${total} settings.`, data, backupLocation };
+    return { state: 'failed', refusal: refused(`Endstate could not undo ${data.failCount} of ${total} settings.`, 'Completed with errors'), data, backupLocation };
   }
-  return { state: pendingUndoItems(data).length ? 'waiting' : 'done', data, backupLocation };
+  return { state: waits ? 'waiting' : 'done', data, backupLocation };
+}
+
+/**
+ * Undo the settings of the run that a preview named. `revert` takes no run id, so the newest restore
+ * is looked at again right before it changes anything, and only the same run is undone.
+ */
+export async function undoRunFiles(revert: (dryRun: boolean) => Promise<RevertResult>, runId: string | null): Promise<FilesUndo> {
+  const again = previewRunFiles(await asked(() => revert(true)), runId, true);
+  if (again.state === 'none') return { ...again, refusal: refused(NOTHING_LEFT) };
+  if (again.state !== 'ready') return { ...again, state: 'failed', refusal: again.refusal && { ...again.refusal, title: 'Nothing was undone' } };
+  return runFilesResult(await asked(() => revert(false)), runId);
+}
+
+/**
+ * Finish an interrupted restore, which only a live revert does. When the preview no longer asks for
+ * that, nothing runs and the answer is null: a live revert would undo a setup that no screen showed.
+ */
+export async function finishRestore(revert: (dryRun: boolean) => Promise<RevertResult>): Promise<FilesUndo | null> {
+  const again = await asked(() => revert(true));
+  if (again.success || !needsRecovery(again.envelope?.error)) return null;
+  const result = runFilesResult(await asked(() => revert(false)));
+  // The restore can be finished although the revert after it was refused, so "nothing was undone" is not known.
+  return result.refusal && !result.refusal.tried ? { ...result, refusal: { ...result.refusal, title: 'Undo did not finish' } } : result;
+}
+
+/** Whether a preview names something the undo would change. */
+export function rollbackHasChanges(result: RollbackResult): boolean {
+  const data = result.envelope?.data;
+  return result.envelope?.success === true && !!data
+    && (!!data.removedRefs?.length || !!data.removedPackages?.length || !!data.settings?.length);
+}
+
+/** Whether the engine refuses the run because it is not the newest outstanding one, or none is. */
+export function rollbackFoundNoRun(result: RollbackResult): boolean {
+  return result.envelope?.error?.code === 'GENERATION_NOT_FOUND';
+}
+
+/**
+ * The refusal of a rollback that the restore records stop. It names the record and the fix, which the
+ * revert's own refusal does not, and it proves that finishing the restore cannot work now.
+ */
+export function recordsRefusal(result: RollbackResult | null | undefined): UndoRefusal | null {
+  if (!result || result.success || !needsRecovery(result.envelope?.error)) return null;
+  // The rollback's message says all that its technical cause does.
+  return { ...engineRefusal(result), title: 'Nothing can be undone yet', cause: undefined };
 }
 
 /**

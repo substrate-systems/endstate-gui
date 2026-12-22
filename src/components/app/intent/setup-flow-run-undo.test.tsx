@@ -51,14 +51,13 @@ function revertOf(run: string, dryRun: boolean) {
   });
 }
 
-const noRun = { code: 'GENERATION_NOT_FOUND', message: 'Only the newest outstanding apply run can be undone.' };
 const removing = (dryRun: boolean) => envelope('rollback', { dryRun, removedRefs: ['Git.Git'] });
 
 function engine(revertRun: string) {
   const calls: string[] = [];
   return {
     calls,
-    onRollbackRun: vi.fn(async (runId: string | undefined, dryRun: boolean) => {
+    onRollbackRun: vi.fn(async (runId: string, dryRun: boolean) => {
       calls.push(`rollback ${runId} ${dryRun ? 'preview' : 'live'}`);
       return removing(dryRun);
     }),
@@ -192,65 +191,8 @@ describe('SetupFlow — "Undo settings" on a setup\'s own results', () => {
     run.onUndoDryRun.mockResolvedValue(revertOf('run-2', true));
     await userEvent.click(screen.getByRole('button', { name: /^undo$/i }));
 
-    expect(await screen.findByText('The latest settings restore changed since the preview, so nothing was undone.')).toBeInTheDocument();
-    expect(run.onUndoExecute).not.toHaveBeenCalled();
-  });
-});
-
-describe('SetupFlow — "Undo changes" in the profile list', () => {
-  async function openUndo(run: Engine) {
-    renderWithProviders(
-      <SetupFlow {...base} onPreview={vi.fn()} onApply={vi.fn()} onRollbackRun={run.onRollbackRun}
-        onUndoDryRun={run.onUndoDryRun} onUndoExecute={run.onUndoExecute} />,
-    );
-    await userEvent.click(screen.getByRole('button', { name: /undo changes/i }));
-  }
-
-  it('undoes the apps and the files of the run that the revert names', async () => {
-    const run = engine('run-9');
-    await openUndo(run);
-    expect(await screen.findByText('Undo preview')).toBeInTheDocument();
-    expect(screen.getByText('To remove · Git.Git')).toBeInTheDocument();
-    expect(screen.getByText('To undo · .gitconfig')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm undo' }));
-
-    expect(await screen.findByText('Restored settings and files were undone.')).toBeInTheDocument();
-    expect(run.calls).toEqual(['revert preview', 'rollback run-9 preview', 'rollback run-9 live', 'revert preview', 'revert live']);
-  });
-
-  /** The newest apply run restored nothing, so the newest restore belongs to an earlier one. */
-  function newerAppsEngine() {
-    const run = engine('run-old');
-    run.onRollbackRun.mockImplementation(async (runId: string | undefined, dryRun: boolean) => {
-      run.calls.push(`rollback ${runId} ${dryRun ? 'preview' : 'live'}`);
-      return runId === 'run-old' ? envelope('rollback', undefined, noRun) : removing(dryRun);
-    });
-    return run;
-  }
-
-  it('keeps the app undo of a different setup apart from the settings undo', async () => {
-    const run = newerAppsEngine();
-    await openUndo(run);
-    expect(await screen.findByText('Undo settings changes')).toBeInTheDocument();
-    expect(screen.getByText('1 setting will be restored to how they were before Endstate restored them')).toBeInTheDocument();
-    expect(screen.getByText('Apps and app preferences from a different setup are not part of this undo.')).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Show that app undo' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-
-    expect(run.calls).toEqual(['revert preview', 'rollback run-old preview', 'rollback undefined preview', 'rollback undefined live']);
-    expect(run.onUndoExecute).not.toHaveBeenCalled();
-  });
-
-  it('still offers the app undo when the engine refuses the revert', async () => {
-    const run = engine('run-1');
-    run.onUndoDryRun.mockResolvedValue(envelope('revert', undefined, {
-      code: 'RESTORE_FAILED', message: 'The engine could not revert.', detail: { reason: 'target_changed_since_restore' },
-    }));
-    await openUndo(run);
-    await userEvent.click(await screen.findByRole('button', { name: 'Show that app undo' }));
-
-    expect(await screen.findByText('To remove · Git.Git')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing was undone')).toBeInTheDocument();
+    expect(screen.getByText('The latest settings restore is not from this setup, so it is left alone.')).toBeInTheDocument();
     expect(run.onUndoExecute).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NEW_RUN, OLD_RUN, UndoEngine, type UndoRun } from '../test/undo-engine';
+import { lookAtOwnUndo, lookAtUndo, type SavedSetup, type UndoSources } from './undo-outlook';
+
+const NEW_SAVED = { runId: NEW_RUN, profileName: 'Editor setup', timestamp: '2026-12-21T08:01:00.000Z' };
+const OLD_SAVED = { runId: OLD_RUN, profileName: 'Writing setup', timestamp: '2026-12-19T10:01:00.000Z' };
+const FILES = ['/home/example/.editorrc'];
+const APPS = ['org.example.Editor'];
+
+const sourcesOf = (runs: UndoRun[], saved: SavedSetup[] = [NEW_SAVED, OLD_SAVED]) => {
+  const engine = new UndoEngine(runs);
+  const sources: UndoSources = {
+    revert: engine.revert, canSkipPending: true, rollback: engine.rollback, generations: engine.generations, savedSetups: async () => saved,
+  };
+  return { engine, sources };
+};
+
+beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-22T10:00:00Z') }));
+afterEach(() => vi.useRealTimers());
+
+describe('the name of a setup', () => {
+  const nameOfMain = async (run: string, saved: SavedSetup[]) => (await lookAtUndo(sourcesOf([{ id: run, files: FILES }], saved).sources)).main?.setup;
+
+  it.each<[string, string, SavedSetup[], string]>([
+    ['the newest saved setup', NEW_RUN, [OLD_SAVED, NEW_SAVED], 'your last setup (Editor setup, yesterday)'],
+    ['a saved setup with a newer one', OLD_RUN, [NEW_SAVED, OLD_SAVED], 'an earlier setup (Writing setup, 3 days ago)'],
+    ['a setup older than every saved one', OLD_RUN, [NEW_SAVED], 'an earlier setup (3 days ago)'],
+    // Another copy of Endstate can have run it, so "last" would be a guess.
+    ['a setup newer than every saved one', NEW_RUN, [OLD_SAVED], 'a setup (yesterday)'],
+    ['a setup of an app that saved no engine run id', NEW_RUN, [{ profileName: 'Editor setup', timestamp: NEW_SAVED.timestamp }], 'a setup (yesterday)'],
+    ['a run id without a time that no saved run has', 'run-1', [NEW_SAVED], 'a setup that this app has no record of'],
+  ])('%s', async (_case, run, saved, name) => {
+    expect(await nameOfMain(run, saved)).toBe(name);
+  });
+
+  it('does not call the newest saved setup the last one when the engine recorded a newer run', async () => {
+    const { sources } = sourcesOf([{ id: NEW_RUN, apps: APPS, appsUndone: true }, { id: OLD_RUN, files: FILES }], [OLD_SAVED]);
+    expect((await lookAtUndo(sources)).main?.setup).toBe('an earlier setup (Writing setup, 3 days ago)');
+  });
+});
+
+describe('what can be undone from the profile list', () => {
+  it('puts both parts of one setup in one undo', async () => {
+    const { sources } = sourcesOf([{ id: NEW_RUN, apps: APPS, files: FILES }]);
+    const { main, others, obstacle } = await lookAtUndo(sources);
+    expect(main).toMatchObject({ runId: NEW_RUN, rollback: { success: true }, revert: { success: true } });
+    expect([others, obstacle]).toEqual([[], null]);
+  });
+
+  it('shows the newest setup and offers the older one beside it, whichever part each has', async () => {
+    const apps = await lookAtUndo(sourcesOf([{ id: NEW_RUN, apps: APPS }, { id: OLD_RUN, files: FILES }]).sources);
+    expect(apps.main).toMatchObject({ runId: NEW_RUN });
+    expect(apps.others.map(({ text }) => text)).toEqual(['The settings of an earlier setup (Writing setup, 3 days ago) can be undone.']);
+
+    const settings = await lookAtUndo(sourcesOf([{ id: NEW_RUN, files: FILES }, { id: OLD_RUN, apps: APPS }]).sources);
+    expect(settings.main).toMatchObject({ runId: NEW_RUN });
+    expect(settings.others.map(({ text }) => text)).toEqual(['The apps of an earlier setup (Writing setup, 3 days ago) can be undone.']);
+  });
+
+  it('passes over a setup in which every setting waits only with an engine that knows how, and names both setups', async () => {
+    const runs = () => [{ id: NEW_RUN, files: FILES, waits: true }, { id: OLD_RUN, files: FILES }];
+    const outlook = await lookAtUndo(sourcesOf(runs()).sources);
+    expect(outlook.obstacle).toMatchObject({ title: 'The settings of your last setup (Editor setup, yesterday) cannot be undone right now', message: 'KDE Plasma does not run. Log in to a Plasma session. Then undo again.' });
+    expect(outlook.others).toMatchObject([{ text: 'The settings of an earlier setup (Writing setup, 3 days ago) can be undone.', offer: { runId: OLD_RUN, skipPending: true } }]);
+
+    const { engine, sources } = sourcesOf(runs());
+    const revert = vi.fn(engine.revert);
+    expect((await lookAtUndo({ ...sources, canSkipPending: false, revert })).others).toEqual([]);
+    expect(revert.mock.calls).toEqual([[true]]);
+  });
+
+  it('never calls a failed look "nothing to undo"', async () => {
+    const { engine, sources } = sourcesOf([]);
+    engine.fails.generations = 'no answer';
+    expect(await lookAtUndo(sources)).toMatchObject({ main: null, obstacle: { message: 'Endstate stopped responding.' } });
+    delete engine.fails.generations;
+    expect(await lookAtUndo(sources)).toMatchObject({ main: null, obstacle: null, others: [] });
+  });
+
+  it('does not count a run whose rollback names nothing as an undo', async () => {
+    const { engine, sources } = sourcesOf([{ id: NEW_RUN, apps: [] }]);
+    expect(await lookAtUndo(sources)).toMatchObject({ main: null, obstacle: null, others: [] });
+    expect(engine.calls).toContain(`rollback preview ${NEW_RUN}`);
+  });
+
+  it('goes past a recorded run that the engine no longer undoes', async () => {
+    const { engine, sources } = sourcesOf([{ id: NEW_RUN, apps: APPS, appsUndone: true }, { id: OLD_RUN, apps: APPS }]);
+    // A rollback to an older generation passed over the newer run, and no record says that it is undone.
+    const generations = async () => ({ success: true, envelope: { success: true, data: { generations: [{ runId: NEW_RUN }, { runId: OLD_RUN }] } } }) as never;
+    expect((await lookAtUndo({ ...sources, generations })).main).toMatchObject({ runId: OLD_RUN });
+    expect(engine.calls.filter((call) => call.startsWith('rollback'))).toEqual([`rollback preview ${NEW_RUN}`, `rollback preview ${OLD_RUN}`]);
+  });
+});
+
+describe('what a setup\'s own "Undo settings" can undo', () => {
+  it('leaves the settings of another setup alone', async () => {
+    const { sources } = sourcesOf([{ id: NEW_RUN, files: FILES }, { id: OLD_RUN, files: FILES }]);
+    expect(await lookAtOwnUndo(sources, OLD_RUN)).toMatchObject({ main: null, obstacle: null, leftAlone: 'The latest settings restore is not from this setup, so it is left alone.' });
+    expect((await lookAtOwnUndo(sources, NEW_RUN)).main).toMatchObject({ runId: NEW_RUN, setup: 'this setup' });
+  });
+
+  it('shows why a try to finish a restore failed instead of promising another one', async () => {
+    const { engine, sources } = sourcesOf([{ id: NEW_RUN, files: FILES }]);
+    engine.records = 'damaged';
+    expect((await lookAtOwnUndo(sources, NEW_RUN)).obstacle).toMatchObject({ message: 'A restore was interrupted.', offerUndo: false });
+    const tried = { title: 'Nothing was undone', message: 'A restore was interrupted and Endstate could not finish it.', nextStep: null, cause: 'invalid terminal record', offerUndo: true, tried: true };
+    expect((await lookAtOwnUndo(sources, NEW_RUN, tried)).obstacle).toMatchObject({ message: tried.message, cause: tried.cause, offerUndo: false });
+  });
+});

@@ -197,7 +197,8 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **WHEN** the GUI shows the undo preview or its result
 - **THEN** it does not count those items as undone, says how many have to wait, and shows each distinct cause with the engine's next step
 - **AND** when every item is pending it says that the settings cannot be undone right now, never that there is nothing to undo
-- **AND** it offers to undo the setup before that one only when the engine advertises `--skip-pending`, and never from a setup's own results
+- **AND** from the profile list it looks past that setup with `--skip-pending` when the engine advertises the flag, and offers the older setup by name
+- **AND** it never looks past the setup from that setup's own results
 
 #### Scenario: Undo settings meets a desktop setting that changed since
 
@@ -220,11 +221,11 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **THEN** the GUI shows the engine's result or that none arrived and offers a new undo preview, so the engine decides whether that part is still outstanding, and a confirmation is offered only after that preview succeeds
 - **AND** a complete undo offers no further preview
 
-#### Scenario: Run undo is available only for the run just applied
+#### Scenario: The user leaves the setup result or restarts the app
 
-- **WHEN** the user leaves the setup result or restarts the app
-- **THEN** the GUI no longer offers run undo for that run
-- **AND** on Linux and macOS the CLI can still undo it, because it shares the app's state directory; on Windows the GUI's state is separate and no tool undoes the run
+- **WHEN** the setup result is no longer on screen
+- **THEN** Undo changes, in the profile list, offers the undo of the newest setup that still has something to undo
+- **AND** on Linux and macOS the CLI can undo the same runs, because it shares the app's state directory; on Windows the GUI's state is separate and no tool undoes a run's apps
 
 #### Scenario: A reason the GUI has no words for
 
@@ -274,8 +275,61 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 - **THEN** the GUI offers to revert only a restore that names that run, and checks this again just before the live revert
 - **AND** otherwise it says that nothing was undone, and it never offers to pass over to an earlier run
 
-#### Scenario: Undo changes from the profile list
+#### Scenario: Settings held back while the apps are undone
 
-- **WHEN** the revert preview names a run that the rollback can also undo
+- **WHEN** a confirmed undo removes a run's apps while its settings were held back
+- **THEN** the card says that the settings stay, and offers a new preview for them
+
+### Requirement: Undo changes names the setup and the reason
+
+Undo changes, in the profile list, SHALL show which setup an undo changes before the user confirms it and in its result. It SHALL name the setup by the profile name of its saved run and by the time of the run. It SHALL call a setup the last one, or an earlier one, only when the runs that the app and the engine know prove it. A look that failed SHALL be shown with the engine's message and what the user can do next, never as nothing to undo.
+
+#### Scenario: Both parts belong to one setup
+
+- **WHEN** the revert preview names a run whose apps or preferences the rollback can also undo
 - **THEN** the GUI shows both parts of that run on one undo card
-- **AND** when the apps to undo belong to a different run from the restore, or the engine refuses the revert, it offers the app undo apart and says that it is not part of the settings undo
+- **AND** it asks for the rollback by run ID, taken from the runs that `generations` lists
+
+#### Scenario: The parts belong to different setups
+
+- **WHEN** the newest apps to undo and the newest settings to undo belong to different runs
+- **THEN** the newer setup is the undo on screen
+- **AND** the GUI names the older setup beside it and shows its undo only when the user asks for it
+
+#### Scenario: Only an older setup has something left
+
+- **WHEN** the newest setup is already undone, or has nothing that this host can undo, and an older one has
+- **THEN** the GUI offers the older setup as an earlier setup, with its name and time
+
+#### Scenario: The engine cannot use its restore records
+
+- **WHEN** the engine refuses the revert, and refuses the rollback because of the restore records
+- **THEN** the GUI shows the rollback's message and next step, which name the record, and offers no undo until a new look succeeds
+
+#### Scenario: A restore was interrupted
+
+- **WHEN** the engine refuses the revert preview because a restore has to be finished first
+- **THEN** the GUI offers Undo as a try to finish it, and says that the undo then goes on to a setup that it cannot name yet
+- **AND** when that try fails, it shows the engine's reason and next step, and promises nothing until the engine no longer asks for recovery
+- **AND** a setup's own card sends the user to Undo changes, unless the rollback has named the unusable record
+
+#### Scenario: The check before a confirmed settings undo fails
+
+- **WHEN** the new preview just before the live revert is refused, gets no answer or names another run
+- **THEN** the GUI runs no revert, says that nothing was undone, and shows the engine's message and next step
+- **AND** it says that the latest restore is another setup's only when the preview names another run
+
+#### Scenario: One look fails and the other succeeds
+
+- **WHEN** the engine lists no runs, or refuses one of the two previews
+- **THEN** the GUI still offers what the other preview can undo, and shows beside it why the rest cannot be undone
+
+#### Scenario: Another restore's settings wait
+
+- **WHEN** the result of a revert lists waiting settings of a different run
+- **THEN** the GUI counts the run on screen as undone and shows the waiting settings as another setup's
+
+#### Scenario: A confirmed undo is running
+
+- **WHEN** the user confirmed an undo and its result is not here yet
+- **THEN** the GUI keeps the undo on screen until the result arrives

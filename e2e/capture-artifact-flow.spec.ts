@@ -212,6 +212,7 @@ async function installConnectedJourneyFixture(page: Page) {
             actions: [{ id: appRef, ref: appRef, status: isPreview ? 'to_install' : 'installed' }],
             restoreModulesAvailable: [{ id: moduleId, displayName: settingsDisplayName }],
             configModuleMap: { [appRef]: moduleId },
+            ...(isPreview ? {} : { stateRunId: state.restoreJournal }),
             restoreSummary: isPreview
               ? undefined
               : { total: 1, restored: 1, skipped: 0, failed: 0, backupLocation: 'C:\\test\\backups\\restore-run-connected' },
@@ -454,7 +455,7 @@ test.describe('capture artifact flow regression', () => {
     await expect(page.getByText(connectedSettingsFileName)).toBeVisible();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByText('Changes undone')).toBeVisible();
-    await expect(page.getByText('1 setting restored successfully')).toBeVisible();
+    await expect(page.getByText('1 setting restored to how it was before this setup')).toBeVisible();
 
     const journey = await page.evaluate(() => (window as any).__test_connectedJourney);
     expect(journey.importedBase64).toBe(connectedJourneyBundle.toString('base64'));
@@ -466,7 +467,8 @@ test.describe('capture artifact flow regression', () => {
       '--profile', bundleFixture.manifestPath,
       '--enable-restore', '--restore-filter', connectedModuleId,
     ]);
-    expect(journey.revertArgs).toEqual([['--dry-run'], []]);
+    // The preview, the check right before the undo, and the undo.
+    expect(journey.revertArgs).toEqual([['--dry-run'], ['--dry-run'], []]);
   });
 
   test('imports a v2 capture bundle and waits for explicit setup review', async ({ page }) => {

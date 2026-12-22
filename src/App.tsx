@@ -11,6 +11,7 @@ import {
   EndstateApplyData,
   EndstateCaptureData,
   EndstateRevertData,
+  EndstateGenerationsData,
   EndstateRollbackData,
   type DestinationChoices,
   type RestoreResult,
@@ -35,7 +36,6 @@ import { LogBuffer } from './log-buffer';
 import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildOnlyFlagValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag, undoPreviewBlock } from './lib/apply-capabilities';
-import { rollbackNewestRun } from './lib/rollback-newest-run';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
 import { joinLocalPath } from './lib/local-path';
 import {
@@ -2678,6 +2678,7 @@ function AppContent() {
           logFile: runBundle.logPath,
           eventsFile: runBundle.eventsPath,
         },
+        stateRunId: envelopeData?.stateRunId,
       });
     }
     
@@ -3407,14 +3408,22 @@ function AppContent() {
               onRollbackRun={isUnixHost(hostOs) ? async (runId, dryRun) => {
                 setIsRunning(true);
                 try {
-                  const rollback = (args: string[]) => runEndstateOnce<EndstateEnvelope<EndstateRollbackData>>(settings, 'rollback', args);
-                  return runId
-                    ? await rollback(['--run-id', runId, '--enable-restore', dryRun ? '--dry-run' : '--confirm'])
-                    : await rollbackNewestRun(rollback, dryRun);
+                  return await runEndstateOnce<EndstateEnvelope<EndstateRollbackData>>(settings, 'rollback', ['--run-id', runId, '--enable-restore', dryRun ? '--dry-run' : '--confirm']);
                 } finally {
                   setIsRunning(false);
                 }
               } : undefined}
+              onListGenerations={isUnixHost(hostOs) ? async () => {
+                setIsRunning(true);
+                try {
+                  return await runEndstateOnce<EndstateEnvelope<EndstateGenerationsData>>(settings, 'generations');
+                } finally {
+                  setIsRunning(false);
+                }
+              } : undefined}
+              onListSavedSetups={async () => (profilesDirectory ? await loadRunSummaries(profilesDirectory) : { runs: [] }).runs
+                .filter(({ summary }) => summary.mode === 'apply')
+                .map(({ summary: { stateRunId, profileName, timestamp } }) => ({ runId: stateRunId, profileName, timestamp }))}
               onUndoComplete={(data) => {
                 showToast(
                   `Undid ${data.revertCount} ${data.revertCount === 1 ? 'setting' : 'settings'} successfully`,

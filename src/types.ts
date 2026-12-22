@@ -933,6 +933,16 @@ export interface EndstateRevertData {
   results: RevertResultItem[];
 }
 
+/** The recorded package and preference changes of `generations`, newest first; one run can have several. */
+export interface EndstateGenerationsData {
+  generations: Array<{
+    runId?: string;
+    /** This record is an undo. `revertsRunId` names the run that it undid, when it undid a run. */
+    rollback?: boolean;
+    revertsRunId?: string;
+  }>;
+}
+
 /** Config module metadata from capture envelope */
 export interface ConfigModuleInfo {
   id: string;

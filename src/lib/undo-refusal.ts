@@ -1,46 +1,73 @@
-import type { EndstateError, EndstateRevertData, RevertResultItem } from '../types';
+import type { EndstateEnvelope, EndstateError, EndstateRevertData, RevertResultItem } from '../types';
+import type { EngineExecResult } from './engine-exec';
 
-/** What the undo screen says when the engine refuses an undo for a reason it names. */
+/** What the undo screen says when the engine refuses an undo or returns no answer. */
 export interface UndoRefusal {
   title: string;
   message: string;
   /** What the person can do next; null when the engine gave no remediation and the screen has none of its own. */
   nextStep: string | null;
-  /** True when a live undo, which the preview cannot do, is how the person gets past this refusal. */
+  /** The engine's technical words, for a refusal whose next step does not name what to change. */
+  cause?: string;
+  /** True when a live undo, which the preview cannot do, may get the person past this refusal. */
   offerUndo: boolean;
-  /** True when the only way on is to pass over this run and undo the one before it. */
-  offerEarlier?: boolean;
+  /** That live undo ran and stopped here, so the screen offers it as another try and promises nothing. */
+  tried?: boolean;
+}
+
+/** An answer without a usable result: a refusal in the envelope, or a call that failed before one. */
+export type FailedAnswer = Extract<EngineExecResult<EndstateEnvelope<unknown>>, { success: false }>;
+
+const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+
+/** The cause as the engine's detail holds it. Some errors carry it as `reason`, in words and not as a stable code. */
+function causeOf(error: EndstateError | null | undefined): string | undefined {
+  const reason = text(error?.detail?.reason);
+  return text(error?.detail?.diagnostic) ?? (reason?.includes(' ') ? reason : undefined);
+}
+
+/** Whether a restore has to be finished before the engine can revert or preview anything. */
+export function needsRecovery(error: EndstateError | null | undefined): boolean {
+  return error?.detail?.reason === 'recovery_required' || error?.detail?.reason === 'recovery_failed';
+}
+
+/** A failed answer in the engine's own words. */
+export function engineRefusal(answer: FailedAnswer): UndoRefusal {
+  const error = answer.envelope?.error;
+  return {
+    title: 'Something went wrong',
+    message: text(error?.message) ?? text(answer.stderr) ?? text(answer.error.stderr) ?? answer.error.message,
+    nextStep: text(error?.remediation) ?? null,
+    cause: causeOf(error),
+    offerUndo: false,
+  };
 }
 
 /**
- * Map an engine refusal to its own copy. The reason is the engine's stable
- * `error.detail.reason`; the message text is free-form and never read. An
- * unknown reason returns null, so the caller shows the engine's message.
- * `error.detail.diagnostic` is technical text for logs and never reaches this copy.
+ * Word a failed revert. The engine's stable `error.detail.reason` picks the screen's own copy; the
+ * message text is free-form and never read. Every other failure keeps the engine's own words.
  */
-export function undoRefusal(
-  error: EndstateError | null | undefined,
-  stage: 'preview' | 'live',
-): UndoRefusal | null {
-  const reason = error?.detail?.reason;
-  const remediation = error?.remediation?.trim() || null;
+export function undoRefusal(answer: FailedAnswer, stage: 'preview' | 'live'): UndoRefusal {
+  const error = answer.envelope?.error;
+  const remediation = text(error?.remediation) ?? null;
 
-  if (reason === 'target_changed_since_restore') {
+  if (error?.detail?.reason === 'target_changed_since_restore') {
     return {
       title: 'Nothing was undone',
-      message: 'A settings file was edited after your last setup.',
+      message: 'A settings file was edited after Endstate restored it.',
       nextStep: remediation ?? 'Change the setting back to the value setup wrote or to its earlier value, then undo again.',
       offerUndo: false,
     };
   }
 
-  if (reason === 'recovery_required') {
+  if (needsRecovery(error)) {
     if (stage === 'preview') {
       // The engine's own remediation here talks of previewing a revert; the screen's next step is its Undo button.
+      // A live revert goes on to the newest finished restore, and the refusal names neither that one nor this.
       return {
         title: 'Undo has to finish a restore first',
         message: 'A restore was interrupted.',
-        nextStep: 'Choose Undo to finish it and undo your last setup.',
+        nextStep: 'Choose Undo to try to put back what it changed. If that works, Undo goes on to the newest finished restore, which Endstate can only name afterwards.',
         offerUndo: true,
       };
     }
@@ -48,16 +75,32 @@ export function undoRefusal(
       title: 'Nothing was undone',
       message: 'A restore was interrupted and Endstate could not finish it.',
       nextStep: remediation,
-      offerUndo: false,
+      // With a target, the remediation names what to change.
+      cause: error?.detail?.target ? undefined : causeOf(error),
+      offerUndo: true,
+      tried: true,
     };
   }
 
-  return null;
+  return engineRefusal(answer);
 }
 
-/** The settings that an undo leaves for later, because their desktop cannot change them now. */
+/** A refusal in one paragraph, for a card that has no room for its parts. */
+export function refusalText({ message, nextStep, cause }: UndoRefusal): string {
+  return [message, nextStep, cause && `Cause: ${cause}`].filter(Boolean).join(' ');
+}
+
+/** The settings that an undo leaves for later, because their desktop cannot change them now, of any run. */
 export function pendingUndoItems(data: EndstateRevertData): RevertResultItem[] {
   return data.results.filter((item) => item.status === 'pending');
+}
+
+/**
+ * The waiting settings that belong to one run. An answer can also list those of another restore that
+ * was interrupted; they say nothing about this run. An engine that names no run lists only this run's.
+ */
+export function pendingItemsOf(data: EndstateRevertData, runId: string | null): RevertResultItem[] {
+  return pendingUndoItems(data).filter((item) => !item.restoreRunId || item.restoreRunId === runId);
 }
 
 /** The settings that changed after the restore: an undo leaves them as they are and is still complete. */
@@ -77,13 +120,17 @@ export function undoNotes(items: RevertResultItem[]): string[] {
  * This is not "nothing to undo", although the engine names no reverted run for it.
  */
 export function onlyPendingUndo(data: EndstateRevertData): UndoRefusal | null {
-  if (data.revertedRestoreRunId || data.revertCount > 0 || pendingUndoItems(data).length === 0) return null;
-  const [message = '', ...others] = undoNotes(pendingUndoItems(data));
+  const items = pendingUndoItems(data);
+  return data.revertedRestoreRunId || data.revertCount > 0 || items.length === 0 ? null : waitingRefusal(items);
+}
+
+/** Copy for settings that all have to wait, from the engine's cause and next step. */
+export function waitingRefusal(items: RevertResultItem[]): UndoRefusal {
+  const [message = '', ...others] = undoNotes(items);
   return {
     title: 'These settings cannot be undone right now',
     message,
     nextStep: others.join(' ') || null,
     offerUndo: false,
-    offerEarlier: true,
   };
 }

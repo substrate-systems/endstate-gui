@@ -184,7 +184,7 @@ describe('a run undo that covers rollback and revert', () => {
     expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
     expect(screen.getByText('Apps and app preferences were undone.')).toBeInTheDocument();
     expect(screen.getByText('Restored settings and files were not undone.')).toBeInTheDocument();
-    expect(screen.getByText(/A settings file was edited after your last setup\./)).toBeInTheDocument();
+    expect(screen.getByText(/A settings file was edited after Endstate restored it\./)).toBeInTheDocument();
     expect(onUndone).toHaveBeenCalledWith({ apps: true, files: false, verdict: 'Undo partially completed' });
 
     calls.length = 0;
@@ -229,14 +229,14 @@ describe('a run undo that covers rollback and revert', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Endstate stopped responding.');
   });
 
-  it('sends the person to the undo that can finish an interrupted restore', async () => {
+  it('sends the person to the undo that tries to finish an interrupted restore', async () => {
     setup({
       revertAnswer: () => envelope('revert', undefined, {
         code: 'RESTORE_FAILED', message: 'refused', detail: { reason: 'recovery_required' },
       }),
     });
     await preview();
-    expect(await screen.findByText('A restore was interrupted. Undo changes, in the profile list, can finish it.')).toBeInTheDocument();
+    expect(await screen.findByText('A restore was interrupted. Undo changes, in the profile list, tries to finish it first.')).toBeInTheDocument();
   });
 
   it('names the settings that have to wait and does not call the undo complete', async () => {
