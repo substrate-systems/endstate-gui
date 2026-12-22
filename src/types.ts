@@ -125,6 +125,11 @@ export interface ApplyRestoreOptions {
    */
   configModuleMap?: Record<string, string>;
   restoreModulesAvailable?: RestoreModuleRef[];
+  /**
+   * The answer to the one-time setup that the preview's `backend_setup_required` warning asked
+   * about. Omitted when the engine asked nothing.
+   */
+  backendSetup?: 'consent' | 'decline';
 }
 
 /** Engine-authored advisory attached to a completed command result. */

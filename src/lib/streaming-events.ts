@@ -59,6 +59,9 @@ export type EngineItemReason =
   | 'install_failed'
   | 'missing'
   | 'manual_required'
+  | 'backend_unavailable'
+  | 'build_failed'
+  | 'file_conflict'
   | null;
 
 /**

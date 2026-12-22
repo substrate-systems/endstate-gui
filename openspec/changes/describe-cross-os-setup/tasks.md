@@ -4,6 +4,7 @@
 - [x] 1.2 Use platform paths for capture, local profiles and run artifacts.
 - [x] 1.3 Present engine-owned matches and settings and save explicit destination choices.
 - [x] 1.4 Pass the same choices to apply and verify and preview undo for the recorded run.
+- [x] 1.5 Ask before the one-time Linux setup, say that it is running and explain each outcome. Proven by component tests with rows shaped like the engine's dry run and verify, compared with a real engine on a machine whose package backend was hidden from it; no real setup was run.
 
 ## 2. Acceptance and release
 

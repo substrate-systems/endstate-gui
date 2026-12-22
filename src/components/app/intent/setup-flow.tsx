@@ -73,12 +73,17 @@ import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
 import { profileKeyFor } from '@/lib/profile-key';
 import { ProfileStorageChip } from '@/components/app/backup/profile-storage-chip';
 import { CommandWarningList } from '@/components/app/command-warning-list';
-import { DestinationSetupDetails, programIdentity, SetupSettingResults, settingAppName, skippedReason } from './destination-setup-details';
+import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
+import { readBackendSetup, withoutBackendSetup, type BackendSetupAnswer, type BackendSetupState } from '@/lib/backend-setup';
+import { DestinationSetupDetails, NEEDS_SETUP, programIdentity, reasonText, SetupSettingResults, settingAppName, skippedReason } from './destination-setup-details';
 import { SetupRunControls } from './setup-run-controls';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { keptUndoItems, onlyPendingUndo, pendingUndoItems, undoNotes, undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
 import { useOneRun } from '@/lib/use-one-run';
 import { rollbackFoundNoRun, rollbackHasChanges, type RollbackResult } from '@/lib/rollback-newest-run';
+
+/** The outcomes of a setup after which the same consent can simply be given again. */
+const SETUP_RETRY_STATES: ReadonlySet<BackendSetupState | 'none'> = new Set(['cancelled', 'not-authorized', 'failed']);
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
   | 'undo-checking' | 'undo-confirm' | 'undo-rollback' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
@@ -417,6 +422,8 @@ export interface SetupFlowProps {
    * exactly as before, with no checkboxes and no selection affordances.
    */
   applyOnlySupported?: boolean;
+  /** Apply is set to change nothing, so it cannot run the one-time setup and asks for no consent. */
+  dryRun?: boolean;
   // Undo settings flow
   /** The engine can pass over a run in which every setting has to wait. */
   canSkipPendingUndo?: boolean;
@@ -508,6 +515,7 @@ export function SetupFlow({
   onPreview,
   onApply,
   applyOnlySupported = false,
+  dryRun = false,
   restoreTargetSupported = false,
   canSkipPendingUndo = false,
   onUndoDryRun,
@@ -561,6 +569,8 @@ export function SetupFlow({
   // installable arrives ticked in the next preview.
   // Presentation-only — planning stays in the engine.
   const [untickedAppIds, setUntickedAppIds] = useState<Set<string>>(new Set());
+  // The answer to the one-time setup that the current run was started with.
+  const [setupAnswer, setSetupAnswer] = useState<BackendSetupAnswer>();
   // Undo flow state
   const [undoDryRunData, setUndoDryRunData] = useState<EndstateRevertData | null>(null);
   const [undoExecuteData, setUndoExecuteData] = useState<EndstateRevertData | null>(null);
@@ -645,6 +655,14 @@ export function SetupFlow({
     || applyResult.settings?.some(setting => setting.status === 'failed')
   );
   const partialApply = applyResult?.outcome === 'partial';
+  const applySetup = readBackendSetup(applyResult?.warnings);
+  // The engine sends no warning after a no. Claim that something was left out only if it was: the
+  // setup may have happened elsewhere since the preview. A setup for settings alone names no program.
+  const leftForSetup = (actions: EndstateApplyData['actions']) => !!actions?.some(action => action.reason === 'backend_unavailable');
+  const declinedSetup = setupAnswer === 'decline'
+    && (leftForSetup(applyResult?.actions) || !leftForSetup(previewResult?.actions));
+  // A program that this run left out for the setup says so on its own row.
+  const applyNeedsSetup = applySetup.state !== 'none' || declinedSetup;
   const unknownApply = isUnknownApplyOutcome(applyResult?.outcome);
   const runUndone = !!applyResult?.stateRunId && applyResult.stateRunId === undoneRunId;
   let applyVerdict = 'Setup complete';
@@ -829,7 +847,12 @@ export function SetupFlow({
     void handlePreview(profile, 'apps-only');
   };
 
-  const handlePreview = async (profile: DiscoveredProfile, intent: RestoreIntent, destinationChoices?: DestinationChoices) => {
+  const handlePreview = async (
+    profile: DiscoveredProfile,
+    intent: RestoreIntent,
+    destinationChoices?: DestinationChoices,
+    keepSelection = !!destinationChoices,
+  ) => {
     const generation = previewGenerationRef.current + 1;
     previewGenerationRef.current = generation;
     activePreviewRef.current = {
@@ -843,7 +866,7 @@ export function SetupFlow({
     setErrorMessage('');
     setErrorRemediation(null);
     setActiveFilters(new Set());
-    if (!destinationChoices) setSelectedModules([]);
+    if (!keepSelection) setSelectedModules([]);
     setRestoreTargets([]);
     try {
       const result = await onPreview(profile, {
@@ -852,7 +875,7 @@ export function SetupFlow({
       });
       if (!previewIsActive(profile, intent, generation)) return;
       setPreviewResult(result);
-      if (destinationChoices) {
+      if (keepSelection) {
         const remainingModules = new Set(setupRestoreModules(result).map(module => module.id));
         setSelectedModules(current => current.filter(id => remainingModules.has(id)));
       }
@@ -884,7 +907,13 @@ export function SetupFlow({
     void handlePreview(selectedProfile, restoreIntent, choices);
   };
 
-  const handleApply = () => oneRun(async () => {
+  /** Look again after the person ran the setup in a terminal; what they chose stays chosen. */
+  const checkSetupAgain = () => {
+    if (!selectedProfile || interactionBlocked) return;
+    void handlePreview(selectedProfile, restoreIntent, previewResult?.destinationChoices, true);
+  };
+
+  const handleApply = (backendSetup?: BackendSetupAnswer) => oneRun(async () => {
     if (!selectedProfile) return;
     const settingsCount = setupRestoreModules(previewResult).length;
     // Per-app subset: only when the engine advertises --only AND the user
@@ -918,9 +947,11 @@ export function SetupFlow({
           ...(Object.keys(previewProfileConfigMap).length > 0 ? { configModuleMap: previewProfileConfigMap } : {}),
         }
       : undefined;
-    const options = subsetActive
+    const selected = subsetActive
       ? { ...(restoreOpts ?? {}), onlyAppIds: buildOnlyAppIds(previewResult?.actions, untickedAppIds, previewSynthesizedAppIds, previewResult?.authoredAppIds) }
       : restoreOpts;
+    const options: ApplyRestoreOptions | undefined = backendSetup ? { ...(selected ?? {}), backendSetup } : selected;
+    setSetupAnswer(backendSetup);
     setPhase('applying');
     setApplyResult(null);
     setErrorMessage('');
@@ -1524,6 +1555,9 @@ export function SetupFlow({
           // exactly the adjusted envelope counts, byte-identical to before.
           const pickerActions = previewResult.actions ?? [];
           const previewCounts = countApplyActions(previewResult.actions, previewSynthesizedAppIds, true);
+          const previewSetup = readBackendSetup(previewResult.warnings);
+          const asksForSetup = previewSetup.state === 'can-set-up' && !dryRun;
+          const somethingToApply = previewResult.installed > 0 || activeSettingsCount > 0;
           const pickerIds = selectablePickerIds(pickerActions, previewSynthesizedAppIds);
           const pickerIdSet = new Set(pickerIds);
           const pickerEnabled = applyOnlySupported && pickerIds.length > 0;
@@ -1628,8 +1662,9 @@ export function SetupFlow({
                   </div>
                 )}
 
-                <CommandWarningList warnings={previewResult.warnings} actions={previewResult.actions} />
+                <CommandWarningList warnings={withoutBackendSetup(previewResult.warnings)} actions={previewResult.actions} />
                 <DestinationSetupDetails
+                  needsSetup={previewSetup.state !== 'none'}
                   actions={previewResult.actions}
                   choices={previewResult.destinationChoices}
                   onChange={changeDestinationChoice}
@@ -1755,7 +1790,12 @@ export function SetupFlow({
                         const action = isConfigOnly ? undefined : actionByEventKey.get(event.app);
                         // A program matched to this system is listed above too, under the same name.
                         const name = (action?.mapping && programIdentity(action).name) || event.name || formatAppIdentity(event.app);
-                        const skipLines = action?.status === 'skipped' ? skippedReason(action, previewResult.actions) : [];
+                        // A program that waits for the setup is streamed under its package ref, which
+                        // finds no skipped plan row, so its line comes from the event itself.
+                        const waitsForSetup = previewSetup.state !== 'none' && event.reason === 'backend_unavailable';
+                        const skipLines = action?.status === 'skipped'
+                          ? skippedReason(action, previewResult.actions, previewSetup.state !== 'none')
+                          : waitsForSetup ? [NEEDS_SETUP] : [];
                         return (
                           <div key={`${isConfigOnly ? 'config-' : ''}${event.app}-${i}`} className="flex items-baseline gap-2 text-xs pt-0.5" title={event.title}>
                             {pickerEnabled && !isConfigOnly && (
@@ -1956,6 +1996,15 @@ export function SetupFlow({
                   </div>
                 )}
 
+                {/* Next to the run button, which must not hide that a setup is part of the run. */}
+                <BackendSetupNotice setup={previewSetup} rows={previewResult.actions}>
+                  {previewSetup.state === 'needs-terminal' && (
+                    <Button variant="secondary" size="sm" disabled={interactionBlocked} onClick={checkSetupAgain}>
+                      Check again
+                    </Button>
+                  )}
+                </BackendSetupNotice>
+
                 <div className="flex items-center gap-3 mt-4">
                   {previewResult.success === false
                     && selectedProfile
@@ -1964,19 +2013,34 @@ export function SetupFlow({
                         Retry settings preview
                       </Button>
                     )}
-                  {(previewResult.installed > 0 || activeSettingsCount > 0) && (
+                  {/* A run that needs the setup takes a yes or a no; there is no third button that hides the question. */}
+                  {(asksForSetup || somethingToApply) && (
                     <Button
-                      onClick={handleApply}
+                      onClick={() => void handleApply(asksForSetup ? 'consent' : undefined)}
                       data-testid="setup-flow-apply"
+                      disabled={
+                        previewResult.success === false
+                        || interactionBlocked
+                        // The ticks do not cover what waits for the setup, so consent does not depend on them.
+                        || (!asksForSetup && pickerEnabled && pickerSelectedCount === 0)
+                      }
+                      className="bg-green-600 hover:bg-green-700 text-white ring-green-600/30 hover:ring-green-600/50"
+                    >
+                      <Play className="h-4 w-4 mr-2" />
+                      {asksForSetup ? 'Set up and apply' : 'Apply changes'}
+                    </Button>
+                  )}
+                  {asksForSetup && somethingToApply && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => void handleApply('decline')}
                       disabled={
                         previewResult.success === false
                         || interactionBlocked
                         || (pickerEnabled && pickerSelectedCount === 0)
                       }
-                      className="bg-green-600 hover:bg-green-700 text-white ring-green-600/30 hover:ring-green-600/50"
                     >
-                      <Play className="h-4 w-4 mr-2" />
-                      Apply changes
+                      Apply without setup
                     </Button>
                   )}
                   <Button variant="ghost" onClick={handleBackToProfiles}>
@@ -2004,6 +2068,12 @@ export function SetupFlow({
                   <Loader2 className="h-5 w-5 text-green-500 animate-spin" />
                   <div>
                     <p className="text-sm font-medium">Applying setup...</p>
+                    {/* The setup has no progress events; the first program row ends it. */}
+                    {setupAnswer === 'consent' && recentEvents.length === 0 && (
+                      <p role="status" className="text-xs text-muted-foreground mt-0.5">
+                        Running the one-time setup. This can take several minutes.
+                      </p>
+                    )}
                     {setupProgress && (
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {setupProgress.message}
@@ -2105,8 +2175,31 @@ export function SetupFlow({
                   </div>
                 )}
 
-                {!runUndone && <CommandWarningList warnings={applyResult.warnings} actions={applyResult.actions} />}
-                {!runUndone && <DestinationSetupDetails actions={applyResult.actions} />}
+                {!runUndone && (
+                  <BackendSetupNotice setup={applySetup} rows={applyResult.actions}>
+                    {SETUP_RETRY_STATES.has(applySetup.state) && (
+                      <Button variant="secondary" size="sm" disabled={interactionBlocked} onClick={() => void handleApply('consent')}>
+                        Try again
+                      </Button>
+                    )}
+                    {(applySetup.state === 'needs-terminal' || applySetup.state === 'blocked') && (
+                      <Button variant="secondary" size="sm" disabled={interactionBlocked} onClick={checkSetupAgain}>
+                        Check again
+                      </Button>
+                    )}
+                  </BackendSetupNotice>
+                )}
+                {!runUndone && declinedSetup && (
+                  <div className="mt-4 space-y-2 text-sm text-foreground">
+                    <p>The one-time setup was not run. Everything that needs it was skipped.</p>
+                    {/* The same selection again with a yes: what this run installed is then present. */}
+                    <Button variant="secondary" size="sm" disabled={interactionBlocked} onClick={() => void handleApply('consent')}>
+                      Set up and apply
+                    </Button>
+                  </div>
+                )}
+                {!runUndone && <CommandWarningList warnings={withoutBackendSetup(applyResult.warnings)} actions={applyResult.actions} />}
+                {!runUndone && <DestinationSetupDetails needsSetup={applyNeedsSetup} actions={applyResult.actions} />}
                 {!runUndone && <SetupSettingResults items={applyResult.settings} actions={applyResult.actions} />}
                 {restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (
                   <ConfigResolutionList
@@ -2195,6 +2288,9 @@ export function SetupFlow({
                           {primary}
                           {event.secondary && (
                             <span className="text-muted-foreground"> · {event.secondary}</span>
+                          )}
+                          {applyNeedsSetup && event.reason === 'backend_unavailable' && (
+                            <span className="block text-muted-foreground">{reasonText(event.reason, true)}</span>
                           )}
                         </span>
                       </div>

@@ -23,6 +23,54 @@ The desktop app SHALL offer capture and setup through its standard controls on L
 - **THEN** the GUI shows the reported installer and package details
 - **AND** choosing the app SHALL NOT grant administrator approval or trigger elevation
 
+### Requirement: Linux asks before the one-time setup
+
+The GUI SHALL read the setup state from the codes of the engine's `backend_setup_*` warnings, never from message text. It SHALL send `--bootstrap-backends` or `--no-bootstrap` only after the user answered a preview that reported `backend_setup_required`, and it SHALL send neither for a dry run or to an engine that reports no such warning. It SHALL NOT ask for, read or forward a password. It SHALL show the engine's message for the setup word for word, with each command in it ready to copy.
+
+#### Scenario: A preview reports that a setup is needed
+
+- **WHEN** the preview envelope has a `backend_setup_required` warning and apply is not a dry run
+- **THEN** the message stands beside the run buttons, which read "Set up and apply" and "Apply without setup"
+- **AND** no button applies without giving an answer, and "Apply without setup" appears only when the run would change something without the setup
+
+#### Scenario: The programs that wait are named
+
+- **WHEN** the GUI shows the engine's message and the same run reports programs with the reason `backend_unavailable`
+- **THEN** one line under the message names them, at most eight and then "and N more" for the further names it has
+- **AND** the GUI states no total of its own
+
+#### Scenario: The consented setup runs
+
+- **WHEN** an apply that carries consent has reported no program yet
+- **THEN** the GUI says that the one-time setup is running and can take several minutes, without a progress figure
+
+#### Scenario: The user declines the setup
+
+- **WHEN** an apply ran with `--no-bootstrap` and left programs out for it
+- **THEN** the result says that the setup was not run and that what needs it was skipped
+- **AND** it offers "Set up and apply", which repeats the same selection with consent
+
+#### Scenario: A setup did not finish
+
+- **WHEN** the apply envelope reports `backend_setup_cancelled`, `backend_setup_not_authorized` or `backend_setup_failed`
+- **THEN** the result shows the message and offers "Try again", which repeats the same selection with consent
+
+#### Scenario: A system update comes first
+
+- **WHEN** the apply envelope reports `backend_setup_blocked`
+- **THEN** the result shows the message, which says how to finish the update, and offers "Check again", which previews the setup again with the same selection
+
+#### Scenario: The setup needs a terminal
+
+- **WHEN** a preview or an apply envelope reports `backend_setup_manual`
+- **THEN** the GUI shows the message with its command ready to copy and offers "Check again", which previews the setup again with the same selection
+
+#### Scenario: A program was skipped or failed for a package reason
+
+- **WHEN** an item carries the reason `backend_unavailable`, `build_failed` or `file_conflict` on a surface that explains the reason
+- **THEN** the GUI says it in plain words and names no package backend
+- **AND** `backend_unavailable` reads "Needs the one-time setup" when the run reports the setup or the user declined it, and "This computer is not set up for it yet." otherwise
+
 ### Requirement: A portable transfer preserves the full backup
 
 The GUI SHALL save the engine's portable bundle intact. It SHALL preserve the full backup used for the automatic backup push and scheduled checks. The GUI SHALL NOT offer to push a transfer as a backup, because that would replace the hosted full backup with the reduced file.

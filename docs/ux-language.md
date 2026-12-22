@@ -72,6 +72,9 @@ Emitted in `item` events via `reason` field (nullable):
 - `"sensitive_excluded"` - Excluded for security
 - `"detected"` - Found during capture
 - `"manual_required"` - App cannot be auto-installed; needs manual action
+- `"backend_unavailable"` - The computer is not set up to install it; skipped. Where the one-time setup exists the row reads “Needs the one-time setup”
+- `"build_failed"` - Its package could not be downloaded or built
+- `"file_conflict"` - Another package already provides one of its files
 - `null` - No specific reason
 
 ### Engine Phase Enum
@@ -366,7 +369,10 @@ follow these rules:
   preview or dry run, which install nothing. The engine's message can name
   installer paths, so it appears only in the hover title, as on a registry
   restore row. A failure with no engine message keeps the same wording, with
-  “(no details provided)” added: never “Install failed” in a preview.
+  “(no details provided)” added: never “Install failed” in a preview. A row
+  with the reason `build_failed` reads “Couldn’t download or build this app”,
+  and one with `file_conflict` reads “Another app already provides one of its
+  files”.
 - **Quiet rows.** A results row shows the status label and the name, and
   secondary text only on a failure. A results row has no settings icon,
   because the settings rows themselves list under the apps. A preview app row

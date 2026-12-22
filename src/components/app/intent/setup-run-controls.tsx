@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, EndstateVerifyData, PortableSettingResult } from '@/types';
 import { SetupSettingResults, reasonText, settingAppName } from './destination-setup-details';
+import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
+import { readBackendSetup } from '@/lib/backend-setup';
 import { useOneRun } from '@/lib/use-one-run';
 import { undoneVerdict, type SetupLeftover } from '@/lib/undo-copy';
 
@@ -18,7 +20,8 @@ function undoCompleted(result: CheckResult<EndstateRollbackData>): boolean {
 type VerifyItem = NonNullable<EndstateVerifyData['results']>[number];
 
 /** What the check found for an app that did not pass; the passed apps are one count. */
-function appVerdict(item: VerifyItem): string {
+function appVerdict(item: VerifyItem, needsSetup: boolean): string {
+  if (item.reason === 'backend_unavailable') return `Not checked · ${reasonText(item.reason, needsSetup)}`;
   if (item.status === 'skipped') return `Not checked${item.message ? ` · ${item.message}` : item.reason ? ` · ${reasonText(item.reason)}` : ''}`;
   return item.message || 'Check failed';
 }
@@ -68,6 +71,7 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
   const verification = checked?.envelope;
   const summary = verification?.data?.summary;
   const items = verification?.data?.results;
+  const verifiedSetup = readBackendSetup(verification?.data?.warnings);
   // A verify row names its module, so the app that owns that module in this run names the row instead.
   const verifiedSettings = items?.filter(item => item.type === 'setting').map(item => {
     const owner = settings?.find(setting => setting.moduleId === item.name);
@@ -136,11 +140,12 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
           </p>
           {summary && <p>{summary.pass} of {summary.total} checks passed</p>}
           {unsettled?.map(item => (
-            <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · {appVerdict(item)}</p>
+            <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · {appVerdict(item, verifiedSetup.state !== 'none')}</p>
           ))}
           {passedApps > 0 && <p>{passedApps} {passedApps === 1 ? 'app' : 'apps'} passed</p>}
           {checked.envelope?.error && <p>{checked.envelope.error.message}</p>}
           <SetupSettingResults actions={actions} items={verifiedSettings} />
+          <BackendSetupNotice setup={verifiedSetup} rows={verification?.data?.results} />
         </div>
       )}
       {rollback && (

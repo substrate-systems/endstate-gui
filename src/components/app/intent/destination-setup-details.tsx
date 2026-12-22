@@ -10,10 +10,13 @@ const kindReasons = (noun: 'app' | 'package') => new Map(Object.entries({
   unsupported_on_linux: `This ${noun} is unavailable on Linux.`,
   unsupported_on_windows: `This ${noun} is unavailable on Windows.`,
   unsupported_on_darwin: `This ${noun} is unavailable on macOS.`,
+  build_failed: `Couldn't download or build this ${noun}.`,
 }));
 
 const reasons = new Map([...kindReasons('app'), ...Object.entries({
   host_provided: 'Already installed on this computer.',
+  backend_unavailable: 'This computer is not set up for it yet.',
+  file_conflict: 'Another app already provides one of its files.',
   native_unknown: 'The package manager could not check this package.',
   native_missing: 'No matching package in the configured repositories.',
   native_metadata_missing: 'No package is listed for this system.',
@@ -51,8 +54,13 @@ const reasons = new Map([...kindReasons('app'), ...Object.entries({
   restore_not_enabled: 'Settings restoration was off.',
 })]);
 
-export function reasonText(reason: string | undefined) {
+/** A program left out on a computer where the one-time setup exists, and was not run or did not finish. */
+export const NEEDS_SETUP = 'Needs the one-time setup';
+
+/** `needsSetup`: the run that skipped the program also reported the one-time setup, or the person declined it. */
+export function reasonText(reason: string | undefined, needsSetup = false) {
   if (!reason) return null;
+  if (needsSetup && reason === 'backend_unavailable') return NEEDS_SETUP;
   return reasons.get(reason) ?? reason;
 }
 
@@ -88,10 +96,10 @@ const programNames = (actions: ApplyAction[] | undefined) =>
  * Why the plan skips a program, one line per statement: the reason, then the engine's note. A note
  * on a program with no install here already says so, and better, so it stands alone.
  */
-export function skippedReason(action: ApplyAction, actions: ApplyAction[] | undefined): string[] {
+export function skippedReason(action: ApplyAction, actions: ApplyAction[] | undefined, needsSetup = false): string[] {
   const note = engineNote(action, programNames(actions));
   const code = action.mapping?.reason ?? action.reason;
-  const reason = note && code?.startsWith('unsupported_on_') ? null : rowReason(action, programIdentity(action).noun);
+  const reason = note && code?.startsWith('unsupported_on_') ? null : rowReason(action, programIdentity(action).noun, needsSetup);
   return [reason, note].filter(line => line !== null);
 }
 
@@ -100,9 +108,10 @@ export function skippedReason(action: ApplyAction, actions: ApplyAction[] | unde
  * code it does not know, the engine's sentence stands, without the `(module <id>)` and `: <note>`
  * parts that the engine appends: people do not read module ids, and the note has its own line.
  */
-function rowReason(action: ApplyAction, noun: 'app' | 'package'): string | null {
+function rowReason(action: ApplyAction, noun: 'app' | 'package', needsSetup: boolean): string | null {
   const mapping = action.mapping;
   const code = mapping?.reason ?? action.reason;
+  if (needsSetup && code === 'backend_unavailable') return NEEDS_SETUP;
   const known = code ? kindReasons(noun).get(code) ?? reasons.get(code) : undefined;
   if (known) return known;
   let sentence = action.message?.trim() ?? '';
@@ -115,7 +124,9 @@ export function DestinationSetupDetails({
   actions,
   choices,
   onChange,
+  needsSetup = false,
 }: {
+  needsSetup?: boolean;
   actions: ApplyAction[] | undefined;
   choices?: DestinationChoices;
   onChange?: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
@@ -144,7 +155,7 @@ export function DestinationSetupDetails({
         const suggestions = mapping.suggestions ?? [];
         const allowLossy = mapping.reason === 'consent_required' || lossyApproved;
         const { name, manager, noun } = programIdentity(action);
-        const reason = rowReason(action, noun);
+        const reason = rowReason(action, noun, needsSetup);
         const note = engineNote(action, names);
         const native = mapping.native;
         return (

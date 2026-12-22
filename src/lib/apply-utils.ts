@@ -408,6 +408,13 @@ function failedText(kind: AppFailureKind, noun: RowNoun): string {
   return `Couldn't ${kind} this ${noun}`;
 }
 
+/** A failure reason that the row says in plain words; the hover title keeps the engine's message. */
+function failureReasonText(reason: string | null | undefined, noun: RowNoun): string | null {
+  if (reason === 'build_failed') return `Couldn't download or build this ${noun}`;
+  if (reason === 'file_conflict') return 'Another app already provides one of its files';
+  return null;
+}
+
 function failureKindForPhase(phase: EnginePhase | undefined): AppFailureKind {
   return phase === 'plan' ? 'check' : phase === 'verify' ? 'verify' : phase === 'capture' ? 'capture' : 'install';
 }
@@ -421,8 +428,9 @@ function failureText(
   message: string | null | undefined,
   kind: AppFailureKind,
   row: { noun: RowNoun; manager?: string },
+  reason: string | null | undefined,
 ): Pick<AppEvent, 'secondary' | 'title'> {
-  const text = failedText(kind, row.noun);
+  const text = failureReasonText(reason, row.noun) ?? failedText(kind, row.noun);
   const detail = message?.trim();
   return {
     secondary: row.manager ? `${row.manager} · ${text}` : text,
@@ -482,7 +490,7 @@ export function itemEventToAppEvent(event: ItemEvent, phase?: EnginePhase): AppE
     reason: event.reason,
     ...row.label,
     driver: event.driver,
-    ...(statusKey === 'failed' ? failureText(row.shown, event.message, failureKind, row) : {}),
+    ...(statusKey === 'failed' ? failureText(row.shown, event.message, failureKind, row, event.reason) : {}),
   };
 }
 
@@ -1182,6 +1190,7 @@ export function reconcileLiveActivity(
               action.message,
               dryRun ? 'check' : 'install',
               row,
+              action.reason ?? existing?.reason,
             ),
             ...(!action.message?.trim() && existing?.title ? { title: existing.title } : {}),
           }

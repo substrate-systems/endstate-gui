@@ -158,3 +158,23 @@ describe('SetupSettingResults for a setting that names only its module', () => {
     expect(screen.queryByText(/apps\.example-tool/)).toBeNull();
   });
 });
+
+describe('reasons of a program that was skipped or failed', () => {
+  const action = (reason: string) => ({ ...crossOsAction, status: 'skipped', reason });
+
+  it.each([
+    ['backend_unavailable', 'This computer is not set up for it yet.'],
+    ['build_failed', "Couldn't download or build this app."],
+    ['file_conflict', 'Another app already provides one of its files.'],
+  ])('reads %s in plain words on its card and its settings row', (reason, text) => {
+    renderWithProviders(
+      <>
+        <DestinationSetupDetails actions={[action(reason)]} />
+        <SetupSettingResults items={[{ id: 'editor.fontSize', appId: 'vscodium-vscodium', status: 'skipped', reason }]} actions={[action(reason)]} />
+      </>,
+    );
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Settings outcomes' })).toHaveTextContent(text);
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
+  });
+});

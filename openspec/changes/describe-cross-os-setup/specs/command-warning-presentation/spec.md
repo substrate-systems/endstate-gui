@@ -14,6 +14,10 @@ The GUI SHALL present the optional `data.warnings` array from completed setup pr
 - **THEN** the apply result surface displays those warnings
 - **AND** retains its engine-authored outcome and item results
 
+#### Scenario: A warning about the one-time setup
+- **WHEN** a final envelope contains a `backend_setup_*` warning
+- **THEN** the result surface shows it in the one-time setup region and does not repeat it in the command warnings
+
 #### Scenario: Warning field is absent or empty
 - **WHEN** the final envelope omits `data.warnings` or provides an empty array
 - **THEN** the result surface renders no command-warning region

@@ -2366,6 +2366,11 @@ function AppContent() {
     if (onlyValue) {
       applyArgs.push('--only', onlyValue);
     }
+    // Set only when the setup flow asked about the one-time setup, so an engine
+    // that reports no such setup gets the arguments it always got.
+    if (restoreOptions?.backendSetup) {
+      applyArgs.push(restoreOptions.backendSetup === 'consent' ? '--bootstrap-backends' : '--no-bootstrap');
+    }
     // Restore rows stream before the envelope arrives, so live rows take the
     // dry-run flag this run was started with; the envelope's flag replaces it
     // on the finished rows below.
@@ -3269,6 +3274,7 @@ function AppContent() {
               liveAppEvents={liveAppEvents}
               liveConfigEvents={liveConfigEvents}
               applyOnlySupported={applyOnlySupported}
+              dryRun={settings.dryRunEnabled}
               restoreTargetSupported={restoreTargetSupported}
               profileInspectionSupported={state.capabilities?.data?.features?.profileInspection === true}
               onInspectProfile={(manifestPath) => inspectProfileContents(settings, manifestPath)}

@@ -9,6 +9,7 @@ import {
   parseApplyProgressLine,
   StreamingLineBuffer,
   reconcileLiveActivity,
+  itemEventToAppEvent,
   reasonToAction,
   reasonToStatusKey,
   getFailedItemMessage,
@@ -22,7 +23,7 @@ import {
   type AppEvent,
   type RestoreStatusKey,
 } from './apply-utils';
-import type { ApplyItem } from '../types';
+import type { ApplyAction, ApplyItem } from '../types';
 
 describe('apply-utils', () => {
   describe('normalizeApplyStatus', () => {
@@ -494,6 +495,26 @@ describe('apply-utils', () => {
       expect(row.name).toBe('example-tool');
       expect(row.secondary).toBe("xbps · Couldn't install this package");
       expect(row.title).toBe("example-tool · Couldn't install this package\nnot installed");
+    });
+
+    it.each([
+      ['build_failed', "Couldn't download or build this app"],
+      ['file_conflict', 'Another app already provides one of its files'],
+    ] as const)('says why an app failed with %s, and keeps the engine message on the title', (reason, text) => {
+      const actions: ApplyAction[] = [
+        { id: 'editor', name: 'Editor', driver: 'nix', status: 'failed', reason, message: 'Not installed: engine sentence.' },
+      ];
+
+      const [row] = reconcileLiveActivity([{ app: 'editor', action: 'Processing', timestamp: 1000 }], actions);
+
+      expect(row.secondary).toBe(text);
+      expect(row.title).toBe(`Editor · ${text}\nNot installed: engine sentence.`);
+
+      const streamed = itemEventToAppEvent({
+        version: 1, runId: 'run', timestamp: '2026-01-01T00:00:00Z', event: 'item',
+        id: 'editor', name: 'Editor', driver: 'nix', status: 'failed', reason, message: 'Not installed: engine sentence.',
+      }, 'apply');
+      expect(streamed.secondary).toBe(text);
     });
 
     it('updates Working entry to Failed when envelope shows failure', () => {
