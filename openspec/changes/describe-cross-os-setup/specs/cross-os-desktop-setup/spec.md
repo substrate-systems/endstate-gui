@@ -146,6 +146,11 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **WHEN** the engine reports an item of a settings undo as `kept`
 - **THEN** the GUI does not count it as undone, says that it stays as the person changed it, and still calls the undo complete
 
+#### Scenario: Undo settings only finishes an interrupted restore
+
+- **WHEN** the engine names no restore run but reports a `revertCount` above 0
+- **THEN** the GUI offers and confirms the undo, and never says that there is nothing to undo
+
 #### Scenario: Run undo is hidden on Windows
 
 - **WHEN** the setup result is shown and the engine reports a host OS other than Linux or macOS, or reports none

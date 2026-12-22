@@ -77,7 +77,7 @@ export function undoNotes(items: RevertResultItem[]): string[] {
  * This is not "nothing to undo", although the engine names no reverted run for it.
  */
 export function onlyPendingUndo(data: EndstateRevertData): UndoRefusal | null {
-  if (data.revertedRestoreRunId || pendingUndoItems(data).length === 0) return null;
+  if (data.revertedRestoreRunId || data.revertCount > 0 || pendingUndoItems(data).length === 0) return null;
   const [message = '', ...others] = undoNotes(pendingUndoItems(data));
   return {
     title: 'These settings cannot be undone right now',

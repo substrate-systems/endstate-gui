@@ -305,6 +305,28 @@ describe('SetupFlow — Undo settings', () => {
       expect(onExecute).toHaveBeenCalledWith(true);
     });
 
+    it('offers an undo that only finishes an interrupted restore, although no run is named', async () => {
+      const onDryRun = vi.fn().mockResolvedValue(makeRevertResult({
+        dryRun: true, revertedRestoreRunId: null, revertCount: 1, results: [{ ...done, status: 'dry-run' }],
+      }));
+      const onExecute = vi.fn().mockResolvedValue(makeRevertResult({ revertedRestoreRunId: null, revertCount: 1, results: [done] }));
+      renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={onExecute} />);
+
+      screen.getByRole('button', { name: /undo changes/i }).click();
+      (await screen.findByRole('button', { name: /^undo$/i })).click();
+      expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+    });
+
+    it('names a kept setting even when there is nothing else to undo', async () => {
+      const kept = { ...waiting, status: 'kept', reason: 'This setting changed after the restore.', remediation: undefined };
+      renderWithProviders(<SetupFlow {...baseProps} onUndoExecute={vi.fn()} onUndoDryRun={vi.fn().mockResolvedValue(
+        makeRevertResult({ dryRun: true, revertedRestoreRunId: null, revertCount: 0, keptCount: 1, results: [kept] }),
+      )} />);
+
+      screen.getByRole('button', { name: /undo changes/i }).click();
+      expect(await screen.findByText('1 setting stays as you changed it')).toBeInTheDocument();
+    });
+
     it('does not offer the setup before it when the engine cannot pass over a run', async () => {
       const blocked = makeRevertResult({ dryRun: true, revertedRestoreRunId: null, revertCount: 0, pendingCount: 1, results: [waiting] });
       renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(blocked)} onUndoExecute={vi.fn()} />);

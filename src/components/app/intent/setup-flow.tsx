@@ -993,7 +993,8 @@ export function SetupFlow({
       }
       const envelope = result.envelope as EndstateEnvelope<EndstateRevertData>;
       const data = envelope.data;
-      if (!data.revertedRestoreRunId) {
+      // An undo that only finishes an interrupted restore changes settings back and names no run.
+      if (!data.revertedRestoreRunId && data.revertCount === 0) {
         // The restore journal holds only files restored by a copy. A setup whose settings went through
         // the package generation has its undo in the rollback, so the answer is not "nothing" yet.
         // The run on screen is previewed first: the engine undoes a named run only when it is the newest
@@ -1017,6 +1018,7 @@ export function SetupFlow({
           setPhase('undo-error');
           return;
         }
+        setUndoDryRunData(data);
         setPhase('undo-empty');
         return;
       }
@@ -2471,6 +2473,7 @@ export function SetupFlow({
                     </p>
                   </div>
                 </div>
+                {undoDryRunData && <UndoExceptions data={undoDryRunData} />}
                 <Button variant="ghost" onClick={handleBackToProfiles}>
                   Back to profiles
                 </Button>
@@ -2534,9 +2537,11 @@ export function SetupFlow({
                         {item.targetPath}
                       </div>
                     ))}
-                    <div className="pt-1">
-                      Restore run: <span className="font-mono">{undoDryRunData.revertedRestoreRunId}</span>
-                    </div>
+                    {undoDryRunData.revertedRestoreRunId && (
+                      <div className="pt-1">
+                        Restore run: <span className="font-mono">{undoDryRunData.revertedRestoreRunId}</span>
+                      </div>
+                    )}
                     {undoDryRunData.backupLocation && (
                       <div>Backup to: <span className="font-mono truncate">{undoDryRunData.backupLocation}</span></div>
                     )}
