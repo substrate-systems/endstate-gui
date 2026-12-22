@@ -3313,13 +3313,14 @@ function AppContent() {
                   setOverviewRunningAction(null);
                 }
               }}
-              onUndoDryRun={async () => {
+              canSkipPendingUndo={engineSupportsCommandFlag(state.capabilities?.data, 'revert', '--skip-pending')}
+              onUndoDryRun={async (skipPending) => {
                 // An engine without the flag runs the real revert for this call.
                 const blocked = undoPreviewBlock(state.capabilities?.data);
                 if (blocked) throw new Error(blocked);
-                return runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run']);
+                return runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run', ...(skipPending ? ['--skip-pending'] : [])]);
               }}
-              onUndoExecute={() => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', [])}
+              onUndoExecute={(skipPending) => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', skipPending ? ['--skip-pending'] : [])}
               onVerifyRun={async (profile, choicesPath, onlyAppIds, restoredModules) => {
                 const args = ['--profile', profile.path];
                 const selection = buildOnlyFlagValue(onlyAppIds);

@@ -898,8 +898,10 @@ export interface RevertResultItem {
   id: string;
   targetPath: string;
   type: string;
-  status: string; // 'skip' | 'dry-run' | 'reverted' | 'failed'
+  status: string; // 'skip' | 'dry-run' | 'reverted' | 'failed' | 'pending' | 'kept'
   reason: string | null;
+  /** Pending items only: what the person does so that a later undo finishes this one. */
+  remediation?: string;
 }
 
 /** Revert command data from CLI envelope */
@@ -909,6 +911,11 @@ export interface EndstateRevertData {
   revertCount: number;
   skipCount: number;
   failCount: number;
+  /** Desktop settings that only their own desktop can change back, so they wait. Absent on older engines. */
+  pendingCount?: number;
+  /** Desktop settings that changed after the restore, so the undo leaves them. Absent on older engines. */
+  keptCount?: number;
+  outcome?: 'preview' | 'complete' | 'partial';
   backupLocation: string | null;
   results: RevertResultItem[];
 }

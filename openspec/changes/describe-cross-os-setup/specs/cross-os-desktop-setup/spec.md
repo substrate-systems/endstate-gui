@@ -133,6 +133,19 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **AND** the setup preview for that profile is blocked with the app's error until the file is replaced
 - **AND** the app warns that the check ran without the choices, and the overview's verify result reflects the original manifest
 
+#### Scenario: Undo settings leaves a desktop setting for later
+
+- **GIVEN** the engine reports one or more items of a settings undo as `pending`
+- **WHEN** the GUI shows the undo preview or its result
+- **THEN** it does not count those items as undone, says how many have to wait, and shows each distinct cause with the engine's next step
+- **AND** when every item is pending it says that the settings cannot be undone right now, never that there is nothing to undo
+- **AND** it offers to undo the setup before that one only when the engine advertises `--skip-pending`
+
+#### Scenario: Undo settings meets a desktop setting that changed since
+
+- **WHEN** the engine reports an item of a settings undo as `kept`
+- **THEN** the GUI does not count it as undone, says that it stays as the person changed it, and still calls the undo complete
+
 #### Scenario: Run undo is hidden on Windows
 
 - **WHEN** the setup result is shown and the engine reports a host OS other than Linux or macOS, or reports none

@@ -247,6 +247,65 @@ describe('SetupFlow — Undo settings', () => {
     expect(await screen.findByText('/state/backups/revert-run-1')).toBeInTheDocument();
   });
 
+  describe('settings that only their own desktop can change back', () => {
+    const waiting = {
+      id: 'd1', targetPath: 'kconfig:kwinrc[Windows]ElectricBorderMaximize', type: 'revert', status: 'pending',
+      reason: 'KDE Plasma does not run.', remediation: 'Log in to a Plasma session. Then undo again.',
+    };
+    const done = { id: 'r1', targetPath: '/home/test/.config/app/settings.json', type: 'revert', status: 'reverted', reason: null };
+
+    it('undoes the rest, and says which settings wait and why', async () => {
+      const onDryRun = vi.fn().mockResolvedValue(makeRevertResult({
+        dryRun: true, revertCount: 1, pendingCount: 2, results: [{ ...done, status: 'dry-run' }, waiting, { ...waiting, id: 'd2' }],
+      }));
+      const onExecute = vi.fn().mockResolvedValue(makeRevertResult({
+        revertCount: 1, pendingCount: 2, results: [done, waiting, { ...waiting, id: 'd2' }],
+      }));
+      renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={onExecute} />);
+
+      screen.getByRole('button', { name: /undo changes/i }).click();
+      expect(await screen.findByText(/1 setting will be restored/i)).toBeInTheDocument();
+      expect(screen.getByText('2 settings have to wait')).toBeInTheDocument();
+
+      screen.getByRole('button', { name: /^undo$/i }).click();
+      expect(await screen.findByText('Some changes undone')).toBeInTheDocument();
+      expect(screen.getByText('KDE Plasma does not run. Log in to a Plasma session. Then undo again.')).toBeInTheDocument();
+    });
+
+    it('names a setting the person changed since, and still calls the undo complete', async () => {
+      const kept = { ...waiting, status: 'kept', reason: 'This setting changed after the restore.', remediation: undefined };
+      const result = makeRevertResult({ revertCount: 1, keptCount: 1, results: [done, kept] });
+      renderWithProviders(
+        <SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(result)} onUndoExecute={vi.fn().mockResolvedValue(result)} />,
+      );
+
+      screen.getByRole('button', { name: /undo changes/i }).click();
+      expect(await screen.findByText(/1 setting will be restored/i)).toBeInTheDocument();
+      screen.getByRole('button', { name: /^undo$/i }).click();
+      expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+      expect(screen.getByText('1 setting stays as you changed it')).toBeInTheDocument();
+    });
+
+    it('never says "nothing to undo" when every setting waits, and passes over that run only when asked', async () => {
+      const blocked = makeRevertResult({ dryRun: true, revertedRestoreRunId: null, revertCount: 0, pendingCount: 1, results: [waiting] });
+      const earlier = makeRevertResult({ dryRun: true, revertCount: 1, pendingCount: 1, results: [{ ...done, status: 'dry-run' }, waiting] });
+      const onDryRun = vi.fn((skipPending: boolean) => Promise.resolve(skipPending ? earlier : blocked));
+      const onExecute = vi.fn().mockResolvedValue(earlier);
+      renderWithProviders(<SetupFlow {...baseProps} canSkipPendingUndo onUndoDryRun={onDryRun} onUndoExecute={onExecute} />);
+
+      screen.getByRole('button', { name: /undo changes/i }).click();
+      expect(await screen.findByText('These settings cannot be undone right now')).toBeInTheDocument();
+      expect(screen.getByText(/Log in to a Plasma session/)).toBeInTheDocument();
+      expect(screen.queryByText('Nothing to undo')).not.toBeInTheDocument();
+      expect(onDryRun).toHaveBeenLastCalledWith(false);
+
+      screen.getByRole('button', { name: 'Undo the setup before it' }).click();
+      (await screen.findByRole('button', { name: /^undo$/i })).click();
+      await screen.findByText('Some changes undone');
+      expect(onExecute).toHaveBeenCalledWith(true);
+    });
+  });
+
   it('shows undo-error with counts on partial failure', async () => {
     const onDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true }));
     const onExecute = vi.fn().mockResolvedValue(makeRevertResult({

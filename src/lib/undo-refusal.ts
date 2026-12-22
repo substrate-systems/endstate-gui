@@ -1,4 +1,4 @@
-import type { EndstateError } from '../types';
+import type { EndstateError, EndstateRevertData, RevertResultItem } from '../types';
 
 /** What the undo screen says when the engine refuses an undo for a reason it names. */
 export interface UndoRefusal {
@@ -8,6 +8,8 @@ export interface UndoRefusal {
   nextStep: string | null;
   /** True when a live undo, which the preview cannot do, is how the person gets past this refusal. */
   offerUndo: boolean;
+  /** True when the only way on is to pass over this run and undo the one before it. */
+  offerEarlier?: boolean;
 }
 
 /**
@@ -51,4 +53,37 @@ export function undoRefusal(
   }
 
   return null;
+}
+
+/** The settings that an undo leaves for later, because their desktop cannot change them now. */
+export function pendingUndoItems(data: EndstateRevertData): RevertResultItem[] {
+  return data.results.filter((item) => item.status === 'pending');
+}
+
+/** The settings that changed after the restore: an undo leaves them as they are and is still complete. */
+export function keptUndoItems(data: EndstateRevertData): RevertResultItem[] {
+  return data.results.filter((item) => item.status === 'kept');
+}
+
+/** One line for each distinct cause, with its next step, however many settings share it. */
+export function undoNotes(items: RevertResultItem[]): string[] {
+  return [...new Set(
+    items.map((item) => [item.reason, item.remediation].filter(Boolean).join(' ')),
+  )].filter(Boolean);
+}
+
+/**
+ * Copy for an undo in which every setting has to wait; null when the undo has or had something to do.
+ * This is not "nothing to undo", although the engine names no reverted run for it.
+ */
+export function onlyPendingUndo(data: EndstateRevertData): UndoRefusal | null {
+  if (data.revertedRestoreRunId || pendingUndoItems(data).length === 0) return null;
+  const [message = '', ...others] = undoNotes(pendingUndoItems(data));
+  return {
+    title: 'These settings cannot be undone right now',
+    message,
+    nextStep: others.join(' ') || null,
+    offerUndo: false,
+    offerEarlier: true,
+  };
 }

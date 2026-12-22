@@ -29,8 +29,9 @@ const reasons = new Map([...kindReasons('app'), ...Object.entries({
   conflicting_handlers: 'Two apps request the same default. Choose one app.',
   setting_write_failed: 'Endstate could not apply or verify this setting.',
   setting_owner_unavailable: 'This setting needs a matching installation of the original app.',
-  invalid_setting: 'This value is outside the supported range.',
+  invalid_setting: 'Endstate does not support this value.',
   setting_unreadable: 'Endstate could not read this setting.',
+  app_running: 'Close the app, then try again.',
   // Engine reason on an install row whose package is not on this computer yet.
   missing: 'Not installed on this computer yet.',
   no_package_identity: 'The profile has no package ID for this app.',

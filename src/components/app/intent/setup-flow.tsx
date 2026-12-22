@@ -76,7 +76,7 @@ import { CommandWarningList } from '@/components/app/command-warning-list';
 import { DestinationSetupDetails, programIdentity, SetupSettingResults, settingAppName, skippedReason } from './destination-setup-details';
 import { SetupRunControls } from './setup-run-controls';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
-import { undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
+import { keptUndoItems, onlyPendingUndo, pendingUndoItems, undoNotes, undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
 import { useOneRun } from '@/lib/use-one-run';
 import { rollbackFoundNoRun, rollbackHasChanges, type RollbackResult } from '@/lib/rollback-newest-run';
 
@@ -418,8 +418,11 @@ export interface SetupFlowProps {
    */
   applyOnlySupported?: boolean;
   // Undo settings flow
-  onUndoDryRun?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
-  onUndoExecute?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
+  /** The engine can pass over a run in which every setting has to wait. */
+  canSkipPendingUndo?: boolean;
+  /** `skipPending` passes over a run in which every setting has to wait. */
+  onUndoDryRun?: (skipPending: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
+  onUndoExecute?: (skipPending: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
   onUndoComplete?: (data: EndstateRevertData) => void;
   onVerifyRun?: (profile: DiscoveredProfile, choicesPath?: string, onlyAppIds?: string[], restoredModules?: string[]) => Promise<EngineExecResult<EndstateEnvelope<EndstateVerifyData>>>;
   /** Undo one setup run's apps and settings; without a run id, the newest outstanding run. */
@@ -469,6 +472,20 @@ export interface SetupFlowProps {
   onReadProfilePackages?: (manifestPath: string) => Promise<SourceInventory | null>;
 }
 
+/** Names the settings that an undo leaves alone, with the engine's cause and next step. */
+function UndoExceptions({ data }: { data: EndstateRevertData }) {
+  const groups = [
+    { items: pendingUndoItems(data), one: '1 setting has to wait', many: 'settings have to wait' },
+    { items: keptUndoItems(data), one: '1 setting stays as you changed it', many: 'settings stay as you changed them' },
+  ].filter(({ items }) => items.length > 0);
+  return groups.map(({ items, one, many }) => (
+    <div key={many} className="mb-4 space-y-1 text-xs">
+      <p className="font-medium">{items.length === 1 ? one : `${items.length} ${many}`}</p>
+      {undoNotes(items).map((note) => <p key={note} className="text-muted-foreground">{note}</p>)}
+    </div>
+  ));
+}
+
 export function SetupFlow({
   profiles,
   recentlyImportedProfile,
@@ -492,6 +509,7 @@ export function SetupFlow({
   onApply,
   applyOnlySupported = false,
   restoreTargetSupported = false,
+  canSkipPendingUndo = false,
   onUndoDryRun,
   onUndoExecute,
   onUndoComplete,
@@ -554,6 +572,7 @@ export function SetupFlow({
   // Where the files a failed live undo had already replaced were backed up, when the engine says.
   const [undoErrorBackup, setUndoErrorBackup] = useState<string | null>(null);
   // Set when the engine refused the undo for a reason it names; it carries the screen's own title and next step.
+  const [undoSkipsPending, setUndoSkipsPending] = useState(false);
   const [undoRefusalCopy, setUndoRefusalCopy] = useState<UndoRefusal | null>(null);
   // The run whose package changes a confirmed undo reversed, so its results stop reading as installed.
   const [undoneRunId, setUndoneRunId] = useState<string | null>(null);
@@ -946,8 +965,9 @@ export function SetupFlow({
   };
 
   /** Start the undo checking flow — fires dry-run and transitions based on result */
-  const handleStartUndo = () => oneRun(async () => {
+  const handleStartUndo = (skipPending = false) => oneRun(async () => {
     if (!onUndoDryRun) return;
+    setUndoSkipsPending(skipPending);
     setPhase('undo-checking');
     setUndoDryRunData(null);
     setUndoExecuteData(null);
@@ -956,7 +976,7 @@ export function SetupFlow({
     setUndoErrorBackup(null);
     setUndoRefusalCopy(null);
     try {
-      const result = await onUndoDryRun();
+      const result = await onUndoDryRun(skipPending);
       if (!result.success) {
         const refusal = undoRefusal(result.envelope?.error, 'preview');
         if (refusal) {
@@ -989,6 +1009,14 @@ export function SetupFlow({
           setPhase('undo-rollback');
           return;
         }
+        // Not "nothing to undo": every setting left to undo waits for its desktop.
+        const waiting = onlyPendingUndo(data);
+        if (waiting) {
+          setUndoRefusalCopy(waiting);
+          setUndoError(waiting.message);
+          setPhase('undo-error');
+          return;
+        }
         setPhase('undo-empty');
         return;
       }
@@ -1007,7 +1035,7 @@ export function SetupFlow({
     setUndoRefusalCopy(null);
     setUndoErrorBackup(null);
     try {
-      const result = await onUndoExecute();
+      const result = await onUndoExecute(undoSkipsPending);
       if (!result.success) {
         const refusal = undoRefusal(result.envelope?.error, 'live');
         const backup = result.envelope?.error?.detail?.backupLocation;
@@ -1018,6 +1046,13 @@ export function SetupFlow({
         return;
       }
       const envelope = result.envelope as EndstateEnvelope<EndstateRevertData>;
+      const waiting = onlyPendingUndo(envelope.data);
+      if (waiting) {
+        setUndoRefusalCopy(waiting);
+        setUndoError(waiting.message);
+        setPhase('undo-error');
+        return;
+      }
       setUndoExecuteData(envelope.data);
       if (envelope.data.failCount > 0) {
         setUndoError(`Failed to undo ${envelope.data.failCount} of ${envelope.data.revertCount + envelope.data.skipCount + envelope.data.failCount} settings`);
@@ -1191,7 +1226,7 @@ export function SetupFlow({
                     Refresh
                   </Button>
                   {onUndoDryRun && (
-                    <Button variant="ghost" size="sm" onClick={handleStartUndo} disabled={interactionBlocked}>
+                    <Button variant="ghost" size="sm" onClick={() => handleStartUndo()} disabled={interactionBlocked}>
                       <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
                       {UNDO_LABEL}
                     </Button>
@@ -2343,7 +2378,7 @@ export function SetupFlow({
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={handleStartUndo}
+                      onClick={() => handleStartUndo()}
                       className="text-muted-foreground hover:text-foreground"
                     >
                       <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
@@ -2447,7 +2482,7 @@ export function SetupFlow({
         {/* Undo: Confirm */}
         {phase === 'undo-confirm' && undoDryRunData && (() => {
           const actionableItems = undoDryRunData.results.filter(
-            (r) => r.status !== 'skip' && r.status !== 'skipped',
+            (r) => r.status !== 'skip' && r.status !== 'skipped' && r.status !== 'pending' && r.status !== 'kept',
           );
           const actionableCount = actionableItems.length;
           return (
@@ -2485,6 +2520,8 @@ export function SetupFlow({
                     ))}
                   </div>
                 )}
+
+                <UndoExceptions data={undoDryRunData} />
 
                 <p className="text-xs text-amber-500 mb-4">
                   Undo backs up the current files first, then replaces them.
@@ -2562,13 +2599,16 @@ export function SetupFlow({
                 <div className="flex items-center gap-3 mb-4">
                   <CheckCircle2 className="h-5 w-5 text-green-500" />
                   <div>
-                    <p className="text-sm font-medium">Changes undone</p>
+                    <p className="text-sm font-medium">
+                      {pendingUndoItems(undoExecuteData).length > 0 ? 'Some changes undone' : 'Changes undone'}
+                    </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {undoExecuteData.revertCount} {undoExecuteData.revertCount === 1 ? 'setting' : 'settings'} restored successfully
                       {undoExecuteData.skipCount > 0 && ` · ${undoExecuteData.skipCount} skipped`}
                     </p>
                   </div>
                 </div>
+                <UndoExceptions data={undoExecuteData} />
                 {undoExecuteData.backupLocation && (
                   <p className="text-xs text-muted-foreground mb-4 break-all">
                     The files it replaced were backed up to: <span className="font-mono">{undoExecuteData.backupLocation}</span>
@@ -2642,6 +2682,11 @@ export function SetupFlow({
                       className="bg-amber-600 hover:bg-amber-700 text-white"
                     >
                       Undo
+                    </Button>
+                  )}
+                  {undoRefusalCopy?.offerEarlier && canSkipPendingUndo && !undoSkipsPending && (
+                    <Button variant="secondary" onClick={() => handleStartUndo(true)}>
+                      Undo the setup before it
                     </Button>
                   )}
                   <Button variant="ghost" onClick={handleBackToProfiles}>
