@@ -2,15 +2,20 @@
 
 ### Requirement: Settings that belong to no app are their own group
 
-The GUI SHALL read a settings module's tier from its module ID, which has the form `<tier>.<name>`. A module of the `apps` tier, or a module ID without a tier, SHALL be treated as an app's settings. A module of any other tier SHALL be treated as settings that belong to no app and SHALL NOT be shown or counted as an app or as an app's settings. Modules of the `windows-settings` tier SHALL be shown under the heading "Windows settings". Modules of a tier that the GUI does not know SHALL be shown under the heading "Other settings" and SHALL NOT be dropped.
+The GUI SHALL read a settings module's tier from its module ID, which has the form `<tier>.<name>`. A module of the `apps` tier, or a module ID without a tier, SHALL be treated as an app's settings. A module of any other tier SHALL be treated as settings that belong to no app and SHALL NOT be shown or counted as an app or as an app's settings. Modules of the `windows-settings` tier SHALL be shown under the heading "Windows settings", and modules of the `desktop` tier, which holds GNOME and KDE Plasma settings, under "Desktop settings". Modules of a tier that the GUI does not know SHALL be shown under the heading "Other settings" and SHALL NOT be dropped.
 
 #### Scenario: Windows settings module
 - **WHEN** the engine reports a settings module with the ID `windows-settings.keyboard`
 - **THEN** the GUI shows it under "Windows settings" with its engine display name
 - **AND** it does not appear among app settings
 
+#### Scenario: Desktop settings module
+- **WHEN** the engine reports a settings module with the ID `desktop.gnome-clock-show-date`
+- **THEN** the GUI shows it under "Desktop settings"
+- **AND** the settings selector says that restoring the group changes this computer's GNOME or KDE preferences
+
 #### Scenario: Unknown tier
-- **WHEN** the engine reports a settings module whose tier is neither `apps` nor `windows-settings`
+- **WHEN** the engine reports a settings module of a tier that the GUI does not know
 - **THEN** the GUI shows it under "Other settings"
 - **AND** it does not appear among app settings
 

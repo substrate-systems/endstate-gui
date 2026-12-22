@@ -35,6 +35,7 @@ const EMPTY_QUERIES: Record<ProfileContentsTab, string> = {
   settings: "",
   packages: "",
   windows: "",
+  desktop: "",
   other: "",
 };
 
@@ -46,7 +47,8 @@ const EMPTY_QUERIES: Record<ProfileContentsTab, string> = {
 function settingsRowKind(row: ProfileInspectionSettingsApp): SettingsKind {
   const kinds = new Set(row.moduleIds.map(settingsKind));
   if (kinds.size === 0 || kinds.has("app")) return "app";
-  return kinds.has("other") ? "other" : "windows";
+  const [kind] = kinds;
+  return kinds.size === 1 ? kind : "other";
 }
 
 interface ProfileContentsModalProps {
@@ -197,6 +199,7 @@ export function ProfileContentsModal({
   const settingsRowsByKind: Record<SettingsKind, ProfileInspectionSettingsApp[]> = {
     app: [],
     windows: [],
+    desktop: [],
     other: [],
   };
   for (const row of loadedContents?.settingsApps ?? []) {

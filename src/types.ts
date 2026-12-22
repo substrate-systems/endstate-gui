@@ -181,6 +181,11 @@ export interface EndstateCapabilitiesData {
     profileInspection?: boolean;
     jsonOutput?: boolean;
     manualApps?: boolean;
+    /**
+     * GNOME and KDE Plasma settings. Describes the engine build, not the running
+     * session. Absent on engines without them, which means unsupported.
+     */
+    desktopSettings?: { supported: boolean; backends: string[] };
     hostedBackup?: EndstateHostedBackupCapability;
     /**
      * Scheduled setup-check capability. Additive in

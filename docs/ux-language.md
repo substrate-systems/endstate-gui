@@ -294,7 +294,7 @@ was installed”, so it never claims a completed setup.
   terminal (`restored`/`skipped_*`/`failed`) events share a stable identity
   (target path) and **update one row in place** — they never append a duplicate.
 
-#### Settings that belong to no app (Windows settings)
+#### Settings that belong to no app (Windows and desktop settings)
 
 A module ID is `<tier>.<name>`. Modules of the `apps` tier, and IDs without a
 tier from older engines, hold an app's settings. Modules of any other tier hold
@@ -304,6 +304,7 @@ reads the tier only through `src/lib/settings-kind.ts` and shows these groups:
 | Tier | Group heading | One / many | Entry noun |
 |------|---------------|------------|------------|
 | `windows-settings` | Windows settings | Windows setting / Windows settings | value / values |
+| `desktop` | Desktop settings | desktop setting / desktop settings | value / values |
 | any other non-app tier | Other settings | other setting / other settings | entry / entries |
 
 - **Profile contents:** the group has its own tab and count badge beside Apps

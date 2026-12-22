@@ -1875,7 +1875,9 @@ export function SetupFlow({
                                 title={`${SETTINGS_GROUP_COPY[kind].heading} to restore:`}
                                 description={kind === 'windows'
                                   ? "Changes this PC's Windows preferences to match your saved setup."
-                                  : undefined}
+                                  : kind === 'desktop'
+                                    ? "Changes this computer's GNOME or KDE preferences to match your saved setup."
+                                    : undefined}
                                 entryNoun={SETTINGS_GROUP_COPY[kind].entry}
                                 testId={`config-module-selector-${kind}`}
                               />

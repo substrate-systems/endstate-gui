@@ -10,4 +10,10 @@ describe('settings-kind', () => {
       settingsModulesPhrase(['apps.git', 'vscode', 'windows-settings.keyboard', 'future-tier.display']),
     ).toBe('2 app settings, 1 Windows setting and 1 other setting');
   });
+
+  it('names GNOME and KDE modules as desktop settings', () => {
+    expect(settingsKind('desktop.gnome-clock-show-date')).toBe('desktop');
+    expect(settingsModulesPhrase(['desktop.gnome-clock-show-date', 'desktop.kde-electric-border-maximize']))
+      .toBe('2 desktop settings');
+  });
 });
