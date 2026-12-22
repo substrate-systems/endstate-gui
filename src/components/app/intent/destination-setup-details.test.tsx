@@ -96,6 +96,20 @@ describe('DestinationSetupDetails on a skipped row', () => {
   });
 });
 
+describe('DestinationSetupDetails on text written for the command line', () => {
+  const noted = (note: string) => ({ ...skippedCatalogRow, mapping: { ...skippedCatalogRow.mapping, note } });
+
+  it.each([
+    ['Not installed. You can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.', 'Not installed. You can choose a counterpart instead.'],
+    ['Not installed. You can choose a counterpart instead: name one in your choices file. Example Disc needs an administrator step.', 'Not installed. You can choose a counterpart instead. Example Disc needs an administrator step.'],
+    ['Not installed. Name one in your choices file.', 'Not installed.'],
+    ['Not installed. Start it yourself: run `example-tool --login`.', 'Not installed. Start it yourself: run `example-tool --login`.'],
+  ])('leaves out the choices file and nothing else: %s', (note, shown) => {
+    renderWithProviders(<DestinationSetupDetails actions={[noted(note)]} />);
+    expect(screen.getByText(shown)).toBeInTheDocument();
+  });
+});
+
 describe('DestinationSetupDetails on a package left to the user', () => {
   // The engine names such a row by its `<manager>:<name>` identity, id, name and sourceId alike.
   const packageRow = {
@@ -126,11 +140,12 @@ describe('DestinationSetupDetails on a package left to the user', () => {
     expect(screen.getByText('You chose to skip this package.')).toBeInTheDocument();
   });
 
-  it('keeps another app id with a colon as it is', () => {
+  it('names an app the engine sent no name for by its id, not by its source package', () => {
     const action = { ...packageRow, id: 'tool', name: undefined, mapping: { ...packageRow.mapping, sourceId: 'winget:Example.ObscureTool' } };
     renderWithProviders(<DestinationSetupDetails actions={[action]} />);
 
-    expect(screen.getByText('winget:Example.ObscureTool')).toBeInTheDocument();
+    expect(screen.getByText('tool')).toBeInTheDocument();
+    expect(screen.queryByText(/winget:/)).toBeNull();
   });
 });
 

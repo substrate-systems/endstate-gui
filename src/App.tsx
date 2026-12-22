@@ -2282,6 +2282,7 @@ function AppContent() {
       // the setup-flow per-app picker maps rows to ids through these.
       actions: previewActions,
       synthesizedAppIds,
+      authoredAppIds: authoredProfileAppIds ? [...authoredProfileAppIds] : undefined,
       restoreModulesAvailable,
       configModuleMap,
       configResolutions: envelopeData?.configResolutions,

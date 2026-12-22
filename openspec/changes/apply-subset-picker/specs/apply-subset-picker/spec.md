@@ -25,7 +25,7 @@ The GUI SHALL render the per-app picker (row checkboxes, selection header, selec
 
 ### Requirement: Every installable preview row is selectable, defaulting to checked
 
-In the preview-done phase, each app row backed by an envelope action with a manifest `id` and a winget `ref` SHALL get a checkbox, all checked by default. A header SHALL show "N of M selected" with Select all / Select none affordances. Already-PRESENT apps SHALL be selectable exactly like TO INSTALL apps (unchecking one excludes it — and with it, its settings scope — from the run). Manual/config-only rows SHALL NOT get picker checkboxes; they remain governed by the restore-intent controls.
+In the preview-done phase, each app row backed by an envelope action that has a manifest `id` and is not skipped SHALL get a checkbox, all checked by default. A header SHALL show "N of M selected" with Select all / Select none affordances. Already-PRESENT apps SHALL be selectable exactly like TO INSTALL apps (unchecking one excludes it — and with it, its settings scope — from the run). Manual/config-only rows SHALL NOT get picker checkboxes; they remain governed by the restore-intent controls.
 
 #### Scenario: Default selection after preview
 - **WHEN** a preview completes against a capable engine
@@ -43,6 +43,26 @@ In the preview-done phase, each app row backed by an envelope action with a mani
 - **WHEN** the user unchecks it
 - **THEN** the checkbox responds like any other row and the app is excluded from the subset
 
+### Requirement: An app the plan skips has no checkbox
+
+An app the plan skips SHALL NOT get a checkbox and SHALL NOT count in "N of M selected", because the run installs nothing for it. A subset's `--only` list SHALL still include the profile's skipped apps, so that the run reports them as an unfiltered run does. The list SHALL leave out a skipped package that the profile holds no app for, because the engine refuses its id.
+
+#### Scenario: The plan skips one of three apps
+- **WHEN** the preview renders
+- **THEN** the skipped app has no checkbox and the header reads "2 of 2 selected"
+- **AND** applying with both checkboxes checked passes no `--only` flag
+
+#### Scenario: A choice makes a skipped app installable
+- **GIVEN** a skipped app, and another app the user unchecked
+- **WHEN** the user chooses a counterpart or gives consent for the skipped app and the preview refreshes
+- **THEN** the app has a checked checkbox
+- **AND** the other app stays unchecked
+
+#### Scenario: A subset run keeps the skipped apps
+- **GIVEN** the plan skips the profile's app `cobalt-browser`, and the user unchecked `firefox`
+- **WHEN** the user applies
+- **THEN** the `--only` list includes `cobalt-browser` and leaves out `firefox`
+
 ### Requirement: Selection re-slices summary counts client-side
 
 Unchecking apps SHALL update the preview's summary counts display ("N to install, M already present" and the count chips) by re-slicing the engine-reported per-app statuses over the checked set. This is presentation only — the GUI SHALL NOT compute any plan; the engine re-plans the subset on apply.
@@ -54,7 +74,7 @@ Unchecking apps SHALL update the preview's summary counts display ("N to install
 
 ### Requirement: Apply passes the subset as manifest app ids via --only
 
-When a strict subset is selected, Apply SHALL pass `--only` with the comma-separated manifest app `id` values (from the preview envelope's `data.actions[].id` — never winget refs or display names), including ALL manual/config-only app ids so settings composition matches an unfiltered run. When every app is selected the flag SHALL be omitted entirely. Restore intent options (`--enable-restore`, `--restore-filter`) SHALL compose unchanged with the subset.
+When a strict subset is selected, Apply SHALL pass `--only` with the comma-separated manifest app `id` values (from the preview envelope's `data.actions[].id` — never winget refs or display names), including ALL manual/config-only app ids so settings composition matches an unfiltered run. When every checkbox is checked the flag SHALL be omitted entirely. Restore intent options (`--enable-restore`, `--restore-filter`) SHALL compose unchanged with the subset.
 
 #### Scenario: Strict subset
 - **GIVEN** apps `git-git`, `7zip-7zip`, `firefox` with `7zip-7zip` unchecked

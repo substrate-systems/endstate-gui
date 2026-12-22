@@ -10,6 +10,13 @@ The desktop app SHALL offer capture and setup through its standard controls on L
 - **THEN** the GUI shows the engine's matches, skipped items and relevant settings
 - **AND** the GUI leaves uncertain outcomes visible
 
+#### Scenario: The plan skips an app
+
+- **WHEN** the preview lists an app the plan skips
+- **THEN** every list names the app by the engine's display name, or by its id when the engine sends none
+- **AND** the row gives the reason in plain words and the engine's note, wrapped in full
+- **AND** the row leaves out the engine's wording for the command line, such as a choices file
+
 #### Scenario: An app needs a native system package
 
 - **WHEN** the engine reports a native package transport and a separate approval requirement

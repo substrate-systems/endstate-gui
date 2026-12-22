@@ -1,7 +1,7 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { ApplyAction, DestinationChoice, DestinationChoices, PortableSettingResult } from '@/types';
-import { moduleNamesFromActions } from '@/lib/module-names';
+import { moduleNamesFromActions, nameModulesInText } from '@/lib/module-names';
 import { packageRowIdentity } from '@/lib/source-inventory';
 
 /** The reasons whose sentence names what the row is: an app, or a source package left to the person. */
@@ -19,7 +19,7 @@ const reasons = new Map([...kindReasons('app'), ...Object.entries({
   native_metadata_missing: 'No package is listed for this system.',
   native_ambiguous: 'Several packages match this app.',
   native_approval_unavailable: 'This system does not support a separate package approval.',
-  native_preview_required: 'Preview this package with the endstate native command.',
+  native_preview_required: 'This system package needs a separate administrator approval.',
   choose_playback_device: 'Choose a playback device on this computer.',
   playback_unavailable: 'The selected playback device is unavailable on this computer.',
   playback_discovery_failed: 'Endstate could not check the playback devices.',
@@ -40,6 +40,7 @@ const reasons = new Map([...kindReasons('app'), ...Object.entries({
   unfree_consent_required: 'This package needs approval for non-free software.',
   alternative_not_available: 'The saved alternative is unavailable.',
   duplicate_package: 'Another app in this setup uses the same package.',
+  conflicting_choices: 'Your saved choices for this app contradict each other.',
   restore_disabled: 'Settings restoration is off.',
   setting_unavailable: 'This setting is unavailable here.',
   package_unavailable: 'The app is unavailable.',
@@ -51,6 +52,45 @@ const reasons = new Map([...kindReasons('app'), ...Object.entries({
 export function reasonText(reason: string | undefined) {
   if (!reason) return null;
   return reasons.get(reason) ?? reason;
+}
+
+/**
+ * The name a program has on every list: the engine's name for it, else its id. The engine names a
+ * source package it leaves to the person by `<manager>:<name>`: such a row shows the package, its
+ * manager beside it, and speaks of a package.
+ */
+export function programIdentity(action: ApplyAction): { name: string; manager?: string; noun: 'app' | 'package' } {
+  const identity = packageRowIdentity({ id: action.id, name: action.name }, action.mapping?.sourceId);
+  return identity ? { ...identity, noun: 'package' } : { name: action.name || action.id, noun: 'app' };
+}
+
+/** The engine writes for the command line too. Here a person chooses on the row, so the clause that sends them to a choices file goes. */
+function forScreen(text: string): string {
+  return text
+    .replace(/[:;]\s[^.:;]*\bchoices file\b[^.]*/gi, '')
+    .replace(/[^.]*\bchoices file\b[^.]*\.?/gi, '')
+    .trim();
+}
+
+/** The engine's note on a program. A note on a shared package names the other app by its id; `names` holds the name that app has on the lists. */
+function engineNote(action: ApplyAction, names: ReadonlyMap<string, string>): string | null {
+  const note = action.mapping?.note;
+  if (!note) return null;
+  return forScreen(action.mapping?.reason === 'duplicate_package' ? nameModulesInText(note, names) : note) || null;
+}
+
+const programNames = (actions: ApplyAction[] | undefined) =>
+  new Map((actions ?? []).map(action => [action.id, programIdentity(action).name]));
+
+/**
+ * Why the plan skips a program, one line per statement: the reason, then the engine's note. A note
+ * on a program with no install here already says so, and better, so it stands alone.
+ */
+export function skippedReason(action: ApplyAction, actions: ApplyAction[] | undefined): string[] {
+  const note = engineNote(action, programNames(actions));
+  const code = action.mapping?.reason ?? action.reason;
+  const reason = note && code?.startsWith('unsupported_on_') ? null : rowReason(action, programIdentity(action).noun);
+  return [reason, note].filter(line => line !== null);
 }
 
 /**
@@ -66,7 +106,7 @@ function rowReason(action: ApplyAction, noun: 'app' | 'package'): string | null 
   let sentence = action.message?.trim() ?? '';
   if (mapping?.note && sentence.endsWith(`: ${mapping.note}`)) sentence = sentence.slice(0, -(mapping.note.length + 2));
   if (mapping?.moduleId) sentence = sentence.replace(` (module ${mapping.moduleId})`, '');
-  return sentence || null;
+  return forScreen(sentence) || null;
 }
 
 export function DestinationSetupDetails({
@@ -80,6 +120,7 @@ export function DestinationSetupDetails({
 }) {
   const mapped = actions?.filter(action => action.mapping) ?? [];
   if (!mapped.length) return null;
+  const names = programNames(actions);
   const packageNames = new Map(mapped.flatMap(action => {
     const native = action.mapping?.native;
     return native ? [[native.ref, native.package] as const] : [];
@@ -100,23 +141,21 @@ export function DestinationSetupDetails({
         if (choice && 'alternative' in choice) selected = `alternative:${choice.alternative}`;
         const suggestions = mapping.suggestions ?? [];
         const allowLossy = mapping.reason === 'consent_required' || lossyApproved;
-        // The engine names a source package it leaves to the person by `<manager>:<name>`: the row shows the package, its manager beside it, and speaks of a package.
-        const identity = packageRowIdentity({ id: action.id, name: action.name }, sourceId);
-        const noun = identity ? 'package' : 'app';
-        const name = identity?.name ?? (action.name || sourceId || action.id);
+        const { name, manager, noun } = programIdentity(action);
         const reason = rowReason(action, noun);
+        const note = engineNote(action, names);
         const native = mapping.native;
         return (
           <div key={action.id} className="rounded-md border p-3 text-xs">
             <p className="break-words font-medium">
               {name}
-              {identity && <span className="font-normal text-muted-foreground"> · {identity.manager}</span>}
+              {manager && <span className="font-normal text-muted-foreground"> · {manager}</span>}
             </p>
             <p className="break-words text-muted-foreground">
               {reason ?? (mapping.class === 'exact' ? 'Exact match' : mapping.class === 'lossy' ? 'Approved match with differences' : 'Mapping status unknown')}
             </p>
             {!native && action.ref && <p className="break-words text-muted-foreground">Matched package · {action.ref}</p>}
-            {mapping.note && <p className="mt-1 break-words text-muted-foreground">{mapping.note}</p>}
+            {note && <p className="mt-1 break-words text-muted-foreground">{note}</p>}
             {native && (
               <details className="mt-2 break-words">
                 <summary className="cursor-pointer">System package · {native.package}</summary>

@@ -73,7 +73,7 @@ import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
 import { profileKeyFor } from '@/lib/profile-key';
 import { ProfileStorageChip } from '@/components/app/backup/profile-storage-chip';
 import { CommandWarningList } from '@/components/app/command-warning-list';
-import { DestinationSetupDetails, SetupSettingResults, settingAppName } from './destination-setup-details';
+import { DestinationSetupDetails, programIdentity, SetupSettingResults, settingAppName, skippedReason } from './destination-setup-details';
 import { SetupRunControls } from './setup-run-controls';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
@@ -190,6 +190,8 @@ interface PreviewResult {
   actions?: EndstateApplyData['actions'];
   /** Ref-less manual rows appended by the engine, not authored profile apps. */
   synthesizedAppIds?: string[];
+  /** Ids of the profile's own apps, the only ones `apply --only` accepts. Absent when the profile could not be read. */
+  authoredAppIds?: string[];
   restoreModulesAvailable?: RestoreModuleRef[];
   /** Maps winget ID → config module name for apps with settings */
   configModuleMap?: Record<string, string>;
@@ -241,15 +243,17 @@ function isConfigOnlyAction(
 
 /**
  * Every manifest app with an id is selectable except a synthesized settings
- * row. In particular, a user-authored manual app is still an app even though
- * it has no package-manager ref.
+ * row and an app the plan skips: a tick on a skipped app would promise an
+ * install that never happens. A user-authored manual app is still an app even
+ * though it has no package-manager ref. An app already present stays
+ * selectable, because its tick decides whether the run covers its settings.
  */
 function selectablePickerIds(
   actions: EndstateApplyData['actions'],
   synthesizedAppIds: Set<string>,
 ): string[] {
   return (actions ?? [])
-    .filter((action) => action.id && !isConfigOnlyAction(action, synthesizedAppIds))
+    .filter((action) => action.id && action.status !== 'skipped' && !isConfigOnlyAction(action, synthesizedAppIds))
     .map((action) => action.id!);
 }
 
@@ -308,10 +312,11 @@ function moduleDisplayNameMap(
 
 /**
  * Build the `--only` id list for a subset apply, in envelope action order:
- * the selected app ids plus all synthesized config-only ids. Config-only ids
- * are always included so the "Settings only" section and restore-intent
- * composition behave exactly as an unfiltered run; ordinary manual apps honor
- * the user's picker selection.
+ * every id except the apps the user unticked. Config-only ids and apps the
+ * plan skips have no tick, so they are always included and a subset run
+ * reports them exactly as an unfiltered run does. The exception is a skipped
+ * package from the source system's own list: the profile holds no app for it,
+ * and the engine refuses an id it does not know.
  *
  * Note: deselecting a winget app also removes its matched config modules from
  * the engine's restore scope (subset apply = subset restore), even if that
@@ -320,15 +325,19 @@ function moduleDisplayNameMap(
  */
 function buildOnlyAppIds(
   actions: EndstateApplyData['actions'],
-  selected: Set<string>,
+  unticked: Set<string>,
   synthesizedAppIds: Set<string>,
+  authoredAppIds: string[] | undefined,
 ): string[] {
+  const authored = authoredAppIds && new Set(authoredAppIds);
   const out: string[] = [];
   for (const a of actions ?? []) {
     if (!a.id) continue;
-    if (isConfigOnlyAction(a, synthesizedAppIds) || selected.has(a.id)) {
-      out.push(a.id);
+    if (!isConfigOnlyAction(a, synthesizedAppIds)) {
+      if (unticked.has(a.id)) continue;
+      if (a.status === 'skipped' && authored && !authored.has(a.id)) continue;
     }
+    out.push(a.id);
   }
   return out;
 }
@@ -529,10 +538,11 @@ export function SetupFlow({
   const [restoreIntent, setRestoreIntent] = useState<RestoreIntent>('apps-only');
   const [selectedModules, setSelectedModules] = useState<string[]>([]);
   const [restoreTargets, setRestoreTargets] = useState<RestoreTargetMapping[]>([]);
-  // Per-app picker selection: manifest app ids currently INCLUDED in the run.
-  // Initialized to the full selectable set when a preview completes (default
-  // all checked). Presentation-only — planning stays in the engine.
-  const [selectedAppIds, setSelectedAppIds] = useState<Set<string>>(new Set());
+  // Per-app picker: manifest app ids the user left OUT of the run (default
+  // none). Kept as exclusions, so an app that a destination choice makes
+  // installable arrives ticked in the next preview.
+  // Presentation-only — planning stays in the engine.
+  const [untickedAppIds, setUntickedAppIds] = useState<Set<string>>(new Set());
   // Undo flow state
   const [undoDryRunData, setUndoDryRunData] = useState<EndstateRevertData | null>(null);
   const [undoExecuteData, setUndoExecuteData] = useState<EndstateRevertData | null>(null);
@@ -553,7 +563,7 @@ export function SetupFlow({
     restoreIntent: RestoreIntent;
     generation: number;
   } | null>(null);
-  const selectedAppIdsProfileRef = useRef<string | null>(null);
+  const previewedProfilePathRef = useRef<string | null>(null);
   const recentlyImportedCardRef = useRef<HTMLDivElement | null>(null);
   const previewModuleDisplayNames = moduleDisplayNameMap(
     previewResult?.restoreModulesAvailable,
@@ -652,8 +662,8 @@ export function SetupFlow({
       setRestoreIntent('apps-only');
       setSelectedModules([]);
       setRestoreTargets([]);
-      setSelectedAppIds(new Set());
-      selectedAppIdsProfileRef.current = null;
+      setUntickedAppIds(new Set());
+      previewedProfilePathRef.current = null;
       setUndoDryRunData(null);
       setUndoExecuteData(null);
       setUndoError('');
@@ -795,12 +805,12 @@ export function SetupFlow({
     setRestoreIntent('apps-only');
     setSelectedModules([]);
     setRestoreTargets([]);
-    selectedAppIdsProfileRef.current = null;
-    setSelectedAppIds(new Set());
+    previewedProfilePathRef.current = null;
+    setUntickedAppIds(new Set());
     void handlePreview(profile, 'apps-only');
   };
 
-  const handlePreview = async (profile: DiscoveredProfile, intent: RestoreIntent, destinationChoices?: DestinationChoices, chosenAppId?: string) => {
+  const handlePreview = async (profile: DiscoveredProfile, intent: RestoreIntent, destinationChoices?: DestinationChoices) => {
     const generation = previewGenerationRef.current + 1;
     previewGenerationRef.current = generation;
     activePreviewRef.current = {
@@ -827,18 +837,7 @@ export function SetupFlow({
         const remainingModules = new Set(setupRestoreModules(result).map(module => module.id));
         setSelectedModules(current => current.filter(id => remainingModules.has(id)));
       }
-      const pickerIds = selectablePickerIds(
-        result.actions,
-        appIdSet(result.synthesizedAppIds),
-      );
-      const isSameProfile = selectedAppIdsProfileRef.current === profile.path;
-      setSelectedAppIds((current) => {
-        if (!isSameProfile) {
-          return new Set(pickerIds);
-        }
-        return new Set(pickerIds.filter((id) => current.has(id) || id === chosenAppId));
-      });
-      selectedAppIdsProfileRef.current = profile.path;
+      previewedProfilePathRef.current = profile.path;
       setPhase('preview-done');
     } catch (err) {
       if (!previewIsActive(profile, intent, generation)) return;
@@ -860,8 +859,10 @@ export function SetupFlow({
     const merged = mergeDestinationChoice(choices[sourceId], choice, scope);
     if (merged) choices[sourceId] = merged;
     else delete choices[sourceId];
+    // A choice for an app asks for that app, so it is ticked again.
     const chosenAppId = previewResult.actions?.find(action => action.mapping?.sourceId === sourceId)?.id;
-    void handlePreview(selectedProfile, restoreIntent, choices, chosenAppId);
+    setUntickedAppIds(current => new Set([...current].filter(id => id !== chosenAppId)));
+    void handlePreview(selectedProfile, restoreIntent, choices);
   };
 
   const handleApply = () => oneRun(async () => {
@@ -871,12 +872,11 @@ export function SetupFlow({
     // deselected at least one app. All-selected omits the field entirely so
     // the apply invocation is byte-identical to a picker-less run.
     const pickerIds = selectablePickerIds(previewResult?.actions, previewSynthesizedAppIds);
-    const selectedCount = pickerIds.filter((id) => selectedAppIds.has(id)).length;
     const unmappable = hasUnmappableInstallable(previewResult?.actions);
     if (unmappable && applyOnlySupported) {
       console.warn('[setup-flow] installable action without a manifest id in preview; per-app subset disabled for this apply');
     }
-    const subsetActive = applyOnlySupported && !unmappable && pickerIds.length > 0 && selectedCount < pickerIds.length;
+    const subsetActive = applyOnlySupported && !unmappable && pickerIds.some((id) => untickedAppIds.has(id));
     const allowedCaptureIds = selectedCaptureIds(previewResult?.configResolutions, selectedModules);
     const relevantRestoreTargets = restoreTargets.filter(
       (mapping) => allowedCaptureIds.has(mapping.captureId),
@@ -900,7 +900,7 @@ export function SetupFlow({
         }
       : undefined;
     const options = subsetActive
-      ? { ...(restoreOpts ?? {}), onlyAppIds: buildOnlyAppIds(previewResult?.actions, selectedAppIds, previewSynthesizedAppIds) }
+      ? { ...(restoreOpts ?? {}), onlyAppIds: buildOnlyAppIds(previewResult?.actions, untickedAppIds, previewSynthesizedAppIds, previewResult?.authoredAppIds) }
       : restoreOpts;
     setPhase('applying');
     setApplyResult(null);
@@ -934,8 +934,8 @@ export function SetupFlow({
     setRestoreIntent('apps-only');
     setSelectedModules([]);
     setRestoreTargets([]);
-    setSelectedAppIds(new Set());
-    selectedAppIdsProfileRef.current = null;
+    setUntickedAppIds(new Set());
+    previewedProfilePathRef.current = null;
     setUndoDryRunData(null);
     setUndoExecuteData(null);
     setUndoRollbackPreview(null);
@@ -1451,7 +1451,7 @@ export function SetupFlow({
                     })}
                   </div>
                 )}
-                {selectedProfile && selectedAppIdsProfileRef.current === selectedProfile.path && (
+                {selectedProfile && previewedProfilePathRef.current === selectedProfile.path && (
                   <Button
                     data-testid="setup-flow-apply"
                     disabled
@@ -1490,7 +1490,7 @@ export function SetupFlow({
           const pickerIds = selectablePickerIds(pickerActions, previewSynthesizedAppIds);
           const pickerIdSet = new Set(pickerIds);
           const pickerEnabled = applyOnlySupported && pickerIds.length > 0;
-          const pickerSelectedCount = pickerIds.filter((id) => selectedAppIds.has(id)).length;
+          const pickerSelectedCount = pickerIds.filter((id) => !untickedAppIds.has(id)).length;
           const manifestIdByEventKey = new Map<string, string>();
           if (pickerEnabled) {
             for (const a of pickerActions) {
@@ -1499,21 +1499,27 @@ export function SetupFlow({
               manifestIdByEventKey.set(a.id, a.id);
             }
           }
+          // The plan row behind a list row. A streamed event is keyed by the
+          // package ref of an app the plan acts on and by the id of any other;
+          // a skipped app can share the ref of the app that has it.
+          const actionByEventKey = new Map<string, (typeof pickerActions)[number]>();
+          for (const a of pickerActions) if (a.ref && a.status !== 'skipped') actionByEventKey.set(a.ref, a);
+          for (const a of pickerActions) if (a.id) actionByEventKey.set(a.id, a);
           const selectedToInstall = pickerActions.filter((a) =>
-            a.id && pickerIdSet.has(a.id) && selectedAppIds.has(a.id) && (a.status === 'to_install' || a.status === 'installed')).length;
+            a.id && pickerIdSet.has(a.id) && !untickedAppIds.has(a.id) && (a.status === 'to_install' || a.status === 'installed')).length;
           const selectedPresent = pickerActions.filter((a) =>
-            a.id && pickerIdSet.has(a.id) && selectedAppIds.has(a.id) && a.status === 'present').length;
+            a.id && pickerIdSet.has(a.id) && !untickedAppIds.has(a.id) && a.status === 'present').length;
           const displayInstalled = pickerEnabled ? selectedToInstall : adjustedInstalled;
           const displayPresent = pickerEnabled ? selectedPresent : adjustedPresent;
           // The "N apps" chip clears the filters, so it counts the app rows the
           // cleared list shows, manual and skipped apps included. With the
-          // picker on it counts the selected ones, like the chips beside it.
+          // picker on it leaves the unticked ones out, like the chips beside it.
           const previewAppRows = previewResult.appEvents.filter((e) =>
             isDisplayableEvent(e) && isAppRow(e) && !isConfigOnlyApp(e, previewSynthesizedAppIds));
           const previewAppChipCount = pickerEnabled
             ? previewAppRows.filter((e) => {
                 const appId = manifestIdByEventKey.get(e.app);
-                return !appId || selectedAppIds.has(appId);
+                return !appId || !untickedAppIds.has(appId);
               }).length
             : previewAppRows.length;
           // Partition filtered events
@@ -1663,7 +1669,7 @@ export function SetupFlow({
                             variant="ghost"
                             size="sm"
                             className="h-auto py-0.5 px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
-                            onClick={() => setSelectedAppIds(new Set(pickerIds))}
+                            onClick={() => setUntickedAppIds(new Set())}
                             disabled={pickerSelectedCount === pickerIds.length}
                             data-testid="app-picker-select-all"
                           >
@@ -1673,7 +1679,7 @@ export function SetupFlow({
                             variant="ghost"
                             size="sm"
                             className="h-auto py-0.5 px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
-                            onClick={() => setSelectedAppIds(new Set())}
+                            onClick={() => setUntickedAppIds(new Set(pickerIds))}
                             disabled={pickerSelectedCount === 0}
                             data-testid="app-picker-select-none"
                           >
@@ -1708,7 +1714,11 @@ export function SetupFlow({
                         // Manifest app id for --only (streamed events are keyed
                         // by winget ref; the envelope actions map ref → id).
                         const appId = pickerEnabled && !isConfigOnly ? manifestIdByEventKey.get(event.app) : undefined;
-                        const isSelected = appId ? selectedAppIds.has(appId) : true;
+                        const isSelected = !appId || !untickedAppIds.has(appId);
+                        const action = isConfigOnly ? undefined : actionByEventKey.get(event.app);
+                        // A program matched to this system is listed above too, under the same name.
+                        const name = (action?.mapping && programIdentity(action).name) || event.name || formatAppIdentity(event.app);
+                        const skipLines = action?.status === 'skipped' ? skippedReason(action, previewResult.actions) : [];
                         return (
                           <div key={`${isConfigOnly ? 'config-' : ''}${event.app}-${i}`} className="flex items-baseline gap-2 text-xs pt-0.5" title={event.title}>
                             {pickerEnabled && !isConfigOnly && (
@@ -1717,14 +1727,14 @@ export function SetupFlow({
                                   <Checkbox
                                     checked={isSelected}
                                     onCheckedChange={() => {
-                                      setSelectedAppIds(prev => {
+                                      setUntickedAppIds(prev => {
                                         const next = new Set(prev);
                                         if (next.has(appId)) next.delete(appId);
                                         else next.add(appId);
                                         return next;
                                       });
                                     }}
-                                    aria-label={`Include ${event.name || formatAppIdentity(event.app)}`}
+                                    aria-label={`Include ${name}`}
                                     data-testid={`app-picker-checkbox-${appId}`}
                                   />
                                 )}
@@ -1736,11 +1746,12 @@ export function SetupFlow({
                                 <Settings2 className={`h-3 w-3 ${getColorClasses(uiStatus.color === 'error' ? 'error' : 'success').text}`} />
                               )}
                             </span>
-                            <span className={`min-w-0 ${wrap ? 'break-words' : 'truncate'} ${pickerEnabled && !isSelected ? 'text-muted-foreground' : ''}`}>
-                              {event.name || formatAppIdentity(event.app)}
+                            <span className={`min-w-0 ${wrap || skipLines.length > 0 ? 'break-words' : 'truncate'} ${pickerEnabled && !isSelected ? 'text-muted-foreground' : ''}`}>
+                              {name}
                               {event.secondary && (
                                 <span className="text-muted-foreground"> · {event.secondary}</span>
                               )}
+                              {skipLines.map((line) => <span key={line} className="block text-muted-foreground">{line}</span>)}
                             </span>
                           </div>
                         );
