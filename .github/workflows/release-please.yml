@@ -39,7 +39,7 @@ jobs:
       - name: Mint GitHub App installation token
         if: github.event_name == 'push'
         id: app-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
@@ -48,7 +48,7 @@ jobs:
       # release history into a bogus PR. Manual rebuilds skip release automation.
       - name: Run release-please
         if: github.event_name == 'push'
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
         id: release
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -73,7 +73,7 @@ jobs:
       # of this repo relies on.
       - name: Check out Release PR branch to sync Cargo.lock
         if: github.event_name == 'push' && steps.release.outputs.pr
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ steps.release.outputs.pr && fromJSON(steps.release.outputs.pr).headBranchName }}
           token: ${{ steps.app-token.outputs.token }}
@@ -81,7 +81,9 @@ jobs:
 
       - name: Set up Rust toolchain
         if: github.event_name == 'push' && steps.release.outputs.pr
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
       - name: Regenerate and push Cargo.lock
         if: github.event_name == 'push' && steps.release.outputs.pr
@@ -143,8 +145,9 @@ jobs:
       # The commit this run started on. A push builds the release commit; a manual
       # dispatch builds the commit of the ref it was run on. `main` would build whatever
       # lands there after the release was cut, and the two halves could differ.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           ref: ${{ github.sha }}
 
       - name: Read ENGINE_VERSION
@@ -208,19 +211,21 @@ jobs:
       # resource files (modules/ and SCHEMA_VERSION) bundled in the installer.
       # No build occurs here — the binary was downloaded above.
       # TODO: remove once the engine release publishes a modules asset directly.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           repository: substrate-systems/endstate
           ref: v${{ steps.read_engine_ver.outputs.version }}
           path: endstate
           fetch-depth: 1
-          token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
       - name: Install npm dependencies
         run: npm ci
@@ -231,17 +236,31 @@ jobs:
       - name: Stage and validate engine resources
         run: npm run engine:stage
 
-      # Build, sign, and upload via the first-party Tauri action. Signing env
-      # vars are read natively by the Tauri CLI (contract, not an action detail).
+      # The command that bundle-check runs on a pull request. It gets neither the
+      # signing key nor a token; `createUpdaterArtifacts` off means "do not sign yet".
       # The prebuild script (rebuild-engine.cjs) auto-detects the pre-placed
       # binary in src-tauri/binaries/ and skips the Go build automatically.
-      - name: Build, sign, and upload Tauri installers
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # action-v0.6.2; it receives the signing key
+      - name: Build Tauri installers
+        shell: bash
+        run: npm run tauri build -- --bundles msi,nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      # The only step of this job that holds the signing key.
+      - name: Sign the installers for the in-app update
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/sign-installers.mjs --bundles msi,nsis
+
+      # The action uploads the installers and their signatures and writes latest.json.
+      # It always runs a build command first: here one that only checks the signatures.
+      - name: Upload the signed installers
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # action-v0.6.2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          tauriScript: node scripts/sign-installers.mjs --check
+          args: --bundles msi,nsis
           tagName: ${{ needs.release-please.outputs.tag_name || github.event.inputs.tag_name }}
           # release-please creates this release as a draft. tauri-action must
           # match that state to find the existing release by tag and upload to it.
@@ -283,7 +302,6 @@ jobs:
       tag_name: ${{ needs.release-please.outputs.tag_name || github.event.inputs.tag_name }}
       ref: ${{ github.sha }}
     secrets:
-      ENGINE_REPO_TOKEN: ${{ secrets.ENGINE_REPO_TOKEN }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
@@ -303,16 +321,17 @@ jobs:
       # gui-v3.0.0 through gui-v3.2.1). The App token makes the cascade fire.
       - name: Mint GitHub App installation token
         id: app-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           ref: main
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 

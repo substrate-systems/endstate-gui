@@ -11,9 +11,13 @@
    - Verifies `vX.Y.Z` release exists on [`substrate-systems/endstate`](https://github.com/substrate-systems/endstate/releases).
    - Downloads `endstate.exe` and `endstate.exe.sha256` from that release.
    - Verifies the SHA-256, places the binary at the Tauri sidecar location.
-   - Calls `tauri-apps/tauri-action@v0` to build, sign, and upload `.msi`, `.exe`, and `latest.json` to the draft GitHub release.
-5. The `build-linux` job starts after `build` and calls `.github/workflows/release-linux.yml` on `ubuntu-22.04`. It builds and signs the AppImage, deb and rpm and uploads them to the same draft release with their `latest.json` entries. Only after that upload does it audit the packages and run the installed-package checks (`linux-package-lifecycle.yml`). The deb is installed on Ubuntu, upgraded from an older build and removed. The rpm is installed on Fedora, reinstalled and removed, and no rpm upgrade is checked, because no older rpm exists to upgrade from. A failed audit or check fails the job, so `publish` never runs and the release stays a draft. The job runs after `build` because each build rewrites `latest.json` from the copy on the release.
+   - Builds the `.msi` and `.exe` with the command that `bundle-check` runs. This step gets no secret.
+   - Signs them with `scripts/sign-installers.mjs`. Only this step gets the updater signing key.
+   - Calls `tauri-apps/tauri-action` to upload the installers, their `.sig` files and `latest.json` to the draft GitHub release. The action's own build command is replaced by `sign-installers.mjs --check`, which fails when an installer has no signature.
+5. The `build-linux` job starts after `build` and calls `.github/workflows/release-linux.yml` on `ubuntu-22.04`. It builds, signs and uploads the AppImage, deb and rpm in the same three steps, into the same draft release, with their `latest.json` entries. Only after that upload does it audit the packages and run the installed-package checks (`linux-package-lifecycle.yml`). The deb is installed on Ubuntu, upgraded from an older build and removed. The rpm is installed on Fedora, reinstalled and removed, and no rpm upgrade is checked, because no older rpm exists to upgrade from. A failed audit or check fails the job, so `publish` never runs and the release stays a draft. The job runs after `build` because each build rewrites `latest.json` from the copy on the release.
 6. The `publish` job runs `scripts/verify-release-assets.mjs` for both platforms: every installer, its `.sig` asset and its `latest.json` entry must be present, and every signature must verify against the updater public key. Only then does it publish the release. If any job fails, `hold-on-failure` keeps the release a draft and out of Latest.
+
+Every action from another repository is named by its commit hash in the release workflows, the bundle check and the shared actions, with the tag in a comment. To update one, look up the new commit of that tag and change both. `npm run test:ci-policy` fails on an action that is named by a tag.
 
 ## Rehearsing the Linux release without publishing
 

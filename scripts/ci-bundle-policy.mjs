@@ -37,6 +37,8 @@ const BUNDLE_SENSITIVE_FILES = new Set([
   'src/lib/tauri-bridge.ts',
   'src/components/UpdatePrompt.tsx',
   'scripts/release-workflow.test.mjs',
+  'scripts/sign-installers.mjs',
+  'scripts/sign-installers.test.mjs',
   'scripts/ci-bundle-policy.mjs',
   'scripts/ci-bundle-policy.test.mjs',
   'release-please-config.json',

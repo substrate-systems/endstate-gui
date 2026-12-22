@@ -32,9 +32,6 @@ on:
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
         description: Password of the updater signing key, empty when the key has none.
         required: false
-      ENGINE_REPO_TOKEN:
-        description: Token that reads the engine repository; the workflow token is used when it is empty.
-        required: false
 
 permissions:
   contents: read
@@ -56,25 +53,39 @@ jobs:
           TAG: ${{ inputs.tag_name }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=true --prerelease=false --latest=false
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           ref: ${{ inputs.ref }}
 
       - uses: ./.github/actions/prepare-linux-build
         with:
-          engine-repo-token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      # Signing env vars are read natively by the Tauri CLI. The release exists
-      # as a draft, so tauri-action must match that state to find it by tag.
-      - name: Build, sign, and upload Tauri packages
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # action-v0.6.2; it receives the signing key
+      # The command that bundle-check runs on a pull request. It gets neither the
+      # signing key nor a token; `createUpdaterArtifacts` off means "do not sign yet".
+      - name: Build Tauri packages
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: npm run tauri build -- --bundles appimage,deb,rpm --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      # The only step of this job that holds the signing key.
+      - name: Sign the packages for the in-app update
+        shell: bash
+        env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: node scripts/sign-installers.mjs --bundles appimage,deb,rpm
+
+      # The action uploads the packages and their signatures and extends latest.json.
+      # It always runs a build command first: here one that only checks the signatures.
+      # The release exists as a draft, so the action must match that state to find it by tag.
+      - name: Upload the signed packages
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # action-v0.6.2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          tauriScript: node scripts/sign-installers.mjs --check
           tagName: ${{ inputs.tag_name }}
           releaseDraft: true
           args: --bundles appimage,deb,rpm

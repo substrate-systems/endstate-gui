@@ -30,8 +30,9 @@ jobs:
       # The publish action can only push through the Artexis10/winget-pkgs fork.
       # An expired or under-scoped WINGET_TOKEN once failed there quietly, so
       # check the token first and fail with the fix in the message.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           sparse-checkout: scripts/check-winget-token.sh
           sparse-checkout-cone-mode: false
 
@@ -42,7 +43,7 @@ jobs:
         run: bash scripts/check-winget-token.sh 0
 
       - name: Publish to WinGet
-        uses: vedantmgoyal9/winget-releaser@v2
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         with:
           identifier: SubstrateSystems.Endstate
           version: ${{ steps.version.outputs.value }}

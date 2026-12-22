@@ -5,9 +5,6 @@ description: >
   the pull-request bundle check and the release build, so the two cannot drift.
 
 inputs:
-  engine-repo-token:
-    description: Token that can read the engine repository at the pinned tag.
-    required: true
   github-token:
     description: Token that downloads the pinned engine release asset.
     required: true
@@ -22,19 +19,21 @@ runs:
 
     # Shallow checkout of the engine repo at the pinned version to obtain the
     # resource files (modules/, catalog/ and SCHEMA_VERSION) bundled into the packages.
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
+        persist-credentials: false
         repository: substrate-systems/endstate
         ref: v${{ steps.read_engine_ver.outputs.version }}
         path: endstate
         fetch-depth: 1
-        token: ${{ inputs.engine-repo-token }}
 
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: 20
 
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+      with:
+        toolchain: stable
 
     - name: Install Tauri Linux build dependencies
       shell: bash

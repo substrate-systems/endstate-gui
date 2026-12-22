@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -11,6 +11,29 @@ const RELEASE_TAG = '${{ needs.release-please.outputs.tag_name || github.event.i
 
 async function loadWorkflow(name) {
   return parse(await readFile(`.github/workflows/${name}.yml`, 'utf8'));
+}
+
+/** Workflows that build no release and hold no secret. Every other workflow and every shared action follows the release rules. */
+const OUTSIDE_THE_RELEASE = ['ci.yml', 'verify-engine-pin.yml'];
+
+/** Jobs that commit to a branch with the release App's token, so their checkout keeps it. Neither builds an installer. */
+const JOBS_THAT_PUSH = ['release-please.yml/release-please', 'engine-drift-check.yml/check-drift'];
+
+/** Every job of the release workflows and every shared action, as `{ where, workflow, job, steps }`. */
+async function releaseJobs() {
+  const files = (await readdir('.github/workflows')).filter((name) => !OUTSIDE_THE_RELEASE.includes(name));
+  const jobs = [];
+  for (const file of files) {
+    const workflow = parse(await readFile(`.github/workflows/${file}`, 'utf8'));
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      jobs.push({ where: `${file}/${name}`, workflow, job, steps: job.steps ?? [] });
+    }
+  }
+  for (const name of await readdir('.github/actions')) {
+    const action = parse(await readFile(`.github/actions/${name}/action.yml`, 'utf8'));
+    jobs.push({ where: name, workflow: {}, job: {}, steps: action.runs.steps });
+  }
+  return jobs;
 }
 
 function namedStep(job, name) {
@@ -70,9 +93,8 @@ test('release workflow runs release automation only for pushes', async () => {
 
   assert.equal(releaseActions.length, 1, 'release-please must have one combined invocation');
   assert.equal(tokenStep.if, PUSH_ONLY);
-  assert.equal(tokenStep.uses, 'actions/create-github-app-token@v1');
+  assert.ok(tokenStep.uses.startsWith('actions/create-github-app-token@'));
   assert.equal(releaseStep.if, PUSH_ONLY);
-  assert.equal(releaseStep.uses, 'googleapis/release-please-action@v4');
   assert.equal(releaseStep.id, 'release');
 
   assert.equal(job.outputs.release_created, '${{ steps.release.outputs.release_created }}');
@@ -107,7 +129,6 @@ test('the Linux build runs under the same condition as the Windows build, after 
   assert.equal(upload.with.releaseDraft, true);
   assert.equal(upload.with.tagName, '${{ inputs.tag_name }}');
   assert.equal(upload.with.args, '--bundles appimage,deb,rpm');
-  assert.equal(upload.env.TAURI_SIGNING_PRIVATE_KEY, '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}');
   assert.equal(linux.jobs.lifecycle.needs, 'build');
 
   // The package audit runs after the upload, so the signed packages are the ones audited.
@@ -121,7 +142,7 @@ test('a release builds the commit it was cut from and passes each reusable workf
   const rehearsal = await loadWorkflow('release-rehearsal');
 
   // `main` moves on after a release is cut, so a build from `main` can differ between the two platforms; the run's own commit cannot.
-  const windowsCheckout = jobs.build.steps.find((step) => step.uses === 'actions/checkout@v4' && !step.with?.repository);
+  const windowsCheckout = jobs.build.steps.find((step) => step.uses?.startsWith('actions/checkout@') && !step.with?.repository);
   assert.equal(windowsCheckout.with.ref, '${{ github.sha }}');
   assert.equal(jobs['build-linux'].with.ref, '${{ github.sha }}');
 
@@ -129,6 +150,85 @@ test('a release builds the commit it was cut from and passes each reusable workf
   for (const caller of [jobs['build-linux'], rehearsal.jobs.linux]) {
     assert.notEqual(caller.secrets, 'inherit');
     assert.deepEqual(Object.keys(caller.secrets).sort(), declared);
+  }
+});
+
+test('release workflows run other people\'s actions only at a fixed commit', async () => {
+  const moving = (await releaseJobs()).flatMap(({ where, job, steps }) => (
+    [job, ...steps]
+      .map((entry) => entry.uses)
+      .filter((uses) => uses && !uses.startsWith('./') && !/@[0-9a-f]{40}$/.test(uses))
+      .map((uses) => `${where}: ${uses}`)
+  ));
+  assert.deepEqual(moving, []);
+
+  for (const file of OUTSIDE_THE_RELEASE) {
+    const text = await readFile(`.github/workflows/${file}`, 'utf8');
+    assert.doesNotMatch(text, /secrets\.(?!GITHUB_TOKEN\b)/, `${file} holds a secret, so it has to follow the release rules`);
+  }
+});
+
+test('a checkout leaves no token in the working copy', async () => {
+  const kept = (await releaseJobs())
+    .filter(({ where }) => !JOBS_THAT_PUSH.includes(where))
+    .flatMap(({ where, steps }) => steps
+      .filter((step) => step.uses?.startsWith('actions/checkout@') && step.with?.['persist-credentials'] !== false)
+      .map(() => where));
+  assert.deepEqual(kept, []);
+});
+
+test('no workflow holds a separate token for the public engine repository', async () => {
+  for (const { where, workflow, job, steps } of await releaseJobs()) {
+    assert.doesNotMatch(JSON.stringify([workflow, job, steps]), /ENGINE_REPO_TOKEN|engine-repo-token/, where);
+  }
+});
+
+test('only the step that signs holds the signing key', async () => {
+  for (const { where, workflow, job, steps } of await releaseJobs()) {
+    assert.doesNotMatch(JSON.stringify([workflow.env, job.env]), /TAURI_SIGNING/, where);
+    for (const step of steps.filter((candidate) => JSON.stringify(candidate).includes('TAURI_SIGNING'))) {
+      const holds = `${where}: ${step.name ?? step.uses}`;
+      assert.match(step.run ?? '', /node scripts\/sign-installers\.mjs/, holds);
+      assert.doesNotMatch(step.run, /tauri build|npm ci/, holds);
+    }
+  }
+});
+
+test('a release builds with the pull-request command and no secret, then signs, then uploads', async () => {
+  const check = (await loadWorkflow('bundle-check')).jobs;
+  const platforms = [
+    { release: (await loadWorkflow('release-please')).jobs.build, tested: check['tauri-bundle'], bundles: 'msi,nsis' },
+    { release: (await loadWorkflow('release-linux')).jobs.build, tested: check['tauri-bundle-linux'], bundles: 'appimage,deb,rpm' },
+  ];
+  for (const { release, tested, bundles } of platforms) {
+    const only = (steps, matches) => {
+      const found = steps.filter(matches);
+      assert.equal(found.length, 1, `${bundles}: expected one matching step`);
+      return found[0];
+    };
+    const buildsApp = (step) => /tauri build/.test(step.run ?? '');
+    const build = only(release.steps, buildsApp);
+    const sign = only(release.steps, (step) => /sign-installers/.test(step.run ?? ''));
+    const upload = only(release.steps, (step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
+
+    assert.equal(build.run, only(tested.steps, buildsApp).run);
+    assert.ok(build.run.includes(`--bundles ${bundles} `));
+    assert.doesNotMatch(JSON.stringify(build), /secrets\.|github\.token/);
+
+    assert.equal(sign.run, `node scripts/sign-installers.mjs --bundles ${bundles}`);
+    assert.equal(sign.shell, 'bash'); // PowerShell, the default on Windows, would split the list at its comma
+    assert.deepEqual(sign.env, {
+      TAURI_SIGNING_PRIVATE_KEY: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}',
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}',
+    });
+
+    // The action runs this command where it would run a build, then uploads what it finds.
+    assert.equal(upload.with.tauriScript, 'node scripts/sign-installers.mjs --check');
+    assert.equal(upload.with.args, `--bundles ${bundles}`);
+    assert.deepEqual(Object.keys(upload.env), ['GITHUB_TOKEN']);
+
+    const order = [build, sign, upload].map((step) => release.steps.indexOf(step));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
   }
 });
 

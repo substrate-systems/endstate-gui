@@ -28,7 +28,7 @@ runs:
     # Kept before the audit so a failing audit leaves the rpm to inspect.
     - name: Upload rpm
       if: ${{ always() && steps.packages.outputs.rpm != '' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: endstate-linux-rpm
         path: ${{ steps.packages.outputs.rpm }}
@@ -63,7 +63,7 @@ runs:
         rpm -qpl "$RPM" | grep -Ev '/engine/(modules|catalog|bundles)/.'
 
     - name: Upload AppImage
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: endstate-linux-appimage
         path: ${{ steps.packages.outputs.appimage }}
@@ -71,7 +71,7 @@ runs:
         if-no-files-found: error
 
     - name: Upload deb
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: endstate-linux-deb
         path: ${{ steps.packages.outputs.deb }}

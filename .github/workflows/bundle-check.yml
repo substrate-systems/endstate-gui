@@ -48,7 +48,9 @@ jobs:
       reason: ${{ steps.policy.outputs.reason }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Collect pull-request paths
         shell: bash
@@ -93,7 +95,9 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Read ENGINE_VERSION
         id: read_engine_ver
@@ -117,19 +121,21 @@ jobs:
 
       # Shallow checkout of the engine repo at the pinned version to obtain the
       # resource files (modules/ and SCHEMA_VERSION) bundled into the installer.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           repository: substrate-systems/endstate
           ref: v${{ steps.read_engine_ver.outputs.version }}
           path: endstate
           fetch-depth: 1
-          token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
       - name: Install npm dependencies
         run: npm ci
@@ -176,12 +182,13 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       # The release build runs the same preparation, so the two cannot drift.
       - uses: ./.github/actions/prepare-linux-build
         with:
-          engine-repo-token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       # The real bundler, with updater artifacts off (no signing key required).
@@ -209,11 +216,12 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/prepare-linux-build
         with:
-          engine-repo-token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Generate the throwaway update-signing key
@@ -222,19 +230,26 @@ jobs:
           npx tauri signer generate --ci -p '' -w "$RUNNER_TEMP/update-key"
           echo "pubkey=$(tr -d '\n' < "$RUNNER_TEMP/update-key.pub")" >> "$GITHUB_OUTPUT"
 
-      - name: Build N+1, signed with the throwaway key
+      - name: Build N+1
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
           VERSION: ${{ env.UPDATE_TO_VERSION }}
           UPDATE_PUBKEY: ${{ steps.key.outputs.pubkey }}
+        run: |
+          config="$(jq -nc --arg version "$VERSION" --arg pubkey "$UPDATE_PUBKEY" \
+            --arg endpoint "http://127.0.0.1:$UPDATE_PORT/latest.json?current={{current_version}}&bundle={{bundle_type}}" \
+            '{version: $version, bundle: {createUpdaterArtifacts: false}, plugins: {updater: {endpoints: [$endpoint], pubkey: $pubkey, dangerousInsecureTransportProtocol: true}}}')"
+          npm run tauri build -- --bundles appimage,deb --config "$config"
+
+      # The step that a release runs, with the throwaway key in place of the release key.
+      - name: Sign N+1 with the throwaway key
+        env:
+          VERSION: ${{ env.UPDATE_TO_VERSION }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: |
           TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/update-key")"
           export TAURI_SIGNING_PRIVATE_KEY
-          config="$(jq -nc --arg version "$VERSION" --arg pubkey "$UPDATE_PUBKEY" \
-            --arg endpoint "http://127.0.0.1:$UPDATE_PORT/latest.json?current={{current_version}}&bundle={{bundle_type}}" \
-            '{version: $version, plugins: {updater: {endpoints: [$endpoint], pubkey: $pubkey, dangerousInsecureTransportProtocol: true}}}')"
-          npm run tauri build -- --bundles appimage,deb --config "$config"
+          node scripts/sign-installers.mjs --bundles appimage,deb --app-version "$VERSION"
           mkdir -p update/served
           bundle=src-tauri/target/release/bundle
           cp "$bundle/deb/Endstate_${VERSION}_amd64.deb" "$bundle/deb/Endstate_${VERSION}_amd64.deb.sig" update/served/
@@ -245,26 +260,23 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: 1
           VERSION: ${{ env.UPDATE_FROM_VERSION }}
           UPDATE_PUBKEY: ${{ steps.key.outputs.pubkey }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: |
-          TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/update-key")"
-          export TAURI_SIGNING_PRIVATE_KEY
           config="$(jq -nc --arg version "$VERSION" --arg pubkey "$UPDATE_PUBKEY" \
             --arg endpoint "http://127.0.0.1:$UPDATE_PORT/latest.json?current={{current_version}}&bundle={{bundle_type}}" \
-            '{version: $version, plugins: {updater: {endpoints: [$endpoint], pubkey: $pubkey, dangerousInsecureTransportProtocol: true}}}')"
+            '{version: $version, bundle: {createUpdaterArtifacts: false}, plugins: {updater: {endpoints: [$endpoint], pubkey: $pubkey, dangerousInsecureTransportProtocol: true}}}')"
           npm run tauri build -- --bundles appimage,deb --config "$config"
           mkdir -p update/installed
           bundle=src-tauri/target/release/bundle
           cp "$bundle/deb/Endstate_${VERSION}_amd64.deb" "$bundle/appimage/Endstate_${VERSION}_amd64.AppImage" update/installed/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-update-served
           path: update/served
           retention-days: 1
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-update-installed
           path: update/installed
@@ -285,18 +297,20 @@ jobs:
         kind: [deb, appimage]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: linux-update-installed
           path: installed
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: linux-update-served
           path: served
@@ -335,13 +349,15 @@ jobs:
         kind: [deb, appimage]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: endstate-linux-${{ matrix.kind }}
           path: packages
