@@ -32,6 +32,7 @@ const reasons = new Map([...kindReasons('app'), ...Object.entries({
   invalid_setting: 'Endstate does not support this value.',
   setting_unreadable: 'Endstate could not read this setting.',
   app_running: 'Close the app, then try again.',
+  app_migration_pending: 'Start the current version of this app once, close it, then try again.',
   // Engine reason on an install row whose package is not on this computer yet.
   missing: 'Not installed on this computer yet.',
   no_package_identity: 'The profile has no package ID for this app.',
