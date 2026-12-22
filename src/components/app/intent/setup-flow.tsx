@@ -77,11 +77,11 @@ import { readBackendSetup, withoutBackendSetup, type BackendSetupAnswer, type Ba
 import { DestinationSetupDetails, NEEDS_SETUP, programIdentity, reasonText, SetupSettingResults, settingAppName, skippedReason } from './destination-setup-details';
 import { SetupRunControls, type UndoReport } from './setup-run-controls';
 import { UndoExceptions } from './undo-exceptions';
-import { finishRestore, revertChanges, undoRunFiles, type FilesUndo, type RevertResult, type RollbackResult } from '@/lib/run-undo';
+import { finishRestore, passRestore, revertChanges, undoRunFiles, type FilesUndo, type RevertResult, type RollbackResult } from '@/lib/run-undo';
 import { lookAtOwnUndo, lookAtUndo, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { allEntries, entriesOf } from '@/lib/join-apps';
-import { onlyPendingUndo, pendingItemsOf, type UndoRefusal } from '@/lib/undo-refusal';
+import { GOES_ON, onlyPendingUndo, pendingItemsOf, type UndoRefusal } from '@/lib/undo-refusal';
 import { useOneRun } from '@/lib/use-one-run';
 
 /** The outcomes of a setup after which the same consent can simply be given again. */
@@ -1026,7 +1026,7 @@ export function SetupFlow({
   const showOutlook = (view: UndoView) => {
     const { main, obstacle } = view.outlook;
     setUndo(view);
-    setPhase(main ? (main.rollback ? 'undo-rollback' : 'undo-confirm') : obstacle ? 'undo-error' : 'undo-empty');
+    setPhase(main ? (main.rollback ? 'undo-rollback' : main.passes ? 'undo-empty' : 'undo-confirm') : obstacle ? 'undo-error' : 'undo-empty');
   };
 
   const lookForUndo = async (ownRunId?: string) => {
@@ -1050,15 +1050,17 @@ export function SetupFlow({
     if (undo) showOutlook({ outlook: { ...undo.outlook, main: offer, obstacle: null, others: [] } });
   };
 
-  /** Undo the settings on screen, or finish the interrupted restore that stops them. */
+  /** Undo the settings on screen, finish the interrupted restore that stops them, or pass the setup that has none. */
   const handleExecuteUndo = () => oneRun(async () => {
     if (!undo || !onUndoExecute) return;
     const { outlook: { main }, ownRunId } = undo;
     const finishes = !main || !!undo.result?.refusal?.tried;
-    setPhase('undo-running');
+    const passes = !finishes && !!main.passes;
+    setPhase(passes ? 'undo-checking' : 'undo-running');
+    const revert = (dryRun: boolean) => undoSources.revert(dryRun, main?.skipPending);
     const result = finishes ? await finishRestore(undoSources.revert)
-      : await undoRunFiles((dryRun) => undoSources.revert(dryRun, main.skipPending), main.runId);
-    if (!result) return lookForUndo(ownRunId);
+      : await (passes ? passRestore : undoRunFiles)(revert, main.runId);
+    if (!result || (passes && result.state === 'done' && !result.data?.revertCount)) return lookForUndo(ownRunId);
     const refusal = result.refusal ?? (result.data && onlyPendingUndo(result.data));
     setUnfinishedRestore(refusal?.tried ? refusal : null);
     // From a setup's own card, finishing a restore could reach another setup's settings.
@@ -2546,8 +2548,16 @@ export function SetupFlow({
           );
         })()}
 
-        {/* Undo: Nothing to undo */}
-        {phase === 'undo-empty' && undo && (
+        {/* Undo: Nothing to undo, or nothing to put back of a setup that Undo has to pass */}
+        {phase === 'undo-empty' && undo && (() => {
+          const { main: passed, leftAlone, empty, others } = undo.outlook;
+          const [title, ...lines] = passed ? ['Nothing to put back', `Endstate has no settings of ${passed.setup} to put back.`,
+            'Undo goes from the newest setup back, so it has to pass this one first. Go on marks its settings as undone and changes no file. Then it looks for an earlier setup.']
+            : leftAlone ? ['Nothing was undone', `${leftAlone} Use Undo changes in the profile list.`]
+            : ['Nothing to undo', undo.ownRunId ? 'Endstate has no settings of this setup to put back.'
+              : 'No recent setup changes found. Undo only works after a setup that changed your settings.'];
+          const preview = passed ? passed.revert?.envelope?.data : empty;
+          return (
           <motion.div
             key="undo-empty"
             initial={{ opacity: 0, y: 8 }}
@@ -2560,22 +2570,23 @@ export function SetupFlow({
                 <div className="flex items-center gap-3 mb-4">
                   <Info className="h-5 w-5 text-muted-foreground" />
                   <div>
-                    <p className="text-sm font-medium">{undo.outlook.leftAlone ? 'Nothing was undone' : 'Nothing to undo'}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {undo.outlook.leftAlone
-                        ? `${undo.outlook.leftAlone} Use Undo changes in the profile list.`
-                        : 'No recent setup changes found. Undo only works after a setup that changed your settings.'}
-                    </p>
+                    <p className="text-sm font-medium">{title}</p>
+                    {lines.map((line) => <p key={line} className="text-xs text-muted-foreground mt-0.5">{line}</p>)}
                   </div>
                 </div>
-                {undo.outlook.empty && <UndoExceptions data={undo.outlook.empty} runId={null} />}
-                <Button variant="ghost" onClick={handleBackToProfiles}>
-                  Back to profiles
-                </Button>
+                {preview && <UndoExceptions data={preview} runId={passed?.runId ?? null} />}
+                <OtherUndos others={others} onShow={showOtherUndo} />
+                <div className="flex items-center gap-3">
+                  {passed && <Button onClick={handleExecuteUndo}>Go on</Button>}
+                  <Button variant="ghost" onClick={handleBackToProfiles}>
+                    Back to profiles
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           </motion.div>
-        )}
+          );
+        })()}
 
         {/* Undo: Confirm */}
         {phase === 'undo-confirm' && undo?.outlook.main?.revert?.success && (() => {
@@ -2691,7 +2702,12 @@ export function SetupFlow({
         {phase === 'undo-done' && undo?.result?.data && (() => {
           const { outlook: { main, nameOf }, finishes, result: { data } } = undo as UndoView & { result: { data: EndstateRevertData } };
           const { revertedRestoreRunId: undoneRunId, revertCount, skipCount, backupLocation } = data;
-          const setup = undoneRunId ? nameOf(undoneRunId) : main && !finishes ? main.setup : 'the interrupted restore';
+          const setup = undoneRunId ? nameOf(undoneRunId) : main?.setup ?? '';
+          // The count of a revert that first finished a restore holds what that restore changed, too.
+          const lines = finishes ? [
+            'What the interrupted restore changed was put back.',
+            undoneRunId && `Undo then went on to ${setup}. ${revertCount} ${revertCount === 1 ? 'setting was' : 'settings were'} put back in all.`,
+          ] : [`${settingsPhrase(revertCount, 'restored', setup)}${skipCount > 0 ? ` · ${skipCount} skipped` : ''}`];
           return (
           <motion.div
             key="undo-done"
@@ -2708,15 +2724,7 @@ export function SetupFlow({
                     <p className="text-sm font-medium">
                       {pendingItemsOf(data, undoneRunId).length > 0 ? 'Some changes undone' : 'Changes undone'}
                     </p>
-                    {finishes && (
-                      <p className="text-xs text-muted-foreground mt-0.5">What the interrupted restore changed was put back.</p>
-                    )}
-                    {(!finishes || undoneRunId || revertCount > 0) && (
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {settingsPhrase(revertCount, 'restored', setup)}
-                        {skipCount > 0 && ` · ${skipCount} skipped`}
-                      </p>
-                    )}
+                    {lines.map((line) => line && <p key={line} className="text-xs text-muted-foreground mt-0.5">{line}</p>)}
                   </div>
                 </div>
                 <UndoExceptions data={data} runId={undoneRunId} />
@@ -2753,7 +2761,7 @@ export function SetupFlow({
                   <XCircle className={`h-5 w-5 ${counts ? 'text-amber-500' : 'text-red-500'}`} />
                   <div>
                     <p className="text-sm font-medium">{refusal.title}</p>
-                    {[refusal.message, refusal.nextStep, refusal.cause && `Cause: ${refusal.cause}`].map((line) => line && (
+                    {[refusal.message, refusal.nextStep, refusal.offerUndo && GOES_ON, refusal.cause && `Cause: ${refusal.cause}`].map((line) => line && (
                       <p key={line} className="text-xs text-muted-foreground mt-0.5 break-words">
                         {line}
                       </p>

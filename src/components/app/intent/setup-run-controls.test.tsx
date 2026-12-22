@@ -106,6 +106,32 @@ describe('SetupRunControls undo', () => {
   });
 });
 
+describe('SetupRunControls preview that changes nothing', () => {
+  const waits = { appId: 'editor', moduleId: 'apps.editor', id: 'wrap', class: 'exact', status: 'skipped', reason: 'setting_app_running' };
+  const message = 'Close Editor. Then run the command again.';
+  const warnings = [{ code: 'setting_app_running', moduleId: 'apps.editor', message }];
+
+  it('offers no undo while every preference has to wait, and says what to do', async () => {
+    await openPreview(async () => rollbackResult(true, { settings: [waits], warnings }));
+    expect(await screen.findByText('Undo preview unavailable')).toBeInTheDocument();
+    expect(screen.getAllByText(new RegExp(message)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Confirm undo' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Preview undo' })).toBeInTheDocument();
+  });
+
+  it('still offers the apps beside a preference that has to wait', async () => {
+    await openPreview(async () => rollbackResult(true, { removedRefs: ['org.example.Viewer'], settings: [waits], warnings }));
+    expect(await screen.findByText('To remove · org.example.Viewer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm undo' })).toBeInTheDocument();
+  });
+
+  it('says why it offers an undo that names nothing', async () => {
+    await openPreview(async () => rollbackResult(true, {}));
+    expect(await screen.findByText(/^Endstate names nothing to undo here\. Confirm undo marks this setup as undone/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm undo' })).toBeInTheDocument();
+  });
+});
+
 describe('SetupRunControls verdict of a confirmed undo', () => {
   const removing = async (dryRun: boolean) => rollbackResult(true, { dryRun, removedRefs: ['org.example.Editor'] });
   const keeping = async (dryRun: boolean) => dryRun
@@ -138,12 +164,16 @@ describe('SetupRunControls verdict of a confirmed undo', () => {
 });
 
 describe('SetupRunControls undo retry', () => {
-  it('offers a new preview after a confirmed undo ended partial, and not after a complete one', async () => {
+  it.each([
+    ['Undo partially completed', ['org.example.Viewer']],
+    // "partial" says that something is left; without a removal, nothing was undone.
+    ['Undo failed', undefined],
+  ])('offers a new preview after an undo that could not remove every app (%s)', async (verdict, removedRefs) => {
     await openPreview(async dryRun => dryRun
-      ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
-      : rollbackResult(true, { dryRun: false, partial: true, failedRefs: ['org.example.Editor'] }));
+      ? rollbackResult(true, { removedRefs: ['org.example.Editor', 'org.example.Viewer'] })
+      : rollbackResult(true, { dryRun: false, partial: true, removedRefs, failedRefs: ['org.example.Editor'] }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(await screen.findByText(verdict)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Preview undo' })).toBeInTheDocument();
   });
 
@@ -176,7 +206,7 @@ describe('SetupRunControls undone run', () => {
 
   it('does not call a partly kept undo undone', async () => {
     const onUndone = vi.fn();
-    const onRollback = async (dryRun: boolean) => rollbackResult(true, dryRun ? {} : { dryRun: false, partial: true });
+    const onRollback = async (dryRun: boolean) => rollbackResult(true, dryRun ? {} : { dryRun: false, partial: true, removedRefs: ['org.example.Editor'] });
     renderWithProviders(<SetupRunControls onVerify={vi.fn() as never} onRollback={onRollback} onUndone={onUndone} />);
     await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));

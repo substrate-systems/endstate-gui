@@ -269,6 +269,23 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 - **AND** a new preview covers only what is not yet undone
 - **AND** when a command returns no result of the engine's, the GUI says that Endstate did not report what happened, not that the part stayed as it was
 
+#### Scenario: A rollback leaves a part of its own work
+
+- **WHEN** a confirmed rollback fails and its result names removed packages, or a preference that an interrupted restore holds back
+- **THEN** the GUI calls the undo partially completed only when the result names something that was undone, lists only what was removed, and shows the engine's message with the folder and the ways out
+- **AND** it offers a new preview of the same run, because the engine keeps that run open
+
+#### Scenario: A rollback finishes an interrupted restore first
+
+- **WHEN** the rollback preview or result has the warning `interrupted_restore_undone`
+- **THEN** the GUI shows the engine's message, which names what was put back
+- **AND** when the settings of the run were held back by that restore, it asks for a new preview to see what is left of them
+
+#### Scenario: An undo names nothing
+
+- **WHEN** a rollback preview succeeds, names nothing that it would change, and holds no preference back
+- **THEN** the GUI says that the undo only marks the setup as undone, so that earlier ones can be undone
+
 #### Scenario: Undo settings on a setup's own results
 
 - **WHEN** the user chooses Undo settings on the results of a run that has a state run ID
@@ -282,7 +299,7 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 
 ### Requirement: Undo changes names the setup and the reason
 
-Undo changes, in the profile list, SHALL show which setup an undo changes before the user confirms it and in its result. It SHALL name the setup by the profile name of its saved run and by the time of the run. It SHALL call a setup the last one, or an earlier one, only when the runs that the app and the engine know prove it. A look that failed SHALL be shown with the engine's message and what the user can do next, never as nothing to undo.
+Undo changes, in the profile list, SHALL show which setup an undo changes before the user confirms it and in its result. It SHALL name the setup by the profile name of its saved run and by the time of the run. It SHALL call a setup the last one, or an earlier one, only when the runs that the app and the engine know prove it. A look that failed, or an answer that the GUI does not know exactly, SHALL be shown with the engine's message and what the user can do next, never as nothing to undo.
 
 #### Scenario: Both parts belong to one setup
 
@@ -303,15 +320,40 @@ Undo changes, in the profile list, SHALL show which setup an undo changes before
 
 #### Scenario: The engine cannot use its restore records
 
-- **WHEN** the engine refuses the revert, and refuses the rollback because of the restore records
-- **THEN** the GUI shows the rollback's message and next step, which name the record, and offers no undo until a new look succeeds
+- **WHEN** the engine refuses the revert, and the rollback holds app preferences back because of the restore records
+- **THEN** the GUI shows the rollback's message, which names the folder and the ways out, and offers no undo of settings until a new look succeeds
+- **AND** it still offers the packages that the rollback can remove
+
+#### Scenario: The engine cannot read its restore records
+
+- **WHEN** the engine refuses the revert for a reason other than `recovery_required`, such as `recovery_failed`
+- **THEN** the GUI shows the engine's message, next step and cause at once, claims no interrupted restore and offers no undo of settings
+
+#### Scenario: The newest restore has nothing to put back
+
+- **WHEN** the revert preview names a restore and lists only items that it would skip or keep
+- **THEN** the GUI names that setup, says that it has no settings of it to put back, and offers to go on
+- **AND** only that click runs the revert, which marks the setup's settings as undone and changes no file, after a new preview still says the same
+- **AND** the GUI then looks again, and an earlier setup's undo needs its own confirmation
+
+#### Scenario: Apps stand behind a Home Manager change
+
+- **WHEN** the newest run that is not undone only activated Home Manager and the engine refuses its rollback
+- **THEN** the GUI says that this app cannot undo that change, and that the apps of earlier setups stay when there are any, with the engine's words and the terminal commands that go back
+- **AND** it does not ask the engine for the older runs
+
+#### Scenario: The engine refuses every recorded run
+
+- **WHEN** the engine answers for each run that no record calls undone that it has nothing to undo
+- **THEN** the GUI shows the engine's words, not a bare "nothing to undo"
 
 #### Scenario: A restore was interrupted
 
-- **WHEN** the engine refuses the revert preview because a restore has to be finished first
-- **THEN** the GUI offers Undo as a try to finish it, and says that the undo then goes on to a setup that it cannot name yet
+- **WHEN** the engine refuses the revert preview with the reason `recovery_required`
+- **THEN** the GUI shows the engine's message, offers Undo as a try to finish that restore, and says that the undo then goes on to a setup that it cannot name yet
 - **AND** when that try fails, it shows the engine's reason and next step, and promises nothing until the engine no longer asks for recovery
-- **AND** a setup's own card sends the user to Undo changes, unless the rollback has named the unusable record
+- **AND** each offer to try again says too that the undo can go on to the newest finished setup, and the result names that setup
+- **AND** a setup's own card sends the user to Undo changes, unless its own rollback finishes that restore or has named what holds it
 
 #### Scenario: The check before a confirmed settings undo fails
 

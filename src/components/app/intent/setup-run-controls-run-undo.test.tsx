@@ -236,7 +236,7 @@ describe('a run undo that covers rollback and revert', () => {
       }),
     });
     await preview();
-    expect(await screen.findByText('A restore was interrupted. Undo changes, in the profile list, tries to finish it first.')).toBeInTheDocument();
+    expect(await screen.findByText('refused Undo changes, in the profile list, tries to finish it first.')).toBeInTheDocument();
   });
 
   it('names the settings that have to wait and does not call the undo complete', async () => {

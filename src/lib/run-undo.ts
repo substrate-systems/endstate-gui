@@ -68,14 +68,19 @@ function revertHasSomething(data: EndstateRevertData): boolean {
 
 /**
  * Why a setup's settings cannot be undone by themselves. An interrupted restore is finished only from
- * "Undo changes": a live revert then goes on to the newest finished restore, which can be another
- * setup's. A rollback that names the unusable record proves that finishing it cannot work now.
+ * "Undo changes", because a live revert then goes on to the newest finished restore, which can be
+ * another setup's, or by a rollback that says so. A rollback that the same records hold back has said
+ * what to do.
  */
 export function ownRefusal(revert: FailedAnswer, rollback?: RollbackResult | null): UndoRefusal {
   const refusal = undoRefusal(revert, 'preview');
   if (!refusal.offerUndo) return refusal;
-  return recordsRefusal(rollback)
-    ?? { ...refusal, offerUndo: false, nextStep: 'Undo changes, in the profile list, tries to finish it first.' };
+  if (recordsRefusal(rollback)) return { ...refusal, offerUndo: false, nextStep: null, cause: undefined };
+  return {
+    ...refusal, offerUndo: false,
+    nextStep: finishesRestore(rollback) ? 'The undo of the app preferences finishes it first. Then preview the undo again.'
+      : 'Undo changes, in the profile list, tries to finish it first.',
+  };
 }
 
 /**
@@ -88,7 +93,7 @@ export function previewRunFiles(result: RevertResult, runId: string | null, rest
   if (!result.success) return held(ownRefusal(result, rollback));
   const data = result.envelope.data;
   if (revertTarget(data) === runId && (data.revertedRestoreRunId || data.revertCount > 0)) {
-    return revertChanges(data).length || data.keptCount ? { state: 'ready', data } : { state: 'none' };
+    return { state: revertChanges(data).length ? 'ready' : 'none', data };
   }
   // The run's settings can wait beside an older restore that the revert does name.
   if (pendingItemsOf(data, runId).length && (runId === null || pendingItemsOf(data, runId).some((item) => item.restoreRunId))) {
@@ -146,11 +151,40 @@ export async function finishRestore(revert: (dryRun: boolean) => Promise<RevertR
   return result.refusal && !result.refusal.tried ? { ...result, refusal: { ...result.refusal, title: 'Undo did not finish' } } : result;
 }
 
-/** Whether a preview names something the undo would change. */
+/**
+ * The restore that a revert preview names without anything to put back: its files were in place
+ * already, their backups are gone, or the person changed them since. Until a live revert has passed
+ * it, no older restore can be undone.
+ */
+export function emptyRestore(result: RevertResult | null): string | null {
+  const data = result?.success ? result.envelope.data : null;
+  return data && !revertChanges(data).length ? data.revertedRestoreRunId : null;
+}
+
+/**
+ * Pass a restore that has nothing to put back. When the preview no longer says so, nothing runs and
+ * the answer is null.
+ */
+export async function passRestore(revert: (dryRun: boolean) => Promise<RevertResult>, runId: string | null): Promise<FilesUndo | null> {
+  const again = await asked(() => revert(true));
+  return runId && emptyRestore(again) === runId ? runFilesResult(await asked(() => revert(false)), runId) : null;
+}
+
+/** Whether a preview names something that the undo would change. */
 export function rollbackHasChanges(result: RollbackResult): boolean {
   const data = result.envelope?.data;
   return result.envelope?.success === true && !!data
-    && (!!data.removedRefs?.length || !!data.removedPackages?.length || !!data.settings?.length);
+    && (!!data.removedRefs?.length || !!data.removedPackages?.length || !!data.toNative || !!data.settings?.some((item) => item.status !== 'skipped'));
+}
+
+/**
+ * Whether a live rollback gets the person on: it changes something, or it only records that the run is
+ * undone, which older runs wait for. Preferences that are skipped wait, and hold that record back.
+ */
+export function rollbackCanRun(result: RollbackResult | null): boolean {
+  const data = result?.envelope?.data;
+  return result?.envelope?.success === true && data?.dryRun === true && !data.partial
+    && (rollbackHasChanges(result) || !data.settings?.some((item) => item.status === 'skipped'));
 }
 
 /** Whether the engine refuses the run because it is not the newest outstanding one, or none is. */
@@ -158,14 +192,28 @@ export function rollbackFoundNoRun(result: RollbackResult): boolean {
   return result.envelope?.error?.code === 'GENERATION_NOT_FOUND';
 }
 
+/** What the engine says about a rollback, once each: its error can repeat a warning. */
+export function rollbackNotes(result: RollbackResult | null | undefined): string[] {
+  const message = result && !result.success ? engineRefusal(result).message : undefined;
+  // The engine's own rollback result repeats the apply's note about the user bin folder (engines before 2.35.7).
+  // An undo may have removed the commands that note advises about, so it is not shown as current.
+  return [...new Set(result?.envelope?.data?.warnings?.filter((warning) => warning.code !== 'user_bin_not_on_path').map((warning) => warning.message))]
+    .filter((text) => text !== message);
+}
+
+/** Whether a rollback undoes an interrupted restore before its own work, or did. */
+export function finishesRestore(result: RollbackResult | null | undefined): boolean {
+  return !!result?.envelope?.data?.warnings?.some((warning) => warning.code === 'interrupted_restore_undone');
+}
+
 /**
- * The refusal of a rollback that the restore records stop. It names the record and the fix, which the
- * revert's own refusal does not, and it proves that finishing the restore cannot work now.
+ * What holds app preferences back in a rollback because of an interrupted restore. It names the record
+ * and the ways out, which the revert's own refusal does not, and it proves that the restore cannot be
+ * finished now.
  */
 export function recordsRefusal(result: RollbackResult | null | undefined): UndoRefusal | null {
-  if (!result || result.success || !needsRecovery(result.envelope?.error)) return null;
-  // The rollback's message says all that its technical cause does.
-  return { ...engineRefusal(result), title: 'Nothing can be undone yet', cause: undefined };
+  const held = result?.envelope?.data?.warnings?.filter((warning) => warning.code === 'recovery_required') ?? [];
+  return held.length ? refused(held.map((warning) => warning.message).join(' '), 'These settings cannot be undone yet') : null;
 }
 
 /**

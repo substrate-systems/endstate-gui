@@ -940,6 +940,10 @@ export interface EndstateGenerationsData {
     /** This record is an undo. `revertsRunId` names the run that it undid, when it undid a run. */
     rollback?: boolean;
     revertsRunId?: string;
+    /** What the run changed: packages that it added, a state of the package profile, a Home Manager activation. */
+    addedRefs?: string[] | null;
+    native?: string;
+    homeManager?: object;
   }>;
 }
 

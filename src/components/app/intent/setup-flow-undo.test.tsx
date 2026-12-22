@@ -546,9 +546,9 @@ describe('SetupFlow — Undo refused by the engine', () => {
     await waitFor(() => {
       expect(screen.getByText('Undo has to finish a restore first')).toBeInTheDocument();
     });
-    expect(screen.getByText(/restore was interrupted/i)).toBeInTheDocument();
-    expect(screen.getByText(/^Choose Undo to try to put back what it changed\./)).toBeInTheDocument();
-    expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
+    expect(screen.getByText('An interrupted configuration restore blocks the revert preview.')).toBeInTheDocument();
+    expect(screen.getByText('Choose Undo to try to put back what it changed.')).toBeInTheDocument();
+    expect(screen.getByText(/^Cause: .*sha256 mismatch/)).toBeInTheDocument();
     expect(onExecute).not.toHaveBeenCalled();
 
     screen.getByRole('button', { name: /^undo$/i }).click();
@@ -923,7 +923,7 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     const phases: Array<[string, ReactElement]> = [
       ['Undo settings changes', <SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true }))} onUndoExecute={vi.fn()} />],
       ['Undo preview', <SetupFlow {...baseProps} onUndoDryRun={noHistory()} onUndoExecute={vi.fn()} onListGenerations={oneRecordedRun} onRollbackRun={async (_runId, dryRun) => rollbackAnswer(dryRun, undoable)} />],
-      ['Nothing to undo', <SetupFlow {...baseProps} onUndoDryRun={noHistory()} onUndoExecute={vi.fn()} onListGenerations={oneRecordedRun} onRollbackRun={async (_runId, dryRun) => rollbackAnswer(dryRun, null, 'GENERATION_NOT_FOUND')} />],
+      ['Nothing to undo', <SetupFlow {...baseProps} onUndoDryRun={noHistory()} onUndoExecute={vi.fn()} />],
     ];
     const subtitles: Array<string | null | undefined> = [];
     for (const [reached, screenUnderTest] of phases) {
@@ -971,20 +971,23 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     expect(screen.queryByText('To remove · com.vscodium.codium')).toBeNull();
   });
 
-  it('still says "Nothing to undo" when neither the journal nor the rollback has anything', async () => {
-    for (const answer of [
-      (dryRun: boolean) => rollbackAnswer(dryRun, null, 'GENERATION_NOT_FOUND'),
-      (dryRun: boolean) => rollbackAnswer(dryRun, { toNative: 'previous' }),
-    ]) {
-      const { unmount } = renderWithProviders(
-        <SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(makeNoHistoryResult())} onUndoExecute={vi.fn()}
-          onListGenerations={oneRecordedRun} onRollbackRun={async (_runId, dryRun) => answer(dryRun)} />,
-      );
-      await userEvent.click(screen.getByRole('button', { name: /undo changes/i }));
-      expect(await screen.findByText('Nothing to undo')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Confirm undo' })).toBeNull();
-      unmount();
-    }
+  it('says "Nothing to undo" only when the journal and the history are empty, not when the engine refuses a recorded run', async () => {
+    const { unmount } = renderWithProviders(
+      <SetupFlow {...baseProps} onUndoDryRun={vi.fn().mockResolvedValue(makeNoHistoryResult())} onUndoExecute={vi.fn()} />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /undo changes/i }));
+    expect(await screen.findByText('Nothing to undo')).toBeInTheDocument();
+    unmount();
+
+    await openUndoEntry(async (_runId, dryRun) => rollbackAnswer(dryRun, null, 'GENERATION_NOT_FOUND'));
+    expect(await screen.findByText('The engine could not undo.')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing to undo')).toBeNull();
+  });
+
+  it('offers the undo of a run that only updated packages', async () => {
+    await openUndoEntry(async (_runId, dryRun) => rollbackAnswer(dryRun, { toNative: 'previous' }));
+    expect(await screen.findByText('Packages return to their state before this setup')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm undo' })).toBeInTheDocument();
   });
 
   it('says the preview is unavailable, not "Nothing to undo", when the engine refuses it for another reason', async () => {

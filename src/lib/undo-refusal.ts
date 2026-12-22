@@ -7,7 +7,7 @@ export interface UndoRefusal {
   message: string;
   /** What the person can do next; null when the engine gave no remediation and the screen has none of its own. */
   nextStep: string | null;
-  /** The engine's technical words, for a refusal whose next step does not name what to change. */
+  /** The engine's technical words. */
   cause?: string;
   /** True when a live undo, which the preview cannot do, may get the person past this refusal. */
   offerUndo: boolean;
@@ -26,9 +26,12 @@ function causeOf(error: EndstateError | null | undefined): string | undefined {
   return text(error?.detail?.diagnostic) ?? (reason?.includes(' ') ? reason : undefined);
 }
 
-/** Whether a restore has to be finished before the engine can revert or preview anything. */
+/**
+ * Whether the engine says that an interrupted restore has to be finished first. `recovery_failed` does
+ * not say so: the engine could not open its restore records at all.
+ */
 export function needsRecovery(error: EndstateError | null | undefined): boolean {
-  return error?.detail?.reason === 'recovery_required' || error?.detail?.reason === 'recovery_failed';
+  return error?.detail?.reason === 'recovery_required';
 }
 
 /** A failed answer in the engine's own words. */
@@ -43,46 +46,36 @@ export function engineRefusal(answer: FailedAnswer): UndoRefusal {
   };
 }
 
+/** What an undo that finishes an interrupted restore does next: no answer names it beforehand. */
+export const GOES_ON = 'If that works, Undo goes on to the newest finished restore, which Endstate can only name afterwards.';
+
 /**
- * Word a failed revert. The engine's stable `error.detail.reason` picks the screen's own copy; the
- * message text is free-form and never read. Every other failure keeps the engine's own words.
+ * Word a failed revert. The engine's message comes first, and its stable `error.detail.reason` picks
+ * what the screen adds; the message text is free-form and never read.
  */
 export function undoRefusal(answer: FailedAnswer, stage: 'preview' | 'live'): UndoRefusal {
   const error = answer.envelope?.error;
-  const remediation = text(error?.remediation) ?? null;
+  const refusal = engineRefusal(answer);
 
   if (error?.detail?.reason === 'target_changed_since_restore') {
     return {
       title: 'Nothing was undone',
       message: 'A settings file was edited after Endstate restored it.',
-      nextStep: remediation ?? 'Change the setting back to the value setup wrote or to its earlier value, then undo again.',
+      nextStep: refusal.nextStep ?? 'Change the setting back to the value setup wrote or to its earlier value, then undo again.',
       offerUndo: false,
     };
   }
-
-  if (needsRecovery(error)) {
-    if (stage === 'preview') {
-      // The engine's own remediation here talks of previewing a revert; the screen's next step is its Undo button.
-      // A live revert goes on to the newest finished restore, and the refusal names neither that one nor this.
-      return {
-        title: 'Undo has to finish a restore first',
-        message: 'A restore was interrupted.',
-        nextStep: 'Choose Undo to try to put back what it changed. If that works, Undo goes on to the newest finished restore, which Endstate can only name afterwards.',
-        offerUndo: true,
-      };
-    }
+  if (!needsRecovery(error)) return refusal;
+  if (stage === 'preview') {
+    // The engine's own remediation here talks of previewing a revert; the screen's next step is its Undo button.
     return {
-      title: 'Nothing was undone',
-      message: 'A restore was interrupted and Endstate could not finish it.',
-      nextStep: remediation,
-      // With a target, the remediation names what to change.
-      cause: error?.detail?.target ? undefined : causeOf(error),
-      offerUndo: true,
-      tried: true,
+      ...refusal, title: 'Undo has to finish a restore first', nextStep: 'Choose Undo to try to put back what it changed.', offerUndo: true,
     };
   }
-
-  return engineRefusal(answer);
+  return {
+    ...refusal, title: 'Nothing was undone', offerUndo: true, tried: true,
+    nextStep: [refusal.nextStep, 'A restore was interrupted, and Undo has to finish it first.'].filter(Boolean).join(' '),
+  };
 }
 
 /** A refusal in one paragraph, for a card that has no room for its parts. */

@@ -69,6 +69,16 @@ describe('what can be undone from the profile list', () => {
     expect(revert.mock.calls).toEqual([[true]]);
   });
 
+  it('passes a setup with nothing to put back only as a step of its own, after the undo of that setup\'s apps', async () => {
+    const own = await lookAtUndo(sourcesOf([{ id: NEW_RUN, apps: APPS, inPlace: FILES }, { id: OLD_RUN, files: FILES }]).sources);
+    expect(own.main).toMatchObject({ runId: NEW_RUN, rollback: { success: true } });
+    expect(own.main?.revert).toBeUndefined();
+    expect(own.others).toMatchObject([{ offer: { runId: NEW_RUN, passes: true } }]);
+
+    const behindOneThatWaits = await lookAtUndo(sourcesOf([{ id: NEW_RUN, files: FILES, waits: true }, { id: OLD_RUN, inPlace: FILES }]).sources);
+    expect(behindOneThatWaits.others).toMatchObject([{ offer: { runId: OLD_RUN, passes: true, skipPending: true } }]);
+  });
+
   it('never calls a failed look "nothing to undo"', async () => {
     const { engine, sources } = sourcesOf([]);
     engine.fails.generations = 'no answer';
@@ -77,10 +87,22 @@ describe('what can be undone from the profile list', () => {
     expect(await lookAtUndo(sources)).toMatchObject({ main: null, obstacle: null, others: [] });
   });
 
-  it('does not count a run whose rollback names nothing as an undo', async () => {
-    const { engine, sources } = sourcesOf([{ id: NEW_RUN, apps: [] }]);
-    expect(await lookAtUndo(sources)).toMatchObject({ main: null, obstacle: null, others: [] });
-    expect(engine.calls).toContain(`rollback preview ${NEW_RUN}`);
+  it('offers a run that only updated packages, and one of which only the record is left', async () => {
+    expect((await lookAtUndo(sourcesOf([{ id: NEW_RUN, apps: [] }]).sources)).main).toMatchObject({ runId: NEW_RUN });
+    const { main, obstacle } = await lookAtUndo(sourcesOf([{ id: NEW_RUN, apps: APPS, removed: APPS }, { id: OLD_RUN, apps: APPS }]).sources);
+    expect([main?.runId, obstacle]).toEqual([NEW_RUN, null]);
+  });
+
+  it('shows the engine\'s words when it refuses every run that no record calls undone', async () => {
+    const { engine, sources } = sourcesOf([{ id: NEW_RUN, apps: APPS, appsUndone: true }]);
+    const generations = async () => ({ success: true, envelope: { success: true, data: { generations: [{ runId: NEW_RUN }] } } }) as never;
+    const refusal = { obstacle: { message: 'There is no outstanding apply run.' }, main: null };
+    expect(await lookAtUndo({ ...sources, generations })).toMatchObject(refusal);
+    expect(await lookAtOwnUndo({ ...sources, generations }, NEW_RUN)).toMatchObject(refusal);
+    // Its own history says that the run is undone, so nothing is left.
+    expect(await lookAtOwnUndo(sources, NEW_RUN)).toMatchObject({ main: null, obstacle: null });
+    engine.fails.generations = 'no answer';
+    expect(await lookAtOwnUndo(sources, NEW_RUN)).toMatchObject({ main: null, obstacle: { message: 'Endstate stopped responding.' } });
   });
 
   it('goes past a recorded run that the engine no longer undoes', async () => {
@@ -102,8 +124,8 @@ describe('what a setup\'s own "Undo settings" can undo', () => {
   it('shows why a try to finish a restore failed instead of promising another one', async () => {
     const { engine, sources } = sourcesOf([{ id: NEW_RUN, files: FILES }]);
     engine.records = 'damaged';
-    expect((await lookAtOwnUndo(sources, NEW_RUN)).obstacle).toMatchObject({ message: 'A restore was interrupted.', offerUndo: false });
-    const tried = { title: 'Nothing was undone', message: 'A restore was interrupted and Endstate could not finish it.', nextStep: null, cause: 'invalid terminal record', offerUndo: true, tried: true };
+    expect((await lookAtOwnUndo(sources, NEW_RUN)).obstacle).toMatchObject({ message: 'An interrupted configuration restore blocks the revert preview.', offerUndo: false });
+    const tried = { title: 'Nothing was undone', message: 'Configuration revert recovery failed.', nextStep: null, cause: 'invalid terminal record', offerUndo: true, tried: true };
     expect((await lookAtOwnUndo(sources, NEW_RUN, tried)).obstacle).toMatchObject({ message: tried.message, cause: tried.cause, offerUndo: false });
   });
 });
