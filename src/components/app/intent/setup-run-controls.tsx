@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, EndstateVerifyData, PortableSettingResult } from '@/types';
 import { SetupSettingResults, reasonText, settingAppName } from './destination-setup-details';
+import { UndoExceptions } from './undo-exceptions';
+import { previewRunFiles, revertChanges, runChangedApps, runFilesResult, type FilesUndo, type RevertResult } from '@/lib/run-undo';
 import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { readBackendSetup } from '@/lib/backend-setup';
 import { useOneRun } from '@/lib/use-one-run';
@@ -18,6 +20,42 @@ function undoCompleted(result: CheckResult<EndstateRollbackData>): boolean {
     && !data.settings?.some(item => item.status === 'kept');
 }
 
+/** What a confirmed undo reversed, for the screen that shows the run. */
+export interface UndoReport {
+  /** `rollback` undid the run's packages and app preferences. */
+  apps: boolean;
+  /** `revert` undid the run's restored settings and files. */
+  files: boolean;
+  /** How the undo ended, in the words of the card. */
+  verdict: string;
+}
+
+/** The verdict of a confirmed undo over both of its parts. */
+function undoVerdict({ rollback, appsNone, files, leftover, leftoverAfterRevert }: {
+  rollback: CheckResult<EndstateRollbackData> | null;
+  appsNone: boolean;
+  files: FilesUndo | null;
+  leftover: SetupLeftover;
+  leftoverAfterRevert: SetupLeftover;
+}): string {
+  const data = rollback?.envelope?.data;
+  const appsDone = !!rollback && undoCompleted(rollback);
+  // A part held back at the preview was never asked for: what it would have undone simply stays.
+  const filesSettled = !files || files.state === 'none' || files.state === 'held' || files.state === 'done';
+  if ((appsDone || appsNone) && filesSettled) {
+    if (files?.state !== 'done') return undoneVerdict(leftover);
+    // A setting the person changed since stays as it is, so nothing shows that all of the setup is gone.
+    return undoneVerdict(files.data?.keptCount && leftoverAfterRevert === 'nothing' ? 'unknown' : leftoverAfterRevert);
+  }
+  const reversed = appsDone || files?.state === 'done'
+    || (files?.data?.dryRun === false && files.data.revertCount > 0) || !!files?.backupLocation
+    || !!data?.settings?.some(item => item.status === 'reverted');
+  if (reversed || data?.partial || data?.settings?.some(item => item.status === 'kept')) return 'Undo partially completed';
+  return rollback?.envelope ? 'Undo failed' : 'Undo result unavailable';
+}
+
+const failureText = (failure: unknown) => failure instanceof Error ? failure.message : 'Undo result unavailable.';
+
 type VerifyItem = NonNullable<EndstateVerifyData['results']>[number];
 
 /** What the check found for an app that did not pass; the passed apps are one count. */
@@ -27,11 +65,17 @@ function appVerdict(item: VerifyItem, needsSetup: boolean): string {
   return item.message || 'Check failed';
 }
 
-export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earlierActions, settings, initialRollback, undoneAbove = false, leftover = 'unknown' }: {
+export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restored = false, onUndone, actions, earlierActions, settings, initialRollback, initialRevert, undoneAbove = false, leftover = 'unknown', leftoverAfterRevert = 'unknown' }: {
   onVerify?: () => Promise<CheckResult<EndstateVerifyData>>;
   onRollback?: (dryRun: boolean) => Promise<CheckResult<EndstateRollbackData>>;
-  /** Called once a confirmed undo has reversed the run, so the screen can stop describing it as installed. */
-  onUndone?: () => void;
+  /** The engine's `revert`, for what `rollback` leaves: restored settings and files. With it and `runId`, this card undoes both. */
+  onRevert?: (dryRun: boolean) => Promise<RevertResult>;
+  /** The run that this card undoes. A revert runs only when its preview names this run. */
+  runId?: string;
+  /** The run's own data shows that it restored settings or files. */
+  restored?: boolean;
+  /** Called when a confirmed undo has reversed a part of the run, so the screen can stop describing that part as done. */
+  onUndone?: (report: UndoReport) => void;
   /** The run's apps, to name the packages that undo lists by reference. */
   actions?: ApplyAction[];
   /** The apps of setups this screen ran earlier. An undo that no card of its own started may belong to any of them, so only a package's ref names it from here. */
@@ -40,10 +84,13 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
   settings?: PortableSettingResult[];
   /** An undo preview the screen already fetched, shown as if the person had asked for it here. */
   initialRollback?: CheckResult<EndstateRollbackData>;
+  initialRevert?: RevertResult;
   /** Set when the card above this one already says the undo is complete, so its verdict is not said twice. */
   undoneAbove?: boolean;
   /** What the run's own data shows an undo of its apps leaves in place. Unknown when no run data is at hand. */
   leftover?: SetupLeftover;
+  /** The same once `revert` has undone what the run restored. */
+  leftoverAfterRevert?: SetupLeftover;
 }) {
   const [pending, setPending] = useState('');
   const oneRun = useOneRun();
@@ -52,10 +99,19 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
   const [rollback, setRollback] = useState<CheckResult<EndstateRollbackData> | null>(initialRollback ?? null);
   const [error, setError] = useState('');
   const [previewed, setPreviewed] = useState(true);
+  // Without a live rollback, a preview that could not run holds the apps back; it is not a failed undo.
+  const [appsTried, setAppsTried] = useState(false);
+  const [files, setFiles] = useState<FilesUndo | null>(() => initialRevert && runId ? previewRunFiles(initialRevert, runId, restored) : null);
+  const beforePreview = useRef<{ rollback: typeof rollback; appsTried: boolean; files: FilesUndo | null; previewed: boolean } | null>(null);
   const data = rollback?.envelope?.data;
-  const canConfirm = rollback?.envelope?.success === true && data?.dryRun === true && !data.partial;
-  const finished = data?.dryRun === false;
-  const undone = !!rollback && undoCompleted(rollback);
+  const appsDone = !!rollback && undoCompleted(rollback);
+  const appsReady = !appsTried && rollback?.envelope?.success === true && data?.dryRun === true && !data.partial;
+  // With `revert` at hand, a run with nothing for `rollback` is no failure: it only restored files.
+  const appsNone = !!onRevert && !appsTried && rollback?.envelope?.error?.code === 'GENERATION_NOT_FOUND' && !runChangedApps(actions, settings);
+  const appsHeld = !!rollback && !appsTried && !appsDone && !appsReady && !appsNone;
+  const filesDone = files?.state === 'done';
+  const filesShown = !!files && files.state !== 'none';
+  const canConfirm = appsReady || files?.state === 'ready';
   // The run's app name when the screen has it, else the package's own ref. A manifest id is never shown: it names nothing a person knows.
   const runEntries = allEntries(actions);
   const packageName = (ref: string, id?: string) =>
@@ -69,7 +125,29 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
   // An undo may have removed the commands that note advises about, so it is not shown as current.
   const undoWarnings = data?.warnings?.filter(warning => warning.code !== 'user_bin_not_on_path');
   // A confirmed undo that failed or ended partial leaves the run outstanding in the engine, so the card offers a new preview.
-  const retryable = finished && (rollback?.envelope?.success !== true || data?.partial === true);
+  const retryable = appsHeld
+    || (appsTried && !appsDone && (rollback?.envelope?.success !== true || data?.partial === true))
+    || files?.state === 'failed' || files?.state === 'waiting';
+  const title = canConfirm ? 'Undo preview'
+    : !previewed ? undoVerdict({ rollback, appsNone, files, leftover, leftoverAfterRevert })
+    : !appsHeld && files?.state !== 'held' ? 'Nothing to undo'
+    : rollback?.envelope || files ? 'Undo preview unavailable' : 'Undo result unavailable';
+  const appsPartly = !!data?.partial || !!data?.settings?.some(item => item.status === 'reverted') || (data?.dryRun === false && !!(data.removedRefs?.length || data.removedPackages?.length));
+  // Which of the two parts is left, said only when both are in play.
+  const appsLine = !filesShown ? null
+    : appsHeld ? (previewed ? 'Apps and app preferences are not part of this undo.' : 'Apps and app preferences were not undone.')
+    : appsTried && !appsDone ? (!rollback?.envelope ? 'Endstate did not report what happened to apps and app preferences.'
+      : appsPartly ? 'Apps and app preferences were only partly undone.' : 'Apps and app preferences were not undone.')
+    : appsDone && !filesDone && !previewed ? 'Apps and app preferences were undone.'
+    : null;
+  const filesLine = !filesShown || files.state === 'ready' ? null
+    : files.state === 'done' ? 'Restored settings and files were undone.'
+    : files.state === 'waiting' ? 'Some restored settings have to wait.'
+    : files.state === 'held' && previewed ? 'Restored settings and files are not part of this undo.'
+    : files.unknown ? 'Endstate did not report what happened to the restored settings and files.'
+    : files.data?.dryRun === false && files.data.revertCount > 0 ? 'Restored settings and files were only partly undone.'
+    : files.backupLocation ? 'Restored settings and files were not fully undone.'
+    : 'Restored settings and files were not undone.';
   const verification = checked?.envelope;
   // One check per app, as the run's list has one row per app.
   const joined = verification?.data && joinVerifyData(verification.data, actions);
@@ -109,30 +187,84 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
     }
   });
 
+  /** The revert preview as far as it concerns this run. */
+  const previewFiles = async (mattered: boolean): Promise<FilesUndo> => {
+    try {
+      return previewRunFiles(await onRevert!(true), runId!, mattered);
+    } catch (failure) {
+      return mattered ? { state: 'held', reason: failureText(failure) } : { state: 'none' };
+    }
+  };
+
+  /** `revert` takes no run id, so the newest restore is checked again right before it changes anything. */
+  const revertFiles = async (): Promise<FilesUndo> => {
+    const again = await previewFiles(true);
+    if (again.state === 'none') return again;
+    if (again.state !== 'ready') return { ...again, state: 'failed' };
+    try {
+      return runFilesResult(await onRevert!(false), runId!);
+    } catch (failure) {
+      return { state: 'failed', reason: failureText(failure), unknown: true };
+    }
+  };
+
+  // Packages and preferences first, so that no app being removed writes over what `revert` puts back.
+  // A part that is already undone is not asked for again, and one part failing does not stop the other.
   const undo = (dryRun: boolean) => oneRun(async () => {
     if (!onRollback || working || (!dryRun && !canConfirm)) return;
     setPending(dryRun ? 'Checking undo…' : 'Undoing changes…');
     setError('');
-    setRollback(null);
-    setPreviewed(dryRun);
     if (!dryRun) setChecked(null);
+    beforePreview.current = dryRun && (appsDone || filesDone) ? { rollback, appsTried, files, previewed } : null;
+    setRollback(null);
+    setFiles(null);
+    setPreviewed(dryRun);
+    let nextRollback = dryRun && !appsDone ? null : rollback;
+    let nextTried = dryRun ? appsDone && appsTried : appsTried;
+    let nextFiles = dryRun && !filesDone ? null : files;
     try {
-      const result = await onRollback(dryRun);
-      setRollback(result);
-      if (undoCompleted(result)) onUndone?.();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Undo result unavailable.');
+      if (dryRun ? !appsDone : appsReady) {
+        nextTried = !dryRun;
+        try {
+          nextRollback = await onRollback(dryRun);
+        } catch (failure) {
+          nextRollback = null;
+          setError(failureText(failure));
+        }
+      }
+      if (onRevert && runId && (dryRun ? !filesDone : files?.state === 'ready')) {
+        nextFiles = dryRun ? await previewFiles(restored) : await revertFiles();
+      }
+      setRollback(nextRollback);
+      setAppsTried(nextTried);
+      setFiles(nextFiles);
+      const apps = !!nextRollback && undoCompleted(nextRollback);
+      const reverted = nextFiles?.state === 'done';
+      if ((apps && !appsDone) || (reverted && !filesDone)) {
+        const verdict = undoVerdict({ rollback: nextRollback, appsNone, files: nextFiles, leftover, leftoverAfterRevert });
+        onUndone?.({ apps, files: reverted, verdict });
+      }
     } finally {
       setPending('');
     }
   });
 
+  const cancel = () => {
+    const before = beforePreview.current;
+    setRollback(before?.rollback ?? null);
+    setAppsTried(before?.appsTried ?? false);
+    setFiles(before?.files ?? null);
+    setPreviewed(before?.previewed ?? true);
+  };
+
   return (
     <section aria-label="Run actions" className="mt-4 space-y-3">
       <div className="flex flex-wrap gap-2">
-        {onVerify && !undone && <Button variant="secondary" disabled={working} onClick={() => void verify()}>Verify setup</Button>}
-        {onRollback && !canConfirm && (!finished || retryable) && (
-          <Button variant="secondary" disabled={working} title="Reverses the apps and portable preferences this setup changed. Restored configuration files stay with Undo settings. Files that Home Manager activated on Linux stay as they are." onClick={() => void undo(true)}>Preview undo</Button>
+        {onVerify && !appsDone && !filesDone && <Button variant="secondary" disabled={working} onClick={() => void verify()}>Verify setup</Button>}
+        {onRollback && !canConfirm && (previewed || retryable) && (
+          <Button variant="secondary" disabled={working} title={onRevert
+            ? 'Reverses what this setup changed: apps, app preferences, desktop settings and restored files. Files that Home Manager activated on Linux stay as they are.'
+            : 'Reverses the apps and portable preferences this setup changed. Restored configuration files stay with Undo settings. Files that Home Manager activated on Linux stay as they are.'} onClick={() => void undo(true)}>Preview undo</Button>
         )}
       </div>
       {pending && <p role="status" className="text-sm text-muted-foreground">{pending}</p>}
@@ -148,28 +280,42 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
           ))}
           {passedApps > 0 && <p>{passedApps} {passedApps === 1 ? 'app' : 'apps'} passed</p>}
           {checked.envelope?.error && <p>{checked.envelope.error.message}</p>}
-          <SetupSettingResults actions={actions} items={verifiedSettings} />
+          <SetupSettingResults actions={actions} items={verifiedSettings} warnings={checked.envelope?.data?.warnings} />
           <BackendSetupNotice setup={verifiedSetup} rows={items} />
         </div>
       )}
-      {rollback && (
+      {(rollback || filesShown) && (
         <div className="space-y-2 rounded-md border p-3 text-xs">
-          {!(undone && undoneAbove) && <p className="font-medium">
-            {canConfirm ? 'Undo preview' : previewed && rollback.envelope ? 'Undo preview unavailable' : data?.partial || data?.settings?.some(item => item.status === 'kept') ? 'Undo partially completed' : undone ? undoneVerdict(leftover) : rollback.envelope ? 'Undo failed' : 'Undo result unavailable'}
-          </p>}
-          {rollback.envelope?.error && <p role="alert">{rollback.envelope.error.message}</p>}
+          {!(undoneAbove && !previewed && !canConfirm) && <p className="font-medium">{title}</p>}
+          {appsLine && <p>{appsLine}</p>}
+          {rollback?.envelope?.error && !appsNone && <p role="alert">{rollback.envelope.error.message}</p>}
+          {rollback?.envelope?.error?.remediation && !appsNone && <p>{rollback.envelope.error.remediation}</p>}
           {data?.warning && <p>{data.warning}</p>}
-          {undoWarnings?.map(warning => <p key={warning.code}>{warning.message}</p>)}
+          {undoWarnings?.map((warning, index) => <p key={`${warning.code}-${index}`}>{warning.message}</p>)}
           {/* The engine's native generation names (a number, "previous", "empty") mean nothing to a person; the rows below name each removal. */}
           {data?.toNative && !data.partial && <p>{data.dryRun ? 'Packages return to their state before this setup' : 'Packages returned to their state before this setup'}</p>}
           {removedPackages.map(item => <p key={item.ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {packageName(item.ref, item.id)}</p>)}
           {data?.removedRefs?.filter(ref => !namedRefs.has(ref)).map(ref => <p key={ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {packageName(ref)}</p>)}
           {data?.failedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {packageName(ref)}</p>)}
-          <SetupSettingResults actions={actions} items={data?.settings} undo />
+          <SetupSettingResults actions={actions} items={data?.settings} warnings={data?.warnings} undo />
+          {filesShown && (
+            <div className="space-y-1">
+              {filesLine && <p>{filesLine}</p>}
+              {files.reason && <p>{files.reason}</p>}
+              {files.state === 'ready' && files.data && revertChanges(files.data).map((item, index) => (
+                <p key={`${item.targetPath}-${index}`} className="break-all" title={item.targetPath}>
+                  To undo · {item.targetPath.split(/[\\/]/).pop() || item.targetPath}
+                </p>
+              ))}
+              {files.data && <UndoExceptions data={files.data} />}
+              {files.state === 'ready' && <p>Undo backs up the current files first, then replaces them.</p>}
+              {files.backupLocation && <p className="break-all">The files it replaced were backed up to: <span className="font-mono">{files.backupLocation}</span></p>}
+            </div>
+          )}
           {canConfirm && (
             <div className="flex flex-wrap gap-2">
               <Button variant="danger" disabled={working} onClick={() => void undo(false)}>Confirm undo</Button>
-              <Button variant="ghost" disabled={working} onClick={() => setRollback(null)}>Cancel</Button>
+              <Button variant="ghost" disabled={working} onClick={cancel}>Cancel</Button>
             </div>
           )}
         </div>

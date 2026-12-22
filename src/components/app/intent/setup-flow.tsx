@@ -66,7 +66,7 @@ import {
 } from '@/lib/settings-kind';
 import { formatAppIdentity } from '@/lib/app-identity';
 import type { SourceInventory } from '@/lib/source-inventory';
-import { UNDO_LABEL, setupLeftover, undoneVerdict } from '@/lib/undo-copy';
+import { UNDO_LABEL, setupLeftover } from '@/lib/undo-copy';
 import type { ConfigModuleInfo, SubscriptionStatus } from '@/types';
 import { HostedBackupChip } from '@/components/app/backup/hosted-backup-chip';
 import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
@@ -76,10 +76,12 @@ import { CommandWarningList } from '@/components/app/command-warning-list';
 import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { readBackendSetup, withoutBackendSetup, type BackendSetupAnswer, type BackendSetupState } from '@/lib/backend-setup';
 import { DestinationSetupDetails, NEEDS_SETUP, programIdentity, reasonText, SetupSettingResults, settingAppName, skippedReason } from './destination-setup-details';
-import { SetupRunControls } from './setup-run-controls';
+import { SetupRunControls, type UndoReport } from './setup-run-controls';
+import { UndoExceptions } from './undo-exceptions';
+import { leftAloneReason, revertHasSomething, revertTarget, type RevertResult } from '@/lib/run-undo';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { allEntries, entriesOf } from '@/lib/join-apps';
-import { keptUndoItems, onlyPendingUndo, pendingUndoItems, undoNotes, undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
+import { onlyPendingUndo, pendingUndoItems, undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
 import { useOneRun } from '@/lib/use-one-run';
 import { rollbackFoundNoRun, rollbackHasChanges, type RollbackResult } from '@/lib/rollback-newest-run';
 
@@ -483,18 +485,14 @@ export interface SetupFlowProps {
   onReadProfilePackages?: (manifestPath: string) => Promise<SourceInventory | null>;
 }
 
-/** Names the settings that an undo leaves alone, with the engine's cause and next step. */
-function UndoExceptions({ data }: { data: EndstateRevertData }) {
-  const groups = [
-    { items: pendingUndoItems(data), one: '1 setting has to wait', many: 'settings have to wait' },
-    { items: keptUndoItems(data), one: '1 setting stays as you changed it', many: 'settings stay as you changed them' },
-  ].filter(({ items }) => items.length > 0);
-  return groups.map(({ items, one, many }) => (
-    <div key={many} className="mb-4 space-y-1 text-xs">
-      <p className="font-medium">{items.length === 1 ? one : `${items.length} ${many}`}</p>
-      {undoNotes(items).map((note) => <p key={note} className="text-muted-foreground">{note}</p>)}
+/** An app undo that the settings undo on screen does not cover, because it belongs to a different setup. */
+function OtherAppsUndo({ onShow }: { onShow: () => void }) {
+  return (
+    <div className="mb-4 space-y-2 text-xs text-muted-foreground">
+      <p>Apps and app preferences from a different setup are not part of this undo.</p>
+      <Button variant="secondary" size="sm" onClick={onShow}>Show that app undo</Button>
     </div>
-  ));
+  );
 }
 
 export function SetupFlow({
@@ -589,7 +587,16 @@ export function SetupFlow({
   const [undoSkipsPending, setUndoSkipsPending] = useState(false);
   const [undoRefusalCopy, setUndoRefusalCopy] = useState<UndoRefusal | null>(null);
   // The run whose package changes a confirmed undo reversed, so its results stop reading as installed.
-  const [undoneRunId, setUndoneRunId] = useState<string | null>(null);
+  const [undone, setUndone] = useState<(UndoReport & { runId: string }) | null>(null);
+  // Set by a setup's own card: only that setup's settings may be undone from there.
+  const [undoOwnRunId, setUndoOwnRunId] = useState<string | undefined>(undefined);
+  /** Why a setup's own settings undo leaves the preview alone. */
+  const [undoLeftAlone, setUndoLeftAlone] = useState('');
+  /** The revert preview that goes with the rollback preview when both belong to one run. */
+  const [undoRevertPreview, setUndoRevertPreview] = useState<RevertResult | null>(null);
+  /** A package undo that the settings undo on screen does not cover, offered by itself. */
+  const [undoOtherApps, setUndoOtherApps] = useState<RollbackResult | null>(null);
+  const [undoNotViewed, setUndoNotViewed] = useState(false);
   const previewGenerationRef = useRef(0);
   const activePreviewRef = useRef<{
     profilePath: string;
@@ -668,7 +675,10 @@ export function SetupFlow({
   // A program that this run left out for the setup says so on its own row.
   const applyNeedsSetup = applySetup.state !== 'none' || declinedSetup;
   const unknownApply = isUnknownApplyOutcome(applyResult?.outcome);
-  const runUndone = !!applyResult?.stateRunId && applyResult.stateRunId === undoneRunId;
+  const runUndone = !!applyResult?.stateRunId && applyResult.stateRunId === undone?.runId;
+  // The two parts of a run's undo: the screen stops describing each as done once it is undone.
+  const appsUndone = runUndone && !!undone?.apps;
+  const filesUndone = runUndone && !!undone?.files;
   let applyVerdict = 'Setup complete';
   if (unknownApply) applyVerdict = applyResult?.dryRun ? 'Preview result unknown' : 'Setup result unknown';
   else if (applyResult?.dryRun) {
@@ -678,8 +688,10 @@ export function SetupFlow({
   else if (partialApply) applyVerdict = 'Setup partially completed';
   // An undo of the apps leaves the files that the run placed. The run's own data says whether any stay.
   const undoLeftover = setupLeftover(applyResult, applyRestoreCounts.restored);
+  const runRestored = applyRestoreCounts.restored > 0
+    || !!applyResult?.configResolutions?.some(resolution => resolution.status === 'restored' || resolution.status === 'rollback_failed');
   // The undo's own verdict, said once: the undo card below this header leaves its title out.
-  if (runUndone) applyVerdict = undoneVerdict(undoLeftover);
+  if (runUndone && undone) applyVerdict = undone.verdict;
   const reduced = prefersReducedMotion();
   const transition = reduced
     ? { duration: 0.01 }
@@ -710,6 +722,7 @@ export function SetupFlow({
       setUndoError('');
       setUndoErrorBackup(null);
       setUndoRefusalCopy(null);
+      clearUndoScope();
     }
   }, [resetKey]);
 
@@ -814,12 +827,13 @@ export function SetupFlow({
     });
   };
 
-  // The rows the results list shows. A rollback removes packages and leaves restored settings
-  // files in place, so afterwards the list keeps the settings rows and the settings-only
-  // entries, which never were installs, and drops the removed packages' rows.
-  const applyEvents = runUndone
-    ? (applyResult?.appEvents ?? []).filter(e => !isAppRow(e) || isConfigOnlyApp(e, applySynthesizedAppIds))
-    : applyResult?.appEvents ?? [];
+  // The rows the results list shows. A rollback removes packages, so afterwards their rows go; a
+  // revert puts settings and files back, so afterwards the settings rows and the settings-only
+  // entries go too.
+  const applyEvents = (applyResult?.appEvents ?? []).filter(e => {
+    const installRow = isAppRow(e) && !isConfigOnlyApp(e, applySynthesizedAppIds);
+    return installRow ? !appsUndone : !filesUndone;
+  });
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -984,7 +998,16 @@ export function SetupFlow({
     }
   });
 
+  const clearUndoScope = () => {
+    setUndoOwnRunId(undefined);
+    setUndoLeftAlone('');
+    setUndoRevertPreview(null);
+    setUndoOtherApps(null);
+    setUndoNotViewed(false);
+  };
+
   const handleBackToProfiles = () => {
+    clearUndoScope();
     previewGenerationRef.current += 1;
     activePreviewRef.current = null;
     setPhase('browse');
@@ -1007,9 +1030,35 @@ export function SetupFlow({
     onFlowReset?.();
   };
 
-  /** Start the undo checking flow — fires dry-run and transitions based on result */
-  const handleStartUndo = (skipPending = false) => oneRun(async () => {
-    if (!onUndoDryRun) return;
+  /** The newest setup's package undo, when it has something to undo. It is offered apart from a settings undo. */
+  const newestRunChanges = async () => {
+    if (!onRollbackRun) return null;
+    try {
+      const newest = await onRollbackRun(undefined, true);
+      return rollbackHasChanges(newest) ? newest : null;
+    } catch {
+      // The settings undo on screen stands without this offer.
+      return null;
+    }
+  };
+
+  const showOtherApps = () => {
+    setUndoRollbackPreview(undoOtherApps);
+    setUndoRollbackRunId(undefined);
+    setUndoRevertPreview(null);
+    setPhase('undo-rollback');
+  };
+
+  /** A setup's own card never offers to pass over to the setup before it. */
+  const waitingCopy = (copy: UndoRefusal, ownRunId: string | undefined) => (ownRunId ? { ...copy, offerEarlier: false } : copy);
+
+  /**
+   * Start the undo checking flow — fires dry-run and transitions based on result.
+   * `ownRunId` is set by a setup's own card, which may undo that setup's settings and no other.
+   */
+  const handleStartUndo = (skipPending = false, ownRunId?: string) => oneRun(async () => {
+    // A second undo beside a running one could revert a restore that the first one is about to reach.
+    if (!onUndoDryRun || isRunning) return;
     setUndoSkipsPending(skipPending);
     setPhase('undo-checking');
     setUndoDryRunData(null);
@@ -1018,12 +1067,19 @@ export function SetupFlow({
     setUndoError('');
     setUndoErrorBackup(null);
     setUndoRefusalCopy(null);
+    clearUndoScope();
+    setUndoOwnRunId(ownRunId);
     try {
       const result = await onUndoDryRun(skipPending);
       if (!result.success) {
         const refusal = undoRefusal(result.envelope?.error, 'preview');
+        // The engine can still undo apps and app preferences when it refuses the settings.
+        if (!ownRunId) setUndoOtherApps(await newestRunChanges());
         if (refusal) {
-          setUndoRefusalCopy(refusal);
+          // The refusal names no run, so a live undo from a setup's own card could reach another's.
+          setUndoRefusalCopy(ownRunId && refusal.offerUndo
+            ? { ...refusal, offerUndo: false, nextStep: 'Undo changes, in the profile list, can finish it.' }
+            : refusal);
           setUndoError(refusal.message);
           setPhase('undo-error');
           return;
@@ -1036,19 +1092,26 @@ export function SetupFlow({
       }
       const envelope = result.envelope as EndstateEnvelope<EndstateRevertData>;
       const data = envelope.data;
+      if (ownRunId && revertHasSomething(data) && revertTarget(data) !== ownRunId) {
+        setUndoLeftAlone(leftAloneReason(data));
+        setPhase('undo-empty');
+        return;
+      }
       // An undo that only finishes an interrupted restore changes settings back and names no run.
       if (!data.revertedRestoreRunId && data.revertCount === 0) {
         // The restore journal holds only files restored by a copy. A setup whose settings went through
         // the package generation has its undo in the rollback, so the answer is not "nothing" yet.
         // The run on screen is previewed first: the engine undoes a named run only when it is the newest
         // outstanding one, and only then does that run's data say what the undo leaves.
-        const screenRunId = applyResult && !applyResult.dryRun && !runUndone ? applyResult.stateRunId : undefined;
+        const onScreen = ownRunId ?? (applyResult && !applyResult.dryRun ? applyResult.stateRunId : undefined);
+        const screenRunId = appsUndone ? undefined : onScreen;
         const screenRollback = onRollbackRun && screenRunId ? await onRollbackRun(screenRunId, true) : null;
         const ownRun = !!screenRollback && rollbackHasChanges(screenRollback);
-        const rollback = ownRun ? screenRollback : onRollbackRun ? await onRollbackRun(undefined, true) : null;
-        setUndoRollbackRunId(ownRun ? screenRunId : undefined);
+        const rollback = ownRun || ownRunId ? screenRollback : onRollbackRun ? await onRollbackRun(undefined, true) : null;
+        setUndoRollbackRunId(ownRun || ownRunId ? screenRunId : undefined);
         // A refusal that is not "no outstanding run" still names an undo that exists, so the card shows it.
         if (rollback && (rollbackHasChanges(rollback) || (rollback.envelope?.success !== true && !rollbackFoundNoRun(rollback)))) {
+          setUndoNotViewed(!ownRun && !!screenRollback && rollbackFoundNoRun(screenRollback));
           setUndoRollbackPreview(rollback);
           setPhase('undo-rollback');
           return;
@@ -1056,7 +1119,7 @@ export function SetupFlow({
         // Not "nothing to undo": every setting left to undo waits for its desktop.
         const waiting = onlyPendingUndo(data);
         if (waiting) {
-          setUndoRefusalCopy(waiting);
+          setUndoRefusalCopy(waitingCopy(waiting, ownRunId));
           setUndoError(waiting.message);
           setPhase('undo-error');
           return;
@@ -1064,6 +1127,19 @@ export function SetupFlow({
         setUndoDryRunData(data);
         setPhase('undo-empty');
         return;
+      }
+      // The revert names its setup, so that setup's apps and preferences are undone with it.
+      const target = revertTarget(data);
+      if (!ownRunId && onRollbackRun && target) {
+        const own = await onRollbackRun(target, true);
+        if (rollbackHasChanges(own) || (own.envelope?.success !== true && !rollbackFoundNoRun(own))) {
+          setUndoRollbackPreview(own);
+          setUndoRollbackRunId(target);
+          setUndoRevertPreview(result);
+          setPhase('undo-rollback');
+          return;
+        }
+        setUndoOtherApps(await newestRunChanges());
       }
       setUndoDryRunData(data);
       setPhase('undo-confirm');
@@ -1080,6 +1156,15 @@ export function SetupFlow({
     setUndoRefusalCopy(null);
     setUndoErrorBackup(null);
     try {
+      // `revert` takes no run id, so a setup's own undo checks the newest restore again before it changes anything.
+      if (undoOwnRunId) {
+        const again = await onUndoDryRun?.(undoSkipsPending);
+        if (!again?.success || revertTarget(again.envelope!.data) !== undoOwnRunId) {
+          setUndoError('The latest settings restore changed since the preview, so nothing was undone.');
+          setPhase('undo-error');
+          return;
+        }
+      }
       const result = await onUndoExecute(undoSkipsPending);
       if (!result.success) {
         const refusal = undoRefusal(result.envelope?.error, 'live');
@@ -1093,7 +1178,7 @@ export function SetupFlow({
       const envelope = result.envelope as EndstateEnvelope<EndstateRevertData>;
       const waiting = onlyPendingUndo(envelope.data);
       if (waiting) {
-        setUndoRefusalCopy(waiting);
+        setUndoRefusalCopy(waitingCopy(waiting, undoOwnRunId));
         setUndoError(waiting.message);
         setPhase('undo-error');
         return;
@@ -1691,6 +1776,7 @@ export function SetupFlow({
                 <SetupSettingResults
                   items={previewResult.settings}
                   actions={previewResult.actions}
+                  warnings={previewResult.warnings}
                   choices={previewResult.destinationChoices}
                   onChange={changeDestinationChoice}
                 />
@@ -2170,7 +2256,7 @@ export function SetupFlow({
                     <p className="text-sm font-medium">
                       {applyVerdict}
                     </p>
-                    {!runUndone && applyResult.appEvents.length === 0 && applyDisplayAppCounts.total > 0 && (
+                    {!appsUndone && applyResult.appEvents.length === 0 && applyDisplayAppCounts.total > 0 && (
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {applyResult.dryRun
                           ? `${applyDisplayAppCounts.installed} would be installed, ${applyDisplayAppCounts.present} already present`
@@ -2186,7 +2272,7 @@ export function SetupFlow({
                 {/* After a rollback the apps' own rows (INSTALLED) and the run's errors and
                     warnings are no longer true; the undo result below lists what was removed.
                     The restored settings files stay, so their rows stay. */}
-                {!runUndone && applyResult.error && (
+                {!appsUndone && applyResult.error && (
                   <div className="mb-4 rounded-md border border-red-500/30 bg-red-500/5 px-3 py-2" role="alert">
                     <p className="text-sm text-foreground">{applyResult.error.message}</p>
                     {applyResult.error.remediation && (
@@ -2197,7 +2283,7 @@ export function SetupFlow({
                   </div>
                 )}
 
-                {!runUndone && (
+                {!appsUndone && (
                   <BackendSetupNotice setup={applySetup} rows={applyResult.actions}>
                     {SETUP_RETRY_STATES.has(applySetup.state) && (
                       <Button variant="secondary" size="sm" disabled={interactionBlocked} onClick={() => void handleApply('consent')}>
@@ -2211,7 +2297,7 @@ export function SetupFlow({
                     )}
                   </BackendSetupNotice>
                 )}
-                {!runUndone && declinedSetup && (
+                {!appsUndone && declinedSetup && (
                   <div className="mt-4 space-y-2 text-sm text-foreground">
                     <p>The one-time setup was not run. Everything that needs it was skipped.</p>
                     {/* The same selection again with a yes: what this run installed is then present. */}
@@ -2220,12 +2306,12 @@ export function SetupFlow({
                     </Button>
                   </div>
                 )}
-                {!runUndone && <CommandWarningList warnings={withoutBackendSetup(applyResult.warnings)} actions={applyResult.actions} />}
-                {!runUndone && <DestinationSetupDetails needsSetup={applyNeedsSetup} actions={applyResult.actions} />}
-                {!runUndone && <SetupSettingResults items={applyResult.settings} actions={applyResult.actions} />}
+                {!appsUndone && <CommandWarningList warnings={withoutBackendSetup(applyResult.warnings)} actions={applyResult.actions} />}
+                {!appsUndone && <DestinationSetupDetails needsSetup={applyNeedsSetup} actions={applyResult.actions} />}
+                {!appsUndone && <SetupSettingResults items={applyResult.settings} actions={applyResult.actions} warnings={applyResult.warnings} />}
                 {restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (
                   <ConfigResolutionList
-                    resolutions={applyResult.configResolutions ?? []}
+                    resolutions={(applyResult.configResolutions ?? []).filter(resolution => !filesUndone || resolution.status !== 'restored')}
                     moduleDisplayNames={applyModuleDisplayNames}
                   />
                 )}
@@ -2238,11 +2324,11 @@ export function SetupFlow({
                     ? Object.fromEntries(Object.entries(fullConfigMap).filter(([, qualifiedId]) =>
                         isSelectedConfigModule(qualifiedId, selectedModules)))
                     : (restoreIntent === 'apps-and-settings' ? fullConfigMap : {});
-                  const applySettingsFailed = applyRestoreCounts.failed;
-                  const applySettingsProcessed = applyRestoreTotal;
+                  const applySettingsFailed = filesUndone ? 0 : applyRestoreCounts.failed;
+                  const applySettingsProcessed = filesUndone ? 0 : applyRestoreTotal;
                   // With no restore rows, the chip counts the app rows its
                   // filter shows (only when restore was requested).
-                  const configMapSettingsCount = restoreIntent === 'apps-and-settings'
+                  const configMapSettingsCount = restoreIntent === 'apps-and-settings' && !filesUndone
                     ? settingsRowCount(applyEvents, applyConfigMap, applySynthesizedAppIds)
                     : 0;
                   const applySettingsTotal = applySettingsProcessed > 0 ? applySettingsProcessed : configMapSettingsCount;
@@ -2320,7 +2406,7 @@ export function SetupFlow({
                   };
                   const showListBox = applyWingetEvents.length > 0 || showApplyConfigOnlySection;
                   // The app counts describe installs that a rollback has just removed.
-                  const appCounts = runUndone
+                  const appCounts = appsUndone
                     ? { total: 0, installed: 0, present: 0, skipped: 0, failed: 0, unknown: 0 }
                     : applyDisplayAppCounts;
                   return (
@@ -2483,22 +2569,27 @@ export function SetupFlow({
                     key={applyResult.stateRunId}
                     onVerify={onVerifyRun ? () => onVerifyRun(selectedProfile, previewResult?.destinationChoicesPath, applyResult.onlyAppIds, applyResult.restoredModules) : undefined}
                     onRollback={onRollbackRun ? dryRun => onRollbackRun(applyResult.stateRunId!, dryRun) : undefined}
-                    onUndone={() => setUndoneRunId(applyResult.stateRunId ?? null)}
+                    onRevert={onUndoDryRun && onUndoExecute ? dryRun => (dryRun ? onUndoDryRun(false) : onUndoExecute(false)) : undefined}
+                    runId={applyResult.stateRunId}
+                    restored={runRestored}
+                    onUndone={report => setUndone({ ...report, runId: applyResult.stateRunId! })}
                     actions={applyResult.actions}
                     settings={applyResult.settings}
                     undoneAbove={runUndone}
                     leftover={undoLeftover}
+                    leftoverAfterRevert={setupLeftover(applyResult, 0, true)}
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">
                   <Button variant="ghost" disabled={isRunning} onClick={handleBackToProfiles}>
                     Back to profiles
                   </Button>
-                  {onUndoDryRun && !applyResult.dryRun && restoreIntent === 'apps-and-settings' && (applyRestoreCounts.restored > 0 || Object.keys(applyProfileConfigMap).length > 0) && (
+                  {onUndoDryRun && !applyResult.dryRun && !filesUndone && restoreIntent === 'apps-and-settings' && (applyRestoreCounts.restored > 0 || Object.keys(applyProfileConfigMap).length > 0) && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleStartUndo()}
+                      disabled={isRunning}
+                      onClick={() => handleStartUndo(false, applyResult.stateRunId)}
                       className="text-muted-foreground hover:text-foreground"
                     >
                       <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
@@ -2551,14 +2642,24 @@ export function SetupFlow({
                   <RotateCcw className="h-5 w-5 text-amber-500" />
                   <div>
                     <p className="text-sm font-medium">Undo your last setup</p>
+                    {undoNotViewed && <p className="text-xs text-muted-foreground mt-0.5">This is not the setup you just viewed.</p>}
                   </div>
                 </div>
+                {/* Keyed by the run, so a different run's undo starts from its own preview. */}
                 <SetupRunControls
+                  key={undoRollbackRunId ?? 'newest'}
                   initialRollback={undoRollbackPreview}
+                  initialRevert={undoRevertPreview ?? undefined}
                   onRollback={dryRun => onRollbackRun!(undoRollbackRunId, dryRun)}
+                  onRevert={undoRevertPreview && onUndoDryRun && onUndoExecute
+                    ? dryRun => (dryRun ? onUndoDryRun(undoSkipsPending) : onUndoExecute(undoSkipsPending))
+                    : undefined}
+                  runId={undoRollbackRunId}
+                  restored={!!undoRevertPreview}
                   actions={applyResult?.actions}
                   earlierActions={appliedActions}
-                  leftover={undoRollbackRunId ? undoLeftover : 'unknown'}
+                  leftover={undoRollbackRunId && undoRollbackRunId === applyResult?.stateRunId ? undoLeftover : 'unknown'}
+                  leftoverAfterRevert={undoRollbackRunId && undoRollbackRunId === applyResult?.stateRunId ? setupLeftover(applyResult, 0, true) : 'unknown'}
                   settings={applyResult?.settings}
                 />
                 <div className="mt-6">
@@ -2585,9 +2686,11 @@ export function SetupFlow({
                 <div className="flex items-center gap-3 mb-4">
                   <Info className="h-5 w-5 text-muted-foreground" />
                   <div>
-                    <p className="text-sm font-medium">Nothing to undo</p>
+                    <p className="text-sm font-medium">{undoLeftAlone ? 'Nothing was undone' : 'Nothing to undo'}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      No recent setup changes found. Undo only works after a setup that changed your settings.
+                      {undoLeftAlone
+                        ? `${undoLeftAlone} Use Undo changes in the profile list.`
+                        : 'No recent setup changes found. Undo only works after a setup that changed your settings.'}
                     </p>
                   </div>
                 </div>
@@ -2621,7 +2724,7 @@ export function SetupFlow({
                   <div>
                     <p className="text-sm font-medium">Undo settings changes</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {actionableCount} {actionableCount === 1 ? 'setting' : 'settings'} will be restored to how they were before your last setup
+                      {actionableCount} {actionableCount === 1 ? 'setting' : 'settings'} will be restored to how they were before {undoOtherApps ? 'Endstate restored them' : 'your last setup'}
                     </p>
                   </div>
                 </div>
@@ -2647,6 +2750,8 @@ export function SetupFlow({
                 <p className="text-xs text-amber-500 mb-4">
                   Undo backs up the current files first, then replaces them.
                 </p>
+
+                {undoOtherApps && <OtherAppsUndo onShow={showOtherApps} />}
 
                 <DetailsDisclosure title="Details">
                   <div className="space-y-1 text-xs text-muted-foreground">
@@ -2798,6 +2903,7 @@ export function SetupFlow({
                     )}
                   </div>
                 )}
+                {undoOtherApps && <OtherAppsUndo onShow={showOtherApps} />}
                 <div className="flex items-center gap-3">
                   {undoRefusalCopy?.offerUndo && (
                     <Button

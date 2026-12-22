@@ -412,6 +412,7 @@ function failedText(kind: AppFailureKind, noun: RowNoun): string {
 function failureReasonText(reason: string | null | undefined, noun: RowNoun): string | null {
   if (reason === 'build_failed') return `Couldn't download or build this ${noun}`;
   if (reason === 'file_conflict') return 'Another app already provides one of its files';
+  if (reason === 'recovery_required') return 'An interrupted restore has to be finished first';
   return null;
 }
 

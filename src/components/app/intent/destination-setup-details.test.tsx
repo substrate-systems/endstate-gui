@@ -178,3 +178,41 @@ describe('reasons of a program that was skipped or failed', () => {
     expect(screen.queryByText(new RegExp(reason))).toBeNull();
   });
 });
+
+describe('reasons on settings rows', () => {
+  const row = (reason: string, extra: object = {}) =>
+    ({ appId: 'vscodium-1', moduleId: 'apps.vscodium', id: 'editor.fontSize', status: 'skipped', reason, ...extra });
+
+  it.each([
+    ['setting_target_changed', 'The setting has moved since setup, so its value stays.'],
+    ['settings_file_moved', 'The settings folder is not the one setup used.'],
+    ['app_version_unsupported', 'The installed version is too old. Update the app, then try again.'],
+    ['process_observation_failed', 'Endstate could not check whether the app is open. Close it, then try again.'],
+    ['recovery_required', 'An interrupted restore has to be finished first.'],
+    ['desktop_change_refused', 'The desktop refused this change.'],
+  ])('says %s in plain words', (reason, text) => {
+    renderWithProviders(<SetupSettingResults items={[row(reason)]} />);
+    expect(screen.getByRole('listitem')).toHaveTextContent(text);
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
+  });
+
+  it('shows the engine\'s warning message for a code it does not know', () => {
+    renderWithProviders(
+      <SetupSettingResults
+        items={[row('invented_future_reason')]}
+        warnings={[
+          { code: 'invented_future_reason', message: 'Another app holds this setting.', moduleId: 'apps.other' },
+          { code: 'invented_future_reason', message: 'Sign out, then try again.', moduleId: 'apps.vscodium' },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('listitem')).toHaveTextContent('Sign out, then try again.');
+    expect(screen.queryByText(/invented_future_reason|Another app holds/)).toBeNull();
+  });
+
+  it('says that it cannot explain an unknown code that came without a message, and never prints the code', () => {
+    renderWithProviders(<SetupSettingResults items={[row('invented_future_reason')]} />);
+    expect(screen.getByRole('listitem')).toHaveTextContent('This version of Endstate cannot explain why. Update the app.');
+    expect(screen.queryByText(/invented_future_reason/)).toBeNull();
+  });
+});

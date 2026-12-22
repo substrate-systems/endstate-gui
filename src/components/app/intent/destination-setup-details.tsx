@@ -1,6 +1,6 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import type { ApplyAction, DestinationChoice, DestinationChoices, PortableSettingResult } from '@/types';
+import type { ApplyAction, CommandWarning, DestinationChoice, DestinationChoices, PortableSettingResult } from '@/types';
 import { moduleNamesFromActions, nameModulesInText } from '@/lib/module-names';
 import { packageRowIdentity } from '@/lib/source-inventory';
 import { entriesOf } from '@/lib/join-apps';
@@ -53,16 +53,34 @@ const reasons = new Map([...kindReasons('app'), ...Object.entries({
   setting_conflict: 'The setting changed after setup.',
   config_drift: 'The setting differs from the setup.',
   restore_not_enabled: 'Settings restoration was off.',
+  setting_target_changed: 'The setting has moved since setup, so its value stays.',
+  settings_file_moved: 'The settings folder is not the one setup used.',
+  app_version_unsupported: 'The installed version is too old. Update the app, then try again.',
+  process_observation_failed: 'Endstate could not check whether the app is open. Close it, then try again.',
+  recovery_required: 'An interrupted restore has to be finished first.',
+  desktop_change_refused: 'The desktop refused this change.',
+  target_not_detected: 'No copy of the app was found here.',
 })]);
+
+/** For a reason this app has no words for and the engine sent no sentence with. A code is never shown. */
+const UNEXPLAINED_REASON = 'This version of Endstate cannot explain why. Update the app.';
 
 /** A program left out on a computer where the one-time setup exists, and was not run or did not finish. */
 export const NEEDS_SETUP = 'Needs the one-time setup';
 
-/** `needsSetup`: the run that skipped the program also reported the one-time setup, or the person declined it. */
-export function reasonText(reason: string | undefined, needsSetup = false) {
+/**
+ * `needsSetup`: the run that skipped the program also reported the one-time setup, or the person declined it.
+ * `message` is the engine's own sentence, which stands for a code this app does not know.
+ */
+export function reasonText(reason: string | undefined, needsSetup = false, message?: string) {
   if (!reason) return null;
   if (needsSetup && reason === 'backend_unavailable') return NEEDS_SETUP;
-  return reasons.get(reason) ?? reason;
+  return reasons.get(reason) ?? (message?.trim() || UNEXPLAINED_REASON);
+}
+
+/** The engine's sentence for a reason: its warning with that code, for that module when it names one. */
+function warningMessage(warnings: CommandWarning[] | undefined, reason: string, moduleId: string | undefined) {
+  return warnings?.find(warning => warning.code === reason && (!warning.moduleId || warning.moduleId === moduleId))?.message;
 }
 
 /**
@@ -300,8 +318,10 @@ export function settingAppName(
     || item.appId || item.moduleId || undefined;
 }
 
-export function SetupSettingResults({ items, actions, undo = false, choices, onChange }: {
+export function SetupSettingResults({ items, actions, warnings, undo = false, choices, onChange }: {
   choices?: DestinationChoices;
+  /** The run's warnings: a setting row carries a code, and the sentence for it is on the warning. */
+  warnings?: CommandWarning[];
   /** The run's apps, to name the app that a setting belongs to: `settings[].appId` is `actions[].id`. */
   actions?: ApplyAction[];
   onChange?: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
@@ -318,7 +338,7 @@ export function SetupSettingResults({ items, actions, undo = false, choices, onC
             <span className="font-medium">{[settingAppName(item, actions), item.id].filter(Boolean).join(' · ')}</span>
             <span className="text-muted-foreground">
               {' · '}{undo && item.status === 'planned' ? 'To undo' : settingStatuses.get(item.status) ?? 'Unknown'}
-              {item.reason ? ` · ${reasonText(item.reason)}` : ''}
+              {item.reason ? ` · ${reasonText(item.reason, false, warningMessage(warnings, item.reason, item.moduleId))}` : ''}
             </span>
             {choices && onChange && item.sourceId && item.playbackDevices?.length ? (
               <PlaybackDeviceChoice

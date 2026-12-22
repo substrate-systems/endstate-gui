@@ -24,11 +24,13 @@ export function setupLeftover(
     configResolutions?: ReadonlyArray<{ status: string }>;
   } | null | undefined,
   restoredRows: number,
+  /** `revert` has undone what the run restored. Files that Home Manager activated stay. */
+  restoreUndone = false,
 ): SetupLeftover {
   if (!run || run.dryRun) return 'unknown';
-  const placed = restoredRows > 0
-    || run.homeManager?.activated === true
-    || !!run.configResolutions?.some((resolution) => resolution.status === 'restored');
+  const restored = !restoreUndone && (restoredRows > 0
+    || !!run.configResolutions?.some((resolution) => resolution.status === 'restored'));
+  const placed = restored || run.homeManager?.activated === true;
   if (placed) return 'files';
   // A settings change whose restoration could not be proven may have left a file partly changed.
   return run.configResolutions?.some((resolution) => resolution.status === 'rollback_failed') ? 'unknown' : 'nothing';

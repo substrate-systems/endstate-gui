@@ -62,6 +62,9 @@ export type EngineItemReason =
   | 'backend_unavailable'
   | 'build_failed'
   | 'file_conflict'
+  | 'recovery_required'
+  | 'revert_pending'
+  | 'setting_conflict'
   | null;
 
 /**

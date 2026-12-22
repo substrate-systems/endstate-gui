@@ -133,7 +133,7 @@ export interface ApplyRestoreOptions {
 }
 
 /** Engine-authored advisory attached to a completed command result. */
-/** An engine warning (`data.warnings`) from capture, plan, apply or verify. */
+/** An engine warning (`data.warnings`) from capture, plan, apply, restore, rollback or verify. */
 export interface CommandWarning {
   code: string;
   message: string;
@@ -913,6 +913,8 @@ export interface RevertResultItem {
   reason: string | null;
   /** Pending items only: what the person does so that a later undo finishes this one. */
   remediation?: string;
+  /** Pending items only: the restore run that still holds this one. */
+  restoreRunId?: string;
 }
 
 /** Revert command data from CLI envelope */

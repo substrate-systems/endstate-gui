@@ -1,0 +1,264 @@
+/**
+ * A run can change both things that the engine undoes with two commands: `rollback` for packages
+ * and app preferences, `revert` for restored settings and files. The card undoes both, never
+ * another run's restore, and says which part was undone and which was not.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { renderWithProviders, screen } from '../../../test/test-utils';
+import { SetupRunControls } from './setup-run-controls';
+import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../../../types';
+
+const RUN = 'apply-20261220-100000-000-aaaaaaaa-host';
+const OTHER = 'apply-20261221-100000-000-bbbbbbbb-host';
+const installed = [{ id: 'editor', ref: 'org.example.Editor', name: 'Editor', status: 'installed' }];
+const present = [{ id: 'editor', ref: 'org.example.Editor', name: 'Editor', status: 'present' }];
+
+function envelope(command: string, data: unknown, error?: { code: string; message: string; detail?: Record<string, unknown> }) {
+  return {
+    success: !error,
+    envelope: {
+      schemaVersion: '1.0', cliVersion: 'test', command, runId: `${command}-run`, timestampUtc: '2026-12-20T00:00:00Z',
+      success: !error, data, error,
+    },
+    ...(error ? { error: { kind: 'command_failed', message: error.message } } : {}),
+    stdout: '', stderr: '', exitCode: error ? 1 : 0,
+  } as never;
+}
+
+const rollbackOk = (dryRun: boolean, data: Partial<EndstateRollbackData> = {}) =>
+  envelope('rollback', { dryRun, removedRefs: ['org.example.Editor'], ...data });
+const rollbackNoRun = () =>
+  envelope('rollback', undefined, { code: 'GENERATION_NOT_FOUND', message: 'There is no outstanding apply run.' });
+
+const item = (status: string, extra: Partial<RevertResultItem> = {}): RevertResultItem =>
+  ({ id: 'file', targetPath: '/home/example/.config/editorrc', type: 'copy', status, reason: null, ...extra });
+
+function revert(dryRun: boolean, data: Partial<EndstateRevertData> = {}) {
+  return envelope('revert', {
+    dryRun, revertedRestoreRunId: RUN, revertCount: 1, skipCount: 0, failCount: 0, pendingCount: 0, keptCount: 0,
+    backupLocation: '/home/example/backups/one', results: [item(dryRun ? 'dry-run' : 'reverted')], ...data,
+  });
+}
+const nothingToRevert = (dryRun: boolean) => revert(dryRun, { revertedRestoreRunId: null, revertCount: 0, results: [] });
+
+type Answer<T = never> = (dryRun: boolean) => T | Promise<T>;
+
+function setup({ rollback = rollbackOk as Answer, revertAnswer = revert as Answer, actions = installed, restored = true } = {}) {
+  const calls: string[] = [];
+  const onRollback = vi.fn(async (dryRun: boolean) => {
+    calls.push(dryRun ? 'rollback preview' : 'rollback');
+    return rollback(dryRun) as never;
+  });
+  const onRevert = vi.fn(async (dryRun: boolean) => {
+    calls.push(dryRun ? 'revert preview' : 'revert');
+    return revertAnswer(dryRun) as never;
+  });
+  const onUndone = vi.fn();
+  renderWithProviders(
+    <SetupRunControls runId={RUN} restored={restored} onRollback={onRollback} onRevert={onRevert} onUndone={onUndone}
+      onVerify={vi.fn()} actions={actions as never} leftover={restored ? 'files' : 'nothing'} leftoverAfterRevert="nothing" />,
+  );
+  return { calls, onUndone };
+}
+
+const preview = () => userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
+const confirm = async () => userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+
+describe('a run undo that covers rollback and revert', () => {
+  it('previews both, then rolls back, checks the revert again and reverts', async () => {
+    const { calls, onUndone } = setup();
+    await preview();
+    expect(await screen.findByText('Undo preview')).toBeInTheDocument();
+    expect(screen.getByText('To remove · Editor')).toBeInTheDocument();
+    expect(screen.getByText('To undo · editorrc')).toBeInTheDocument();
+    expect(screen.getByText('Undo backs up the current files first, then replaces them.')).toBeInTheDocument();
+    expect(calls).toEqual(['rollback preview', 'revert preview']);
+
+    await confirm();
+    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(calls).toEqual(['rollback preview', 'revert preview', 'rollback', 'revert preview', 'revert']);
+    expect(screen.getByText('Restored settings and files were undone.')).toBeInTheDocument();
+    expect(screen.getByText(/backups\/one/)).toBeInTheDocument();
+    expect(onUndone).toHaveBeenCalledTimes(1);
+    expect(onUndone).toHaveBeenCalledWith({ apps: true, files: true, verdict: 'Undo complete' });
+    expect(screen.queryByRole('button', { name: 'Verify setup' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Preview undo' })).toBeNull();
+  });
+
+  it('never reverts another run\'s restore, and says that this run\'s settings stay', async () => {
+    const { calls } = setup({ revertAnswer: dryRun => revert(dryRun, { revertedRestoreRunId: OTHER }) });
+    await preview();
+    expect(await screen.findByText('Restored settings and files are not part of this undo.')).toBeInTheDocument();
+    expect(screen.getByText('The latest settings restore is not from this setup, so it is left alone.')).toBeInTheDocument();
+    expect(screen.queryByText(/^To undo/)).toBeNull();
+
+    await confirm();
+    expect(await screen.findByText('Undo finished, settings files stay')).toBeInTheDocument();
+    expect(screen.getByText('Restored settings and files were not undone.')).toBeInTheDocument();
+    expect(calls).toEqual(['rollback preview', 'revert preview', 'rollback']);
+  });
+
+  it('does not call a restore another setup\'s when the preview names no run', async () => {
+    const { calls } = setup({ revertAnswer: dryRun => revert(dryRun, { revertedRestoreRunId: null }) });
+    await preview();
+    expect(await screen.findByText('Endstate does not tie the settings left to undo to this setup, so they are left alone.')).toBeInTheDocument();
+    await confirm();
+    expect(calls).not.toContain('revert');
+  });
+
+  it('says nothing of another run\'s restore when this run restored nothing', async () => {
+    const { calls } = setup({ restored: false, revertAnswer: dryRun => revert(dryRun, { revertedRestoreRunId: OTHER }) });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(screen.queryByText(/Restored settings/)).toBeNull();
+    expect(calls).toEqual(['rollback preview', 'revert preview', 'rollback']);
+  });
+
+  it('does not revert when the latest restore changed between the preview and the undo', async () => {
+    let previews = 0;
+    const { calls } = setup({
+      revertAnswer: dryRun => revert(dryRun, dryRun && ++previews > 1 ? { revertedRestoreRunId: OTHER } : {}),
+    });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByText('Apps and app preferences were undone.')).toBeInTheDocument();
+    expect(screen.getByText('Restored settings and files were not undone.')).toBeInTheDocument();
+    expect(calls).not.toContain('revert');
+  });
+
+  it('undoes a run that only restored files with revert alone', async () => {
+    const { calls, onUndone } = setup({ actions: present, rollback: rollbackNoRun });
+    await preview();
+    expect(await screen.findByText('Undo preview')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await confirm();
+    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(calls).toEqual(['rollback preview', 'revert preview', 'revert preview', 'revert']);
+    expect(onUndone).toHaveBeenCalledWith({ apps: false, files: true, verdict: 'Undo complete' });
+  });
+
+  it('shows the refusal, not "nothing", when a run that installed apps has no package run left to undo', async () => {
+    setup({ rollback: rollbackNoRun, restored: false, revertAnswer: nothingToRevert });
+    await preview();
+    expect(await screen.findByText('Undo preview unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('There is no outstanding apply run.');
+  });
+
+  it('says there is nothing to undo when neither command has anything of this run', async () => {
+    setup({ actions: present, rollback: rollbackNoRun, restored: false, revertAnswer: nothingToRevert });
+    await preview();
+    expect(await screen.findByText('Nothing to undo')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm undo' })).toBeNull();
+  });
+
+  it('still reverts the files when the rollback fails, says which part is left, and retries only that part', async () => {
+    const { calls, onUndone } = setup({
+      rollback: dryRun => dryRun ? rollbackOk(true)
+        : envelope('rollback', { dryRun: false }, { code: 'ROLLBACK_FAILED', message: 'Editor is running. Close it, then undo again.' }),
+    });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Editor is running. Close it, then undo again.');
+    expect(screen.getByText('Apps and app preferences were not undone.')).toBeInTheDocument();
+    expect(screen.getByText('Restored settings and files were undone.')).toBeInTheDocument();
+    expect(onUndone).toHaveBeenCalledWith({ apps: false, files: true, verdict: 'Undo partially completed' });
+
+    calls.length = 0;
+    await preview();
+    expect(await screen.findByText('Undo preview')).toBeInTheDocument();
+    expect(calls).toEqual(['rollback preview']);
+  });
+
+  it('keeps the rolled back apps when the revert is refused, says why, and retries only the revert', async () => {
+    const { calls, onUndone } = setup({
+      revertAnswer: dryRun => dryRun ? revert(true) : envelope('revert', undefined, {
+        code: 'RESTORE_FAILED', message: 'refused', detail: { reason: 'target_changed_since_restore' },
+      }),
+    });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByText('Apps and app preferences were undone.')).toBeInTheDocument();
+    expect(screen.getByText('Restored settings and files were not undone.')).toBeInTheDocument();
+    expect(screen.getByText(/A settings file was edited after your last setup\./)).toBeInTheDocument();
+    expect(onUndone).toHaveBeenCalledWith({ apps: true, files: false, verdict: 'Undo partially completed' });
+
+    calls.length = 0;
+    await preview();
+    expect(await screen.findByText('Undo preview')).toBeInTheDocument();
+    expect(calls).toEqual(['revert preview']);
+  });
+
+  it.each([
+    ['the call fails', () => { throw new Error('Endstate stopped responding.'); }],
+    ['the answer holds no result', () => ({ success: false, error: { kind: 'timeout', message: 'Endstate stopped responding.' }, stdout: '', stderr: '' }) as never],
+  ])('does not claim that the files stayed when %s', async (_label, live) => {
+    setup({ revertAnswer: dryRun => dryRun ? revert(true) : live() });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByText('Endstate did not report what happened to the restored settings and files.')).toBeInTheDocument();
+    expect(screen.getByText('Endstate stopped responding.')).toBeInTheDocument();
+    expect(screen.queryByText('Restored settings and files were not undone.')).toBeNull();
+  });
+
+  it('does not claim that the files stayed when the revert fails after it replaced some', async () => {
+    setup({
+      actions: present, rollback: rollbackNoRun,
+      revertAnswer: dryRun => dryRun ? revert(true) : envelope('revert', undefined, {
+        code: 'RESTORE_FAILED', message: 'The engine could not finish.', detail: { backupLocation: '/home/example/backups/two' },
+      }),
+    });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByText('Restored settings and files were not fully undone.')).toBeInTheDocument();
+    expect(screen.getByText(/backups\/two/)).toBeInTheDocument();
+  });
+
+  it('does not claim that the apps stayed when the rollback returns no result', async () => {
+    setup({ rollback: dryRun => { if (dryRun) return rollbackOk(true); throw new Error('Endstate stopped responding.'); } });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByText('Endstate did not report what happened to apps and app preferences.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Endstate stopped responding.');
+  });
+
+  it('sends the person to the undo that can finish an interrupted restore', async () => {
+    setup({
+      revertAnswer: () => envelope('revert', undefined, {
+        code: 'RESTORE_FAILED', message: 'refused', detail: { reason: 'recovery_required' },
+      }),
+    });
+    await preview();
+    expect(await screen.findByText('A restore was interrupted. Undo changes, in the profile list, can finish it.')).toBeInTheDocument();
+  });
+
+  it('names the settings that have to wait and does not call the undo complete', async () => {
+    const waiting = item('pending', { reason: 'This setting needs its desktop.', remediation: 'Sign in to that desktop, then undo again.' });
+    setup({
+      revertAnswer: dryRun => revert(dryRun, {
+        pendingCount: 1,
+        results: [item(dryRun ? 'dry-run' : 'reverted'), waiting],
+      }),
+    });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByText('1 setting has to wait')).toBeInTheDocument();
+    expect(screen.getByText('This setting needs its desktop. Sign in to that desktop, then undo again.')).toBeInTheDocument();
+  });
+
+  it('says why the files cannot be undone when the revert cannot be previewed', async () => {
+    setup({ revertAnswer: () => { throw new Error('This engine cannot preview undo. Update Endstate.'); } });
+    await preview();
+    expect(await screen.findByText('Restored settings and files are not part of this undo.')).toBeInTheDocument();
+    expect(screen.getByText('This engine cannot preview undo. Update Endstate.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm undo' })).toBeInTheDocument();
+  });
+});

@@ -3359,9 +3359,21 @@ function AppContent() {
                 // An engine without the flag runs the real revert for this call.
                 const blocked = undoPreviewBlock(state.capabilities?.data);
                 if (blocked) throw new Error(blocked);
-                return runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run', ...(skipPending ? ['--skip-pending'] : [])]);
+                setIsRunning(true);
+                try {
+                  return await runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run', ...(skipPending ? ['--skip-pending'] : [])]);
+                } finally {
+                  setIsRunning(false);
+                }
               }}
-              onUndoExecute={(skipPending) => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', skipPending ? ['--skip-pending'] : [])}
+              onUndoExecute={async (skipPending) => {
+                setIsRunning(true);
+                try {
+                  return await runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', skipPending ? ['--skip-pending'] : []);
+                } finally {
+                  setIsRunning(false);
+                }
+              }}
               onVerifyRun={async (profile, choicesPath, onlyAppIds, restoredModules) => {
                 const args = ['--profile', profile.path];
                 const selection = buildOnlyFlagValue(onlyAppIds);

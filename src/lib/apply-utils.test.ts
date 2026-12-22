@@ -500,6 +500,7 @@ describe('apply-utils', () => {
     it.each([
       ['build_failed', "Couldn't download or build this app"],
       ['file_conflict', 'Another app already provides one of its files'],
+      ['recovery_required', 'An interrupted restore has to be finished first'],
     ] as const)('says why an app failed with %s, and keeps the engine message on the title', (reason, text) => {
       const actions: ApplyAction[] = [
         { id: 'editor', name: 'Editor', driver: 'nix', status: 'failed', reason, message: 'Not installed: engine sentence.' },

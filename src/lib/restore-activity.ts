@@ -116,6 +116,9 @@ function isCleanRestoreText(text: string): boolean {
   return !/\/copy:|->|\\|%|[A-Za-z]:[\\/]/.test(text);
 }
 
+/** The reason code that the engine writes before its sentence, or sends alone: `some_code: …`. */
+const LEADING_REASON_CODE = /^[a-z]+(?:_[a-z]+)+(?::\s+|$)/;
+
 /**
  * Friendly, jargon-free secondary line: a failure's reason, and nothing else.
  * Every other status label already says what happened ("UP TO DATE", "NOT IN
@@ -125,7 +128,7 @@ function isCleanRestoreText(text: string): boolean {
  */
 function restoreRowSecondary(event: RestoreItemEvent, preview = false): string | undefined {
   if (event.status !== 'failed') return undefined;
-  const message = event.message?.trim();
+  const message = event.message?.trim().replace(LEADING_REASON_CODE, '');
   // A registry restore's engine message names registry internals, so its row
   // uses the canonical string and the hover title keeps the message.
   const cleanMessage = message && !isRegistryRestore(event) && isCleanRestoreText(message) ? message : undefined;

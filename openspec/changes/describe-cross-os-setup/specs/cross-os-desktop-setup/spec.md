@@ -142,21 +142,15 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 #### Scenario: The user reviews undo for a completed run
 
 - **WHEN** the engine returned a state run ID and the user requests undo
-- **THEN** the GUI requests a dry run for that ID
-- **AND** it offers confirmation only after the engine returns a successful preview
-- **AND** a confirmed undo uses the same ID and shows the engine's terminal result
-
-#### Scenario: Undo covers packages and preferences, not restored files
-
-- **WHEN** the result screen offers run undo for a run that also restored configuration files
-- **THEN** the GUI states that run undo reverses the apps and portable preferences and leaves the files to Undo settings
-- **AND** it says that files Home Manager activated on Linux stay as they are, because neither run undo nor Undo settings reverts them
-- **AND** Undo settings stays available
+- **THEN** the GUI requests a rollback dry run for that ID, and then a revert dry run
+- **AND** it offers confirmation only for a part whose preview succeeded and lists what that part would change
+- **AND** a confirmed undo uses the same ID and shows the engine's terminal result of each part
 
 #### Scenario: An undo preview cannot run or cannot list packages
 
 - **WHEN** the engine refuses the undo preview, or returns a preview that reports `partial`
-- **THEN** the GUI headlines it as an unavailable preview with the engine's message and offers no confirmation
+- **THEN** the GUI shows the engine's message and offers no confirmation of that part
+- **AND** when no part can be confirmed, it headlines the undo as an unavailable preview
 
 #### Scenario: A preview that switches a native package generation
 
@@ -203,7 +197,7 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **WHEN** the GUI shows the undo preview or its result
 - **THEN** it does not count those items as undone, says how many have to wait, and shows each distinct cause with the engine's next step
 - **AND** when every item is pending it says that the settings cannot be undone right now, never that there is nothing to undo
-- **AND** it offers to undo the setup before that one only when the engine advertises `--skip-pending`
+- **AND** it offers to undo the setup before that one only when the engine advertises `--skip-pending`, and never from a setup's own results
 
 #### Scenario: Undo settings meets a desktop setting that changed since
 
@@ -212,18 +206,18 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 #### Scenario: Undo settings only finishes an interrupted restore
 
-- **WHEN** the engine names no restore run but reports a `revertCount` above 0
+- **WHEN** the engine names no restore run but reports a `revertCount` above 0, and the user chose Undo changes from the profile list
 - **THEN** the GUI offers and confirms the undo, and never says that there is nothing to undo
 
 #### Scenario: Run undo is hidden on Windows
 
 - **WHEN** the setup result is shown and the engine reports a host OS other than Linux or macOS, or reports none
-- **THEN** the GUI offers Undo settings but not run undo, until the Windows acceptance run has passed
+- **THEN** the GUI offers Undo settings, which runs the revert alone, but not run undo, until the Windows acceptance run has passed
 
 #### Scenario: A confirmed undo ends partial or fails
 
-- **WHEN** a confirmed undo fails, reports `partial`, or returns no result
-- **THEN** the GUI shows the engine's result or that none arrived and offers a new undo preview, so the engine decides whether the run is still outstanding, and a confirmation is offered only after that preview succeeds
+- **WHEN** a part of a confirmed undo fails, reports `partial`, or returns no result
+- **THEN** the GUI shows the engine's result or that none arrived and offers a new undo preview, so the engine decides whether that part is still outstanding, and a confirmation is offered only after that preview succeeds
 - **AND** a complete undo offers no further preview
 
 #### Scenario: Run undo is available only for the run just applied
@@ -232,8 +226,56 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **THEN** the GUI no longer offers run undo for that run
 - **AND** on Linux and macOS the CLI can still undo it, because it shares the app's state directory; on Windows the GUI's state is separate and no tool undoes the run
 
+#### Scenario: A reason the GUI has no words for
+
+- **WHEN** the engine reports a reason or warning code that the GUI has no text for
+- **THEN** the GUI shows the engine's own message
+- **AND** when the engine sent no message, it says that this version of Endstate cannot explain why and to update the app, never an empty line or the code itself
+
 #### Scenario: A result is unknown
 
 - **WHEN** the engine returns no result envelope or an outcome the GUI does not know
 - **THEN** the setup card shows the result as unknown and does not count it as success
 - **AND** the overview shows an outcome the GUI does not know as needing review, and a missing envelope as an error with the unknown message as its detail
+
+### Requirement: Run undo covers both of a run's parts
+
+Where run undo is offered, the GUI SHALL undo both what `rollback` and what `revert` can undo of that run. It SHALL run `revert` only for a restore that the engine names as that run's, and SHALL say which part was undone and which was not.
+
+#### Scenario: Undo covers both parts of a run
+
+- **GIVEN** a run installed apps or applied preferences, and also restored settings or files
+- **WHEN** the user confirms the undo
+- **THEN** the GUI runs the rollback for the run ID, previews the revert again, and then runs the revert
+- **AND** the setup card and its rows stop describing each undone part as done
+- **AND** it says that files Home Manager activated on Linux stay as they are, because neither command reverts them
+
+#### Scenario: A run that only restored files
+
+- **WHEN** the rollback preview answers that there is no apply run to undo, the run installed no app and applied no preference, and the revert preview names that run
+- **THEN** the GUI offers and confirms the revert alone and shows no rollback error
+
+#### Scenario: The latest restore is not from this run
+
+- **WHEN** the revert preview names another run, or names another run at the check just before the live revert
+- **THEN** the GUI does not run the revert
+- **AND** when the run restored settings or files, it says that they stay
+
+#### Scenario: One part of an undo fails or is held back
+
+- **WHEN** one of the two commands refuses or fails, or leaves settings waiting for their desktop
+- **THEN** the GUI still runs the other command and says which part was undone and which was not
+- **AND** a new preview covers only what is not yet undone
+- **AND** when a command returns no result of the engine's, the GUI says that Endstate did not report what happened, not that the part stayed as it was
+
+#### Scenario: Undo settings on a setup's own results
+
+- **WHEN** the user chooses Undo settings on the results of a run that has a state run ID
+- **THEN** the GUI offers to revert only a restore that names that run, and checks this again just before the live revert
+- **AND** otherwise it says that nothing was undone, and it never offers to pass over to an earlier run
+
+#### Scenario: Undo changes from the profile list
+
+- **WHEN** the revert preview names a run that the rollback can also undo
+- **THEN** the GUI shows both parts of that run on one undo card
+- **AND** when the apps to undo belong to a different run from the restore, or the engine refuses the revert, it offers the app undo apart and says that it is not part of the settings undo
