@@ -4,6 +4,7 @@ import test from 'node:test';
 import { checkReleaseAssets } from './verify-release-assets.mjs';
 
 const TAG = 'gui-v9.9.9';
+const REPO = 'substrate-systems/endstate-gui';
 const INSTALLERS = {
   windows: ['Endstate_9.9.9_x64_en-US.msi', 'Endstate_9.9.9_x64-setup.exe'],
   linux: ['Endstate_9.9.9_amd64.AppImage', 'Endstate_9.9.9_amd64.deb', 'Endstate-9.9.9-1.x86_64.rpm'],
@@ -17,13 +18,14 @@ const ENTRIES = {
   'linux-x86_64-deb': INSTALLERS.linux[1],
   'linux-x86_64-rpm': INSTALLERS.linux[2],
 };
-const urlOf = name => `https://github.com/substrate-systems/endstate-gui/releases/download/${TAG}/${encodeURIComponent(name)}`;
+const urlOf = name => `https://github.com/${REPO}/releases/download/${TAG}/${encodeURIComponent(name)}`;
 
 // A complete release for both platforms; each test breaks one thing in it.
 function completeRelease() {
   const installers = [...INSTALLERS.windows, ...INSTALLERS.linux];
   return {
     tag: TAG,
+    repo: REPO,
     platforms: ['windows', 'linux'],
     assetNames: [...installers, ...installers.map(name => `${name}.sig`), 'latest.json'],
     signatures: Object.fromEntries(installers.map(name => [name, `sig-of-${name}`])),
@@ -62,11 +64,44 @@ test('a Linux updater entry that cannot install what it points at is a problem',
 
   const draftUrl = completeRelease();
   draftUrl.latest.platforms['linux-x86_64-appimage'].url = 'https://github.com/substrate-systems/endstate-gui/releases/download/untagged-1234/Endstate_9.9.9_amd64.AppImage';
-  assert.ok(checkReleaseAssets(draftUrl).some(error => error.includes('does not point into release')));
+  assert.ok(checkReleaseAssets(draftUrl).some(error => error.includes('url is not an https download')));
 
   const missingAsset = completeRelease();
   missingAsset.assetNames = missingAsset.assetNames.filter(name => name !== 'Endstate_9.9.9_amd64.deb.sig');
   assert.ok(checkReleaseAssets(missingAsset).some(error => error.includes('has no Endstate_9.9.9_amd64.deb.sig asset')));
+});
+
+test('an updater entry has to be an https download from this repository and this release', () => {
+  const deb = encodeURIComponent(INSTALLERS.linux[1]);
+  const path = `${REPO}/releases/download/${TAG}/${deb}`;
+  const elsewhere = {
+    'no TLS': `http://github.com/${path}`,
+    'another host': `https://downloads.example/${path}`,
+    'a host that only starts like GitHub': `https://github.com.example/${path}`,
+    'a port': `https://github.com:8443/${path}`,
+    'a user name in the address': `https://github.com@downloads.example/${path}`,
+    'credentials on the right host': `https://name:word@github.com/${path}`,
+    'another repository': `https://github.com/example/endstate-gui/releases/download/${TAG}/${deb}`,
+    'the release path below another repository': `https://github.com/example/mirror/${path}`,
+    'another release': `https://github.com/${REPO}/releases/download/gui-v9.9.8/${deb}`,
+    'a folder below the release': `https://github.com/${REPO}/releases/download/${TAG}/other/${deb}`,
+    'an encoded slash': `https://github.com/${REPO}/releases/download/${TAG}/other%2F${deb}`,
+    'a query': `https://github.com/${path}?from=mirror`,
+    'a fragment': `https://github.com/${path}#mirror`,
+    'no address': undefined,
+  };
+  for (const [what, url] of Object.entries(elsewhere)) {
+    const release = completeRelease();
+    release.latest.platforms['linux-x86_64-deb'].url = url;
+    assert.ok(
+      checkReleaseAssets(release).some(error => error.startsWith('latest.json linux-x86_64-deb url is not an https download')),
+      `expected a problem for ${what}: ${url}`,
+    );
+  }
+});
+
+test('the check refuses to run without knowing which repository the release belongs to', () => {
+  assert.throws(() => checkReleaseAssets({ ...completeRelease(), repo: '' }), /repository/);
 });
 
 test('a release without latest.json cannot update anything', () => {

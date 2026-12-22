@@ -21,20 +21,24 @@ export const PLATFORMS = {
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
-function assetNameOf(url, tag) {
+// The asset that an updater entry points at, or null when the address is anything other than an https download
+// of this repository's release: another host, repository or tag, a port, credentials, a query or a fragment.
+function assetNameOf(url, { repo, tag }) {
+  const release = `https://github.com/${repo}/releases/download/${tag}/`;
   try {
-    const { pathname } = new URL(url);
-    const marker = `/releases/download/${tag}/`;
-    const at = pathname.indexOf(marker);
-    return at < 0 ? null : decodeURIComponent(pathname.slice(at + marker.length));
+    const { href } = new URL(url);
+    if (!href.startsWith(release)) return null;
+    const name = decodeURIComponent(href.slice(release.length));
+    return /^[^/\\?#]+$/.test(name) ? name : null;
   } catch {
     return null;
   }
 }
 
-// Pure check of one release. `assetNames` lists the release assets, `signatures` maps an installer's asset
+// Pure check of one release of `repo` (owner/name). `assetNames` lists the release assets, `signatures` maps an installer's asset
 // name to the text of its `.sig` asset, and `latest` is the parsed latest.json. Returns every problem found.
-export function checkReleaseAssets({ tag, platforms, assetNames, signatures, latest }) {
+export function checkReleaseAssets({ repo, tag, platforms, assetNames, signatures, latest }) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new Error(`the repository is not an owner/name pair: ${repo}`);
   const errors = [];
   const names = new Set(assetNames);
   if (!names.has('latest.json')) return ['latest.json is not a release asset'];
@@ -49,9 +53,9 @@ export function checkReleaseAssets({ tag, platforms, assetNames, signatures, lat
       errors.push(`latest.json has no ${key} entry`);
       return;
     }
-    const name = assetNameOf(entry.url, tag);
+    const name = assetNameOf(entry.url, { repo, tag });
     if (!name) {
-      errors.push(`latest.json ${key} url does not point into release ${tag}: ${entry.url}`);
+      errors.push(`latest.json ${key} url is not an https download from release ${tag} of ${repo}: ${entry.url}`);
       return;
     }
     if (![extensions].flat().some(extension => name.endsWith(extension))) {
@@ -137,7 +141,7 @@ function main() {
     const signatures = Object.fromEntries(
       assetNames.filter(name => name.endsWith('.sig')).map(name => [name.slice(0, -'.sig'.length), readFileSync(join(workDirectory, name), 'utf8')]),
     );
-    const errors = checkReleaseAssets({ tag, platforms, assetNames, signatures, latest });
+    const errors = checkReleaseAssets({ repo, tag, platforms, assetNames, signatures, latest });
 
     const verified = [];
     if (errors.length === 0) {
@@ -145,7 +149,7 @@ function main() {
         const platform = PLATFORMS[platformName];
         for (const [bundle] of Object.entries(platform.bundles)) {
           const entry = latest.platforms[`${platform.key}-${bundle}`];
-          const name = assetNameOf(entry.url, tag);
+          const name = assetNameOf(entry.url, { repo, tag });
           try {
             verifySignature({ file: join(workDirectory, name), signature: entry.signature, pubkey, workDirectory });
             verified.push(`${platform.key}-${bundle}: ${name}`);
