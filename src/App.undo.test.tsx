@@ -62,10 +62,12 @@ async function applySetup() {
   await screen.findByText('Preview complete');
   await user.click(screen.getByRole('button', { name: 'Apply changes' }));
   await screen.findByText('Setup complete');
-  cleanup();
+  return user;
 }
 
+/** The app is closed after the setup and starts again. */
 async function undoChanges() {
+  cleanup();
   const user = userEvent.setup();
   renderWithProviders(<App />);
   await user.click(await screen.findByTestId('intent-setup'));
@@ -124,6 +126,20 @@ it('undoes only settings on Windows, and names the setup there too', async () =>
   const user = await undoChanges();
   expect(await screen.findByText('1 setting will be restored to how it was before your last setup (fresh-pc, 1m ago)')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Undo' }));
-  expect((await screen.findAllByText('Undone')).length).toBeGreaterThan(0);
+  // The app was closed since the setup, and on Windows this undo does not remove the program.
+  expect((await screen.findAllByText('Partly undone')).length).toBeGreaterThan(0);
+  expect(screen.queryByText('Undone')).toBeNull();
   await waitFor(() => expect(host.calls).toEqual([['revert', '--dry-run'], ['revert', '--dry-run'], ['revert']]));
+});
+
+it('says on Windows, where this undo removes no program, that the settings are back and how to remove the apps', async () => {
+  host.os = 'windows';
+  const user = await applySetup();
+  await user.click(screen.getByTestId('setup-flow-back'));
+  await user.click(await screen.findByRole('button', { name: 'Undo changes' }));
+  await user.click(await screen.findByRole('button', { name: 'Undo' }));
+  expect(await screen.findByText('The apps of this setup stay installed. To remove them, use Windows Settings.')).toBeInTheDocument();
+  const titles = await screen.findAllByText('Settings undone');
+  expect(titles.some((title) => title.closest('[data-type="success"]'))).toBe(true);
+  expect(screen.queryByText('Partly undone')).toBeNull();
 });

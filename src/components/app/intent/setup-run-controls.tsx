@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { EngineExecResult } from '@/lib/engine-exec';
-import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, EndstateVerifyData, PortableSettingResult, RestoreResult } from '@/types';
+import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, EndstateVerifyData } from '@/types';
 import { SetupSettingResults, reasonText, settingAppName } from './destination-setup-details';
 import { UndoFacts } from './undo-facts';
 import {
@@ -13,7 +13,7 @@ import { problem, removedPackages, settingFacts, undoResult, type UndoResult } f
 import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { readBackendSetup } from '@/lib/backend-setup';
 import { useOneRun } from '@/lib/use-one-run';
-import type { SetupLeftover } from '@/lib/undo-copy';
+import type { SetupRecord } from '@/lib/setup-record';
 import { allEntries, joinVerifyData } from '@/lib/join-apps';
 
 type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
@@ -36,7 +36,7 @@ function appVerdict(item: VerifyItem, needsSetup: boolean): string {
   return item.message || 'Check failed';
 }
 
-export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restored = false, onUndone, onUndoing, actions, earlierActions, settings, initialRollback, initialRevert, undoneAbove = false, leftover = () => 'unknown', restoreItems }: {
+export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restored = false, onUndone, onUndoing, record, onRecord, earlierActions, initialRollback, initialRevert, undoneAbove = false }: {
   onVerify?: () => Promise<CheckResult<EndstateVerifyData>>;
   onRollback?: (dryRun: boolean) => Promise<CheckResult<EndstateRollbackData>>;
   /** The engine's `revert`, for what `rollback` leaves: restored settings and files. With it and `runId`, this card undoes both. */
@@ -49,22 +49,19 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
   onUndone?: (report: UndoReport) => void;
   /** Called around a confirmed undo, so that the screen keeps this card until its result is here. */
   onUndoing?: (undoing: boolean) => void;
-  /** The run's apps, to name the packages that undo lists by reference. */
-  actions?: ApplyAction[];
+  /** What the app knows of the run: its apps name the packages that undo lists by reference, and its settings the modules that a check lists. */
+  record?: SetupRecord;
+  /** Called after a confirmed undo with what is known of the run now. */
+  onRecord?: (record: SetupRecord) => void;
   /** The apps of setups this screen ran earlier. An undo that no card of its own started may belong to any of them, so only a package's ref names it from here. */
   earlierActions?: ApplyAction[];
-  /** The run's settings: a verify row names only its module, and these say which app owns that module. */
-  settings?: PortableSettingResult[];
   /** An undo preview the screen already fetched, shown as if the person had asked for it here. */
   initialRollback?: CheckResult<EndstateRollbackData>;
   initialRevert?: RevertResult;
   /** Set when the card above this one already says the undo is complete, so its verdict is not said twice. */
   undoneAbove?: boolean;
-  /** What the run's own data shows that an undo leaves in place, with or without its restored files. Unknown when no run data is at hand. */
-  leftover?: (restoreUndone: boolean) => SetupLeftover;
-  /** The restored files as the run's own result lists them. */
-  restoreItems?: RestoreResult[];
 }) {
+  const { actions, settings } = record ?? {};
   const [pending, setPending] = useState('');
   const oneRun = useOneRun();
   const working = pending !== '';
@@ -81,7 +78,7 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
   // With `revert` at hand, a run with nothing for `rollback` is no failure: it only restored files.
   const appsNone = !!onRevert && !appsTried && rollback?.envelope?.error?.code === 'GENERATION_NOT_FOUND' && !runChangedApps(actions, settings);
   // An undo by run id leaves what Home Manager activated, so such a run is not "nothing to undo".
-  const homeManagerStays = appsNone && leftover(true) === 'files';
+  const homeManagerStays = appsNone && !!record?.homeManager?.activated;
   const appsHeld = !!rollback && !appsTried && !appsReady && !appsNone;
   const filesShown = !!files && (files.state !== 'none' || !!files.data?.keptCount);
   const canConfirm = appsReady || files?.state === 'ready';
@@ -96,7 +93,7 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
   const resultOf = (answer: typeof rollback, ran: boolean, part: FilesUndo | null, confirmed: boolean) => undoResult({
     apps: answer && (ran || (confirmed && !appsNone)) ? { answer, ran } : null,
     settings: confirmed || part?.state === 'ran' ? part : part && { state: part.state },
-    runId, leftover, restoreItems, nameApp: packageName,
+    runId, record, nameApp: packageName,
   });
   const result = resultOf(rollback, appsTried, files, !previewed);
   // A part that the engine has closed is not asked for again.
@@ -180,6 +177,7 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
       const next = resultOf(nextRollback, nextTried, nextFiles, !dryRun);
       const apps = next.apps === 'undone';
       const reverted = next.settings === 'undone';
+      if (!dryRun && next.record) onRecord?.(next.record);
       if (!dryRun && ((apps && !appsDone) || (reverted && !filesDone))) onUndone?.({ apps, files: reverted, verdict: next.title });
     } finally {
       setPending('');

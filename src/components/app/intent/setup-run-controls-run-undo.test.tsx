@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen } from '../../../test/test-utils';
 import { SetupRunControls } from './setup-run-controls';
-import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../../../types';
+import type { EndstateRevertData, EndstateRollbackData, RestoreResult, RevertResultItem } from '../../../types';
 
 const RUN = 'apply-20261220-100000-000-aaaaaaaa-host';
 const OTHER = 'apply-20261221-100000-000-bbbbbbbb-host';
@@ -42,6 +42,9 @@ function revert(dryRun: boolean, data: Partial<EndstateRevertData> = {}) {
 }
 const nothingToRevert = (dryRun: boolean) => revert(dryRun, { revertedRestoreRunId: null, revertCount: 0, results: [] });
 
+/** The setup's own row of the file that `item` is about. */
+const ROW: RestoreResult = { id: 'file', source: 'payload', target: '/home/example/.config/editorrc', status: 'restored', backupCreated: true, targetExistedBefore: true };
+
 type Answer<T = never> = (dryRun: boolean) => T | Promise<T>;
 
 function setup({ rollback = rollbackOk as Answer, revertAnswer = revert as Answer, actions = installed, restored = true } = {}) {
@@ -57,7 +60,7 @@ function setup({ rollback = rollbackOk as Answer, revertAnswer = revert as Answe
   const onUndone = vi.fn();
   renderWithProviders(
     <SetupRunControls runId={RUN} restored={restored} onRollback={onRollback} onRevert={onRevert} onUndone={onUndone}
-      onVerify={vi.fn()} actions={actions as never} leftover={reverted => (restored && !reverted ? 'files' : 'nothing')} />,
+      onVerify={vi.fn()} record={{ actions: actions as never, restoreItems: restored ? [ROW] : [] }} />,
   );
   return { calls, onUndone };
 }

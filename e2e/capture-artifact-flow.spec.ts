@@ -454,7 +454,9 @@ test.describe('capture artifact flow regression', () => {
     await expect(page.getByText('Undo settings changes')).toBeVisible();
     await expect(page.getByText(connectedSettingsFileName)).toBeVisible();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await expect(page.getByTestId('setup-flow').getByText('Undone', { exact: true })).toBeVisible();
+    // The setup also installed the app, which an undo of the settings leaves alone.
+    await expect(page.getByTestId('setup-flow').getByText('Settings undone', { exact: true })).toBeVisible();
+    await expect(page.getByText('The apps of this setup stay installed.')).toBeVisible();
     await expect(page.getByText('1 setting was put back.')).toBeVisible();
 
     const journey = await page.evaluate(() => (window as any).__test_connectedJourney);

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { cleanup, renderWithProviders, screen } from '../../../test/test-utils';
 import { SetupRunControls } from './setup-run-controls';
-import type { SetupLeftover } from '../../../lib/undo-copy';
+import type { SetupRecord } from '../../../lib/setup-record';
 import type { EndstateRollbackData } from '../../../types';
 
 function rollbackResult(success: boolean, data?: Partial<EndstateRollbackData>, message?: string) {
@@ -17,8 +17,13 @@ function rollbackResult(success: boolean, data?: Partial<EndstateRollbackData>, 
   } as never;
 }
 
-async function openPreview(onRollback: (dryRun: boolean) => Promise<never>, leftover?: SetupLeftover) {
-  renderWithProviders(<SetupRunControls onRollback={onRollback} leftover={leftover && (() => leftover)} />);
+/** What the app knows of a setup that restored no file, of one whose files Home Manager activated, and of one before a restart. */
+const RECORDS: Record<string, SetupRecord | undefined> = {
+  'apps alone': { restoreItems: [] }, 'files, too': { restoreItems: [], homeManager: { activated: true } }, 'not known': undefined,
+};
+
+async function openPreview(onRollback: (dryRun: boolean) => Promise<never>, record?: SetupRecord) {
+  renderWithProviders(<SetupRunControls onRollback={onRollback} record={record} />);
   await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
 }
 
@@ -67,7 +72,7 @@ describe('SetupRunControls undo', () => {
       removedRefs: ['nixpkgs#vscodium', 'nixpkgs#ripgrep'],
       removedPackages: [{ id: 'codium', ref: 'nixpkgs#vscodium' }, { ref: 'nixpkgs#ripgrep' }],
     });
-    renderWithProviders(<SetupRunControls onRollback={onRollback} actions={actions as never} />);
+    renderWithProviders(<SetupRunControls onRollback={onRollback} record={{ actions }} />);
     await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
     expect(await screen.findByText('To remove · VSCodium')).toBeInTheDocument();
     expect(screen.getByText('To remove · nixpkgs#ripgrep')).toBeInTheDocument();
@@ -83,7 +88,7 @@ describe('SetupRunControls undo', () => {
         { code: 'user_bin_not_on_path', message: 'Add ~/.local/bin to PATH to use the managed commands.' },
         { code: 'packages_kept', message: "This run's apps stay installed with the kept preferences." },
       ],
-    }), 'nothing');
+    }), RECORDS['apps alone']);
     expect(await screen.findByText(/apps stay installed/)).toBeInTheDocument();
     expect(screen.queryByText(/Add ~\/\.local\/bin to PATH/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Confirm undo' }));
@@ -141,26 +146,26 @@ describe('SetupRunControls verdict of a confirmed undo', () => {
       settings: ['kept', ...others].map((status, index) => ({ appId: 'editor', moduleId: 'apps.editor', id: `wrap${index}`, class: 'exact', status })),
     } as never);
 
-  it.each<[SetupLeftover | undefined, string, string | null]>([
-    ['nothing', 'Undone', null],
-    ['files', 'Partly undone', 'Files that this setup placed stay as they are.'],
-    // No run data at hand and nothing in the rollback result about placed files: completeness is not claimed.
-    [undefined, 'Undone', 'Other files that this setup placed may stay.'],
-  ])('with what the run left being %s, says "%s"', async (leftover, verdict, placed) => {
-    await openPreview(removing, leftover);
+  it.each<[string, string, string | null]>([
+    ['apps alone', 'Undone', null],
+    ['files, too', 'Partly undone', 'Files that this setup placed stay as they are.'],
+    // Nothing in the rollback result is about files, so without a record nothing proves that the setup placed none.
+    ['not known', 'Partly undone', 'This app has no record of what the setup changed, so it cannot tell whether everything is back.'],
+  ])('with what the run changed being %s, says "%s"', async (changed, verdict, why) => {
+    await openPreview(removing, RECORDS[changed]);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     expect(await screen.findByText(verdict)).toBeInTheDocument();
-    expect(screen.queryAllByText(/that this setup placed/).map(({ textContent }) => textContent)).toEqual(placed ? [placed] : []);
+    expect(screen.queryAllByText(/that this setup placed|has no record/).map(({ textContent }) => textContent)).toEqual(why ? [why] : []);
   });
 
-  it.each<SetupLeftover | undefined>(['nothing', 'files', 'unknown', undefined])(
-    'calls an undo that kept a preference partial only when it undid another, whatever the run left (%s)',
-    async (leftover) => {
-      await openPreview(keeping('reverted'), leftover);
+  it.each(Object.keys(RECORDS))(
+    'calls an undo that kept a preference partial only when it undid another, whatever the run changed (%s)',
+    async (changed) => {
+      await openPreview(keeping('reverted'), RECORDS[changed]);
       await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
       expect(await screen.findByText('Partly undone')).toBeInTheDocument();
       cleanup();
-      await openPreview(keeping(), leftover);
+      await openPreview(keeping(), RECORDS[changed]);
       await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
       expect(await screen.findByText('Nothing was undone')).toBeInTheDocument();
       expect(screen.queryByText(/^(Undone|Partly undone)$/)).toBeNull();
@@ -187,7 +192,7 @@ describe('SetupRunControls undo retry', () => {
   it('hides the preview once an undo completed', async () => {
     await openPreview(async dryRun => dryRun
       ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
-      : rollbackResult(true, { dryRun: false, removedRefs: ['org.example.Editor'] }), 'nothing');
+      : rollbackResult(true, { dryRun: false, removedRefs: ['org.example.Editor'] }), RECORDS['apps alone']);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     expect(await screen.findByText('Undone')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Preview undo' })).toBeNull();
@@ -200,7 +205,7 @@ describe('SetupRunControls undone run', () => {
   it('names packages by app, and tells the screen the run is undone instead of offering to verify it', async () => {
     const onUndone = vi.fn();
     const onRollback = async (dryRun: boolean) => rollbackResult(true, { dryRun, removedRefs: ['com.vscodium.codium', 'org.example.Unknown'] });
-    renderWithProviders(<SetupRunControls onVerify={vi.fn() as never} onRollback={onRollback} onUndone={onUndone} actions={actions as never} />);
+    renderWithProviders(<SetupRunControls onVerify={vi.fn() as never} onRollback={onRollback} onUndone={onUndone} record={{ actions }} />);
     await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
     expect(await screen.findByText('To remove · VSCodium')).toBeInTheDocument();
     expect(screen.getByText('To remove · org.example.Unknown')).toBeInTheDocument();
@@ -335,7 +340,7 @@ describe('SetupRunControls verify', () => {
       },
     }) as never;
     const settings = [{ appId: 'vscodium-1', moduleId: 'apps.vscodium', id: 'editor.fontSize', class: 'exact', status: 'applied' }];
-    renderWithProviders(<SetupRunControls onVerify={verify} settings={settings} actions={[{ id: 'vscodium-1', name: 'VSCodium', status: 'installed' }]} />);
+    renderWithProviders(<SetupRunControls onVerify={verify} record={{ settings, actions: [{ id: 'vscodium-1', name: 'VSCodium', status: 'installed' }] }} />);
     await userEvent.click(screen.getByRole('button', { name: 'Verify setup' }));
     expect(await screen.findByText('VSCodium · editor.fontSize')).toBeInTheDocument();
     expect(screen.queryByText(/apps\.vscodium/)).toBeNull();

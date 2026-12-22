@@ -44,6 +44,8 @@ function makeRevertResult(
 }
 
 /** The engine's record of one apply run that changed packages. */
+const NO_RECORD = 'This app has no record of what the setup changed, so it cannot tell whether everything is back.';
+
 const oneRecordedRun = async () => ({
   success: true,
   envelope: {
@@ -232,11 +234,13 @@ describe('SetupFlow — Undo settings', () => {
 
     screen.getByRole('button', { name: /^undo$/i }).click();
 
+    // This app has not run the setup itself, so nothing proves that every part of it is back.
     await waitFor(() => {
-      expect(screen.getByText('Undone')).toBeInTheDocument();
+      expect(screen.getByText('Partly undone')).toBeInTheDocument();
     });
 
     expect(screen.getByText('3 settings were put back.')).toBeInTheDocument();
+    expect(screen.getByText(NO_RECORD)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /done/i })).toBeInTheDocument();
   });
 
@@ -322,7 +326,8 @@ describe('SetupFlow — Undo settings', () => {
 
       screen.getByRole('button', { name: /undo changes/i }).click();
       (await screen.findByRole('button', { name: /^undo$/i })).click();
-      expect(await screen.findByText('Undone')).toBeInTheDocument();
+      expect(await screen.findByText('1 setting was put back.')).toBeInTheDocument();
+      expect(screen.getByText('Partly undone')).toBeInTheDocument();
     });
 
     it('names a kept setting even when there is nothing else to undo', async () => {
@@ -398,7 +403,7 @@ describe('SetupFlow — Undo settings', () => {
 
     await waitFor(() => {
       expect(onComplete).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Undone', changed: true }),
+        expect.objectContaining({ title: 'Partly undone', changed: true }),
       );
     });
   });
@@ -555,9 +560,7 @@ describe('SetupFlow — Undo refused by the engine', () => {
 
     screen.getByRole('button', { name: /^undo$/i }).click();
 
-    await waitFor(() => {
-      expect(screen.getByText('Undone')).toBeInTheDocument();
-    });
+    expect(await screen.findByText('3 settings were put back.')).toBeInTheDocument();
     expect(onExecute).toHaveBeenCalledTimes(1);
   });
 
@@ -741,6 +744,7 @@ describe('SetupFlow — a run that was undone', () => {
       appEvents: reconcileLiveActivity([...installedRows, restoreRow], actions),
       actions,
       configModuleMap: preview.configModuleMap,
+      restoreItems: [{ id: 'copy:./configs/git/.gitconfig', source: './configs/git/.gitconfig', target: '$HOME/.gitconfig', status: 'restored' }],
       configResolutions: [resolution],
     });
     const rollbackRemoving = async (_runId: string, dryRun: boolean) => ({
@@ -860,7 +864,8 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     await openUndoEntry(onRollbackRun);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     // The flow holds no run here and the rollback result says nothing of placed files, so nothing proves them gone.
-    expect(await screen.findByText('Other files that this setup placed may stay.')).toBeInTheDocument();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
+    expect(screen.getByText(NO_RECORD)).toBeInTheDocument();
   });
 
   describe('with the run still on screen', () => {
@@ -912,7 +917,8 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     it('cannot say what stays when the undo rolls back an earlier run than the one on screen', async () => {
       const onRollbackRun = vi.fn(async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
       await undoFromTheResults({ stateRunId: 'run-2' }, onRollbackRun);
-      expect(await screen.findByText('Other files that this setup placed may stay.')).toBeInTheDocument();
+      expect(await screen.findByText('Partly undone')).toBeInTheDocument();
+      expect(screen.getByText(NO_RECORD)).toBeInTheDocument();
     });
   });
 

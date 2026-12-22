@@ -15,6 +15,7 @@ import {
 import {
   engineRefusal, listed, needsRecovery, onlyPendingUndo, pendingItemsOf, refusalText, undoRefusal, waitingRefusal, type FailedAnswer, type UndoRefusal,
 } from './undo-refusal';
+import { undoResult, type UndoAnswers, type UndoResult } from './undo-result';
 
 export type GenerationsResult = EngineExecResult<EndstateEnvelope<EndstateGenerationsData>>;
 
@@ -298,4 +299,18 @@ export async function lookAtOwnUndo(sources: UndoSources, runId: string, tried?:
     if (open.includes(runId)) return { ...outlook, obstacle: { ...engineRefusal(rollback), title: 'The apps of this setup cannot be undone now' } };
   }
   return { ...outlook, empty: files.data };
+}
+
+/**
+ * The result of an undo of settings alone. That the apps of the setup stay needs the engine's history to agree, on a
+ * host that has one. next: the undo of those apps, only when the engine can run it now.
+ */
+export async function settingsResult({ rollback, generations }: UndoSources, setup: string, answers: UndoAnswers): Promise<{ result: UndoResult; next: UndoOutlook['others'] }> {
+  const result = undoResult(answers);
+  const { runId } = answers;
+  if (result.title !== 'Settings undone' || !runId || !rollback || !generations) return { result, next: [] };
+  const { open } = await readHistory(generations);
+  if (!open?.includes(runId)) return { result: undoResult({ ...answers, appsGone: true }), next: [] };
+  const answer = await asked(() => rollback(runId, true));
+  return { result, next: rollbackCanRun(answer) && rollbackHasChanges(answer) ? [beside({ runId, setup, rollback: answer })] : [] };
 }

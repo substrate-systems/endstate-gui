@@ -199,6 +199,6 @@ export function recordsRefusal(result: RollbackResult | null | undefined): UndoR
  */
 export function runChangedApps(actions: ApplyAction[] | undefined, settings: PortableSettingResult[] | undefined): boolean {
   if (!actions) return true;
-  return !!allEntries(actions)?.some((action) => action.status === 'installed')
+  return !!allEntries(actions)?.some((action) => action.status === 'installed' || action.addedOnFailure)
     || !!settings?.some((setting) => setting.status === 'applied');
 }

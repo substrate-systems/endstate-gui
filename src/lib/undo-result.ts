@@ -1,13 +1,13 @@
 /**
  * What an undo did, in the words that every screen shows. One function turns the live answers of
  * `rollback` and `revert` into a title and a list of facts, so that no screen draws a conclusion of
- * its own. A fact comes from one field of an answer. The title comes from two questions: does a field
- * prove that something went back, and does something of what the person asked to undo wait, fail or stay.
+ * its own. A fact comes from one field of an answer. The title says "Undone" only with proof that every part
+ * of the setup is as it was before: the setup's own record says what it changed, and the answers what went back.
  */
-import type { EndstateRevertData, EndstateRollbackData, RestoreResult, RevertResultItem } from '../types';
-import { revertChanges, rollbackNotes, type FilesUndo, type RollbackResult } from './run-undo';
+import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
+import { revertChanges, rollbackNotes, runChangedApps, type FilesUndo, type RollbackResult } from './run-undo';
+import { filesAfter, pathOf, type FileState, type SetupRecord } from './setup-record';
 import { EDITED, engineRefusal, entriesOf, needsRecovery, pendingUndoItems, undoNotes, type UndoRefusal } from './undo-refusal';
-import type { SetupLeftover } from './undo-copy';
 
 export interface UndoFact {
   text: string;
@@ -20,16 +20,17 @@ export interface UndoFact {
 type NameOf = (runId: string) => string;
 
 export interface UndoAnswers {
-  /** The live answer of `rollback`, or the preview that held it back. */
+  /** The live answer of `rollback`, or the preview that held it back. Null while the screen itself shows that part, absent when the undo had none. */
   apps?: { answer: RollbackResult; ran: boolean } | null;
   /** The settings part, as the functions that run `revert` return it. */
   settings?: FilesUndo | null;
   /** The run that the undo was asked for. None when the undo was only to finish an interrupted restore. */
   runId?: string | null;
-  /** What the run's own data shows that stays, with or without a `revert` for what the run restored. */
-  leftover?: (restoreUndone: boolean) => SetupLeftover;
-  /** The restored files as the run's own result lists them. */
-  restoreItems?: RestoreResult[];
+  /** What this app knows of that run. Nothing does after a restart. */
+  record?: SetupRecord;
+  /** The engine's history does not hold the apps of that run any more. */
+  appsGone?: boolean;
+  onWindows?: boolean;
   /** Names a setup by its run, for a screen that does not name the setup of `runId` itself. */
   nameOf?: NameOf;
   nameApp?: (ref: string, id?: string) => string;
@@ -39,16 +40,16 @@ export interface UndoAnswers {
 type PartState = 'open' | 'closed' | 'undone';
 
 export interface UndoResult {
-  title: 'Undone' | 'Partly undone' | 'Nothing was undone' | 'Undo did not finish';
+  title: 'Undone' | 'Settings undone' | 'Partly undone' | 'Nothing was undone' | 'Undo did not finish';
   /** A field of an answer proves that something went back. */
   changed: boolean;
-  /** Something of what was asked for waits, failed, stayed or cannot be told, or a command returned an error. */
-  open: boolean;
   facts: UndoFact[];
   apps?: PartState;
   settings?: PartState;
   /** Set when the engine still asks to finish an interrupted restore first, which another try may do. */
   unfinished?: UndoRefusal;
+  /** The record of the run, with what this undo has proven to be back. */
+  record?: SetupRecord;
 }
 
 const counted = (count: number, noun: string, one: string, many: string) => count > 0 && `${count} ${noun}${count > 1 ? `s ${many}` : ` ${one}`}`;
@@ -79,22 +80,6 @@ export function removedPackages(data: EndstateRollbackData): Array<{ ref: string
   return [...named, ...(data.removedRefs ?? []).filter((ref) => !named.some((item) => item.ref === ref)).map((ref) => ({ ref }))];
 }
 
-/**
- * The files for which a revert had nothing to put back. The engine says the same of a file that was in place
- * before the setup and of one that the setup replaced without a copy. Only the run's own rows tell them apart.
- */
-function skippedFiles(data: EndstateRevertData, restoreItems: RestoreResult[] = []) {
-  const skipped = entriesOf(data).filter(({ status }) => status === 'skip');
-  const rowsOf = ({ targetPath }: RevertResultItem) => restoreItems.filter(({ target }) => target === targetPath);
-  return {
-    count: skipped.length,
-    // Several rows can change one file, and each of them needs its own way back.
-    stay: skipped.some((item) => rowsOf(item).filter(({ status }) => status === 'restored').length
-      > revertChanges(data).filter(({ targetPath }) => targetPath === item.targetPath).length),
-    untold: skipped.some((item) => !rowsOf(item).length || rowsOf(item).some(({ status }) => status === 'failed')),
-  };
-}
-
 /** Why a part failed or did not run, in the engine's words. `lead` names the part. */
 export const problem = (lead: string | false, { message, nextStep, cause }: UndoRefusal): UndoFact[] => [
   ...(lead ? [{ text: lead }] : []),
@@ -105,28 +90,31 @@ export const problem = (lead: string | false, { message, nextStep, cause }: Undo
 const failure = (part: string, answered: boolean, alone: boolean) =>
   (!answered ? `Endstate did not report what happened to ${part}.` : !alone && `The undo of ${part} did not finish.`);
 
-export function undoResult({ apps, settings, runId, leftover, restoreItems, nameOf, nameApp = (ref) => ref }: UndoAnswers): UndoResult {
+export function undoResult({ apps, settings, runId, record, appsGone, onWindows, nameOf, nameApp = (ref) => ref }: UndoAnswers): UndoResult {
   const of = ownerIn(runId, nameOf);
   const facts: UndoFact[] = [];
   const say = (...texts: Array<string | false | null | undefined>) => texts.forEach((text) => text && facts.push({ text }));
   const alone = !apps || !settings || settings.state === 'none';
   let changed = false;
-  let open = false;
   let failed = false;
   let appsPart: PartState | undefined;
   let settingsPart: PartState | undefined;
   let unfinished: UndoRefusal | undefined;
-  let filesStay = false;
-  /** What an entry says is about the setup that the undo was asked for. One that names no run can be. */
+  /** Whether an entry is about the setup that the undo was asked for. One that names no run can be. */
   const asked = ({ restoreRunId }: RevertResultItem) => !runId || !restoreRunId || restoreRunId === runId;
-  const stays = (item: RevertResultItem) => (item.status === 'pending' || item.status === 'kept') && asked(item);
+  const answer = settings?.answer;
+  const told = answer?.success ? answer.envelope.data : settings?.state === 'none' ? settings.data : undefined;
+  const files = filesAfter(record, told && (!runId || told.revertedRestoreRunId === runId) ? { ...told, results: entriesOf(told).filter(asked) } : undefined);
+  const is = (...states: FileState[]) => [...files.values()].filter((state) => states.includes(state)).length;
   const saySkipped = (data: EndstateRevertData) => {
-    const { count, stay, untold } = skippedFiles(data, restoreItems);
-    say(counted(count, 'file', 'had nothing to put back.', 'had nothing to put back.'));
-    if (runId && data.revertedRestoreRunId !== runId) return;
-    say(untold && `Endstate does not say whether the setup changed ${count > 1 ? 'them' : 'it'}.`);
-    filesStay = stay;
-    open ||= stay || untold;
+    const paths = (items: RevertResultItem[]) => new Set(items.map(pathOf));
+    const put = paths(revertChanges(data));
+    const count = [...paths(entriesOf(data).filter(({ status }) => status === 'skip'))].filter((path) => !put.has(path)).length;
+    const untold = is('untold');
+    say(
+      counted(count, 'file', 'had nothing to put back.', 'had nothing to put back.'),
+      untold > 0 && `Endstate does not say whether the setup changed ${untold < count ? `${untold} of them` : count > 1 ? 'them' : 'it'}.`,
+    );
   };
 
   if (apps && !apps.ran) {
@@ -147,8 +135,6 @@ export function undoResult({ apps, settings, runId, leftover, restoreItems, name
     const wentBack = switched || removed.length > 0 || preferences('reverted') > 0;
     const closed = answer.success && !!data && !data.partial;
     failed = !answer.success;
-    // The engine kept a setting that changed since. It can be one of an interrupted restore, which no other field names.
-    open = !!data?.warnings?.some((warning) => warning.code === 'setting_conflict');
     changed = wentBack || !!data?.warnings?.some((warning) => warning.code === 'interrupted_restore_undone');
     appsPart = !closed ? 'open' : stayed.length || ['kept', 'skipped', 'failed'].some(preferences) ? 'closed' : 'undone';
     say(
@@ -165,7 +151,6 @@ export function undoResult({ apps, settings, runId, leftover, restoreItems, name
     say(data?.warning, ...rollbackNotes(answer));
   }
 
-  const answer = settings?.answer;
   if (settings && !answer) {
     // No live revert ran: the look before it held this part back, or found only settings that the person changed.
     if (settings.refusal) {
@@ -175,7 +160,6 @@ export function undoResult({ apps, settings, runId, leftover, restoreItems, name
     if (settings.data) {
       if (settings.state === 'none') saySkipped(settings.data);
       facts.push(...settingFacts(settings.data, runId, nameOf));
-      open ||= entriesOf(settings.data).some(stays);
     }
   } else if (answer?.success) {
     const { data } = answer.envelope;
@@ -185,7 +169,6 @@ export function undoResult({ apps, settings, runId, leftover, restoreItems, name
     const unnamed = !!runId && named !== runId && !waits;
     changed ||= revertCount > 0;
     settingsPart = waits || unnamed || failCount > 0 ? 'open' : revertCount > 0 ? 'undone' : 'closed';
-    open ||= entriesOf(data).some(stays);
     say(
       settings?.finishes && !waiting.length && !failCount && 'The interrupted restore is finished.',
       named && (nameOf || named !== runId) && of(named) && `This undo covers the settings${of(named)}.`,
@@ -210,14 +193,27 @@ export function undoResult({ apps, settings, runId, leftover, restoreItems, name
   const copy = answer?.success ? answer.envelope.data.backupLocation : answer?.envelope?.error?.detail?.backupLocation;
   say(!!copy && `A copy of the files is in: ${copy}`);
 
-  // The settings part says what becomes of the restored files, also in a preview that offers them. When `revert` has
-  // nothing of this setup, they went back before or cannot, and no answer says which.
-  const told = !!settings && (settings.state !== 'none' || (!!settings.data && entriesOf(settings.data).length > 0));
-  const placed = leftover?.(told);
-  const gone = settings?.state === 'none' && placed === 'files' && leftover?.(true) !== 'files';
-  if (filesStay || (changed && placed === 'files' && !gone)) say('Files that this setup placed stay as they are.');
-  else if (changed && (gone || placed === 'unknown')) say('Other files that this setup placed may stay.');
-  open ||= failed || placed === 'files' || appsPart === 'open' || appsPart === 'closed' || settingsPart === 'open';
-  const title = changed ? (open ? 'Partly undone' : 'Undone') : failed ? 'Undo did not finish' : 'Nothing was undone';
-  return { title, changed, open, facts, apps: appsPart, settings: settingsPart, unfinished };
+  // The only place that decides whether a setup is undone. A part that did not run, waits, failed or is not told has no proof.
+  const appsBack = appsPart === 'undone' || (!!record && (!!record.back?.apps || !runChangedApps(record.actions, record.settings)));
+  const homeManager = !!record?.homeManager?.activated;
+  const filesBack = !!record && !failed && !homeManager && is('back') === files.size;
+  // An undo without a part for the apps, of a setup that installed some and changed no app preference, leaves only those.
+  const onlyAppsStay = apps === undefined && !appsBack && settingsPart === 'undone' && !appsGone && !record?.back?.appsTried
+    && runChangedApps(record?.actions ?? [], undefined) && !runChangedApps([], record?.settings);
+  const title = !changed ? (failed ? 'Undo did not finish' : 'Nothing was undone')
+    : filesBack && appsBack ? 'Undone' : filesBack && onlyAppsStay ? 'Settings undone' : 'Partly undone';
+
+  // Why it is not, where no answer says it. A settings part that is open says why, and one that a screen still offers comes later.
+  const quiet = settingsPart === 'open' || settings?.state === 'ready' || settings?.state === 'held';
+  say(
+    (is('stays') > 0 || (changed && homeManager)) && 'Files that this setup placed stay as they are.',
+    changed && !!record && !quiet && is('unheard') > 0 && 'Other files that this setup placed may stay.',
+    title === 'Settings undone' ? `The apps of this setup stay installed.${onWindows ? ' To remove them, use Windows Settings.' : ''}`
+      : changed && !!record && !appsBack && apps === undefined && 'Apps and app preferences are not part of this undo.',
+    changed && !record && !quiet && 'This app has no record of what the setup changed, so it cannot tell whether everything is back.',
+  );
+  return {
+    title, changed, facts, apps: appsPart, settings: settingsPart, unfinished,
+    record: record && { ...record, back: { apps: appsBack, appsTried: record.back?.appsTried || !!apps?.ran, files: [...files.keys()].filter((path) => files.get(path) === 'back') } },
+  };
 }

@@ -3424,7 +3424,7 @@ function AppContent() {
               onListSavedSetups={async () => (profilesDirectory ? await loadRunSummaries(profilesDirectory) : { runs: [] }).runs
                 .filter(({ summary }) => summary.mode === 'apply')
                 .map(({ summary: { stateRunId, profileName, timestamp } }) => ({ runId: stateRunId, profileName, timestamp }))}
-              onUndoComplete={(result) => showToast(result.title, result.open ? 'info' : 'success')}
+              onUndoComplete={(result) => showToast(result.title, result.title === 'Undone' || result.title === 'Settings undone' ? 'success' : 'info')}
               pendingUndo={setupPendingUndo}
               onPendingUndoConsumed={() => setSetupPendingUndo(false)}
             />

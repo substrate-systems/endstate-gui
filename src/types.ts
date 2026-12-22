@@ -794,6 +794,8 @@ export interface ApplyAction {
   version?: string;
   manual?: ManualAppInfo | null;
   mapping?: DestinationMapping;
+  /** The install failed and the package is there all the same. */
+  addedOnFailure?: boolean;
   /** GUI only, set by `lib/join-apps`: the manifest entries of this app when a run lists more than one. */
   entries?: ApplyAction[];
   /** GUI only, set by `lib/join-apps`: this entry is the running Endstate app. */

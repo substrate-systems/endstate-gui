@@ -306,12 +306,13 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 
 ### Requirement: One function writes the result of an undo
 
-The GUI SHALL turn the live answers of `rollback` and `revert` into the result of an undo in one place, and every screen that shows a result SHALL show that text. The title SHALL come from two questions only: whether a field of an answer proves that something went back, and whether something of the setup that the user asked to undo waits, failed, stayed or cannot be told, or a command returned an error. Each other sentence SHALL state one fact that the answer reports.
+The GUI SHALL turn the live answers of `rollback` and `revert` into the result of an undo in one place, and every screen that shows a result SHALL show that text. Each sentence below the title SHALL state one fact that the answer, or the GUI's own record of the setup, reports.
 
 #### Scenario: The title of a result
 
 - **WHEN** a confirmed undo ends
-- **THEN** the title is "Undone" when something went back and nothing is open, and "Partly undone" when something went back and something is open
+- **THEN** the title is "Undone" when something went back and the proof covers every part of the setup, "Settings undone" when only the apps that this undo does not cover stay, and "Partly undone" when something went back otherwise
+- **AND** a result that is "Partly undone" says what is open, or that the GUI cannot tell
 - **AND** it is "Nothing was undone" when nothing went back and no command returned an error
 - **AND** it is "Undo did not finish", with the engine's message, when a command returned an error or no result and no field proves a change
 - **AND** an answer without one of its lists gives the title that its other fields support
@@ -320,13 +321,13 @@ The GUI SHALL turn the live answers of `rollback` and `revert` into the result o
 
 - **WHEN** the engine skips entries of a settings undo, for which it gives one reason whether a file was in place before the setup or the setup replaced it without a copy
 - **THEN** the GUI says how many files had nothing to put back
-- **AND** it says that files of the setup stay, and does not call the undo complete, when the run's own result shows that the setup wrote such a file
-- **AND** when no result of the run shows what the setup did to such a file, it says that Endstate does not say whether the setup changed it, and does not call the undo complete
+- **AND** it says that files of the setup stay, and does not call the undo complete, when the setup's record shows that it wrote such a file
+- **AND** when the record does not show what the setup did to such a file, it says that Endstate does not say whether the setup changed it, only for the files that this is true of, and does not call the undo complete
 
 #### Scenario: The files that a setup placed
 
-- **WHEN** a result or a preview shows the undo of a run whose own result lists restored files
-- **THEN** the GUI counts them as put back only when the answer of the revert covers that run
+- **WHEN** a result or a preview shows the undo of a run whose record lists restored files
+- **THEN** the GUI counts each file as put back only when an answer of the revert that covers that run lists it as put back
 - **AND** when the revert has nothing of that run, it says that files may stay and does not call the undo complete
 - **AND** a preview never says that files stay while it offers to put them back
 
@@ -336,6 +337,30 @@ The GUI SHALL turn the live answers of `rollback` and `revert` into the result o
 - **THEN** the GUI names a setup as its owner only when the entry names a run
 - **AND** it calls that setup another one only beside a run that the undo was asked for
 - **AND** it names the setup that the undo was asked for as the owner too when the answer covers another run
+
+### Requirement: Undone needs proof for every part of the setup
+
+The title of a result SHALL say "Undone" only with proof that the apps, the files and the settings of the setup that the user asked to undo are as they were before it. What the setup changed SHALL come from the record that the GUI keeps of it, and what went back from the answers. A part that waits, failed, did not run or is not told SHALL count as open.
+
+#### Scenario: An undo from the profile list
+
+- **WHEN** the user leaves the results of a setup, and undoes that setup from the profile list while the GUI still runs
+- **THEN** the GUI holds that undo against the same record as an undo from the setup's own results, so a full undo is "Undone" there too
+- **AND** what an earlier undo of that setup has proven to be back still counts
+
+#### Scenario: An undo of the settings alone
+
+- **WHEN** an undo has no part for the apps, and there is proof that every file, setting and app preference of the setup is as it was before while an app that the setup installed is still there
+- **THEN** the title is "Settings undone", shown as a success, and the result says that the apps of the setup stay installed
+- **AND** on Windows it says that Windows Settings can remove them
+- **AND** on Linux and macOS it offers the undo of those apps when the engine can run it now
+- **AND** the title is "Partly undone" when the engine's history no longer holds those apps, when an earlier undo of them did not finish, or when a file, a setting or an app preference is not proven back
+
+#### Scenario: An undo after a restart
+
+- **WHEN** the GUI has started again since the setup, so it has no record of what the setup changed
+- **THEN** the title is never "Undone"
+- **AND** when something went back and no other sentence says what is open, the result says that the GUI has no record of the setup and cannot tell whether everything is back
 
 ### Requirement: Undo changes names the setup and the reason
 
