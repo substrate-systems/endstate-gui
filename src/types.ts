@@ -672,6 +672,8 @@ export interface EndstateApplyData {
   logFile?: string;
   eventsFile?: string;
   configModuleMap?: Record<string, string>;
+  /** The modules that claim a package, keyed `winget:<ref>` or `chocolatey:<lower-case id>`. */
+  packageModuleMap?: Record<string, string[]>;
   restoreItems?: RestoreResult[];
   restoreJournalFile?: string;
   restoreFilter?: string[];
@@ -792,6 +794,10 @@ export interface ApplyAction {
   version?: string;
   manual?: ManualAppInfo | null;
   mapping?: DestinationMapping;
+  /** GUI only, set by `lib/join-apps`: the manifest entries of this app when a run lists more than one. */
+  entries?: ApplyAction[];
+  /** GUI only, set by `lib/join-apps`: this entry is the running Endstate app. */
+  thisApp?: boolean;
 }
 
 export type DestinationChoice = { alternative: string } | { skip: true }

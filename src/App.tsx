@@ -17,6 +17,7 @@ import {
   type RestoreModuleRef,
   type ApplyRestoreOptions,
   type RestoreIntent,
+  type ApplyAction,
 } from './types';
 import { AppSettings, loadCloudInvitationConsumption, loadSettings, resetAppSettings, saveCloudInvitationConsumption, saveSettings, loadSettingsWithProfileMigration } from './settings';
 import { loadDraft, clearDraft } from './lib/draft-store';
@@ -139,6 +140,7 @@ import { backupStatus, backupList, backupPush, backupLogout, BackupCommandError 
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
 import { findSynthesizedManualAppIds, loadAuthoredProfileAppIds } from './lib/profile-app-provenance';
+import { joinAppActions, joinAppEvents, rowFinder } from './lib/join-apps';
 import { resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
 import { PushProgressDialog } from './components/app/backup/push-progress-dialog';
 import { isBackupChunkEvent } from './lib/streaming-events';
@@ -566,6 +568,8 @@ function AppContent() {
   // Throttled streaming updates: during engine runs, events arrive faster than
   // useful re-render rate. Buffer all streaming state and flush at ~5/sec.
   const pendingEventsRef = useRef<AppEvent[] | null>(null);
+  /** The app rows of the setup screen's last preview. The feed of a run joins its entries the same way. */
+  const setupRowsRef = useRef<{ profilePath: string; rows: ApplyAction[]; synthesizedAppIds: string[] } | null>(null);
   const pendingCountersRef = useRef<LiveCounters | null>(null);
   const pendingProgressRef = useRef<{ action: string; progress: { message: string; detail?: string; phase?: import('./lib/apply-utils').UiPhase } } | null>(null);
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -2104,6 +2108,7 @@ function AppContent() {
     }
     const profileName = profile.name;
     const profilePath = profile.path;
+    if (setupRowsRef.current?.profilePath !== profilePath) setupRowsRef.current = null;
     const savedChoices = supportsDestinationChoices(state.capabilities?.data, 'apply')
       ? await savedDestinationChoices(profilePath, destinationChoices)
       : undefined;
@@ -2192,10 +2197,18 @@ function AppContent() {
     const synthesizedAppIds = authoredProfileAppIds
       ? findSynthesizedManualAppIds(previewActions, authoredProfileAppIds)
       : [];
+    // One row and one count per app: the engine sends one action per manifest entry.
+    const previewRows = joinAppActions(previewActions, {
+      configModuleMap: envelopeData?.configModuleMap,
+      packageModuleMap: envelopeData?.packageModuleMap,
+      synthesizedAppIds,
+      runningOnUnix: isUnixHost(hostOs),
+    });
+    setupRowsRef.current = { profilePath, rows: previewRows, synthesizedAppIds };
     let installed: number, alreadyPresent: number;
-    if (previewActions.length > 0) {
-      installed = previewActions.filter(a => a.status === 'to_install' || a.status === 'installed').length;
-      alreadyPresent = previewActions.filter(a => a.status === 'present').length;
+    if (previewRows.length > 0) {
+      installed = previewRows.filter(a => a.status === 'to_install' || a.status === 'installed').length;
+      alreadyPresent = previewRows.filter(a => a.status === 'present').length;
     } else {
       console.error('[PREVIEW] Envelope carried no actions[] — cannot derive reliable totals. Raw envelope:', applyResult.envelope);
       installed = 0;
@@ -2276,11 +2289,11 @@ function AppContent() {
       installed,
       alreadyPresent,
       profile: profileName,
-      appEvents: collectedEvents,
+      appEvents: joinAppEvents(collectedEvents, previewRows, envelopeData?.configModuleMap),
       // Envelope actions carry the manifest app `id` (what `apply --only`
       // matches on) plus the winget `ref` streamed events are keyed by —
       // the setup-flow per-app picker maps rows to ids through these.
-      actions: previewActions,
+      actions: previewRows,
       synthesizedAppIds,
       authoredAppIds: authoredProfileAppIds ? [...authoredProfileAppIds] : undefined,
       restoreModulesAvailable,
@@ -2336,6 +2349,10 @@ function AppContent() {
     };
     const counters = { installed: 0, alreadyPresent: 0, skipped: 0, failed: 0 };
     const verifyCounters = { confirmed: 0, missing: 0, total: 0 };
+    const setupRows = setupRowsRef.current?.profilePath === profilePath ? setupRowsRef.current : null;
+    const findRow = rowFinder(setupRows?.rows ?? []);
+    const countedRows = new Set<ApplyAction>();
+    const verifiedRows = new Set<ApplyAction>();
     let currentPhase: EnginePhase = 'apply';
     let hasInsertedApplyHeader = false;
     let hasInsertedVerifyHeader = false;
@@ -2425,6 +2442,30 @@ function AppContent() {
           // Handle item events
           else if (isItemEvent(ndjsonEvent)) {
             const appEvent = itemEventToAppEvent(ndjsonEvent, currentPhase);
+            const found = findRow(appEvent.app, appEvent.driver);
+            const joinedRow = found?.entries || found?.thisApp ? found : undefined;
+            // Another source of the app, or this running app, has it here: this entry's skip is not news.
+            // A skip that the person or the run caused is, so only the two that another source covers count.
+            const covered = !!joinedRow && appEvent.statusKey === 'skipped' && (joinedRow.thisApp
+              || (joinedRow.status !== 'skipped'
+                && (appEvent.reason === 'duplicate_package' || !!appEvent.reason?.startsWith('unsupported_on_'))));
+            const tally = () => {
+              // Config-only synthesized apps belong to the "Settings only"
+              // section and are excluded from every app counter on the results
+              // screen. Counting them here let the in-progress total run ahead
+              // of the final one — "97 already present" during a run that ended
+              // reporting 91 apps.
+              if (isConfigOnlyApp(appEvent) || (covered && !joinedRow.thisApp)) return;
+              if (joinedRow) {
+                if (countedRows.has(joinedRow)) return;
+                countedRows.add(joinedRow);
+              }
+              const statusKey = joinedRow?.thisApp ? 'present' : appEvent.statusKey;
+              if (statusKey === 'installed') counters.installed++;
+              else if (statusKey === 'present') counters.alreadyPresent++;
+              else if (statusKey === 'skipped') counters.skipped++;
+              else if (statusKey === 'failed') counters.failed++;
+            };
             
             // Update or append event
             const existingIndex = appEventIndex.get(ndjsonEvent.id);
@@ -2433,34 +2474,20 @@ function AppContent() {
               // Update counters on status change
               const isFinal = ['installed', 'present', 'skipped', 'failed'].includes(appEvent.statusKey || '');
               const wasNonFinal = existing.statusKey === 'installing' || existing.statusKey === 'to_install';
-              // Config-only synthesized apps belong to the "Settings only"
-              // section and are excluded from every app counter on the results
-              // screen. Counting them here let the in-progress total run ahead
-              // of the final one — "97 already present" during a run that ended
-              // reporting 91 apps.
-              if (isFinal && wasNonFinal && !isConfigOnlyApp(appEvent)) {
-                if (appEvent.statusKey === 'installed') counters.installed++;
-                else if (appEvent.statusKey === 'present') counters.alreadyPresent++;
-                else if (appEvent.statusKey === 'skipped') counters.skipped++;
-                else if (appEvent.statusKey === 'failed') counters.failed++;
-              }
+              if (isFinal && wasNonFinal) tally();
               appEventList[existingIndex] = appEvent;
             } else {
               // New item — also count if it arrives directly in a final state
               // (CLI may skip non-final events for fast-resolved items)
               const isFinal = ['installed', 'present', 'skipped', 'failed'].includes(appEvent.statusKey || '');
-              if (isFinal && !isConfigOnlyApp(appEvent)) {
-                if (appEvent.statusKey === 'installed') counters.installed++;
-                else if (appEvent.statusKey === 'present') counters.alreadyPresent++;
-                else if (appEvent.statusKey === 'skipped') counters.skipped++;
-                else if (appEvent.statusKey === 'failed') counters.failed++;
-              }
+              if (isFinal) tally();
               appEventIndex.set(ndjsonEvent.id, appEventList.length);
               appEventList.push(appEvent);
             }
             
             // Track verify phase counters separately
-            if (currentPhase === 'verify') {
+            if (currentPhase === 'verify' && !(joinedRow && verifiedRows.has(joinedRow))) {
+              if (joinedRow) verifiedRows.add(joinedRow);
               verifyCounters.total++;
               if (appEvent.statusKey === 'present' || appEvent.statusKey === 'installed') {
                 verifyCounters.confirmed++;
@@ -2476,6 +2503,7 @@ function AppContent() {
             );
             
             // Build progress message based on current phase
+            if (covered) return;
             const uiStatus = getPhaseAwareStatusForEvent({
               statusKey: appEvent.statusKey || 'skipped',
               phase: currentPhase === 'verify' ? 'verify' : 'apply',
@@ -2563,6 +2591,13 @@ function AppContent() {
     // (`items` belongs to `generations`), so reconciliation silently never ran
     // and stale plan-phase statuses survived into the results screen.
     const envelopeActions = envelopeData?.actions ?? [];
+    // One row and one count per app, as in the preview.
+    const rows = joinAppActions(envelopeActions, {
+      configModuleMap: envelopeData?.configModuleMap,
+      packageModuleMap: envelopeData?.packageModuleMap,
+      synthesizedAppIds: setupRows?.synthesizedAppIds,
+      runningOnUnix: isUnixHost(hostOs),
+    });
 
     // CRITICAL: Reconcile live activity with final envelope
     // This ensures "Working..." entries are updated to their final status (Failed, Installed, etc.)
@@ -2577,11 +2612,11 @@ function AppContent() {
     // Derived from actions[]; `summary` corroborates but is app-agnostic.
     // No streaming counter fallback — those are unreliable (inflated by plan/verify phases).
     let installed: number, alreadyPresent: number, failed: number, skipped: number;
-    if (envelopeActions.length > 0) {
-      installed = envelopeActions.filter(a => a.status === 'installed').length;
-      alreadyPresent = envelopeActions.filter(a => a.status === 'present').length;
-      failed = envelopeActions.filter(a => a.status === 'failed').length;
-      skipped = envelopeActions.filter(a => a.status === 'skipped').length;
+    if (rows.length > 0) {
+      installed = rows.filter(a => a.status === 'installed').length;
+      alreadyPresent = rows.filter(a => a.status === 'present').length;
+      failed = rows.filter(a => a.status === 'failed').length;
+      skipped = rows.filter(a => a.status === 'skipped').length;
     } else {
       console.error('[APPLY] Envelope carried no actions[] — cannot derive reliable totals. Raw envelope:', applyResult.envelope);
       installed = 0;
@@ -2693,8 +2728,8 @@ function AppContent() {
       dryRun,
       installed, alreadyPresent, failed, skipped,
       profile: profileName,
-      appEvents: reconciledEvents,
-      actions: envelopeActions,
+      appEvents: joinAppEvents(reconciledEvents, rows, envelopeData?.configModuleMap),
+      actions: rows,
       configModuleMap: configModuleMapResult,
       restoreItems: envelopeData?.restoreItems,
       restoreJournalFile: envelopeData?.restoreJournalFile,
@@ -3271,7 +3306,7 @@ function AppContent() {
               }}
               isRunning={isRunning}
               setupProgress={actionProgressByAction['setup'] ?? null}
-              liveAppEvents={liveAppEvents}
+              liveAppEvents={joinAppEvents(liveAppEvents, setupRowsRef.current?.rows)}
               liveConfigEvents={liveConfigEvents}
               applyOnlySupported={applyOnlySupported}
               dryRun={settings.dryRunEnabled}

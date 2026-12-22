@@ -78,6 +78,7 @@ import { readBackendSetup, withoutBackendSetup, type BackendSetupAnswer, type Ba
 import { DestinationSetupDetails, NEEDS_SETUP, programIdentity, reasonText, SetupSettingResults, settingAppName, skippedReason } from './destination-setup-details';
 import { SetupRunControls } from './setup-run-controls';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
+import { allEntries, entriesOf } from '@/lib/join-apps';
 import { keptUndoItems, onlyPendingUndo, pendingUndoItems, undoNotes, undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
 import { useOneRun } from '@/lib/use-one-run';
 import { rollbackFoundNoRun, rollbackHasChanges, type RollbackResult } from '@/lib/rollback-newest-run';
@@ -252,13 +253,15 @@ function isConfigOnlyAction(
  * install that never happens. A user-authored manual app is still an app even
  * though it has no package-manager ref. An app already present stays
  * selectable, because its tick decides whether the run covers its settings.
+ * This running app has nothing to choose. A row that joins several entries
+ * stands for all of them under one id.
  */
 function selectablePickerIds(
   actions: EndstateApplyData['actions'],
   synthesizedAppIds: Set<string>,
 ): string[] {
   return (actions ?? [])
-    .filter((action) => action.id && action.status !== 'skipped' && !isConfigOnlyAction(action, synthesizedAppIds))
+    .filter((action) => action.id && action.status !== 'skipped' && !action.thisApp && !isConfigOnlyAction(action, synthesizedAppIds))
     .map((action) => action.id!);
 }
 
@@ -270,7 +273,7 @@ function selectablePickerIds(
  * boundary against future envelope shapes.)
  */
 function hasUnmappableInstallable(actions: EndstateApplyData['actions']): boolean {
-  return (actions ?? []).some((a) => a.ref && !a.id);
+  return (allEntries(actions) ?? []).some((a) => a.ref && !a.id);
 }
 
 function isSelectedConfigModule(moduleId: string, selectedModules: string[]): boolean {
@@ -336,11 +339,12 @@ function buildOnlyAppIds(
 ): string[] {
   const authored = authoredAppIds && new Set(authoredAppIds);
   const out: string[] = [];
-  for (const a of actions ?? []) {
+  for (const a of allEntries(actions) ?? []) {
     if (!a.id) continue;
     if (!isConfigOnlyAction(a, synthesizedAppIds)) {
       if (unticked.has(a.id)) continue;
-      if (a.status === 'skipped' && authored && !authored.has(a.id)) continue;
+      // The engine skips this running app, whatever its row says here.
+      if ((a.status === 'skipped' || a.thisApp) && authored && !authored.has(a.id)) continue;
     }
     out.push(a.id);
   }
@@ -555,7 +559,7 @@ export function SetupFlow({
   // opened from the profile list removes those same packages, and a ref names one package in any run.
   const [appliedActions, setAppliedActions] = useState<NonNullable<EndstateApplyData['actions']>>([]);
   useEffect(() => {
-    const named = (applyResult && !applyResult.dryRun ? applyResult.actions ?? [] : []).filter(action => action.ref && action.name);
+    const named = (applyResult && !applyResult.dryRun ? allEntries(applyResult.actions) ?? [] : []).filter(action => action.ref && action.name);
     if (named.length) setAppliedActions(earlier => [...named, ...earlier.filter(old => !named.some(action => action.ref === old.ref))]);
   }, [applyResult]);
   const [errorMessage, setErrorMessage] = useState('');
@@ -897,13 +901,21 @@ export function SetupFlow({
 
   const changeDestinationChoice = (sourceId: string, choice: DestinationChoices[string] | null, scope: 'app' | 'device' = 'app') => {
     if (!selectedProfile || interactionBlocked || !previewResult?.destinationChoices) return;
+    const row = previewResult.actions?.find(action => entriesOf(action).some(entry => entry.mapping?.sourceId === sourceId));
+    const entries = row ? entriesOf(row) : [];
+    // A choice on a row is a choice for every entry in it. A playback device belongs to the one source.
+    const sourceIds = scope === 'app'
+      ? new Set([sourceId, ...entries.flatMap(entry => entry.mapping?.sourceId ?? [])])
+      : [sourceId];
     const choices = { ...previewResult.destinationChoices };
-    const merged = mergeDestinationChoice(choices[sourceId], choice, scope);
-    if (merged) choices[sourceId] = merged;
-    else delete choices[sourceId];
+    for (const id of sourceIds) {
+      const merged = mergeDestinationChoice(choices[id], choice, scope);
+      if (merged) choices[id] = merged;
+      else delete choices[id];
+    }
     // A choice for an app asks for that app, so it is ticked again.
-    const chosenAppId = previewResult.actions?.find(action => action.mapping?.sourceId === sourceId)?.id;
-    setUntickedAppIds(current => new Set([...current].filter(id => id !== chosenAppId)));
+    const chosen = new Set(entries.map(entry => entry.id));
+    setUntickedAppIds(current => new Set([...current].filter(id => !chosen.has(id))));
     void handlePreview(selectedProfile, restoreIntent, choices);
   };
 
@@ -1562,24 +1574,31 @@ export function SetupFlow({
           const pickerIdSet = new Set(pickerIds);
           const pickerEnabled = applyOnlySupported && pickerIds.length > 0;
           const pickerSelectedCount = pickerIds.filter((id) => !untickedAppIds.has(id)).length;
+          // A row stands for every manifest entry that it joins, under one id.
+          const memberIdsByRowId = new Map<string, string[]>();
           const manifestIdByEventKey = new Map<string, string>();
           if (pickerEnabled) {
             for (const a of pickerActions) {
               if (!a.id || !pickerIdSet.has(a.id)) continue;
-              if (a.ref) manifestIdByEventKey.set(a.ref, a.id);
-              manifestIdByEventKey.set(a.id, a.id);
+              memberIdsByRowId.set(a.id, entriesOf(a).map((entry) => entry.id));
+              for (const entry of entriesOf(a)) {
+                if (entry.ref && entry.status !== 'skipped') manifestIdByEventKey.set(entry.ref, a.id);
+                manifestIdByEventKey.set(entry.id, a.id);
+              }
             }
           }
           // The plan row behind a list row. A streamed event is keyed by the
           // package ref of an app the plan acts on and by the id of any other;
           // a skipped app can share the ref of the app that has it.
           const actionByEventKey = new Map<string, (typeof pickerActions)[number]>();
-          for (const a of pickerActions) if (a.ref && a.status !== 'skipped') actionByEventKey.set(a.ref, a);
-          for (const a of pickerActions) if (a.id) actionByEventKey.set(a.id, a);
+          for (const a of pickerActions) {
+            for (const entry of entriesOf(a)) if (entry.ref && entry.status !== 'skipped') actionByEventKey.set(entry.ref, a);
+          }
+          for (const a of pickerActions) for (const entry of entriesOf(a)) if (entry.id) actionByEventKey.set(entry.id, a);
           const selectedToInstall = pickerActions.filter((a) =>
             a.id && pickerIdSet.has(a.id) && !untickedAppIds.has(a.id) && (a.status === 'to_install' || a.status === 'installed')).length;
           const selectedPresent = pickerActions.filter((a) =>
-            a.id && pickerIdSet.has(a.id) && !untickedAppIds.has(a.id) && a.status === 'present').length;
+            a.status === 'present' && (a.thisApp || (a.id && pickerIdSet.has(a.id) && !untickedAppIds.has(a.id)))).length;
           const displayInstalled = pickerEnabled ? selectedToInstall : adjustedInstalled;
           const displayPresent = pickerEnabled ? selectedPresent : adjustedPresent;
           // The "N apps" chip clears the filters, so it counts the app rows the
@@ -1751,7 +1770,7 @@ export function SetupFlow({
                             variant="ghost"
                             size="sm"
                             className="h-auto py-0.5 px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
-                            onClick={() => setUntickedAppIds(new Set(pickerIds))}
+                            onClick={() => setUntickedAppIds(new Set(pickerIds.flatMap((id) => memberIdsByRowId.get(id) ?? [id])))}
                             disabled={pickerSelectedCount === 0}
                             data-testid="app-picker-select-none"
                           >
@@ -1806,8 +1825,11 @@ export function SetupFlow({
                                     onCheckedChange={() => {
                                       setUntickedAppIds(prev => {
                                         const next = new Set(prev);
-                                        if (next.has(appId)) next.delete(appId);
-                                        else next.add(appId);
+                                        const untick = !next.has(appId);
+                                        for (const id of memberIdsByRowId.get(appId) ?? [appId]) {
+                                          if (untick) next.add(id);
+                                          else next.delete(id);
+                                        }
                                         return next;
                                       });
                                     }}

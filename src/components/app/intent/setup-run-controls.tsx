@@ -7,6 +7,7 @@ import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { readBackendSetup } from '@/lib/backend-setup';
 import { useOneRun } from '@/lib/use-one-run';
 import { undoneVerdict, type SetupLeftover } from '@/lib/undo-copy';
+import { allEntries, joinVerifyData } from '@/lib/join-apps';
 
 type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
 
@@ -56,9 +57,10 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
   const finished = data?.dryRun === false;
   const undone = !!rollback && undoCompleted(rollback);
   // The run's app name when the screen has it, else the package's own ref. A manifest id is never shown: it names nothing a person knows.
+  const runEntries = allEntries(actions);
   const packageName = (ref: string, id?: string) =>
-    (id ? actions?.find(action => action.id === id)?.name : undefined)
-    || actions?.find(action => action.ref === ref)?.name
+    (id ? runEntries?.find(action => action.id === id)?.name : undefined)
+    || runEntries?.find(action => action.ref === ref)?.name
     || earlierActions?.find(action => action.ref === ref)?.name
     || ref;
   const removedPackages = data?.removedPackages ?? [];
@@ -69,8 +71,10 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
   // A confirmed undo that failed or ended partial leaves the run outstanding in the engine, so the card offers a new preview.
   const retryable = finished && (rollback?.envelope?.success !== true || data?.partial === true);
   const verification = checked?.envelope;
-  const summary = verification?.data?.summary;
-  const items = verification?.data?.results;
+  // One check per app, as the run's list has one row per app.
+  const joined = verification?.data && joinVerifyData(verification.data, actions);
+  const summary = joined?.summary;
+  const items = joined?.results;
   const verifiedSetup = readBackendSetup(verification?.data?.warnings);
   // A verify row names its module, so the app that owns that module in this run names the row instead.
   const verifiedSettings = items?.filter(item => item.type === 'setting').map(item => {
@@ -145,7 +149,7 @@ export function SetupRunControls({ onVerify, onRollback, onUndone, actions, earl
           {passedApps > 0 && <p>{passedApps} {passedApps === 1 ? 'app' : 'apps'} passed</p>}
           {checked.envelope?.error && <p>{checked.envelope.error.message}</p>}
           <SetupSettingResults actions={actions} items={verifiedSettings} />
-          <BackendSetupNotice setup={verifiedSetup} rows={verification?.data?.results} />
+          <BackendSetupNotice setup={verifiedSetup} rows={items} />
         </div>
       )}
       {rollback && (

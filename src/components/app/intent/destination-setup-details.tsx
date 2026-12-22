@@ -3,6 +3,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import type { ApplyAction, DestinationChoice, DestinationChoices, PortableSettingResult } from '@/types';
 import { moduleNamesFromActions, nameModulesInText } from '@/lib/module-names';
 import { packageRowIdentity } from '@/lib/source-inventory';
+import { entriesOf } from '@/lib/join-apps';
 
 /** The reasons whose sentence names what the row is: an app, or a source package left to the person. */
 const kindReasons = (noun: 'app' | 'package') => new Map(Object.entries({
@@ -89,8 +90,9 @@ function engineNote(action: ApplyAction, names: ReadonlyMap<string, string>): st
   return forScreen(action.mapping?.reason === 'duplicate_package' ? nameModulesInText(note, names) : note) || null;
 }
 
+/** By entry id, as a note can name an entry that its row joins with another. */
 const programNames = (actions: ApplyAction[] | undefined) =>
-  new Map((actions ?? []).map(action => [action.id, programIdentity(action).name]));
+  new Map((actions ?? []).flatMap(action => entriesOf(action).map(entry => [entry.id, programIdentity(action).name] as const)));
 
 /**
  * Why the plan skips a program, one line per statement: the reason, then the engine's note. A note
@@ -290,9 +292,9 @@ function PlaybackDeviceChoice({ sourceId, appName, devices, choices, onChange }:
  */
 export function settingAppName(
   item: { appId?: string; moduleId?: string; name?: string },
-  actions: ReadonlyArray<Pick<ApplyAction, 'id' | 'name' | 'mapping'>> | undefined,
+  actions: ReadonlyArray<Pick<ApplyAction, 'id' | 'name' | 'mapping' | 'entries'>> | undefined,
 ): string | undefined {
-  return (item.appId && actions?.find(action => action.id === item.appId)?.name)
+  return (item.appId && actions?.find(action => action.id === item.appId || action.entries?.some(entry => entry.id === item.appId))?.name)
     || item.name
     || (item.moduleId && moduleNamesFromActions(actions).get(item.moduleId))
     || item.appId || item.moduleId || undefined;

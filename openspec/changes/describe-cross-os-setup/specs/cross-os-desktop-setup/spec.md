@@ -71,6 +71,22 @@ The GUI SHALL read the setup state from the codes of the engine's `backend_setup
 - **THEN** the GUI says it in plain words and names no package backend
 - **AND** `backend_unavailable` reads "Needs the one-time setup" when the run reports the setup or the user declined it, and "This computer is not set up for it yet." otherwise
 
+### Requirement: Each app is one row and one count
+
+The GUI SHALL show the manifest entries that are surely one app as one row and one count, on every list and result of a preview, a run and a verify. A name alone SHALL NOT join two entries, and a module SHALL NOT join two different packages of one manager. A choice or a tick on the row SHALL apply to each of its entries. The envelope stays as sent, and the run's outcome is the engine's.
+
+#### Scenario: A capture lists one app from two sources
+
+- **WHEN** two entries name the same module or the same package, or a Chocolatey id and a winget id of the form `Name.Name` name one program
+- **THEN** the GUI shows one row that names both sources and counts one app
+- **AND** the row takes the state that matters most to the person: failed, then needs a decision, then to install, then present, then left out
+
+#### Scenario: The plan holds Endstate itself on Linux or macOS
+
+- **WHEN** an entry belongs to the module `apps.endstate`
+- **THEN** the GUI shows it as present with "You are using it now." and offers no tick or choice for it
+- **AND** a verify check of it that the engine skipped is left out of the list and its counts
+
 ### Requirement: A portable transfer preserves the full backup
 
 The GUI SHALL save the engine's portable bundle intact. It SHALL preserve the full backup used for the automatic backup push and scheduled checks. The GUI SHALL NOT offer to push a transfer as a backup, because that would replace the hosted full backup with the reduced file.
