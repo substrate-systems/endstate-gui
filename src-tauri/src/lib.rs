@@ -550,7 +550,10 @@ async fn run_endstate_streaming(
         } else {
             crate::cmd_impl::build_engine_command(&exe, &args)
         };
-        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        // No input: from a terminal's, the engine would ask for a password there, out of the person's sight.
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
 
         let mut child = cmd
             .spawn()
