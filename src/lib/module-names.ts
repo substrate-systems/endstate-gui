@@ -19,9 +19,16 @@ export function moduleNamesFromActions(actions: ReadonlyArray<Pick<ApplyAction, 
 export function nameModulesInText(text: string, names: ReadonlyMap<string, string>): string {
   if (names.size === 0) return text;
   const ids = [...names.keys()].sort((a, b) => b.length - a.length);
+  return text.replace(wholeIds(ids), (_match, lead: string, id: string) => `${lead}${names.get(id) ?? id}`);
+}
+
+/** Engine text names this module by its id. */
+export const namesModule = (text: string, moduleId: string): boolean => wholeIds([moduleId]).test(text);
+
+/** Finds these ids in engine text, each whole. */
+function wholeIds(ids: readonly string[]): RegExp {
   const escaped = ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   // A literal alternation of exact ids, not a pattern that guesses what an id looks like.
   // The leading boundary is a group, not a lookbehind, which older macOS webviews cannot parse.
-  const pattern = new RegExp(`(^|[^\\w.-])(${escaped.join('|')})(?![\\w-]|\\.\\w)`, 'g');
-  return text.replace(pattern, (_match, lead: string, id: string) => `${lead}${names.get(id) ?? id}`);
+  return new RegExp(`(^|[^\\w.-])(${escaped.join('|')})(?![\\w-]|\\.\\w)`, 'g');
 }

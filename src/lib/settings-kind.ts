@@ -43,6 +43,9 @@ export function appModuleKey(moduleId: string): string {
   return moduleId.startsWith(prefix) ? moduleId.slice(prefix.length) : moduleId;
 }
 
+/** The ID as the engine writes it in a sentence: an app module has its tier there. */
+export const qualifiedModuleId = (moduleId: string): string => (moduleTier(moduleId) === null ? `${APP_TIER}.${moduleId}` : moduleId);
+
 /**
  * User-facing names for the settings groups that belong to no app. `entry`
  * names one restore entry of such a module: a Windows or desktop settings module

@@ -58,6 +58,7 @@
     "--name",
     "--sanitize",
     "--portable",
+    "--discover",
     "--update",
     "--include-runtimes",
     "--include-store-apps",
@@ -69,7 +70,6 @@
     "--pin",
     "--driver",
     "--only",
-    "--exclude",
     "--share"
    ]
   },
@@ -122,8 +122,6 @@
    "flags": [
     "--manifest",
     "--choices",
-    "--only",
-    "--target",
     "--json",
     "--events"
    ]
@@ -227,6 +225,9 @@
     "--events"
    ]
   }
+ },
+ "features": {
+  "profileInspection": true
  },
  "platform": {
   "os": "linux"

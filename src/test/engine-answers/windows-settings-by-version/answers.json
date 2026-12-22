@@ -1,134 +1,90 @@
 {
- "plan": {
-  "data": {
-   "target": "linux",
-   "manifest": {
-    "path": "/mnt/profile/manifest.jsonc",
-    "name": "example",
-    "hash": "e6efe14ca9279033"
-   },
-   "plan": {
-    "total": 3,
-    "toInstall": 2,
-    "alreadyPresent": 0,
-    "skipped": 1
-   },
-   "actions": [
-    {
-     "type": "app",
-     "id": "burntsushi-ripgrep-msvc",
-     "ref": "ripgrep",
-     "driver": "nix",
-     "currentStatus": "missing",
-     "plannedAction": "install",
-     "displayName": "ripgrep",
-     "mapping": {
-      "sourceId": "winget:BurntSushi.ripgrep.MSVC",
-      "class": "exact",
-      "outcome": "same_app",
-      "moduleId": "apps.ripgrep"
-     }
-    },
-    {
-     "type": "app",
-     "id": "git-git",
-     "ref": "git",
-     "driver": "nix",
-     "currentStatus": "missing",
-     "plannedAction": "install",
-     "displayName": "Git",
-     "mapping": {
-      "sourceId": "winget:Git.Git",
-      "class": "exact",
-      "outcome": "same_app",
-      "moduleId": "apps.git"
-     }
-    },
-    {
-     "type": "app",
-     "id": "poetry",
-     "ref": "",
-     "driver": "catalog",
-     "currentStatus": "skipped",
-     "plannedAction": "skip",
-     "displayName": "Poetry",
-     "reason": "unsupported_on_linux",
-     "message": "No linux install in the catalogue",
-     "mapping": {
-      "sourceId": "winget:Python.Poetry",
-      "reason": "unsupported_on_linux",
-      "class": "unsupported",
-      "outcome": "unknown",
-      "moduleId": ""
-     }
-    }
-   ],
-   "modules": [
-    {
-     "moduleId": "apps.ripgrep",
-     "displayName": "ripgrep",
-     "appIds": [
-      "burntsushi-ripgrep-msvc"
-     ],
-     "files": "stays"
-    },
-    {
-     "moduleId": "apps.poetry",
-     "displayName": "Poetry",
-     "appIds": [
-      "poetry"
-     ],
-     "files": "stays"
-    }
-   ],
-   "warnings": [
-    {
-     "code": "config_not_carried",
-     "message": "Local configuration and checks not carried to this system."
-    }
-   ]
+ "inspect": {
+  "profile": {
+   "name": "example",
+   "capturedAt": "2026-03-14T09:00:00Z",
+   "manifestVersion": 2,
+   "manifestPath": "/mnt/profile/manifest.jsonc"
   },
-  "events": [
+  "apps": [
    {
-    "event": "phase",
-    "phase": "plan"
+    "id": "app:git-git:1",
+    "manifestAppId": "git-git",
+    "displayName": "Git",
+    "packageRefs": [
+     "Git.Git"
+    ],
+    "hasSettings": false
    },
    {
-    "event": "item",
-    "id": "poetry",
-    "driver": "catalog",
-    "name": "Poetry",
-    "status": "skipped",
-    "reason": "unsupported_on_linux",
-    "message": "No linux install in the catalogue"
+    "id": "app:poetry:1",
+    "manifestAppId": "poetry",
+    "displayName": "Poetry",
+    "packageRefs": [
+     "Python.Poetry"
+    ],
+    "hasSettings": false
    },
    {
-    "event": "item",
-    "id": "ripgrep",
-    "driver": "nix",
-    "name": "ripgrep",
-    "status": "missing",
-    "reason": "",
-    "message": "install"
-   },
-   {
-    "event": "item",
-    "id": "git",
-    "driver": "nix",
-    "name": "Git",
-    "status": "missing",
-    "reason": "",
-    "message": "install"
-   },
-   {
-    "event": "summary",
-    "phase": "plan",
-    "total": 3,
-    "success": 2,
-    "skipped": 1,
-    "failed": 0
+    "id": "app:burntsushi-ripgrep-msvc:1",
+    "manifestAppId": "burntsushi-ripgrep-msvc",
+    "displayName": "ripgrep",
+    "packageRefs": [
+     "BurntSushi.ripgrep.MSVC"
+    ],
+    "hasSettings": false
    }
-  ]
+  ],
+  "settingsApps": [
+   {
+    "id": "settings:module:poetry",
+    "displayName": "Poetry",
+    "associationStatus": "unresolved",
+    "ownerId": null,
+    "appId": null,
+    "appIncluded": false,
+    "packageRefs": [],
+    "moduleIds": [
+     "apps.poetry"
+    ],
+    "candidateAppIds": [],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:module:ripgrep",
+    "displayName": "ripgrep",
+    "associationStatus": "unresolved",
+    "ownerId": null,
+    "appId": null,
+    "appIncluded": false,
+    "packageRefs": [],
+    "moduleIds": [
+     "apps.ripgrep"
+    ],
+    "candidateAppIds": [],
+    "capturedEntryCount": 2,
+    "settingIds": []
+   }
+  ],
+  "warnings": [
+   {
+    "code": "PROFILE_INSPECT_SNAPSHOT",
+    "message": "A saved module snapshot could not be verified.",
+    "impact": "inventory_incomplete"
+   },
+   {
+    "code": "PROFILE_INSPECT_SNAPSHOT",
+    "message": "A saved module snapshot could not be verified.",
+    "impact": "inventory_incomplete"
+   }
+  ],
+  "summary": {
+   "appCount": 3,
+   "settingsRowCount": 2,
+   "verifiedSettingsAppCount": 0,
+   "unidentifiedSettingsRowCount": 2
+  }
  },
  "apply": {
   "data": {
@@ -137,7 +93,7 @@
    "manifest": {
     "path": "/mnt/profile/manifest.jsonc",
     "name": "example",
-    "hash": "e6efe14ca9279033"
+    "hash": ""
    },
    "summary": {
     "total": 3,
@@ -157,7 +113,6 @@
      "mapping": {
       "sourceId": "winget:BurntSushi.ripgrep.MSVC",
       "class": "exact",
-      "outcome": "same_app",
       "moduleId": "apps.ripgrep"
      }
     },
@@ -172,7 +127,6 @@
      "mapping": {
       "sourceId": "winget:Git.Git",
       "class": "exact",
-      "outcome": "same_app",
       "moduleId": "apps.git"
      }
     },
@@ -189,7 +143,6 @@
       "sourceId": "winget:Python.Poetry",
       "reason": "unsupported_on_linux",
       "class": "unsupported",
-      "outcome": "unknown",
       "moduleId": ""
      }
     }
@@ -250,7 +203,7 @@
    "manifest": {
     "path": "/mnt/profile/manifest.jsonc",
     "name": "example",
-    "hash": "e6efe14ca9279033"
+    "hash": ""
    },
    "summary": {
     "total": 3,
@@ -270,7 +223,6 @@
      "mapping": {
       "sourceId": "winget:BurntSushi.ripgrep.MSVC",
       "class": "exact",
-      "outcome": "same_app",
       "moduleId": "apps.ripgrep"
      }
     },
@@ -285,7 +237,6 @@
      "mapping": {
       "sourceId": "winget:Git.Git",
       "class": "exact",
-      "outcome": "same_app",
       "moduleId": "apps.git"
      }
     },
@@ -302,7 +253,6 @@
       "sourceId": "winget:Python.Poetry",
       "reason": "unsupported_on_linux",
       "class": "unsupported",
-      "outcome": "unknown",
       "moduleId": ""
      }
     }
@@ -355,6 +305,5 @@
     "failed": 0
    }
   ]
- },
- "parts": []
+ }
 }
