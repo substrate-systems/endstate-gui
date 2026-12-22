@@ -41,6 +41,7 @@
     "engine:smoke-installer": "node scripts/smoke-packaged-engine.mjs",
     "engine:audit-linux-package": "node scripts/audit-linux-package.mjs",
     "engine:refresh": "node scripts/refresh-engine.mjs",
+    "engine:record-answers": "node scripts/record-engine-answers.mjs",
     "test:bridge": "node --test scripts/bridge-session.test.cjs scripts/dev-bridge.test.cjs"
   },
   "dependencies": {

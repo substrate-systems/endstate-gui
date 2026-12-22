@@ -2,7 +2,7 @@
  * Records what a real engine answers on Linux to the profiles in `src/test/engine-answers/`, for the fake engines of
  * the unit and browser tests. The profiles are invented; the answers are not edited.
  *
- *   node scripts/record-engine-answers.mjs <engine binary> <engine root with modules/ and catalog/>
+ *   npm run engine:record-answers -- <engine binary> <engine root with modules/ and catalog/>
  *
  * Needs bwrap, nix, rpm and flatpak. The engine sees an empty home, no installed package, no network and no other
  * program of this computer, so an answer says nothing about the computer that recorded it. Every run is a dry run.
