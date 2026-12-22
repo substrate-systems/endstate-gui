@@ -78,12 +78,11 @@ import { DestinationSetupDetails, NEEDS_SETUP, programIdentity, reasonText, Setu
 import { SetupRunControls, type UndoReport } from './setup-run-controls';
 import { UndoFacts } from './undo-facts';
 import { finishRestore, passRestore, revertChanges, undoRunFiles, type RevertResult, type RollbackResult } from '@/lib/run-undo';
-import { lookAtOwnUndo, lookAtUndo, offerWaits, settingsResult, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
+import { lookAtOwnUndo, lookAtUndo, offerWaits, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { allEntries, entriesOf } from '@/lib/join-apps';
 import { GOES_ON, type UndoRefusal } from '@/lib/undo-refusal';
-import { problem, settingFacts, type UndoResult } from '@/lib/undo-result';
-import type { SetupRecord } from '@/lib/setup-record';
+import { problem, settingFacts, undoResult, type UndoResult } from '@/lib/undo-result';
 import { useOneRun } from '@/lib/use-one-run';
 
 /** The outcomes of a setup after which the same consent can simply be given again. */
@@ -497,16 +496,13 @@ interface UndoView {
   /** Set by a setup's own card: only that setup's settings may be undone from there. */
   ownRunId?: string;
   result?: UndoResult;
-  /** The undo of the apps that the setup installed, after an undo of its settings alone. */
-  next?: UndoOutlook['others'];
 }
 
 const UNDO_LOOK: Record<UndoResult['title'], { icon: typeof Info; color: string; border: string }> = {
-  Undone: { icon: CheckCircle2, color: 'text-green-500', border: 'border-l-green-500/50' },
-  'Settings undone': { icon: CheckCircle2, color: 'text-green-500', border: 'border-l-green-500/50' },
+  'Undo finished': { icon: CheckCircle2, color: 'text-green-500', border: 'border-l-green-500/50' },
   'Partly undone': { icon: Info, color: 'text-amber-500', border: 'border-l-amber-500/50' },
   'Nothing was undone': { icon: Info, color: 'text-muted-foreground', border: 'border-l-muted-foreground/30' },
-  'Undo did not finish': { icon: XCircle, color: 'text-red-500', border: 'border-l-red-500/50' },
+  'Undo ran into a problem': { icon: XCircle, color: 'text-red-500', border: 'border-l-red-500/50' },
 };
 
 /** What of other setups can be undone, or why it cannot. */
@@ -591,10 +587,6 @@ export function SetupFlow({
     const named = (applyResult && !applyResult.dryRun ? allEntries(applyResult.actions) ?? [] : []).filter(action => action.ref && action.name);
     if (named.length) setAppliedActions(earlier => [...named, ...earlier.filter(old => !named.some(action => action.ref === old.ref))]);
   }, [applyResult]);
-  // What each setup of this session did, by run id, and what undos have put back since. It stays after "Back to profiles",
-  // so that an undo from the profile list knows as much as one from the setup's own results. A restart loses it.
-  const [records, setRecords] = useState<Record<string, SetupRecord>>({});
-  const keepRecord = (runId: string) => (record: SetupRecord) => setRecords(known => ({ ...known, [runId]: record }));
   const [errorMessage, setErrorMessage] = useState('');
   const [errorRemediation, setErrorRemediation] = useState<string | null>(null);
   const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
@@ -1003,7 +995,6 @@ export function SetupFlow({
         onlyAppIds: options?.onlyAppIds,
         restoredModules: options?.restoreIntent === 'apps-and-settings' ? options.selectedModules ?? [] : [],
       });
-      if (result.stateRunId && !result.dryRun) keepRecord(result.stateRunId)(result);
       setPhase('apply-done');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Apply failed');
@@ -1076,13 +1067,12 @@ export function SetupFlow({
     const settings = finishes ? await finishRestore(undoSources.revert)
       : await (passes ? passRestore : undoRunFiles)(revert, main.runId);
     const runId = finishes ? null : main.runId;
-    const { result, next } = settings ? await settingsResult(undoSources, main?.setup ?? '', {
-      settings, runId, nameOf, record: runId ? records[runId] : undefined, onWindows: hostOs === 'windows',
-    }) : {};
-    if (runId && result?.record) keepRecord(runId)(result.record);
+    const result = settings && undoResult({
+      settings, runId, nameOf, onWindows: hostOs === 'windows', homeManager: runId === applyResult?.stateRunId && applyResult?.homeManager?.activated,
+    });
     if (!result || (passes && result.title === 'Nothing was undone')) return lookForUndo(ownRunId);
     setUnfinishedRestore(result.unfinished ?? null);
-    setUndo({ ...undo, result, next });
+    setUndo({ ...undo, result });
     setPhase('undo-done');
     if (result.changed) onUndoComplete?.(result);
   });
@@ -2464,8 +2454,9 @@ export function SetupFlow({
                     restored={runRestored}
                     onUndone={report => setUndone({ ...report, runId: applyResult.stateRunId! })}
                     onUndoing={setCardUndoing}
-                    record={records[applyResult.stateRunId]}
-                    onRecord={keepRecord(applyResult.stateRunId)}
+                    actions={applyResult.actions}
+                    settings={applyResult.settings}
+                    homeManager={applyResult.homeManager?.activated}
                     undoneAbove={runUndone}
                   />
                 )}
@@ -2517,6 +2508,8 @@ export function SetupFlow({
         {phase === 'undo-rollback' && undo?.outlook.main?.rollback && (() => {
           const { main, others } = undo.outlook;
           const { runId, setup, rollback, revert, skipPending } = main!;
+          // The run on screen knows what it did; no other run's data may stand in for it.
+          const shown = applyResult?.stateRunId === runId ? applyResult : null;
           return (
           <motion.div
             key="undo-rollback"
@@ -2543,9 +2536,10 @@ export function SetupFlow({
                   runId={runId!}
                   restored={!!revert}
                   onUndoing={setCardUndoing}
-                  record={records[runId!]}
-                  onRecord={keepRecord(runId!)}
+                  actions={shown?.actions}
                   earlierActions={appliedActions}
+                  settings={shown?.settings}
+                  homeManager={shown?.homeManager?.activated}
                 />
                 <OtherUndos others={others} disabled={cardUndoing} onShow={showOtherUndo} />
                 <div className="mt-6">
@@ -2713,9 +2707,9 @@ export function SetupFlow({
 
         {/* Undo: the result, or why the engine refuses it before it starts */}
         {(phase === 'undo-done' || phase === 'undo-error') && undo && (() => {
-          const { outlook: { obstacle, others }, result, next = [], ownRunId } = undo;
+          const { outlook: { obstacle, others }, result, ownRunId } = undo;
           const { title, facts } = result ?? { title: obstacle!.title, facts: problem(false, obstacle!) };
-          const { icon: Icon, color, border } = UNDO_LOOK[result?.title ?? 'Undo did not finish'];
+          const { icon: Icon, color, border } = UNDO_LOOK[result?.title ?? 'Undo ran into a problem'];
           const refusal = result ? result.unfinished : obstacle;
           // From a setup's own card, finishing a restore could reach another setup's settings.
           const offered = refusal?.offerUndo && !ownRunId;
@@ -2738,7 +2732,7 @@ export function SetupFlow({
                   <UndoFacts facts={facts} />
                   {offered && <p className="text-xs text-muted-foreground">{GOES_ON}</p>}
                 </div>
-                <OtherUndos others={left ? others : next} onShow={showOtherUndo} />
+                {left && <OtherUndos others={others} onShow={showOtherUndo} />}
                 <div className="flex items-center gap-3">
                   {offered ? (
                     <Button onClick={handleExecuteUndo} className="bg-amber-600 hover:bg-amber-700 text-white">{refusal.tried ? 'Try again' : 'Undo'}</Button>

@@ -56,14 +56,8 @@
  * A coming engine names what a live revert changed back before it failed, in the message alone          =
  *
  * Each command can also give no answer, lose its answer after the work, or succeed without data.
- *
- * It is also a small computer. `computer` holds what is in each file and which apps are there, and only what an
- * engine really does changes it: a setup when the test starts, and later the live commands. So a test can
- * hold a screen against the computer, and not against a rule about the fields of an answer. `result` is what
- * the setup said it did, which the app has only while it runs.
  */
-import type { SetupRecord } from '../lib/setup-record';
-import type { EndstateError, EndstateGenerationsData, EndstateRevertData, EndstateRollbackData, RestoreResult, RevertResultItem } from '../types';
+import type { EndstateError, EndstateGenerationsData, EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
 
 export const OLD_RUN = 'apply-20261219-100000-000-aaaaaaaa-host';
 export const NEW_RUN = 'apply-20261221-080000-000-bbbbbbbb-host';
@@ -84,14 +78,8 @@ export interface UndoRun {
   files?: string[];
   /** Files of the run with nothing to put back, because it left them as they were. */
   inPlace?: string[];
-  /** Files that the run replaced without a copy. A revert says the same of them as of `inPlace`, and they keep its content. */
-  replaced?: string[];
   /** Files that the person edited after the run restored them. The engine refuses to undo the run's restore, also in a preview. */
   editedFiles?: string[];
-  /** Files that the run could not finish. It left half of one, and a revert has nothing to put back for it. */
-  failed?: string[];
-  /** Files of a set of settings that failed. The engine put them back itself, and no revert lists them. */
-  rolledBack?: string[];
   /** Desktop settings that changed after the run, so its undo leaves them. */
   edited?: string[];
   /** Desktop settings that the run restored. */
@@ -127,10 +115,6 @@ const STORE = '/state/config-restore';
 const RECORD = `${STORE}/v1/transactions/record-1`;
 const OTHER_FILE = '/home/example/.otherrc';
 const OTHER_SETTING = 'kconfig:kwinrc[Windows]ElectricBorder';
-/** What a run changes on the computer beside files and the apps that it names. */
-export const PACKAGES = 'the packages that it updated';
-export const PREFERENCE = 'the preference of its first app';
-export const HOME_MANAGER = 'the files of Home Manager';
 /** The run of an interrupted restore that no test names. */
 const OTHER_RUN = 'apply-20261220-100000-000-dddddddd-host';
 export const NOT_WRITTEN = 'Cannot undo theme of Example in /home/example/.config/example.json: permission denied. Check that Endstate can read and write that file, then undo again.';
@@ -202,69 +186,11 @@ export class UndoEngine {
   /** Runs before the command of this name answers, for a change between a preview and its undo. */
   before: Partial<Record<Call, () => void | Promise<void>>> = {};
 
-  /** What each file, setting and app on the computer holds now. One that is not here does not exist. */
-  readonly computer: Record<string, string | undefined> = {};
-  /** The same before each run. */
-  private readonly earlier: Record<string, Record<string, string | undefined>> = {};
-  /** The runs as they were set up, whatever an undo has changed since. */
-  private readonly setUp: UndoRun[];
-
   /** `runs` is ordered newest first. */
-  constructor(readonly runs: UndoRun[]) {
-    this.setUp = structuredClone(runs);
-    for (const run of this.setUp) for (const file of run.inPlace ?? []) this.computer[file] = 'original';
-    for (const run of [...this.setUp].reverse()) {
-      this.earlier[run.id] = { ...this.computer };
-      const now = `from ${run.id}`;
-      const put = (keys: string[] = [], content = now) => keys.forEach((key) => { this.computer[key] = content; });
-      if (!run.appsUndone && !run.passed) put([...run.apps ?? [], ...(run.apps && !run.apps.length ? [PACKAGES] : [])]);
-      if (run.preferences && !run.preferenceUndone && !run.appsUndone) put([PREFERENCE], run.preferenceEdited ? 'edited' : now);
-      if (run.homeManager) put([HOME_MANAGER]);
-      put(run.replaced);
-      put(run.failed, `half ${now}`);
-      if (!run.filesUndone) {
-        put([...run.files ?? [], ...run.desktop ?? []]);
-        put([...run.editedFiles ?? [], ...run.edited ?? []], 'edited');
-      }
-    }
-  }
-
-  /** The keys of what a run changed and that are not as they were before it. */
-  notBack(id: string): string[] {
-    const run = this.setUp.find((one) => one.id === id)!;
-    const changed = [
-      ...run.apps ?? [], ...(run.apps ? [PACKAGES] : []), ...(run.preferences ? [PREFERENCE] : []), ...(run.homeManager ? [HOME_MANAGER] : []),
-      ...[run.files, run.desktop, run.edited, run.editedFiles, run.replaced, run.failed].flatMap((files) => files ?? []),
-    ];
-    return changed.filter((key) => this.computer[key] !== this.earlier[id][key]);
-  }
-
-  /** What a run changed becomes what it was before. */
-  private putBack(run: UndoRun | undefined, keys: string[]) {
-    if (run) keys.forEach((key) => { this.computer[key] = this.earlier[run.id][key]; });
-  }
+  constructor(readonly runs: UndoRun[]) {}
 
   run(id: string) {
     return this.runs.find((run) => run.id === id)!;
-  }
-
-  /** The run's own result. Its rows tell a file that was in place from one that the run replaced without a copy. */
-  result(id: string): SetupRecord {
-    const run = this.setUp.find((one) => one.id === id)!;
-    const { apps = [], preferences, homeManager, files = [], desktop = [], edited = [], editedFiles = [], replaced = [], failed = [], rolledBack = [], inPlace = [] } = run;
-    const rows = (targets: string[], status: RestoreResult['status'], more: Partial<RestoreResult> = {}): RestoreResult[] =>
-      targets.map((target) => ({ id: target, source: 'payload', target, status, backupCreated: false, targetExistedBefore: true, ...more }));
-    return {
-      // The engine also calls a package installed that it only updated.
-      actions: (run.apps && !apps.length ? [PACKAGES] : apps).map((ref) => ({ type: 'app', id: ref, ref, driver: 'flatpak', name: ref, status: 'installed' })),
-      settings: preferences ? [{ appId: 'example', moduleId: 'apps.example', id: 'theme', class: 'exact', status: 'applied' }] : [],
-      ...(homeManager && { homeManager: { activated: true } }),
-      configResolutions: rolledBack.map(() => ({ captureId: 'set', status: 'rolled_back' })),
-      restoreItems: [
-        ...rows([...files, ...desktop, ...edited, ...editedFiles], 'restored', { backupCreated: true }), ...rows(replaced, 'restored'),
-        ...rows(failed, 'failed'), ...rows(rolledBack, 'failed', { captureId: 'set' }), ...rows(inPlace, 'skipped_up_to_date'),
-      ],
-    };
   }
 
   private async call(call: Call, run: string | undefined, work: () => never): Promise<never> {
@@ -288,7 +214,7 @@ export class UndoEngine {
   rollbackTo(runId: string) {
     const target = this.run(runId);
     const newer = this.runs.slice(0, this.runs.indexOf(target)).filter((run) => run.apps && !run.noAnchor && !run.appsUndone);
-    newer.forEach((run) => { run.passed = true; this.putBack(run, [...run.apps!, PACKAGES]); });
+    newer.forEach((run) => { run.passed = true; });
     this.wentBack.unshift(
       { runId: 'rollback-to', rollback: true, backend: 'nix', native: '6', revertedNativeAfter: this.number(target) },
       { runId: 'rollback-to', rollback: true, backend: 'flatpak', removedRefs: newer.flatMap((run) => run.apps!) },
@@ -316,7 +242,6 @@ export class UndoEngine {
     const run = this.runs.find(({ id }) => id === this.interruptedRun);
     if (!dryRun && !this.recovery.includes('waits')) {
       this.records = 'fine';
-      if (this.recovery.includes('puts back')) this.putBack(run, run?.files ?? []);
       if (run) run.filesUndone = true;
     }
     return {
@@ -390,7 +315,6 @@ export class UndoEngine {
       return failed('Cannot restore a previous preference. Package removal did not start.', 'failed');
     }
     run.preferenceUndone ||= undoesPreference && !waits;
-    if (undoesPreference && !waits && !kept) this.putBack(run, [PREFERENCE]);
     if (this.stops === 'profile' && switches) return failed('The package profile could not be switched.', 'reverted');
     const failedRefs = going.filter((ref) => this.stuck.includes(ref));
     const removedRefs = going.filter((ref) => !failedRefs.includes(ref));
@@ -401,7 +325,6 @@ export class UndoEngine {
     const partial = failedRefs.length > 0 || waits;
     run.removed = [...run.removed ?? [], ...removedRefs];
     run.appsUndone = !partial;
-    this.putBack(run, [...removedRefs, ...(switches && !partial ? [PACKAGES] : [])]);
     const did = data('reverted', {
       removedRefs, ...(failedRefs.length && { failedRefs }), ...(partial && { partial }), ...((removedRefs.length || !partial) && { newGeneration: 9 }),
     });
@@ -439,12 +362,11 @@ export class UndoEngine {
     }));
     const waiting = pending(recovered.waits, OTHER_RUN);
     for (const run of this.runs) {
-      if (!(run.files || run.inPlace || run.replaced || run.failed || run.edited || run.editedFiles || run.desktop) || run.filesUndone) continue;
+      if (!(run.files || run.inPlace || run.edited || run.editedFiles || run.desktop) || run.filesUndone) continue;
       if (run.editedFiles) {
-        const [target] = run.editedFiles;
         return answer('revert', undefined, {
-          code: 'RESTORE_FAILED', message: 'Configuration set cannot be reverted.', detail: { reason: 'target_changed_since_restore', target, diagnostic: `${target}: target changed since the restore` },
-          remediation: `Change ${target} back to the state the restore wrote or to its earlier state, then revert again.`,
+          code: 'RESTORE_FAILED', message: 'Configuration set cannot be reverted.', detail: { reason: 'target_changed_since_restore', target: run.editedFiles[0] },
+          remediation: `Change ${run.editedFiles[0]} back to the state the restore wrote or to its earlier state, then revert again.`,
         });
       }
       const refuses = !!run.desktop && (run.waits === 'on write' ? !dryRun : !!run.waits);
@@ -453,14 +375,13 @@ export class UndoEngine {
         waiting.push(...pending(run.desktop!, run.id));
         // Nothing names a run of which all that is left waits. Only the flag passes it, or an interrupted one.
         if (run.waits === 'interrupted') continue;
-        if (!now.files!.length && !now.inPlace && !now.replaced && !now.failed && !now.edited) {
+        if (!now.files!.length && !now.inPlace && !now.edited) {
           if (skipPending) continue;
           break;
         }
       }
       if (!dryRun) {
-        this.putBack(run, now.files!);
-        if (refuses) run.files = run.inPlace = run.replaced = run.failed = run.edited = undefined;
+        if (refuses) run.files = run.inPlace = run.edited = undefined;
         else run.filesUndone = true;
         this.calls[this.calls.length - 1] += ` ${run.id}`;
       }
@@ -475,7 +396,7 @@ export class UndoEngine {
       files.map((file) => ({ id: file, targetPath: file, type: 'revert', status, reason }));
     const changed = [...recovered.back, ...run?.files ?? []];
     const kept = [...recovered.kept, ...run?.edited ?? []];
-    const skipped = [...run?.inPlace ?? [], ...run?.replaced ?? [], ...run?.failed ?? []];
+    const skipped = run?.inPlace ?? [];
     return answer<EndstateRevertData>('revert', {
       dryRun, revertedRestoreRunId: run?.id ?? null, revertCount: changed.length, skipCount: skipped.length, failCount: 0,
       // Finishing an interrupted restore keeps no copy.

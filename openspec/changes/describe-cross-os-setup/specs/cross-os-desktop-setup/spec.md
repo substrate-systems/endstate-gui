@@ -306,29 +306,29 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 
 ### Requirement: One function writes the result of an undo
 
-The GUI SHALL turn the live answers of `rollback` and `revert` into the result of an undo in one place, and every screen that shows a result SHALL show that text. Each sentence below the title SHALL state one fact that the answer, or the GUI's own record of the setup, reports.
+The GUI SHALL turn the live answers of `rollback` and `revert` into the result of an undo in one place, and every screen that shows a result SHALL show that text. Each sentence below the title SHALL state one fact that an answer, or the setup's own result, reports.
 
 #### Scenario: The title of a result
 
 - **WHEN** a confirmed undo ends
-- **THEN** the title is "Undone" when something went back and the proof covers every part of the setup, "Settings undone" when only the apps that this undo does not cover stay, and "Partly undone" when something went back otherwise
-- **AND** a result that is "Partly undone" says what is open, or that the GUI cannot tell
-- **AND** it is "Nothing was undone" when nothing went back and no command returned an error
-- **AND** it is "Undo did not finish", with the engine's message, when a command returned an error or no result and no field proves a change
+- **THEN** the title is "Undo ran into a problem", with the engine's message, when a live command returned an error or no result
+- **AND** otherwise it is "Nothing was undone" when no field of an answer shows that something went back
+- **AND** otherwise it is "Partly undone" when an entry of the setup that the user asked to undo failed, was kept or waits, when a part of the undo did not run, or when the live revert names another run
+- **AND** otherwise it is "Undo finished"
+- **AND** an undo that was asked for no setup counts every entry that waits, and may name any run
 - **AND** an answer without one of its lists gives the title that its other fields support
 
 #### Scenario: The engine has nothing to put back for a file
 
-- **WHEN** the engine skips entries of a settings undo, for which it gives one reason whether a file was in place before the setup or the setup replaced it without a copy
-- **THEN** the GUI says how many files had nothing to put back
-- **AND** it says that files of the setup stay, and does not call the undo complete, when the setup's record shows that it wrote such a file
-- **AND** when the record does not show what the setup did to such a file, it says that Endstate does not say whether the setup changed it, only for the files that this is true of, and does not call the undo complete
+- **WHEN** the engine skips an entry of a settings undo, for which it gives one reason whatever the cause
+- **THEN** the GUI says "Left as it is" with the name of the file or setting, and gives no cause
+- **AND** it does not say this of a path that the same answer put back
 
 #### Scenario: The files that a setup placed
 
-- **WHEN** a result or a preview shows the undo of a run whose record lists restored files
-- **THEN** the GUI counts each file as put back only when an answer of the revert that covers that run lists it as put back
-- **AND** when the revert has nothing of that run, it says that files may stay and does not call the undo complete
+- **WHEN** a result or a preview shows the undo of a run that restored files
+- **THEN** the GUI counts a file as put back only when an answer of the revert lists it as put back
+- **AND** when something went back and the run's own result says that it activated a Home Manager configuration, the result says that the files that Home Manager placed stay as they are
 - **AND** a preview never says that files stay while it offers to put them back
 
 #### Scenario: The owner of a setting
@@ -338,29 +338,21 @@ The GUI SHALL turn the live answers of `rollback` and `revert` into the result o
 - **AND** it calls that setup another one only beside a run that the undo was asked for
 - **AND** it names the setup that the undo was asked for as the owner too when the answer covers another run
 
-### Requirement: Undone needs proof for every part of the setup
+### Requirement: The result of an undo states what the undo did
 
-The title of a result SHALL say "Undone" only with proof that the apps, the files and the settings of the setup that the user asked to undo are as they were before it. What the setup changed SHALL come from the record that the GUI keeps of it, and what went back from the answers. A part that waits, failed, did not run or is not told SHALL count as open.
-
-#### Scenario: An undo from the profile list
-
-- **WHEN** the user leaves the results of a setup, and undoes that setup from the profile list while the GUI still runs
-- **THEN** the GUI holds that undo against the same record as an undo from the setup's own results, so a full undo is "Undone" there too
-- **AND** what an earlier undo of that setup has proven to be back still counts
+The result of an undo SHALL say what the undo did, as its live answers report it. It SHALL NOT say that the computer, or any part of the setup, is as it was before the setup, because only the engine can know that.
 
 #### Scenario: An undo of the settings alone
 
-- **WHEN** an undo has no part for the apps, and there is proof that every file, setting and app preference of the setup is as it was before while an app that the setup installed is still there
-- **THEN** the title is "Settings undone", shown as a success, and the result says that the apps of the setup stay installed
-- **AND** on Windows it says that Windows Settings can remove them
-- **AND** on Linux and macOS it offers the undo of those apps when the engine can run it now
-- **AND** the title is "Partly undone" when the engine's history no longer holds those apps, when an earlier undo of them did not finish, or when a file, a setting or an app preference is not proven back
+- **WHEN** an undo has no part for the apps
+- **THEN** the result says that this undo does not cover apps or app preferences
+- **AND** on Windows it says that Windows Settings can remove an app
+- **AND** on Linux and macOS it says that Undo changes in the profile list shows what else can be undone
 
 #### Scenario: An undo after a restart
 
-- **WHEN** the GUI has started again since the setup, so it has no record of what the setup changed
-- **THEN** the title is never "Undone"
-- **AND** when something went back and no other sentence says what is open, the result says that the GUI has no record of the setup and cannot tell whether everything is back
+- **WHEN** the GUI has started again since the setup
+- **THEN** the same answers give the same title as before the restart
 
 ### Requirement: Undo changes names the setup and the reason
 

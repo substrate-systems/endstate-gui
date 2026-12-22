@@ -39,11 +39,11 @@ For the low-level JSONL event schema, see `../endstate/docs/event-contract.md`.
 - Failed (verification error)
 
 ### Undo (result titles: "what did the undo do?")
-- Undone (something went back, and there is proof that every app, file and setting of the setup that was asked for is as it was before)
-- Settings undone (the same proof for every file and setting, and only the apps of the setup stay, because this undo has no part for apps)
-- Partly undone (something went back, without either proof: a part waits, failed, stayed or did not run, or Endstate cannot tell)
-- Nothing was undone (nothing went back, and no error)
-- Undo did not finish (an error, and nothing in the answer shows that something went back)
+The first one that fits is the title:
+- Undo ran into a problem (a live command returned an error or no answer)
+- Nothing was undone (no answer shows that something went back)
+- Partly undone (something went back, and a part of the setup that was asked for failed, waits, was kept or did not run)
+- Undo finished (something went back, and none of the above)
 
 ## Rules
 
@@ -505,14 +505,14 @@ Artifact visibility is required (the produced artifact is always surfaced).
 
 **MUST rules:**
 - `undoResult` in `src/lib/undo-result.ts` writes the whole result of an undo: the title and one sentence for each fact. No screen derives a title or a result sentence of its own.
-- Each fact comes from one field of the engine's live answer. A preview, the setup's own record or the path of a copy never proves that something went back.
-- **Undone** needs proof for every part of the setup: its apps, its files and its settings. The record that the app keeps of the setup says what it changed, and the answers say what went back. What did not run or is not told is open. After a restart there is no record, so the result is never **Undone** and says so.
-- The engine gives one reason for each file that it skips, so the result counts those files. Only the setup's record can say that such a file stays or was in place before; for a file that it does not settle, the result says that Endstate does not tell.
-- **Settings undone** is a success: everything that this undo covers is back. The result says that the apps stay installed. On Windows it names Windows Settings as the way to remove them. On Linux and macOS it offers the undo of the apps, only when the engine can run it now.
+- The result states what the undo did, as the live answers say it. It never says that the computer, or the setup, is as it was before: only the engine can know that. So no title is "Undone".
+- Each fact copies one field of the engine's live answer. A preview, the setup's own result or the path of a copy never proves that something went back. Only the note on the files of Home Manager comes from the setup's own result.
+- A file or setting that the engine skipped reads "Left as it is", with its name. The engine gives one reason for all of them, so the result gives none.
+- An undo that has no part for apps says so. On Windows it names Windows Settings as the way to remove an app. On Linux and macOS it names Undo changes in the profile list.
 - What waits of another setup is a fact with its owner. It never changes the title.
 - A preview never says that files stay while it offers to put them back.
 - A sentence names a setup as the owner of a setting only when the entry or the answer names a run.
-- An error keeps the engine's message word for word. Without proof of a change it is **Undo did not finish**, never "nothing" or "partly", because the engine can have changed something before it stopped.
+- An error keeps the engine's message word for word. The facts beside it still say what went back.
 
 **Rationale:** The engine lists what it did, what waits and what it kept in separate fields. A sentence that combines them can claim more than the answer shows.
 
