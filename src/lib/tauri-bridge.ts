@@ -240,6 +240,19 @@ export async function getBundleType(): Promise<BundleType | null> {
 }
 
 /**
+ * Whether the running AppImage can be updated where it lies: its folder is writable and belongs to
+ * this person alone. A runtime that cannot answer counts as no.
+ */
+export async function canReplaceAppImage(): Promise<boolean> {
+  try {
+    return (await invoke<boolean>('can_replace_appimage')) === true;
+  } catch (err) {
+    console.warn('[updater] could not check the AppImage folder:', err);
+    return false;
+  }
+}
+
+/**
  * Whether the webview runs on Linux, which a Tauri webview reports as WebKitGTK. Only the
  * update gate asks, to tell an unstamped Linux binary from an unstamped Windows or macOS one.
  * The engine's host OS cannot serve: it arrives only after the capabilities load, and the

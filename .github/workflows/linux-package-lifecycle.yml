@@ -3,9 +3,8 @@ name: linux-package-lifecycle
 # Installs the built deb on Ubuntu and the built rpm in a Fedora container, then
 # runs scripts/check-installed-linux-package.sh against each: the engine runs
 # from the installed path, a CLI install keeps the `endstate` command, and
-# removal leaves no files. The deb is also upgraded by the updater's own install
-# command. The rpm is reinstalled instead, because Fedora refuses that command
-# for an unsigned rpm.
+# removal leaves no files. The deb is also upgraded from an older build. The rpm is
+# reinstalled instead, because no older rpm exists to upgrade from.
 # Called by bundle-check (unsigned packages) and by the release build (signed
 # packages) after the audit-linux-packages action has audited and kept the packages.
 

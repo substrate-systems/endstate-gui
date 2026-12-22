@@ -4,7 +4,7 @@ import { UpdatesCard } from './updates-card';
 import { getBundleType, isLinuxRuntime, type BundleType } from '@/lib/tauri-bridge';
 
 vi.mock('@/components/UpdatePrompt', () => ({ runUpdateCheck: vi.fn() }));
-vi.mock('@/lib/tauri-bridge', () => ({ isTauriRuntime: () => true, getBundleType: vi.fn(), isLinuxRuntime: vi.fn() }));
+vi.mock('@/lib/tauri-bridge', () => ({ isTauriRuntime: () => true, getBundleType: vi.fn(), isLinuxRuntime: vi.fn(), canReplaceAppImage: async () => true }));
 
 const NOT_AVAILABLE = 'Updates are not available for this build.';
 const checkButton = () => screen.getByRole('button', { name: 'Check for updates' });
@@ -21,7 +21,7 @@ describe('Updates card', () => {
     vi.mocked(isLinuxRuntime).mockReset();
   });
 
-  // A deb installs through the package manager and an AppImage in place; an rpm still checks, and then offers the release page.
+  // An AppImage updates in place; a deb or an rpm still checks, and then offers the release page.
   it.each(['deb', 'rpm', 'appimage'] as const)('offers the check on Linux for an installed %s', async (bundle) => {
     runtime(bundle, true);
     render(<UpdatesCard />);

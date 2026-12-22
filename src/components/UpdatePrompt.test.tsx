@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     openExternal: vi.fn().mockResolvedValue(undefined),
     getBundleType: vi.fn(),
     isLinuxRuntime: vi.fn(),
+    canReplaceAppImage: vi.fn(),
   };
 });
 
@@ -29,6 +30,7 @@ vi.mock('../lib/tauri-bridge', () => ({
   openExternal: mocks.openExternal,
   getBundleType: mocks.getBundleType,
   isLinuxRuntime: mocks.isLinuxRuntime,
+  canReplaceAppImage: mocks.canReplaceAppImage,
 }));
 
 /** An update as plugin-updater hands it over: download and install are separate steps. */
@@ -51,11 +53,12 @@ async function acceptUpdate(update: ReturnType<typeof anUpdate>) {
   prompt![1].action.onClick();
 }
 
-/** An installed deb on Linux, unless a test says otherwise. */
+/** An AppImage in a folder of the person's own, unless a test says otherwise. */
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getBundleType.mockResolvedValue('deb');
+  mocks.getBundleType.mockResolvedValue('appimage');
   mocks.isLinuxRuntime.mockReturnValue(true);
+  mocks.canReplaceAppImage.mockResolvedValue(true);
 });
 
 describe('Checking for an update', () => {
@@ -86,16 +89,22 @@ describe('Checking for an update', () => {
   );
 });
 
-describe('An update on an rpm install', () => {
-  // The release's rpm is unsigned, and Fedora's RPM refuses the plain `rpm -U` that the updater runs on it.
-  it('offers the release page and never the in-place install', async () => {
-    mocks.getBundleType.mockResolvedValue('rpm');
+describe('An update that Endstate does not install itself', () => {
+  // A deb or an rpm belongs to the system, and an AppImage is replaced only in a folder of the person's own.
+  it.each([
+    ['an installed deb', 'deb', true],
+    ['an installed rpm', 'rpm', true],
+    ['an AppImage that cannot be replaced where it lies', 'appimage', false],
+  ] as const)('offers the release page and never the in-place install for %s', async (_what, bundle, replaceable) => {
+    mocks.getBundleType.mockResolvedValue(bundle);
+    mocks.canReplaceAppImage.mockResolvedValue(replaceable);
     const update = anUpdate();
     mocks.check.mockResolvedValue(update);
     await runUpdateCheck();
 
     const prompt = mocks.toast.mock.calls.find(([title]) => String(title).includes('is available'));
     expect(prompt, 'the update prompt was not shown').toBeDefined();
+    expect(prompt![1].description).toBe('A new version is ready to download.');
     expect(prompt![1].action.label).toBe('Download');
 
     prompt![1].action.onClick();
@@ -112,7 +121,7 @@ describe('Installing an update', () => {
     expect(mocks.toast.error).not.toHaveBeenCalled();
   });
 
-  // An AppImage in a read-only folder, or a refused password prompt for a deb.
+  // An AppImage whose folder changed after the check, or a full disk.
   it('shows one plain line with the download link when the install fails, and does not try again', async () => {
     const update = anUpdate({ install: vi.fn().mockRejectedValue('Permission denied (os error 13)') });
     await acceptUpdate(update);

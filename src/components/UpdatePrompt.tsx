@@ -85,8 +85,8 @@ async function downloadAndInstall(update: Awaited<ReturnType<UpdaterModule['chec
   try {
     await update.install();
   } catch (err) {
-    // An AppImage that its folder does not let the updater rewrite, or a refused password
-    // prompt for a deb, ends here. The update is not retried: the person installs it.
+    // An AppImage that could not be rewritten after all, on a full disk for example, ends
+    // here. The update is not retried: the person installs it.
     toast.dismiss(progressId);
     console.error('[updater] install failed:', err);
     toast.error('Update could not be installed. Download the new version instead.', {

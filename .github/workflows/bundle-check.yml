@@ -17,8 +17,8 @@ name: bundle-check
 # kept as short-lived workflow artifacts so a person can launch them. The deb is
 # installed, upgraded and removed, and the rpm is installed, reinstalled and removed
 # (linux-package-lifecycle). The installed deb and AppImage then run the journey a
-# person takes (linux-journey), and update themselves through their own updater
-# against a local endpoint (linux-update).
+# person takes (linux-journey). Against a local endpoint the AppImage updates itself,
+# and the installed deb offers the download and installs nothing (linux-update).
 
 on:
   pull_request:
@@ -271,8 +271,9 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # Installs N, serves N+1 from a local endpoint and presses "Install and restart" in the installed app through
-  # WebDriver under a virtual display. The check then reads which executable the relaunched app runs.
+  # Starts N, serves N+1 from a local endpoint and presses what the app offers, through WebDriver under a virtual
+  # display. The AppImage installs the update and restarts; the check then reads which executable it runs. The
+  # installed deb opens the release page, and the check then proves that nothing was fetched or installed.
   linux-update:
     needs: [classify-bundle, linux-update-build]
     if: needs.classify-bundle.outputs.required == 'true'
@@ -304,11 +305,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb webkit2gtk-driver libfuse2
-          # The updater asks zenity or kdialog for a password when pkexec fails. A runner has neither, and a
-          # password dialog under a virtual display would hang the check; the updater then falls back to sudo.
-          sudo apt-get remove -y zenity kdialog || true
 
-      - name: Update the installed ${{ matrix.kind }} through its own updater
+      - name: Press the update that the ${{ matrix.kind }} offers
         env:
           KIND: ${{ matrix.kind }}
         run: |

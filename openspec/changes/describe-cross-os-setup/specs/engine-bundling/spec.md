@@ -40,17 +40,17 @@ The initial Linux release SHALL verify AppImage and deb packages on advertised a
 #### Scenario: A built deb is installed and upgraded before it ships
 
 - **WHEN** the release workflow has built and signed the Linux packages
-- **THEN** it SHALL install the deb on Ubuntu, run the installed engine from its installed path, upgrade it from an older build with the updater's own install command, and remove it
+- **THEN** it SHALL install the deb on Ubuntu, run the installed engine from its installed path, upgrade it from an older build, and remove it
 - **AND** `endstate` on PATH SHALL still resolve to a CLI install after the package installs, because the package installs no `endstate` command and declares no package relation
 - **AND** removal SHALL leave none of the package's files behind
 
-#### Scenario: The rpm has its installed-client proof, and no updater or signing proof
+#### Scenario: The rpm has its installed-client proof, and no upgrade or signing proof
 
 - **WHEN** the release workflow has built the rpm
 - **THEN** its installed-client proof SHALL be an install on Fedora, a run of the installed engine from its installed path, a reinstall of the same build and a removal, with the same CLI and file-removal checks as the deb
-- **AND** it SHALL have no updater proof: Fedora's RPM refuses the updater's `rpm -U` for an unsigned package, no upgrade or stale-file check runs for the rpm, and no installed rpm has updated itself
+- **AND** it SHALL have no upgrade proof: no older rpm exists to upgrade from, so no upgrade or stale-file check runs for the rpm
 - **AND** it SHALL have no signing proof: the rpm carries no package signature, and only the updater's `.sig` over the file is verified
-- **AND** the rpm SHALL still ship, with download-only updates: the app offers an rpm install only the release page until both proofs exist
+- **AND** the rpm SHALL still ship, with download-only updates, as the deb does
 
 #### Scenario: A schedule cannot point into the AppImage mount
 

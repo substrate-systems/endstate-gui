@@ -2,19 +2,7 @@
 
 ### Requirement: Updates are offered only for a build that can take them
 
-On Linux, the app SHALL check for, offer or attempt an update only when the runtime's bundle type says the build can take one. A deb or an AppImage SHALL be offered "Install and restart". An rpm SHALL be offered only the release page until it is signed and proven to update itself, since Fedora refuses an unsigned rpm. One gate SHALL serve the launch check, the manual check and the Settings card. A build that cannot take an update SHALL show "Updates are not available for this build."
-
-#### Scenario: An installed Linux deb or AppImage offers the check and the in-place update
-
-- **WHEN** Settings opens in an app that the runtime reports as a deb or an AppImage
-- **THEN** "Check for updates" SHALL be enabled
-- **AND** an update that the check finds SHALL be offered with "Install and restart"
-
-#### Scenario: An installed Linux rpm offers the release page, never the in-place update
-
-- **WHEN** an app that the runtime reports as an rpm finds an update
-- **THEN** the prompt SHALL offer "Download", which opens the release page in the system browser
-- **AND** the app SHALL NOT download or install the update itself
+On Linux, the app SHALL check for or offer an update only when the runtime's bundle type says the build can take one. One gate SHALL serve the launch check, the manual check and the Settings card. A build that cannot take an update SHALL show "Updates are not available for this build."
 
 #### Scenario: A Linux build with no bundle type offers no update
 
@@ -22,6 +10,28 @@ On Linux, the app SHALL check for, offer or attempt an update only when the runt
 - **THEN** the launch check SHALL NOT ask the updater for an update
 - **AND** Settings SHALL NOT show "Check for updates"
 - **AND** Settings SHALL show the line "Updates are not available for this build." in its place
+
+### Requirement: Only an AppImage in the person's own folder updates itself
+
+On Linux, the app SHALL offer "Install and restart" only for an AppImage whose folder is writable, belongs to the person who runs the app, and is not writable by other accounts. Any other installed build SHALL be offered the release page. The app SHALL never start the system's package installer or ask for the administrator password for an update.
+
+#### Scenario: An AppImage in a folder of the person's own offers the in-place update
+
+- **WHEN** an app that the runtime reports as an AppImage finds an update, and its folder is writable and belongs to the person alone
+- **THEN** the prompt SHALL offer "Install and restart"
+
+#### Scenario: An installed Linux deb or rpm offers the release page, never the in-place update
+
+- **WHEN** an app that the runtime reports as a deb or an rpm finds an update
+- **THEN** the prompt SHALL offer "Download", which opens the release page in the system browser
+- **AND** the app SHALL NOT download or install the update itself
+- **AND** "Check for updates" in Settings SHALL stay enabled
+
+#### Scenario: An AppImage that cannot be replaced where it lies offers the release page
+
+- **WHEN** an app that the runtime reports as an AppImage finds an update, and its folder is not writable, belongs to another account, or is writable by other accounts
+- **THEN** the prompt SHALL offer "Download", which opens the release page in the system browser
+- **AND** the app SHALL NOT download or install the update itself
 
 ## MODIFIED Requirements
 
@@ -46,7 +56,7 @@ When the user accepts an update, the app SHALL download the signed bundle, verif
 
 #### Scenario: Install failure
 
-- **WHEN** the download succeeds and the install step fails, for example because an AppImage's file or folder is not writable or a refused password prompt stops a deb install
+- **WHEN** the download succeeds and the install step fails, for example because the disk is full
 - **THEN** the progress toast SHALL be dismissed
 - **AND** one plain error line SHALL be shown, with a "Download" action that opens the release page in the system browser
 - **AND** the app SHALL NOT retry the install
