@@ -45,6 +45,8 @@ const press = async (name: string | RegExp) => userEvent.click(await screen.find
 // `hidden` skips the slow visibility check of every element; no button of these screens is ever hidden.
 const button = (name: string | RegExp) => screen.queryByRole('button', { name, hidden: true });
 const undoButtonOnScreen = () => button(/^(Confirm undo|Undo|Try again|Go on)$/);
+/** The title of the result on screen. */
+const verdict = () => screen.queryByText(/^(Undone|Partly undone|Nothing was undone|Undo did not finish)$/)?.textContent;
 const live = (engine: UndoEngine) => engine.calls.filter((call) => call.includes('live'));
 /** Everything that the screen says, for a text that one element or several may hold. */
 const said = () => screen.getByTestId('setup-flow').textContent ?? '';
@@ -72,7 +74,7 @@ describe('an undo that the restore records stop', () => {
     expect(screen.queryByText('To remove · org.example.Editor')).toBeNull();
     expect(screen.getByText('To remove · org.example.Viewer')).toBeInTheDocument();
     await press('Confirm undo');
-    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     expect(screen.getByText('Removed · org.example.Viewer')).toBeInTheDocument();
     // The engine gives the reason as the error and as a warning; the person reads it once.
     expect(screen.getAllByText(new RegExp('is not undone')).length).toBe(1);
@@ -88,7 +90,7 @@ describe('an undo that the restore records stop', () => {
     engine.records = 'fine';
     await press('Check again');
     await press('Confirm undo');
-    expect(await screen.findByText('Restored settings and files were undone.')).toBeInTheDocument();
+    expect(await screen.findByText('1 setting was put back.')).toBeInTheDocument();
     expect(screen.getByText('Removed · org.example.Editor')).toBeInTheDocument();
     expect(live(engine)).toEqual([`rollback live ${NEW_RUN}`, `rollback live ${NEW_RUN}`, `revert live ${NEW_RUN}`]);
   });
@@ -177,7 +179,8 @@ describe('a setup with nothing to put back, which "revert" undoes before an earl
     expect(live(engine)).toEqual([`revert live ${NEW_RUN}`]);
     expect(engine.run(OLD_RUN).filesUndone).toBeFalsy();
     await press('Undo');
-    expect(await screen.findByText(`1 setting restored to how it was before ${OLD_SETUP}`)).toBeInTheDocument();
+    expect(await screen.findByText(`This undo covers the settings of ${OLD_SETUP}.`)).toBeInTheDocument();
+    expect(screen.getByText('1 setting was put back.')).toBeInTheDocument();
   });
 
   it('undoes nothing when the setup has something to put back by then', async () => {
@@ -196,7 +199,7 @@ describe('a setup with nothing to put back, which "revert" undoes before an earl
     startApp(engine);
     await press('Undo changes');
     await press('Confirm undo');
-    expect(await screen.findByText(/^Undo finished/)).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('setup-flow-back'));
     await press('Undo changes');
     await press('Go on');
@@ -229,7 +232,7 @@ describe('a setup that only activated Home Manager', () => {
   it('is no "Nothing to undo" on its own card', async () => {
     const engine = new UndoEngine([newRun({ homeManager: true })]);
     renderWithProviders(
-      <SetupRunControls runId={NEW_RUN} actions={[]} leftover="files" leftoverAfterRevert="files"
+      <SetupRunControls runId={NEW_RUN} actions={[]} leftover={() => 'files'}
         onRollback={(dryRun) => engine.rollback(NEW_RUN, dryRun)} onRevert={(dryRun) => engine.revert(dryRun)} />,
     );
     await press('Preview undo');
@@ -252,7 +255,7 @@ describe('an interrupted restore that a rollback finishes first', () => {
     expect(await screen.findByText('An earlier restore was interrupted, so this command undid it first. It changed back: /home/example/.otherrc.')).toBeInTheDocument();
     await press('Preview undo');
     await press('Confirm undo');
-    expect(await screen.findByText('Restored settings and files were undone.')).toBeInTheDocument();
+    expect(await screen.findByText('1 setting was put back.')).toBeInTheDocument();
   });
 });
 
@@ -272,7 +275,8 @@ describe('which setup "Undo changes" undoes', () => {
     await press('Show that undo');
     expect(await screen.findByText(`1 setting will be restored to how it was before ${OLD_SETUP}`)).toBeInTheDocument();
     await press('Undo');
-    expect(await screen.findByText(`1 setting restored to how it was before ${OLD_SETUP}`)).toBeInTheDocument();
+    expect(await screen.findByText(`This undo covers the settings of ${OLD_SETUP}.`)).toBeInTheDocument();
+    expect(screen.getByText('1 setting was put back.')).toBeInTheDocument();
     expect(live(engine)).toEqual([`revert live ${OLD_RUN}`]);
   });
 
@@ -282,7 +286,7 @@ describe('which setup "Undo changes" undoes', () => {
     await press('Undo changes');
     expect(await screen.findByText(`Undo ${NEW_SETUP}`)).toBeInTheDocument();
     await press('Confirm undo');
-    expect(await screen.findByText(/^Undo finished/)).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     expect(live(engine)).toEqual([`rollback live ${NEW_RUN}`]);
   });
 
@@ -293,7 +297,7 @@ describe('which setup "Undo changes" undoes', () => {
     expect(await screen.findByText(`1 setting will be restored to how it was before ${OLD_SETUP}`)).toBeInTheDocument();
     expect(said()).not.toMatch(/your last setup/i);
     await press('Undo');
-    expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     expect(live(engine)).toEqual([`revert live ${OLD_RUN}`]);
   });
 
@@ -307,10 +311,10 @@ describe('which setup "Undo changes" undoes', () => {
 });
 
 describe('a desktop setting that waits beside settings that need no undo', () => {
-  it.each<[string, Partial<UndoRun>, string]>([
-    ['in place already', { inPlace: ['/home/example/.editorrc'] }, 'Restored settings and files were undone.'],
-    ['changed since', { edited: ['/home/example/font'] }, 'Restored settings and files were undone, except the ones that changed since.'],
-  ])('is named on the setup\'s own card, which undoes it once it can (%s)', async (_others, run, undone) => {
+  it.each<[string, Partial<UndoRun>, string, number]>([
+    ['in place already', { inPlace: ['/home/example/.editorrc'] }, 'Undone', 0],
+    ['changed since', { edited: ['/home/example/font'] }, 'Partly undone', 1],
+  ])('is named on the setup\'s own card, which undoes it once it can (%s)', async (_others, run, title, kept) => {
     const engine = new UndoEngine([newRun({ ...run, desktop: ['/home/example/panel'], waits: 'now' })]);
     renderWithProviders(
       <SetupRunControls runId={NEW_RUN} restored onRollback={(dryRun) => engine.rollback(NEW_RUN, dryRun)} onRevert={(dryRun) => engine.revert(dryRun)} actions={[]} />,
@@ -325,16 +329,18 @@ describe('a desktop setting that waits beside settings that need no undo', () =>
     await press('Preview undo');
     expect(await screen.findByText('To undo · panel')).toBeInTheDocument();
     await press('Confirm undo');
-    expect(await screen.findByText(undone)).toBeInTheDocument();
+    expect(await screen.findByText('1 setting was put back.')).toBeInTheDocument();
+    expect(verdict()).toBe(title);
+    expect(screen.queryAllByText('1 setting stays as you changed it')).toHaveLength(kept);
     expect(live(engine)).toEqual([`revert live ${NEW_RUN}`]);
   });
 });
 
 describe('an app preference that changed since', () => {
   it.each<[string, UndoEngine['recovery'], string]>([
-    ['put back what it changed', ['puts back'], 'Undo partially completed'],
+    ['put back what it changed', ['puts back'], 'Partly undone'],
     ['kept its setting', ['keeps'], 'Nothing was undone'],
-  ])('stays beside an interrupted restore that the same undo finished, which %s', async (_does, recovery, verdict) => {
+  ])('stays beside an interrupted restore that the same undo finished, which %s', async (_does, recovery, title) => {
     const engine = new UndoEngine([newRun({ apps: ['org.example.Editor'], preferences: true, preferenceEdited: true, files: ['/home/example/.editorrc'] })]);
     engine.records = 'interrupted';
     engine.recovery = recovery;
@@ -344,7 +350,7 @@ describe('an app preference that changed since', () => {
     await press('Preview undo');
     expect(await screen.findByText(/The undo of the app preferences finishes it first\./)).toBeInTheDocument();
     await press('Confirm undo');
-    expect(await screen.findByText(verdict)).toBeInTheDocument();
+    expect(await screen.findByText(title)).toBeInTheDocument();
     expect(screen.getByText('Preview the undo again to see what is left of them.')).toBeInTheDocument();
     expect(screen.queryByText(/blocks the revert preview/)).toBeNull();
   });
@@ -359,7 +365,7 @@ describe('an app preference that changed since', () => {
     expect(await screen.findByText(/Kept/)).toBeInTheDocument();
     expect(screen.getByText('Nothing was undone')).toBeInTheDocument();
     expect(button('Preview undo')).toBeNull();
-    expect(said()).not.toMatch(/Removed · |Undo complete|Undo finished|partially completed/);
+    expect(said()).not.toMatch(/Removed · |Partly undone/);
     fireEvent.click(screen.getByTestId('setup-flow-back'));
     await press('Undo changes');
     expect(await screen.findByText(`Undo ${OLD_SETUP}`)).toBeInTheDocument();
@@ -419,7 +425,7 @@ describe('an undo while the engine works', () => {
     expect(screen.getByTestId('setup-flow-back')).toBeDisabled();
     screen.getAllByRole('button', { name: 'Back to profiles' }).forEach((back) => expect(back).toBeDisabled());
     finish();
-    expect(await screen.findByText(/^Undo finished/)).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('setup-flow-back')).toBeEnabled());
   });
 });
@@ -435,34 +441,37 @@ describe('an interrupted restore', () => {
     expect(screen.getByText('Choose Undo to try to put back what it changed.')).toBeInTheDocument();
     expect(screen.getByText('If that works, Undo goes on to the newest finished restore, which Endstate can only name afterwards.')).toBeInTheDocument();
     await press('Undo');
-    expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     expect(screen.getByText('The interrupted restore is finished.')).toBeInTheDocument();
     // The engine lists what it put back of both restores together, so no count belongs to one setup alone.
-    expect(screen.getByText(`Undo then went on to ${OLD_SETUP}. 2 settings were put back in all.`)).toBeInTheDocument();
-    expect(said()).not.toMatch(/restored to how/);
+    expect(screen.getByText(`This undo covers the settings of ${OLD_SETUP}.`)).toBeInTheDocument();
+    expect(screen.getByText('2 settings were put back.')).toBeInTheDocument();
   });
 
   const KEPT = 'ElectricBorder: changed after the restore, so it stays as it is';
-  const FINISHED = 'The interrupted restore is finished';
-  const wentOn = `Undo then went on to ${OLD_SETUP}.`;
+  const FINISHED = 'The interrupted restore is finished.';
+  const covers = `This undo covers the settings of ${OLD_SETUP}.`;
+  const NONE = 'No setting was put back.';
+  const ONE = '1 setting was put back.';
+  const STAYS = '1 setting stays as you changed it';
 
-  it.each<[string, UndoEngine['recovery'], Partial<UndoRun> | null, { title: string; lines: string[]; not: RegExp; undone: number }]>([
+  it.each<[string, UndoEngine['recovery'], Partial<UndoRun> | null, { title: string; lines: string[]; not: RegExp; undone: boolean }]>([
     ['its file is put back, nothing older', ['puts back'], null,
-      { title: 'Changes undone', lines: [`${FINISHED}.`, '1 setting was put back.'], not: /went on to|stays as/, undone: 1 }],
+      { title: 'Undone', lines: [FINISHED, ONE], not: /This undo covers|stays as/, undone: true }],
     ['its setting changed since, nothing older', ['keeps'], null,
-      { title: FINISHED, lines: ['No setting was put back.', '1 setting stays as you changed it', KEPT], not: /went on to|changes undone/i, undone: 0 }],
+      { title: 'Nothing was undone', lines: [FINISHED, NONE, STAYS, KEPT], not: /This undo covers/, undone: false }],
     ['its setting changed since, an older restore', ['keeps'], { files: ['/home/example/.writerrc'] },
-      { title: 'Changes undone', lines: [`${FINISHED}.`, `${wentOn} 1 setting was put back in all.`, '1 setting stays as you changed it', KEPT], not: /interrupted restore changed/, undone: 1 }],
+      { title: 'Partly undone', lines: [FINISHED, covers, ONE, STAYS, KEPT], not: /interrupted restore changed/, undone: true }],
     ['its file had its earlier content, nothing older', [], null,
-      { title: FINISHED, lines: ['No setting was put back.'], not: /went on to|changes undone|stays as/i, undone: 0 }],
+      { title: 'Nothing was undone', lines: [FINISHED, NONE], not: /This undo covers|stays as/, undone: false }],
     ['its file had its earlier content, an older restore', [], { files: ['/home/example/.writerrc'] },
-      { title: 'Changes undone', lines: [`${FINISHED}.`, `${wentOn} 1 setting was put back in all.`], not: /stays as/, undone: 1 }],
+      { title: 'Undone', lines: [FINISHED, covers, ONE], not: /stays as/, undone: true }],
     ['nothing is put back of either restore', [], { inPlace: ['/home/example/.writerrc'] },
-      { title: FINISHED, lines: [`${wentOn} No setting was put back.`], not: /changes undone/i, undone: 0 }],
+      { title: 'Nothing was undone', lines: [FINISHED, covers, NONE], not: /stays as/, undone: false }],
     ['one of its settings changed since', ['puts back', 'keeps'], null,
-      { title: 'Changes undone', lines: [`${FINISHED}.`, '1 setting was put back.', KEPT], not: /went on to/, undone: 1 }],
+      { title: 'Partly undone', lines: [FINISHED, ONE, KEPT], not: /This undo covers/, undone: true }],
     ['its desktop refuses the write, an older restore', ['waits'], { files: ['/home/example/.writerrc'] },
-      { title: 'Changes undone', lines: [`Undo went on to ${OLD_SETUP}. 1 setting was put back in all.`, '1 setting of another setup has to wait'], not: /restore is finished/, undone: 1 }],
+      { title: 'Partly undone', lines: [covers, ONE, '1 setting of an earlier setup (2 days ago) has to wait'], not: /restore is finished|another setup/, undone: true }],
   ])('says "put back" only of what the answer lists as reverted: %s', async (_case, recovery, older, { title, lines, not, undone }) => {
     const engine = new UndoEngine(older ? [oldRun(older)] : []);
     engine.records = 'interrupted';
@@ -475,7 +484,22 @@ describe('an interrupted restore', () => {
     lines.forEach((line) => expect(screen.getByText(line)).toBeInTheDocument());
     expect(said()).not.toMatch(not);
     expect(said()).not.toContain('What the interrupted restore changed');
-    expect(onUndoComplete.mock.calls.map(([data]) => data.revertCount)).toEqual(undone ? [undone] : []);
+    expect(onUndoComplete.mock.calls.map(([result]) => result.title)).toEqual(undone ? [title] : []);
+  });
+});
+
+describe('an interrupted restore of which one part waits, with no other restore', () => {
+  it('is not called finished, and its waiting setting is named by its own run', async () => {
+    const engine = new UndoEngine([]);
+    engine.records = 'interrupted';
+    engine.recovery = ['puts back', 'waits'];
+    startApp(engine);
+    await press('Undo changes');
+    await press('Undo');
+    expect(await screen.findByText('1 setting was put back.')).toBeInTheDocument();
+    expect(said()).not.toMatch(/another setup|restore is finished|Nothing was undone/);
+    expect(screen.getByText('Partly undone')).toBeInTheDocument();
+    expect(screen.getByText('1 setting of an earlier setup (2 days ago) has to wait')).toBeInTheDocument();
   });
 });
 
@@ -495,29 +519,29 @@ describe('settings that changed between the last look and the undo', () => {
     changesThen(engine);
     await press('Undo');
     expect(await screen.findByText('Nothing was undone')).toBeInTheDocument();
-    expect(screen.getByText(`The settings of ${NEW_SETUP} stay as they are.`)).toBeInTheDocument();
+    expect(screen.getByText(`This undo covers the settings of ${NEW_SETUP}.`)).toBeInTheDocument();
+    expect(screen.getByText('No setting was put back.')).toBeInTheDocument();
     expect(screen.getByText('1 setting stays as you changed it')).toBeInTheDocument();
-    expect(said()).not.toMatch(/changes undone|0 settings/i);
     expect(onUndoComplete).not.toHaveBeenCalled();
   });
 
   it.each<[string, Partial<UndoRun>, string]>([
     ['settings only', {}, 'Nothing was undone'],
-    ['beside its apps', { apps: ['org.example.Editor'] }, 'Undo finished, other files may stay'],
-  ])('are not called undone on the setup\'s own card (%s)', async (_parts, parts, verdict) => {
+    ['beside its apps', { apps: ['org.example.Editor'] }, 'Partly undone'],
+  ])('are not called undone on the setup\'s own card (%s)', async (_parts, parts, title) => {
     const engine = new UndoEngine([newRun({ ...parts, files: ['/home/example/panel'] })]);
     const onUndone = vi.fn();
     renderWithProviders(
-      <SetupRunControls runId={NEW_RUN} restored actions={[]} leftoverAfterRevert="nothing" onUndone={onUndone}
+      <SetupRunControls runId={NEW_RUN} restored actions={[]} leftover={() => 'nothing'} onUndone={onUndone}
         onRollback={(dryRun) => engine.rollback(NEW_RUN, dryRun)} onRevert={(dryRun) => engine.revert(dryRun)} />,
     );
     await press('Preview undo');
     changesThen(engine);
     await press('Confirm undo');
-    expect(await screen.findByText(verdict)).toBeInTheDocument();
-    expect(screen.getByText('The restored settings and files stay as they are.')).toBeInTheDocument();
-    expect(screen.queryByText(/settings and files were undone/)).toBeNull();
-    expect(onUndone.mock.calls).toEqual(parts.apps ? [[{ apps: true, files: false, verdict }]] : []);
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.getByText('No setting was put back.')).toBeInTheDocument();
+    expect(screen.getByText('1 setting stays as you changed it')).toBeInTheDocument();
+    expect(onUndone.mock.calls).toEqual(parts.apps ? [[{ apps: true, files: false, verdict: title }]] : []);
     // The engine closed this part, so there is nothing to try again.
     expect(button('Preview undo')).toBeNull();
   });
@@ -528,14 +552,16 @@ describe('settings of another restore that wait', () => {
     const engine = new UndoEngine([newRun({ desktop: ['/home/example/panel'], waits: 'now' }), oldRun({ apps: ['org.example.Writer'], files: ['/home/example/.writerrc'] })]);
     const onUndone = vi.fn();
     renderWithProviders(
-      <SetupRunControls runId={OLD_RUN} restored onUndone={onUndone} leftoverAfterRevert="nothing"
+      <SetupRunControls runId={OLD_RUN} restored onUndone={onUndone} leftover={() => 'nothing'}
         onRollback={(dryRun) => engine.rollback(OLD_RUN, dryRun)} onRevert={(dryRun) => engine.revert(dryRun, true)} />,
     );
     await press('Preview undo');
     await press('Confirm undo');
-    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
+    expect(screen.getByText('1 setting was put back.')).toBeInTheDocument();
     expect(screen.getByText('1 setting of another setup has to wait')).toBeInTheDocument();
-    expect(onUndone).toHaveBeenCalledWith({ apps: true, files: true, verdict: 'Undo complete' });
+    expect(onUndone).toHaveBeenCalledWith({ apps: true, files: true, verdict: 'Partly undone' });
+    expect(button('Preview undo')).toBeNull();
   });
 });
 
@@ -661,7 +687,7 @@ describe('following "Undo changes" to the end', () => {
     expect([...named, ...waiting]).toHaveLength(1);
     if (waiting.length) expect(said()).toContain(`panel: KDE Plasma does not run. ${DESKTOP}`);
     await click(engine, button('Go on')!);
-    expect(said()).not.toMatch(/Changes undone|changes undone|0 settings/);
+    expect(['Undone', 'Partly undone']).not.toContain(verdict());
     const changed = before.filter((part) => !left(engine).includes(part));
     expect(waiting.length ? [[]] : [[], [`${named[0]} record`]]).toContainEqual(changed);
     return waiting.length ? !!other() : changed.length > 0 && !button('Check again');
@@ -690,38 +716,33 @@ describe('following "Undo changes" to the end', () => {
     const changed = before.filter((part) => !after.includes(part));
     if (mayLoseAnswer && !losesAnswer(engine)) {
       // The engine did its work and nobody heard of it, so the screen claims neither.
-      expect(said()).not.toMatch(/Nothing was undone|Undo complete|Undo finished|hanges undone/);
+      expect(verdict()).toMatch(/^(Partly undone|Undo did not finish)$/);
       return false;
     }
     if (finishes) {
       // No screen can name beforehand what a live revert goes on to; afterwards the result does.
       const reverted = live(engine).slice(from).map((call) => call.split(' ')[2]).filter(Boolean);
-      expect([NEW_RUN, OLD_RUN].filter((id) => said().includes(`went on to ${NAMES[id]}.`))).toEqual(reverted);
+      expect([NEW_RUN, OLD_RUN].filter((id) => said().includes(`This undo covers the settings of ${NAMES[id]}.`))).toEqual(reverted);
       const finished = engine.records === 'fine';
       const last = (field: string) => Number([...engine.said.matchAll(new RegExp(`"${field}":(\\d+)`, 'g'))].pop()?.[1] ?? 0);
       const count = finished ? last('revertCount') : 0;
       // A setting that waits can be one of the interrupted restore, and the answer does not say so.
       expect(said().includes('The interrupted restore is finished')).toBe(finished && last('pendingCount') === 0);
       expect(said().match(/(\d+|No) settings? (?:was|were) put back/)?.[1]).toBe(finished ? String(count || 'No') : undefined);
-      expect(/changes undone/i.test(said())).toBe(count > 0);
+      expect(/^(Undone|Partly undone)$/.test(verdict() ?? '')).toBe(count > 0);
       return finished;
     }
     expect(promised).toEqual(expect.arrayContaining(changed));
     const changedOf = (kind: string) => changed.filter((part) => part.split(' ')[1] === kind);
     expect(texts(REMOVED)).toEqual(changedOf('app').map((part) => part.split(' ')[2]));
     expect(said().includes('Packages returned to their state before this setup')).toBe(changedOf('packages').length > 0);
-    expect(/settings and files were undone\.|Some restored settings have to wait\.|setting restored to how it was/.test(said())).toBe(changedOf('file').length > 0);
+    const files = changedOf('file').length;
+    expect(said().match(/(\d+) settings? (?:was|were) put back/)?.[1]).toBe(files ? String(files) : undefined);
     const stays = after.filter((part) => part.startsWith(named[0]) && !part.endsWith(' record'));
-    const settingsStay = changedOf('file').length > 0 && stays.some((part) => part.includes(' file '));
     // The settings screen speaks of settings alone; the card speaks of the setup, whose apps can stay.
-    if (changed.length === promised.length && !settingsStay && !(onCard && stays.some((part) => / (app|preference|packages)/.test(part)))) {
-      expect(said()).toMatch(onCard ? /Undo complete|Undo finished/ : 'Changes undone');
-      if (stays.length) expect(said()).not.toContain('Undo complete');
-    } else {
-      expect(said()).not.toMatch(/Undo complete|Undo finished|Changes undone/);
-      expect(said()).toMatch(changed.length ? (onCard ? /Undo partially completed/ : /Some changes undone/) : /Nothing was undone|Undo failed|Undo result unavailable|Something went wrong|cannot be undone right now/);
-      if (!changed.length) expect(said()).not.toMatch(/partly undone|changes undone|0 settings/);
-    }
+    const open = stays.some((part) => (part.includes(' file ') ? files > 0 : onCard));
+    expect(verdict()).toMatch(!changed.length ? /^(Nothing was undone|Undo did not finish)$/ : open ? /^Partly undone$/ : /^(Undone|Partly undone)$/);
+    if (onCard && stays.length && verdict() === 'Undone') expect(said()).toContain('Other files that this setup placed may stay.');
     return changed.length > 0;
   }
 
@@ -813,11 +834,11 @@ describe('following "Undo changes" to the end', () => {
     const changed = before.filter((part) => !own().includes(part));
     expect(promised).toEqual(expect.arrayContaining(changed));
     if (losing && !losesAnswer(engine)) {
-      expect(card()).not.toMatch(/Undo complete|Undo finished/);
+      expect(verdict()).toMatch(/^(Partly undone|Undo did not finish)$/);
       expect(card()).toContain(obstacles[obstacle].says);
       expect(own()).toEqual([]);
     } else if (own().length) {
-      expect(card()).not.toContain('Undo complete');
+      expect(verdict()).not.toBe('Undone');
       // Without app preferences the rollback says nothing about the records, and a preview of the revert does not look at the files.
       const namesTheCause = obstacle !== 'an interrupted restore with a file edited since' || !!setup.preferences;
       expect(card()).toContain(finishesRestore(engine) ? 'Preview the undo again to see what is left of them.'

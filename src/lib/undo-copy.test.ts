@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { setupLeftover, undoneVerdict } from './undo-copy';
+import { setupLeftover } from './undo-copy';
 
 describe('setupLeftover', () => {
   it('claims nothing stays only for a real run whose data shows no placed file', () => {
@@ -22,13 +22,5 @@ describe('setupLeftover', () => {
   it('cannot tell when a settings change could not be proven restored', () => {
     expect(setupLeftover({ configResolutions: [{ status: 'rollback_failed' }] }, 0)).toBe('unknown');
     expect(setupLeftover({ configResolutions: [{ status: 'rollback_failed' }, { status: 'restored' }] }, 0)).toBe('files');
-  });
-});
-
-describe('undoneVerdict', () => {
-  it('says "Undo complete" only when nothing stays', () => {
-    expect(undoneVerdict('nothing')).toBe('Undo complete');
-    expect(undoneVerdict('files')).not.toMatch(/complete/);
-    expect(undoneVerdict('unknown')).not.toMatch(/complete/);
   });
 });

@@ -1,7 +1,7 @@
 # Endstate UX Language & Status Contract
 
 **Status:** Locked  
-**Last Updated:** 2026-10-21
+**Last Updated:** 2026-12-22
 
 This document is the **single source of truth** for status/phase semantics across Endstate GUI and engine. It defines:
 - How engine events map to UI labels and colors
@@ -37,6 +37,12 @@ For the low-level JSONL event schema, see `../endstate/docs/event-contract.md`.
 - Confirmed (app is installed)
 - Missing (app not installed - needs action)
 - Failed (verification error)
+
+### Undo (result titles: "what did the undo do?")
+- Undone (something went back, and nothing waits, failed or stayed)
+- Partly undone (something went back, and something waits, failed or stayed)
+- Nothing was undone (nothing went back, and no error)
+- Undo did not finish (an error, and nothing in the answer shows that something went back)
 
 ## Rules
 
@@ -494,6 +500,16 @@ Artifact visibility is required (the produced artifact is always surfaced).
 
 **Never use "Installed" to mean "verified present".** These are distinct concepts.
 
+### 5. Undo Results
+
+**MUST rules:**
+- `undoResult` in `src/lib/undo-result.ts` writes the whole result of an undo: the title and one sentence for each fact. No screen derives a title or a result sentence of its own.
+- Each fact comes from one field of the engine's live answer. A preview, the run's own data or the path of a copy never proves a change. The run's own data adds only which files stay.
+- A sentence names a setup as the owner of a setting only when the entry or the answer names a run.
+- An error keeps the engine's message word for word. Without proof of a change it is **Undo did not finish**, never "nothing" or "partly", because the engine can have changed something before it stopped.
+
+**Rationale:** The engine lists what it did, what waits and what it kept in separate fields. A sentence that combines them can claim more than the answer shows.
+
 ---
 
 ## Real-World Examples
@@ -596,6 +612,9 @@ not a healthy or current-protection claim; there is no "all good" badge.
 - `getPhaseAwareStatusForEvent()` - Canonical resolution function
 - `engineStatusToStatusKey()` - Engine → GUI mapping
 
+**Undo results:** `src/lib/undo-result.ts`
+- `undoResult()` - Engine answers → title and facts
+
 **Engine code:** `engine/events.ps1`, `engine/apply.ps1`, `engine/verify.ps1`
 - `Write-ItemEvent` - Emits item events with status/reason
 - `Install-AppViaWinget` - Detects user_denied (heuristic)
@@ -606,7 +625,7 @@ not a healthy or current-protection claim; there is no "all good" badge.
 
 ### Tests
 
-**GUI:** `src/lib/status-contract.test.ts` (unit tests for critical mappings)
+**GUI:** `src/lib/status-contract.test.ts` (unit tests for critical mappings), `src/lib/undo-result.test.ts` (undo titles and facts for every engine answer)
 **Engine:** `tests/contract/EventsContract.Tests.ps1` (schema validation)
 
 ### Drift Prevention

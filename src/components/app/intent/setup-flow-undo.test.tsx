@@ -233,10 +233,10 @@ describe('SetupFlow — Undo settings', () => {
     screen.getByRole('button', { name: /^undo$/i }).click();
 
     await waitFor(() => {
-      expect(screen.getByText('Changes undone')).toBeInTheDocument();
+      expect(screen.getByText('Undone')).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/3 settings restored to how they were before/i)).toBeInTheDocument();
+    expect(screen.getByText('3 settings were put back.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /done/i })).toBeInTheDocument();
   });
 
@@ -253,7 +253,7 @@ describe('SetupFlow — Undo settings', () => {
     expect(screen.queryByText(/no other copy/i)).not.toBeInTheDocument();
 
     screen.getByRole('button', { name: /^undo$/i }).click();
-    expect(await screen.findByText('/state/backups/revert-run-1')).toBeInTheDocument();
+    expect(await screen.findByText('A copy of the files is in: /state/backups/revert-run-1')).toBeInTheDocument();
   });
 
   describe('settings that only their own desktop can change back', () => {
@@ -277,11 +277,11 @@ describe('SetupFlow — Undo settings', () => {
       expect(screen.getByText('2 settings have to wait')).toBeInTheDocument();
 
       screen.getByRole('button', { name: /^undo$/i }).click();
-      expect(await screen.findByText('Some changes undone')).toBeInTheDocument();
+      expect(await screen.findByText('Partly undone')).toBeInTheDocument();
       expect(screen.getByText('ElectricBorderMaximize: KDE Plasma does not run. Log in to a Plasma session. Then undo again.')).toBeInTheDocument();
     });
 
-    it('names a setting the person changed since, and still calls the undo complete', async () => {
+    it('names a setting the person changed since, which the undo leaves as it is', async () => {
       const kept = { ...waiting, status: 'kept', reason: 'This setting changed after the restore.', remediation: undefined };
       const result = makeRevertResult({ revertCount: 1, keptCount: 1, results: [done, kept] });
       renderWithProviders(
@@ -291,7 +291,7 @@ describe('SetupFlow — Undo settings', () => {
       screen.getByRole('button', { name: /undo changes/i }).click();
       expect(await screen.findByText(/1 setting will be restored/i)).toBeInTheDocument();
       screen.getByRole('button', { name: /^undo$/i }).click();
-      expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+      expect(await screen.findByText('Partly undone')).toBeInTheDocument();
       expect(screen.getByText('1 setting stays as you changed it')).toBeInTheDocument();
     });
 
@@ -309,7 +309,7 @@ describe('SetupFlow — Undo settings', () => {
 
       screen.getByRole('button', { name: 'Show that undo' }).click();
       (await screen.findByRole('button', { name: /^undo$/i })).click();
-      await screen.findByText('Some changes undone');
+      await screen.findByText('Partly undone');
       expect(onExecute).toHaveBeenCalledWith(true);
     });
 
@@ -322,7 +322,7 @@ describe('SetupFlow — Undo settings', () => {
 
       screen.getByRole('button', { name: /undo changes/i }).click();
       (await screen.findByRole('button', { name: /^undo$/i })).click();
-      expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+      expect(await screen.findByText('Undone')).toBeInTheDocument();
     });
 
     it('names a kept setting even when there is nothing else to undo', async () => {
@@ -346,7 +346,7 @@ describe('SetupFlow — Undo settings', () => {
     });
   });
 
-  it('shows undo-error with counts on partial failure', async () => {
+  it('names what went back and what did not on a partial failure', async () => {
     const onDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true }));
     const onExecute = vi.fn().mockResolvedValue(makeRevertResult({
       revertCount: 2,
@@ -367,13 +367,11 @@ describe('SetupFlow — Undo settings', () => {
     screen.getByRole('button', { name: /^undo$/i }).click();
 
     await waitFor(() => {
-      expect(screen.getByText(/completed with errors/i)).toBeInTheDocument();
+      expect(screen.getByText('Partly undone')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Undone')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('Failed')).toBeInTheDocument();
-    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByText('2 settings were put back.')).toBeInTheDocument();
+    expect(screen.getByText('1 setting could not be put back.')).toBeInTheDocument();
   });
 
   it('fires onUndoComplete callback on success', async () => {
@@ -400,7 +398,7 @@ describe('SetupFlow — Undo settings', () => {
 
     await waitFor(() => {
       expect(onComplete).toHaveBeenCalledWith(
-        expect.objectContaining({ revertCount: 3 }),
+        expect.objectContaining({ title: 'Undone', changed: true }),
       );
     });
   });
@@ -506,10 +504,10 @@ describe('SetupFlow — Undo refused by the engine', () => {
     expect(screen.queryByText('Nothing was undone')).toBeNull();
     expect(screen.getByText(/change the setting back to the value setup wrote/i)).toBeInTheDocument();
     expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
-    expect(screen.queryByText(/backed up to/i)).toBeNull();
+    expect(screen.queryByText(/copy of the files/i)).toBeNull();
   });
 
-  it('says where the replaced files were backed up when a live undo fails after replacing some', async () => {
+  it('says where a copy of the files is when a live undo fails, and claims no change', async () => {
     const onDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true }));
     const onExecute = vi.fn().mockResolvedValue(
       makeRefusalResult('target_changed_since_restore', { backupLocation: '/home/test/.local/share/endstate/state/backups/20261220-101500' }),
@@ -528,8 +526,8 @@ describe('SetupFlow — Undo refused by the engine', () => {
     await waitFor(() => {
       expect(screen.getByText('Undo did not finish')).toBeInTheDocument();
     });
-    expect(screen.getByText('/home/test/.local/share/endstate/state/backups/20261220-101500')).toBeInTheDocument();
-    expect(screen.getByText(/replaced files were backed up to/i)).toBeInTheDocument();
+    expect(screen.getByText('A copy of the files is in: /home/test/.local/share/endstate/state/backups/20261220-101500')).toBeInTheDocument();
+    expect(screen.queryByText(/replaced|put back|partly/i)).toBeNull();
   });
 
   it('tells the person Undo finishes an interrupted restore, and Undo then runs the live undo', async () => {
@@ -558,7 +556,7 @@ describe('SetupFlow — Undo refused by the engine', () => {
     screen.getByRole('button', { name: /^undo$/i }).click();
 
     await waitFor(() => {
-      expect(screen.getByText('Changes undone')).toBeInTheDocument();
+      expect(screen.getByText('Undone')).toBeInTheDocument();
     });
     expect(onExecute).toHaveBeenCalledTimes(1);
   });
@@ -645,9 +643,9 @@ describe('SetupFlow — a run that was undone', () => {
     expect(await screen.findByText('To remove · VSCodium')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Confirm undo' }));
 
-    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     // One verdict for the one undo: the header and the undo card do not each word it their own way.
-    expect(screen.getAllByText(/undone|undo complete/i)).toHaveLength(1);
+    expect(screen.getAllByText(/^(Undone|Partly undone)$/)).toHaveLength(1);
     expect(screen.queryByText('Setup complete')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Verify setup' })).toBeNull();
     expect(screen.getByText('Removed · VSCodium')).toBeInTheDocument();
@@ -680,7 +678,7 @@ describe('SetupFlow — a run that was undone', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     expect(screen.queryByText(pathNote.message)).toBeNull();
   });
 
@@ -705,9 +703,9 @@ describe('SetupFlow — a run that was undone', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
 
-    expect(await screen.findByText('Undo finished, settings files stay')).toBeInTheDocument();
-    expect(screen.queryByText('Undo complete')).toBeNull();
-    expect(screen.getAllByText(/undone|undo (complete|finished)/i)).toHaveLength(1);
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
+    expect(screen.getAllByText(/^(Undone|Partly undone)$/)).toHaveLength(1);
+    expect(screen.getByText('Files that this setup placed stay as they are.')).toBeInTheDocument();
   });
 
   it('keeps the restored settings rows and the way to undo them once the apps are removed', async () => {
@@ -767,9 +765,8 @@ describe('SetupFlow — a run that was undone', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
 
-    // The verdict names what stays, never "Undo complete" while a restored file remains.
-    expect(await screen.findByText('Undo finished, settings files stay')).toBeInTheDocument();
-    expect(screen.queryByText('Undo complete')).toBeNull();
+    // The verdict names what stays, never "Undone" while a restored file remains.
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     // The removed packages' rows are gone and the app counts no longer claim them.
     expect(screen.queryByText('Firefox')).toBeNull();
     expect(screen.queryByRole('button', { name: /\d+ (apps?|installed|present)/ })).toBeNull();
@@ -863,8 +860,7 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     await openUndoEntry(onRollbackRun);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     // The flow holds no run here and the rollback result says nothing of placed files, so nothing proves them gone.
-    expect(await screen.findByText('Undo finished, other files may stay')).toBeInTheDocument();
-    expect(screen.queryByText('Undo complete')).toBeNull();
+    expect(await screen.findByText('Other files that this setup placed may stay.')).toBeInTheDocument();
   });
 
   describe('with the run still on screen', () => {
@@ -895,29 +891,28 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
       await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     }
 
-    it('says "Undo complete" when the run placed no file', async () => {
+    it('says "Undone" when the run placed no file', async () => {
       await undoFromTheResults({});
-      expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+      expect(await screen.findByText('Undone')).toBeInTheDocument();
     });
 
     it('says which files stay when the run activated a Home Manager configuration', async () => {
       await undoFromTheResults({ homeManager: { flake: '/home/example/dotfiles#example', generated: false, activated: true } });
-      expect(await screen.findByText('Undo finished, settings files stay')).toBeInTheDocument();
-      expect(screen.queryByText('Undo complete')).toBeNull();
+      expect(await screen.findByText('Partly undone')).toBeInTheDocument();
+      expect(screen.getByText('Files that this setup placed stay as they are.')).toBeInTheDocument();
     });
 
     it('undoes the run on screen by its id when it is the newest outstanding run', async () => {
       const onRollbackRun = vi.fn(async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
       await undoFromTheResults({}, onRollbackRun);
-      expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+      expect(await screen.findByText('Undone')).toBeInTheDocument();
       expect(onRollbackRun.mock.calls.every(([runId]) => runId === 'run-1')).toBe(true);
     });
 
     it('cannot say what stays when the undo rolls back an earlier run than the one on screen', async () => {
       const onRollbackRun = vi.fn(async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
       await undoFromTheResults({ stateRunId: 'run-2' }, onRollbackRun);
-      expect(await screen.findByText('Undo finished, other files may stay')).toBeInTheDocument();
-      expect(screen.queryByText('Undo complete')).toBeNull();
+      expect(await screen.findByText('Other files that this setup placed may stay.')).toBeInTheDocument();
     });
   });
 

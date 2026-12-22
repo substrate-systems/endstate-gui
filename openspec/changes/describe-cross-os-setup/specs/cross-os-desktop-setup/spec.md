@@ -161,7 +161,7 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 - **WHEN** a confirmed undo succeeds and reports a preference as kept
 - **THEN** the GUI shows each kept row with its reason and the engine's warning that the run's apps stay installed, and offers no new undo preview because the engine closed the run
-- **AND** it headlines the undo as partially completed only when the answers report something else as undone, and otherwise says that nothing was undone
+- **AND** it headlines the undo as partly undone only when the answers report something else as undone, and otherwise says that nothing was undone
 
 #### Scenario: The user left settings restoration off
 
@@ -206,7 +206,7 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 - **WHEN** the engine reports an item of a settings undo as `kept`
 - **THEN** the GUI does not count it as undone and says that it stays as the person changed it
-- **AND** it calls the setup undone only when the result reports something as reverted, and otherwise says that nothing was undone
+- **AND** it says that something was put back only when the result reports something as reverted, and otherwise says that nothing was undone
 
 #### Scenario: Undo settings only finishes an interrupted restore
 
@@ -268,14 +268,14 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 #### Scenario: One part of an undo fails or is held back
 
 - **WHEN** one of the two commands refuses or fails, or leaves settings waiting for their desktop
-- **THEN** the GUI still runs the other command and says which part was undone and which was not
+- **THEN** the GUI still runs the other command and says what each answer reports as undone, and which part did not finish or did not run
 - **AND** a new preview covers only what is not yet undone
 - **AND** when a command returns no result of the engine's, the GUI says that Endstate did not report what happened, not that the part stayed as it was
 
 #### Scenario: A rollback leaves a part of its own work
 
 - **WHEN** a confirmed rollback fails, whether its result names removed packages, a preference that an interrupted restore holds back, or nothing that went
-- **THEN** the GUI calls the undo partially completed only when the result names something that was undone, lists only what was removed, names each package that did not go, and shows the engine's message with the folder and the ways out
+- **THEN** the GUI calls the undo partly undone only when the result names something that was undone, lists only what was removed, names each package that did not go, and shows the engine's message with the folder and the ways out
 - **AND** it counts the package state that the result names only when the answer shows that the rollback went there: it succeeded, names the generation it recorded, or fails only because that record could not be saved
 - **AND** it shows each reason once when the engine's message repeats one or more of the warnings
 - **AND** a preference that the engine could not write back is shown as failed with words for an undo, not for an apply
@@ -302,7 +302,24 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 #### Scenario: Settings held back while the apps are undone
 
 - **WHEN** a confirmed undo removes a run's apps while its settings were held back
-- **THEN** the card says that the settings stay, and offers a new preview for them
+- **THEN** the card says that the settings were not undone and why, and offers a new preview for them
+
+### Requirement: One function writes the result of an undo
+
+The GUI SHALL turn the live answers of `rollback` and `revert` into the result of an undo in one place, and every screen that shows a result SHALL show that text. The title SHALL come from two questions only: whether a field of an answer proves that something went back, and whether a field names something that waits, failed or stayed, or a command returned an error. Each other sentence SHALL state one fact that the answer reports.
+
+#### Scenario: The title of a result
+
+- **WHEN** a confirmed undo ends
+- **THEN** the title is "Undone" when something went back and nothing is open, and "Partly undone" when something went back and something is open
+- **AND** it is "Nothing was undone" when nothing went back and no command returned an error
+- **AND** it is "Undo did not finish", with the engine's message, when a command returned an error or no result and no field proves a change
+
+#### Scenario: The owner of a setting
+
+- **WHEN** a result lists a setting that waits
+- **THEN** the GUI names a setup as its owner only when the entry names a run
+- **AND** it calls that setup another one only beside a run that the undo was asked for
 
 ### Requirement: Undo changes names the setup and the reason
 
@@ -369,8 +386,8 @@ Undo changes, in the profile list, SHALL show which setup an undo changes before
 - **AND** when that try fails, it shows the engine's reason and next step, and promises nothing until the engine no longer asks for recovery
 - **AND** each offer to try again says too that the undo can go on to the newest finished setup, and the result names that setup
 - **AND** the result says that something was put back only for the items that the answer reports as reverted, and gives their count without an owner when the undo went on to a setup, because no item says whose it is
-- **AND** when the answer reports none as reverted, it says that the interrupted restore is finished and that no setting was put back, and names what was kept
-- **AND** when a setting still waits, it does not say that the interrupted restore is finished
+- **AND** when the answer reports none as reverted, it is headlined as nothing undone, and says that no setting was put back and names what was kept
+- **AND** it says that the interrupted restore is finished only when the revert succeeded and no setting waits
 - **AND** a setup's own card sends the user to Undo changes, unless its own rollback finishes that restore or has named what holds it
 
 #### Scenario: The check before a confirmed settings undo fails
@@ -382,8 +399,9 @@ Undo changes, in the profile list, SHALL show which setup an undo changes before
 #### Scenario: The live settings undo itself is refused
 
 - **WHEN** a live revert ends with an error
-- **THEN** the GUI does not say that nothing was undone, because the revert can have changed something back before it stopped
+- **THEN** the GUI says that the undo did not finish, not that nothing was undone, because the revert can have changed something back before it stopped
 - **AND** it shows the engine's message, which can name that, with the next step
+- **AND** when the error names a backup location, it says only where a copy of the files is, because the engine takes that copy before it changes a file
 
 #### Scenario: One look fails and the other succeeds
 
@@ -393,7 +411,8 @@ Undo changes, in the profile list, SHALL show which setup an undo changes before
 #### Scenario: Another restore's settings wait
 
 - **WHEN** the result of a revert lists waiting settings of a different run
-- **THEN** the GUI counts the run on screen as undone and shows the waiting settings as another setup's
+- **THEN** the GUI offers no new undo of the run on screen, and names the setup of the waiting settings from the run that they name
+- **AND** the title is "Partly undone", because the answer names something that waits
 
 #### Scenario: A confirmed undo is running
 

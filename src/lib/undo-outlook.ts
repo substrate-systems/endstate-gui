@@ -242,7 +242,7 @@ export async function lookAtUndo(sources: UndoSources, tried?: UndoRefusal | nul
   ].filter((note) => note !== null);
 
   if (!revert.success) {
-    const refusal = undoRefusal(revert, 'preview');
+    const refusal = undoRefusal(revert);
     const records = recordsRefusal(apps.rollback);
     // The preview of the revert knows only that a restore was interrupted, and here the rollback has said more.
     const obstacle = records ? { ...records, cause: refusal.offerUndo ? undefined : refusal.cause } : refusal.offerUndo && tried ? tried : refusal;

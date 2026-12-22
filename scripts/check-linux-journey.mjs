@@ -151,11 +151,11 @@ try {
   await session.waitForText('the undo preview', { done: ['Undo preview'], failed: ['Undo preview unavailable'], timeoutMs: 5 * MINUTE });
   await pressButton(session, 'Confirm undo');
   await session.waitForText('the undo result', {
-    done: [/Undo (complete|finished)/],
-    failed: ['Undo partially completed', 'Undo failed', 'Undo result unavailable'],
+    done: [/\bUndone\b/],
+    failed: ['Partly undone', 'Nothing was undone', 'Undo did not finish', 'Undo result unavailable'],
     timeoutMs: 10 * MINUTE,
   });
-  await logLines(session, /^Undo|Removed|returned/);
+  await logLines(session, /^Und|Removed|returned/);
   if (existsSync(helloPath)) fail('the package is still installed after the undo');
 
   if (kind === 'appimage') await checkAppImageSchedule(session, profilePath);

@@ -12,18 +12,19 @@ export type RevertResult = EngineExecResult<EndstateEnvelope<EndstateRevertData>
 export type RollbackResult = EngineExecResult<EndstateEnvelope<EndstateRollbackData>>;
 
 /**
- * The part of a run's undo that `revert` does. ready: a preview lists changes. done: they are
- * undone. waiting: some are, the rest wait for their desktop. held: no live revert was tried.
- * failed: the live undo of this part did not finish.
+ * The part of a run's undo that `revert` does. ready: a preview lists changes. held: no live revert
+ * was tried. ran: one was, and `undoResult` reads its answer.
  */
 export interface FilesUndo {
-  state: 'none' | 'ready' | 'done' | 'waiting' | 'held' | 'failed';
+  state: 'none' | 'ready' | 'held' | 'ran';
+  /** What the preview listed. */
   data?: EndstateRevertData;
-  /** Why this part is held, failed or waits as a whole. */
+  /** Why this part is held. */
   refusal?: UndoRefusal;
-  backupLocation?: string;
-  /** The live revert returned no answer of the engine's, so nothing says whether it changed files. */
-  unknown?: boolean;
+  /** The answer of the live revert. */
+  answer?: RevertResult;
+  /** That revert was to finish an interrupted restore. */
+  finishes?: boolean;
 }
 
 const NO_RESULT = 'Endstate returned no result.';
@@ -31,8 +32,8 @@ const NOT_THIS_SETUP = 'The latest settings restore is not from this setup, so i
 const NOTHING_LEFT = 'Endstate found no settings of this setup to undo.';
 const NOT_TIED = 'Endstate does not tie the settings left to undo to this setup, so they are left alone.';
 
-const refused = (message: string, title = 'Nothing was undone'): UndoRefusal =>
-  ({ title, message, nextStep: null, offerUndo: false });
+const refused = (message: string): UndoRefusal =>
+  ({ title: 'These settings cannot be undone yet', message, nextStep: null, offerUndo: false });
 
 /** Call the engine, with a call that throws or returns no data as a failed answer, so that no caller can lose one. */
 export async function asked<T extends { data?: unknown }>(call: () => Promise<EngineExecResult<T>>): Promise<EngineExecResult<T>> {
@@ -73,7 +74,7 @@ function revertHasSomething(data: EndstateRevertData): boolean {
  * what to do.
  */
 export function ownRefusal(revert: FailedAnswer, rollback?: RollbackResult | null): UndoRefusal {
-  const refusal = undoRefusal(revert, 'preview');
+  const refusal = undoRefusal(revert);
   if (!refusal.offerUndo) return refusal;
   if (recordsRefusal(rollback)) return { ...refusal, offerUndo: false, nextStep: null, cause: undefined };
   return {
@@ -103,41 +104,14 @@ export function previewRunFiles(result: RevertResult, runId: string | null, rest
   return revertHasSomething(data) ? held(refused(revertTarget(data) ? NOT_THIS_SETUP : NOT_TIED)) : { state: 'none', data };
 }
 
-/** What a live revert did. `runId` is what its preview named; without it, any run counts. */
-function runFilesResult(result: RevertResult, runId?: string | null): FilesUndo {
-  if (!result.success) {
-    const backup = result.envelope?.error?.detail?.backupLocation;
-    return {
-      state: 'failed',
-      refusal: undoRefusal(result, 'live'),
-      ...(typeof backup === 'string' && backup ? { backupLocation: backup } : {}),
-      ...(result.envelope?.error ? {} : { unknown: true }),
-    };
-  }
-  const data = result.envelope.data;
-  const backupLocation = data.revertCount > 0 && data.backupLocation ? data.backupLocation : undefined;
-  const waits = pendingItemsOf(data, data.revertedRestoreRunId ?? runId ?? revertTarget(data)).length > 0;
-  if (runId !== undefined && data.revertedRestoreRunId !== runId && !waits) {
-    return data.revertedRestoreRunId || data.revertCount > 0
-      ? { state: 'failed', refusal: refused('Endstate undid another settings restore than the preview named.', 'Something went wrong'), data, backupLocation }
-      : { state: 'failed', refusal: refused(NOTHING_LEFT), data };
-  }
-  if (data.failCount > 0) {
-    const total = data.revertCount + data.skipCount + data.failCount;
-    return { state: 'failed', refusal: refused(`Endstate could not undo ${data.failCount} of ${total} settings.`, 'Completed with errors'), data, backupLocation };
-  }
-  return { state: waits ? 'waiting' : 'done', data, backupLocation };
-}
-
 /**
  * Undo the settings of the run that a preview named. `revert` takes no run id, so the newest restore
  * is looked at again right before it changes anything, and only the same run is undone.
  */
 export async function undoRunFiles(revert: (dryRun: boolean) => Promise<RevertResult>, runId: string | null): Promise<FilesUndo> {
   const again = previewRunFiles(await asked(() => revert(true)), runId, true);
-  if (again.state === 'none') return { ...again, refusal: refused(NOTHING_LEFT) };
-  if (again.state !== 'ready') return { ...again, state: 'failed', refusal: again.refusal && { ...again.refusal, title: 'Nothing was undone' } };
-  return runFilesResult(await asked(() => revert(false)), runId);
+  return again.state === 'ready' ? { state: 'ran', answer: await asked(() => revert(false)) }
+    : { ...again, state: 'held', refusal: again.refusal ?? refused(NOTHING_LEFT) };
 }
 
 /**
@@ -146,10 +120,8 @@ export async function undoRunFiles(revert: (dryRun: boolean) => Promise<RevertRe
  */
 export async function finishRestore(revert: (dryRun: boolean) => Promise<RevertResult>): Promise<FilesUndo | null> {
   const again = await asked(() => revert(true));
-  if (again.success || !needsRecovery(again.envelope?.error)) return null;
-  const result = runFilesResult(await asked(() => revert(false)));
-  // The restore can be finished although the revert after it was refused, so "nothing was undone" is not known.
-  return result.refusal ? { ...result, refusal: { ...result.refusal, title: 'Undo did not finish' } } : result;
+  return again.success || !needsRecovery(again.envelope?.error) ? null
+    : { state: 'ran', answer: await asked(() => revert(false)), finishes: true };
 }
 
 /**
@@ -168,7 +140,7 @@ export function emptyRestore(result: RevertResult | null): string | null {
  */
 export async function passRestore(revert: (dryRun: boolean) => Promise<RevertResult>, runId: string | null): Promise<FilesUndo | null> {
   const again = await asked(() => revert(true));
-  return runId && emptyRestore(again) === runId ? runFilesResult(await asked(() => revert(false)), runId) : null;
+  return runId && emptyRestore(again) === runId ? { state: 'ran', answer: await asked(() => revert(false)) } : null;
 }
 
 /** Whether a preview names something that the undo would change. */
@@ -176,29 +148,6 @@ export function rollbackHasChanges(result: RollbackResult): boolean {
   const data = result.envelope?.data;
   return result.envelope?.success === true && !!data
     && (!!data.removedRefs?.length || !!data.removedPackages?.length || !!data.toNative || !!data.settings?.some((item) => item.status === 'planned'));
-}
-
-/**
- * Whether a live rollback went back to the package state that it names. A failed one can name the state that
- * it was to go to. It went there only when it recorded that, or when saving that record is what failed.
- */
-export function packagesSwitched(result: RollbackResult | null | undefined): boolean {
-  const data = result?.envelope?.data;
-  return data?.dryRun === false && !!data.toNative
-    && (!!result?.success || !!data.newGeneration || result?.envelope?.error?.code === 'PROVENANCE_WRITE_FAILED');
-}
-
-/** Whether a live rollback says that it took something back. `partial` alone says only that something is left. */
-export function rollbackReversed(result: RollbackResult | null | undefined): boolean {
-  const data = result?.envelope?.data;
-  return data?.dryRun === false && (packagesSwitched(result) || !!data.removedRefs?.length || !!data.removedPackages?.length
-    || !!data.settings?.some((item) => item.status === 'reverted'));
-}
-
-/** The packages that a live rollback could not remove. Without preferences, a rollback that removed none lists them only in its error. */
-export function failedPackages(result: RollbackResult | null | undefined): string[] {
-  const failed = result?.envelope?.error?.detail?.failed;
-  return result?.envelope?.data?.failedRefs ?? (typeof failed === 'string' ? failed.split(', ') : []);
 }
 
 /**
@@ -225,18 +174,13 @@ export function rollbackNotes(result: RollbackResult | null | undefined): string
     .filter((text) => !message?.includes(text));
 }
 
-/** Whether a rollback changes something of an interrupted restore back before its own work, or did. */
-export function putsRestoreBack(result: RollbackResult | null | undefined): boolean {
-  return !!result?.envelope?.data?.warnings?.some((warning) => warning.code === 'interrupted_restore_undone');
-}
-
 /**
  * Whether a rollback finishes an interrupted restore, or did. A setting of that restore that changed since is
  * kept, and its warning names no module: one with a module is about an app preference of the run itself.
  */
 export function finishesRestore(result: RollbackResult | null | undefined): boolean {
-  return putsRestoreBack(result)
-    || !!result?.envelope?.data?.warnings?.some((warning) => warning.code === 'setting_conflict' && !warning.moduleId);
+  return !!result?.envelope?.data?.warnings?.some((warning) => warning.code === 'interrupted_restore_undone'
+    || (warning.code === 'setting_conflict' && !warning.moduleId));
 }
 
 /**
@@ -246,7 +190,7 @@ export function finishesRestore(result: RollbackResult | null | undefined): bool
  */
 export function recordsRefusal(result: RollbackResult | null | undefined): UndoRefusal | null {
   const held = result?.envelope?.data?.warnings?.filter((warning) => warning.code === 'recovery_required') ?? [];
-  return held.length ? refused(held.map((warning) => warning.message).join(' '), 'These settings cannot be undone yet') : null;
+  return held.length ? refused(held.map((warning) => warning.message).join(' ')) : null;
 }
 
 /**

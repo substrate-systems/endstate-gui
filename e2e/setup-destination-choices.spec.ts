@@ -189,7 +189,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await expect(page.getByRole('button', { name: 'Confirm undo' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Preview undo' }).click();
   await page.getByRole('button', { name: 'Confirm undo' }).click();
-  await expect(page.getByText('Undo complete')).toBeVisible();
+  await expect(page.getByText('Undone', { exact: true })).toBeVisible();
   const calls = await page.evaluate(() => (window as any).__choiceCalls);
   expect(calls.choicesArgs.at(-1)).toContain('/private/choices.json');
   expect(calls.rollbackArgs).toEqual([

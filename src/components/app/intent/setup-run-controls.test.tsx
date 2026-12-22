@@ -18,7 +18,7 @@ function rollbackResult(success: boolean, data?: Partial<EndstateRollbackData>, 
 }
 
 async function openPreview(onRollback: (dryRun: boolean) => Promise<never>, leftover?: SetupLeftover) {
-  renderWithProviders(<SetupRunControls onRollback={onRollback} leftover={leftover} />);
+  renderWithProviders(<SetupRunControls onRollback={onRollback} leftover={leftover && (() => leftover)} />);
   await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
 }
 
@@ -87,7 +87,7 @@ describe('SetupRunControls undo', () => {
     expect(await screen.findByText(/apps stay installed/)).toBeInTheDocument();
     expect(screen.queryByText(/Add ~\/\.local\/bin to PATH/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Confirm undo' }));
-    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     expect(screen.queryByText(/Add ~\/\.local\/bin to PATH/)).toBeNull();
   });
 
@@ -141,15 +141,16 @@ describe('SetupRunControls verdict of a confirmed undo', () => {
       settings: ['kept', ...others].map((status, index) => ({ appId: 'editor', moduleId: 'apps.editor', id: `wrap${index}`, class: 'exact', status })),
     } as never);
 
-  it.each<[SetupLeftover | undefined, string]>([
-    ['nothing', 'Undo complete'],
-    ['files', 'Undo finished, settings files stay'],
+  it.each<[SetupLeftover | undefined, string, string | null]>([
+    ['nothing', 'Undone', null],
+    ['files', 'Partly undone', 'Files that this setup placed stay as they are.'],
     // No run data at hand and nothing in the rollback result about placed files: completeness is not claimed.
-    [undefined, 'Undo finished, other files may stay'],
-  ])('with what the run left being %s, says "%s"', async (leftover, verdict) => {
+    [undefined, 'Undone', 'Other files that this setup placed may stay.'],
+  ])('with what the run left being %s, says "%s"', async (leftover, verdict, placed) => {
     await openPreview(removing, leftover);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     expect(await screen.findByText(verdict)).toBeInTheDocument();
+    expect(screen.queryAllByText(/that this setup placed/).map(({ textContent }) => textContent)).toEqual(placed ? [placed] : []);
   });
 
   it.each<SetupLeftover | undefined>(['nothing', 'files', 'unknown', undefined])(
@@ -157,12 +158,12 @@ describe('SetupRunControls verdict of a confirmed undo', () => {
     async (leftover) => {
       await openPreview(keeping('reverted'), leftover);
       await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-      expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+      expect(await screen.findByText('Partly undone')).toBeInTheDocument();
       cleanup();
       await openPreview(keeping(), leftover);
       await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
       expect(await screen.findByText('Nothing was undone')).toBeInTheDocument();
-      expect(screen.queryByText(/^Undo (complete|finished)/)).toBeNull();
+      expect(screen.queryByText(/^(Undone|Partly undone)$/)).toBeNull();
       // The engine closed the run, so there is no other try.
       expect(screen.queryByRole('button', { name: 'Preview undo' })).toBeNull();
     },
@@ -171,9 +172,9 @@ describe('SetupRunControls verdict of a confirmed undo', () => {
 
 describe('SetupRunControls undo retry', () => {
   it.each([
-    ['Undo partially completed', ['org.example.Viewer']],
+    ['Partly undone', ['org.example.Viewer']],
     // "partial" says that something is left; without a removal, nothing was undone.
-    ['Undo failed', undefined],
+    ['Nothing was undone', undefined],
   ])('offers a new preview after an undo that could not remove every app (%s)', async (verdict, removedRefs) => {
     await openPreview(async dryRun => dryRun
       ? rollbackResult(true, { removedRefs: ['org.example.Editor', 'org.example.Viewer'] })
@@ -188,7 +189,7 @@ describe('SetupRunControls undo retry', () => {
       ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
       : rollbackResult(true, { dryRun: false, removedRefs: ['org.example.Editor'] }), 'nothing');
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Preview undo' })).toBeNull();
   });
 });
@@ -216,7 +217,7 @@ describe('SetupRunControls undone run', () => {
     renderWithProviders(<SetupRunControls onVerify={vi.fn() as never} onRollback={onRollback} onUndone={onUndone} />);
     await userEvent.click(screen.getByRole('button', { name: 'Preview undo' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     expect(onUndone).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Verify setup' })).toBeInTheDocument();
   });
@@ -230,7 +231,7 @@ describe('SetupRunControls after a rollback that failed', () => {
   it.each(['ROLLBACK_FAILED', 'GENERATION_NOT_FOUND', 'INTERNAL_ERROR'])('does not count the package state that the undo never went back to (%s)', async (code) => {
     await openPreview(live(code, 'The package profile could not be switched.', {}));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-    expect(await screen.findByText('Undo failed')).toBeInTheDocument();
+    expect(await screen.findByText('Undo did not finish')).toBeInTheDocument();
     expect(screen.queryByText(/Packages returned/)).toBeNull();
   });
 
@@ -240,7 +241,7 @@ describe('SetupRunControls after a rollback that failed', () => {
   ])('says that a part is undone when the answer proves it (%s)', async (code, message, data) => {
     await openPreview(live(code, message, data));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(message);
   });
 
@@ -253,7 +254,7 @@ describe('SetupRunControls after a rollback that failed', () => {
       toNative: undefined, warnings: [{ code: 'setting_app_running', message: reasons[0] }, { code: 'recovery_required', message: reasons[1] }],
     }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-    await screen.findByText('Undo failed');
+    await screen.findByText('Undo did not finish');
     const said = screen.getByRole('region', { name: 'Run actions' }).textContent!;
     reasons.forEach((reason) => expect(said.split(reason)).toHaveLength(2));
   });
@@ -266,8 +267,8 @@ describe('SetupRunControls with an engine that names only what a failed rollback
     : rollbackResult(false, { dryRun: false, partial: true, removedRefs: [], settings, warnings: [{ code: 'setting_write_failed', moduleId: 'apps.editor', message }] } as never, message));
 
   it.each([
-    ['another went back', [setting('wrap', 'failed', 'setting_write_failed'), setting('ruler', 'reverted')], 'Undo partially completed'],
-    ['no other went back', [setting('wrap', 'failed', 'setting_write_failed')], 'Undo failed'],
+    ['another went back', [setting('wrap', 'failed', 'setting_write_failed'), setting('ruler', 'reverted')], 'Partly undone'],
+    ['no other went back', [setting('wrap', 'failed', 'setting_write_failed')], 'Undo did not finish'],
   ])('names a preference that could not be put back, in the words of an undo, and tries again (%s)', async (_other, settings, verdict) => {
     await openPreview(failing(settings));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
@@ -283,7 +284,7 @@ describe('SetupRunControls with an engine that names only what a failed rollback
     await openPreview(async (dryRun) => rollbackResult(true, dryRun ? { removedRefs: ['org.example.Editor', 'org.example.Viewer'] }
       : { dryRun: false, partial: true, removedRefs: ['org.example.Editor'], failedRefs: ['org.example.Viewer'], newGeneration: 9 }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     expect(screen.getByText('Failed to remove · org.example.Viewer')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Preview undo' })).toBeInTheDocument();
   });

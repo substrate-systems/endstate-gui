@@ -112,7 +112,7 @@ it('names the last setup after a restart and undoes both of its parts by its run
   const user = await undoChanges();
   expect(await screen.findByText('Undo your last setup (fresh-pc, 1m ago)')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Confirm undo' }));
-  expect(await screen.findByText('Restored settings and files were undone.')).toBeInTheDocument();
+  expect(await screen.findByText('1 setting was put back.')).toBeInTheDocument();
   expect(host.calls.filter((call) => !call.includes('--dry-run'))).toEqual([
     ['generations'], ['rollback', '--run-id', NEW_RUN, '--enable-restore', '--confirm'], ['revert'],
   ]);
@@ -124,6 +124,6 @@ it('undoes only settings on Windows, and names the setup there too', async () =>
   const user = await undoChanges();
   expect(await screen.findByText('1 setting will be restored to how it was before your last setup (fresh-pc, 1m ago)')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Undo' }));
-  expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+  expect((await screen.findAllByText('Undone')).length).toBeGreaterThan(0);
   await waitFor(() => expect(host.calls).toEqual([['revert', '--dry-run'], ['revert', '--dry-run'], ['revert']]));
 });

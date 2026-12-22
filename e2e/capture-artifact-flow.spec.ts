@@ -454,8 +454,8 @@ test.describe('capture artifact flow regression', () => {
     await expect(page.getByText('Undo settings changes')).toBeVisible();
     await expect(page.getByText(connectedSettingsFileName)).toBeVisible();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await expect(page.getByText('Changes undone')).toBeVisible();
-    await expect(page.getByText('1 setting restored to how it was before this setup')).toBeVisible();
+    await expect(page.getByTestId('setup-flow').getByText('Undone', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 setting was put back.')).toBeVisible();
 
     const journey = await page.evaluate(() => (window as any).__test_connectedJourney);
     expect(journey.importedBase64).toBe(connectedJourneyBundle.toString('base64'));

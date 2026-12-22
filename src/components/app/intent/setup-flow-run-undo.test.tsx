@@ -105,13 +105,13 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     await applySetup(run);
     await previewAndConfirm();
 
-    expect(await screen.findByText('Undo complete')).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     expect(run.calls).toEqual(['rollback run-1 preview', 'revert preview', 'rollback run-1 live', 'revert preview', 'revert live']);
     expect(screen.queryByText('Setup complete')).toBeNull();
     expect(screen.queryByText('Git · .gitconfig')).toBeNull();
     expect(screen.queryByRole('button', { name: '1 setting restored' })).toBeNull();
     expect(screen.queryByRole('button', { name: /undo settings/i })).toBeNull();
-    expect(screen.getByText('Restored settings and files were undone.')).toBeInTheDocument();
+    expect(screen.getByText('1 setting was put back.')).toBeInTheDocument();
   });
 
   it('never reverts a restore of another run, and keeps this run\'s settings on screen', async () => {
@@ -119,7 +119,7 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     await applySetup(run);
     await previewAndConfirm();
 
-    expect(await screen.findByText('Undo finished, settings files stay')).toBeInTheDocument();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     expect(run.onUndoExecute).not.toHaveBeenCalled();
     expect(screen.getByText('Git · .gitconfig')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '1 setting restored' })).toBeInTheDocument();
@@ -146,10 +146,11 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     await applySetup(run);
     await previewAndConfirm();
 
-    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     expect(screen.queryByText('Setup complete')).toBeNull();
-    expect(screen.getByText('Apps and app preferences were undone.')).toBeInTheDocument();
-    expect(screen.getByText('Restored settings and files were not undone.')).toBeInTheDocument();
+    expect(screen.getByText(/^Removed · /)).toBeInTheDocument();
+    expect(screen.getByText('The undo of the restored settings and files did not finish.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('The engine could not revert.');
     expect(screen.queryByRole('button', { name: /\d+ (apps?|installed|present)/ })).toBeNull();
     expect(screen.getByText('Git · .gitconfig')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /undo settings/i })).toBeInTheDocument();

@@ -35,12 +35,3 @@ export function setupLeftover(
   // A settings change whose restoration could not be proven may have left a file partly changed.
   return run.configResolutions?.some((resolution) => resolution.status === 'rollback_failed') ? 'unknown' : 'nothing';
 }
-
-/**
- * The verdict of an undo that finished. "Undo complete" holds only when the run's data shows that
- * nothing of the setup remains; otherwise the verdict says what stays, or that it may.
- */
-export function undoneVerdict(leftover: SetupLeftover): string {
-  if (leftover === 'nothing') return 'Undo complete';
-  return leftover === 'files' ? 'Undo finished, settings files stay' : 'Undo finished, other files may stay';
-}

@@ -37,11 +37,12 @@ export function needsRecovery(error: EndstateError | null | undefined): boolean 
 /** A failed answer in the engine's own words. */
 export function engineRefusal(answer: FailedAnswer): UndoRefusal {
   const error = answer.envelope?.error;
+  const edited = error?.detail?.reason === 'target_changed_since_restore';
   return {
     title: 'Something went wrong',
     message: text(error?.message) ?? text(answer.stderr) ?? text(answer.error.stderr) ?? answer.error.message,
-    nextStep: text(error?.remediation) ?? null,
-    cause: causeOf(error),
+    nextStep: text(error?.remediation) ?? (edited ? 'Change the setting back to the value setup wrote or to its earlier value, then undo again.' : null),
+    cause: edited ? undefined : causeOf(error),
     offerUndo: false,
   };
 }
@@ -50,33 +51,18 @@ export function engineRefusal(answer: FailedAnswer): UndoRefusal {
 export const GOES_ON = 'If that works, Undo goes on to the newest finished restore, which Endstate can only name afterwards.';
 
 /**
- * Word a failed revert. The engine's message comes first, and its stable `error.detail.reason` picks
- * what the screen adds; the message text is free-form and never read.
+ * Word a failed preview of a revert. The engine's message comes first, and its stable
+ * `error.detail.reason` picks what the screen adds; the message text is free-form and never read.
  */
-export function undoRefusal(answer: FailedAnswer, stage: 'preview' | 'live'): UndoRefusal {
+export function undoRefusal(answer: FailedAnswer): UndoRefusal {
   const error = answer.envelope?.error;
   const refusal = engineRefusal(answer);
-  const edited = 'A settings file was edited after Endstate restored it.';
-
   if (error?.detail?.reason === 'target_changed_since_restore') {
-    return {
-      // A live undo can have changed something back before it stopped, and only the engine's message can say what.
-      ...(stage === 'live' ? { title: 'Undo did not finish', message: `${edited} ${refusal.message}` }
-        : { title: 'Nothing was undone', message: edited }),
-      nextStep: refusal.nextStep ?? 'Change the setting back to the value setup wrote or to its earlier value, then undo again.',
-      offerUndo: false,
-    };
+    return { ...refusal, title: 'Nothing was undone', message: 'A settings file was edited after Endstate restored it.' };
   }
-  if (!needsRecovery(error)) return refusal;
-  if (stage === 'preview') {
-    // The engine's own remediation here talks of previewing a revert; the screen's next step is its Undo button.
-    return {
-      ...refusal, title: 'Undo has to finish a restore first', nextStep: 'Choose Undo to try to put back what it changed.', offerUndo: true,
-    };
-  }
-  return {
-    ...refusal, title: 'Undo did not finish', offerUndo: true, tried: true,
-    nextStep: [refusal.nextStep, 'A restore was interrupted, and Undo has to finish it first.'].filter(Boolean).join(' '),
+  // The engine's own remediation here talks of previewing a revert; the screen's next step is its Undo button.
+  return !needsRecovery(error) ? refusal : {
+    ...refusal, title: 'Undo has to finish a restore first', nextStep: 'Choose Undo to try to put back what it changed.', offerUndo: true,
   };
 }
 
@@ -96,11 +82,6 @@ export function pendingUndoItems(data: EndstateRevertData): RevertResultItem[] {
  */
 export function pendingItemsOf(data: EndstateRevertData, runId: string | null): RevertResultItem[] {
   return pendingUndoItems(data).filter((item) => !item.restoreRunId || item.restoreRunId === runId);
-}
-
-/** The settings that changed after the restore: an undo leaves them as they are and is still complete. */
-export function keptUndoItems(data: EndstateRevertData): RevertResultItem[] {
-  return data.results.filter((item) => item.status === 'kept');
 }
 
 /** "a", "a and b" or "a, b and c". */
