@@ -195,8 +195,9 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 
 - **GIVEN** the engine reports one or more items of a settings undo as `pending`
 - **WHEN** the GUI shows the undo preview or its result
-- **THEN** it does not count those items as undone, says how many have to wait, and shows each distinct cause with the engine's next step
-- **AND** when every item is pending it says that the settings cannot be undone right now, never that there is nothing to undo
+- **THEN** it does not count those items as undone, says how many have to wait, and shows each distinct cause with the names of its settings and the engine's next step
+- **AND** when nothing else of the setup can change, it says that the settings cannot be undone right now, never that there is nothing to undo; this holds also when the engine names the run because of items that are in place or kept
+- **AND** a result in which nothing changed says that nothing was undone
 - **AND** from the profile list it looks past that setup with `--skip-pending` when the engine advertises the flag, and offers the older setup by name
 - **AND** it never looks past the setup from that setup's own results
 
@@ -271,8 +272,9 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 
 #### Scenario: A rollback leaves a part of its own work
 
-- **WHEN** a confirmed rollback fails and its result names removed packages, or a preference that an interrupted restore holds back
-- **THEN** the GUI calls the undo partially completed only when the result names something that was undone, lists only what was removed, and shows the engine's message with the folder and the ways out
+- **WHEN** a confirmed rollback fails, whether its result names removed packages, a preference that an interrupted restore holds back, or nothing that went
+- **THEN** the GUI calls the undo partially completed only when the result names something that was undone, lists only what was removed, names each package that did not go, and shows the engine's message with the folder and the ways out
+- **AND** it counts the package state that the result names only when the answer shows that the rollback went there
 - **AND** it offers a new preview of the same run, because the engine keeps that run open
 
 #### Scenario: A rollback finishes an interrupted restore first
@@ -336,10 +338,18 @@ Undo changes, in the profile list, SHALL show which setup an undo changes before
 - **AND** only that click runs the revert, which marks the setup's settings as undone and changes no file, after a new preview still says the same
 - **AND** the GUI then looks again, and an earlier setup's undo needs its own confirmation
 
-#### Scenario: Apps stand behind a Home Manager change
+#### Scenario: Some settings of the newest restore wait and the others need no undo
 
-- **WHEN** the newest run that is not undone only activated Home Manager and the engine refuses its rollback
-- **THEN** the GUI says that this app cannot undo that change, and that the apps of earlier setups stay when there are any, with the engine's words and the terminal commands that go back
+- **WHEN** the revert preview names a restore with items that it would skip or keep and at least one `pending` item, and with nothing that it would change
+- **THEN** the GUI names each setting that waits, why, and the engine's next step, and does not say that the setup has nothing to put back
+- **AND** when the engine advertises `--skip-pending`, the GUI offers to go on past that setup, and says that this changes no file and that the settings that wait can be undone later
+- **AND** the GUI then looks again and offers an earlier setup beside the settings that still wait
+
+#### Scenario: Apps stand behind a change that no run undo takes back
+
+- **WHEN** the newest run that is not undone only activated Home Manager, or only changed packages without adding one, and the engine refuses its rollback
+- **THEN** the GUI says that this app cannot undo that change, with the engine's words and the terminal commands that go back
+- **AND** it says that the apps of earlier setups stay only when the engine's records leave such a setup open; a later `rollback --to` that took its packages back closes it
 - **AND** it does not ask the engine for the older runs
 
 #### Scenario: The engine refuses every recorded run

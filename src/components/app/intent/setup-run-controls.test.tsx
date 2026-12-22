@@ -216,6 +216,28 @@ describe('SetupRunControls undone run', () => {
   });
 });
 
+describe('SetupRunControls after a rollback that failed', () => {
+  const live = (code: string, message: string, data: object) => async (dryRun: boolean) => (dryRun ? rollbackResult(true, { toNative: 'previous' })
+    : { success: false, envelope: { schemaVersion: '1.0', cliVersion: 'test', command: 'rollback', runId: 'r', timestampUtc: '2026-12-20T00:00:00Z', success: false, data: { dryRun: false, partial: true, toNative: 'previous', ...data }, error: { code, message } } } as never);
+
+  it('does not count the package state that the undo never went back to', async () => {
+    await openPreview(live('ROLLBACK_FAILED', 'The package profile could not be switched.', {}));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText('Undo failed')).toBeInTheDocument();
+    expect(screen.queryByText(/Packages returned/)).toBeNull();
+  });
+
+  it.each([
+    ['ROLLBACK_FAILED', 'Some packages could not be removed.', { newGeneration: 9, failedRefs: ['org.example.Viewer'] }],
+    ['PROVENANCE_WRITE_FAILED', 'State committed, but provisioning provenance could not be saved.', { removedRefs: ['org.example.Editor'] }],
+  ])('says that a part is undone when the answer proves it (%s)', async (code, message, data) => {
+    await openPreview(live(code, message, data));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+  });
+});
+
 describe('SetupRunControls verify', () => {
   it('headlines a verify that errored as unavailable, not as issues found', async () => {
     const verify = async () => ({

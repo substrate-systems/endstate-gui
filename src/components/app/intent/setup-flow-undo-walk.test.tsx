@@ -1,40 +1,12 @@
 /**
  * Undo from the profile list and from a setup's card against an engine that keeps state: which
  * setup the screen names, which one the button changes, and where the person ends up.
- *
- * The answers that the engine can give, from its code and docs/contracts/cli-json-contract.md.
- *
- * Modelled in test/undo-engine.ts, and walked below or looked at in lib/undo-outlook.test.ts:
- * - revert: `dry-run`, `reverted`, `skip`, `kept` and `pending` entries, with and without the run that
- *   they belong to; `--skip-pending`; what it put back of an interrupted restore, among its own entries.
- *   RESTORE_FAILED with `recovery_required` (preview, live, with and without `target`), with
- *   `recovery_failed`, with `target_changed_since_restore`, and with a cause in words as `reason`.
- * - rollback: `removedRefs`, `failedRefs`, `toNative` alone, `partial` in a successful answer and beside
- *   ROLLBACK_FAILED; preferences `planned`, `reverted` and `skipped` with `recovery_required`; the warnings
- *   `recovery_required` and `interrupted_restore_undone`. GENERATION_NOT_FOUND because no run is open,
- *   because a newer one is, and because the run has no package generation (Home Manager alone).
- * - generations: finished, partial and open runs, and a run that only activated Home Manager.
- * - every command: an error that this app has no words for, no answer, an answer lost after the work
- *   was done, and success without data.
- *
- * Left out, because the app shows each one through a path that is modelled:
- * - revert: `history_order_unknown`, an unreadable restore journal, a failed backup and a failed record of
- *   the undo are RESTORE_FAILED with a message, like the refusals here. `backupLocation` in an error and
- *   `failCount` are in setup-flow-undo.test.tsx and setup-run-controls-run-undo.test.tsx.
- * - rollback: preferences that are `kept` or `failed`, and the reasons `setting_app_running`,
- *   `setting_process_unknown`, `unreadable` and `settings_file_moved`, reach the card as rows and warnings
- *   like `recovery_required` here; setup-run-controls.test.tsx has `kept` and `setting_app_running`, and
- *   no undo test has the others. INTERNAL_ERROR, ROLLBACK_UNSUPPORTED,
- *   REALIZER_UNAVAILABLE, PERMISSION_DENIED, PROVENANCE_WRITE_FAILED and the other messages of ROLLBACK_FAILED
- *   are refusals with a message.
- * - CONFIRMATION_REQUIRED and MANIFEST_VALIDATION_ERROR: the app always sends the flags that they ask for,
- *   and never a run together with a generation. WINGET_NOT_AVAILABLE: Windows has no undo of apps here.
- *   Home Manager in a rollback: only `--to` sends it. Test-mode errors: the app never sets that mode.
+ * test/undo-engine.ts lists every answer that the engine can give, and which ones are walked here.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { cleanup, fireEvent, renderWithProviders, screen, waitFor } from '../../../test/test-utils';
-import { HOLDS, NEW_RUN, OLD_RUN, UndoEngine, type UndoRun } from '../../../test/undo-engine';
+import { HOLDS, NEW_RUN, OLD_RUN, RUNNING, UndoEngine, type UndoRun } from '../../../test/undo-engine';
 import { SetupFlow } from './setup-flow';
 import { SetupRunControls } from './setup-run-controls';
 
@@ -334,6 +306,47 @@ describe('which setup "Undo changes" undoes', () => {
   });
 });
 
+describe('a desktop setting that waits beside settings that need no undo', () => {
+  it.each<[string, Partial<UndoRun>]>([
+    ['in place already', { inPlace: ['/home/example/.editorrc'] }],
+    ['changed since', { edited: ['/home/example/font'] }],
+  ])('is named on the setup\'s own card, which undoes it once it can (%s)', async (_others, run) => {
+    const engine = new UndoEngine([newRun({ ...run, desktop: ['/home/example/panel'], waits: 'now' })]);
+    renderWithProviders(
+      <SetupRunControls runId={NEW_RUN} restored onRollback={(dryRun) => engine.rollback(NEW_RUN, dryRun)} onRevert={(dryRun) => engine.revert(dryRun)} actions={[]} />,
+    );
+    await press('Preview undo');
+    expect(await screen.findByText('Undo preview unavailable')).toBeInTheDocument();
+    expect(screen.getByText('1 setting has to wait')).toBeInTheDocument();
+    expect(screen.getByText('panel: KDE Plasma does not run. Log in to a Plasma session. Then undo again.')).toBeInTheDocument();
+    expect(button('Confirm undo')).toBeNull();
+
+    engine.run(NEW_RUN).waits = undefined;
+    await press('Preview undo');
+    expect(await screen.findByText('To undo · panel')).toBeInTheDocument();
+    await press('Confirm undo');
+    expect(await screen.findByText('Restored settings and files were undone.')).toBeInTheDocument();
+    expect(live(engine)).toEqual([`revert live ${NEW_RUN}`]);
+  });
+});
+
+describe('an app preference that changed since', () => {
+  it('is named, keeps the apps, and leaves the way to the older setup open', async () => {
+    const engine = new UndoEngine([newRun({ apps: ['org.example.Editor'], preferences: true, preferenceEdited: true }), oldRun({ apps: ['org.example.Writer'] })]);
+    startApp(engine);
+    await press('Undo changes');
+    expect(await screen.findByText(/^Endstate names nothing to undo here\. Confirm undo marks this setup as undone/)).toBeInTheDocument();
+    expect(said()).toContain("This run's apps stay installed with the kept preferences.");
+    await press('Confirm undo');
+    expect(await screen.findByText(/Kept/)).toBeInTheDocument();
+    expect(said()).not.toMatch(/Removed · |Undo complete|Undo finished/);
+    fireEvent.click(screen.getByTestId('setup-flow-back'));
+    await press('Undo changes');
+    expect(await screen.findByText(`Undo ${OLD_SETUP}`)).toBeInTheDocument();
+    expect(screen.getByText('To remove · org.example.Writer')).toBeInTheDocument();
+  });
+});
+
 describe('the check right before "Undo settings"', () => {
   it.each([['linux', false], ['windows', true]])('shows the engine\'s own instruction when the settings changed after the preview (%s)', async (_host, windows) => {
     const engine = new UndoEngine([newRun({ files: ['/home/example/.editorrc'] })]);
@@ -422,7 +435,7 @@ describe('an interrupted restore', () => {
 
 describe('settings of another restore that wait', () => {
   it('does not hold back the undo of the setup that the revert finished', async () => {
-    const engine = new UndoEngine([newRun({ files: ['/home/example/panel'], waits: true }), oldRun({ apps: ['org.example.Writer'], files: ['/home/example/.writerrc'] })]);
+    const engine = new UndoEngine([newRun({ desktop: ['/home/example/panel'], waits: 'now' }), oldRun({ apps: ['org.example.Writer'], files: ['/home/example/.writerrc'] })]);
     const onUndone = vi.fn();
     renderWithProviders(
       <SetupRunControls runId={OLD_RUN} restored onUndone={onUndone} leftoverAfterRevert="nothing"
@@ -447,6 +460,17 @@ describe('following "Undo changes" to the end', () => {
   const NO_RESULT = 'Endstate returned no result.';
   const NAMES: Record<string, string> = { [NEW_RUN]: NEW_SETUP, [OLD_RUN]: OLD_SETUP };
 
+  const DESKTOP = 'Log in to a Plasma session. Then undo again.';
+  /** Settings of the newest setup that need their desktop: all that it has to put back, or one more. */
+  const desktopRefuses = (waits: UndoRun['waits'], one = false): Obstacle => ({
+    says: DESKTOP,
+    set: (_engine, newest) => {
+      if (!newest.files && !newest.inPlace && !newest.edited) return;
+      newest.waits = waits;
+      newest.desktop = (!one && newest.files) || ['/home/example/panel'];
+      if (!one) newest.files = undefined;
+    },
+  });
   interface Obstacle { says?: string; ofApps?: boolean; set: (engine: UndoEngine, newest: UndoRun) => void }
   const fails = (call: keyof UndoEngine['fails'], failure: Exclude<UndoEngine['fails'][typeof call], undefined>, says: string): Obstacle =>
     ({ says, ofApps: !call.startsWith('revert'), set: (engine) => { engine.fails[call] = failure; } });
@@ -463,6 +487,10 @@ describe('following "Undo changes" to the end', () => {
     'no answer to the apps undo': fails('rollback live', 'no answer', NO_ANSWER),
     'the answer to the apps undo lost': fails('rollback live', 'answer lost', NO_ANSWER),
     'an empty answer to the apps undo': fails('rollback live', 'empty answer', NO_RESULT),
+    'no app goes': { says: 'Failed to remove · org.example.Viewer', ofApps: true, set: (engine) => { engine.stuck = ['org.example.Editor', 'org.example.Viewer']; } },
+    'an app that runs': { says: RUNNING, ofApps: true, set: (engine) => { engine.running = true; } },
+    'a preference that cannot be written': { says: 'Cannot restore a previous preference. Package removal did not start.', ofApps: true, set: (engine) => { engine.stops = 'preference'; } },
+    'a package profile that does not switch': { says: 'The package profile could not be switched.', ofApps: true, set: (engine) => { engine.stops = 'profile'; } },
     'an app that does not go': { says: 'Failed to remove · org.example.Viewer', ofApps: true, set: (engine) => { engine.stuck = ['org.example.Viewer']; } },
     'the settings preview refused': fails('revert preview', EDITED, EDITED.remediation),
     'no answer to the settings preview': fails('revert preview', 'no answer', NO_ANSWER),
@@ -470,7 +498,10 @@ describe('following "Undo changes" to the end', () => {
     'no answer to the settings undo': fails('revert live', 'no answer', NO_ANSWER),
     'the answer to the settings undo lost': fails('revert live', 'answer lost', NO_ANSWER),
     'an empty answer to the settings undo': fails('revert live', 'empty answer', NO_RESULT),
-    'the newest settings have to wait': { says: 'Log in to a Plasma session. Then undo again.', set: (_engine, newest) => { newest.waits = !!newest.files; } },
+    'the newest settings have to wait': desktopRefuses('now'),
+    'one more of the newest settings has to wait': desktopRefuses('now', true),
+    'the newest settings refused at the write': desktopRefuses('on write'),
+    'the newest settings held by their own interrupted restore': desktopRefuses('interrupted'),
     'an interrupted restore of the newest setup': { set: (engine, newest) => { engine.records = 'interrupted'; engine.interruptedRun = newest.files && newest.id; } },
     'an interrupted restore of no setup here': records('interrupted'),
     'an interrupted restore with a file edited since': records('edited file', '/home/example/.otherrc'),
@@ -484,6 +515,7 @@ describe('following "Undo changes" to the end', () => {
     'settings only': { files: ['/home/example/.editorrc'] },
     both: { apps: ['org.example.Editor', 'org.example.Viewer'], preferences: true, files: ['/home/example/.editorrc'] },
     'package updates only': { apps: [] },
+    'package updates and a preference': { apps: [], preferences: true },
     'settings in place already': { inPlace: ['/home/example/.editorrc', '/home/example/.viewerrc'] },
     'apps, and settings in place already': { apps: ['org.example.Editor', 'org.example.Viewer'], inPlace: ['/home/example/.editorrc'] },
     'a setting changed since': { edited: ['/home/example/panel'] },
@@ -495,14 +527,16 @@ describe('following "Undo changes" to the end', () => {
   const left = (engine: UndoEngine, windows?: boolean) => engine.runs.flatMap((run) => [
     ...(!run.apps || run.appsUndone || windows ? [] : run.apps.length ? run.apps.filter((ref) => !run.removed?.includes(ref)).map((ref) => `app ${ref}`) : ['packages']),
     ...(run.preferences && !run.preferenceUndone && !run.appsUndone && !windows ? ['preference'] : []),
-    ...(run.filesUndone ? [] : run.files?.map((file) => `file ${file}`) ?? (run.inPlace || run.edited ? ['record'] : [])),
+    ...(run.filesUndone ? [] : run.files || run.desktop ? [...run.files ?? [], ...run.desktop ?? []].map((file) => `file ${file}`) : run.inPlace || run.edited ? ['record'] : []),
   ].map((part) => `${run.id} ${part}`));
   /** The person does what the engine says. */
   const removeObstacle = (engine: UndoEngine, newest: UndoRun) => {
     Object.keys(engine.fails).forEach((call) => { delete engine.fails[call as keyof UndoEngine['fails']]; });
     engine.records = 'fine';
     engine.stuck = [];
-    newest.waits = false;
+    engine.running = false;
+    engine.stops = undefined;
+    newest.waits = undefined;
   };
   /** The rollback put an interrupted restore back, so what the revert said before no longer holds. */
   const finishesRestore = (engine: UndoEngine) => engine.said.includes('so this command undid it first');
@@ -519,16 +553,24 @@ describe('following "Undo changes" to the end', () => {
   const undoButton = () => button(/^(Confirm undo|Undo|Try again)$/);
   const texts = (pattern: RegExp) => screen.queryAllByText(pattern).map((element) => element.textContent!.replace(pattern, ''));
   const REMOVED = /^Removed · /;
+  /** The newest of the other setups that the screen offers. */
+  const other = () => screen.queryAllByRole('button', { name: 'Show that undo' })[0];
+  /** The screen lists the file or setting as one that the undo changes, and not only as one that waits. */
+  const listsFile = (path: string) => screen.queryAllByText((text) => text.replace('To undo · ', '') === path.split('/').pop()
+    || text.includes(`It would change back: ${path}`)).length > 0;
 
-  /** Press "Go on" and hold that it only closed the record of the setup on screen. */
+  /** Press "Go on" and hold that it only closed the record of the setup on screen, or passed the settings of it that wait. */
   async function goOn(engine: UndoEngine): Promise<boolean> {
     const before = left(engine);
     const named = [NEW_RUN, OLD_RUN].filter((id) => said().includes(`Endstate has no settings of ${NAMES[id]} to put back.`));
-    expect(named).toHaveLength(1);
+    const waiting = [NEW_RUN, OLD_RUN].filter((id) => said().includes(`The settings of ${NAMES[id]} that have to wait stay as they are.`));
+    expect([...named, ...waiting]).toHaveLength(1);
+    if (waiting.length) expect(said()).toContain(`panel: KDE Plasma does not run. ${DESKTOP}`);
     await click(engine, button('Go on')!);
+    expect(said()).not.toMatch(/Changes undone|changes undone|0 settings/);
     const changed = before.filter((part) => !left(engine).includes(part));
-    expect([[], [`${named[0]} record`]]).toContainEqual(changed);
-    return changed.length > 0 && !button('Check again');
+    expect(waiting.length ? [[]] : [[], [`${named[0]} record`]]).toContainEqual(changed);
+    return waiting.length ? !!other() : changed.length > 0 && !button('Check again');
   }
 
   /** Press the undo on screen and hold its words, before and after, against what the engine changed. */
@@ -544,7 +586,7 @@ describe('following "Undo changes" to the end', () => {
         : kind === 'preference' ? said().includes(' · To undo')
         : kind === 'packages' ? said().includes('Packages return to their state before this setup')
         // Only "Go on" passes a setup that has nothing to put back.
-        : kind !== 'record' && said().includes(name.split('/').pop()!));
+        : kind !== 'record' && listsFile(name));
     });
     const onCard = said().includes(`Undo ${NAMES[named[0]]}`);
     const mayLoseAnswer = losesAnswer(engine);
@@ -568,15 +610,17 @@ describe('following "Undo changes" to the end', () => {
     const changedOf = (kind: string) => changed.filter((part) => part.split(' ')[1] === kind);
     expect(texts(REMOVED)).toEqual(changedOf('app').map((part) => part.split(' ')[2]));
     expect(said().includes('Packages returned to their state before this setup')).toBe(changedOf('packages').length > 0);
-    expect(/settings and files were undone\.|setting restored to how it was/.test(said())).toBe(changedOf('file').length > 0);
+    expect(/settings and files were undone\.|Some restored settings have to wait\.|setting restored to how it was/.test(said())).toBe(changedOf('file').length > 0);
     const stays = after.filter((part) => part.startsWith(named[0]) && !part.endsWith(' record'));
+    const settingsStay = changedOf('file').length > 0 && stays.some((part) => part.includes(' file '));
     // The settings screen speaks of settings alone; the card speaks of the setup, whose apps can stay.
-    if (changed.length === promised.length && !(onCard && stays.some((part) => / (app|preference|packages)/.test(part)))) {
+    if (changed.length === promised.length && !settingsStay && !(onCard && stays.some((part) => / (app|preference|packages)/.test(part)))) {
       expect(said()).toMatch(onCard ? /Undo complete|Undo finished/ : 'Changes undone');
       if (stays.length) expect(said()).not.toContain('Undo complete');
     } else {
-      expect(said()).not.toMatch(/Undo complete|Undo finished|hanges undone/);
-      expect(said()).toMatch(changed.length ? /Undo partially completed/ : /Nothing was undone|Undo failed|Undo result unavailable|Something went wrong/);
+      expect(said()).not.toMatch(/Undo complete|Undo finished|Changes undone/);
+      expect(said()).toMatch(changed.length ? (onCard ? /Undo partially completed/ : /Some changes undone/) : /Nothing was undone|Undo failed|Undo result unavailable|Something went wrong|cannot be undone right now/);
+      if (!changed.length) expect(said()).not.toMatch(/partly undone|changes undone|0 settings/);
     }
     return changed.length > 0;
   }
@@ -590,7 +634,7 @@ describe('following "Undo changes" to the end', () => {
     await open();
     for (let step = 0; step < 10; step += 1) {
       if (screen.queryByText('Nothing to undo')) return 'nothing left';
-      if (!undoButtonOnScreen() && button('Show that undo')) await click(engine, button('Show that undo')!);
+      if (!undoButtonOnScreen() && other()) await click(engine, other());
       if (button('Go on')) {
         if (!await goOn(engine)) return 'stopped';
         continue;
@@ -631,7 +675,7 @@ describe('following "Undo changes" to the end', () => {
     const again = button(/^(Check again|Try again|Preview undo)$/)!;
     await click(engine, again);
     // An undo whose answer got lost is done, and a look from the setup's own card can only say what the engine does.
-    if (!losing) expect(undoButtonOnScreen() ?? button('Show that undo') ?? screen.queryByText('Nothing to undo')).toBeTruthy();
+    if (!losing) expect(undoButtonOnScreen() ?? other() ?? screen.queryByText('Nothing to undo')).toBeTruthy();
     cleanup();
     expect(await follow(engine, hosts[host])).toBe('nothing left');
     expect(left(engine, windows)).toEqual([]);
@@ -663,7 +707,7 @@ describe('following "Undo changes" to the end', () => {
     await pressCard('Preview undo');
     const promised = before.filter((part) => {
       const [, kind, name] = part.split(' ');
-      return kind === 'app' ? texts(/^To remove · /).includes(name) : kind === 'preference' ? card().includes(' · To undo') : card().includes(name.split('/').pop()!);
+      return kind === 'app' ? texts(/^To remove · /).includes(name) : kind === 'preference' ? card().includes(' · To undo') : listsFile(name);
     });
     if (button('Confirm undo')) await pressCard('Confirm undo');
     const changed = before.filter((part) => !own().includes(part));

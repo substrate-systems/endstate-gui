@@ -13,7 +13,7 @@ import {
   rollbackNotes, type RevertResult, type RollbackResult,
 } from './run-undo';
 import {
-  engineRefusal, needsRecovery, onlyPendingUndo, pendingItemsOf, refusalText, undoRefusal, waitingRefusal, type FailedAnswer, type UndoRefusal,
+  engineRefusal, listed, needsRecovery, onlyPendingUndo, pendingItemsOf, refusalText, undoRefusal, waitingRefusal, type FailedAnswer, type UndoRefusal,
 } from './undo-refusal';
 
 export type GenerationsResult = EngineExecResult<EndstateEnvelope<EndstateGenerationsData>>;
@@ -45,7 +45,7 @@ export interface UndoOffer {
   revert?: RevertResult;
   /** The revert passes over a newer setup in which every setting has to wait. */
   skipPending?: boolean;
-  /** The revert has nothing to put back of this setup, and has to pass it to reach an older one. */
+  /** The revert has nothing to put back of this setup now, and has to pass it to reach an older one. */
   passes?: boolean;
 }
 
@@ -111,34 +111,49 @@ interface AppsLook {
   rollback?: RollbackResult;
   /** The history could not be read, or the engine refuses every run in it that no record calls undone. */
   failed?: UndoRefusal;
-  /** A run that only activated Home Manager stands before all `older` ones, and no rollback by run id undoes it. */
-  homeManager?: { runId: string; cause: string; older: boolean };
+  /** A run that no rollback by run id undoes stands before all `older` ones. */
+  blocked?: { runId: string; cause: string; homeManager: boolean; older: boolean };
 }
 
-const onlyHomeManager = (record: RunRecord) => !!record.homeManager && !record.native && !record.addedRefs?.length;
+/** The run activated Home Manager or changed packages, and left nothing that a rollback by run id goes back to. */
+const hasNoWayBack = ({ native, addedRefs, backend, homeManager }: RunRecord) =>
+  !native && !addedRefs?.length && (!!homeManager || (!!addedRefs && backend !== 'settings'));
 
-/** The engine's history: every run that changed apps, and those that no record calls undone, both newest first. */
+/**
+ * Whether later rollbacks to an older state took back what this record holds. They name no run. An
+ * engine that does not say how far they went proves nothing.
+ */
+function takenBack(record: RunRecord, records: RunRecord[]): boolean {
+  const later = records.slice(0, records.indexOf(record)).filter((other) => other.rollback);
+  if (record.native) return later.some(({ revertedNativeAfter }) => revertedNativeAfter !== undefined && revertedNativeAfter < (record.number ?? 0));
+  return !!record.addedRefs?.length && record.addedRefs.every((ref) => later.some((other) => other.backend === record.backend && other.removedRefs?.includes(ref)));
+}
+
+/** The engine's history: every run that changed apps, and those that no record shows undone, both newest first. */
 async function readHistory(generations: NonNullable<UndoSources['generations']>) {
-  const listed = await asked(generations);
-  if (!listed.success) return { failed: { ...engineRefusal(listed), title: 'Endstate could not look for apps to undo' } };
-  const records = listed.envelope.data.generations;
+  const answer = await asked(generations);
+  if (!answer.success) return { failed: { ...engineRefusal(answer), title: 'Endstate could not look for apps to undo' } };
+  const records = answer.envelope.data.generations;
   const undone = new Set(records.map((record) => record.revertsRunId));
   const recorded = [...new Set(records.flatMap((record) => (record.runId && !record.rollback ? record.runId : [])))];
-  return { records, recorded, open: recorded.filter((runId) => !undone.has(runId)) };
+  const recordsOf = (runId: string) => records.filter((record) => record.runId === runId && !record.rollback);
+  const open = recorded.filter((runId) => !undone.has(runId) && !recordsOf(runId).every((record) => takenBack(record, records)));
+  return { recordsOf, recorded, open };
 }
 
 async function lookAtApps({ rollback, generations }: UndoSources): Promise<AppsLook> {
   if (!rollback || !generations) return { recorded: [] };
-  const { failed, records, recorded, open } = await readHistory(generations);
+  const { failed, recordsOf, recorded, open } = await readHistory(generations);
   if (failed) return { recorded: [], failed };
   const refusals: UndoRefusal[] = [];
   for (const [index, runId] of open.entries()) {
-    // Runs that a rollback to an older generation passed over are done too, but no record says so.
+    // Runs that a rollback to an older generation passed over are done too, but not every engine records how far it went.
     const answer = await asked(() => rollback(runId, true));
     if (answer.success || !rollbackFoundNoRun(answer)) return { recorded, runId, rollback: answer };
     const refusal = engineRefusal(answer);
-    if (records.filter((record) => record.runId === runId && !record.rollback).every(onlyHomeManager)) {
-      return { recorded, homeManager: { runId, cause: refusal.message, older: index + 1 < open.length } };
+    const own = recordsOf(runId);
+    if (own.every(hasNoWayBack)) {
+      return { recorded, blocked: { runId, cause: refusal.message, homeManager: own.some((record) => record.homeManager), older: index + 1 < open.length } };
     }
     refusals.push(refusal);
   }
@@ -147,11 +162,12 @@ async function lookAtApps({ rollback, generations }: UndoSources): Promise<AppsL
   return { recorded, failed: { title: 'Endstate found no apps to undo', message: words('message'), nextStep: words('nextStep') || null, offerUndo: false } };
 }
 
-/** Why apps stay behind a run that only activated Home Manager. */
-function homeManagerRefusal({ cause, older }: NonNullable<AppsLook['homeManager']>, setup: string): UndoRefusal {
+/** Why apps stay behind a run that no rollback by run id undoes. */
+function blockedRefusal({ cause, homeManager, older }: NonNullable<AppsLook['blocked']>, setup: string): UndoRefusal {
+  const change = homeManager ? 'a Home Manager change' : 'a package change';
   return {
-    title: older ? 'Endstate cannot undo apps past a Home Manager change' : 'Endstate cannot undo a Home Manager change from here',
-    message: `${setup[0].toUpperCase()}${setup.slice(1)} activated a Home Manager configuration.${older
+    title: older ? `Endstate cannot undo apps past ${change}` : `Endstate cannot undo ${change} from here`,
+    message: `${setup[0].toUpperCase()}${setup.slice(1)} ${homeManager ? 'activated a Home Manager configuration' : 'changed packages without adding one'}.${older
       ? ' Endstate undoes setups from the newest back, and this app cannot undo that one, so the apps of earlier setups stay.' : ''}`,
     nextStep: 'In a terminal, "endstate generations" lists the earlier states, and "endstate rollback --to" goes back to one of them.',
     cause,
@@ -159,17 +175,24 @@ function homeManagerRefusal({ cause, older }: NonNullable<AppsLook['homeManager'
   };
 }
 
+/** Whether settings of the offered setup have to wait. */
+export function offerWaits({ revert, runId }: UndoOffer): boolean {
+  return !!revert?.success && pendingItemsOf(revert.envelope.data, runId).length > 0;
+}
+
 /** An undo beside the one on screen, in words; only what the engine can do now is offered. */
 function beside(offer: UndoOffer): UndoOutlook['others'][number] {
   const { rollback, revert, setup, passes } = offer;
-  if (passes) return { text: `Endstate has no settings of ${setup} to put back, and has to pass that setup before it undoes settings of earlier ones.`, offer };
+  if (passes) {
+    return { text: `Endstate ${offerWaits(offer) ? `cannot undo settings of ${setup} right now` : `has no settings of ${setup} to put back`}, and has to pass that setup before it undoes settings of earlier ones.`, offer };
+  }
   const data = rollback && rollbackHasChanges(rollback) ? rollback.envelope?.data : undefined;
   const parts = [
     (data?.removedRefs?.length || data?.removedPackages?.length || data?.toNative) && 'apps',
-    data?.settings?.some((item) => item.status !== 'skipped') && 'app preferences',
+    data?.settings?.some((item) => item.status === 'planned') && 'app preferences',
     revert && 'settings',
-  ].filter(Boolean);
-  if (parts.length) return { text: `The ${parts.join(', ').replace(/, (?=[^,]*$)/, ' and ')} of ${setup} can be undone.`, offer };
+  ].filter((part) => typeof part === 'string');
+  if (parts.length) return { text: `The ${listed(parts)} of ${setup} can be undone.`, offer };
   if (rollback && rollbackCanRun(rollback)) return { text: `Endstate names nothing of ${setup} to undo, and has to pass that setup before it undoes earlier ones.`, offer };
   const why = rollback?.success ? rollbackNotes(rollback).join(' ') : refusalText(engineRefusal(rollback as FailedAnswer));
   return { text: `The apps of ${setup} cannot be undone yet. ${why}`.trim() };
@@ -204,15 +227,15 @@ export async function lookAtUndo(sources: UndoSources, tried?: UndoRefusal | nul
   if (restoreIsReady(revert)) add(targetOf(revert), { revert });
   if (restoreIsReady(earlier)) add(targetOf(earlier), { revert: earlier, skipPending: true });
   if (apps.runId) add(apps.runId, { rollback: apps.rollback });
-  // After the undo of the same setup's apps, because it leads on to older setups.
-  for (const answer of [revert, earlier]) {
-    const passed = emptyRestore(answer);
-    if (passed) offers.push({ runId: passed, setup: nameOf(passed), revert: answer!, passes: true, ...(answer === earlier && { skipPending: true }) });
-  }
+  // After the undo of the same setup's apps, because it leads on to older setups. Past settings that wait,
+  // only an engine that can leave them behind leads on.
+  const last = waits ? earlier : revert;
+  const passed = emptyRestore(last);
+  if (passed) offers.push({ runId: passed, setup: nameOf(passed), revert: last!, passes: true, ...(waits && { skipPending: true }) });
   // Setups of unknown order keep the order above.
   offers.sort((a, b) => (!a.runId || !b.runId ? 0 : isNewer(a.runId, b.runId) ? -1 : isNewer(b.runId, a.runId) ? 1 : 0));
 
-  const noApps = apps.homeManager ? homeManagerRefusal(apps.homeManager, nameOf(apps.homeManager.runId)) : apps.failed;
+  const noApps = apps.blocked ? blockedRefusal(apps.blocked, nameOf(apps.blocked.runId)) : apps.failed;
   const notes: UndoOutlook['others'] = [
     earlier && !earlier.success ? { text: `Endstate could not look for settings of an earlier setup. ${refusalText(engineRefusal(earlier))}` } : null,
     noApps ? { text: `${noApps.title}. ${refusalText(noApps)}` } : null,

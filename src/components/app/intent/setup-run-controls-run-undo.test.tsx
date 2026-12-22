@@ -251,7 +251,7 @@ describe('a run undo that covers rollback and revert', () => {
     await confirm();
     expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
     expect(screen.getByText('1 setting has to wait')).toBeInTheDocument();
-    expect(screen.getByText('This setting needs its desktop. Sign in to that desktop, then undo again.')).toBeInTheDocument();
+    expect(screen.getByText('editorrc: This setting needs its desktop. Sign in to that desktop, then undo again.')).toBeInTheDocument();
   });
 
   it('says why the files cannot be undone when the revert cannot be previewed', async () => {

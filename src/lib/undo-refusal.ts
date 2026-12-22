@@ -59,7 +59,8 @@ export function undoRefusal(answer: FailedAnswer, stage: 'preview' | 'live'): Un
 
   if (error?.detail?.reason === 'target_changed_since_restore') {
     return {
-      title: 'Nothing was undone',
+      // The engine names a backup folder only when the undo had replaced something before it stopped.
+      title: text(error.detail.backupLocation) ? 'Undo did not finish' : 'Nothing was undone',
       message: 'A settings file was edited after Endstate restored it.',
       nextStep: refusal.nextStep ?? 'Change the setting back to the value setup wrote or to its earlier value, then undo again.',
       offerUndo: false,
@@ -101,20 +102,32 @@ export function keptUndoItems(data: EndstateRevertData): RevertResultItem[] {
   return data.results.filter((item) => item.status === 'kept');
 }
 
-/** One line for each distinct cause, with its next step, however many settings share it. */
+/** "a", "a and b" or "a, b and c". */
+export const listed = (parts: string[]) => parts.join(', ').replace(/, (?=[^,]*$)/, ' and ');
+
+/** The name of a setting: the file, or the key of a desktop setting such as "kconfig:kwinrc[Windows]ElectricBorder". */
+const settingName = ({ targetPath }: RevertResultItem) => targetPath.replace(/^(kconfig:.*\]|.*[\\/])/, '') || targetPath;
+
+/** One line for each distinct cause, with the settings that it holds back and its next step. */
 export function undoNotes(items: RevertResultItem[]): string[] {
-  return [...new Set(
-    items.map((item) => [item.reason, item.remediation].filter(Boolean).join(' ')),
-  )].filter(Boolean);
+  const causes = new Map<string, string[]>();
+  for (const item of items) {
+    const cause = [item.reason, item.remediation].filter(Boolean).join(' ');
+    causes.set(cause, [...new Set([...causes.get(cause) ?? [], settingName(item)])]);
+  }
+  return [...causes].map(([cause, names]) => [
+    listed(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names), cause,
+  ].filter(Boolean).join(': '));
 }
 
 /**
- * Copy for an undo in which every setting has to wait; null when the undo has or had something to do.
- * This is not "nothing to undo", although the engine names no reverted run for it.
+ * Copy for an undo that changes nothing because settings of its setup have to wait; null when it has or
+ * had something to do. Entries that were in place already or edited since do not count as something. This
+ * is not "nothing to undo", also when the engine names no run for it.
  */
 export function onlyPendingUndo(data: EndstateRevertData): UndoRefusal | null {
-  const items = pendingUndoItems(data);
-  return data.revertedRestoreRunId || data.revertCount > 0 || items.length === 0 ? null : waitingRefusal(items);
+  const items = data.revertedRestoreRunId ? pendingItemsOf(data, data.revertedRestoreRunId) : pendingUndoItems(data);
+  return data.revertCount > 0 || items.length === 0 ? null : waitingRefusal(items);
 }
 
 /** Copy for settings that all have to wait, from the engine's cause and next step. */

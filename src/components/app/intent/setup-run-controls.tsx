@@ -5,7 +5,8 @@ import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, EndstateVerif
 import { SetupSettingResults, reasonText, settingAppName } from './destination-setup-details';
 import { UndoExceptions } from './undo-exceptions';
 import {
-  asked, finishesRestore, previewRunFiles, revertChanges, rollbackCanRun, rollbackHasChanges, rollbackNotes, runChangedApps, undoRunFiles,
+  asked, failedPackages, finishesRestore, previewRunFiles, revertChanges, rollbackCanRun, rollbackHasChanges, rollbackNotes, rollbackReversed,
+  runChangedApps, undoRunFiles,
   type FilesUndo, type RevertResult,
 } from '@/lib/run-undo';
 import { engineRefusal, refusalText } from '@/lib/undo-refusal';
@@ -22,12 +23,6 @@ function undoCompleted(result: CheckResult<EndstateRollbackData>): boolean {
   const data = result.envelope?.data;
   return data?.dryRun === false && result.envelope?.success === true && !data.partial
     && !data.settings?.some(item => item.status === 'kept');
-}
-
-/** Whether a live answer names something that it reversed. `partial` alone says only that something is left. */
-function appsReversed(data: EndstateRollbackData | null | undefined): boolean {
-  return data?.dryRun === false && (!!data.removedRefs?.length || !!data.removedPackages?.length || !!data.toNative
-    || !!data.settings?.some(item => item.status === 'reverted'));
 }
 
 /** What a confirmed undo reversed, for the screen that shows the run. */
@@ -60,7 +55,7 @@ function undoVerdict({ rollback, appsNone, files, leftover, leftoverAfterRevert 
   }
   const reversed = appsDone || files?.state === 'done'
     || (files?.data?.dryRun === false && files.data.revertCount > 0) || !!files?.backupLocation
-    || appsReversed(data);
+    || rollbackReversed(rollback);
   if (reversed || data?.settings?.some(item => item.status === 'kept')) return 'Undo partially completed';
   return rollback?.envelope ? 'Undo failed' : 'Undo result unavailable';
 }
@@ -147,12 +142,12 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
   const appsLine = !filesShown ? null
     : appsHeld ? (previewed ? 'Apps and app preferences are not part of this undo.' : 'Apps and app preferences were not undone.')
     : appsTried && !appsDone ? (!rollback?.envelope ? 'Endstate did not report what happened to apps and app preferences.'
-      : appsReversed(data) ? 'Apps and app preferences were only partly undone.' : 'Apps and app preferences were not undone.')
+      : rollbackReversed(rollback) ? 'Apps and app preferences were only partly undone.' : 'Apps and app preferences were not undone.')
     : appsDone && !filesDone && !previewed ? 'Apps and app preferences were undone.'
     : null;
   const filesLine = !filesShown || files.state === 'ready' || files.state === 'none' ? null
     : files.state === 'done' ? 'Restored settings and files were undone.'
-    : files.state === 'waiting' ? 'Some restored settings have to wait.'
+    : files.state === 'waiting' && files.data?.revertCount ? 'Some restored settings have to wait.'
     : files.state === 'held' && previewed ? 'Restored settings and files are not part of this undo.'
     : files.unknown ? 'Endstate did not report what happened to the restored settings and files.'
     : files.data?.dryRun === false && files.data.revertCount > 0 ? 'Restored settings and files were only partly undone.'
@@ -289,7 +284,7 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
           {data?.toNative && !data.partial && <p>{data.dryRun ? 'Packages return to their state before this setup' : 'Packages returned to their state before this setup'}</p>}
           {removedPackages.map(item => <p key={item.ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {packageName(item.ref, item.id)}</p>)}
           {data?.removedRefs?.filter(ref => !namedRefs.has(ref)).map(ref => <p key={ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {packageName(ref)}</p>)}
-          {data?.failedRefs?.map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {packageName(ref)}</p>)}
+          {failedPackages(rollback).map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {packageName(ref)}</p>)}
           <SetupSettingResults actions={actions} items={data?.settings} warnings={data?.warnings} undo />
           {filesShown && (
             <div className="space-y-1">

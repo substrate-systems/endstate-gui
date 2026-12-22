@@ -852,6 +852,8 @@ export interface EndstateRollbackData {
   removedPackages?: Array<{ id?: string; ref: string }>;
   failedRefs?: string[];
   partial?: boolean;
+  /** The record of a live rollback. Absent when it removed nothing. */
+  newGeneration?: number;
   warning?: string;
 }
 
@@ -937,9 +939,15 @@ export interface EndstateRevertData {
 export interface EndstateGenerationsData {
   generations: Array<{
     runId?: string;
+    number?: number;
+    backend?: string;
     /** This record is an undo. `revertsRunId` names the run that it undid, when it undid a run. */
     rollback?: boolean;
     revertsRunId?: string;
+    /** The undo took the package profile back to this record, so it undid the profile changes of every later one. */
+    revertedNativeAfter?: number;
+    /** Packages that the undo removed one by one. */
+    removedRefs?: string[] | null;
     /** What the run changed: packages that it added, a state of the package profile, a Home Manager activation. */
     addedRefs?: string[] | null;
     native?: string;

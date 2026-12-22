@@ -58,9 +58,9 @@ describe('what can be undone from the profile list', () => {
   });
 
   it('passes over a setup in which every setting waits only with an engine that knows how, and names both setups', async () => {
-    const runs = () => [{ id: NEW_RUN, files: FILES, waits: true }, { id: OLD_RUN, files: FILES }];
+    const runs = () => [{ id: NEW_RUN, desktop: FILES, waits: 'now' as const }, { id: OLD_RUN, files: FILES }];
     const outlook = await lookAtUndo(sourcesOf(runs()).sources);
-    expect(outlook.obstacle).toMatchObject({ title: 'The settings of your last setup (Editor setup, yesterday) cannot be undone right now', message: 'KDE Plasma does not run. Log in to a Plasma session. Then undo again.' });
+    expect(outlook.obstacle).toMatchObject({ title: 'The settings of your last setup (Editor setup, yesterday) cannot be undone right now', message: '.editorrc: KDE Plasma does not run. Log in to a Plasma session. Then undo again.' });
     expect(outlook.others).toMatchObject([{ text: 'The settings of an earlier setup (Writing setup, 3 days ago) can be undone.', offer: { runId: OLD_RUN, skipPending: true } }]);
 
     const { engine, sources } = sourcesOf(runs());
@@ -75,8 +75,45 @@ describe('what can be undone from the profile list', () => {
     expect(own.main?.revert).toBeUndefined();
     expect(own.others).toMatchObject([{ offer: { runId: NEW_RUN, passes: true } }]);
 
-    const behindOneThatWaits = await lookAtUndo(sourcesOf([{ id: NEW_RUN, files: FILES, waits: true }, { id: OLD_RUN, inPlace: FILES }]).sources);
+    const behindOneThatWaits = await lookAtUndo(sourcesOf([{ id: NEW_RUN, desktop: FILES, waits: 'now' as const }, { id: OLD_RUN, inPlace: FILES }]).sources);
     expect(behindOneThatWaits.others).toMatchObject([{ offer: { runId: OLD_RUN, passes: true, skipPending: true } }]);
+  });
+
+  it('names what waits beside settings that need no undo, and leads past it only with an engine that knows how', async () => {
+    const runs = () => [{ id: NEW_RUN, inPlace: FILES, edited: ['/home/example/font'], desktop: ['/home/example/panel'], waits: 'now' as const }, { id: OLD_RUN, files: FILES }];
+    const { engine, sources } = sourcesOf(runs());
+    const outlook = await lookAtUndo(sources);
+    expect(outlook).toMatchObject({ main: null, obstacle: {
+      title: 'The settings of your last setup (Editor setup, yesterday) cannot be undone right now',
+      message: 'panel: KDE Plasma does not run. Log in to a Plasma session. Then undo again.',
+    } });
+    expect(outlook.others).toMatchObject([{
+      text: 'Endstate cannot undo settings of your last setup (Editor setup, yesterday) right now, and has to pass that setup before it undoes settings of earlier ones.',
+      offer: { runId: NEW_RUN, passes: true, skipPending: true },
+    }]);
+    expect(await lookAtOwnUndo(sources, NEW_RUN)).toMatchObject({ main: null, obstacle: { message: outlook.obstacle!.message } });
+    expect((await lookAtUndo({ ...sources, canSkipPending: false })).others).toEqual([]);
+
+    await engine.revert(false, true);
+    expect((await lookAtUndo(sources)).others).toMatchObject([{ offer: { runId: OLD_RUN, skipPending: true } }]);
+  });
+
+  it('says that the apps of earlier setups stay only while they do', async () => {
+    const { engine, sources } = sourcesOf([
+      { id: 'hm-run', homeManager: true }, { id: NEW_RUN, apps: APPS }, { id: 'updates-run', apps: [] }, { id: OLD_RUN, files: FILES, filesUndone: true },
+    ]);
+    expect((await lookAtUndo(sources)).obstacle).toMatchObject({ title: 'Endstate cannot undo apps past a Home Manager change', message: expect.stringContaining('so the apps of earlier setups stay.') });
+    engine.rollbackTo(OLD_RUN);
+    expect((await lookAtUndo(sources)).obstacle).toMatchObject({ title: 'Endstate cannot undo a Home Manager change from here', message: expect.not.stringContaining('stay') });
+  });
+
+  it('says what stands before the apps when a setup only updated packages without a package generation', async () => {
+    const { sources } = sourcesOf([{ id: NEW_RUN, apps: [], noAnchor: true }, { id: OLD_RUN, apps: APPS }]);
+    expect((await lookAtUndo(sources)).obstacle).toMatchObject({
+      title: 'Endstate cannot undo apps past a package change',
+      message: 'Your last setup (Editor setup, yesterday) changed packages without adding one. Endstate undoes setups from the newest back, and this app cannot undo that one, so the apps of earlier setups stay.',
+      cause: 'Generation 3 has no native rollback anchor.',
+    });
   });
 
   it('never calls a failed look "nothing to undo"', async () => {
@@ -89,7 +126,9 @@ describe('what can be undone from the profile list', () => {
 
   it('offers a run that only updated packages, and one of which only the record is left', async () => {
     expect((await lookAtUndo(sourcesOf([{ id: NEW_RUN, apps: [] }]).sources)).main).toMatchObject({ runId: NEW_RUN });
-    const { main, obstacle } = await lookAtUndo(sourcesOf([{ id: NEW_RUN, apps: APPS, removed: APPS }, { id: OLD_RUN, apps: APPS }]).sources);
+    const { main, obstacle } = await lookAtUndo(sourcesOf([
+      { id: NEW_RUN, apps: APPS, removed: APPS, preferences: true, preferenceUndone: true }, { id: OLD_RUN, apps: ['org.example.Writer'] },
+    ]).sources);
     expect([main?.runId, obstacle]).toEqual([NEW_RUN, null]);
   });
 

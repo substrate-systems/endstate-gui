@@ -92,13 +92,14 @@ export function previewRunFiles(result: RevertResult, runId: string | null, rest
   const held = (refusal: UndoRefusal, data?: EndstateRevertData): FilesUndo => (restored ? { state: 'held', refusal, data } : { state: 'none' });
   if (!result.success) return held(ownRefusal(result, rollback));
   const data = result.envelope.data;
-  if (revertTarget(data) === runId && (data.revertedRestoreRunId || data.revertCount > 0)) {
-    return { state: revertChanges(data).length ? 'ready' : 'none', data };
+  const named = revertTarget(data) === runId && (!!data.revertedRestoreRunId || data.revertCount > 0);
+  if (named && revertChanges(data).length) return { state: 'ready', data };
+  // The run's settings can wait beside entries that need no undo, or beside an older restore that the revert names.
+  const waiting = pendingItemsOf(data, runId);
+  if (waiting.length && (named || runId === null || waiting.some((item) => item.restoreRunId))) {
+    return { state: 'held', refusal: refused('These settings cannot be undone right now.'), data };
   }
-  // The run's settings can wait beside an older restore that the revert does name.
-  if (pendingItemsOf(data, runId).length && (runId === null || pendingItemsOf(data, runId).some((item) => item.restoreRunId))) {
-    return held(refused('These settings cannot be undone right now.'), data);
-  }
+  if (named) return { state: 'none', data };
   return revertHasSomething(data) ? held(refused(revertTarget(data) ? NOT_THIS_SETUP : NOT_TIED)) : { state: 'none', data };
 }
 
@@ -152,9 +153,9 @@ export async function finishRestore(revert: (dryRun: boolean) => Promise<RevertR
 }
 
 /**
- * The restore that a revert preview names without anything to put back: its files were in place
- * already, their backups are gone, or the person changed them since. Until a live revert has passed
- * it, no older restore can be undone.
+ * The restore that a revert preview names without anything to put back now: its files were in place
+ * already, their backups are gone, the person changed them since, or they wait. Until a live revert has
+ * passed it, no older restore can be undone.
  */
 export function emptyRestore(result: RevertResult | null): string | null {
   const data = result?.success ? result.envelope.data : null;
@@ -162,8 +163,8 @@ export function emptyRestore(result: RevertResult | null): string | null {
 }
 
 /**
- * Pass a restore that has nothing to put back. When the preview no longer says so, nothing runs and
- * the answer is null.
+ * Pass a restore that has nothing to put back now. Its settings that wait stay for a later undo. When
+ * the preview no longer says so, nothing runs and the answer is null.
  */
 export async function passRestore(revert: (dryRun: boolean) => Promise<RevertResult>, runId: string | null): Promise<FilesUndo | null> {
   const again = await asked(() => revert(true));
@@ -174,7 +175,22 @@ export async function passRestore(revert: (dryRun: boolean) => Promise<RevertRes
 export function rollbackHasChanges(result: RollbackResult): boolean {
   const data = result.envelope?.data;
   return result.envelope?.success === true && !!data
-    && (!!data.removedRefs?.length || !!data.removedPackages?.length || !!data.toNative || !!data.settings?.some((item) => item.status !== 'skipped'));
+    && (!!data.removedRefs?.length || !!data.removedPackages?.length || !!data.toNative || !!data.settings?.some((item) => item.status === 'planned'));
+}
+
+/** Whether a live rollback says that it took something back. `partial` alone says only that something is left. */
+export function rollbackReversed(result: RollbackResult | null | undefined): boolean {
+  const data = result?.envelope?.data;
+  // A rollback that stopped before the packages still names the profile state that it was to go back to.
+  const switched = !!data?.toNative && (result?.envelope?.error?.code !== 'ROLLBACK_FAILED' || !!data.newGeneration);
+  return data?.dryRun === false && (switched || !!data.removedRefs?.length || !!data.removedPackages?.length
+    || !!data.settings?.some((item) => item.status === 'reverted'));
+}
+
+/** The packages that a live rollback could not remove. Without preferences, a rollback that removed none lists them only in its error. */
+export function failedPackages(result: RollbackResult | null | undefined): string[] {
+  const failed = result?.envelope?.error?.detail?.failed;
+  return result?.envelope?.data?.failedRefs ?? (typeof failed === 'string' ? failed.split(', ') : []);
 }
 
 /**

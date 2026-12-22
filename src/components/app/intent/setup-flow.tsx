@@ -78,7 +78,7 @@ import { DestinationSetupDetails, NEEDS_SETUP, programIdentity, reasonText, Setu
 import { SetupRunControls, type UndoReport } from './setup-run-controls';
 import { UndoExceptions } from './undo-exceptions';
 import { finishRestore, passRestore, revertChanges, undoRunFiles, type FilesUndo, type RevertResult, type RollbackResult } from '@/lib/run-undo';
-import { lookAtOwnUndo, lookAtUndo, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
+import { lookAtOwnUndo, lookAtUndo, offerWaits, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { allEntries, entriesOf } from '@/lib/join-apps';
 import { GOES_ON, onlyPendingUndo, pendingItemsOf, type UndoRefusal } from '@/lib/undo-refusal';
@@ -1060,7 +1060,7 @@ export function SetupFlow({
     const revert = (dryRun: boolean) => undoSources.revert(dryRun, main?.skipPending);
     const result = finishes ? await finishRestore(undoSources.revert)
       : await (passes ? passRestore : undoRunFiles)(revert, main.runId);
-    if (!result || (passes && result.state === 'done' && !result.data?.revertCount)) return lookForUndo(ownRunId);
+    if (!result || (passes && /^(done|waiting)$/.test(result.state) && !result.data?.revertCount)) return lookForUndo(ownRunId);
     const refusal = result.refusal ?? (result.data && onlyPendingUndo(result.data));
     setUnfinishedRestore(refusal?.tried ? refusal : null);
     // From a setup's own card, finishing a restore could reach another setup's settings.
@@ -2551,7 +2551,9 @@ export function SetupFlow({
         {/* Undo: Nothing to undo, or nothing to put back of a setup that Undo has to pass */}
         {phase === 'undo-empty' && undo && (() => {
           const { main: passed, leftAlone, empty, others } = undo.outlook;
-          const [title, ...lines] = passed ? ['Nothing to put back', `Endstate has no settings of ${passed.setup} to put back.`,
+          const [title, ...lines] = passed && offerWaits(passed) ? ['Settings that have to wait', `The settings of ${passed.setup} that have to wait stay as they are.`,
+            'Undo goes from the newest setup back, so it has to pass this one first. Go on changes no file, and the settings that wait can be undone later. Then it looks for an earlier setup.']
+            : passed ? ['Nothing to put back', `Endstate has no settings of ${passed.setup} to put back.`,
             'Undo goes from the newest setup back, so it has to pass this one first. Go on marks its settings as undone and changes no file. Then it looks for an earlier setup.']
             : leftAlone ? ['Nothing was undone', `${leftAlone} Use Undo changes in the profile list.`]
             : ['Nothing to undo', undo.ownRunId ? 'Endstate has no settings of this setup to put back.'

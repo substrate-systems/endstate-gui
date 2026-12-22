@@ -278,7 +278,7 @@ describe('SetupFlow — Undo settings', () => {
 
       screen.getByRole('button', { name: /^undo$/i }).click();
       expect(await screen.findByText('Some changes undone')).toBeInTheDocument();
-      expect(screen.getByText('KDE Plasma does not run. Log in to a Plasma session. Then undo again.')).toBeInTheDocument();
+      expect(screen.getByText('ElectricBorderMaximize: KDE Plasma does not run. Log in to a Plasma session. Then undo again.')).toBeInTheDocument();
     });
 
     it('names a setting the person changed since, and still calls the undo complete', async () => {
@@ -522,7 +522,7 @@ describe('SetupFlow — Undo refused by the engine', () => {
     screen.getByRole('button', { name: /^undo$/i }).click();
 
     await waitFor(() => {
-      expect(screen.getByText('Nothing was undone')).toBeInTheDocument();
+      expect(screen.getByText('Undo did not finish')).toBeInTheDocument();
     });
     expect(screen.getByText('/home/test/.local/share/endstate/state/backups/20261220-101500')).toBeInTheDocument();
     expect(screen.getByText(/replaced files were backed up to/i)).toBeInTheDocument();

@@ -1,9 +1,45 @@
 /**
  * An engine for undo tests that keeps the state of its runs, so that a test can ask what an undo
  * really changed and what the next look finds. It answers `revert`, `rollback` and `generations`
- * the way docs/contracts/cli-json-contract.md of the engine describes them.
+ * the way the code and docs/contracts/cli-json-contract.md of the engine describe them.
  *
- * setup-flow-undo-walk.test.tsx lists which answers of the engine are modelled here.
+ * Every answer that the engine can give, by the fields that the app reads. "+": given here. "=": given
+ * by hand in a test of the app. "-": cannot happen. R is the run that the answer names, "reverted" stands
+ * for revertCount > 0, "skip/kept" for entries that no undo changes, "pending R" for those of R that wait.
+ * A change of the engine's answers starts here.
+ *
+ * revert                                                             dry run  live
+ * no run, all counts 0                                               +        +
+ * no run, reverted or kept: a journal without a run id               =        =
+ * no run, reverted: only what an interrupted restore had changed     -        +
+ * R, reverted, with or without skip/kept                             +        + backupLocation
+ * R, 0 reverted, skip/kept                                           +        + closes R
+ * R, reverted, pending R                                             +        + leaves the pending part open
+ * R, 0 reverted, skip/kept, pending R                                +        + the same
+ * no run, pending R; the walk stops here without --skip-pending      +        + changes nothing
+ * an older R as above, pending of the runs that --skip-pending passed +       +
+ * any R, pending of a restore that was interrupted                   +        +
+ * pending R, which the dry run listed as a change                    -        + a refusal that only the write shows
+ * RESTORE_FAILED recovery_required, recovery_failed, cause in words  +        +
+ * RESTORE_FAILED target_changed_since_restore                        =        = also with backupLocation, after a part
+ * failCount > 0                                                      -        - the engine reports an error instead
+ *
+ * rollback --run-id --enable-restore, "P" for removedRefs and removedPackages
+ * P or toNative, preferences planned                                 +        + reverted, newGeneration
+ * P and toNative                                                     =        =
+ * preference kept: no P, packages_kept                               +        + closes the run
+ * preference skipped, app may run: no P                              +        + ROLLBACK_FAILED, partial
+ * preference skipped, its records or file unusable: P of what can go  +        + ROLLBACK_FAILED, partial
+ * nothing named, only the record is left                             +        + newGeneration
+ * some packages stay: failedRefs, partial                            -        + without preferences a success
+ * no package goes, without preferences: detail.failed, no data       -        + ROLLBACK_FAILED
+ * no package goes, with preferences: failedRefs, empty P             -        + ROLLBACK_FAILED
+ * stopped before the packages: empty P, toNative of the preview      -        + ROLLBACK_FAILED, no newGeneration
+ * the work done and not recorded: P, PROVENANCE_WRITE_FAILED         -        =
+ * GENERATION_NOT_FOUND: no run is open, a newer one is, no anchor    +        +
+ * any other error without data                                       +        +
+ *
+ * Each command can also give no answer, lose its answer after the work, or succeed without data.
  */
 import type { EndstateError, EndstateGenerationsData, EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
 
@@ -16,6 +52,10 @@ export interface UndoRun {
   apps?: string[];
   /** The run also changed a preference of its first app. */
   preferences?: boolean;
+  /** That preference changed after the run, so an undo keeps it and the packages, and closes the run. */
+  preferenceEdited?: boolean;
+  /** The packages that the run updated have no package generation, so no rollback by run id undoes the run. */
+  noAnchor?: boolean;
   /** The run activated a Home Manager configuration. Without packages, no rollback by run id undoes it. */
   homeManager?: boolean;
   /** Files that the run restored. */
@@ -24,9 +64,16 @@ export interface UndoRun {
   inPlace?: string[];
   /** Desktop settings that changed after the run, so its undo leaves them. */
   edited?: string[];
-  /** The desktop that holds the run's settings refuses to change them back now. */
-  waits?: boolean;
+  /** Desktop settings that the run restored. */
+  desktop?: string[];
+  /**
+   * The desktop refuses to change them back: now, only once Endstate writes them, or while Endstate
+   * recovers this run's own interrupted restore.
+   */
+  waits?: 'now' | 'on write' | 'interrupted';
   appsUndone?: boolean;
+  /** A rollback to an older generation took the packages back, and no record names the run. */
+  passed?: boolean;
   filesUndone?: boolean;
   /** Packages that an undo removed, also one that did not finish. */
   removed?: string[];
@@ -49,7 +96,9 @@ type Failure = EndstateError | 'no answer' | 'answer lost' | 'empty answer';
 const STORE = '/state/config-restore';
 const RECORD = `${STORE}/v1/transactions/record-1`;
 const OTHER_FILE = '/home/example/.otherrc';
-const HM_GENERATION = 3;
+const NO_ANCHOR = 3;
+/** Why an app preference waits in a rollback while its app runs. */
+export const RUNNING = 'Example is running. Its preferences are not undone while it runs. Close it, then undo again.';
 
 const interrupted = (cause: string) => `config restore recovery required for transaction "record-1": ${cause}`;
 /** A preview does not look at the files of an interrupted restore, so it does not know of an edited one. */
@@ -97,6 +146,11 @@ export class UndoEngine {
   readonly fails: Partial<Record<Call, Failure>> = {};
   /** Packages that their package manager does not remove now. */
   stuck: string[] = [];
+  /** The app that has the preference runs. */
+  running = false;
+  /** A live rollback stops before it removes a package: at the write of a preference, or at the switch of the package profile. */
+  stops?: 'preference' | 'profile';
+  private readonly wentBack: EndstateGenerationsData['generations'] = [];
   /** Runs before the command of this name answers, for a change between a preview and its undo. */
   before: Partial<Record<Call, () => void | Promise<void>>> = {};
 
@@ -120,13 +174,35 @@ export class UndoEngine {
     return result;
   }
 
+  private number(run: UndoRun) {
+    return this.runs.length - this.runs.indexOf(run);
+  }
+
+  /** The person ran `endstate rollback --to` with the generation of a run: what newer runs did to packages is taken back. */
+  rollbackTo(runId: string) {
+    const target = this.run(runId);
+    const newer = this.runs.slice(0, this.runs.indexOf(target)).filter((run) => run.apps && !run.noAnchor && !run.appsUndone);
+    newer.forEach((run) => { run.passed = true; });
+    this.wentBack.unshift(
+      { runId: 'rollback-to', rollback: true, backend: 'nix', native: '6', revertedNativeAfter: this.number(target) },
+      { runId: 'rollback-to', rollback: true, backend: 'flatpak', removedRefs: newer.flatMap((run) => run.apps!) },
+    );
+  }
+
   generations = () => this.call('generations', undefined, () => {
-    const generations: EndstateGenerationsData['generations'] = this.runs.filter((run) => run.apps || run.homeManager).flatMap((run) => [
-      ...(run.removed && !run.appsUndone ? [{ runId: `part-of-${run.id}`, rollback: true }] : []),
-      { runId: run.id, addedRefs: run.apps ?? [], ...(run.apps && { native: '5' }), ...(run.homeManager && { homeManager: { generation: 1 } }) },
-    ]);
+    const generations: EndstateGenerationsData['generations'] = this.runs.filter((run) => run.apps || run.homeManager).flatMap((run) => {
+      const record = { runId: run.id, number: this.number(run) };
+      return [
+        ...(run.removed && !run.appsUndone ? [{ runId: `part-of-${run.id}`, rollback: true, backend: 'flatpak', removedRefs: run.removed }] : []),
+        ...(run.preferences ? [{ ...record, backend: 'settings' }] : []),
+        {
+          ...record, ...(run.homeManager && { homeManager: { generation: 1 } }),
+          ...(run.apps?.length || run.noAnchor ? { backend: 'flatpak', addedRefs: run.apps } : { backend: 'nix', addedRefs: [], ...(run.apps && { native: '5' }) }),
+        },
+      ];
+    });
     const undone = this.runs.filter((run) => run.appsUndone).map((run) => ({ runId: `rollback-of-${run.id}`, rollback: true, revertsRunId: run.id }));
-    return answer<EndstateGenerationsData>('generations', { generations: [...undone, ...generations] });
+    return answer<EndstateGenerationsData>('generations', { generations: [...undone, ...this.wentBack, ...generations] });
   });
 
   /** What of an interrupted restore a command puts back before its own work. */
@@ -139,18 +215,26 @@ export class UndoEngine {
     return run?.files ?? [OTHER_FILE];
   }
 
+  /** The newest run that a rollback has something to do for. Without preferences, a run ends with its last package. */
+  private outstanding() {
+    return this.runs.find((run) => (run.apps || run.homeManager) && !run.appsUndone && !run.passed
+      && (run.preferences || !run.apps?.length || run.apps.some((ref) => !run.removed?.includes(ref))));
+  }
+
   rollback = (runId: string, dryRun: boolean) => this.call(dryRun ? 'rollback preview' : 'rollback live', runId, () => {
     const refused = (message: string, remediation?: string) => answer('rollback', undefined, { code: 'GENERATION_NOT_FOUND', message, remediation });
-    const run = this.runs.find(({ apps, homeManager, appsUndone }) => (apps || homeManager) && !appsUndone);
+    const run = this.outstanding();
     if (!run) return refused('There is no outstanding apply run.');
     if (runId !== run.id) return refused('Only the newest outstanding apply run can be undone.');
-    if (!run.apps) {
-      return refused(`Generation ${HM_GENERATION} has no native rollback anchor.`, 'Only generations committed by a native-rollback backend can be rolled back to.');
+    if (!run.apps || run.noAnchor) {
+      return refused(`Generation ${NO_ANCHOR} has no native rollback anchor.`, 'Only generations committed by a native-rollback backend can be rolled back to.');
     }
     const [owner] = run.apps;
-    const undoesPreference = run.preferences && !run.preferenceUndone;
-    const hold = undoesPreference ? HOLDS[this.records] : undefined;
-    const warnings = [];
+    const undoesPreference = !!run.preferences && !run.preferenceUndone;
+    const kept = undoesPreference && !!run.preferenceEdited;
+    const hold = undoesPreference && !this.running ? HOLDS[this.records] : undefined;
+    const waits = (undoesPreference && this.running) || !!hold;
+    const warnings: NonNullable<EndstateRollbackData['warnings']> = [];
     if (undoesPreference && this.records === 'interrupted') {
       const targets = this.recover(dryRun).join(', ');
       warnings.push({
@@ -160,33 +244,49 @@ export class UndoEngine {
       });
     }
     const left = run.apps.filter((ref) => !run.removed?.includes(ref));
-    const going = left.filter((ref) => !hold || ref !== owner);
-    const failedRefs = dryRun ? [] : going.filter((ref) => this.stuck.includes(ref));
-    const removedRefs = going.filter((ref) => !failedRefs.includes(ref));
+    const going = kept || (waits && !hold) ? [] : left.filter((ref) => !hold || ref !== owner);
+    // The package profile goes back as a whole, so it stays when an app that it holds has to stay.
+    const switches = !run.apps.length && !kept && !waits;
+    if (kept && left.length) warnings.push({ code: 'packages_kept', message: "This run's apps stay installed with the kept preferences. Uninstall them yourself if you no longer need them." });
+    if (waits && !hold) warnings.push({ code: 'setting_app_running', moduleId: 'apps.example', message: RUNNING });
     if (hold) {
       warnings.push({ code: 'recovery_required', moduleId: 'apps.example', message: `theme of Example is not undone. ${hold}${left.includes(owner) ? ` Until then, ${owner} stays installed.` : ''}` });
     }
-    const partial = failedRefs.length > 0 || !!hold;
-    if (!dryRun) {
-      run.removed = [...run.removed ?? [], ...removedRefs];
-      run.preferenceUndone = run.preferenceUndone || (undoesPreference && !hold);
-      run.appsUndone = !partial;
-    }
-    const data: EndstateRollbackData = {
-      dryRun, removedRefs, warnings,
+    const data = (status: string, packages: Partial<EndstateRollbackData>): EndstateRollbackData => ({
+      dryRun, warnings, ...packages, ...(switches && { toNative: '4' }),
       ...(run.preferences && {
         settings: !undoesPreference ? [] : [{
           appId: 'example', moduleId: 'apps.example', id: 'theme', class: 'exact',
-          ...(hold ? { status: 'skipped', reason: 'recovery_required' } : { status: dryRun ? 'planned' : 'reverted' }),
+          ...(waits ? { status: 'skipped', reason: hold ? 'recovery_required' : 'setting_app_running' }
+            : kept ? { status: 'kept', reason: 'setting_conflict' }
+            : { status, ...(status === 'failed' && { reason: 'setting_conflict' }) }),
         }],
       }),
-      ...(!run.apps.length && { toNative: '4' }),
-      ...(failedRefs.length && { failedRefs }),
-      ...(partial && !dryRun && { partial }),
-    };
+    });
+    if (dryRun) return answer('rollback', data('planned', { removedRefs: going }));
+
+    const failed = (message: string, preference: string, packages: Partial<EndstateRollbackData> = {}, error: Partial<EndstateError> = {}) =>
+      answer('rollback', run.preferences ? data(preference, { removedRefs: [], partial: true, ...packages }) : undefined, { code: 'ROLLBACK_FAILED', message, ...error });
+    if (this.stops === 'preference' && undoesPreference && !kept && !waits) {
+      return failed('Cannot restore a previous preference. Package removal did not start.', 'failed');
+    }
+    run.preferenceUndone ||= undoesPreference && !waits;
+    if (this.stops === 'profile' && switches) return failed('The package profile could not be switched.', 'reverted');
+    const failedRefs = going.filter((ref) => this.stuck.includes(ref));
+    const removedRefs = going.filter((ref) => !failedRefs.includes(ref));
+    if (failedRefs.length && !removedRefs.length) {
+      return failed('Rollback failed: no packages could be uninstalled.', 'reverted', { failedRefs },
+        { detail: { failed: failedRefs.join(', ') }, remediation: 'Another installed package may depend on them; inspect the failed packages.' });
+    }
+    const partial = failedRefs.length > 0 || waits;
+    run.removed = [...run.removed ?? [], ...removedRefs];
+    run.appsUndone = !partial;
+    const did = data('reverted', {
+      removedRefs, ...(failedRefs.length && { failedRefs }), ...(partial && { partial }), ...((removedRefs.length || !partial) && { newGeneration: 9 }),
+    });
     // Without preferences a partial rollback is a successful answer.
-    const failed = partial && !dryRun && run.preferences;
-    return answer('rollback', data, failed ? { code: 'ROLLBACK_FAILED', message: failedRefs.length ? 'Some packages could not be removed.' : warnings[warnings.length - 1].message } : undefined);
+    return answer('rollback', did, partial && run.preferences
+      ? { code: 'ROLLBACK_FAILED', message: failedRefs.length ? 'Some packages could not be removed.' : warnings[warnings.length - 1].message } : undefined);
   });
 
   revert = (dryRun: boolean, skipPending = false) => this.call(dryRun ? 'revert preview' : 'revert live', undefined, () => {
@@ -214,20 +314,27 @@ export class UndoEngine {
     }
     const waiting: RevertResultItem[] = [];
     for (const run of this.runs) {
-      if (!(run.files || run.inPlace || run.edited) || run.filesUndone) continue;
-      if (run.waits) {
-        waiting.push(...(run.files ?? []).map((file) => ({
-          id: file, targetPath: file, type: 'revert', status: 'pending', restoreRunId: run.id,
+      if (!(run.files || run.inPlace || run.edited || run.desktop) || run.filesUndone) continue;
+      const refuses = !!run.desktop && (run.waits === 'on write' ? !dryRun : !!run.waits);
+      const now: UndoRun = { ...run, files: [...run.files ?? [], ...(refuses ? [] : run.desktop ?? [])] };
+      if (refuses) {
+        waiting.push(...run.desktop!.map((target) => ({
+          id: target, targetPath: target, type: 'revert', status: 'pending', restoreRunId: run.id,
           reason: 'KDE Plasma does not run.', remediation: 'Log in to a Plasma session. Then undo again.',
         })));
-        if (skipPending) continue;
-        break;
+        // Nothing names a run of which all that is left waits. Only the flag passes it, or an interrupted one.
+        if (run.waits === 'interrupted') continue;
+        if (!now.files!.length && !now.inPlace && !now.edited) {
+          if (skipPending) continue;
+          break;
+        }
       }
       if (!dryRun) {
-        run.filesUndone = true;
+        if (refuses) run.files = run.inPlace = run.edited = undefined;
+        else run.filesUndone = true;
         this.calls[this.calls.length - 1] += ` ${run.id}`;
       }
-      return this.reverted(dryRun, run, recovered, waiting);
+      return this.reverted(dryRun, now, recovered, waiting);
     }
     return this.reverted(dryRun, null, recovered, waiting);
   });
