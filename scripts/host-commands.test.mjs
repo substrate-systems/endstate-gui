@@ -13,6 +13,7 @@ import ts from 'typescript';
 // Commands that read Tauri state the dev bridge does not have. Each entry must stay a host command
 // and stay absent from the bridge; the test fails when an entry goes stale.
 const HOST_ONLY = {
+  can_replace_appimage: 'asks Tauri which AppImage is running, and the dev bridge is not an installed app',
   setup_destination_choices: "stores choices under the app's own data folder, which only Tauri resolves",
   take_opened_file_args: 'drains the launch arguments that the Tauri host parks before the window exists',
 };
