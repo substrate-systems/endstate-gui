@@ -57,7 +57,7 @@
  *
  * Each command can also give no answer, lose its answer after the work, or succeed without data.
  */
-import type { EndstateError, EndstateGenerationsData, EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
+import type { EndstateError, EndstateGenerationsData, EndstateRevertData, EndstateRollbackData, RestoreResult, RevertResultItem } from '../types';
 
 export const OLD_RUN = 'apply-20261219-100000-000-aaaaaaaa-host';
 export const NEW_RUN = 'apply-20261221-080000-000-bbbbbbbb-host';
@@ -78,6 +78,8 @@ export interface UndoRun {
   files?: string[];
   /** Files of the run with nothing to put back, because it left them as they were. */
   inPlace?: string[];
+  /** Files that the run replaced without a copy. A revert says the same of them as of `inPlace`, and they keep its content. */
+  replaced?: string[];
   /** Desktop settings that changed after the run, so its undo leaves them. */
   edited?: string[];
   /** Desktop settings that the run restored. */
@@ -189,6 +191,14 @@ export class UndoEngine {
 
   run(id: string) {
     return this.runs.find((run) => run.id === id)!;
+  }
+
+  /** The rows of the setup's own result, which tell a file that was in place from one that it replaced without a copy. */
+  restoreItems(id: string): RestoreResult[] {
+    const { files = [], desktop = [], edited = [], replaced = [], inPlace = [] } = this.run(id);
+    const rows = (targets: string[], status: RestoreResult['status'], backupCreated: boolean) =>
+      targets.map((target) => ({ id: target, source: 'payload', target, status, backupCreated, targetExistedBefore: true }));
+    return [...rows([...files, ...desktop, ...edited], 'restored', true), ...rows(replaced, 'restored', false), ...rows(inPlace, 'skipped_up_to_date', false)];
   }
 
   private async call(call: Call, run: string | undefined, work: () => never): Promise<never> {
@@ -360,20 +370,20 @@ export class UndoEngine {
     }));
     const waiting = pending(recovered.waits, OTHER_RUN);
     for (const run of this.runs) {
-      if (!(run.files || run.inPlace || run.edited || run.desktop) || run.filesUndone) continue;
+      if (!(run.files || run.inPlace || run.replaced || run.edited || run.desktop) || run.filesUndone) continue;
       const refuses = !!run.desktop && (run.waits === 'on write' ? !dryRun : !!run.waits);
       const now: UndoRun = { ...run, files: [...run.files ?? [], ...(refuses ? [] : run.desktop ?? [])] };
       if (refuses) {
         waiting.push(...pending(run.desktop!, run.id));
         // Nothing names a run of which all that is left waits. Only the flag passes it, or an interrupted one.
         if (run.waits === 'interrupted') continue;
-        if (!now.files!.length && !now.inPlace && !now.edited) {
+        if (!now.files!.length && !now.inPlace && !now.replaced && !now.edited) {
           if (skipPending) continue;
           break;
         }
       }
       if (!dryRun) {
-        if (refuses) run.files = run.inPlace = run.edited = undefined;
+        if (refuses) run.files = run.inPlace = run.replaced = run.edited = undefined;
         else run.filesUndone = true;
         this.calls[this.calls.length - 1] += ` ${run.id}`;
       }
@@ -388,13 +398,14 @@ export class UndoEngine {
       files.map((file) => ({ id: file, targetPath: file, type: 'revert', status, reason }));
     const changed = [...recovered.back, ...run?.files ?? []];
     const kept = [...recovered.kept, ...run?.edited ?? []];
+    const skipped = [...run?.inPlace ?? [], ...run?.replaced ?? []];
     return answer<EndstateRevertData>('revert', {
-      dryRun, revertedRestoreRunId: run?.id ?? null, revertCount: changed.length, skipCount: run?.inPlace?.length ?? 0, failCount: 0,
+      dryRun, revertedRestoreRunId: run?.id ?? null, revertCount: changed.length, skipCount: skipped.length, failCount: 0,
       // Finishing an interrupted restore keeps no copy.
       pendingCount: waiting.length, keptCount: kept.length, backupLocation: !dryRun && run?.files?.length ? '/state/backups/one' : null,
       results: [
         ...items(changed, dryRun ? 'dry-run' : 'reverted'),
-        ...items(run?.inPlace, 'skip', 'nothing to revert'),
+        ...items(skipped, 'skip', 'nothing to revert'),
         ...items(kept, 'kept', KEPT),
         ...waiting,
       ],

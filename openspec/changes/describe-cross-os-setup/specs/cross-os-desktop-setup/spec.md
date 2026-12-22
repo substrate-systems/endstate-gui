@@ -306,7 +306,7 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 
 ### Requirement: One function writes the result of an undo
 
-The GUI SHALL turn the live answers of `rollback` and `revert` into the result of an undo in one place, and every screen that shows a result SHALL show that text. The title SHALL come from two questions only: whether a field of an answer proves that something went back, and whether a field names something that waits, failed or stayed, or a command returned an error. Each other sentence SHALL state one fact that the answer reports.
+The GUI SHALL turn the live answers of `rollback` and `revert` into the result of an undo in one place, and every screen that shows a result SHALL show that text. The title SHALL come from two questions only: whether a field of an answer proves that something went back, and whether something of the setup that the user asked to undo waits, failed, stayed or cannot be told, or a command returned an error. Each other sentence SHALL state one fact that the answer reports.
 
 #### Scenario: The title of a result
 
@@ -314,12 +314,28 @@ The GUI SHALL turn the live answers of `rollback` and `revert` into the result o
 - **THEN** the title is "Undone" when something went back and nothing is open, and "Partly undone" when something went back and something is open
 - **AND** it is "Nothing was undone" when nothing went back and no command returned an error
 - **AND** it is "Undo did not finish", with the engine's message, when a command returned an error or no result and no field proves a change
+- **AND** an answer without one of its lists gives the title that its other fields support
+
+#### Scenario: The engine has nothing to put back for a file
+
+- **WHEN** the engine skips entries of a settings undo, for which it gives one reason whether a file was in place before the setup or the setup replaced it without a copy
+- **THEN** the GUI says how many files had nothing to put back
+- **AND** it says that files of the setup stay, and does not call the undo complete, when the run's own result shows that the setup wrote such a file
+- **AND** when no result of the run shows what the setup did to such a file, it says that Endstate does not say whether the setup changed it, and does not call the undo complete
+
+#### Scenario: The files that a setup placed
+
+- **WHEN** a result or a preview shows the undo of a run whose own result lists restored files
+- **THEN** the GUI counts them as put back only when the answer of the revert covers that run
+- **AND** when the revert has nothing of that run, it says that files may stay and does not call the undo complete
+- **AND** a preview never says that files stay while it offers to put them back
 
 #### Scenario: The owner of a setting
 
 - **WHEN** a result lists a setting that waits
 - **THEN** the GUI names a setup as its owner only when the entry names a run
 - **AND** it calls that setup another one only beside a run that the undo was asked for
+- **AND** it names the setup that the undo was asked for as the owner too when the answer covers another run
 
 ### Requirement: Undo changes names the setup and the reason
 
@@ -401,6 +417,7 @@ Undo changes, in the profile list, SHALL show which setup an undo changes before
 - **WHEN** a live revert ends with an error
 - **THEN** the GUI says that the undo did not finish, not that nothing was undone, because the revert can have changed something back before it stopped
 - **AND** it shows the engine's message, which can name that, with the next step
+- **AND** when the engine gives `target_changed_since_restore` as the reason, it says before that message that a settings file was edited after Endstate restored it
 - **AND** when the error names a backup location, it says only where a copy of the files is, because the engine takes that copy before it changes a file
 
 #### Scenario: One look fails and the other succeeds
@@ -412,7 +429,7 @@ Undo changes, in the profile list, SHALL show which setup an undo changes before
 
 - **WHEN** the result of a revert lists waiting settings of a different run
 - **THEN** the GUI offers no new undo of the run on screen, and names the setup of the waiting settings from the run that they name
-- **AND** the title is "Partly undone", because the answer names something that waits
+- **AND** the title is about the run that the user asked to undo, so what waits of the other run does not make it "Partly undone"
 
 #### Scenario: A confirmed undo is running
 

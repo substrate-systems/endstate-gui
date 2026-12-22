@@ -47,6 +47,9 @@ export function engineRefusal(answer: FailedAnswer): UndoRefusal {
   };
 }
 
+/** The meaning of the engine's `target_changed_since_restore`, which its own message does not always say. */
+export const EDITED = 'A settings file was edited after Endstate restored it.';
+
 /** What an undo that finishes an interrupted restore does next: no answer names it beforehand. */
 export const GOES_ON = 'If that works, Undo goes on to the newest finished restore, which Endstate can only name afterwards.';
 
@@ -58,7 +61,7 @@ export function undoRefusal(answer: FailedAnswer): UndoRefusal {
   const error = answer.envelope?.error;
   const refusal = engineRefusal(answer);
   if (error?.detail?.reason === 'target_changed_since_restore') {
-    return { ...refusal, title: 'Nothing was undone', message: 'A settings file was edited after Endstate restored it.' };
+    return { ...refusal, title: 'Nothing was undone', message: EDITED };
   }
   // The engine's own remediation here talks of previewing a revert; the screen's next step is its Undo button.
   return !needsRecovery(error) ? refusal : {
@@ -71,9 +74,15 @@ export function refusalText({ message, nextStep, cause }: UndoRefusal): string {
   return [message, nextStep, cause && `Cause: ${cause}`].filter(Boolean).join(' ');
 }
 
+/** The entries of a revert answer. An answer without the list still counts them, so those have no name, cause or run. */
+export function entriesOf(data: EndstateRevertData): RevertResultItem[] {
+  const counted = (status: string, count = 0) => Array.from({ length: count }, () => ({ id: '', targetPath: '', type: 'revert', status, reason: null }));
+  return data.results ?? [...counted('pending', data.pendingCount), ...counted('kept', data.keptCount), ...counted('skip', data.skipCount)];
+}
+
 /** The settings that an undo leaves for later, because their desktop cannot change them now, of any run. */
 export function pendingUndoItems(data: EndstateRevertData): RevertResultItem[] {
-  return data.results.filter((item) => item.status === 'pending');
+  return entriesOf(data).filter((item) => item.status === 'pending');
 }
 
 /**
@@ -99,7 +108,7 @@ export function undoNotes(items: RevertResultItem[]): string[] {
   }
   return [...causes].map(([cause, names]) => [
     listed(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names), cause,
-  ].filter(Boolean).join(': '));
+  ].filter(Boolean).join(': ')).filter(Boolean);
 }
 
 /**

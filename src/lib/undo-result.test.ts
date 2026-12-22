@@ -4,9 +4,10 @@
  * that it cannot read fails too, so a new one needs a rule here first.
  */
 import { describe, expect, it } from 'vitest';
-import type { EndstateError, EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
+import type { EndstateError, EndstateRevertData, EndstateRollbackData, RestoreResult, RevertResultItem } from '../types';
 import { NEW_RUN, OLD_RUN, UndoEngine, type Records, type UndoRun } from '../test/undo-engine';
-import { asked, finishRestore, passRestore, undoRunFiles, type FilesUndo, type RevertResult, type RollbackResult } from './run-undo';
+import { asked, finishRestore, passRestore, previewRunFiles, undoRunFiles, type FilesUndo, type RevertResult, type RollbackResult } from './run-undo';
+import { setupLeftover } from './undo-copy';
 import { undoResult, type UndoAnswers } from './undo-result';
 
 const COPY = '/state/backups/two';
@@ -30,11 +31,13 @@ function distinct<T>(answers: T[]): T[] {
 }
 
 const FILES = ['/home/example/.config/a.json', '/home/example/.config/b.json'];
+const IN_PLACE = '/home/example/.config/c.json';
+const REPLACED = '/home/example/.config/e.json';
 const DESKTOP = ['kconfig:kwinrc[Windows]FocusPolicy', 'kconfig:kdeglobals[General]accentColor'];
 
 async function settingsAnswers() {
-  const runs = combine<Pick<UndoRun, 'files' | 'inPlace' | 'edited' | 'desktop' | 'waits'>>({
-    files: [undefined, FILES.slice(0, 1), FILES], inPlace: [undefined, ['/home/example/.config/c.json']],
+  const runs = combine<Pick<UndoRun, 'files' | 'inPlace' | 'replaced' | 'edited' | 'desktop' | 'waits'>>({
+    files: [undefined, FILES.slice(0, 1), FILES], inPlace: [undefined, [IN_PLACE]], replaced: [undefined, [REPLACED]],
     edited: [undefined, ['kconfig:kwinrc[Windows]AutoRaise']], desktop: [undefined, DESKTOP], waits: [undefined, 'now', 'on write', 'interrupted'],
   }).filter((run) => run.desktop || !run.waits);
   const worlds = combine<{ records: Records; recovery: UndoEngine['recovery']; interrupted: string | undefined; older: UndoRun[]; skip: boolean }>({
@@ -58,6 +61,10 @@ async function settingsAnswers() {
         const part = await undo((dryRun) => made.revert(dryRun, world.skip), NEW_RUN);
         if (part && !part.answer) parts.push(part);
       }
+      // A preview, and what an undo of the apps alone takes over from it.
+      const seen = engine();
+      const preview: RevertResult = await asked(() => seen.revert(true, world.skip));
+      for (const restored of [false, true]) parts.push(previewRunFiles(preview, NEW_RUN, restored));
     }
   }
   for (const failure of ['no answer', 'answer lost', 'empty answer'] as const) {
@@ -79,9 +86,13 @@ async function settingsAnswers() {
     hand(undefined, { code: 'RESTORE_FAILED', message: 'permission denied. Endstate changed back: /home/example/.config/a.json.', detail: { backupLocation: COPY } }),
     // No engine sends this: a success always has failCount 0. The type allows it.
     hand(data({ revertCount: 1, failCount: 1 }, [...changed(1, 'reverted'), ...changed(1, 'failed')])),
+    // No engine leaves the list out either. The counts are then all that the answer says.
+    ...combine<Partial<EndstateRevertData>>({
+      revertedRestoreRunId: [null, NEW_RUN], revertCount: [0, 1], skipCount: [0, 1], pendingCount: [undefined, 1], keptCount: [undefined, 2],
+    }).map((counts) => hand<EndstateRevertData>(data(counts, undefined as never))),
   );
   // Engine 2.36.0 counts neither what waits nor what it kept, and has no entries for them.
-  const older = live.filter((answer) => answer.success && answer.envelope.data.results.every((item) => ['reverted', 'skip', 'failed'].includes(item.status)))
+  const older = live.filter((answer) => answer.success && answer.envelope.data.results?.every((item) => ['reverted', 'skip', 'failed'].includes(item.status)))
     .map((answer) => {
       const copy = structuredClone(answer);
       if (copy.success) for (const key of ['pendingCount', 'keptCount', 'outcome'] as const) delete copy.envelope.data[key];
@@ -129,6 +140,8 @@ async function appsAnswers() {
     ] }, { code: 'ROLLBACK_FAILED', message: 'Example is running.' }],
     [{ ...one, partial: true, failedRefs: ['org.example.Two'], newGeneration: 9 }],
     [{ ...one, newGeneration: 9, warning: 'The desktop still shows the old entry.' }],
+    [{ dryRun: false, removedRefs: null, removedPackages: null, failedRefs: null, settings: null, warnings: null, newGeneration: 9 } as never],
+    [{ ...one, removedPackages: null, newGeneration: 9 } as never],
   ];
   live.push(...byHand.map(([data, error]) => hand(data, error)));
   return { live: distinct(live), held: distinct(held) };
@@ -150,6 +163,9 @@ const SENTENCES: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
   [/^(\d+) settings? could not be put back\.$/, ([, n]) => `setting failed ${n}`],
   [/^(\d+) settings? (?:of (.+) )?(?:has|have) to wait$/, ([, n, owner]) => `setting pending ${n} of ${owner ?? 'nobody'}`],
   [/^(\d+) settings? stays? as you changed (?:it|them)$/, ([, n]) => `setting kept ${n}`],
+  [/^(\d+) files? had nothing to put back\.$/, ([, n]) => `file skipped ${n}`],
+  [/^Endstate does not say whether the setup changed (?:it|them)\.$/, () => 'no word on skipped'],
+  [/^A settings file was edited after Endstate restored it\.$/, () => 'edited'],
   [/^This undo covers the settings of (.+)\.$/, ([, owner]) => `covers ${owner}`],
   [/^Endstate did not say that it undid the settings of (.+)\.$/, ([, owner]) => `no word on ${owner}`],
   [/^The interrupted restore is finished\.$/, () => 'restore finished'],
@@ -172,14 +188,32 @@ const claimOf = (text: string) => {
   return `engine: ${text}`;
 };
 
+/** The run that the undo is about, as its own result shows it. No undo answer repeats any of this. */
+interface Run { homeManager: boolean; rows: RestoreResult[] }
+
+const row = (target: string, status: RestoreResult['status'], backupCreated = false): RestoreResult =>
+  ({ id: target, source: 'payload', target, status, backupCreated, targetExistedBefore: true });
+const ROWS = [...[...FILES, ...DESKTOP].map((target) => row(target, 'restored', true)), row(IN_PLACE, 'skipped_up_to_date'), row(REPLACED, 'restored')];
+const RUNS: Array<Run | undefined> = [
+  // The screen has no result of the run.
+  undefined,
+  { homeManager: false, rows: ROWS },
+  { homeManager: true, rows: ROWS },
+  // It restored nothing.
+  { homeManager: false, rows: [] },
+  { homeManager: true, rows: [] },
+  // Its rows do not settle the skipped files: one failed, and the other is not listed.
+  { homeManager: false, rows: [row(IN_PLACE, 'failed')] },
+];
+
 /** What the fields allow. `names` stands for a screen that can name each setup. */
-function rule({ apps, settings, runId, leftover }: UndoAnswers, names: boolean) {
+function rule({ apps, settings, runId }: UndoAnswers, run: Run | undefined, names: boolean) {
   const claims: string[] = [];
   let changed = false;
   let open = false;
   let failed = false;
   const both = !!apps && !!settings && settings.state !== 'none';
-  const owner = (run: string) => (names ? `<${run}>` : run === runId ? 'this setup' : 'another setup');
+  const owner = (id: string) => (names ? `<${id}>` : id === runId ? 'this setup' : 'another setup');
   const count = (kind: string, status: string, n = 0) => { if (n) claims.push(`${kind} ${status} ${n}`); };
 
   if (apps) {
@@ -214,63 +248,94 @@ function rule({ apps, settings, runId, leftover }: UndoAnswers, names: boolean) 
   }
 
   const live = settings?.answer;
-  const listed = live ? (live.success ? live.envelope.data.results : []) : settings?.data?.results ?? [];
-  const waiting = listed.filter((item) => item.status === 'pending');
-  if (live?.success) {
-    const { revertedRestoreRunId: named, revertCount, failCount, backupLocation } = live.envelope.data;
-    claims.push(`setting reverted ${revertCount}`);
-    count('setting', 'failed', failCount);
-    changed ||= revertCount > 0;
-    open ||= failCount > 0;
+  const data = live?.success ? live.envelope.data : live ? undefined : settings?.data;
+  const listed = data?.results ?? [];
+  // Without a list, the counts are what the answer says, and they name no setup.
+  const number = (status: string, counted = 0) => (data?.results ? listed.filter((item) => item.status === status).length : counted);
+  const pending = listed.filter((item) => item.status === 'pending');
+  const unlisted = pending.length ? 0 : number('pending', data?.pendingCount);
+  const named = data?.revertedRestoreRunId;
+  if (live?.success && data) {
+    claims.push(`setting reverted ${data.revertCount}`);
+    count('setting', 'failed', data.failCount);
+    changed ||= data.revertCount > 0;
+    open ||= data.failCount > 0;
     if (named && (names || (!!runId && named !== runId))) claims.push(`covers ${owner(named)}`);
-    // The undo was asked for a run of which the answer says nothing.
-    if (runId && named !== runId && !waiting.some((item) => (item.restoreRunId ?? runId) === runId)) {
+    // The undo was asked for a run of which the answer says nothing. What waits without a name can be of that run.
+    if (runId && named !== runId && !unlisted && !pending.some((item) => (item.restoreRunId ?? runId) === runId)) {
       claims.push(`no word on ${owner(runId)}`);
       open = true;
     }
-    if (settings?.finishes && !waiting.length && !failCount) claims.push('restore finished');
-    if (backupLocation) claims.push(`copy ${backupLocation}`);
-  } else if (live) {
+    if (settings?.finishes && !pending.length && !unlisted && !data.failCount) claims.push('restore finished');
+    if (data.backupLocation) claims.push(`copy ${data.backupLocation}`);
+  } else if (live && !live.success) {
     const error = live.envelope?.error;
     failed = true;
     claims.push(`engine: ${error?.message ?? live.error.message}`);
     if (both || !error) claims.push(error ? 'settings error' : 'settings no report');
+    if (error?.detail?.reason === 'target_changed_since_restore') claims.push('edited');
     if (error?.detail?.backupLocation) claims.push(`copy ${error.detail.backupLocation}`);
   } else if (settings?.refusal) {
     open = true;
     claims.push(`engine: ${settings.refusal.message}`);
     if (both) claims.push('settings held');
   }
-  // An owner needs a name in the entry itself. The setup that the undo was asked for needs none.
-  const owners = waiting.map(({ restoreRunId }) => (!restoreRunId || restoreRunId === runId || (!names && !runId) ? 'nobody' : owner(restoreRunId)));
+  // An owner needs a name in the entry itself. The setup that the undo was asked for needs none, unless the answer is about another one.
+  const aboutAnother = !!live && !!named && named !== runId;
+  const owners = pending.map(({ restoreRunId }) =>
+    (!restoreRunId || (restoreRunId === runId && !aboutAnother) || (!names && !runId) ? 'nobody' : owner(restoreRunId)));
   for (const name of new Set(owners)) claims.push(`setting pending ${owners.filter((other) => other === name).length} of ${name}`);
-  const kept = listed.filter((item) => item.status === 'kept').length;
-  count('setting', 'kept', kept);
-  open ||= waiting.length + kept > 0;
+  if (unlisted) claims.push(`setting pending ${unlisted} of nobody`);
+  count('setting', 'kept', number('kept', data?.keptCount));
+  // What waits of another setup leaves nothing open of the one that was asked for.
+  open ||= unlisted > 0 || number('kept', data?.keptCount) > 0 || pending.some((item) => !runId || (item.restoreRunId ?? runId) === runId);
 
-  const placed = leftover?.(!!settings);
-  if (changed && placed === 'files') claims.push('files stay');
-  if (changed && placed === 'unknown') claims.push('files may stay');
-  open ||= failed || placed === 'files';
+  // The files that the run placed. Home Manager's stay after every undo.
+  const restored = !!run?.rows.some(({ status }) => status === 'restored');
+  const found = !!data && (listed.length > 0 || number('pending', data.pendingCount) + number('kept', data.keptCount) + number('skip', data.skipCount) > 0);
+  let stay = !!run?.homeManager && changed;
+  let mayStay = !run;
+  if (!settings) stay ||= restored && changed;
+  // Something was restored, and `revert` has nothing of it: the files went back before, or cannot.
+  else if (settings.state === 'none' && !found && restored && !run?.homeManager) mayStay = open = true;
+  // The one reason that the engine gives for a skipped file does not say whether the setup had changed it.
+  if (live ? live.success : settings?.state === 'none') {
+    count('file', 'skipped', number('skip', data?.skipCount));
+    if (!runId || named === runId) {
+      const skipped = listed.filter((item) => item.status === 'skip').map((item) => run?.rows.find(({ target }) => target === item.targetPath)?.status);
+      if (skipped.includes('restored')) stay = open = true;
+      if (skipped.some((status) => !status || status === 'failed') || (!listed.length && number('skip', data?.skipCount) > 0)) {
+        claims.push('no word on skipped');
+        open = true;
+      }
+    }
+  }
+  if (stay) claims.push('files stay');
+  else if (mayStay && changed) claims.push('files may stay');
+  open ||= failed || !!run?.homeManager || (!settings && restored);
   const title = changed && open ? 'Partly undone' : changed ? 'Undone' : failed ? 'Undo did not finish' : 'Nothing was undone';
   return { claims: claims.sort(), changed, open, title };
 }
 
-const LEFT = ['nothing', 'files', 'unknown'] as const;
 const seen = new Set<string>();
 
-function check(answers: UndoAnswers) {
+function check(asked: UndoAnswers, run?: Run) {
+  const restored = run?.rows.filter(({ status }) => status === 'restored').length ?? 0;
+  const answers: UndoAnswers = {
+    ...asked, restoreItems: run?.rows,
+    leftover: (undone) => setupLeftover(run && { homeManager: { activated: run.homeManager } }, restored, undone),
+  };
   for (const names of [false, true]) {
-    const result = undoResult({ ...answers, ...(names && { nameOf: (run: string) => `<${run}>` }) });
-    const { claims, ...verdict } = rule(answers, names);
+    const result = undoResult({ ...answers, ...(names && { nameOf: (id: string) => `<${id}>` }) });
+    const { claims, ...verdict } = rule(asked, run, names);
     const said = { claims: result.facts.map((fact) => claimOf(fact.text)).sort(), changed: result.changed, open: result.open, title: result.title };
-    expect(said, JSON.stringify(answers, null, 1)).toEqual({ claims, ...verdict });
+    expect(said, JSON.stringify({ asked, run }, null, 1)).toEqual({ claims, ...verdict });
     seen.add(result.title);
     // Causes and next steps are the engine's words too, beside the entry or the error that they belong to.
     const notes = result.facts.flatMap((fact) => fact.notes ?? []).join('\n');
     const error = answers.settings?.answer && !answers.settings.answer.success ? answers.settings.answer.envelope?.error : undefined;
     if (error?.remediation) expect(notes).toContain(error.remediation);
-    const results = answers.settings?.answer?.success ? answers.settings.answer.envelope.data.results : [];
+    const results = answers.settings?.answer?.success ? answers.settings.answer.envelope.data.results ?? [] : [];
     for (const item of results.filter(({ status }) => status === 'pending')) expect(notes).toContain(`${item.reason} ${item.remediation}`);
   }
 }
@@ -278,12 +343,15 @@ function check(answers: UndoAnswers) {
 describe('undoResult', () => {
   it('says of every live answer of revert what its fields say, and no more', async () => {
     const { live, older, parts } = await settingsAnswers();
-    for (const answer of live) {
-      check({ settings: { state: 'ran', answer }, runId: NEW_RUN });
-      check({ settings: { state: 'ran', answer }, runId: null });
-      check({ settings: { state: 'ran', answer, finishes: true }, runId: null });
+    for (const run of RUNS) {
+      for (const answer of live) {
+        check({ settings: { state: 'ran', answer }, runId: NEW_RUN }, run);
+        check({ settings: { state: 'ran', answer }, runId: null }, run);
+        check({ settings: { state: 'ran', answer, finishes: true }, runId: null }, run);
+      }
+      for (const settings of parts) check({ settings, runId: NEW_RUN }, run);
     }
-    for (const settings of parts) check({ settings, runId: NEW_RUN });
+    expect([...new Set(parts.map((part) => part.state))].sort()).toEqual(['held', 'none', 'ready']);
 
     // Each live row of the list in src/test/undo-engine.ts that the app can tell apart by a field.
     const rows: Record<string, (data: EndstateRevertData, has: (status: string) => number) => boolean> = {
@@ -301,7 +369,7 @@ describe('undoResult', () => {
       'an older R, pending of a newer run': (data) => data.revertedRestoreRunId === OLD_RUN && data.results.some((item) => item.restoreRunId === NEW_RUN),
       'R, pending of an interrupted restore': (data) => data.revertedRestoreRunId === NEW_RUN && data.results.some((item) => !!item.restoreRunId && item.restoreRunId !== NEW_RUN),
     };
-    const answers = live.flatMap((answer) => (answer.success ? [answer.envelope.data] : []));
+    const answers = live.flatMap((answer) => (answer.success && answer.envelope.data.results ? [answer.envelope.data] : []));
     for (const [row, fits] of Object.entries(rows)) {
       expect(answers.some((data) => fits(data, (status) => data.results.filter((item) => item.status === status).length)), row).toBe(true);
     }
@@ -313,7 +381,7 @@ describe('undoResult', () => {
 
   it('says of every live answer of rollback what its fields say, and no more', async () => {
     const { live, held } = await appsAnswers();
-    for (const answer of live) for (const left of LEFT) check({ apps: { answer, ran: true }, runId: NEW_RUN, leftover: () => left });
+    for (const answer of live) for (const run of RUNS) check({ apps: { answer, ran: true }, runId: NEW_RUN }, run);
     for (const answer of held) check({ apps: { answer, ran: false }, runId: NEW_RUN });
     const codes = new Set(live.map((answer) => (answer.success ? 'success' : answer.envelope?.error?.code ?? answer.error.message)));
     expect([...codes].sort()).toEqual([
@@ -328,8 +396,8 @@ describe('undoResult', () => {
     // Each answer of one command meets several of the other, and all of them get a turn.
     const pairs = Math.max(settings.length, apps.length) * 7;
     for (let at = 0; at < pairs; at += 1) {
-      const left = LEFT[at % LEFT.length];
-      check({ settings: settings[at % settings.length], apps: apps[(at + Math.floor(at / apps.length)) % apps.length], runId: NEW_RUN, leftover: () => left });
+      const run = RUNS[(at + Math.floor(at / settings.length)) % RUNS.length];
+      check({ settings: settings[at % settings.length], apps: apps[(at + Math.floor(at / apps.length)) % apps.length], runId: NEW_RUN }, run);
     }
   });
 
@@ -338,6 +406,35 @@ describe('undoResult', () => {
     expect(undoResult({ settings: { state: 'ran', answer }, runId: null })).toMatchObject({
       title: 'Undo did not finish', changed: false, facts: [{ text: 'permission denied', error: true }, { text: `A copy of the files is in: ${COPY}` }],
     });
+  });
+
+  it.each<[string, Pick<UndoRun, 'inPlace' | 'replaced'>, boolean, string, string[]]>([
+    ['the setup replaced without a copy', { replaced: [REPLACED] }, true, 'Partly undone', ['Files that this setup placed stay as they are.']],
+    ['were in place already', { inPlace: [IN_PLACE] }, true, 'Undone', []],
+    ['no result of the run tells apart', { inPlace: [IN_PLACE] }, false, 'Partly undone', ['Endstate does not say whether the setup changed it.']],
+  ])('does not call files undone that %s', async (_which, skipped, known, title, facts) => {
+    for (const files of [undefined, FILES]) {
+      const engine = new UndoEngine([{ id: NEW_RUN, apps: ['org.example.One'], files, ...skipped }]);
+      const restoreItems = known ? engine.restoreItems(NEW_RUN) : undefined;
+      const preview: RevertResult = await engine.revert(true);
+      const answer: RollbackResult = await engine.rollback(NEW_RUN, false);
+      const settings = files ? await undoRunFiles((dryRun) => engine.revert(dryRun), NEW_RUN) : previewRunFiles(preview, NEW_RUN, true);
+      const result = undoResult({ apps: { answer, ran: true }, settings, runId: NEW_RUN, restoreItems, leftover: (undone) => (undone ? 'nothing' : 'files') });
+      expect(result.title).toBe(title);
+      expect(result.facts.map((fact) => fact.text).sort()).toEqual(['Removed · org.example.One', '1 file had nothing to put back.', ...facts,
+        ...(files ? ['2 settings were put back.', 'A copy of the files is in: /state/backups/one'] : [])].sort());
+    }
+  });
+
+  it('sees that a file keeps what the setup wrote when only one of its two changes went back', () => {
+    const changes = (status: string): RevertResultItem => ({ id: IN_PLACE, targetPath: IN_PLACE, type: 'revert', status, reason: null });
+    const settings: FilesUndo = { state: 'ran', answer: hand<EndstateRevertData>({
+      dryRun: false, revertedRestoreRunId: NEW_RUN, revertCount: 1, skipCount: 1, failCount: 0, backupLocation: null, results: [changes('reverted'), changes('skip')],
+    }) };
+    const title = (...rows: Array<RestoreResult['status']>) =>
+      undoResult({ settings, runId: NEW_RUN, restoreItems: rows.map((status) => row(IN_PLACE, status)) }).title;
+    expect(title('restored', 'restored')).toBe('Partly undone');
+    expect(title('restored', 'skipped_up_to_date')).toBe('Undone');
   });
 
   it('calls no setting one of another setup when the undo named none', async () => {

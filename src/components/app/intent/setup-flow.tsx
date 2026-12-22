@@ -381,6 +381,7 @@ interface ApplyResult {
   outcome?: string;
   stateRunId?: string;
   settings?: EndstateApplyData['settings'];
+  restoreItems?: EndstateApplyData['restoreItems'];
 }
 
 export interface SetupFlowProps {
@@ -1065,7 +1066,10 @@ export function SetupFlow({
     const revert = (dryRun: boolean) => undoSources.revert(dryRun, main?.skipPending);
     const settings = finishes ? await finishRestore(undoSources.revert)
       : await (passes ? passRestore : undoRunFiles)(revert, main.runId);
-    const result = settings && undoResult({ settings, runId: finishes ? null : main.runId, nameOf });
+    const result = settings && undoResult({
+      settings, runId: finishes ? null : main.runId, nameOf,
+      restoreItems: applyResult?.stateRunId && applyResult.stateRunId === main?.runId ? applyResult.restoreItems : undefined,
+    });
     if (!result || (passes && result.title === 'Nothing was undone')) return lookForUndo(ownRunId);
     setUnfinishedRestore(result.unfinished ?? null);
     setUndo({ ...undo, result });
@@ -2454,6 +2458,7 @@ export function SetupFlow({
                     settings={applyResult.settings}
                     undoneAbove={runUndone}
                     leftover={undoLeftover}
+                    restoreItems={applyResult.restoreItems}
                   />
                 )}
                 <div className="flex items-center gap-3 mt-6">
@@ -2535,6 +2540,7 @@ export function SetupFlow({
                   actions={shown?.actions}
                   earlierActions={appliedActions}
                   leftover={shown ? undoLeftover : undefined}
+                  restoreItems={shown?.restoreItems}
                   settings={shown?.settings}
                 />
                 <OtherUndos others={others} disabled={cardUndoing} onShow={showOtherUndo} />

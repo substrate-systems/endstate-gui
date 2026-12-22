@@ -4,6 +4,7 @@ import { renderWithProviders, screen } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 import { reconcileLiveActivity } from '../../../lib/apply-utils';
 import { restoreEventToAppEvent } from '../../../lib/restore-activity';
+import type { EndstateRevertData, RestoreResult } from '../../../types';
 
 const profile = { name: 'editor', path: '/profiles/editor.jsonc', displayName: 'Editor setup' };
 const actions = [{ id: 'git-git', ref: 'Git.Git', driver: 'flatpak', name: 'Git', status: 'installed' }];
@@ -14,7 +15,7 @@ const preview = {
   configModuleMap: { 'Git.Git': 'apps.git' } as Record<string, string>,
 };
 
-function applied() {
+function applied(restoreItems?: RestoreResult[]) {
   const restoreRow = restoreEventToAppEvent({
     event: 'restore-item', version: 1, runId: 'apply', timestamp: '2026-12-20T00:00:00.000Z',
     id: 'copy:./configs/git/.gitconfig', module: 'apps.git', restorer: 'copy',
@@ -27,6 +28,7 @@ function applied() {
     appEvents: reconcileLiveActivity([...installed, restoreRow], actions),
     actions,
     configModuleMap: preview.configModuleMap,
+    restoreItems,
   };
 }
 
@@ -80,9 +82,9 @@ const base = {
   liveAppEvents: [], onVerifyRun: vi.fn(),
 };
 
-async function applySetup(run: Engine) {
+async function applySetup(run: Engine, restoreItems?: RestoreResult[]) {
   const props = {
-    ...base, onPreview: vi.fn().mockResolvedValue(preview), onApply: vi.fn().mockResolvedValue(applied()),
+    ...base, onPreview: vi.fn().mockResolvedValue(preview), onApply: vi.fn().mockResolvedValue(applied(restoreItems)),
     onRollbackRun: run.onRollbackRun, onUndoDryRun: run.onUndoDryRun, onUndoExecute: run.onUndoExecute,
   };
   const view = renderWithProviders(<SetupFlow {...props} />);
@@ -124,6 +126,31 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     expect(screen.getByText('Git · .gitconfig')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '1 setting restored' })).toBeInTheDocument();
     expect(screen.getByText('Restored settings and files were not undone.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['its own card', 'restored', 'Partly undone'], ['its own card', 'skipped_up_to_date', 'Undone'],
+    ['"Undo settings"', 'restored', 'Partly undone'], ['"Undo settings"', 'skipped_up_to_date', 'Undone'],
+  ] as const)('reads in the run\'s own rows what became of a file that the engine skipped (%s, %s)', async (route, status, title) => {
+    const run = engine('run-1');
+    const skips = (dryRun: boolean) => {
+      const answer = structuredClone(revertOf('run-1', dryRun)) as { envelope: { data: EndstateRevertData } };
+      answer.envelope.data.skipCount = 1;
+      answer.envelope.data.results.push({ id: 'r2', targetPath: '/home/example/.editorrc', type: 'revert', status: 'skip', reason: 'nothing to revert' });
+      return answer as never;
+    };
+    run.onUndoDryRun.mockResolvedValue(skips(true));
+    run.onUndoExecute.mockResolvedValue(skips(false));
+    await applySetup(run, [{ id: 'r2', source: '', target: '/home/example/.editorrc', status, backupCreated: false, targetExistedBefore: true }]);
+    if (route === 'its own card') await previewAndConfirm();
+    else {
+      await userEvent.click(screen.getByRole('button', { name: /undo settings/i }));
+      await userEvent.click(await screen.findByRole('button', { name: /^undo$/i }));
+    }
+
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.getByText('1 file had nothing to put back.')).toBeInTheDocument();
+    expect(screen.queryAllByText('Files that this setup placed stay as they are.')).toHaveLength(status === 'restored' ? 1 : 0);
   });
 
   it('starts no other undo while the engine is running', async () => {

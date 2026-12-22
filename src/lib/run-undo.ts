@@ -6,7 +6,7 @@
 import type { EngineExecResult } from './engine-exec';
 import type { ApplyAction, EndstateEnvelope, EndstateRevertData, EndstateRollbackData, PortableSettingResult, RevertResultItem } from '../types';
 import { allEntries } from './join-apps';
-import { engineRefusal, needsRecovery, pendingItemsOf, pendingUndoItems, undoRefusal, type FailedAnswer, type UndoRefusal } from './undo-refusal';
+import { engineRefusal, entriesOf, needsRecovery, pendingItemsOf, pendingUndoItems, undoRefusal, type FailedAnswer, type UndoRefusal } from './undo-refusal';
 
 export type RevertResult = EngineExecResult<EndstateEnvelope<EndstateRevertData>>;
 export type RollbackResult = EngineExecResult<EndstateEnvelope<EndstateRollbackData>>;
@@ -48,7 +48,7 @@ export async function asked<T extends { data?: unknown }>(call: () => Promise<En
 
 /** The entries of a preview that a live revert would change. */
 export function revertChanges(data: EndstateRevertData): RevertResultItem[] {
-  return data.results.filter((item) => !['skip', 'skipped', 'pending', 'kept'].includes(item.status));
+  return entriesOf(data).filter((item) => !['skip', 'skipped', 'pending', 'kept'].includes(item.status));
 }
 
 /**

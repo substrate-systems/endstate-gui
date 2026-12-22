@@ -313,11 +313,12 @@ describe('which setup "Undo changes" undoes', () => {
 describe('a desktop setting that waits beside settings that need no undo', () => {
   it.each<[string, Partial<UndoRun>, string, number]>([
     ['in place already', { inPlace: ['/home/example/.editorrc'] }, 'Undone', 0],
+    ['replaced without a copy', { replaced: ['/home/example/.editorrc'] }, 'Partly undone', 0],
     ['changed since', { edited: ['/home/example/font'] }, 'Partly undone', 1],
   ])('is named on the setup\'s own card, which undoes it once it can (%s)', async (_others, run, title, kept) => {
     const engine = new UndoEngine([newRun({ ...run, desktop: ['/home/example/panel'], waits: 'now' })]);
     renderWithProviders(
-      <SetupRunControls runId={NEW_RUN} restored onRollback={(dryRun) => engine.rollback(NEW_RUN, dryRun)} onRevert={(dryRun) => engine.revert(dryRun)} actions={[]} />,
+      <SetupRunControls runId={NEW_RUN} restored restoreItems={engine.restoreItems(NEW_RUN)} onRollback={(dryRun) => engine.rollback(NEW_RUN, dryRun)} onRevert={(dryRun) => engine.revert(dryRun)} actions={[]} />,
     );
     await press('Preview undo');
     expect(await screen.findByText('Undo preview unavailable')).toBeInTheDocument();
@@ -557,11 +558,26 @@ describe('settings of another restore that wait', () => {
     );
     await press('Preview undo');
     await press('Confirm undo');
-    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
     expect(screen.getByText('1 setting was put back.')).toBeInTheDocument();
     expect(screen.getByText('1 setting of another setup has to wait')).toBeInTheDocument();
-    expect(onUndone).toHaveBeenCalledWith({ apps: true, files: true, verdict: 'Partly undone' });
+    expect(onUndone).toHaveBeenCalledWith({ apps: true, files: true, verdict: 'Undone' });
     expect(button('Preview undo')).toBeNull();
+  });
+
+  it('are named by their own setup when the desktop refused them and an older restore went back', async () => {
+    // The newest setup waits, so the undo passes over what waits, also over the setup that it was asked for.
+    const engine = new UndoEngine([
+      { id: 'apply-20261222-080000-000-cccccccc-host', desktop: ['/home/example/wallpaper'], waits: 'now' },
+      newRun({ desktop: ['/home/example/panel'], waits: 'on write' }), oldRun(),
+    ]);
+    startApp(engine);
+    await press('Undo changes');
+    await press('Show that undo');
+    await press('Undo');
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
+    expect(screen.getByText(`This undo covers the settings of ${OLD_SETUP}.`)).toBeInTheDocument();
+    expect(screen.getByText('1 setting of an earlier setup (Editor setup, yesterday) has to wait')).toBeInTheDocument();
   });
 });
 

@@ -39,8 +39,8 @@ For the low-level JSONL event schema, see `../endstate/docs/event-contract.md`.
 - Failed (verification error)
 
 ### Undo (result titles: "what did the undo do?")
-- Undone (something went back, and nothing waits, failed or stayed)
-- Partly undone (something went back, and something waits, failed or stayed)
+- Undone (something went back, and nothing of the setup that was asked for waits, failed or stayed)
+- Partly undone (something went back, and something of that setup waits, failed or stayed, or Endstate cannot tell whether it stayed)
 - Nothing was undone (nothing went back, and no error)
 - Undo did not finish (an error, and nothing in the answer shows that something went back)
 
@@ -505,6 +505,9 @@ Artifact visibility is required (the produced artifact is always surfaced).
 **MUST rules:**
 - `undoResult` in `src/lib/undo-result.ts` writes the whole result of an undo: the title and one sentence for each fact. No screen derives a title or a result sentence of its own.
 - Each fact comes from one field of the engine's live answer. A preview, the run's own data or the path of a copy never proves a change. The run's own data adds only which files stay.
+- The engine gives one reason for each file that it skips, so the result counts those files. Only the run's own rows can say that such a file stays or was in place before; without them the result says that Endstate does not tell.
+- What waits of another setup is a fact with its owner. It never changes the title.
+- A preview never says that files stay while it offers to put them back.
 - A sentence names a setup as the owner of a setting only when the entry or the answer names a run.
 - An error keeps the engine's message word for word. Without proof of a change it is **Undo did not finish**, never "nothing" or "partly", because the engine can have changed something before it stopped.
 

@@ -186,12 +186,30 @@ describe('a run undo that covers rollback and revert', () => {
     expect(screen.getByText('Removed · Editor')).toBeInTheDocument();
     expect(screen.getByText('The undo of the restored settings and files did not finish.')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('refused');
+    expect(screen.getByText('A settings file was edited after Endstate restored it.')).toBeInTheDocument();
     expect(onUndone).toHaveBeenCalledWith({ apps: true, files: false, verdict: 'Partly undone' });
 
     calls.length = 0;
     await preview();
     expect(await screen.findByText('Undo preview')).toBeInTheDocument();
     expect(calls).toEqual(['revert preview']);
+  });
+
+  it('does not say that files stay while its preview offers to put them back', async () => {
+    let refuses = true;
+    setup({
+      revertAnswer: dryRun => dryRun || !refuses ? revert(dryRun) : envelope('revert', undefined, { code: 'RESTORE_FAILED', message: 'refused' }),
+    });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
+    refuses = false;
+    await preview();
+    expect(await screen.findByText('To undo · editorrc')).toBeInTheDocument();
+    expect(screen.getByText('Removed · Editor')).toBeInTheDocument();
+    expect(screen.queryByText(/that this setup placed/)).toBeNull();
+    await confirm();
+    expect(await screen.findByText('Undone')).toBeInTheDocument();
   });
 
   it.each<[string, string, Answer]>([
@@ -267,6 +285,20 @@ describe('a run undo that covers rollback and revert', () => {
     expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     expect(screen.getByText('Endstate did not report what happened to apps and app preferences.')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Endstate stopped responding.');
+  });
+
+  it('shows what an answer without its lists still says', async () => {
+    const none = null as never;
+    setup({
+      rollback: dryRun => rollbackOk(dryRun, { removedPackages: none }),
+      revertAnswer: dryRun => dryRun ? revert(true) : revert(false, { results: none, keptCount: 1 }),
+    });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
+    expect(screen.getByText('Removed · Editor')).toBeInTheDocument();
+    expect(screen.getByText('1 setting was put back.')).toBeInTheDocument();
+    expect(screen.getByText('1 setting stays as you changed it')).toBeInTheDocument();
   });
 
   it('sends the person to the undo that tries to finish an interrupted restore', async () => {
