@@ -1,0 +1,568 @@
+{
+ "plan": {
+  "data": {
+   "target": "linux",
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "001a09fd139f8085"
+   },
+   "plan": {
+    "total": 5,
+    "toInstall": 5,
+    "alreadyPresent": 0,
+    "skipped": 0
+   },
+   "actions": [
+    {
+     "type": "app",
+     "id": "bat",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#bat",
+     "driver": "nix",
+     "currentStatus": "missing",
+     "plannedAction": "install",
+     "displayName": "bat"
+    },
+    {
+     "type": "app",
+     "id": "neovim",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#neovim",
+     "driver": "nix",
+     "currentStatus": "missing",
+     "plannedAction": "install",
+     "displayName": "Neovim"
+    },
+    {
+     "type": "app",
+     "id": "ripgrep",
+     "ref": "ripgrep",
+     "driver": "nix",
+     "currentStatus": "missing",
+     "plannedAction": "install",
+     "displayName": "ripgrep",
+     "mapping": {
+      "sourceId": "apt:ripgrep",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.ripgrep"
+     }
+    },
+    {
+     "type": "app",
+     "id": "git",
+     "ref": "git",
+     "driver": "nix",
+     "currentStatus": "missing",
+     "plannedAction": "install",
+     "displayName": "Git",
+     "mapping": {
+      "sourceId": "apt:git",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.git"
+     }
+    },
+    {
+     "type": "app",
+     "id": "jq",
+     "ref": "jq",
+     "driver": "nix",
+     "currentStatus": "missing",
+     "plannedAction": "install",
+     "displayName": "jq",
+     "mapping": {
+      "sourceId": "apt:jq",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": ""
+     }
+    }
+   ],
+   "unmapped": [
+    "apt:vlc"
+   ],
+   "warnings": [
+    {
+     "code": "source_inventory_unmapped",
+     "message": "1 source inventory package(s) have no install on linux: apt:vlc"
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#bat",
+    "driver": "nix",
+    "name": "bat",
+    "status": "missing",
+    "reason": "",
+    "message": "install"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#neovim",
+    "driver": "nix",
+    "name": "Neovim",
+    "status": "missing",
+    "reason": "",
+    "message": "install"
+   },
+   {
+    "event": "item",
+    "id": "ripgrep",
+    "driver": "nix",
+    "name": "ripgrep",
+    "status": "missing",
+    "reason": "",
+    "message": "install"
+   },
+   {
+    "event": "item",
+    "id": "git",
+    "driver": "nix",
+    "name": "Git",
+    "status": "missing",
+    "reason": "",
+    "message": "install"
+   },
+   {
+    "event": "item",
+    "id": "jq",
+    "driver": "nix",
+    "name": "jq",
+    "status": "missing",
+    "reason": "",
+    "message": "install"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 5,
+    "success": 5,
+    "skipped": 0,
+    "failed": 0
+   }
+  ]
+ },
+ "apply": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "001a09fd139f8085"
+   },
+   "summary": {
+    "total": 5,
+    "success": 0,
+    "skipped": 0,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "bat",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#bat",
+     "driver": "nix",
+     "name": "bat",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null
+    },
+    {
+     "id": "neovim",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#neovim",
+     "driver": "nix",
+     "name": "Neovim",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null
+    },
+    {
+     "id": "ripgrep",
+     "ref": "ripgrep",
+     "driver": "nix",
+     "name": "ripgrep",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "apt:ripgrep",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.ripgrep"
+     }
+    },
+    {
+     "id": "git",
+     "ref": "git",
+     "driver": "nix",
+     "name": "Git",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "apt:git",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.git"
+     }
+    },
+    {
+     "id": "jq",
+     "ref": "jq",
+     "driver": "nix",
+     "name": "jq",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "apt:jq",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": ""
+     }
+    }
+   ],
+   "warnings": [
+    {
+     "code": "source_inventory_unmapped",
+     "message": "1 source inventory package(s) have no install on linux: apt:vlc"
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#bat",
+    "driver": "nix",
+    "name": "bat",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#neovim",
+    "driver": "nix",
+    "name": "Neovim",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "ripgrep",
+    "driver": "nix",
+    "name": "ripgrep",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "git",
+    "driver": "nix",
+    "name": "Git",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "jq",
+    "driver": "nix",
+    "name": "jq",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 5,
+    "success": 5,
+    "skipped": 0,
+    "failed": 0
+   }
+  ]
+ },
+ "restore": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "001a09fd139f8085"
+   },
+   "summary": {
+    "total": 5,
+    "success": 0,
+    "skipped": 0,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "bat",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#bat",
+     "driver": "nix",
+     "name": "bat",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null
+    },
+    {
+     "id": "neovim",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#neovim",
+     "driver": "nix",
+     "name": "Neovim",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null
+    },
+    {
+     "id": "ripgrep",
+     "ref": "ripgrep",
+     "driver": "nix",
+     "name": "ripgrep",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "apt:ripgrep",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.ripgrep"
+     }
+    },
+    {
+     "id": "git",
+     "ref": "git",
+     "driver": "nix",
+     "name": "Git",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "apt:git",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.git"
+     }
+    },
+    {
+     "id": "jq",
+     "ref": "jq",
+     "driver": "nix",
+     "name": "jq",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "apt:jq",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": ""
+     }
+    }
+   ],
+   "warnings": [
+    {
+     "code": "source_inventory_unmapped",
+     "message": "1 source inventory package(s) have no install on linux: apt:vlc"
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#bat",
+    "driver": "nix",
+    "name": "bat",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#neovim",
+    "driver": "nix",
+    "name": "Neovim",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "ripgrep",
+    "driver": "nix",
+    "name": "ripgrep",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "git",
+    "driver": "nix",
+    "name": "Git",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "jq",
+    "driver": "nix",
+    "name": "jq",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 5,
+    "success": 5,
+    "skipped": 0,
+    "failed": 0
+   }
+  ]
+ },
+ "parts": [
+  {
+   "args": [
+    "--only",
+    "bat,neovim,ripgrep,jq"
+   ],
+   "data": {
+    "outcome": "preview",
+    "dryRun": true,
+    "manifest": {
+     "path": "/mnt/profile/manifest.jsonc",
+     "name": "example",
+     "hash": "001a09fd139f8085"
+    },
+    "summary": {
+     "total": 4,
+     "success": 0,
+     "skipped": 0,
+     "failed": 0
+    },
+    "actions": [
+     {
+      "id": "bat",
+      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#bat",
+      "driver": "nix",
+      "name": "bat",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null
+     },
+     {
+      "id": "neovim",
+      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#neovim",
+      "driver": "nix",
+      "name": "Neovim",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null
+     },
+     {
+      "id": "ripgrep",
+      "ref": "ripgrep",
+      "driver": "nix",
+      "name": "ripgrep",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null,
+      "mapping": {
+       "sourceId": "apt:ripgrep",
+       "class": "exact",
+       "outcome": "same_app",
+       "moduleId": "apps.ripgrep"
+      }
+     },
+     {
+      "id": "jq",
+      "ref": "jq",
+      "driver": "nix",
+      "name": "jq",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null,
+      "mapping": {
+       "sourceId": "apt:jq",
+       "class": "exact",
+       "outcome": "same_app",
+       "moduleId": ""
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "event": "phase",
+     "phase": "plan"
+    },
+    {
+     "event": "item",
+     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#bat",
+     "driver": "nix",
+     "name": "bat",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "item",
+     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#neovim",
+     "driver": "nix",
+     "name": "Neovim",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "item",
+     "id": "ripgrep",
+     "driver": "nix",
+     "name": "ripgrep",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "item",
+     "id": "jq",
+     "driver": "nix",
+     "name": "jq",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "summary",
+     "phase": "plan",
+     "total": 4,
+     "success": 4,
+     "skipped": 0,
+     "failed": 0
+    }
+   ]
+  }
+ ]
+}

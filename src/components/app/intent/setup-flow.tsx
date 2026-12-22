@@ -74,12 +74,13 @@ import { ProfileStorageChip } from '@/components/app/backup/profile-storage-chip
 import { CommandWarningList } from '@/components/app/command-warning-list';
 import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { readBackendSetup, withoutBackendSetup, type BackendSetupAnswer, type BackendSetupState } from '@/lib/backend-setup';
-import { DestinationSetupDetails, NEEDS_SETUP, programIdentity, reasonText, SetupSettingResults, settingAppName, skippedReason } from './destination-setup-details';
+import { DestinationSetupDetails, NEEDS_SETUP, programIdentity, reasonText, SetupSettingResults, skippedReason } from './destination-setup-details';
 import { SetupRunControls, type UndoReport } from './setup-run-controls';
 import { UndoFacts } from './undo-facts';
 import { finishRestore, passRestore, revertChanges, undoRunFiles, type RevertResult, type RollbackResult } from '@/lib/run-undo';
 import { lookAtOwnUndo, lookAtUndo, offerWaits, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
+import { defaultModules, isSelectableSetting, isUnverified, settingsOffered } from '@/lib/setup-settings';
 import { allEntries, entriesOf } from '@/lib/join-apps';
 import { GOES_ON, type UndoRefusal } from '@/lib/undo-refusal';
 import { problem, settingFacts, undoResult, type UndoResult } from '@/lib/undo-result';
@@ -209,21 +210,6 @@ interface PreviewResult {
   settings?: EndstateApplyData['settings'];
   destinationChoices?: DestinationChoices;
   destinationChoicesPath?: string;
-}
-
-function isSelectableSetting(setting: NonNullable<PreviewResult['settings']>[number]): boolean {
-  return setting.status === 'planned' || setting.reason === 'restore_disabled';
-}
-
-function setupRestoreModules(preview: PreviewResult | null): RestoreModuleRef[] {
-  const modules = new Map((preview?.restoreModulesAvailable ?? []).map(module => [module.id, module]));
-  for (const setting of preview?.settings ?? []) {
-    const id = setting.moduleId;
-    if (isSelectableSetting(setting) && id && !modules.has(id)) {
-      modules.set(id, { id, displayName: settingAppName(setting, preview?.actions) ?? id });
-    }
-  }
-  return [...modules.values()];
 }
 
 /** The settings of these modules the preview lists, one id per setting (see `settingIdsOfModules`). */
@@ -617,13 +603,11 @@ export function SetupFlow({
   } | null>(null);
   const previewedProfilePathRef = useRef<string | null>(null);
   const recentlyImportedCardRef = useRef<HTMLDivElement | null>(null);
-  const previewModuleDisplayNames = moduleDisplayNameMap(
-    previewResult?.restoreModulesAvailable,
-  );
+  const previewModuleDisplayNames = moduleDisplayNameMap(settingsOffered(previewResult));
   const applyModuleDisplayNames = moduleDisplayNameMap(
     applyResult?.restoreModulesAvailable?.length
       ? applyResult.restoreModulesAvailable
-      : previewResult?.restoreModulesAvailable,
+      : settingsOffered(previewResult),
   );
   const previewProfileConfigMap = profileConfigModuleMap(
     previewResult?.configModuleMap,
@@ -876,6 +860,7 @@ export function SetupFlow({
     destinationChoices?: DestinationChoices,
     keepSelection = !!destinationChoices,
   ) => {
+    const offeredBefore = new Set(settingsOffered(previewResult).map(module => module.id));
     const generation = previewGenerationRef.current + 1;
     previewGenerationRef.current = generation;
     activePreviewRef.current = {
@@ -898,10 +883,10 @@ export function SetupFlow({
       });
       if (!previewIsActive(profile, intent, generation)) return;
       setPreviewResult(result);
-      if (keepSelection) {
-        const remainingModules = new Set(setupRestoreModules(result).map(module => module.id));
-        setSelectedModules(current => current.filter(id => remainingModules.has(id)));
-      }
+      const offered = new Set(settingsOffered(result).map(module => module.id));
+      // The person has not seen these yet, so the choice to restore settings covers them.
+      const added = intent === 'apps-and-settings' ? defaultModules(result).filter(id => !keepSelection || !offeredBefore.has(id)) : [];
+      setSelectedModules(current => [...(keepSelection ? current.filter(id => offered.has(id)) : []), ...added]);
       previewedProfilePathRef.current = profile.path;
       setPhase('preview-done');
     } catch (err) {
@@ -946,7 +931,7 @@ export function SetupFlow({
 
   const handleApply = (backendSetup?: BackendSetupAnswer) => oneRun(async () => {
     if (!selectedProfile) return;
-    const settingsCount = setupRestoreModules(previewResult).length;
+    const settingsCount = settingsOffered(previewResult).length;
     // Per-app subset: only when the engine advertises --only AND the user
     // deselected at least one app. All-selected omits the field entirely so
     // the apply invocation is byte-identical to a picker-less run.
@@ -974,7 +959,7 @@ export function SetupFlow({
           // Thread engine display-name context so live restore rows read
           // "Notepad++ · contextMenu.xml" during streaming, not just after the
           // terminal envelope lands.
-          ...(previewResult?.restoreModulesAvailable ? { restoreModulesAvailable: previewResult.restoreModulesAvailable } : {}),
+          ...(settingsCount > 0 ? { restoreModulesAvailable: settingsOffered(previewResult) } : {}),
           ...(Object.keys(previewProfileConfigMap).length > 0 ? { configModuleMap: previewProfileConfigMap } : {}),
         }
       : undefined;
@@ -1514,7 +1499,7 @@ export function SetupFlow({
         {/* Preview done: Show results + Apply button */}
         {phase === 'preview-done' && previewResult && (() => {
           const configMap = previewProfileConfigMap;
-          const restoreModules = setupRestoreModules(previewResult);
+          const restoreModules = settingsOffered(previewResult);
           const availableModuleIds = restoreModules.map((ref) => ref.id);
           const settingsCount = availableModuleIds.length;
           const availableSettingIds = previewSettingIds(previewResult, availableModuleIds);
@@ -1882,6 +1867,7 @@ export function SetupFlow({
                         void handlePreview(selectedProfile, intent);
                       }}
                       configModuleCount={settingsCount}
+                      unverified={isUnverified((previewResult.configResolutions ?? []).filter(item => isSelectedConfigModule(item.moduleId, selectedModules)))}
                       nonAppSettingsCounts={Object.fromEntries(
                         NON_APP_SETTINGS_KINDS.map((kind) => [
                           kind,
@@ -1997,7 +1983,7 @@ export function SetupFlow({
                   {previewResult.success === false
                     && selectedProfile
                     && restoreIntent === 'apps-and-settings' && (
-                      <Button onClick={() => void handlePreview(selectedProfile, 'apps-and-settings')}>
+                      <Button onClick={() => void handlePreview(selectedProfile, 'apps-and-settings', previewResult.destinationChoices, true)}>
                         Retry settings preview
                       </Button>
                     )}
@@ -2383,7 +2369,8 @@ export function SetupFlow({
                           </FilterChip>
                         )
                       )}
-                      {applyAppsOnlyCount > 0 && applySettingsTotal > 0 && (
+                      {/* Without the engine's map, no row says which app the settings belong to. */}
+                      {(applyResult.configModuleMap ?? previewResult?.configModuleMap) && applyAppsOnlyCount > 0 && applySettingsTotal > 0 && (
                         <FilterChip
                           onClick={() => toggleFilter('apps_only')}
                           pressed={activeFilters.has('apps_only')}

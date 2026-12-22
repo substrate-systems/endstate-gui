@@ -1,0 +1,61 @@
+{
+  "captureOs": "linux",
+  "version": 1,
+  "name": "example",
+  "captured": "2026-03-14T09:00:00Z",
+  "apps": [
+    {
+      "id": "com-vscodium-codium",
+      "driver": "flatpak",
+      "refs": {
+        "linux": "com.vscodium.codium"
+      },
+      "displayName": "VSCodium"
+    },
+    {
+      "id": "aria2",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2"
+      },
+      "displayName": "aria2"
+    },
+    {
+      "id": "conda",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda"
+      },
+      "displayName": "Conda"
+    }
+  ],
+  "configModules": [
+    "apps.vscodium",
+    "apps.aria2",
+    "apps.conda"
+  ],
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./configs/vscodium/settings.json",
+      "target": "%APPDATA%\\VSCodium\\User\\settings.json",
+      "backup": true,
+      "optional": true,
+      "fromModule": "apps.vscodium"
+    },
+    {
+      "type": "copy",
+      "source": "./configs/aria2/aria2.conf",
+      "target": "~/.aria2/aria2.conf",
+      "backup": true,
+      "optional": true,
+      "fromModule": "apps.aria2"
+    },
+    {
+      "type": "copy",
+      "source": "./configs/conda/.condarc",
+      "target": "~/.condarc",
+      "backup": true,
+      "optional": true,
+      "fromModule": "apps.conda"
+    }
+  ]
+}

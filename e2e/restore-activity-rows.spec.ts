@@ -119,7 +119,7 @@ async function installRestoreMock(page: Page, options: { dryRunSetting: boolean 
 async function applyWithSettings(page: Page) {
   await previewTestProfile(page);
   await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-  await page.getByRole('button', { name: 'Select all' }).click();
+  await expect(page.getByTestId('config-module-toggle-all')).toHaveText('Deselect all');
   await page.locator('[data-testid="setup-flow-apply"]').click();
 }
 

@@ -422,6 +422,12 @@ reason for every kind keeps those rows out of the quiet line and out of the
   “N of them were saved before…” when only some are, and no second sentence when
   none is. It is calm and muted, never a warning or a card
   (`ux-guardrails.md`, “Treating Normal Outcomes as Errors”).
+- **The choice to restore settings is the consent.** It checks the settings of
+  every app that the engine can bring back. When one of the checked modules is
+  `legacy_unverified`, the line below the choice reads “Endstate cannot check
+  that these settings fit the app versions here. It keeps a copy of what it
+  replaces, and Undo brings it back.” Otherwise it reads “Settings are backed up
+  first. You can revert at any time.”
 - **The section has no heading.** When no row needs the person, the section is
   that one line. When every row needs the person, the section is the cards.
 - **Details (preview and results).** With Show details on, the line has a

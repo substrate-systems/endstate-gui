@@ -1,0 +1,360 @@
+{
+ "plan": {
+  "data": {
+   "target": "linux",
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "e6efe14ca9279033"
+   },
+   "plan": {
+    "total": 3,
+    "toInstall": 2,
+    "alreadyPresent": 0,
+    "skipped": 1
+   },
+   "actions": [
+    {
+     "type": "app",
+     "id": "burntsushi-ripgrep-msvc",
+     "ref": "ripgrep",
+     "driver": "nix",
+     "currentStatus": "missing",
+     "plannedAction": "install",
+     "displayName": "ripgrep",
+     "mapping": {
+      "sourceId": "winget:BurntSushi.ripgrep.MSVC",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.ripgrep"
+     }
+    },
+    {
+     "type": "app",
+     "id": "git-git",
+     "ref": "git",
+     "driver": "nix",
+     "currentStatus": "missing",
+     "plannedAction": "install",
+     "displayName": "Git",
+     "mapping": {
+      "sourceId": "winget:Git.Git",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.git"
+     }
+    },
+    {
+     "type": "app",
+     "id": "poetry",
+     "ref": "",
+     "driver": "catalog",
+     "currentStatus": "skipped",
+     "plannedAction": "skip",
+     "displayName": "Poetry",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue",
+     "mapping": {
+      "sourceId": "winget:Python.Poetry",
+      "reason": "unsupported_on_linux",
+      "class": "unsupported",
+      "outcome": "unknown",
+      "moduleId": ""
+     }
+    }
+   ],
+   "modules": [
+    {
+     "moduleId": "apps.ripgrep",
+     "displayName": "ripgrep",
+     "appIds": [
+      "burntsushi-ripgrep-msvc"
+     ],
+     "files": "stays"
+    },
+    {
+     "moduleId": "apps.poetry",
+     "displayName": "Poetry",
+     "appIds": [
+      "poetry"
+     ],
+     "files": "stays"
+    }
+   ],
+   "warnings": [
+    {
+     "code": "config_not_carried",
+     "message": "Local configuration and checks not carried to this system."
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "poetry",
+    "driver": "catalog",
+    "name": "Poetry",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue"
+   },
+   {
+    "event": "item",
+    "id": "ripgrep",
+    "driver": "nix",
+    "name": "ripgrep",
+    "status": "missing",
+    "reason": "",
+    "message": "install"
+   },
+   {
+    "event": "item",
+    "id": "git",
+    "driver": "nix",
+    "name": "Git",
+    "status": "missing",
+    "reason": "",
+    "message": "install"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 3,
+    "success": 2,
+    "skipped": 1,
+    "failed": 0
+   }
+  ]
+ },
+ "apply": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "e6efe14ca9279033"
+   },
+   "summary": {
+    "total": 3,
+    "success": 0,
+    "skipped": 1,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "burntsushi-ripgrep-msvc",
+     "ref": "ripgrep",
+     "driver": "nix",
+     "name": "ripgrep",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:BurntSushi.ripgrep.MSVC",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.ripgrep"
+     }
+    },
+    {
+     "id": "git-git",
+     "ref": "git",
+     "driver": "nix",
+     "name": "Git",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Git.Git",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.git"
+     }
+    },
+    {
+     "id": "poetry",
+     "ref": null,
+     "driver": "catalog",
+     "name": "Poetry",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Python.Poetry",
+      "reason": "unsupported_on_linux",
+      "class": "unsupported",
+      "outcome": "unknown",
+      "moduleId": ""
+     }
+    }
+   ],
+   "warnings": [
+    {
+     "code": "config_not_carried",
+     "message": "Local configuration and checks not carried to this system."
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "poetry",
+    "driver": "catalog",
+    "name": "Poetry",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue"
+   },
+   {
+    "event": "item",
+    "id": "ripgrep",
+    "driver": "nix",
+    "name": "ripgrep",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "git",
+    "driver": "nix",
+    "name": "Git",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 3,
+    "success": 2,
+    "skipped": 1,
+    "failed": 0
+   }
+  ]
+ },
+ "restore": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "e6efe14ca9279033"
+   },
+   "summary": {
+    "total": 3,
+    "success": 0,
+    "skipped": 1,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "burntsushi-ripgrep-msvc",
+     "ref": "ripgrep",
+     "driver": "nix",
+     "name": "ripgrep",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:BurntSushi.ripgrep.MSVC",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.ripgrep"
+     }
+    },
+    {
+     "id": "git-git",
+     "ref": "git",
+     "driver": "nix",
+     "name": "Git",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Git.Git",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.git"
+     }
+    },
+    {
+     "id": "poetry",
+     "ref": null,
+     "driver": "catalog",
+     "name": "Poetry",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Python.Poetry",
+      "reason": "unsupported_on_linux",
+      "class": "unsupported",
+      "outcome": "unknown",
+      "moduleId": ""
+     }
+    }
+   ],
+   "warnings": [
+    {
+     "code": "config_not_carried",
+     "message": "Local configuration and checks not carried to this system."
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "poetry",
+    "driver": "catalog",
+    "name": "Poetry",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue"
+   },
+   {
+    "event": "item",
+    "id": "ripgrep",
+    "driver": "nix",
+    "name": "ripgrep",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "git",
+    "driver": "nix",
+    "name": "Git",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 3,
+    "success": 2,
+    "skipped": 1,
+    "failed": 0
+   }
+  ]
+ },
+ "parts": []
+}

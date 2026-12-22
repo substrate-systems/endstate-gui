@@ -444,8 +444,7 @@ test.describe('capture artifact flow regression', () => {
     await importedCard.getByRole('button', { name: 'Review setup' }).click();
     await expect(page.getByText('Preview complete')).toBeVisible();
     await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-    await expect(page.getByRole('checkbox', { name: connectedSettingsDisplayName })).toBeVisible();
-    await page.getByRole('checkbox', { name: connectedSettingsDisplayName }).click();
+    await expect(page.getByRole('checkbox', { name: connectedSettingsDisplayName })).toBeChecked();
     await page.getByTestId('setup-flow-apply').click();
 
     await expect(page.getByText('Setup complete')).toBeVisible();

@@ -164,28 +164,6 @@ interface AppState {
   verify: EndstateEnvelope<EndstateVerifyData> | null;
 }
 
-/**
- * Read bundle metadata.json from a profile's parent directory.
- * Returns config module info if the profile is inside a bundle (subdirectory with metadata.json).
- */
-async function readBundleMetadata(profilePath: string): Promise<{
-  configModulesIncluded?: RestoreModuleRef[];
-} | null> {
-  try {
-    const dir = profilePath.replace(/[\\/][^\\/]+$/, '');
-    const metadataPath = joinLocalPath(dir, 'metadata.json');
-    const exists = await invoke<boolean>('check_file_exists', { path: metadataPath });
-    if (!exists) return null;
-    const content = await invoke<string>('read_text_file', { path: metadataPath });
-    const metadata = JSON.parse(content);
-    const configModulesIncluded: RestoreModuleRef[] | undefined = metadata.configModulesIncluded;
-    if (!configModulesIncluded?.length) return null;
-    return { configModulesIncluded };
-  } catch {
-    return null;
-  }
-}
-
 async function readAuthoredProfileAppIds(profilePath: string): Promise<Set<string> | null> {
   try {
     return await loadAuthoredProfileAppIds(
@@ -2267,14 +2245,7 @@ function AppContent() {
       message: `${installed} to install, ${alreadyPresent} already present`
     });
 
-    let restoreModulesAvailable = envelopeData?.restoreModulesAvailable;
     const configModuleMap = envelopeData?.configModuleMap;
-    if (!restoreModulesAvailable) {
-      const bundleMeta = await readBundleMetadata(profilePath);
-      if (bundleMeta?.configModulesIncluded) {
-        restoreModulesAvailable = bundleMeta.configModulesIncluded;
-      }
-    }
 
     if (!previewSuccess && !hasConfigTerminalData) {
       if (previewError) {
@@ -2296,7 +2267,7 @@ function AppContent() {
       actions: previewRows,
       synthesizedAppIds,
       authoredAppIds: authoredProfileAppIds ? [...authoredProfileAppIds] : undefined,
-      restoreModulesAvailable,
+      restoreModulesAvailable: envelopeData?.restoreModulesAvailable,
       configModuleMap,
       configResolutions: envelopeData?.configResolutions,
       configResolutionSummary: envelopeData?.configResolutionSummary,
@@ -2713,13 +2684,6 @@ function AppContent() {
     }
     
     const configModuleMapResult = envelopeData?.configModuleMap;
-    let restoreModulesAvailableResult = envelopeData?.restoreModulesAvailable;
-    if (!restoreModulesAvailableResult) {
-      const bundleMeta = await readBundleMetadata(profilePath);
-      if (bundleMeta?.configModulesIncluded) {
-        restoreModulesAvailableResult = bundleMeta.configModulesIncluded;
-      }
-    }
 
     return {
       success: isSuccess,
@@ -2734,7 +2698,7 @@ function AppContent() {
       configModuleMap: configModuleMapResult,
       restoreItems: envelopeData?.restoreItems,
       restoreJournalFile: envelopeData?.restoreJournalFile,
-      restoreModulesAvailable: restoreModulesAvailableResult,
+      restoreModulesAvailable: envelopeData?.restoreModulesAvailable,
       configResolutions: envelopeData?.configResolutions,
       configResolutionSummary: envelopeData?.configResolutionSummary,
       homeManager: envelopeData?.homeManager,

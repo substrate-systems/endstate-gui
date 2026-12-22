@@ -253,7 +253,7 @@ describe('SetupFlow — per-app picker', () => {
 
       const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
       await userEvent.click(appsAndSettingsRadio);
-      await userEvent.click(await screen.findByRole('checkbox', { name: /^Git$/ }));
+      expect(await screen.findByRole('checkbox', { name: /^Git$/ })).toBeChecked();
 
       await userEvent.click(screen.getByTestId('app-picker-checkbox-firefox'));
       await userEvent.click(screen.getByTestId('setup-flow-apply'));
@@ -278,7 +278,7 @@ describe('SetupFlow — per-app picker', () => {
       await renderToPreviewDone({ onPreview, applyOnlySupported: true });
 
       await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
-      await userEvent.click(await screen.findByRole('checkbox', { name: /^Git$/ }));
+      expect(await screen.findByRole('checkbox', { name: /^Git$/ })).toBeChecked();
       await userEvent.click(screen.getByTestId('app-picker-select-none'));
 
       expect(screen.getByTestId('setup-flow-apply')).toBeDisabled();

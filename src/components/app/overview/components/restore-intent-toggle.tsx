@@ -14,6 +14,8 @@ interface RestoreIntentToggleProps {
   configModuleCount: number;
   /** How many of those modules belong to no app, by kind. */
   nonAppSettingsCounts?: Partial<Record<Exclude<SettingsKind, 'app'>, number>>;
+  /** The engine cannot compare some of the chosen settings with the version of their app here. */
+  unverified?: boolean;
   disabled?: boolean;
 }
 
@@ -22,6 +24,7 @@ export function RestoreIntentToggle({
   onRestoreIntentChange,
   configModuleCount,
   nonAppSettingsCounts = {},
+  unverified = false,
   disabled = false,
 }: RestoreIntentToggleProps) {
   if (configModuleCount <= 0) return null;
@@ -64,9 +67,11 @@ export function RestoreIntentToggle({
       </RadioGroup>
 
       {restoreIntent === 'apps-and-settings' && (
-        <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-          <Shield className="h-3 w-3 flex-shrink-0" />
-          Settings are backed up first. You can revert at any time.
+        <p className="text-xs text-muted-foreground flex items-start gap-1.5">
+          <Shield className="mt-0.5 h-3 w-3 flex-shrink-0" />
+          {unverified
+            ? 'Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back.'
+            : 'Settings are backed up first. You can revert at any time.'}
         </p>
       )}
     </div>

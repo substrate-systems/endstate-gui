@@ -86,7 +86,7 @@ async function applySetup(run: Partial<SetupFlowProps>, stateRunId = 'run-1') {
   const view = renderWithProviders(<SetupFlow {...props} />);
   await userEvent.click(screen.getByTestId('profile-card-editor'));
   await userEvent.click(await screen.findByRole('radio', { name: /settings/i }));
-  await userEvent.click(await screen.findByRole('checkbox', { name: /^Git/ }));
+  expect(await screen.findByRole('checkbox', { name: /^Git/ })).toBeChecked();
   await userEvent.click(screen.getByTestId('setup-flow-apply'));
   expect(await screen.findByText('Setup complete')).toBeInTheDocument();
   return { busy: (extra?: { pendingUndo: boolean }) => view.rerender(<SetupFlow {...props} {...extra} isRunning />) };

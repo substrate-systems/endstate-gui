@@ -1,0 +1,234 @@
+{
+ "commands": {
+  "account": {
+   "supported": true,
+   "flags": [
+    "--confirm",
+    "--json"
+   ]
+  },
+  "apply": {
+   "supported": true,
+   "flags": [
+    "--manifest",
+    "--choices",
+    "--dry-run",
+    "--enable-restore",
+    "--restore-filter",
+    "--restore-target",
+    "--only",
+    "--bootstrap-backends",
+    "--no-bootstrap",
+    "--json",
+    "--events"
+   ]
+  },
+  "backup": {
+   "supported": true,
+   "flags": [
+    "--email",
+    "--backup-id",
+    "--version-id",
+    "--profile",
+    "--name",
+    "--if-changed",
+    "--to",
+    "--confirm",
+    "--json",
+    "--events"
+   ]
+  },
+  "bootstrap": {
+   "supported": true,
+   "flags": [
+    "--json"
+   ]
+  },
+  "capabilities": {
+   "supported": true,
+   "flags": [
+    "--json"
+   ]
+  },
+  "capture": {
+   "supported": true,
+   "flags": [
+    "--profile",
+    "--out",
+    "--name",
+    "--sanitize",
+    "--portable",
+    "--update",
+    "--include-runtimes",
+    "--include-store-apps",
+    "--exclude-store-apps",
+    "--minimize",
+    "--manifest",
+    "--json",
+    "--events",
+    "--pin",
+    "--driver",
+    "--only",
+    "--exclude",
+    "--share"
+   ]
+  },
+  "catalog-plan": {
+   "supported": true,
+   "flags": [
+    "--bundle",
+    "--json",
+    "--events"
+   ]
+  },
+  "doctor": {
+   "supported": true,
+   "flags": [
+    "--json"
+   ]
+  },
+  "export-config": {
+   "supported": true,
+   "flags": [
+    "--manifest",
+    "--export",
+    "--dry-run",
+    "--json",
+    "--events"
+   ]
+  },
+  "import": {
+   "supported": true,
+   "flags": [
+    "--from",
+    "--path",
+    "--out",
+    "--pin",
+    "--json"
+   ]
+  },
+  "native": {
+   "supported": true,
+   "flags": [
+    "--ref",
+    "--run-id",
+    "--dry-run",
+    "--approve",
+    "--json"
+   ]
+  },
+  "plan": {
+   "supported": true,
+   "flags": [
+    "--manifest",
+    "--choices",
+    "--only",
+    "--target",
+    "--json",
+    "--events"
+   ]
+  },
+  "profile": {
+   "supported": true,
+   "flags": [
+    "--json"
+   ]
+  },
+  "rebuild": {
+   "supported": true,
+   "flags": [
+    "--from",
+    "--choices",
+    "--dry-run",
+    "--confirm",
+    "--no-restore",
+    "--restore-filter",
+    "--restore-target",
+    "--bootstrap-backends",
+    "--no-bootstrap",
+    "--json",
+    "--events",
+    "--only"
+   ]
+  },
+  "report": {
+   "supported": true,
+   "flags": [
+    "--run-id",
+    "--latest",
+    "--last",
+    "--json"
+   ]
+  },
+  "restore": {
+   "supported": true,
+   "flags": [
+    "--manifest",
+    "--restore-filter",
+    "--restore-target",
+    "--json",
+    "--events"
+   ]
+  },
+  "revert": {
+   "supported": true,
+   "flags": [
+    "--dry-run",
+    "--skip-pending",
+    "--json",
+    "--events"
+   ]
+  },
+  "rollback": {
+   "supported": true,
+   "flags": [
+    "--to",
+    "--run-id",
+    "--enable-restore",
+    "--dry-run",
+    "--confirm",
+    "--events",
+    "--json"
+   ]
+  },
+  "schedule": {
+   "supported": true,
+   "flags": [
+    "--manifest",
+    "--interval",
+    "--time",
+    "--auto-push",
+    "--backup-id",
+    "--artifact-sha256",
+    "--confirm",
+    "--root",
+    "--state-root",
+    "--json"
+   ]
+  },
+  "validate-export": {
+   "supported": true,
+   "flags": [
+    "--manifest",
+    "--export",
+    "--json",
+    "--events"
+   ]
+  },
+  "verify": {
+   "supported": true,
+   "flags": [
+    "--manifest",
+    "--choices",
+    "--only",
+    "--no-restore",
+    "--restore-filter",
+    "--json",
+    "--events"
+   ]
+  }
+ },
+ "platform": {
+  "os": "linux"
+ }
+}

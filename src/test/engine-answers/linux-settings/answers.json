@@ -1,0 +1,2391 @@
+{
+ "plan": {
+  "data": {
+   "target": "linux",
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "7725a18da6f3afef"
+   },
+   "plan": {
+    "total": 3,
+    "toInstall": 3,
+    "alreadyPresent": 0,
+    "skipped": 0
+   },
+   "actions": [
+    {
+     "type": "app",
+     "id": "aria2",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+     "driver": "nix",
+     "currentStatus": "missing",
+     "plannedAction": "install",
+     "displayName": "aria2"
+    },
+    {
+     "type": "app",
+     "id": "conda",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+     "driver": "nix",
+     "currentStatus": "missing",
+     "plannedAction": "install",
+     "displayName": "Conda"
+    },
+    {
+     "type": "app",
+     "id": "com-vscodium-codium",
+     "ref": "com.vscodium.codium",
+     "driver": "flatpak",
+     "currentStatus": "missing",
+     "plannedAction": "install",
+     "displayName": "VSCodium"
+    }
+   ],
+   "modules": [
+    {
+     "moduleId": "apps.vscodium",
+     "displayName": "VSCodium",
+     "appIds": [
+      "com-vscodium-codium"
+     ],
+     "files": "restored"
+    },
+    {
+     "moduleId": "apps.aria2",
+     "displayName": "aria2",
+     "appIds": [
+      "aria2"
+     ],
+     "files": "restored"
+    },
+    {
+     "moduleId": "apps.conda",
+     "displayName": "conda (Miniconda)",
+     "appIds": [
+      "conda"
+     ],
+     "files": "restored"
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+    "driver": "nix",
+    "name": "aria2",
+    "status": "missing",
+    "reason": "",
+    "message": "install"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+    "driver": "nix",
+    "name": "Conda",
+    "status": "missing",
+    "reason": "",
+    "message": "install"
+   },
+   {
+    "event": "item",
+    "id": "com.vscodium.codium",
+    "driver": "flatpak",
+    "name": "VSCodium",
+    "status": "missing",
+    "reason": "",
+    "message": "install"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 3,
+    "success": 3,
+    "skipped": 0,
+    "failed": 0
+   }
+  ]
+ },
+ "apply": {
+  "data": {
+   "outcome": "preview",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "7725a18da6f3afef"
+   },
+   "summary": {
+    "total": 3,
+    "success": 0,
+    "skipped": 0,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "aria2",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+     "driver": "nix",
+     "name": "aria2",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null
+    },
+    {
+     "id": "conda",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+     "driver": "nix",
+     "name": "Conda",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null
+    },
+    {
+     "id": "com-vscodium-codium",
+     "ref": "com.vscodium.codium",
+     "driver": "flatpak",
+     "name": "VSCodium",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null
+    }
+   ],
+   "configResolutions": [
+    {
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "skipped",
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    },
+    {
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "moduleId": "apps.conda",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "skipped",
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    },
+    {
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "skipped",
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    }
+   ],
+   "configResolutionSummary": {
+    "total": 3,
+    "direct": 0,
+    "migrate": 0,
+    "incompatible": 0,
+    "unknown": 0,
+    "legacyUnverified": 3,
+    "selected": 0,
+    "skipped": 3,
+    "failed": 0
+   },
+   "restoreItems": []
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+    "driver": "nix",
+    "name": "aria2",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+    "driver": "nix",
+    "name": "Conda",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "com.vscodium.codium",
+    "driver": "flatpak",
+    "name": "VSCodium",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 3,
+    "success": 3,
+    "skipped": 0,
+    "failed": 0
+   },
+   {
+    "event": "phase",
+    "phase": "restore"
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "moduleId": "apps.vscodium",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": "restore_not_enabled",
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "Settings restore is not enabled for this invocation.",
+    "remediation": "Enable settings restore and retry."
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+    "moduleId": "apps.conda",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": "restore_not_enabled",
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "Settings restore is not enabled for this invocation.",
+    "remediation": "Enable settings restore and retry."
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+    "moduleId": "apps.aria2",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": "restore_not_enabled",
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "Settings restore is not enabled for this invocation.",
+    "remediation": "Enable settings restore and retry."
+   },
+   {
+    "event": "summary",
+    "phase": "restore",
+    "total": 0,
+    "success": 0,
+    "skipped": 0,
+    "failed": 0
+   }
+  ]
+ },
+ "restore": {
+  "data": {
+   "outcome": "preview",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "7725a18da6f3afef"
+   },
+   "summary": {
+    "total": 3,
+    "success": 0,
+    "skipped": 0,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "aria2",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+     "driver": "nix",
+     "name": "aria2",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null
+    },
+    {
+     "id": "conda",
+     "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+     "driver": "nix",
+     "name": "Conda",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null
+    },
+    {
+     "id": "com-vscodium-codium",
+     "ref": "com.vscodium.codium",
+     "driver": "flatpak",
+     "name": "VSCodium",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null
+    }
+   ],
+   "configResolutions": [
+    {
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "planned",
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "moduleId": "apps.conda",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "planned",
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "planned",
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    }
+   ],
+   "configResolutionSummary": {
+    "total": 3,
+    "direct": 0,
+    "migrate": 0,
+    "incompatible": 0,
+    "unknown": 0,
+    "legacyUnverified": 3,
+    "selected": 3,
+    "skipped": 0,
+    "failed": 0
+   },
+   "restoreItems": [
+    {
+     "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "source": "/mnt/profile/configs/vscodium/settings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "status": "restored",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "source": "/mnt/profile/configs/vscodium/keybindings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "status": "skipped_missing_source",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "source": "/mnt/profile/configs/vscodium/snippets",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "status": "skipped_missing_source",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "source": "/mnt/profile/configs/vscodium/tasks.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "status": "skipped_missing_source",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "id": "copy:./configs/conda/.condarc->~/.condarc",
+     "source": "/mnt/profile/configs/conda/.condarc",
+     "target": "/mnt/home/person/.condarc",
+     "status": "restored",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "configSetId": "legacy"
+    },
+    {
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restored",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+    "driver": "nix",
+    "name": "aria2",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+    "driver": "nix",
+    "name": "Conda",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "com.vscodium.codium",
+    "driver": "flatpak",
+    "name": "VSCodium",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 3,
+    "success": 3,
+    "skipped": 0,
+    "failed": 0
+   },
+   {
+    "event": "phase",
+    "phase": "restore"
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "moduleId": "apps.vscodium",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": null,
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+    "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+    "moduleId": "apps.conda",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": null,
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+    "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+    "moduleId": "apps.aria2",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": null,
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+    "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+    "module": "apps.aria2",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/aria2/aria2.conf",
+    "target": "/mnt/home/person/.aria2/aria2.conf",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+    "module": "apps.aria2",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/aria2/aria2.conf",
+    "target": "/mnt/home/person/.aria2/aria2.conf",
+    "status": "restored",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Would restore settings",
+    "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/conda/.condarc->~/.condarc",
+    "module": "apps.conda",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/conda/.condarc",
+    "target": "/mnt/home/person/.condarc",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/conda/.condarc->~/.condarc",
+    "module": "apps.conda",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/conda/.condarc",
+    "target": "/mnt/home/person/.condarc",
+    "status": "restored",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Would restore settings",
+    "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/settings.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/settings.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "status": "restored",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Would restore settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/keybindings.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/keybindings.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+    "status": "skipped_missing_source",
+    "reason": "source_missing",
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Not included in the saved setup",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/snippets",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/snippets",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+    "status": "skipped_missing_source",
+    "reason": "source_missing",
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Not included in the saved setup",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/tasks.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/tasks.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+    "status": "skipped_missing_source",
+    "reason": "source_missing",
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Not included in the saved setup",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "summary",
+    "phase": "restore",
+    "total": 6,
+    "success": 3,
+    "skipped": 3,
+    "failed": 0
+   }
+  ]
+ },
+ "parts": [
+  {
+   "args": [
+    "--only",
+    "aria2,com-vscodium-codium",
+    "--restore-filter",
+    "apps.aria2,apps.vscodium"
+   ],
+   "data": {
+    "outcome": "preview",
+    "dryRun": true,
+    "manifest": {
+     "path": "/mnt/profile/manifest.jsonc",
+     "name": "example",
+     "hash": "7725a18da6f3afef"
+    },
+    "summary": {
+     "total": 2,
+     "success": 0,
+     "skipped": 0,
+     "failed": 0
+    },
+    "actions": [
+     {
+      "id": "aria2",
+      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+      "driver": "nix",
+      "name": "aria2",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null
+     },
+     {
+      "id": "com-vscodium-codium",
+      "ref": "com.vscodium.codium",
+      "driver": "flatpak",
+      "name": "VSCodium",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null
+     }
+    ],
+    "configResolutions": [
+     {
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "moduleId": "apps.vscodium",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": null,
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "planned",
+      "label": "Compatibility unknown",
+      "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+      "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+     },
+     {
+      "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+      "moduleId": "apps.conda",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_filtered",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "This config set was excluded by the restore filter.",
+      "remediation": "Change the restore filter to include this module and retry."
+     },
+     {
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "moduleId": "apps.aria2",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": null,
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "planned",
+      "label": "Compatibility unknown",
+      "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+      "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+     }
+    ],
+    "configResolutionSummary": {
+     "total": 3,
+     "direct": 0,
+     "migrate": 0,
+     "incompatible": 0,
+     "unknown": 0,
+     "legacyUnverified": 3,
+     "selected": 2,
+     "skipped": 1,
+     "failed": 0
+    },
+    "restoreItems": [
+     {
+      "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+      "source": "/mnt/profile/configs/vscodium/settings.json",
+      "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+      "status": "restored",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "configSetId": "legacy"
+     },
+     {
+      "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+      "source": "/mnt/profile/configs/vscodium/keybindings.json",
+      "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+      "status": "skipped_missing_source",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "configSetId": "legacy"
+     },
+     {
+      "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+      "source": "/mnt/profile/configs/vscodium/snippets",
+      "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+      "status": "skipped_missing_source",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "configSetId": "legacy"
+     },
+     {
+      "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+      "source": "/mnt/profile/configs/vscodium/tasks.json",
+      "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+      "status": "skipped_missing_source",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "configSetId": "legacy"
+     },
+     {
+      "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+      "source": "/mnt/profile/configs/aria2/aria2.conf",
+      "target": "/mnt/home/person/.aria2/aria2.conf",
+      "status": "restored",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "configSetId": "legacy"
+     }
+    ]
+   },
+   "events": [
+    {
+     "event": "phase",
+     "phase": "plan"
+    },
+    {
+     "event": "item",
+     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+     "driver": "nix",
+     "name": "aria2",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "item",
+     "id": "com.vscodium.codium",
+     "driver": "flatpak",
+     "name": "VSCodium",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "summary",
+     "phase": "plan",
+     "total": 2,
+     "success": 2,
+     "skipped": 0,
+     "failed": 0
+    },
+    {
+     "event": "phase",
+     "phase": "restore"
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "moduleId": "apps.conda",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_filtered",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "This config set was excluded by the restore filter.",
+     "remediation": "Change the restore filter to include this module and retry."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "module": "apps.aria2",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "module": "apps.aria2",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restored",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Would restore settings",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/settings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/settings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "status": "restored",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Would restore settings",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/keybindings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/keybindings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "status": "skipped_missing_source",
+     "reason": "source_missing",
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Not included in the saved setup",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/snippets",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/snippets",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "status": "skipped_missing_source",
+     "reason": "source_missing",
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Not included in the saved setup",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/tasks.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/tasks.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "status": "skipped_missing_source",
+     "reason": "source_missing",
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Not included in the saved setup",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "summary",
+     "phase": "restore",
+     "total": 5,
+     "success": 2,
+     "skipped": 3,
+     "failed": 0
+    }
+   ]
+  },
+  {
+   "args": [
+    "--only",
+    "aria2,conda",
+    "--restore-filter",
+    "apps.aria2"
+   ],
+   "data": {
+    "outcome": "preview",
+    "dryRun": true,
+    "manifest": {
+     "path": "/mnt/profile/manifest.jsonc",
+     "name": "example",
+     "hash": "7725a18da6f3afef"
+    },
+    "summary": {
+     "total": 2,
+     "success": 0,
+     "skipped": 0,
+     "failed": 0
+    },
+    "actions": [
+     {
+      "id": "aria2",
+      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+      "driver": "nix",
+      "name": "aria2",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null
+     },
+     {
+      "id": "conda",
+      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+      "driver": "nix",
+      "name": "Conda",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null
+     }
+    ],
+    "configResolutions": [
+     {
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "moduleId": "apps.vscodium",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_filtered",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "This config set was excluded by the restore filter.",
+      "remediation": "Change the restore filter to include this module and retry."
+     },
+     {
+      "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+      "moduleId": "apps.conda",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_filtered",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "This config set was excluded by the restore filter.",
+      "remediation": "Change the restore filter to include this module and retry."
+     },
+     {
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "moduleId": "apps.aria2",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": null,
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "planned",
+      "label": "Compatibility unknown",
+      "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+      "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+     }
+    ],
+    "configResolutionSummary": {
+     "total": 3,
+     "direct": 0,
+     "migrate": 0,
+     "incompatible": 0,
+     "unknown": 0,
+     "legacyUnverified": 3,
+     "selected": 1,
+     "skipped": 2,
+     "failed": 0
+    },
+    "restoreItems": [
+     {
+      "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+      "source": "/mnt/profile/configs/aria2/aria2.conf",
+      "target": "/mnt/home/person/.aria2/aria2.conf",
+      "status": "restored",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "configSetId": "legacy"
+     }
+    ]
+   },
+   "events": [
+    {
+     "event": "phase",
+     "phase": "plan"
+    },
+    {
+     "event": "item",
+     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+     "driver": "nix",
+     "name": "aria2",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "item",
+     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+     "driver": "nix",
+     "name": "Conda",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "summary",
+     "phase": "plan",
+     "total": 2,
+     "success": 2,
+     "skipped": 0,
+     "failed": 0
+    },
+    {
+     "event": "phase",
+     "phase": "restore"
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_filtered",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "This config set was excluded by the restore filter.",
+     "remediation": "Change the restore filter to include this module and retry."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "moduleId": "apps.conda",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_filtered",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "This config set was excluded by the restore filter.",
+     "remediation": "Change the restore filter to include this module and retry."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "module": "apps.aria2",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "module": "apps.aria2",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restored",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Would restore settings",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "summary",
+     "phase": "restore",
+     "total": 1,
+     "success": 1,
+     "skipped": 0,
+     "failed": 0
+    }
+   ]
+  },
+  {
+   "args": [
+    "--only",
+    "aria2,apps.vscodium",
+    "--restore-filter",
+    "apps.aria2,apps.vscodium"
+   ],
+   "data": {
+    "outcome": "partial",
+    "dryRun": true,
+    "manifest": {
+     "path": "/mnt/profile/manifest.jsonc",
+     "name": "example",
+     "hash": "7725a18da6f3afef"
+    },
+    "summary": {
+     "total": 1,
+     "success": 0,
+     "skipped": 0,
+     "failed": 0
+    },
+    "actions": [
+     {
+      "id": "aria2",
+      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+      "driver": "nix",
+      "name": "aria2",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null
+     }
+    ],
+    "configResolutions": [
+     {
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "moduleId": "apps.vscodium",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "target_not_detected",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "No target instance was detected for these settings.",
+      "remediation": "Install the application or select a detected target, then retry."
+     },
+     {
+      "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+      "moduleId": "apps.conda",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_filtered",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "This config set was excluded by the restore filter.",
+      "remediation": "Change the restore filter to include this module and retry."
+     },
+     {
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "moduleId": "apps.aria2",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": null,
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "planned",
+      "label": "Compatibility unknown",
+      "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+      "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+     }
+    ],
+    "configResolutionSummary": {
+     "total": 3,
+     "direct": 0,
+     "migrate": 0,
+     "incompatible": 0,
+     "unknown": 0,
+     "legacyUnverified": 3,
+     "selected": 1,
+     "skipped": 2,
+     "failed": 0
+    },
+    "restoreItems": [
+     {
+      "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+      "source": "/mnt/profile/configs/aria2/aria2.conf",
+      "target": "/mnt/home/person/.aria2/aria2.conf",
+      "status": "restored",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "configSetId": "legacy"
+     }
+    ]
+   },
+   "events": [
+    {
+     "event": "phase",
+     "phase": "plan"
+    },
+    {
+     "event": "item",
+     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+     "driver": "nix",
+     "name": "aria2",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "summary",
+     "phase": "plan",
+     "total": 1,
+     "success": 1,
+     "skipped": 0,
+     "failed": 0
+    },
+    {
+     "event": "phase",
+     "phase": "restore"
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "target_not_detected",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "No target instance was detected for these settings.",
+     "remediation": "Install the application or select a detected target, then retry."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "moduleId": "apps.conda",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_filtered",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "This config set was excluded by the restore filter.",
+     "remediation": "Change the restore filter to include this module and retry."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "module": "apps.aria2",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "module": "apps.aria2",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restored",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Would restore settings",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "summary",
+     "phase": "restore",
+     "total": 1,
+     "success": 1,
+     "skipped": 0,
+     "failed": 0
+    }
+   ]
+  },
+  {
+   "args": [
+    "--only",
+    "apps.conda",
+    "--restore-filter",
+    "apps.conda"
+   ],
+   "data": {
+    "outcome": "preview",
+    "dryRun": true,
+    "manifest": {
+     "path": "/mnt/profile/manifest.jsonc",
+     "name": "example",
+     "hash": "7725a18da6f3afef"
+    },
+    "summary": {
+     "total": 0,
+     "success": 0,
+     "skipped": 0,
+     "failed": 0
+    },
+    "actions": [],
+    "configResolutions": [
+     {
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "moduleId": "apps.vscodium",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_filtered",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "This config set was excluded by the restore filter.",
+      "remediation": "Change the restore filter to include this module and retry."
+     },
+     {
+      "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+      "moduleId": "apps.conda",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": null,
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "planned",
+      "label": "Compatibility unknown",
+      "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+      "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+     },
+     {
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "moduleId": "apps.aria2",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_filtered",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "This config set was excluded by the restore filter.",
+      "remediation": "Change the restore filter to include this module and retry."
+     }
+    ],
+    "configResolutionSummary": {
+     "total": 3,
+     "direct": 0,
+     "migrate": 0,
+     "incompatible": 0,
+     "unknown": 0,
+     "legacyUnverified": 3,
+     "selected": 1,
+     "skipped": 2,
+     "failed": 0
+    },
+    "restoreItems": [
+     {
+      "id": "copy:./configs/conda/.condarc->~/.condarc",
+      "source": "/mnt/profile/configs/conda/.condarc",
+      "target": "/mnt/home/person/.condarc",
+      "status": "restored",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+      "configSetId": "legacy"
+     }
+    ]
+   },
+   "events": [
+    {
+     "event": "phase",
+     "phase": "plan"
+    },
+    {
+     "event": "summary",
+     "phase": "plan",
+     "total": 0,
+     "success": 0,
+     "skipped": 0,
+     "failed": 0
+    },
+    {
+     "event": "phase",
+     "phase": "restore"
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_filtered",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "This config set was excluded by the restore filter.",
+     "remediation": "Change the restore filter to include this module and retry."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "moduleId": "apps.conda",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_filtered",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "This config set was excluded by the restore filter.",
+     "remediation": "Change the restore filter to include this module and retry."
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/conda/.condarc->~/.condarc",
+     "module": "apps.conda",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/conda/.condarc",
+     "target": "/mnt/home/person/.condarc",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/conda/.condarc->~/.condarc",
+     "module": "apps.conda",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/conda/.condarc",
+     "target": "/mnt/home/person/.condarc",
+     "status": "restored",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Would restore settings",
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "summary",
+     "phase": "restore",
+     "total": 1,
+     "success": 1,
+     "skipped": 0,
+     "failed": 0
+    }
+   ]
+  }
+ ],
+ "beforeSetup": {
+  "apply": {
+   "data": {
+    "outcome": "partial",
+    "dryRun": true,
+    "manifest": {
+     "path": "/mnt/profile/manifest.jsonc",
+     "name": "example",
+     "hash": "7725a18da6f3afef"
+    },
+    "summary": {
+     "total": 3,
+     "success": 0,
+     "skipped": 2,
+     "failed": 0
+    },
+    "actions": [
+     {
+      "id": "aria2",
+      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+      "driver": "nix",
+      "name": "aria2",
+      "status": "skipped",
+      "reason": "backend_unavailable",
+      "message": "Package backend is not set up; skipped",
+      "manual": null
+     },
+     {
+      "id": "conda",
+      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+      "driver": "nix",
+      "name": "Conda",
+      "status": "skipped",
+      "reason": "backend_unavailable",
+      "message": "Package backend is not set up; skipped",
+      "manual": null
+     },
+     {
+      "id": "com-vscodium-codium",
+      "ref": "com.vscodium.codium",
+      "driver": "flatpak",
+      "name": "VSCodium",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null
+     }
+    ],
+    "warnings": [
+     {
+      "code": "backend_setup_required",
+      "message": "2 programs need a setup that happens once on this computer and needs the administrator password.",
+      "driver": "nix"
+     }
+    ],
+    "configResolutions": [
+     {
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "moduleId": "apps.vscodium",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_not_enabled",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "Settings restore is not enabled for this invocation.",
+      "remediation": "Enable settings restore and retry."
+     },
+     {
+      "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+      "moduleId": "apps.conda",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_not_enabled",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "Settings restore is not enabled for this invocation.",
+      "remediation": "Enable settings restore and retry."
+     },
+     {
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "moduleId": "apps.aria2",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_not_enabled",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "Settings restore is not enabled for this invocation.",
+      "remediation": "Enable settings restore and retry."
+     }
+    ],
+    "configResolutionSummary": {
+     "total": 3,
+     "direct": 0,
+     "migrate": 0,
+     "incompatible": 0,
+     "unknown": 0,
+     "legacyUnverified": 3,
+     "selected": 0,
+     "skipped": 3,
+     "failed": 0
+    },
+    "restoreItems": []
+   },
+   "events": [
+    {
+     "event": "phase",
+     "phase": "plan"
+    },
+    {
+     "event": "item",
+     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+     "driver": "nix",
+     "name": "aria2",
+     "status": "skipped",
+     "reason": "backend_unavailable",
+     "message": "Package backend is not set up; skipped"
+    },
+    {
+     "event": "item",
+     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+     "driver": "nix",
+     "name": "Conda",
+     "status": "skipped",
+     "reason": "backend_unavailable",
+     "message": "Package backend is not set up; skipped"
+    },
+    {
+     "event": "item",
+     "id": "com.vscodium.codium",
+     "driver": "flatpak",
+     "name": "VSCodium",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "summary",
+     "phase": "plan",
+     "total": 3,
+     "success": 1,
+     "skipped": 2,
+     "failed": 0
+    },
+    {
+     "event": "phase",
+     "phase": "restore"
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "moduleId": "apps.conda",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    },
+    {
+     "event": "summary",
+     "phase": "restore",
+     "total": 0,
+     "success": 0,
+     "skipped": 0,
+     "failed": 0
+    }
+   ]
+  },
+  "restore": {
+   "data": {
+    "outcome": "partial",
+    "dryRun": true,
+    "manifest": {
+     "path": "/mnt/profile/manifest.jsonc",
+     "name": "example",
+     "hash": "7725a18da6f3afef"
+    },
+    "summary": {
+     "total": 3,
+     "success": 0,
+     "skipped": 2,
+     "failed": 0
+    },
+    "actions": [
+     {
+      "id": "aria2",
+      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+      "driver": "nix",
+      "name": "aria2",
+      "status": "skipped",
+      "reason": "backend_unavailable",
+      "message": "Package backend is not set up; skipped",
+      "manual": null
+     },
+     {
+      "id": "conda",
+      "ref": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+      "driver": "nix",
+      "name": "Conda",
+      "status": "skipped",
+      "reason": "backend_unavailable",
+      "message": "Package backend is not set up; skipped",
+      "manual": null
+     },
+     {
+      "id": "com-vscodium-codium",
+      "ref": "com.vscodium.codium",
+      "driver": "flatpak",
+      "name": "VSCodium",
+      "status": "to_install",
+      "reason": "missing",
+      "manual": null
+     }
+    ],
+    "warnings": [
+     {
+      "code": "backend_setup_required",
+      "message": "2 programs need a setup that happens once on this computer and needs the administrator password.",
+      "driver": "nix"
+     }
+    ],
+    "configResolutions": [
+     {
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "moduleId": "apps.vscodium",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": null,
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "planned",
+      "label": "Compatibility unknown",
+      "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+      "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+     },
+     {
+      "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+      "moduleId": "apps.conda",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": null,
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "planned",
+      "label": "Compatibility unknown",
+      "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+      "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+     },
+     {
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "moduleId": "apps.aria2",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": null,
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "planned",
+      "label": "Compatibility unknown",
+      "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+      "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+     }
+    ],
+    "configResolutionSummary": {
+     "total": 3,
+     "direct": 0,
+     "migrate": 0,
+     "incompatible": 0,
+     "unknown": 0,
+     "legacyUnverified": 3,
+     "selected": 3,
+     "skipped": 0,
+     "failed": 0
+    },
+    "restoreItems": [
+     {
+      "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+      "source": "/mnt/profile/configs/vscodium/settings.json",
+      "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+      "status": "restored",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "configSetId": "legacy"
+     },
+     {
+      "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+      "source": "/mnt/profile/configs/vscodium/keybindings.json",
+      "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+      "status": "skipped_missing_source",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "configSetId": "legacy"
+     },
+     {
+      "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+      "source": "/mnt/profile/configs/vscodium/snippets",
+      "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+      "status": "skipped_missing_source",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "configSetId": "legacy"
+     },
+     {
+      "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+      "source": "/mnt/profile/configs/vscodium/tasks.json",
+      "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+      "status": "skipped_missing_source",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "configSetId": "legacy"
+     },
+     {
+      "id": "copy:./configs/conda/.condarc->~/.condarc",
+      "source": "/mnt/profile/configs/conda/.condarc",
+      "target": "/mnt/home/person/.condarc",
+      "status": "restored",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+      "configSetId": "legacy"
+     },
+     {
+      "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+      "source": "/mnt/profile/configs/aria2/aria2.conf",
+      "target": "/mnt/home/person/.aria2/aria2.conf",
+      "status": "restored",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "configSetId": "legacy"
+     }
+    ]
+   },
+   "events": [
+    {
+     "event": "phase",
+     "phase": "plan"
+    },
+    {
+     "event": "item",
+     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#aria2",
+     "driver": "nix",
+     "name": "aria2",
+     "status": "skipped",
+     "reason": "backend_unavailable",
+     "message": "Package backend is not set up; skipped"
+    },
+    {
+     "event": "item",
+     "id": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#conda",
+     "driver": "nix",
+     "name": "Conda",
+     "status": "skipped",
+     "reason": "backend_unavailable",
+     "message": "Package backend is not set up; skipped"
+    },
+    {
+     "event": "item",
+     "id": "com.vscodium.codium",
+     "driver": "flatpak",
+     "name": "VSCodium",
+     "status": "to_install",
+     "reason": "missing",
+     "message": "Will be installed"
+    },
+    {
+     "event": "summary",
+     "phase": "plan",
+     "total": 3,
+     "success": 1,
+     "skipped": 2,
+     "failed": 0
+    },
+    {
+     "event": "phase",
+     "phase": "restore"
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "moduleId": "apps.conda",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "module": "apps.aria2",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "module": "apps.aria2",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restored",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Would restore settings",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/conda/.condarc->~/.condarc",
+     "module": "apps.conda",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/conda/.condarc",
+     "target": "/mnt/home/person/.condarc",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/conda/.condarc->~/.condarc",
+     "module": "apps.conda",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/conda/.condarc",
+     "target": "/mnt/home/person/.condarc",
+     "status": "restored",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Would restore settings",
+     "captureId": "legacy-aea2ac503f79d34356049149b96425d873d1b299c45db958e64c180f26008d1d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/settings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/settings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "status": "restored",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Would restore settings",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/keybindings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/keybindings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "status": "skipped_missing_source",
+     "reason": "source_missing",
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Not included in the saved setup",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/snippets",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/snippets",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "status": "skipped_missing_source",
+     "reason": "source_missing",
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Not included in the saved setup",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/tasks.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "module": "apps.vscodium",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/vscodium/tasks.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "status": "skipped_missing_source",
+     "reason": "source_missing",
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Not included in the saved setup",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "summary",
+     "phase": "restore",
+     "total": 6,
+     "success": 3,
+     "skipped": 3,
+     "failed": 0
+    }
+   ]
+  }
+ }
+}

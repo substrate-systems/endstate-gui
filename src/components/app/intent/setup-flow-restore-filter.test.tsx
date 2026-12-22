@@ -101,7 +101,7 @@ describe('SetupFlow — Restore module selection', () => {
     expect(screen.queryByText(/apps\.vscodium/)).toBeNull();
   });
 
-  it('all modules default to unchecked', async () => {
+  it('starts with the settings of every app checked', async () => {
     const onPreview = vi.fn().mockResolvedValue(makePreviewWithModules());
 
     renderWithProviders(
@@ -118,10 +118,10 @@ describe('SetupFlow — Restore module selection', () => {
     const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
     await userEvent.click(appsAndSettingsRadio);
 
-    await screen.findByTestId('config-module-selector');
-    const checkboxes = screen.getAllByRole('checkbox');
+    const checkboxes = within(await screen.findByTestId('config-module-selector')).getAllByRole('checkbox');
+    expect(checkboxes).toHaveLength(2);
     checkboxes.forEach(cb => {
-      expect(cb).not.toBeChecked();
+      expect(cb).toBeChecked();
     });
   });
 
@@ -164,7 +164,7 @@ describe('SetupFlow — Restore module selection', () => {
     expect(screen.queryByTestId('config-module-selector')).not.toBeInTheDocument();
   });
 
-  it('passes selected modules to onApply when user checks modules', async () => {
+  it('passes the modules that the user leaves checked to onApply', async () => {
     const onPreview = vi.fn().mockResolvedValue(makePreviewWithModules());
     const onApply = vi.fn().mockResolvedValue({
       installed: 3, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [],
@@ -184,9 +184,7 @@ describe('SetupFlow — Restore module selection', () => {
     const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
     await userEvent.click(appsAndSettingsRadio);
 
-    // Check "Visual Studio Code" (display name from app event)
-    const vscodeCheckbox = await screen.findByRole('checkbox', { name: /visual studio code/i });
-    await userEvent.click(vscodeCheckbox);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /^Git/ }));
 
     const applyButton = screen.getByTestId('setup-flow-apply');
     await userEvent.click(applyButton);
@@ -225,7 +223,7 @@ describe('SetupFlow — Restore module selection', () => {
       expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
     });
     await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
-    await userEvent.click(await screen.findByRole('checkbox', { name: /^Git/ }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /visual studio code/i }));
     await userEvent.click(screen.getByTestId('setup-flow-apply'));
 
     expect(await screen.findByRole('button', { name: '1 setting' })).toBeInTheDocument();
@@ -261,7 +259,7 @@ describe('SetupFlow — Restore module selection', () => {
       expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
     });
     await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
-    await userEvent.click(await screen.findByRole('checkbox', { name: /^Git/ }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /visual studio code/i }));
     await userEvent.click(screen.getByTestId('setup-flow-apply'));
 
     await userEvent.click(await screen.findByRole('button', { name: '1 setting restored' }));
@@ -379,7 +377,7 @@ describe('SetupFlow — Restore module selection', () => {
       mockProfile,
       expect.objectContaining({
         restoreIntent: 'apps-and-settings',
-        selectedModules: ['windows-settings.keyboard'],
+        selectedModules: ['vscode', 'git', 'windows-settings.keyboard'],
       }),
     );
   });
@@ -454,6 +452,8 @@ describe('SetupFlow — Restore module selection', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
     const vscodeCheckbox = await screen.findByRole('checkbox', { name: /visual studio code/i });
+    expect(vscodeCheckbox).toBeChecked();
+    await userEvent.click(vscodeCheckbox);
     expect(screen.queryByTestId('setup-flow-apply')).not.toBeInTheDocument();
 
     await userEvent.click(vscodeCheckbox);
@@ -492,7 +492,10 @@ describe('SetupFlow — Restore module selection', () => {
     const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
     await userEvent.click(appsAndSettingsRadio);
 
-    await screen.findByTestId('config-module-selector');
+    const toggleAll = await screen.findByTestId('config-module-toggle-all');
+    expect(toggleAll).toHaveTextContent('Deselect all');
+    await userEvent.click(toggleAll);
+    expect(screen.getByTestId('no-settings-selected-notice')).toBeInTheDocument();
     const applyButton = screen.getByTestId('setup-flow-apply');
     await userEvent.click(applyButton);
 
@@ -525,9 +528,7 @@ describe('SetupFlow — Restore module selection', () => {
     const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
     await userEvent.click(appsAndSettingsRadio);
 
-    // Check a module
-    const vscodeCheckbox = await screen.findByRole('checkbox', { name: /visual studio code/i });
-    await userEvent.click(vscodeCheckbox);
+    expect(await screen.findByRole('checkbox', { name: /visual studio code/i })).toBeChecked();
 
     // Switch back to apps-only
     const appsOnlyRadio = screen.getByRole('radio', { name: /apps only/i });
@@ -596,7 +597,7 @@ describe('SetupFlow — Restore module selection', () => {
     const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
     await userEvent.click(appsAndSettingsRadio);
 
-    // Click "Select all"
+    await userEvent.click(await screen.findByRole('checkbox', { name: /^Git/ }));
     const toggleAll = await screen.findByTestId('config-module-toggle-all');
     expect(toggleAll).toHaveTextContent('Select all');
     await userEvent.click(toggleAll);

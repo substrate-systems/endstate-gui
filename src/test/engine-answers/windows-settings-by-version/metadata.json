@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "2.0",
+  "capturedAt": "2026-03-14T09:00:00Z",
+  "machineName": "example",
+  "endstateVersion": "3.0.0",
+  "configModulesIncluded": [],
+  "configModulesSkipped": [],
+  "captureWarnings": [],
+  "manifestVersion": 2,
+  "configCapturesIncluded": [
+    "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
+    "capture-f2fa82b1921836e1c3cd26d4d5ff8fa409227efa2ebb0aa985bafad8ee481a41"
+  ],
+  "os": "windows"
+}

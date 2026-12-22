@@ -135,6 +135,27 @@ The GUI SHALL present only options supplied by the engine for the current destin
 - **THEN** the GUI refreshes the preview with the updated choices
 - **AND** apply and verify use those choices for the same destination profile
 
+### Requirement: Settings that the engine does not speak of are not offered
+
+An engine lists the settings that it restores in `restoreModulesAvailable` on Windows only. Elsewhere it sends a config resolution for each capture and a row for each preference, and no name for settings that it leaves on another system. The GUI SHALL offer, count and send only settings that one of these names and that the engine can bring back. It SHALL NOT read them from the file's `metadata.json`, whose `configModulesIncluded` holds module ids and says nothing about this computer.
+
+#### Scenario: A file with settings from another system
+- **GIVEN** a Windows file with the settings of three apps, and a preview on Linux that names one preference of one of them
+- **WHEN** the preview completes
+- **THEN** the GUI offers the settings of that one app, and shows the engine's warning about the others
+- **AND** no count and no `--restore-filter` includes the others
+
+#### Scenario: A file with settings from this system
+- **GIVEN** a Linux file with the settings of two apps, and a preview without `restoreModulesAvailable` that has a config resolution for each
+- **WHEN** the user selects **Install apps and restore settings**
+- **THEN** both are offered and checked, and `--restore-filter` names both
+
+#### Scenario: The apps wait for the one-time setup
+- **GIVEN** a computer without the package manager, an app row with the reason `backend_unavailable`, and a config resolution with the reason `target_detection_failed`, because the engine cannot look for the app yet
+- **WHEN** the user selects **Install apps and restore settings**
+- **THEN** its settings are offered and checked, because the run sets the package manager up, installs the app and looks again
+- **AND** without such an app row that reason means that the settings cannot come back, and they are not offered
+
 ### Requirement: Settings outcomes and run undo use the engine's result
 
 The GUI SHALL show portable settings outcomes from the completed command. It SHALL show failed, skipped and unknown outcomes separately, using the engine's message for an action when it sends one. It SHALL preserve the existing explicit consent to restore selected modules and SHALL keep Undo settings for restored configuration files.

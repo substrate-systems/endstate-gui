@@ -756,7 +756,7 @@ describe('SetupFlow — a run that was undone', () => {
     );
     await userEvent.click(screen.getByTestId('profile-card-editor'));
     await userEvent.click(await screen.findByRole('radio', { name: /settings/i }));
-    await userEvent.click(await screen.findByRole('checkbox', { name: /^Git/ }));
+    expect(await screen.findByRole('checkbox', { name: /^Git/ })).toBeChecked();
     await userEvent.click(screen.getByTestId('setup-flow-apply'));
     expect(await screen.findByText('Setup complete')).toBeInTheDocument();
     expect(screen.getByText('Firefox')).toBeInTheDocument();
@@ -811,7 +811,7 @@ describe('SetupFlow — a run that was undone', () => {
     );
     await userEvent.click(screen.getByTestId('profile-card-editor'));
     await userEvent.click(await screen.findByRole('radio', { name: /settings/i }));
-    await userEvent.click(await screen.findByRole('checkbox', { name: /^Git/ }));
+    expect(await screen.findByRole('checkbox', { name: /^Git/ })).toBeChecked();
     await userEvent.click(screen.getByTestId('setup-flow-apply'));
     expect(await screen.findByText('Setup complete')).toBeInTheDocument();
 

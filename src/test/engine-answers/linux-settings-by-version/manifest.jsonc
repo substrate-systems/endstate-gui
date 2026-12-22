@@ -1,0 +1,91 @@
+{
+  "captureOs": "linux",
+  "version": 2,
+  "name": "example",
+  "captured": "2026-03-14T09:00:00Z",
+  "apps": [
+    {
+      "id": "ripgrep",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#ripgrep"
+      },
+      "displayName": "ripgrep"
+    },
+    {
+      "id": "poetry",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#poetry"
+      },
+      "displayName": "Poetry"
+    }
+  ],
+  "configCaptures": [
+    {
+      "captureId": "capture-2dbbc4e9959d546e2072204ae2fa39197090d18f57381576fdedec762ef18631",
+      "moduleId": "apps.ripgrep",
+      "configSetId": "default",
+      "sourcePlatform": "linux",
+      "sourceInstance": {
+        "id": "instance-b1e0bb9278f04452da498edd0b8543915e53926bc3439e1415fa3f8318604ea6",
+        "detectorId": "default",
+        "rawVersion": "",
+        "normalizedVersion": "",
+        "evidence": {
+          "type": "path",
+          "platform": "linux"
+        }
+      },
+      "sourceGeneration": "g2",
+      "sourceGenerationFingerprint": "57322ef13d2162dd00557f1836ee628c7327e4b68456a05648830ecb8bd34c4b",
+      "captureModule": {
+        "schemaVersion": 3,
+        "contentHash": "8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2",
+        "snapshotPath": "provenance/modules/apps.ripgrep-8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2.json"
+      },
+      "payloadRoot": "configs/ripgrep-2dbbc4e9",
+      "payloadManifest": [
+        {
+          "relativePath": "apps/ripgrep/.ripgreprc",
+          "size": 13,
+          "sha256": "4b28456f6f22b813cf5d6961201777c11d73baf451c98135cfaca1d85368f8df"
+        },
+        {
+          "relativePath": "apps/ripgrep/config",
+          "size": 13,
+          "sha256": "4b28456f6f22b813cf5d6961201777c11d73baf451c98135cfaca1d85368f8df"
+        }
+      ]
+    },
+    {
+      "captureId": "capture-f2fa82b1921836e1c3cd26d4d5ff8fa409227efa2ebb0aa985bafad8ee481a41",
+      "moduleId": "apps.poetry",
+      "configSetId": "default",
+      "sourcePlatform": "linux",
+      "sourceInstance": {
+        "id": "instance-672e7cd2609ea4a4ab9d11ca7825a8bafde5ee009290d21d49277a0d745b72f1",
+        "detectorId": "default",
+        "rawVersion": "",
+        "normalizedVersion": "",
+        "evidence": {
+          "type": "path",
+          "platform": "linux"
+        }
+      },
+      "sourceGeneration": "g1",
+      "sourceGenerationFingerprint": "412a10b0adc1bba663474bcc56106b0f80503fc22d2dfd6a2550e8043545def7",
+      "captureModule": {
+        "schemaVersion": 3,
+        "contentHash": "b6901b880b4b1f3f0ab7a7eca455b4af21cef25f344e8ee137a340d32dd70328",
+        "snapshotPath": "provenance/modules/apps.poetry-b6901b880b4b1f3f0ab7a7eca455b4af21cef25f344e8ee137a340d32dd70328.json"
+      },
+      "payloadRoot": "configs/poetry-f2fa82b1",
+      "payloadManifest": [
+        {
+          "relativePath": "apps/poetry/config.toml",
+          "size": 32,
+          "sha256": "aa057105d3dc259387747093381a196276b77247b854681190d6746ca80deabb"
+        }
+      ]
+    }
+  ]
+}
