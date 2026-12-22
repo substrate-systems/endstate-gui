@@ -28,6 +28,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { quotedName } from '@/lib/setup-text';
 import { Cloud, FileX2 } from 'lucide-react';
 
 export interface ProfileMissingModalProps {
@@ -54,7 +55,7 @@ export function ProfileMissingModal({
   onRestoreFromCloud,
   onContinueWithoutProfile,
 }: ProfileMissingModalProps) {
-  const headline = `"${previousName}" couldn't be found`;
+  const headline = `${quotedName(previousName)} couldn't be found`;
   const body = 'The Capture profile you had selected isn\'t in this folder anymore — it may have been moved or removed, or the profiles folder changed. Pick what should happen next:';
 
   return (

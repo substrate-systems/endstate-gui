@@ -2,6 +2,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import type { ApplyAction, CommandWarning, DestinationChoice, DestinationChoices, PortableSettingResult } from '@/types';
 import { moduleNamesFromActions, nameModulesInText } from '@/lib/module-names';
+import { oneLine, plainName, quotedName } from '@/lib/setup-text';
 import { packageRowIdentity } from '@/lib/source-inventory';
 import { entriesOf } from '@/lib/join-apps';
 
@@ -90,7 +91,9 @@ function warningMessage(warnings: CommandWarning[] | undefined, reason: string, 
  */
 export function programIdentity(action: ApplyAction): { name: string; manager?: string; noun: 'app' | 'package' } {
   const identity = packageRowIdentity({ id: action.id, name: action.name }, action.mapping?.sourceId);
-  return identity ? { ...identity, noun: 'package' } : { name: action.name || action.id, noun: 'app' };
+  return identity
+    ? { name: plainName(identity.name), manager: plainName(identity.manager), noun: 'package' }
+    : { name: plainName(action.name, action.id), noun: 'app' };
 }
 
 /** The engine writes for the command line too. Here a person chooses on the row, so the clause that sends them to a choices file goes. */
@@ -187,7 +190,7 @@ export function DestinationSetupDetails({
             <p className="break-words text-muted-foreground">
               {reason ?? (mapping.class === 'exact' ? 'Exact match' : mapping.class === 'lossy' ? 'Approved match with differences' : 'Mapping status unknown')}
             </p>
-            {!native && action.ref && <p className="break-words text-muted-foreground">Matched package · {action.ref}</p>}
+            {!native && action.ref && <p className="break-words text-muted-foreground">Matched package · {oneLine(action.ref)}</p>}
             {note && <p className="mt-1 break-words text-muted-foreground">{note}</p>}
             {native && (
               <details className="mt-2 break-words">
@@ -199,7 +202,7 @@ export function DestinationSetupDetails({
                 {native.simulationGroup && (
                   <p>{native.simulationGroup === native.ref
                     ? 'This preview includes all selected system packages.'
-                    : `See ${packageNames.get(native.simulationGroup) ?? native.simulationGroup} for the combined preview.`}</p>
+                    : `See ${quotedName(packageNames.get(native.simulationGroup), native.simulationGroup)} for the combined preview.`}</p>
                 )}
                 {native.effects?.map(effect => (
                   <p key={JSON.stringify([effect.action, effect.packageId])}>{effect.action} · {effect.packageId}</p>
@@ -312,10 +315,13 @@ export function settingAppName(
   item: { appId?: string; moduleId?: string; name?: string },
   actions: ReadonlyArray<Pick<ApplyAction, 'id' | 'name' | 'mapping' | 'entries'>> | undefined,
 ): string | undefined {
-  return (item.appId && actions?.find(action => action.id === item.appId || action.entries?.some(entry => entry.id === item.appId))?.name)
-    || item.name
-    || (item.moduleId && moduleNamesFromActions(actions).get(item.moduleId))
-    || item.appId || item.moduleId || undefined;
+  return plainName(
+    item.appId && actions?.find(action => action.id === item.appId || action.entries?.some(entry => entry.id === item.appId))?.name,
+    item.name,
+    item.moduleId && moduleNamesFromActions(actions).get(item.moduleId),
+    item.appId,
+    item.moduleId,
+  ) || undefined;
 }
 
 export function SetupSettingResults({ items, actions, warnings, undo = false, choices, onChange }: {
@@ -335,7 +341,7 @@ export function SetupSettingResults({ items, actions, warnings, undo = false, ch
       <ul className="max-h-64 space-y-1 overflow-y-auto text-xs">
         {items.map((item, index) => (
           <li key={JSON.stringify([item.appId, item.moduleId, item.id, index])} className="break-words rounded-md border px-2 py-1.5">
-            <span className="font-medium">{[settingAppName(item, actions), item.id].filter(Boolean).join(' · ')}</span>
+            <span className="font-medium">{[settingAppName(item, actions), plainName(item.id)].filter(Boolean).join(' · ')}</span>
             <span className="text-muted-foreground">
               {' · '}{undo && item.status === 'planned' ? 'To undo' : settingStatuses.get(item.status) ?? 'Unknown'}
               {item.reason ? ` · ${undo && item.reason === 'setting_write_failed' ? 'Endstate could not put this setting back.'

@@ -32,6 +32,21 @@ describe('DestinationSetupDetails on a cross-OS preview', () => {
   });
 });
 
+describe('names that a setup brings', () => {
+  const odd = { ...crossOsAction, name: 'Photo\n\u202Eeditor', ref: 'photo\u202E-editor' };
+
+  it('shows them in plain characters on one line', () => {
+    renderWithProviders(<DestinationSetupDetails actions={[odd]} choices={{}} onChange={vi.fn()} />);
+    expect(screen.getByRole('combobox', { name: 'Destination choice for Photo editor' })).toBeInTheDocument();
+    expect(screen.getByText('Matched package · photo-editor')).toBeInTheDocument();
+  });
+
+  it('names the app of a setting in the same way', () => {
+    renderWithProviders(<SetupSettingResults actions={[odd]} items={[{ appId: odd.id, id: 'font\nsize', status: 'applied' }]} />);
+    expect(screen.getByText('Photo editor · font size')).toBeInTheDocument();
+  });
+});
+
 describe('SetupSettingResults playback device choice', () => {
   // The setting names its app by `appId`, the id of the run's action; the action's own source id may differ.
   const player = { ...crossOsAction, id: 'player', name: 'Player', ref: 'org.example.Player', mapping: { sourceId: 'linux:flatpak:other.Player', class: 'exact', moduleId: 'apps.player' } };

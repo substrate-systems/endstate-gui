@@ -116,7 +116,7 @@ describe('SetupFlow one-time setup', () => {
 
     expect(setupRegion()).toHaveTextContent(REQUIRED);
     // Under the sentence, the programs that it counts; on each of their rows, why they wait.
-    expect(within(setupRegion()).getByText('Editor, Player')).toBeInTheDocument();
+    expect(within(setupRegion()).getAllByRole('listitem').map(item => item.textContent)).toEqual(['“Editor”', '“Player”']);
     expect(screen.getAllByText(NEEDS)).toHaveLength(2);
     expect(screen.queryByText(NOT_SET_UP)).not.toBeInTheDocument();
     // Said once: the warning list does not repeat it.
@@ -268,7 +268,7 @@ describe('SetupFlow one-time setup', () => {
     await userEvent.click(button('Set up and apply'));
     await screen.findByText('Setup partially completed');
     expect(setupRegion()).toHaveTextContent(message.split('`')[0].trim());
-    expect(within(setupRegion()).getByText('Editor, Player')).toBeInTheDocument();
+    expect(within(setupRegion()).getAllByRole('listitem').map(item => item.textContent)).toEqual(['“Editor”', '“Player”']);
     expect(screen.getAllByText(NEEDS)).toHaveLength(2);
     expect(screen.queryByRole('region', { name: 'Command warnings' })).not.toBeInTheDocument();
     if (message.includes('`')) {
@@ -343,7 +343,7 @@ describe('SetupFlow one-time setup', () => {
     expect(await screen.findByText(`Editor · Not checked · ${reason}`)).toBeInTheDocument();
     if (warnings.length) {
       expect(within(setupRegion()).getByText('example-tool setup')).toBeInTheDocument();
-      expect(within(setupRegion()).getByText('Editor')).toBeInTheDocument();
+      expect(within(setupRegion()).getByText('“Editor”')).toBeInTheDocument();
     } else {
       expect(screen.queryByRole('region', { name: 'One-time setup' })).not.toBeInTheDocument();
     }

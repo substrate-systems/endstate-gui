@@ -29,6 +29,7 @@ import { findImportedProfile, profilePathKey } from './lib/profile-import';
 import { createNativeProfileDropHandler, createProfileImportCoordinator } from './lib/native-profile-drop';
 import { createOpenedFilesHandler, OPENED_FILES_EVENT } from './lib/opened-profile-files';
 import { backendErrorMessage, friendlyImportError, unsupportedProfileFilesMessage } from './lib/import-errors';
+import { oneLine, plainName, quotedName } from './lib/setup-text';
 import { importProfileFromFile, importProfileFromPath } from './lib/dropped-profile-import';
 import { StreamEvent } from './streaming-runner';
 import { runEngineStreaming } from './lib/engine';
@@ -785,7 +786,7 @@ function AppContent() {
     }
 
     setRecentlyImportedProfile(importedProfile);
-    showToast(`Imported ${fileName} — setup review ready`, 'success');
+    showToast(`Imported ${quotedName(fileName)} — setup review ready`, 'success');
   };
 
   const handleOpenProfilesFolder = async () => {
@@ -1117,7 +1118,7 @@ function AppContent() {
           const discovered = await loadDiscoveredProfiles(dir);
           // Find the profile that matches the saved name
           const savedProfile = discovered.find(p => 
-            (trimmedValue && p.displayName === trimmedValue)
+            (trimmedValue && p.displayName === oneLine(trimmedValue))
           ) || discovered.sort((a, b) => b.path.localeCompare(a.path))[0];
           
           if (savedProfile) {
@@ -1241,7 +1242,7 @@ function AppContent() {
       }
     } catch (err) {
       console.error('Failed to delete profile:', err);
-      showToast(`Couldn't delete ${name}: ${backendErrorMessage(err)}`, 'error', { id: 'profile-delete' });
+      showToast(`Couldn't delete ${quotedName(name)}: ${backendErrorMessage(err)}`, 'error', { id: 'profile-delete' });
       // A setup that is already gone leaves the list.
       void refreshProfiles();
     }
@@ -2148,7 +2149,7 @@ function AppContent() {
             });
             throttledSetProgress('setup', {
               message: 'Evaluating changes',
-              detail: `${uiStatus.longLabel}: ${ndjsonEvent.name || ndjsonEvent.id}`
+              detail: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`
             });
           }
         },
@@ -2488,7 +2489,7 @@ function AppContent() {
                 ? `Verifying… ${verifyCounters.total}/${manifestTotal}`
                 : `Verifying… (${verifyCounters.total} checked)`;
               throttledSetProgress('setup', {
-                message: `${uiStatus.longLabel}: ${ndjsonEvent.name || ndjsonEvent.id}`,
+                message: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`,
                 detail: verifyProgress,
                 phase: 'verify'
               });
@@ -2502,7 +2503,7 @@ function AppContent() {
               const counterText = parts.join(' · ') || 'Working…';
 
               throttledSetProgress('setup', {
-                message: `${uiStatus.longLabel}: ${ndjsonEvent.name || ndjsonEvent.id}`,
+                message: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`,
                 detail: counterText,
                 phase: 'apply'
               });
@@ -3231,8 +3232,8 @@ function AppContent() {
                           } else {
                             showToast(
                               backupProviderKind === 'self-hosted'
-                                ? `"${profileName}" uploaded to your self-hosted backup service.`
-                                : backupProviderKind === 'endstate-cloud' ? `"${profileName}" backed up to cloud.` : `"${profileName}" uploaded to your backup service.`,
+                                ? `${quotedName(profileName)} uploaded to your self-hosted backup service.`
+                                : backupProviderKind === 'endstate-cloud' ? `${quotedName(profileName)} backed up to cloud.` : `${quotedName(profileName)} uploaded to your backup service.`,
                               'success',
                             );
                           }
@@ -4532,7 +4533,7 @@ function AppContent() {
           <DialogHeader>
             <DialogTitle>Delete profile</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete <strong>{deleteProfileName}</strong>?
+              Are you sure you want to delete <strong>{quotedName(deleteProfileName)}</strong>?
               This action cannot be undone.
             </DialogDescription>
           </DialogHeader>

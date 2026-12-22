@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { friendlyImportError } from './import-errors';
+import { friendlyImportError, unsupportedProfileFilesMessage } from './import-errors';
+
+describe('file names in import messages', () => {
+  it('quotes a file name, so that it cannot read as part of the sentence', () => {
+    const name = 'work\n\u202Esetup.zip';
+    expect(friendlyImportError(name, new Error('413 Payload Too Large'))).toMatch(/^“work setup\.zip” is too large to import\./);
+    expect(friendlyImportError(name, new Error(''))).toBe("We couldn't import “work setup.zip”. Please try again.");
+    expect(friendlyImportError(name, new Error('Zip file does not exist'))).toBe("We couldn't import “work setup.zip”: Zip file does not exist");
+    expect(unsupportedProfileFilesMessage(['notes.txt', name])).toMatch(/^Endstate can't import “notes\.txt”, “work setup\.zip”\. /);
+  });
+});
 
 describe('friendlyImportError', () => {
   it('maps a bridge 413 (oversize bundle) to friendly copy without raw jargon', () => {

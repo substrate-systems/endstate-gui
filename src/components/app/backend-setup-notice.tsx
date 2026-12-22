@@ -5,7 +5,7 @@ import { messageParts, waitingPrograms, type BackendSetup } from '@/lib/backend-
 
 /**
  * What the engine says about the one-time setup, word for word, with each command it quotes
- * ready to copy, and under it the programs that wait. `rows` are the actions or verify results of
+ * ready to copy, and under it a list of the programs that wait. `rows` are the actions or verify results of
  * the same run. `children` are the buttons of the next step.
  */
 export function BackendSetupNotice({ setup, rows, children }: {
@@ -14,7 +14,7 @@ export function BackendSetupNotice({ setup, rows, children }: {
   children?: ReactNode;
 }) {
   if (setup.state === 'none') return null;
-  const programs = waitingPrograms(rows);
+  const { names, more } = waitingPrograms(rows);
 
   return (
     <section
@@ -31,7 +31,12 @@ export function BackendSetupNotice({ setup, rows, children }: {
           <span key={index}>{part.text}</span>
         ))}
       </div>
-      {programs && <p className="mt-1 break-words text-muted-foreground">{programs}</p>}
+      {names.length > 0 && (
+        <ul aria-label="Programs that wait for the setup" className="mt-1 list-disc break-words pl-5 text-muted-foreground">
+          {names.map((name, index) => <li key={index}>{name}</li>)}
+          {more > 0 && <li className="list-none">and {more} more</li>}
+        </ul>
+      )}
       <CommandWarningDetails warning={setup.warning} />
       {children && <div className="mt-2 flex flex-wrap gap-2 empty:hidden">{children}</div>}
     </section>

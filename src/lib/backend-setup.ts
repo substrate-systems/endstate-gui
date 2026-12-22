@@ -6,6 +6,7 @@
  * sends no consent flag and shows nothing about a setup.
  */
 import type { CommandWarning } from '@/types';
+import { quotedName } from './setup-text';
 
 export type BackendSetupState =
   | 'can-set-up'
@@ -47,23 +48,24 @@ export function withoutBackendSetup(warnings: readonly CommandWarning[] | undefi
   return (warnings ?? []).filter(warning => !SETUP_CODES.has(warning.code));
 }
 
-/** The most names that the line under the engine's sentence takes. */
+/** The most names that the list under the engine's sentence takes. */
 const NAMES_SHOWN = 8;
 
 /**
- * The names of the programs that wait for the setup, in one line. Take the rows of the run that
- * sent the warning, so the names and the count in the engine's sentence cannot drift apart. The
- * line states no total of its own. Empty when the rows name none, as for a setup for settings.
+ * The names of the programs that wait for the setup, and how many more there are. Take the rows of
+ * the run that sent the warning, so the names and the count in the engine's sentence cannot drift
+ * apart. The names come from the setup and stand beside a request for the administrator password, so
+ * each is quoted and an entry of a list, never a part of a sentence. Empty when the rows name none, as
+ * for a setup for settings.
  */
 export function waitingPrograms(
   rows: ReadonlyArray<{ reason?: string; name?: string; id?: string }> | undefined,
-): string {
+): { names: string[]; more: number } {
   const names = (rows ?? [])
     .filter(row => row.reason === 'backend_unavailable')
-    .map(row => row.name || row.id)
+    .map(row => quotedName(row.name, row.id))
     .filter(Boolean);
-  const shown = names.slice(0, NAMES_SHOWN).join(', ');
-  return names.length > NAMES_SHOWN ? `${shown} and ${names.length - NAMES_SHOWN} more` : shown;
+  return { names: names.slice(0, NAMES_SHOWN), more: Math.max(0, names.length - NAMES_SHOWN) };
 }
 
 export interface MessagePart {

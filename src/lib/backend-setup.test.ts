@@ -66,16 +66,17 @@ describe('waitingPrograms', () => {
       { id: 'editor', name: 'Editor', reason: 'backend_unavailable' },
       { id: 'browser', name: 'Browser', reason: 'missing' },
       { id: 'player', reason: 'backend_unavailable' },
-    ])).toBe('Editor, player');
+    ])).toEqual({ names: ['“Editor”', '“player”'], more: 0 });
   });
 
   it('names at most eight and counts the other names it has', () => {
-    expect(waitingPrograms(rows(8))).toBe('App 1, App 2, App 3, App 4, App 5, App 6, App 7, App 8');
-    expect(waitingPrograms(rows(11))).toBe('App 1, App 2, App 3, App 4, App 5, App 6, App 7, App 8 and 3 more');
+    const eight = ['“App 1”', '“App 2”', '“App 3”', '“App 4”', '“App 5”', '“App 6”', '“App 7”', '“App 8”'];
+    expect(waitingPrograms(rows(8))).toEqual({ names: eight, more: 0 });
+    expect(waitingPrograms(rows(11))).toEqual({ names: eight, more: 3 });
   });
 
   it('is empty when the run names no program', () => {
-    expect(waitingPrograms(undefined)).toBe('');
-    expect(waitingPrograms([{ id: 'editor', name: 'Editor', reason: 'filtered' }])).toBe('');
+    expect(waitingPrograms(undefined)).toEqual({ names: [], more: 0 });
+    expect(waitingPrograms([{ id: 'editor', name: 'Editor', reason: 'filtered' }])).toEqual({ names: [], more: 0 });
   });
 });

@@ -3,6 +3,7 @@ import type { ConfigResolution, EndstateApplyData, PortableSettingResult, Restor
 import { allEntries } from './join-apps';
 import { moduleNamesFromActions } from './module-names';
 import { appModuleKey, settingsKind } from './settings-kind';
+import { plainName } from './setup-text';
 
 /** The engine can bring this preference back, now or once the settings are switched on. */
 export const isSelectableSetting = (setting: PortableSettingResult): boolean => setting.status === 'planned' || setting.reason === 'restore_disabled';
@@ -48,7 +49,7 @@ export function settingsOffered(answer: Answer | null): RestoreModuleRef[] {
   const waiting = isWaiting(answer);
   for (const item of answer.configResolutions ?? []) if (item.moduleId && canComeBack(item, waiting)) add(item.moduleId);
   for (const item of answer.settings ?? []) if (item.moduleId && isSelectableSetting(item)) add(item.moduleId, item.appId);
-  return [...modules.values()];
+  return [...modules.values()].map(module => ({ ...module, displayName: plainName(module.displayName, module.id) }));
 }
 
 /**

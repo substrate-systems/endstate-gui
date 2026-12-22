@@ -18,6 +18,7 @@ import type {
   ProfileInspectionData,
   ProfileInspectionSettingsApp,
 } from "@/types";
+import { plainName } from "@/lib/setup-text";
 import { packageCountPhrases, type SourceInventory } from "@/lib/source-inventory";
 import {
   NON_APP_SETTINGS_KINDS,
@@ -89,7 +90,7 @@ function defaultTab(contents: ProfileInspectionData, hasPackages: boolean): Prof
 
 /** One row per listed package, in the manifest's order. */
 function flattenPackages(inventory: SourceInventory | null): Array<{ manager: string; name: string }> {
-  return Object.entries(inventory ?? {}).flatMap(([manager, names]) => names.map((name) => ({ manager, name })));
+  return Object.entries(inventory ?? {}).flatMap(([manager, names]) => names.map((name) => ({ manager, name: plainName(name) })));
 }
 
 function rowMatches(query: string, values: string[]): boolean {
@@ -261,7 +262,7 @@ export function ProfileContentsModal({
         <DialogHeader className="flex-shrink-0 pr-8">
           <DialogTitle>What&apos;s inside</DialogTitle>
           <DialogDescription>
-            {profileDisplayName || loadedContents?.profile.name || "This profile"}
+            {plainName(profileDisplayName, loadedContents?.profile.name) || "This profile"}
             {loadedContents?.profile.capturedAt
               ? ` · captured ${formatCaptured(loadedContents.profile.capturedAt)}`
               : ""}

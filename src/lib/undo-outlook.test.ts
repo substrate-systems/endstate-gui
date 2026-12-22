@@ -22,8 +22,8 @@ describe('the name of a setup', () => {
   const nameOfMain = async (run: string, saved: SavedSetup[]) => (await lookAtUndo(sourcesOf([{ id: run, files: FILES }], saved).sources)).main?.setup;
 
   it.each<[string, string, SavedSetup[], string]>([
-    ['the newest saved setup', NEW_RUN, [OLD_SAVED, NEW_SAVED], 'your last setup (Editor setup, yesterday)'],
-    ['a saved setup with a newer one', OLD_RUN, [NEW_SAVED, OLD_SAVED], 'an earlier setup (Writing setup, 3 days ago)'],
+    ['the newest saved setup', NEW_RUN, [OLD_SAVED, NEW_SAVED], 'your last setup (“Editor setup”, yesterday)'],
+    ['a saved setup with a newer one', OLD_RUN, [NEW_SAVED, OLD_SAVED], 'an earlier setup (“Writing setup”, 3 days ago)'],
     ['a setup older than every saved one', OLD_RUN, [NEW_SAVED], 'an earlier setup (3 days ago)'],
     // Another copy of Endstate can have run it, so "last" would be a guess.
     ['a setup newer than every saved one', NEW_RUN, [OLD_SAVED], 'a setup (yesterday)'],
@@ -35,7 +35,7 @@ describe('the name of a setup', () => {
 
   it('does not call the newest saved setup the last one when the engine recorded a newer run', async () => {
     const { sources } = sourcesOf([{ id: NEW_RUN, apps: APPS, appsUndone: true }, { id: OLD_RUN, files: FILES }], [OLD_SAVED]);
-    expect((await lookAtUndo(sources)).main?.setup).toBe('an earlier setup (Writing setup, 3 days ago)');
+    expect((await lookAtUndo(sources)).main?.setup).toBe('an earlier setup (“Writing setup”, 3 days ago)');
   });
 });
 
@@ -50,18 +50,18 @@ describe('what can be undone from the profile list', () => {
   it('shows the newest setup and offers the older one beside it, whichever part each has', async () => {
     const apps = await lookAtUndo(sourcesOf([{ id: NEW_RUN, apps: APPS }, { id: OLD_RUN, files: FILES }]).sources);
     expect(apps.main).toMatchObject({ runId: NEW_RUN });
-    expect(apps.others.map(({ text }) => text)).toEqual(['The settings of an earlier setup (Writing setup, 3 days ago) can be undone.']);
+    expect(apps.others.map(({ text }) => text)).toEqual(['The settings of an earlier setup (“Writing setup”, 3 days ago) can be undone.']);
 
     const settings = await lookAtUndo(sourcesOf([{ id: NEW_RUN, files: FILES }, { id: OLD_RUN, apps: APPS }]).sources);
     expect(settings.main).toMatchObject({ runId: NEW_RUN });
-    expect(settings.others.map(({ text }) => text)).toEqual(['The apps of an earlier setup (Writing setup, 3 days ago) can be undone.']);
+    expect(settings.others.map(({ text }) => text)).toEqual(['The apps of an earlier setup (“Writing setup”, 3 days ago) can be undone.']);
   });
 
   it('passes over a setup in which every setting waits only with an engine that knows how, and names both setups', async () => {
     const runs = () => [{ id: NEW_RUN, desktop: FILES, waits: 'now' as const }, { id: OLD_RUN, files: FILES }];
     const outlook = await lookAtUndo(sourcesOf(runs()).sources);
-    expect(outlook.obstacle).toMatchObject({ title: 'The settings of your last setup (Editor setup, yesterday) cannot be undone right now', message: '.editorrc: KDE Plasma does not run. Log in to a Plasma session. Then undo again.' });
-    expect(outlook.others).toMatchObject([{ text: 'The settings of an earlier setup (Writing setup, 3 days ago) can be undone.', offer: { runId: OLD_RUN, skipPending: true } }]);
+    expect(outlook.obstacle).toMatchObject({ title: 'The settings of your last setup (“Editor setup”, yesterday) cannot be undone right now', message: '“.editorrc”: KDE Plasma does not run. Log in to a Plasma session. Then undo again.' });
+    expect(outlook.others).toMatchObject([{ text: 'The settings of an earlier setup (“Writing setup”, 3 days ago) can be undone.', offer: { runId: OLD_RUN, skipPending: true } }]);
 
     const { engine, sources } = sourcesOf(runs());
     const revert = vi.fn(engine.revert);
@@ -84,11 +84,11 @@ describe('what can be undone from the profile list', () => {
     const { engine, sources } = sourcesOf(runs());
     const outlook = await lookAtUndo(sources);
     expect(outlook).toMatchObject({ main: null, obstacle: {
-      title: 'The settings of your last setup (Editor setup, yesterday) cannot be undone right now',
-      message: 'panel: KDE Plasma does not run. Log in to a Plasma session. Then undo again.',
+      title: 'The settings of your last setup (“Editor setup”, yesterday) cannot be undone right now',
+      message: '“panel”: KDE Plasma does not run. Log in to a Plasma session. Then undo again.',
     } });
     expect(outlook.others).toMatchObject([{
-      text: 'Endstate cannot undo settings of your last setup (Editor setup, yesterday) right now, and has to pass that setup before it undoes settings of earlier ones.',
+      text: 'Endstate cannot undo settings of your last setup (“Editor setup”, yesterday) right now, and has to pass that setup before it undoes settings of earlier ones.',
       offer: { runId: NEW_RUN, passes: true, skipPending: true },
     }]);
     expect(await lookAtOwnUndo(sources, NEW_RUN)).toMatchObject({ main: null, obstacle: { message: outlook.obstacle!.message } });
@@ -111,7 +111,7 @@ describe('what can be undone from the profile list', () => {
     const { sources } = sourcesOf([{ id: NEW_RUN, apps: [], noAnchor: true }, { id: OLD_RUN, apps: APPS }]);
     expect((await lookAtUndo(sources)).obstacle).toMatchObject({
       title: 'Endstate cannot undo apps past a package change',
-      message: 'Your last setup (Editor setup, yesterday) changed packages without adding one. Endstate undoes setups from the newest back, and this app cannot undo that one, so the apps of earlier setups stay.',
+      message: 'Your last setup (“Editor setup”, yesterday) changed packages without adding one. Endstate undoes setups from the newest back, and this app cannot undo that one, so the apps of earlier setups stay.',
       cause: 'Generation 3 has no native rollback anchor.',
     });
   });

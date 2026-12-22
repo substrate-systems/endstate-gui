@@ -63,6 +63,7 @@ import {
   settingsModulesPhrase,
 } from '@/lib/settings-kind';
 import { formatAppIdentity } from '@/lib/app-identity';
+import { plainName, quotedName } from '@/lib/setup-text';
 import type { SourceInventory } from '@/lib/source-inventory';
 import { UNDO_LABEL } from '@/lib/undo-copy';
 import { useHostOs } from '@/lib/host-os';
@@ -285,7 +286,7 @@ function moduleDisplayNameMap(
 ): Record<string, string> {
   const displayNames: Record<string, string> = {};
   for (const moduleRef of moduleRefs ?? []) {
-    const displayName = moduleRef.displayName?.trim();
+    const displayName = plainName(moduleRef.displayName);
     if (!displayName) continue;
 
     // An app module is named with and without its `apps.` qualifier across
@@ -501,7 +502,7 @@ function OtherUndos({ others, disabled, onShow }: { others: UndoOutlook['others'
   ));
 }
 
-/** "1 setting will be restored to how it was before your last setup (Work, yesterday)" */
+/** "1 setting will be restored to how it was before your last setup (“Work”, yesterday)" */
 function settingsPhrase(count: number, setup: string): string {
   return `${count} ${count === 1 ? 'setting' : 'settings'} will be restored to how ${count === 1 ? 'it was' : 'they were'} before ${setup}`;
 }
@@ -1109,7 +1110,7 @@ export function SetupFlow({
                 ? 'Import a saved setup or choose a profile to install your apps'
                 : phase.startsWith('undo')
                 ? 'Undo the changes from a setup'
-                : `Setting up from ${selectedProfile?.displayName || selectedProfile?.name || 'profile'}`}
+                : `Setting up from ${quotedName(selectedProfile?.displayName, selectedProfile?.name) || 'a profile'}`}
             </p>
           </div>
         </div>
@@ -1266,7 +1267,7 @@ export function SetupFlow({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-baseline gap-2">
                               <p className="text-sm font-medium truncate leading-5">
-                                {profile.displayName || profile.name}
+                                {plainName(profile.displayName, profile.name)}
                               </p>
                               {onlineOnly && <span className="text-xs text-muted-foreground">Online-only</span>}
                               {isRecentlyImported && (
@@ -1282,7 +1283,7 @@ export function SetupFlow({
                             </div>
                             {showSecondaryName && (
                               <p className="text-xs text-muted-foreground mt-0.5">
-                                {profile.name}
+                                {plainName(profile.name)}
                               </p>
                             )}
                             {cloudEntry && (
@@ -1316,7 +1317,7 @@ export function SetupFlow({
                                     e.stopPropagation();
                                   }
                                 }}
-                                aria-label={`What's inside ${profile.displayName || profile.name}`}
+                                aria-label={`What's inside ${plainName(profile.displayName, profile.name)}`}
                                 className="gap-1 text-xs"
                                 data-testid={`profile-card-${profile.name}-whats-inside`}
                               >
@@ -1358,7 +1359,7 @@ export function SetupFlow({
                               variant="ghost"
                               size="sm"
                               tabIndex={isRecentlyImported ? 0 : -1}
-                              aria-label={`Delete ${profile.displayName || profile.name}`}
+                              aria-label={`Delete ${plainName(profile.displayName, profile.name)}`}
                               disabled={onlineOnly || interactionBlocked}
                               className="text-muted-foreground hover:text-red-500 hover:bg-red-500/10 px-2"
                               onClick={(e) => {

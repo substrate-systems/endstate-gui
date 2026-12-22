@@ -278,7 +278,7 @@ describe('SetupFlow — Undo settings', () => {
 
       screen.getByRole('button', { name: /^undo$/i }).click();
       expect(await screen.findByText('Partly undone')).toBeInTheDocument();
-      expect(screen.getByText('ElectricBorderMaximize: KDE Plasma does not run. Log in to a Plasma session. Then undo again.')).toBeInTheDocument();
+      expect(screen.getByText('“ElectricBorderMaximize”: KDE Plasma does not run. Log in to a Plasma session. Then undo again.')).toBeInTheDocument();
     });
 
     it('names a setting the person changed since, which the undo leaves as it is', async () => {

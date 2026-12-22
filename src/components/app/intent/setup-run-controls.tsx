@@ -12,6 +12,7 @@ import { engineRefusal, refusalText } from '@/lib/undo-refusal';
 import { problem, removedPackages, settingFacts, undoResult, type UndoResult } from '@/lib/undo-result';
 import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { readBackendSetup } from '@/lib/backend-setup';
+import { plainName } from '@/lib/setup-text';
 import { useOneRun } from '@/lib/use-one-run';
 import { allEntries, joinVerifyData } from '@/lib/join-apps';
 
@@ -84,11 +85,12 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
   const canConfirm = appsReady || files?.state === 'ready';
   // The run's app name when the screen has it, else the package's own ref. A manifest id is never shown: it names nothing a person knows.
   const runEntries = allEntries(actions);
-  const packageName = (ref: string, id?: string) =>
-    (id ? runEntries?.find(action => action.id === id)?.name : undefined)
-    || runEntries?.find(action => action.ref === ref)?.name
-    || earlierActions?.find(action => action.ref === ref)?.name
-    || ref;
+  const packageName = (ref: string, id?: string) => plainName(
+    id ? runEntries?.find(action => action.id === id)?.name : undefined,
+    runEntries?.find(action => action.ref === ref)?.name,
+    earlierActions?.find(action => action.ref === ref)?.name,
+    ref,
+  );
   /** What the parts that ran did, and once the undo is confirmed also what held the other one back. A preview words the settings part itself. */
   const resultOf = (answer: typeof rollback, ran: boolean, part: FilesUndo | null, confirmed: boolean) => undoResult({
     apps: answer && (ran || (confirmed && !appsNone)) ? { answer, ran } : null,
@@ -211,7 +213,7 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
           </p>
           {summary && <p>{summary.pass} of {summary.total} checks passed</p>}
           {unsettled?.map(item => (
-            <p key={JSON.stringify([item.type, item.id])}>{item.name || item.id || item.type} · {appVerdict(item, verifiedSetup.state !== 'none')}</p>
+            <p key={JSON.stringify([item.type, item.id])}>{plainName(item.name, item.id, item.type)} · {appVerdict(item, verifiedSetup.state !== 'none')}</p>
           ))}
           {passedApps > 0 && <p>{passedApps} {passedApps === 1 ? 'app' : 'apps'} passed</p>}
           {checked.envelope?.error && <p>{checked.envelope.error.message}</p>}

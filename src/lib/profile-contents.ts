@@ -2,10 +2,13 @@
 
 import { z } from "zod";
 import { runEndstateOnce } from "./engine-exec";
+import { plainName } from "./setup-text";
 import type { AppSettings } from "../settings";
 import type { EndstateEnvelope, ProfileInspectionData } from "../types";
 
 const nonNegativeInteger = z.number().int().nonnegative();
+/** A name that the setup brings; the rows are told apart by their ids. */
+const shownName = z.string().transform((name) => plainName(name));
 const associationStatus = z.enum([
   "included",
   "not_in_profile",
@@ -17,7 +20,7 @@ const inspectionAppSchema = z
   .object({
     id: z.string(),
     manifestAppId: z.string(),
-    displayName: z.string(),
+    displayName: shownName,
     packageRefs: z.array(z.string()),
     hasSettings: z.boolean(),
   })
@@ -26,7 +29,7 @@ const inspectionAppSchema = z
 const inspectionSettingsAppSchema = z
   .object({
     id: z.string(),
-    displayName: z.string(),
+    displayName: shownName,
     associationStatus,
     ownerId: z.string().nullable(),
     appId: z.string().nullable(),

@@ -256,6 +256,16 @@ describe('engineStatusToStatusKey - Streaming Status Mapping', () => {
 });
 
 describe('itemEventToAppEvent - Streaming Event Conversion', () => {
+  it('names a row in plain characters on one line, and keeps the id that joins it', () => {
+    const event = { version: 1, runId: 'names', event: 'item', id: 'photo\neditor', driver: 'nix', status: 'failed', reason: 'install_failed' } as unknown as ItemEvent;
+
+    expect(itemEventToAppEvent({ ...event, name: 'Photo\n\u202Eeditor' } as ItemEvent, 'apply').name).toBe('Photo editor');
+    expect(itemEventToAppEvent({ ...event, name: 'P'.repeat(200) } as ItemEvent, 'apply').name).toHaveLength(80);
+    const nameless = itemEventToAppEvent({ ...event, message: 'No package found' } as ItemEvent, 'apply');
+    expect(nameless.app).toBe('photo\neditor');
+    expect(nameless.title).toMatch(/^photo editor · /);
+  });
+
   it('says a failure in the plan phase was a check, because a preview installs nothing', () => {
     const failed = {
       version: 1,

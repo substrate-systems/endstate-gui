@@ -10,8 +10,8 @@ import { HOLDS, NEW_RUN, NOT_WRITTEN, OLD_RUN, RUNNING, UndoEngine, type UndoRun
 import { SetupFlow } from './setup-flow';
 import { SetupRunControls } from './setup-run-controls';
 
-const OLD_SETUP = 'an earlier setup (Writing setup, 3 days ago)';
-const NEW_SETUP = 'your last setup (Editor setup, yesterday)';
+const OLD_SETUP = 'an earlier setup (“Writing setup”, 3 days ago)';
+const NEW_SETUP = 'your last setup (“Editor setup”, yesterday)';
 const EDITED = {
   code: 'RESTORE_FAILED', message: 'The revert cannot start.',
   detail: { reason: 'target_changed_since_restore', target: '/home/example/.editorrc' },
@@ -322,7 +322,7 @@ describe('a desktop setting that waits beside settings that need no undo', () =>
     await press('Preview undo');
     expect(await screen.findByText('Undo preview unavailable')).toBeInTheDocument();
     expect(screen.getByText('1 setting has to wait')).toBeInTheDocument();
-    expect(screen.getByText('panel: KDE Plasma does not run. Log in to a Plasma session. Then undo again.')).toBeInTheDocument();
+    expect(screen.getByText('“panel”: KDE Plasma does not run. Log in to a Plasma session. Then undo again.')).toBeInTheDocument();
     expect(button('Confirm undo')).toBeNull();
 
     engine.run(NEW_RUN).waits = undefined;
@@ -448,7 +448,7 @@ describe('an interrupted restore', () => {
     expect(screen.getByText('2 settings were put back.')).toBeInTheDocument();
   });
 
-  const KEPT = 'ElectricBorder: changed after the restore, so it stays as it is';
+  const KEPT = '“ElectricBorder”: changed after the restore, so it stays as it is';
   const FINISHED = 'The interrupted restore is finished.';
   const covers = `This undo covers the settings of ${OLD_SETUP}.`;
   const NONE = 'No setting was put back.';
@@ -576,7 +576,7 @@ describe('settings of another restore that wait', () => {
     await press('Undo');
     expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     expect(screen.getByText(`This undo covers the settings of ${OLD_SETUP}.`)).toBeInTheDocument();
-    expect(screen.getByText('1 setting of an earlier setup (Editor setup, yesterday) has to wait')).toBeInTheDocument();
+    expect(screen.getByText('1 setting of an earlier setup (“Editor setup”, yesterday) has to wait')).toBeInTheDocument();
   });
 });
 
@@ -700,7 +700,7 @@ describe('following "Undo changes" to the end', () => {
     const named = [NEW_RUN, OLD_RUN].filter((id) => said().includes(`Endstate has no settings of ${NAMES[id]} to put back.`));
     const waiting = [NEW_RUN, OLD_RUN].filter((id) => said().includes(`The settings of ${NAMES[id]} that have to wait stay as they are.`));
     expect([...named, ...waiting]).toHaveLength(1);
-    if (waiting.length) expect(said()).toContain(`panel: KDE Plasma does not run. ${DESKTOP}`);
+    if (waiting.length) expect(said()).toContain(`“panel”: KDE Plasma does not run. ${DESKTOP}`);
     await click(engine, button('Go on')!);
     expect(['Undo finished', 'Partly undone']).not.toContain(verdict());
     const changed = before.filter((part) => !left(engine).includes(part));

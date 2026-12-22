@@ -117,7 +117,7 @@ describe('CommandWarningList app names', () => {
       />,
     );
 
-    expect(screen.getByText('Settings of Example Tool have no restore entries for linux and are not restored')).toBeInTheDocument();
+    expect(screen.getByText('Settings of “Example Tool” have no restore entries for linux and are not restored')).toBeInTheDocument();
   });
 
   it('leaves the engine message as written when the run names no such app', () => {

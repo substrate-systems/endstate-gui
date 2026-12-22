@@ -110,7 +110,7 @@ it('names the last setup after a restart and undoes both of its parts by its run
   host.os = 'linux';
   await applySetup();
   const user = await undoChanges();
-  expect(await screen.findByText('Undo your last setup (fresh-pc, 1m ago)')).toBeInTheDocument();
+  expect(await screen.findByText('Undo your last setup (“fresh-pc”, 1m ago)')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Confirm undo' }));
   expect(await screen.findByText('1 setting was put back.')).toBeInTheDocument();
   expect(host.calls.filter((call) => !call.includes('--dry-run'))).toEqual([
@@ -122,7 +122,7 @@ it('undoes only settings on Windows, and names the setup there too', async () =>
   host.os = 'windows';
   await applySetup();
   const user = await undoChanges();
-  expect(await screen.findByText('1 setting will be restored to how it was before your last setup (fresh-pc, 1m ago)')).toBeInTheDocument();
+  expect(await screen.findByText('1 setting will be restored to how it was before your last setup (“fresh-pc”, 1m ago)')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Undo' }));
   // On Windows no undo removes the program, so the screen says how to.
   const titles = await screen.findAllByText('Undo finished');

@@ -19,6 +19,7 @@ import { getRestoreUiStatus, RESTORE_OUTCOME_ORDER } from './apply-utils';
 import type { ArtifactEvent, RestoreItemEvent } from './streaming-events';
 import type { RestoreModuleRef, RestoreResultStatus } from '../types';
 import { appModuleKey, settingsKind } from './settings-kind';
+import { plainName } from './setup-text';
 
 /**
  * Resolution context sourced from the preview/apply envelope. Both fields are
@@ -72,7 +73,7 @@ export function resolveRestoreModuleDisplayName(
   const match = context.restoreModulesAvailable?.find(
     (m) => appModuleKey(m.id) === target,
   );
-  return match?.displayName;
+  return plainName(match?.displayName) || undefined;
 }
 
 /**
@@ -91,10 +92,10 @@ function isRegistryRestore(event: RestoreItemEvent): boolean {
  * name is never shown inline; the hover title keeps it.
  */
 function restoreRowDisambiguator(event: RestoreItemEvent): string | undefined {
-  const label = event.label?.trim();
+  const label = plainName(event.label);
   if (label) return label;
   if (isRegistryRestore(event)) return undefined;
-  return restoreTargetBasename(event.target || event.source || event.id);
+  return plainName(restoreTargetBasename(event.target || event.source || event.id)) || undefined;
 }
 
 /**
@@ -103,7 +104,7 @@ function restoreRowDisambiguator(event: RestoreItemEvent): string | undefined {
  */
 export function restoreRowPrimary(event: RestoreItemEvent, context: RestoreRowContext): string {
   const moduleId = deriveRestoreModuleId(event);
-  const moduleName = moduleId ? resolveRestoreModuleDisplayName(moduleId, context) ?? moduleId : undefined;
+  const moduleName = moduleId ? resolveRestoreModuleDisplayName(moduleId, context) ?? plainName(moduleId) : undefined;
   const parts = [moduleName, restoreRowDisambiguator(event)].filter((part): part is string => !!part);
   return parts.length > 0 ? parts.join(' · ') : 'Setting';
 }
@@ -188,7 +189,7 @@ export function restoreEventToAppEvent(
     settingsKind: moduleId ? settingsKind(moduleId) : 'app',
     preview,
     name,
-    label: event.label?.trim() || undefined,
+    label: plainName(event.label) || undefined,
     secondary,
     // A long row truncates, so the hover title starts with its full text.
     title: `${[name, secondary].filter(Boolean).join(' · ')}\n${restoreRowTitle(event)}`,

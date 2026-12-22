@@ -452,7 +452,7 @@ describe('SetupFlow — apps the plan skips', () => {
     expect(rows.getByText('Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead.')).toBeInTheDocument();
     expect(rows.getByText('Stays on Windows. It is a driver for hardware that Linux already supports.')).toBeInTheDocument();
     expect(rows.getByText('Another app in this setup uses the same package.')).toBeInTheDocument();
-    expect(rows.getByText('same package as Birch Notes')).toBeInTheDocument();
+    expect(rows.getByText('same package as “Birch Notes”')).toBeInTheDocument();
     expect(rows.getByText('This package is unavailable on Linux.')).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/choices file/i);
   });

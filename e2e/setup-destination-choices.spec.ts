@@ -135,7 +135,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await expect(page.getByText('This app is unavailable on Linux.')).toBeVisible();
   await expect(page.getByText('4 skipped')).toBeVisible();
   await page.getByText('System package · viewer').click();
-  await expect(page.getByText('See archive for the combined preview.')).toBeVisible();
+  await expect(page.getByText('See “archive” for the combined preview.')).toBeVisible();
   await page.getByText('System package · archive').click();
   await expect(page.getByText('install · common-library')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply changes' })).toHaveCount(0);

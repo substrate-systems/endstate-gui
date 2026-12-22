@@ -1,3 +1,4 @@
+import { oneLine, quotedName } from './lib/setup-text';
 import { invoke } from './lib/tauri-bridge';
 import { backendErrorMessage } from './lib/import-errors';
 
@@ -198,7 +199,7 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
         const entry = byPath.get(setupPath);
         if (entry?.availability === 'online-only') {
           // Online-only placeholders are listed by name without opening them.
-          return { descriptor: { id, setupPath, metaPath, label: filename, availability: 'online-only' } };
+          return { descriptor: { id, setupPath, metaPath, label: oneLine(filename), availability: 'online-only' } };
         }
 
         // Validate against profile contract
@@ -220,7 +221,7 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
           setupPath,
           metaPath,
           displayName,
-          label: displayName || id,
+          label: oneLine(displayName ?? '') || oneLine(id),
           summary: validation.summary,
         };
         return { descriptor };
@@ -237,7 +238,7 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
     const counts = new Map<string, number>();
     for (const profile of descriptors) counts.set(profile.label, (counts.get(profile.label) || 0) + 1);
     for (const profile of descriptors) {
-      if ((counts.get(profile.label) || 0) > 1) profile.label += ` (${profile.setupPath.slice(directory.length).replace(/^[\\/]+/, '')})`;
+      if ((counts.get(profile.label) || 0) > 1) profile.label += ` (${oneLine(profile.setupPath.slice(directory.length).replace(/^[\\/]+/, ''))})`;
     }
     return { descriptors, skipped, error: null };
   } catch (err) {
@@ -296,8 +297,8 @@ export function describeSkippedProfiles(skipped: readonly SkippedProfileFile[]):
   if (skipped.length === 1) {
     const [only] = skipped;
     const name = fileNameOf(only.path);
-    return `${name} in your profiles folder isn't a profile Endstate can use, so it isn't listed (${withoutKnownPath(only.reason, only.path, name)}).`;
+    return `${quotedName(name)} in your profiles folder isn't a profile Endstate can use, so it isn't listed (${withoutKnownPath(only.reason, only.path, name)}).`;
   }
-  const names = skipped.map((file) => fileNameOf(file.path)).join(', ');
+  const names = skipped.map((file) => quotedName(fileNameOf(file.path))).join(', ');
   return `${skipped.length} files in your profiles folder aren't profiles Endstate can use, so they aren't listed: ${names}.`;
 }

@@ -1,4 +1,5 @@
 import type { ApplyAction, ApplyItem, RestoreResultStatus } from '../types';
+import { plainName } from './setup-text';
 import { packageRowIdentity } from './source-inventory';
 import type { EngineItemStatus, ItemEvent, EnginePhase } from './streaming-events';
 import type { SettingsKind } from './settings-kind';
@@ -452,9 +453,12 @@ function rowIdentity(name: string | undefined, id: string): {
   label: Pick<AppEvent, 'name' | 'secondary'>;
 } {
   const pkg = packageRowIdentity({ id, name });
-  return pkg
-    ? { noun: 'package', manager: pkg.manager, shown: pkg.name, label: { name: pkg.name, secondary: pkg.manager } }
-    : { noun: 'app', shown: name || id, label: name ? { name } : {} };
+  if (pkg) {
+    const [shown, manager] = [plainName(pkg.name), plainName(pkg.manager)];
+    return { noun: 'package', manager, shown, label: { name: shown, secondary: manager } };
+  }
+  const label = plainName(name);
+  return { noun: 'app', shown: label || plainName(id), label: label ? { name: label } : {} };
 }
 
 /**

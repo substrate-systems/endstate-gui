@@ -8,6 +8,7 @@
 import type { EndstateEnvelope, EndstateGenerationsData, EndstateRevertData } from '../types';
 import type { EngineExecResult } from './engine-exec';
 import { formatRelativeTime } from './lifecycle-state';
+import { quotedName } from './setup-text';
 import {
   asked, emptyRestore, ownRefusal, previewRunFiles, recordsRefusal, revertTarget, rollbackCanRun, rollbackFoundNoRun, rollbackHasChanges,
   rollbackNotes, type RevertResult, type RollbackResult,
@@ -39,7 +40,7 @@ export interface UndoSources {
 /** An undo of one setup: the previews of the parts that its screen shows. */
 export interface UndoOffer {
   runId: string | null;
-  /** The setup as the screen names it, such as "an earlier setup (Work, 3 days ago)". */
+  /** The setup as the screen names it, such as "an earlier setup (“Work”, 3 days ago)". */
   setup: string;
   rollback?: RollbackResult;
   revert?: RevertResult;
@@ -89,7 +90,7 @@ function setupNames(saved: SavedSetup[], recorded: string[]) {
     if (!runId) return 'a setup that this app has no record of';
     const time = timeOf(runId);
     const facts = [
-      saved.find((setup) => setup.runId === runId)?.profileName,
+      quotedName(saved.find((setup) => setup.runId === runId)?.profileName),
       time !== undefined && formatRelativeTime(new Date(time).toISOString()),
     ].filter(Boolean).join(', ');
     if (!facts) return 'a setup that this app has no record of';

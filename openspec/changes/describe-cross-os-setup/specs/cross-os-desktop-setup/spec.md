@@ -36,7 +36,8 @@ The GUI SHALL read the setup state from the codes of the engine's `backend_setup
 #### Scenario: The programs that wait are named
 
 - **WHEN** the GUI shows the engine's message and the same run reports programs with the reason `backend_unavailable`
-- **THEN** one line under the message names them, at most eight and then "and N more" for the further names it has
+- **THEN** a list under the message names them, one entry for each, at most eight and then "and N more" for the further names it has
+- **AND** each name is quoted and stands outside the engine's message
 - **AND** the GUI states no total of its own
 
 #### Scenario: The consented setup runs
@@ -70,6 +71,21 @@ The GUI SHALL read the setup state from the codes of the engine's `backend_setup
 - **WHEN** an item carries the reason `backend_unavailable`, `build_failed` or `file_conflict` on a surface that explains the reason
 - **THEN** the GUI says it in plain words and names no package backend
 - **AND** `backend_unavailable` reads "Needs the one-time setup" when the run reports the setup or the user declined it, and "This computer is not set up for it yet." otherwise
+
+### Requirement: A name from a setup never reads as Endstate's own words
+
+Whoever made a setup wrote the names in it: of apps, packages, settings, files and the setup itself. The GUI SHALL show such a name on one line, without control or direction characters, and with at most 80 characters. Inside a sentence the name SHALL stand in quotation marks that the name itself cannot close. The GUI SHALL still join rows by, and send the engine, the text as the setup holds it.
+
+#### Scenario: A name spans lines or turns the reading direction
+
+- **WHEN** a setup names an app with a line break, a control character or a direction character
+- **THEN** its rows show the name on one line without them
+- **AND** a name without anything left to show falls back to the id
+
+#### Scenario: A name stands in a sentence
+
+- **WHEN** a notice, a warning or the undo of a setup names an app, a setting, a file or a setup inside a sentence
+- **THEN** the name is in quotation marks
 
 ### Requirement: Each app is one row and one count
 

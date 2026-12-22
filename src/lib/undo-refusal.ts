@@ -1,5 +1,6 @@
 import type { EndstateEnvelope, EndstateError, EndstateRevertData, RevertResultItem } from '../types';
 import type { EngineExecResult } from './engine-exec';
+import { plainName, quotedName } from './setup-text';
 
 /** What the undo screen says when the engine refuses an undo or returns no answer. */
 export interface UndoRefusal {
@@ -97,14 +98,14 @@ export function pendingItemsOf(data: EndstateRevertData, runId: string | null): 
 export const listed = (parts: string[]) => parts.join(', ').replace(/, (?=[^,]*$)/, ' and ');
 
 /** The name of a setting: the file, or the key of a desktop setting such as "kconfig:kwinrc[Windows]ElectricBorder". */
-export const settingName = (targetPath: string) => targetPath.replace(/^(kconfig:.*\]|.*[\\/])/, '') || targetPath;
+export const settingName = (targetPath: string) => plainName(targetPath.replace(/^(kconfig:.*\]|.*[\\/])/s, ''), targetPath);
 
 /** One line for each distinct cause, with the settings that it holds back and its next step. */
 export function undoNotes(items: RevertResultItem[]): string[] {
   const causes = new Map<string, string[]>();
   for (const item of items) {
     const cause = [item.reason, item.remediation].filter(Boolean).join(' ');
-    causes.set(cause, [...new Set([...causes.get(cause) ?? [], settingName(item.targetPath)])]);
+    causes.set(cause, [...new Set([...causes.get(cause) ?? [], quotedName(settingName(item.targetPath))])]);
   }
   return [...causes].map(([cause, names]) => [
     listed(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names), cause,
