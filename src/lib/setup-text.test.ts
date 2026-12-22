@@ -13,6 +13,13 @@ describe('oneLine', () => {
   });
 });
 
+describe('a text that the engine did not send', () => {
+  it('is empty and does not stop the screen', () => {
+    expect(oneLine(undefined)).toBe('');
+    expect(oneLine(null)).toBe('');
+  });
+});
+
 describe('plainName', () => {
   it('keeps an ordinary name as it is', () => {
     expect(plainName('Notepad++ (64-bit x64)')).toBe('Notepad++ (64-bit x64)');

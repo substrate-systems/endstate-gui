@@ -10,10 +10,10 @@ const NAME_LENGTH = 80;
 
 /**
  * A text on one line, without the characters that show nothing or turn the reading direction. The two
- * joiners stay: some scripts and emoji need them.
+ * joiners stay: some scripts and emoji need them. Empty for a text that the engine did not send.
  */
-export function oneLine(text: string): string {
-  return text
+export function oneLine(text: string | null | undefined): string {
+  return (text ?? '')
     .replace(/[\s\p{Zl}\p{Zp}]+/gu, ' ')
     .replace(/\p{Cc}/gu, '')
     .replace(/\p{Cf}/gu, (mark) => (mark === '\u200C' || mark === '\u200D' ? mark : ''))
@@ -24,7 +24,7 @@ export function oneLine(text: string): string {
 /** The first of these names that shows something, on one line and short. Empty when none does. */
 export function plainName(...names: Array<string | null | undefined>): string {
   for (const candidate of names) {
-    const name = oneLine(candidate ?? '');
+    const name = oneLine(candidate);
     if (!/[^\s\u200C\u200D]/u.test(name)) continue;
     const characters = [...name];
     return characters.length > NAME_LENGTH ? `${characters.slice(0, NAME_LENGTH - 1).join('').trimEnd()}…` : name;

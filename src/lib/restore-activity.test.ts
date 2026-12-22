@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   restoreEventToAppEvent,
   deriveRestoreModuleId,
+  restoreRowTitle,
   restoreTargetBasename,
   artifactEventToAppEvent,
 } from './restore-activity';
@@ -91,6 +92,11 @@ describe('restore-activity row mapping', () => {
     expect(restoreEventToAppEvent(legacyRestoring, ctx).app).toBe(
       restoreEventToAppEvent(legacyRestored, ctx).app,
     );
+  });
+
+  it('gives a row without a target an empty hover title', () => {
+    const event = { ...legacyRestored, source: undefined, target: undefined } as unknown as RestoreItemEvent;
+    expect(restoreRowTitle(event)).toBe('');
   });
 
   it('carries the raw source→target detail only in the hover title', () => {

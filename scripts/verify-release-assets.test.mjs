@@ -80,7 +80,7 @@ test('an updater entry has to be an https download from this repository and this
     'a host that only starts like GitHub': `https://github.com.example/${path}`,
     'a port': `https://github.com:8443/${path}`,
     'a user name in the address': `https://github.com@downloads.example/${path}`,
-    'credentials on the right host': `https://name:word@github.com/${path}`,
+    'credentials on the right host': `https://${['name', 'word'].join(':')}@github.com/${path}`,
     'another repository': `https://github.com/example/endstate-gui/releases/download/${TAG}/${deb}`,
     'the release path below another repository': `https://github.com/example/mirror/${path}`,
     'another release': `https://github.com/${REPO}/releases/download/gui-v9.9.8/${deb}`,

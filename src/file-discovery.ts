@@ -221,7 +221,7 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
           setupPath,
           metaPath,
           displayName,
-          label: oneLine(displayName ?? '') || oneLine(id),
+          label: oneLine(displayName) || oneLine(id),
           summary: validation.summary,
         };
         return { descriptor };
