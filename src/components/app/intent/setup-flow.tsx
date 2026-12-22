@@ -81,7 +81,7 @@ import { finishRestore, passRestore, revertChanges, undoRunFiles, type FilesUndo
 import { lookAtOwnUndo, lookAtUndo, offerWaits, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { allEntries, entriesOf } from '@/lib/join-apps';
-import { GOES_ON, onlyPendingUndo, pendingItemsOf, type UndoRefusal } from '@/lib/undo-refusal';
+import { GOES_ON, onlyPendingUndo, pendingItemsOf, pendingUndoItems, type UndoRefusal } from '@/lib/undo-refusal';
 import { useOneRun } from '@/lib/use-one-run';
 
 /** The outcomes of a setup after which the same consent can simply be given again. */
@@ -2705,11 +2705,17 @@ export function SetupFlow({
           const { outlook: { main, nameOf }, finishes, result: { data } } = undo as UndoView & { result: { data: EndstateRevertData } };
           const { revertedRestoreRunId: undoneRunId, revertCount, skipCount, backupLocation } = data;
           const setup = undoneRunId ? nameOf(undoneRunId) : main?.setup ?? '';
-          // The count of a revert that first finished a restore holds what that restore changed, too.
+          // An entry does not say whether it belongs to the interrupted restore, so its count is given for both together.
+          // A setting that waits can be that restore's, and then it is not finished.
+          const finished = finishes && pendingUndoItems(data).length === 0;
+          const putBack = `${revertCount || 'No'} ${revertCount > 1 ? 'settings were' : 'setting was'} put back${undoneRunId && revertCount > 0 ? ' in all' : ''}.`;
+          const title = revertCount === 0 ? (finished ? 'The interrupted restore is finished' : 'Nothing was undone')
+            : pendingItemsOf(data, undoneRunId).length > 0 ? 'Some changes undone' : 'Changes undone';
           const lines = finishes ? [
-            'What the interrupted restore changed was put back.',
-            undoneRunId && `Undo then went on to ${setup}. ${revertCount} ${revertCount === 1 ? 'setting was' : 'settings were'} put back in all.`,
-          ] : [`${settingsPhrase(revertCount, 'restored', setup)}${skipCount > 0 ? ` · ${skipCount} skipped` : ''}`];
+            finished && revertCount > 0 && 'The interrupted restore is finished.',
+            undoneRunId ? `Undo ${finished ? 'then ' : ''}went on to ${setup}. ${putBack}` : putBack,
+          ] : [revertCount === 0 ? `The settings of ${setup} stay as they are.`
+            : `${settingsPhrase(revertCount, 'restored', setup)}${skipCount > 0 ? ` · ${skipCount} skipped` : ''}`];
           return (
           <motion.div
             key="undo-done"
@@ -2718,14 +2724,12 @@ export function SetupFlow({
             exit={{ opacity: 0, y: -8 }}
             transition={transition}
           >
-            <Card className="border-l-2 border-l-green-500/50">
+            <Card className={`border-l-2 ${revertCount > 0 || finished ? 'border-l-green-500/50' : 'border-l-muted-foreground/30'}`}>
               <CardContent className="py-6 px-6">
                 <div className="flex items-center gap-3 mb-4">
-                  <CheckCircle2 className="h-5 w-5 text-green-500" />
+                  {revertCount > 0 || finished ? <CheckCircle2 className="h-5 w-5 text-green-500" /> : <Info className="h-5 w-5 text-muted-foreground" />}
                   <div>
-                    <p className="text-sm font-medium">
-                      {pendingItemsOf(data, undoneRunId).length > 0 ? 'Some changes undone' : 'Changes undone'}
-                    </p>
+                    <p className="text-sm font-medium">{title}</p>
                     {lines.map((line) => line && <p key={line} className="text-xs text-muted-foreground mt-0.5">{line}</p>)}
                   </div>
                 </div>

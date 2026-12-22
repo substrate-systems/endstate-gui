@@ -160,7 +160,8 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 #### Scenario: Undo keeps a preference
 
 - **WHEN** a confirmed undo succeeds and reports a preference as kept
-- **THEN** the GUI headlines the undo as partially completed and shows each kept row with its reason and the engine's warning that the run's apps stay installed, and offers no new undo preview because the engine closed the run
+- **THEN** the GUI shows each kept row with its reason and the engine's warning that the run's apps stay installed, and offers no new undo preview because the engine closed the run
+- **AND** it headlines the undo as partially completed only when the answers report something else as undone, and otherwise says that nothing was undone
 
 #### Scenario: The user left settings restoration off
 
@@ -204,7 +205,8 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 #### Scenario: Undo settings meets a desktop setting that changed since
 
 - **WHEN** the engine reports an item of a settings undo as `kept`
-- **THEN** the GUI does not count it as undone, says that it stays as the person changed it, and still calls the undo complete
+- **THEN** the GUI does not count it as undone and says that it stays as the person changed it
+- **AND** it calls the setup undone only when the result reports something as reverted, and otherwise says that nothing was undone
 
 #### Scenario: Undo settings only finishes an interrupted restore
 
@@ -274,13 +276,16 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 
 - **WHEN** a confirmed rollback fails, whether its result names removed packages, a preference that an interrupted restore holds back, or nothing that went
 - **THEN** the GUI calls the undo partially completed only when the result names something that was undone, lists only what was removed, names each package that did not go, and shows the engine's message with the folder and the ways out
-- **AND** it counts the package state that the result names only when the answer shows that the rollback went there
+- **AND** it counts the package state that the result names only when the answer shows that the rollback went there: it succeeded, names the generation it recorded, or fails only because that record could not be saved
+- **AND** it shows each reason once when the engine's message repeats one or more of the warnings
+- **AND** a preference that the engine could not write back is shown as failed with words for an undo, not for an apply
 - **AND** it offers a new preview of the same run, because the engine keeps that run open
 
 #### Scenario: A rollback finishes an interrupted restore first
 
-- **WHEN** the rollback preview or result has the warning `interrupted_restore_undone`
-- **THEN** the GUI shows the engine's message, which names what was put back
+- **WHEN** the rollback preview or result has the warning `interrupted_restore_undone`, or a `setting_conflict` warning that names no module
+- **THEN** the GUI shows the engine's message, which names what was put back or kept
+- **AND** it counts something as undone only for `interrupted_restore_undone`
 - **AND** when the settings of the run were held back by that restore, it asks for a new preview to see what is left of them
 
 #### Scenario: An undo names nothing
@@ -363,6 +368,9 @@ Undo changes, in the profile list, SHALL show which setup an undo changes before
 - **THEN** the GUI shows the engine's message, offers Undo as a try to finish that restore, and says that the undo then goes on to a setup that it cannot name yet
 - **AND** when that try fails, it shows the engine's reason and next step, and promises nothing until the engine no longer asks for recovery
 - **AND** each offer to try again says too that the undo can go on to the newest finished setup, and the result names that setup
+- **AND** the result says that something was put back only for the items that the answer reports as reverted, and gives their count without an owner when the undo went on to a setup, because no item says whose it is
+- **AND** when the answer reports none as reverted, it says that the interrupted restore is finished and that no setting was put back, and names what was kept
+- **AND** when a setting still waits, it does not say that the interrupted restore is finished
 - **AND** a setup's own card sends the user to Undo changes, unless its own rollback finishes that restore or has named what holds it
 
 #### Scenario: The check before a confirmed settings undo fails
@@ -370,6 +378,12 @@ Undo changes, in the profile list, SHALL show which setup an undo changes before
 - **WHEN** the new preview just before the live revert is refused, gets no answer or names another run
 - **THEN** the GUI runs no revert, says that nothing was undone, and shows the engine's message and next step
 - **AND** it says that the latest restore is another setup's only when the preview names another run
+
+#### Scenario: The live settings undo itself is refused
+
+- **WHEN** a live revert ends with an error
+- **THEN** the GUI does not say that nothing was undone, because the revert can have changed something back before it stopped
+- **AND** it shows the engine's message, which can name that, with the next step
 
 #### Scenario: One look fails and the other succeeds
 

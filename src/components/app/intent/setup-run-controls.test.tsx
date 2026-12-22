@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { renderWithProviders, screen } from '../../../test/test-utils';
+import { cleanup, renderWithProviders, screen } from '../../../test/test-utils';
 import { SetupRunControls } from './setup-run-controls';
 import type { SetupLeftover } from '../../../lib/undo-copy';
 import type { EndstateRollbackData } from '../../../types';
@@ -91,7 +91,7 @@ describe('SetupRunControls undo', () => {
     expect(screen.queryByText(/Add ~\/\.local\/bin to PATH/)).toBeNull();
   });
 
-  it('headlines a confirmed undo that kept a preference as partial and names the kept row', async () => {
+  it('says that nothing was undone when the only preference was kept, and names the kept row', async () => {
     await openPreview(async dryRun => dryRun
       ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
       : rollbackResult(true, {
@@ -100,7 +100,7 @@ describe('SetupRunControls undo', () => {
         warnings: [{ code: 'packages_kept', message: "This run's apps stay installed with the kept preferences." }],
       } as never));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
-    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing was undone')).toBeInTheDocument();
     expect(screen.getByText(/Kept/)).toBeInTheDocument();
     expect(screen.getByText(/apps stay installed/)).toBeInTheDocument();
   });
@@ -134,11 +134,11 @@ describe('SetupRunControls preview that changes nothing', () => {
 
 describe('SetupRunControls verdict of a confirmed undo', () => {
   const removing = async (dryRun: boolean) => rollbackResult(true, { dryRun, removedRefs: ['org.example.Editor'] });
-  const keeping = async (dryRun: boolean) => dryRun
+  const keeping = (...others: string[]) => async (dryRun: boolean) => dryRun
     ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
     : rollbackResult(true, {
       dryRun: false,
-      settings: [{ appId: 'editor', moduleId: 'apps.editor', id: 'wrap', class: 'exact', status: 'kept', reason: 'setting_conflict' }],
+      settings: ['kept', ...others].map((status, index) => ({ appId: 'editor', moduleId: 'apps.editor', id: `wrap${index}`, class: 'exact', status })),
     } as never);
 
   it.each<[SetupLeftover | undefined, string]>([
@@ -153,12 +153,18 @@ describe('SetupRunControls verdict of a confirmed undo', () => {
   });
 
   it.each<SetupLeftover | undefined>(['nothing', 'files', 'unknown', undefined])(
-    'calls an undo that kept a preference partial, whatever the run left (%s)',
+    'calls an undo that kept a preference partial only when it undid another, whatever the run left (%s)',
     async (leftover) => {
-      await openPreview(keeping, leftover);
+      await openPreview(keeping('reverted'), leftover);
       await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
       expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+      cleanup();
+      await openPreview(keeping(), leftover);
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+      expect(await screen.findByText('Nothing was undone')).toBeInTheDocument();
       expect(screen.queryByText(/^Undo (complete|finished)/)).toBeNull();
+      // The engine closed the run, so there is no other try.
+      expect(screen.queryByRole('button', { name: 'Preview undo' })).toBeNull();
     },
   );
 });
@@ -220,8 +226,9 @@ describe('SetupRunControls after a rollback that failed', () => {
   const live = (code: string, message: string, data: object) => async (dryRun: boolean) => (dryRun ? rollbackResult(true, { toNative: 'previous' })
     : { success: false, envelope: { schemaVersion: '1.0', cliVersion: 'test', command: 'rollback', runId: 'r', timestampUtc: '2026-12-20T00:00:00Z', success: false, data: { dryRun: false, partial: true, toNative: 'previous', ...data }, error: { code, message } } } as never);
 
-  it('does not count the package state that the undo never went back to', async () => {
-    await openPreview(live('ROLLBACK_FAILED', 'The package profile could not be switched.', {}));
+  // With app preferences the engine returns its data beside every error code.
+  it.each(['ROLLBACK_FAILED', 'GENERATION_NOT_FOUND', 'INTERNAL_ERROR'])('does not count the package state that the undo never went back to (%s)', async (code) => {
+    await openPreview(live(code, 'The package profile could not be switched.', {}));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     expect(await screen.findByText('Undo failed')).toBeInTheDocument();
     expect(screen.queryByText(/Packages returned/)).toBeNull();
@@ -229,12 +236,56 @@ describe('SetupRunControls after a rollback that failed', () => {
 
   it.each([
     ['ROLLBACK_FAILED', 'Some packages could not be removed.', { newGeneration: 9, failedRefs: ['org.example.Viewer'] }],
-    ['PROVENANCE_WRITE_FAILED', 'State committed, but provisioning provenance could not be saved.', { removedRefs: ['org.example.Editor'] }],
+    ['PROVENANCE_WRITE_FAILED', 'State committed, but provisioning provenance could not be saved.', {}],
   ])('says that a part is undone when the answer proves it (%s)', async (code, message, data) => {
     await openPreview(live(code, message, data));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
     expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(message);
+  });
+
+  it.each([
+    ['one', (reasons: string[]) => reasons[0]],
+    ['every', (reasons: string[]) => reasons.join(' ')],
+  ])('shows each reason why preferences wait once, when the error has %s of them', async (_count, message) => {
+    const reasons = ['Editor is running. Close it, then undo again.', 'theme of Viewer is not undone. An earlier restore was interrupted.'];
+    await openPreview(live('ROLLBACK_FAILED', message(reasons), {
+      toNative: undefined, warnings: [{ code: 'setting_app_running', message: reasons[0] }, { code: 'recovery_required', message: reasons[1] }],
+    }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    await screen.findByText('Undo failed');
+    const said = screen.getByRole('region', { name: 'Run actions' }).textContent!;
+    reasons.forEach((reason) => expect(said.split(reason)).toHaveLength(2));
+  });
+});
+
+describe('SetupRunControls with an engine that names only what a failed rollback did', () => {
+  const message = 'Cannot undo wrap of Editor in /home/example/.config/editor.json: permission denied. Check that Endstate can read and write that file, then undo again.';
+  const setting = (id: string, status: string, reason?: string) => ({ appId: 'editor', moduleId: 'apps.editor', id, class: 'exact', status, reason });
+  const failing = (settings: object[]) => async (dryRun: boolean) => (dryRun ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
+    : rollbackResult(false, { dryRun: false, partial: true, removedRefs: [], settings, warnings: [{ code: 'setting_write_failed', moduleId: 'apps.editor', message }] } as never, message));
+
+  it.each([
+    ['another went back', [setting('wrap', 'failed', 'setting_write_failed'), setting('ruler', 'reverted')], 'Undo partially completed'],
+    ['no other went back', [setting('wrap', 'failed', 'setting_write_failed')], 'Undo failed'],
+  ])('names a preference that could not be put back, in the words of an undo, and tries again (%s)', async (_other, settings, verdict) => {
+    await openPreview(failing(settings));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText(verdict)).toBeInTheDocument();
+    const said = screen.getByRole('region', { name: 'Run actions' }).textContent!;
+    expect(said.split(message)).toHaveLength(2);
+    expect(said).toContain('Endstate could not put this setting back.');
+    expect(said).not.toMatch(/apply or verify|Removed ·/);
+    expect(screen.getByRole('button', { name: 'Preview undo' })).toBeInTheDocument();
+  });
+
+  it('calls an undo partial when the uninstaller went away after the first package', async () => {
+    await openPreview(async (dryRun) => rollbackResult(true, dryRun ? { removedRefs: ['org.example.Editor', 'org.example.Viewer'] }
+      : { dryRun: false, partial: true, removedRefs: ['org.example.Editor'], failedRefs: ['org.example.Viewer'], newGeneration: 9 }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm undo' }));
+    expect(await screen.findByText('Undo partially completed')).toBeInTheDocument();
+    expect(screen.getByText('Failed to remove · org.example.Viewer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview undo' })).toBeInTheDocument();
   });
 });
 

@@ -11,7 +11,13 @@
  * revert                                                             dry run  live
  * no run, all counts 0                                               +        +
  * no run, reverted or kept: a journal without a run id               =        =
- * no run, reverted: only what an interrupted restore had changed     -        +
+ * after recovery_required, a live revert first finishes the interrupted restore. No entry says that it
+ * belongs to that restore, but a pending one names its run. "I" stands for the interrupted restore:
+ *   no run, reverted, with or without kept: I's, or such a journal's -        +
+ *   no run, 0 reverted, kept: its setting changed since              -        +
+ *   no run, all counts 0: its files had their earlier content        -        +
+ *   R, reverted or kept: I's, R's or both                            -        + also with 0 reverted
+ *   as above, pending I: only the write is refused, I stays open     -        + the next dry run refuses again
  * R, reverted, with or without skip/kept                             +        + backupLocation
  * R, 0 reverted, skip/kept                                           +        + closes R
  * R, reverted, pending R                                             +        + leaves the pending part open
@@ -37,7 +43,17 @@
  * stopped before the packages: empty P, toNative of the preview      -        + ROLLBACK_FAILED, no newGeneration
  * the work done and not recorded: P, PROVENANCE_WRITE_FAILED         -        =
  * GENERATION_NOT_FOUND: no run is open, a newer one is, no anchor    +        +
- * any other error without data                                       +        +
+ * any other error, before the work: no data                           +        +
+ * any other code in the work, with preferences: data, partial        -        = toNative of the preview, no newGeneration
+ * finished an interrupted restore first, only with preferences       +        +
+ *   interrupted_restore_undone names what changed back, setting_conflict what was kept, or nothing says so
+ * preferences skipped for several reasons: a warning for each        =        = the error has one reason or all
+ * A coming engine names in a failed answer only what the rollback did (`namesOnlyWork`):
+ *   toNative only after the switch, no package goes: failedRefs, partial, also without preferences      +
+ *   preferences that cannot be written: failed, setting_write_failed, or setting_conflict with a module +
+ *   the uninstaller gone after the first package: P, failedRefs, partial, a success                     =
+ *   refused after it finished an interrupted restore: no data, the error says it in words only          -
+ * A coming engine names what a live revert changed back before it failed, in the message alone          =
  *
  * Each command can also give no answer, lose its answer after the work, or succeed without data.
  */
@@ -96,6 +112,12 @@ type Failure = EndstateError | 'no answer' | 'answer lost' | 'empty answer';
 const STORE = '/state/config-restore';
 const RECORD = `${STORE}/v1/transactions/record-1`;
 const OTHER_FILE = '/home/example/.otherrc';
+const OTHER_SETTING = 'kconfig:kwinrc[Windows]ElectricBorder';
+/** The run of an interrupted restore that no test names. */
+const OTHER_RUN = 'apply-20261220-100000-000-dddddddd-host';
+export const NOT_WRITTEN = 'Cannot undo theme of Example in /home/example/.config/example.json: permission denied. Check that Endstate can read and write that file, then undo again.';
+const KEPT = 'changed after the restore, so it stays as it is';
+interface Recovered { back: string[]; kept: string[]; waits: string[] }
 const NO_ANCHOR = 3;
 /** Why an app preference waits in a rollback while its app runs. */
 export const RUNNING = 'Example is running. Its preferences are not undone while it runs. Close it, then undo again.';
@@ -142,6 +164,12 @@ export class UndoEngine {
   records: Records = 'fine';
   /** The run whose restore was interrupted: finishing that restore puts its files back. */
   interruptedRun?: string;
+  /**
+   * What a command does that finishes the interrupted restore: it puts a file back, keeps a desktop
+   * setting that changed since, or, when the list is empty, finds everything as before. 'waits': the
+   * desktop refuses the write, so the restore stays interrupted, and a preview does not know that.
+   */
+  recovery: Array<'puts back' | 'keeps' | 'waits'> = ['puts back'];
   /** Commands that fail with this error, or whose answer does not arrive. */
   readonly fails: Partial<Record<Call, Failure>> = {};
   /** Packages that their package manager does not remove now. */
@@ -150,6 +178,8 @@ export class UndoEngine {
   running = false;
   /** A live rollback stops before it removes a package: at the write of a preference, or at the switch of the package profile. */
   stops?: 'preference' | 'profile';
+  /** The coming engine: a failed rollback names only what it did, and the preference that it could not write. */
+  namesOnlyWork = false;
   private readonly wentBack: EndstateGenerationsData['generations'] = [];
   /** Runs before the command of this name answers, for a change between a preview and its undo. */
   before: Partial<Record<Call, () => void | Promise<void>>> = {};
@@ -205,14 +235,18 @@ export class UndoEngine {
     return answer<EndstateGenerationsData>('generations', { generations: [...undone, ...this.wentBack, ...generations] });
   });
 
-  /** What of an interrupted restore a command puts back before its own work. */
-  private recover(dryRun: boolean): string[] {
+  /** What a command does with an interrupted restore before its own work. */
+  private recover(dryRun: boolean): Recovered {
     const run = this.runs.find(({ id }) => id === this.interruptedRun);
-    if (!dryRun) {
+    if (!dryRun && !this.recovery.includes('waits')) {
       this.records = 'fine';
       if (run) run.filesUndone = true;
     }
-    return run?.files ?? [OTHER_FILE];
+    return {
+      back: this.recovery.includes('puts back') ? run?.files ?? [OTHER_FILE] : [],
+      kept: this.recovery.includes('keeps') ? [OTHER_SETTING] : [],
+      waits: this.recovery.includes('waits') ? [OTHER_SETTING] : [],
+    };
   }
 
   /** The newest run that a rollback has something to do for. Without preferences, a run ends with its last package. */
@@ -235,14 +269,18 @@ export class UndoEngine {
     const hold = undoesPreference && !this.running ? HOLDS[this.records] : undefined;
     const waits = (undoesPreference && this.running) || !!hold;
     const warnings: NonNullable<EndstateRollbackData['warnings']> = [];
-    if (undoesPreference && this.records === 'interrupted') {
-      const targets = this.recover(dryRun).join(', ');
+    const { back, kept: keptFirst } = undoesPreference && this.records === 'interrupted' ? this.recover(dryRun) : { back: [], kept: [] };
+    if (back.length) {
+      const targets = back.join(', ');
       warnings.push({
         code: 'interrupted_restore_undone',
         message: dryRun ? `An earlier restore was interrupted, so this command would undo it first. It would change back: ${targets}. The preview shows them as they are now.`
           : `An earlier restore was interrupted, so this command undid it first. It changed back: ${targets}.`,
       });
     }
+    warnings.push(...keptFirst.map((target) => ({ code: 'setting_conflict', message: `${target} ${KEPT}.` })));
+    /** An error names what the recovery kept, too. */
+    const naming = (message: string) => [message, ...keptFirst.map((target) => `${target} ${KEPT}.`)].join(' ');
     const left = run.apps.filter((ref) => !run.removed?.includes(ref));
     const going = kept || (waits && !hold) ? [] : left.filter((ref) => !hold || ref !== owner);
     // The package profile goes back as a whole, so it stays when an app that it holds has to stay.
@@ -253,21 +291,25 @@ export class UndoEngine {
       warnings.push({ code: 'recovery_required', moduleId: 'apps.example', message: `theme of Example is not undone. ${hold}${left.includes(owner) ? ` Until then, ${owner} stays installed.` : ''}` });
     }
     const data = (status: string, packages: Partial<EndstateRollbackData>): EndstateRollbackData => ({
-      dryRun, warnings, ...packages, ...(switches && { toNative: '4' }),
+      dryRun, warnings, ...packages, ...(switches && !(this.namesOnlyWork && packages.partial) && { toNative: '4' }),
       ...(run.preferences && {
         settings: !undoesPreference ? [] : [{
           appId: 'example', moduleId: 'apps.example', id: 'theme', class: 'exact',
           ...(waits ? { status: 'skipped', reason: hold ? 'recovery_required' : 'setting_app_running' }
             : kept ? { status: 'kept', reason: 'setting_conflict' }
-            : { status, ...(status === 'failed' && { reason: 'setting_conflict' }) }),
+            : { status, ...(status === 'failed' && { reason: this.namesOnlyWork ? 'setting_write_failed' : 'setting_conflict' }) }),
         }],
       }),
     });
     if (dryRun) return answer('rollback', data('planned', { removedRefs: going }));
 
     const failed = (message: string, preference: string, packages: Partial<EndstateRollbackData> = {}, error: Partial<EndstateError> = {}) =>
-      answer('rollback', run.preferences ? data(preference, { removedRefs: [], partial: true, ...packages }) : undefined, { code: 'ROLLBACK_FAILED', message, ...error });
+      answer('rollback', run.preferences || (this.namesOnlyWork && packages.failedRefs) ? data(preference, { removedRefs: [], partial: true, ...packages }) : undefined, { code: 'ROLLBACK_FAILED', message: naming(message), ...error });
     if (this.stops === 'preference' && undoesPreference && !kept && !waits) {
+      if (this.namesOnlyWork) {
+        warnings.push({ code: 'setting_write_failed', moduleId: 'apps.example', message: NOT_WRITTEN });
+        return failed(NOT_WRITTEN, 'failed');
+      }
       return failed('Cannot restore a previous preference. Package removal did not start.', 'failed');
     }
     run.preferenceUndone ||= undoesPreference && !waits;
@@ -286,11 +328,11 @@ export class UndoEngine {
     });
     // Without preferences a partial rollback is a successful answer.
     return answer('rollback', did, partial && run.preferences
-      ? { code: 'ROLLBACK_FAILED', message: failedRefs.length ? 'Some packages could not be removed.' : warnings[warnings.length - 1].message } : undefined);
+      ? { code: 'ROLLBACK_FAILED', message: naming(failedRefs.length ? 'Some packages could not be removed.' : warnings[warnings.length - 1].message) } : undefined);
   });
 
   revert = (dryRun: boolean, skipPending = false) => this.call(dryRun ? 'revert preview' : 'revert live', undefined, () => {
-    let recovered: string[] = [];
+    let recovered: Recovered = { back: [], kept: [], waits: [] };
     if (this.records !== 'fine') {
       const refused = (message: string, detail: Record<string, string>, remediation?: string) =>
         answer('revert', undefined, { code: 'RESTORE_FAILED', message, detail, remediation });
@@ -312,16 +354,17 @@ export class UndoEngine {
       }
       recovered = this.recover(false);
     }
-    const waiting: RevertResultItem[] = [];
+    const pending = (targets: string[], restoreRunId: string): RevertResultItem[] => targets.map((target) => ({
+      id: target, targetPath: target, type: 'revert', status: 'pending', restoreRunId,
+      reason: 'KDE Plasma does not run.', remediation: 'Log in to a Plasma session. Then undo again.',
+    }));
+    const waiting = pending(recovered.waits, OTHER_RUN);
     for (const run of this.runs) {
       if (!(run.files || run.inPlace || run.edited || run.desktop) || run.filesUndone) continue;
       const refuses = !!run.desktop && (run.waits === 'on write' ? !dryRun : !!run.waits);
       const now: UndoRun = { ...run, files: [...run.files ?? [], ...(refuses ? [] : run.desktop ?? [])] };
       if (refuses) {
-        waiting.push(...run.desktop!.map((target) => ({
-          id: target, targetPath: target, type: 'revert', status: 'pending', restoreRunId: run.id,
-          reason: 'KDE Plasma does not run.', remediation: 'Log in to a Plasma session. Then undo again.',
-        })));
+        waiting.push(...pending(run.desktop!, run.id));
         // Nothing names a run of which all that is left waits. Only the flag passes it, or an interrupted one.
         if (run.waits === 'interrupted') continue;
         if (!now.files!.length && !now.inPlace && !now.edited) {
@@ -339,18 +382,20 @@ export class UndoEngine {
     return this.reverted(dryRun, null, recovered, waiting);
   });
 
-  /** The engine lists what it put back of an interrupted restore as `reverted` too, without saying which entries those are. */
-  private reverted(dryRun: boolean, run: UndoRun | null, recovered: string[], waiting: RevertResultItem[]) {
+  /** The engine lists what it did with an interrupted restore too, without saying which entries those are. */
+  private reverted(dryRun: boolean, run: UndoRun | null, recovered: Recovered, waiting: RevertResultItem[]) {
     const items = (files: string[] = [], status: string, reason: string | null = null) =>
       files.map((file) => ({ id: file, targetPath: file, type: 'revert', status, reason }));
-    const changed = [...recovered, ...run?.files ?? []];
+    const changed = [...recovered.back, ...run?.files ?? []];
+    const kept = [...recovered.kept, ...run?.edited ?? []];
     return answer<EndstateRevertData>('revert', {
       dryRun, revertedRestoreRunId: run?.id ?? null, revertCount: changed.length, skipCount: run?.inPlace?.length ?? 0, failCount: 0,
-      pendingCount: waiting.length, keptCount: run?.edited?.length ?? 0, backupLocation: !dryRun && changed.length ? '/state/backups/one' : null,
+      // Finishing an interrupted restore keeps no copy.
+      pendingCount: waiting.length, keptCount: kept.length, backupLocation: !dryRun && run?.files?.length ? '/state/backups/one' : null,
       results: [
         ...items(changed, dryRun ? 'dry-run' : 'reverted'),
         ...items(run?.inPlace, 'skip', 'nothing to revert'),
-        ...items(run?.edited, 'kept', 'changed after the restore, so it stays as it is'),
+        ...items(kept, 'kept', KEPT),
         ...waiting,
       ],
     });

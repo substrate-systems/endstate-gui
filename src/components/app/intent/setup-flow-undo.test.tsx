@@ -485,7 +485,8 @@ describe('SetupFlow — Undo refused by the engine', () => {
 
   it('gives its own next step for a refused edit when the engine sent no remediation', async () => {
     const onDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true }));
-    const onExecute = vi.fn().mockResolvedValue(makeRefusalResult('target_changed_since_restore'));
+    const message = 'Failed to execute the revert. Before that, this command changed back: /home/example/panel.';
+    const onExecute = vi.fn().mockResolvedValue(makeRefusalResult('target_changed_since_restore', { message }));
 
     renderWithProviders(
       <SetupFlow {...baseProps} onUndoDryRun={onDryRun} onUndoExecute={onExecute} />,
@@ -497,9 +498,12 @@ describe('SetupFlow — Undo refused by the engine', () => {
     });
     screen.getByRole('button', { name: /^undo$/i }).click();
 
+    // Only the engine's message can name what a live undo changed back before it stopped.
     await waitFor(() => {
-      expect(screen.getByText('Nothing was undone')).toBeInTheDocument();
+      expect(screen.getByText('Undo did not finish')).toBeInTheDocument();
     });
+    expect(screen.getByText(new RegExp(message))).toBeInTheDocument();
+    expect(screen.queryByText('Nothing was undone')).toBeNull();
     expect(screen.getByText(/change the setting back to the value setup wrote/i)).toBeInTheDocument();
     expect(screen.queryByText(/sha256 mismatch/i)).toBeNull();
     expect(screen.queryByText(/backed up to/i)).toBeNull();

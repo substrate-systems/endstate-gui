@@ -5,7 +5,7 @@ import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, EndstateVerif
 import { SetupSettingResults, reasonText, settingAppName } from './destination-setup-details';
 import { UndoExceptions } from './undo-exceptions';
 import {
-  asked, failedPackages, finishesRestore, previewRunFiles, revertChanges, rollbackCanRun, rollbackHasChanges, rollbackNotes, rollbackReversed,
+  asked, failedPackages, finishesRestore, packagesSwitched, previewRunFiles, putsRestoreBack, revertChanges, rollbackCanRun, rollbackHasChanges, rollbackNotes, rollbackReversed,
   runChangedApps, undoRunFiles,
   type FilesUndo, type RevertResult,
 } from '@/lib/run-undo';
@@ -45,19 +45,22 @@ function undoVerdict({ rollback, appsNone, files, leftover, leftoverAfterRevert 
 }): string {
   const data = rollback?.envelope?.data;
   const appsDone = !!rollback && undoCompleted(rollback);
+  const reverted = files?.data?.dryRun === false ? files.data : null;
+  const undid = rollbackReversed(rollback) || (data?.dryRun === false && putsRestoreBack(rollback))
+    || !!reverted?.revertCount || !!files?.backupLocation;
+  const onlyKept = !undid && (!!reverted?.keptCount || !!data?.settings?.some(item => item.status === 'kept'));
   // A part held back at the preview was never asked for: what it would have undone simply stays.
   const filesSettled = !files || files.state === 'none' || files.state === 'held' || files.state === 'done';
-  if ((appsDone || appsNone) && filesSettled) {
+  if ((appsDone || appsNone) && filesSettled && !onlyKept) {
     // Settings that the preview held back because they have to wait are known to stay.
     if (files?.state !== 'done') return undoneVerdict(files?.state === 'held' && files.data ? 'files' : leftover);
     // A setting the person changed since stays as it is, so nothing shows that all of the setup is gone.
     return undoneVerdict(files.data?.keptCount && leftoverAfterRevert === 'nothing' ? 'unknown' : leftoverAfterRevert);
   }
-  const reversed = appsDone || files?.state === 'done'
-    || (files?.data?.dryRun === false && files.data.revertCount > 0) || !!files?.backupLocation
-    || rollbackReversed(rollback);
-  if (reversed || data?.settings?.some(item => item.status === 'kept')) return 'Undo partially completed';
-  return rollback?.envelope ? 'Undo failed' : 'Undo result unavailable';
+  if (undid) return 'Undo partially completed';
+  if (!rollback?.envelope) return 'Undo result unavailable';
+  // The engine closes a run when all that is left of it changed since, so that undo did not fail.
+  return onlyKept && filesSettled && (appsNone || (rollback.envelope.success && !data?.partial)) ? 'Nothing was undone' : 'Undo failed';
 }
 
 type VerifyItem = NonNullable<EndstateVerifyData['results']>[number];
@@ -143,10 +146,11 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
     : appsHeld ? (previewed ? 'Apps and app preferences are not part of this undo.' : 'Apps and app preferences were not undone.')
     : appsTried && !appsDone ? (!rollback?.envelope ? 'Endstate did not report what happened to apps and app preferences.'
       : rollbackReversed(rollback) ? 'Apps and app preferences were only partly undone.' : 'Apps and app preferences were not undone.')
-    : appsDone && !filesDone && !previewed ? 'Apps and app preferences were undone.'
+    : appsDone && !filesDone && !previewed ? (rollbackReversed(rollback) ? 'Apps and app preferences were undone.' : 'Endstate named no app or app preference to undo.')
     : null;
   const filesLine = !filesShown || files.state === 'ready' || files.state === 'none' ? null
-    : files.state === 'done' ? 'Restored settings and files were undone.'
+    : files.state === 'done' ? (!files.data?.revertCount ? 'The restored settings and files stay as they are.'
+      : files.data.keptCount ? 'Restored settings and files were undone, except the ones that changed since.' : 'Restored settings and files were undone.')
     : files.state === 'waiting' && files.data?.revertCount ? 'Some restored settings have to wait.'
     : files.state === 'held' && previewed ? 'Restored settings and files are not part of this undo.'
     : files.unknown ? 'Endstate did not report what happened to the restored settings and files.'
@@ -222,7 +226,7 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
       setAppsTried(nextTried);
       setFiles(nextFiles);
       const apps = !!nextRollback && undoCompleted(nextRollback);
-      const reverted = nextFiles?.state === 'done';
+      const reverted = nextFiles?.state === 'done' && !!nextFiles.data?.revertCount;
       if ((apps && !appsDone) || (reverted && !filesDone)) {
         const verdict = undoVerdict({ rollback: nextRollback, appsNone, files: nextFiles, leftover, leftoverAfterRevert });
         onUndone?.({ apps, files: reverted, verdict });
@@ -281,7 +285,7 @@ export function SetupRunControls({ onVerify, onRollback, onRevert, runId, restor
           {data?.warning && <p>{data.warning}</p>}
           {rollbackNotes(rollback).map(note => <p key={note}>{note}</p>)}
           {/* The engine's native generation names (a number, "previous", "empty") mean nothing to a person; the rows below name each removal. */}
-          {data?.toNative && !data.partial && <p>{data.dryRun ? 'Packages return to their state before this setup' : 'Packages returned to their state before this setup'}</p>}
+          {data?.toNative && !data.partial && (data.dryRun || packagesSwitched(rollback)) && <p>{data.dryRun ? 'Packages return to their state before this setup' : 'Packages returned to their state before this setup'}</p>}
           {removedPackages.map(item => <p key={item.ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {packageName(item.ref, item.id)}</p>)}
           {data?.removedRefs?.filter(ref => !namedRefs.has(ref)).map(ref => <p key={ref}>{data?.dryRun ? 'To remove' : 'Removed'} · {packageName(ref)}</p>)}
           {failedPackages(rollback).map(ref => <p key={ref}>{data?.dryRun ? 'Cannot remove' : 'Failed to remove'} · {packageName(ref)}</p>)}

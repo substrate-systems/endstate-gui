@@ -56,12 +56,13 @@ export const GOES_ON = 'If that works, Undo goes on to the newest finished resto
 export function undoRefusal(answer: FailedAnswer, stage: 'preview' | 'live'): UndoRefusal {
   const error = answer.envelope?.error;
   const refusal = engineRefusal(answer);
+  const edited = 'A settings file was edited after Endstate restored it.';
 
   if (error?.detail?.reason === 'target_changed_since_restore') {
     return {
-      // The engine names a backup folder only when the undo had replaced something before it stopped.
-      title: text(error.detail.backupLocation) ? 'Undo did not finish' : 'Nothing was undone',
-      message: 'A settings file was edited after Endstate restored it.',
+      // A live undo can have changed something back before it stopped, and only the engine's message can say what.
+      ...(stage === 'live' ? { title: 'Undo did not finish', message: `${edited} ${refusal.message}` }
+        : { title: 'Nothing was undone', message: edited }),
       nextStep: refusal.nextStep ?? 'Change the setting back to the value setup wrote or to its earlier value, then undo again.',
       offerUndo: false,
     };
@@ -74,7 +75,7 @@ export function undoRefusal(answer: FailedAnswer, stage: 'preview' | 'live'): Un
     };
   }
   return {
-    ...refusal, title: 'Nothing was undone', offerUndo: true, tried: true,
+    ...refusal, title: 'Undo did not finish', offerUndo: true, tried: true,
     nextStep: [refusal.nextStep, 'A restore was interrupted, and Undo has to finish it first.'].filter(Boolean).join(' '),
   };
 }

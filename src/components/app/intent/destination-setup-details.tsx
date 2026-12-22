@@ -338,7 +338,8 @@ export function SetupSettingResults({ items, actions, warnings, undo = false, ch
             <span className="font-medium">{[settingAppName(item, actions), item.id].filter(Boolean).join(' · ')}</span>
             <span className="text-muted-foreground">
               {' · '}{undo && item.status === 'planned' ? 'To undo' : settingStatuses.get(item.status) ?? 'Unknown'}
-              {item.reason ? ` · ${reasonText(item.reason, false, warningMessage(warnings, item.reason, item.moduleId))}` : ''}
+              {item.reason ? ` · ${undo && item.reason === 'setting_write_failed' ? 'Endstate could not put this setting back.'
+                : reasonText(item.reason, false, warningMessage(warnings, item.reason, item.moduleId))}` : ''}
             </span>
             {choices && onChange && item.sourceId && item.playbackDevices?.length ? (
               <PlaybackDeviceChoice

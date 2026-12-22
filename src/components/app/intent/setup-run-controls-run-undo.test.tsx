@@ -193,6 +193,43 @@ describe('a run undo that covers rollback and revert', () => {
     expect(calls).toEqual(['revert preview']);
   });
 
+  it.each<[string, string, Answer]>([
+    ['fails', 'Undo failed', (dryRun) => dryRun ? revert(true) : envelope('revert', undefined, { code: 'RESTORE_FAILED', message: 'refused' })],
+    ['finds only settings that changed since', 'Nothing was undone', (dryRun) => dryRun ? revert(true)
+      : revert(false, { revertCount: 0, keptCount: 1, backupLocation: null, results: [item('kept')] })],
+  ])('claims no undone app when the rollback only closed the run, and the revert %s', async (_revert, verdict, revertAnswer) => {
+    setup({ rollback: dryRun => rollbackOk(dryRun, { removedRefs: [], ...(!dryRun && { newGeneration: 9 }) }), revertAnswer });
+    await preview();
+    await confirm();
+    expect(await screen.findByText(verdict)).toBeInTheDocument();
+    expect(screen.queryByText(/were undone\./)).toBeNull();
+    expect(screen.queryByText(/Undo complete|Undo finished|partially/)).toBeNull();
+  });
+
+  it.each([
+    ['the interrupted restore', undefined, true],
+    ['a preference of the setup', 'apps.editor', false],
+  ])('takes a kept setting for the end of an interrupted restore only when no module owns it (%s)', async (_owner, moduleId, finished) => {
+    setup({
+      rollback: dryRun => dryRun ? rollbackOk(true) : envelope('rollback', {
+        dryRun: false, partial: true, removedRefs: [], warnings: [{ code: 'setting_conflict', moduleId, message: 'wrap changed after the restore, so it stays as it is.' }],
+      }, { code: 'ROLLBACK_FAILED', message: 'The undo stopped.' }),
+      revertAnswer: () => envelope('revert', undefined, { code: 'RESTORE_FAILED', message: 'A restore was interrupted.', detail: { reason: 'recovery_required' } }),
+    });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Undo failed')).toBeInTheDocument();
+    expect(screen.queryAllByText(/Preview the undo again to see what is left of them\./)).toHaveLength(finished ? 1 : 0);
+  });
+
+  it('says that the settings that changed since are not among the undone ones', async () => {
+    setup({ revertAnswer: dryRun => revert(dryRun, { keptCount: 1, results: [item(dryRun ? 'dry-run' : 'reverted'), item('kept', { targetPath: '/home/example/panel' })] }) });
+    await preview();
+    await confirm();
+    expect(await screen.findByText('Restored settings and files were undone, except the ones that changed since.')).toBeInTheDocument();
+    expect(screen.getByText('1 setting stays as you changed it')).toBeInTheDocument();
+  });
+
   it.each([
     ['the call fails', () => { throw new Error('Endstate stopped responding.'); }],
     ['the answer holds no result', () => ({ success: false, error: { kind: 'timeout', message: 'Endstate stopped responding.' }, stdout: '', stderr: '' }) as never],

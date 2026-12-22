@@ -149,7 +149,7 @@ export async function finishRestore(revert: (dryRun: boolean) => Promise<RevertR
   if (again.success || !needsRecovery(again.envelope?.error)) return null;
   const result = runFilesResult(await asked(() => revert(false)));
   // The restore can be finished although the revert after it was refused, so "nothing was undone" is not known.
-  return result.refusal && !result.refusal.tried ? { ...result, refusal: { ...result.refusal, title: 'Undo did not finish' } } : result;
+  return result.refusal ? { ...result, refusal: { ...result.refusal, title: 'Undo did not finish' } } : result;
 }
 
 /**
@@ -178,12 +178,20 @@ export function rollbackHasChanges(result: RollbackResult): boolean {
     && (!!data.removedRefs?.length || !!data.removedPackages?.length || !!data.toNative || !!data.settings?.some((item) => item.status === 'planned'));
 }
 
+/**
+ * Whether a live rollback went back to the package state that it names. A failed one can name the state that
+ * it was to go to. It went there only when it recorded that, or when saving that record is what failed.
+ */
+export function packagesSwitched(result: RollbackResult | null | undefined): boolean {
+  const data = result?.envelope?.data;
+  return data?.dryRun === false && !!data.toNative
+    && (!!result?.success || !!data.newGeneration || result?.envelope?.error?.code === 'PROVENANCE_WRITE_FAILED');
+}
+
 /** Whether a live rollback says that it took something back. `partial` alone says only that something is left. */
 export function rollbackReversed(result: RollbackResult | null | undefined): boolean {
   const data = result?.envelope?.data;
-  // A rollback that stopped before the packages still names the profile state that it was to go back to.
-  const switched = !!data?.toNative && (result?.envelope?.error?.code !== 'ROLLBACK_FAILED' || !!data.newGeneration);
-  return data?.dryRun === false && (switched || !!data.removedRefs?.length || !!data.removedPackages?.length
+  return data?.dryRun === false && (packagesSwitched(result) || !!data.removedRefs?.length || !!data.removedPackages?.length
     || !!data.settings?.some((item) => item.status === 'reverted'));
 }
 
@@ -208,18 +216,27 @@ export function rollbackFoundNoRun(result: RollbackResult): boolean {
   return result.envelope?.error?.code === 'GENERATION_NOT_FOUND';
 }
 
-/** What the engine says about a rollback, once each: its error can repeat a warning. */
+/** What the engine says about a rollback, once each: its error can repeat one warning or several. */
 export function rollbackNotes(result: RollbackResult | null | undefined): string[] {
   const message = result && !result.success ? engineRefusal(result).message : undefined;
   // The engine's own rollback result repeats the apply's note about the user bin folder (engines before 2.35.7).
   // An undo may have removed the commands that note advises about, so it is not shown as current.
   return [...new Set(result?.envelope?.data?.warnings?.filter((warning) => warning.code !== 'user_bin_not_on_path').map((warning) => warning.message))]
-    .filter((text) => text !== message);
+    .filter((text) => !message?.includes(text));
 }
 
-/** Whether a rollback undoes an interrupted restore before its own work, or did. */
-export function finishesRestore(result: RollbackResult | null | undefined): boolean {
+/** Whether a rollback changes something of an interrupted restore back before its own work, or did. */
+export function putsRestoreBack(result: RollbackResult | null | undefined): boolean {
   return !!result?.envelope?.data?.warnings?.some((warning) => warning.code === 'interrupted_restore_undone');
+}
+
+/**
+ * Whether a rollback finishes an interrupted restore, or did. A setting of that restore that changed since is
+ * kept, and its warning names no module: one with a module is about an app preference of the run itself.
+ */
+export function finishesRestore(result: RollbackResult | null | undefined): boolean {
+  return putsRestoreBack(result)
+    || !!result?.envelope?.data?.warnings?.some((warning) => warning.code === 'setting_conflict' && !warning.moduleId);
 }
 
 /**
