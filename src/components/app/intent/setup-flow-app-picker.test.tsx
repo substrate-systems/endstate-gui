@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderWithProviders, screen, waitFor } from '../../../test/test-utils';
+import { renderWithProviders, screen, waitFor, within } from '../../../test/test-utils';
 import userEvent from '@testing-library/user-event';
 import { SetupFlow } from './setup-flow';
 
@@ -253,7 +253,7 @@ describe('SetupFlow — per-app picker', () => {
 
       const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
       await userEvent.click(appsAndSettingsRadio);
-      await userEvent.click(await screen.findByRole('checkbox', { name: /^Git$/ }));
+      expect(await screen.findByRole('checkbox', { name: /^Git$/ })).toBeChecked();
 
       await userEvent.click(screen.getByTestId('app-picker-checkbox-firefox'));
       await userEvent.click(screen.getByTestId('setup-flow-apply'));
@@ -278,7 +278,7 @@ describe('SetupFlow — per-app picker', () => {
       await renderToPreviewDone({ onPreview, applyOnlySupported: true });
 
       await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
-      await userEvent.click(await screen.findByRole('checkbox', { name: /^Git$/ }));
+      expect(await screen.findByRole('checkbox', { name: /^Git$/ })).toBeChecked();
       await userEvent.click(screen.getByTestId('app-picker-select-none'));
 
       expect(screen.getByTestId('setup-flow-apply')).toBeDisabled();
@@ -352,6 +352,125 @@ describe('SetupFlow — per-app picker', () => {
 });
 
 /**
+ * A profile saved on another system: the plan installs some apps and skips others. A tick on a
+ * skipped app would promise an install that never happens, so the picker leaves those apps out.
+ */
+describe('SetupFlow — apps the plan skips', () => {
+  const genericNote = 'Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.';
+  const names: Record<string, string | undefined> = {
+    'amber-editor': 'Amber Editor', 'birch-notes': 'Birch Notes', 'cobalt-browser': 'Cobalt Browser', 'dune-driver': undefined, 'ember-viewer': 'Ember Viewer',
+  };
+
+  /** The dry run for these choices: Cobalt Browser installs once a counterpart is chosen for it. */
+  function plan(chosen: boolean) {
+    const mapping = (source: string, rest: object) => ({ sourceId: `winget:${source}`, moduleId: '', ...rest });
+    const suggestions = [{ id: 'open-browser', name: 'Open Browser', note: 'Sign in again.' }];
+    const actions = [
+      { id: 'amber-editor', ref: 'org.example.Amber', status: 'to_install', mapping: mapping('Example.Amber', { class: 'exact' }) },
+      { id: 'birch-notes', ref: 'org.example.Birch', status: 'present', mapping: mapping('Example.Birch', { class: 'exact' }) },
+      chosen
+        ? { id: 'cobalt-browser', ref: 'org.example.Open', status: 'to_install', mapping: mapping('Example.Cobalt', { class: 'lossy', alternative: 'open-browser', suggestions }) }
+        : { id: 'cobalt-browser', ref: null, status: 'skipped', reason: 'unsupported_on_linux', message: `No linux install in the catalogue: ${genericNote}`, mapping: mapping('Example.Cobalt', { class: 'unsupported', reason: 'unsupported_on_linux', note: genericNote, suggestions }) },
+      { id: 'dune-driver', ref: null, status: 'skipped', reason: 'unsupported_on_linux', mapping: mapping('Example.Dune', { class: 'unsupported', reason: 'unsupported_on_linux', note: 'Stays on Windows. It is a driver for hardware that Linux already supports.' }) },
+      { id: 'ember-viewer', ref: 'org.example.Birch', status: 'skipped', reason: 'duplicate_package', mapping: mapping('Example.Ember', { class: 'exact', reason: 'duplicate_package', note: 'same package as birch-notes' }) },
+      // A package from the source system's own list: the profile holds no app for it.
+      { id: 'apt:example-tool', ref: null, name: 'apt:example-tool', status: 'skipped', reason: 'unsupported_on_linux', mapping: { sourceId: 'apt:example-tool', moduleId: '', class: 'unsupported', reason: 'unsupported_on_linux' } },
+    ].map((action) => ({ type: 'install', name: names[action.id], ...action }));
+    return {
+      installed: chosen ? 2 : 1,
+      alreadyPresent: 1,
+      // The engine keys a row by its package ref when the plan acts on it, else by the app id.
+      appEvents: actions.map((action, i) => ({
+        app: action.status === 'skipped' ? action.id : action.ref!,
+        action: action.status,
+        statusKey: action.status as 'skipped' | 'present' | 'to_install',
+        name: action.name,
+        timestamp: i,
+      })),
+      actions,
+      authoredAppIds: Object.keys(names),
+      destinationChoices: chosen ? { 'winget:Example.Cobalt': { alternative: 'open-browser' } } : {},
+    };
+  }
+
+  const applied = () => vi.fn().mockResolvedValue({ installed: 1, alreadyPresent: 1, failed: 0, skipped: 4, appEvents: [] });
+  const list = () => screen.getByText(/^\d+ of \d+ selected$/).closest('[data-testid="app-picker-header"]')!.parentElement!;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('gives a skipped app no tick and counts only the apps a tick affects', async () => {
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(plan(false)), applyOnlySupported: true });
+
+    expect(screen.getByTestId('app-picker-count')).toHaveTextContent('2 of 2 selected');
+    expect(screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))).toEqual(['Include Amber Editor', 'Include Birch Notes']);
+
+    await userEvent.click(screen.getByTestId('app-picker-select-none'));
+    expect(screen.getByTestId('app-picker-count')).toHaveTextContent('0 of 2 selected');
+    await userEvent.click(screen.getByTestId('app-picker-select-all'));
+    expect(screen.getByTestId('app-picker-count')).toHaveTextContent('2 of 2 selected');
+  });
+
+  it('applies the whole profile while every tick is on', async () => {
+    const onApply = applied();
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(plan(false)), onApply, applyOnlySupported: true });
+
+    await userEvent.click(screen.getByTestId('setup-flow-apply'));
+    expect(onApply).toHaveBeenCalledWith(mockProfile, undefined);
+  });
+
+  it('keeps the skipped apps of the profile in a subset run, without a package the profile holds no app for', async () => {
+    const onApply = applied();
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(plan(false)), onApply, applyOnlySupported: true });
+
+    await userEvent.click(screen.getByTestId('app-picker-checkbox-birch-notes'));
+    await userEvent.click(screen.getByTestId('setup-flow-apply'));
+    expect(onApply).toHaveBeenCalledWith(mockProfile, { onlyAppIds: ['amber-editor', 'cobalt-browser', 'dune-driver', 'ember-viewer'] });
+  });
+
+  it('ticks a skipped app once a choice makes it installable, and leaves the other ticks as they were', async () => {
+    const onPreview = vi.fn().mockResolvedValueOnce(plan(false)).mockResolvedValueOnce(plan(true));
+    const onApply = applied();
+    await renderToPreviewDone({ onPreview, onApply, applyOnlySupported: true });
+    await userEvent.click(screen.getByTestId('app-picker-checkbox-amber-editor'));
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'Destination choice for Cobalt Browser' }));
+    await userEvent.click(await screen.findByRole('option', { name: /Open Browser/ }));
+
+    expect(await screen.findByTestId('app-picker-checkbox-cobalt-browser')).toBeChecked();
+    expect(screen.getByTestId('app-picker-checkbox-amber-editor')).not.toBeChecked();
+    expect(screen.getByTestId('app-picker-count')).toHaveTextContent('2 of 3 selected');
+    await userEvent.click(screen.getByTestId('setup-flow-apply'));
+    expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({ onlyAppIds: ['birch-notes', 'cobalt-browser', 'dune-driver', 'ember-viewer'] }));
+  });
+
+  it('shows why each app is skipped, in words that fit the screen', async () => {
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(plan(false)), applyOnlySupported: true });
+
+    const rows = within(list() as HTMLElement);
+    expect(rows.getByText('Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead.')).toBeInTheDocument();
+    expect(rows.getByText('Stays on Windows. It is a driver for hardware that Linux already supports.')).toBeInTheDocument();
+    expect(rows.getByText('Another app in this setup uses the same package.')).toBeInTheDocument();
+    expect(rows.getByText('same package as “Birch Notes”')).toBeInTheDocument();
+    expect(rows.getByText('This package is unavailable on Linux.')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/choices file/i);
+  });
+
+  it('gives a program one name in both lists, and its id when the engine sends no name', async () => {
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(plan(false)), applyOnlySupported: true });
+
+    const matches = within(screen.getByRole('region', { name: 'Destination matches' }));
+    const rows = within(list() as HTMLElement);
+    for (const name of ['Amber Editor', 'Birch Notes', 'Cobalt Browser', 'dune-driver', 'Ember Viewer', 'example-tool']) {
+      expect(matches.getByText(name)).toBeInTheDocument();
+      expect(rows.getByText(name)).toBeInTheDocument();
+    }
+    expect(document.body).not.toHaveTextContent('winget:');
+  });
+});
+
+/**
  * The "N apps" chip clears the filters, so it counts every app row the cleared
  * list shows: a manual app the engine skipped is an app row too.
  */
@@ -391,14 +510,15 @@ describe('SetupFlow — preview "N apps" chip', () => {
     expect(screen.getByText('Lightroom Classic')).toBeInTheDocument();
   });
 
-  it('counts a selected manual app with the per-app picker on', async () => {
+  it('counts a skipped manual app with the per-app picker on, and gives it no tick', async () => {
     const onPreview = vi.fn().mockResolvedValue(makePreviewWithManualApp());
     await renderToPreviewDone({ onPreview, applyOnlySupported: true });
 
     expect(screen.getByRole('button', { name: '3 apps' })).toBeInTheDocument();
     expect(appRowLabels()).toHaveLength(3);
 
-    await userEvent.click(screen.getByTestId('app-picker-checkbox-lightroom'));
+    expect(screen.queryByTestId('app-picker-checkbox-lightroom')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('app-picker-checkbox-git-git'));
     expect(screen.getByRole('button', { name: '2 apps' })).toBeInTheDocument();
   });
 });

@@ -85,7 +85,10 @@ test('a chosen Windows setting reaches the engine by full ID and its results lis
   await expect(page.getByText('This profile includes settings for 1 app and 2 Windows settings')).toBeVisible();
 
   await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
+  // The settings of an app come with the choice. Settings that change this computer itself wait for a tick.
+  await page.getByTestId('config-module-toggle-all').first().click();
   const windowsChoices = page.locator('[data-testid="config-module-selector-windows"]');
+  await expect(windowsChoices.getByRole('checkbox', { checked: true })).toHaveCount(0);
   await windowsChoices.getByRole('button', { name: 'Select all' }).click();
   await page.locator('[data-testid="setup-flow-apply"]').click();
 

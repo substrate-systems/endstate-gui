@@ -32,6 +32,21 @@ describe('DestinationSetupDetails on a cross-OS preview', () => {
   });
 });
 
+describe('names that a setup brings', () => {
+  const odd = { ...crossOsAction, name: 'Photo\n\u202Eeditor', ref: 'photo\u202E-editor' };
+
+  it('shows them in plain characters on one line', () => {
+    renderWithProviders(<DestinationSetupDetails actions={[odd]} choices={{}} onChange={vi.fn()} />);
+    expect(screen.getByRole('combobox', { name: 'Destination choice for Photo editor' })).toBeInTheDocument();
+    expect(screen.getByText('Matched package · photo-editor')).toBeInTheDocument();
+  });
+
+  it('names the app of a setting in the same way', () => {
+    renderWithProviders(<SetupSettingResults actions={[odd]} items={[{ appId: odd.id, id: 'font\nsize', status: 'applied' }]} />);
+    expect(screen.getByText('Photo editor · font size')).toBeInTheDocument();
+  });
+});
+
 describe('SetupSettingResults playback device choice', () => {
   // The setting names its app by `appId`, the id of the run's action; the action's own source id may differ.
   const player = { ...crossOsAction, id: 'player', name: 'Player', ref: 'org.example.Player', mapping: { sourceId: 'linux:flatpak:other.Player', class: 'exact', moduleId: 'apps.player' } };
@@ -96,6 +111,20 @@ describe('DestinationSetupDetails on a skipped row', () => {
   });
 });
 
+describe('DestinationSetupDetails on text written for the command line', () => {
+  const noted = (note: string) => ({ ...skippedCatalogRow, mapping: { ...skippedCatalogRow.mapping, note } });
+
+  it.each([
+    ['Not installed. You can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.', 'Not installed. You can choose a counterpart instead.'],
+    ['Not installed. You can choose a counterpart instead: name one in your choices file. Example Disc needs an administrator step.', 'Not installed. You can choose a counterpart instead. Example Disc needs an administrator step.'],
+    ['Not installed. Name one in your choices file.', 'Not installed.'],
+    ['Not installed. Start it yourself: run `example-tool --login`.', 'Not installed. Start it yourself: run `example-tool --login`.'],
+  ])('leaves out the choices file and nothing else: %s', (note, shown) => {
+    renderWithProviders(<DestinationSetupDetails actions={[noted(note)]} />);
+    expect(screen.getByText(shown)).toBeInTheDocument();
+  });
+});
+
 describe('DestinationSetupDetails on a package left to the user', () => {
   // The engine names such a row by its `<manager>:<name>` identity, id, name and sourceId alike.
   const packageRow = {
@@ -126,11 +155,12 @@ describe('DestinationSetupDetails on a package left to the user', () => {
     expect(screen.getByText('You chose to skip this package.')).toBeInTheDocument();
   });
 
-  it('keeps another app id with a colon as it is', () => {
+  it('names an app the engine sent no name for by its id, not by its source package', () => {
     const action = { ...packageRow, id: 'tool', name: undefined, mapping: { ...packageRow.mapping, sourceId: 'winget:Example.ObscureTool' } };
     renderWithProviders(<DestinationSetupDetails actions={[action]} />);
 
-    expect(screen.getByText('winget:Example.ObscureTool')).toBeInTheDocument();
+    expect(screen.getByText('tool')).toBeInTheDocument();
+    expect(screen.queryByText(/winget:/)).toBeNull();
   });
 });
 
@@ -141,5 +171,63 @@ describe('SetupSettingResults for a setting that names only its module', () => {
 
     expect(screen.getByText('Example Tool · editor.fontSize')).toBeInTheDocument();
     expect(screen.queryByText(/apps\.example-tool/)).toBeNull();
+  });
+});
+
+describe('reasons of a program that was skipped or failed', () => {
+  const action = (reason: string) => ({ ...crossOsAction, status: 'skipped', reason });
+
+  it.each([
+    ['backend_unavailable', 'This computer is not set up for it yet.'],
+    ['build_failed', "Couldn't download or build this app."],
+    ['file_conflict', 'Another app already provides one of its files.'],
+  ])('reads %s in plain words on its card and its settings row', (reason, text) => {
+    renderWithProviders(
+      <>
+        <DestinationSetupDetails actions={[action(reason)]} />
+        <SetupSettingResults items={[{ id: 'editor.fontSize', appId: 'vscodium-vscodium', status: 'skipped', reason }]} actions={[action(reason)]} />
+      </>,
+    );
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Settings outcomes' })).toHaveTextContent(text);
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
+  });
+});
+
+describe('reasons on settings rows', () => {
+  const row = (reason: string, extra: object = {}) =>
+    ({ appId: 'vscodium-1', moduleId: 'apps.vscodium', id: 'editor.fontSize', status: 'skipped', reason, ...extra });
+
+  it.each([
+    ['setting_target_changed', 'The setting has moved since setup, so its value stays.'],
+    ['settings_file_moved', 'The settings folder is not the one setup used.'],
+    ['app_version_unsupported', 'The installed version is too old. Update the app, then try again.'],
+    ['process_observation_failed', 'Endstate could not check whether the app is open. Close it, then try again.'],
+    ['recovery_required', 'An interrupted restore has to be finished first.'],
+    ['desktop_change_refused', 'The desktop refused this change.'],
+  ])('says %s in plain words', (reason, text) => {
+    renderWithProviders(<SetupSettingResults items={[row(reason)]} />);
+    expect(screen.getByRole('listitem')).toHaveTextContent(text);
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
+  });
+
+  it('shows the engine\'s warning message for a code it does not know', () => {
+    renderWithProviders(
+      <SetupSettingResults
+        items={[row('invented_future_reason')]}
+        warnings={[
+          { code: 'invented_future_reason', message: 'Another app holds this setting.', moduleId: 'apps.other' },
+          { code: 'invented_future_reason', message: 'Sign out, then try again.', moduleId: 'apps.vscodium' },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('listitem')).toHaveTextContent('Sign out, then try again.');
+    expect(screen.queryByText(/invented_future_reason|Another app holds/)).toBeNull();
+  });
+
+  it('says that it cannot explain an unknown code that came without a message, and never prints the code', () => {
+    renderWithProviders(<SetupSettingResults items={[row('invented_future_reason')]} />);
+    expect(screen.getByRole('listitem')).toHaveTextContent('This version of Endstate cannot explain why. Update the app.');
+    expect(screen.queryByText(/invented_future_reason/)).toBeNull();
   });
 });

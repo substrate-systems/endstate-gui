@@ -1,0 +1,350 @@
+{
+ "inspect": {
+  "profile": {
+   "name": "example",
+   "capturedAt": "2026-03-14T09:00:00Z",
+   "manifestVersion": 1,
+   "manifestPath": "/mnt/profile/manifest.jsonc"
+  },
+  "apps": [
+   {
+    "id": "app:7zip-7zip:1",
+    "manifestAppId": "7zip-7zip",
+    "displayName": "7-Zip",
+    "packageRefs": [
+     "7zip.7zip"
+    ],
+    "hasSettings": false
+   },
+   {
+    "id": "app:git-git:1",
+    "manifestAppId": "git-git",
+    "displayName": "Git",
+    "packageRefs": [
+     "Git.Git"
+    ],
+    "hasSettings": false
+   },
+   {
+    "id": "app:microsoft-powertoys:1",
+    "manifestAppId": "microsoft-powertoys",
+    "displayName": "PowerToys",
+    "packageRefs": [
+     "Microsoft.PowerToys"
+    ],
+    "hasSettings": false
+   },
+   {
+    "id": "app:videolan-vlc:1",
+    "manifestAppId": "videolan-vlc",
+    "displayName": "VLC media player",
+    "packageRefs": [
+     "VideoLAN.VLC"
+    ],
+    "hasSettings": false
+   }
+  ],
+  "settingsApps": [],
+  "warnings": [],
+  "summary": {
+   "appCount": 4,
+   "settingsRowCount": 0,
+   "verifiedSettingsAppCount": 0,
+   "unidentifiedSettingsRowCount": 0
+  }
+ },
+ "apply": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": ""
+   },
+   "summary": {
+    "total": 4,
+    "success": 0,
+    "skipped": 2,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "git-git",
+     "ref": "git",
+     "driver": "nix",
+     "name": "Git",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Git.Git",
+      "class": "exact",
+      "moduleId": "apps.git"
+     }
+    },
+    {
+     "id": "videolan-vlc",
+     "ref": "org.videolan.VLC",
+     "driver": "flatpak",
+     "name": "VLC media player",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:VideoLAN.VLC",
+      "class": "exact",
+      "moduleId": "apps.vlc"
+     }
+    },
+    {
+     "id": "7zip-7zip",
+     "ref": null,
+     "driver": "catalog",
+     "name": "7-Zip",
+     "status": "skipped",
+     "reason": "consent_required",
+     "message": "This mapping needs approval in the destination profile (module apps.7zip): The Linux package installs the 7-Zip command-line tool. The Windows File Manager and its settings are unavailable.",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:7zip.7zip",
+      "reason": "consent_required",
+      "class": "lossy",
+      "moduleId": "apps.7zip",
+      "note": "The Linux package installs the 7-Zip command-line tool. The Windows File Manager and its settings are unavailable."
+     }
+    },
+    {
+     "id": "microsoft-powertoys",
+     "ref": null,
+     "driver": "catalog",
+     "name": "PowerToys",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.powertoys): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out. KRunner installs through the system package manager and needs an administrator step that you approve.",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Microsoft.PowerToys",
+      "reason": "unsupported_on_linux",
+      "suggestions": [
+       {
+        "id": "krunner",
+        "name": "KRunner",
+        "note": "KRunner provides search on Plasma. Use KWin for tiling and window rules. The rest of the utilities do not transfer.",
+        "platform": "linux",
+        "from": [
+         "winget:Microsoft.PowerToys",
+         "winget:XP89DCGQ3K6VLD"
+        ],
+        "install": {
+         "ref": "plasma-workspace",
+         "driver": "packagekit"
+        }
+       }
+      ],
+      "class": "unsupported",
+      "moduleId": "apps.powertoys",
+      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out. KRunner installs through the system package manager and needs an administrator step that you approve."
+     }
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "7zip-7zip",
+    "driver": "catalog",
+    "name": "7-Zip",
+    "status": "skipped",
+    "reason": "consent_required",
+    "message": "This mapping needs approval in the destination profile (module apps.7zip): The Linux package installs the 7-Zip command-line tool. The Windows File Manager and its settings are unavailable."
+   },
+   {
+    "event": "item",
+    "id": "microsoft-powertoys",
+    "driver": "catalog",
+    "name": "PowerToys",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.powertoys): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out. KRunner installs through the system package manager and needs an administrator step that you approve."
+   },
+   {
+    "event": "item",
+    "id": "git",
+    "driver": "nix",
+    "name": "Git",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "org.videolan.VLC",
+    "driver": "flatpak",
+    "name": "VLC media player",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 4,
+    "success": 2,
+    "skipped": 2,
+    "failed": 0
+   }
+  ]
+ },
+ "restore": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": ""
+   },
+   "summary": {
+    "total": 4,
+    "success": 0,
+    "skipped": 2,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "git-git",
+     "ref": "git",
+     "driver": "nix",
+     "name": "Git",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Git.Git",
+      "class": "exact",
+      "moduleId": "apps.git"
+     }
+    },
+    {
+     "id": "videolan-vlc",
+     "ref": "org.videolan.VLC",
+     "driver": "flatpak",
+     "name": "VLC media player",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:VideoLAN.VLC",
+      "class": "exact",
+      "moduleId": "apps.vlc"
+     }
+    },
+    {
+     "id": "7zip-7zip",
+     "ref": null,
+     "driver": "catalog",
+     "name": "7-Zip",
+     "status": "skipped",
+     "reason": "consent_required",
+     "message": "This mapping needs approval in the destination profile (module apps.7zip): The Linux package installs the 7-Zip command-line tool. The Windows File Manager and its settings are unavailable.",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:7zip.7zip",
+      "reason": "consent_required",
+      "class": "lossy",
+      "moduleId": "apps.7zip",
+      "note": "The Linux package installs the 7-Zip command-line tool. The Windows File Manager and its settings are unavailable."
+     }
+    },
+    {
+     "id": "microsoft-powertoys",
+     "ref": null,
+     "driver": "catalog",
+     "name": "PowerToys",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.powertoys): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out. KRunner installs through the system package manager and needs an administrator step that you approve.",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Microsoft.PowerToys",
+      "reason": "unsupported_on_linux",
+      "suggestions": [
+       {
+        "id": "krunner",
+        "name": "KRunner",
+        "note": "KRunner provides search on Plasma. Use KWin for tiling and window rules. The rest of the utilities do not transfer.",
+        "platform": "linux",
+        "from": [
+         "winget:Microsoft.PowerToys",
+         "winget:XP89DCGQ3K6VLD"
+        ],
+        "install": {
+         "ref": "plasma-workspace",
+         "driver": "packagekit"
+        }
+       }
+      ],
+      "class": "unsupported",
+      "moduleId": "apps.powertoys",
+      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out. KRunner installs through the system package manager and needs an administrator step that you approve."
+     }
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "7zip-7zip",
+    "driver": "catalog",
+    "name": "7-Zip",
+    "status": "skipped",
+    "reason": "consent_required",
+    "message": "This mapping needs approval in the destination profile (module apps.7zip): The Linux package installs the 7-Zip command-line tool. The Windows File Manager and its settings are unavailable."
+   },
+   {
+    "event": "item",
+    "id": "microsoft-powertoys",
+    "driver": "catalog",
+    "name": "PowerToys",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.powertoys): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out. KRunner installs through the system package manager and needs an administrator step that you approve."
+   },
+   {
+    "event": "item",
+    "id": "git",
+    "driver": "nix",
+    "name": "Git",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "org.videolan.VLC",
+    "driver": "flatpak",
+    "name": "VLC media player",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 4,
+    "success": 2,
+    "skipped": 2,
+    "failed": 0
+   }
+  ]
+ }
+}

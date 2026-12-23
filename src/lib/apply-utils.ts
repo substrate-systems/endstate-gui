@@ -1,4 +1,5 @@
 import type { ApplyAction, ApplyItem, RestoreResultStatus } from '../types';
+import { plainName } from './setup-text';
 import { packageRowIdentity } from './source-inventory';
 import type { EngineItemStatus, ItemEvent, EnginePhase } from './streaming-events';
 import type { SettingsKind } from './settings-kind';
@@ -408,6 +409,14 @@ function failedText(kind: AppFailureKind, noun: RowNoun): string {
   return `Couldn't ${kind} this ${noun}`;
 }
 
+/** A failure reason that the row says in plain words; the hover title keeps the engine's message. */
+function failureReasonText(reason: string | null | undefined, noun: RowNoun): string | null {
+  if (reason === 'build_failed') return `Couldn't download or build this ${noun}`;
+  if (reason === 'file_conflict') return 'Another app already provides one of its files';
+  if (reason === 'recovery_required') return 'An interrupted restore has to be finished first';
+  return null;
+}
+
 function failureKindForPhase(phase: EnginePhase | undefined): AppFailureKind {
   return phase === 'plan' ? 'check' : phase === 'verify' ? 'verify' : phase === 'capture' ? 'capture' : 'install';
 }
@@ -421,8 +430,9 @@ function failureText(
   message: string | null | undefined,
   kind: AppFailureKind,
   row: { noun: RowNoun; manager?: string },
+  reason: string | null | undefined,
 ): Pick<AppEvent, 'secondary' | 'title'> {
-  const text = failedText(kind, row.noun);
+  const text = failureReasonText(reason, row.noun) ?? failedText(kind, row.noun);
   const detail = message?.trim();
   return {
     secondary: row.manager ? `${row.manager} · ${text}` : text,
@@ -443,9 +453,12 @@ function rowIdentity(name: string | undefined, id: string): {
   label: Pick<AppEvent, 'name' | 'secondary'>;
 } {
   const pkg = packageRowIdentity({ id, name });
-  return pkg
-    ? { noun: 'package', manager: pkg.manager, shown: pkg.name, label: { name: pkg.name, secondary: pkg.manager } }
-    : { noun: 'app', shown: name || id, label: name ? { name } : {} };
+  if (pkg) {
+    const [shown, manager] = [plainName(pkg.name), plainName(pkg.manager)];
+    return { noun: 'package', manager, shown, label: { name: shown, secondary: manager } };
+  }
+  const label = plainName(name);
+  return { noun: 'app', shown: label || plainName(id), label: label ? { name: label } : {} };
 }
 
 /**
@@ -482,7 +495,7 @@ export function itemEventToAppEvent(event: ItemEvent, phase?: EnginePhase): AppE
     reason: event.reason,
     ...row.label,
     driver: event.driver,
-    ...(statusKey === 'failed' ? failureText(row.shown, event.message, failureKind, row) : {}),
+    ...(statusKey === 'failed' ? failureText(row.shown, event.message, failureKind, row, event.reason) : {}),
   };
 }
 
@@ -1178,10 +1191,11 @@ export function reconcileLiveActivity(
       ...(statusKey === 'failed'
         ? {
             ...failureText(
-              row.noun === 'package' ? row.shown : (action.name ?? existing?.name ?? action.id),
+              row.noun === 'package' ? row.shown : plainName(action.name, existing?.name, action.id),
               action.message,
               dryRun ? 'check' : 'install',
               row,
+              action.reason ?? existing?.reason,
             ),
             ...(!action.message?.trim() && existing?.title ? { title: existing.title } : {}),
           }

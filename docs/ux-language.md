@@ -1,7 +1,7 @@
 # Endstate UX Language & Status Contract
 
 **Status:** Locked  
-**Last Updated:** 2026-10-21
+**Last Updated:** 2026-12-22
 
 This document is the **single source of truth** for status/phase semantics across Endstate GUI and engine. It defines:
 - How engine events map to UI labels and colors
@@ -38,6 +38,13 @@ For the low-level JSONL event schema, see `../endstate/docs/event-contract.md`.
 - Missing (app not installed - needs action)
 - Failed (verification error)
 
+### Undo (result titles: "what did the undo do?")
+The first one that fits is the title:
+- Undo ran into a problem (a live command returned an error or no answer)
+- Nothing was undone (no answer shows that something went back)
+- Partly undone (something went back, and a part of the setup that was asked for failed, waits, was kept or did not run)
+- Undo finished (something went back, and none of the above)
+
 ## Rules
 
 - Preview shows decisions only (no “would”, no in-progress verbs).
@@ -72,6 +79,9 @@ Emitted in `item` events via `reason` field (nullable):
 - `"sensitive_excluded"` - Excluded for security
 - `"detected"` - Found during capture
 - `"manual_required"` - App cannot be auto-installed; needs manual action
+- `"backend_unavailable"` - The computer is not set up to install it; skipped. Where the one-time setup exists the row reads “Needs the one-time setup”
+- `"build_failed"` - Its package could not be downloaded or built
+- `"file_conflict"` - Another package already provides one of its files
 - `null` - No specific reason
 
 ### Engine Phase Enum
@@ -294,7 +304,7 @@ was installed”, so it never claims a completed setup.
   terminal (`restored`/`skipped_*`/`failed`) events share a stable identity
   (target path) and **update one row in place** — they never append a duplicate.
 
-#### Settings that belong to no app (Windows settings)
+#### Settings that belong to no app (Windows and desktop settings)
 
 A module ID is `<tier>.<name>`. Modules of the `apps` tier, and IDs without a
 tier from older engines, hold an app's settings. Modules of any other tier hold
@@ -304,6 +314,7 @@ reads the tier only through `src/lib/settings-kind.ts` and shows these groups:
 | Tier | Group heading | One / many | Entry noun |
 |------|---------------|------------|------------|
 | `windows-settings` | Windows settings | Windows setting / Windows settings | value / values |
+| `desktop` | Desktop settings | desktop setting / desktop settings | value / values |
 | any other non-app tier | Other settings | other setting / other settings | entry / entries |
 
 - **Profile contents:** the group has its own tab and count badge beside Apps
@@ -365,7 +376,10 @@ follow these rules:
   preview or dry run, which install nothing. The engine's message can name
   installer paths, so it appears only in the hover title, as on a registry
   restore row. A failure with no engine message keeps the same wording, with
-  “(no details provided)” added: never “Install failed” in a preview.
+  “(no details provided)” added: never “Install failed” in a preview. A row
+  with the reason `build_failed` reads “Couldn’t download or build this app”,
+  and one with `file_conflict` reads “Another app already provides one of its
+  files”.
 - **Quiet rows.** A results row shows the status label and the name, and
   secondary text only on a failure. A results row has no settings icon,
   because the settings rows themselves list under the apps. A preview app row
@@ -408,6 +422,12 @@ reason for every kind keeps those rows out of the quiet line and out of the
   “N of them were saved before…” when only some are, and no second sentence when
   none is. It is calm and muted, never a warning or a card
   (`ux-guardrails.md`, “Treating Normal Outcomes as Errors”).
+- **The choice to restore settings is the consent.** It checks the settings of
+  every app that the engine can bring back. When one of the checked modules is
+  `legacy_unverified`, the line below the choice reads “Endstate cannot check
+  that these settings fit the app versions here. It keeps a copy of what it
+  replaces, and Undo brings it back.” Otherwise it reads “Settings are backed up
+  first. You can revert at any time.”
 - **The section has no heading.** When no row needs the person, the section is
   that one line. When every row needs the person, the section is the cards.
 - **Details (preview and results).** With Show details on, the line has a
@@ -486,6 +506,21 @@ Artifact visibility is required (the produced artifact is always surfaced).
 - **CONFIRMED** = app is verified present (verify phase)
 
 **Never use "Installed" to mean "verified present".** These are distinct concepts.
+
+### 5. Undo Results
+
+**MUST rules:**
+- `undoResult` in `src/lib/undo-result.ts` writes the whole result of an undo: the title and one sentence for each fact. No screen derives a title or a result sentence of its own.
+- The result states what the undo did, as the live answers say it. It never says that the computer, or the setup, is as it was before: only the engine can know that. So no title is "Undone".
+- Each fact copies one field of the engine's live answer. A preview, the setup's own result or the path of a copy never proves that something went back. Only the note on the files of Home Manager comes from the setup's own result.
+- A file or setting that the engine skipped reads "Left as it is", with its name. The engine gives one reason for all of them, so the result gives none.
+- An undo that has no part for apps says so. On Windows it names Windows Settings as the way to remove an app. On Linux and macOS it names Undo changes in the profile list.
+- What waits of another setup is a fact with its owner. It never changes the title.
+- A preview never says that files stay while it offers to put them back.
+- A sentence names a setup as the owner of a setting only when the entry or the answer names a run.
+- An error keeps the engine's message word for word. The facts beside it still say what went back.
+
+**Rationale:** The engine lists what it did, what waits and what it kept in separate fields. A sentence that combines them can claim more than the answer shows.
 
 ---
 
@@ -589,6 +624,9 @@ not a healthy or current-protection claim; there is no "all good" badge.
 - `getPhaseAwareStatusForEvent()` - Canonical resolution function
 - `engineStatusToStatusKey()` - Engine → GUI mapping
 
+**Undo results:** `src/lib/undo-result.ts`
+- `undoResult()` - Engine answers → title and facts
+
 **Engine code:** `engine/events.ps1`, `engine/apply.ps1`, `engine/verify.ps1`
 - `Write-ItemEvent` - Emits item events with status/reason
 - `Install-AppViaWinget` - Detects user_denied (heuristic)
@@ -599,7 +637,7 @@ not a healthy or current-protection claim; there is no "all good" badge.
 
 ### Tests
 
-**GUI:** `src/lib/status-contract.test.ts` (unit tests for critical mappings)
+**GUI:** `src/lib/status-contract.test.ts` (unit tests for critical mappings), `src/lib/undo-result.test.ts` (undo titles and facts for every engine answer)
 **Engine:** `tests/contract/EventsContract.Tests.ps1` (schema validation)
 
 ### Drift Prevention

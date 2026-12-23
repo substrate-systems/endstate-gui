@@ -34,6 +34,7 @@
 - [x] Exact subset id list passed to onApply; manual/config-only ids always included (and have no checkbox)
 - [x] Composition with restore intent (`restoreIntent` + `selectedModules` + `onlyAppIds` together)
 - [x] PRESENT app selectable and excludable
+- [x] Skipped app: no checkbox, not counted, kept in a subset's id list, checked once a choice makes it installable
 
 ### Task 6: Verification
 - [x] `npx tsc --noEmit` clean

@@ -1,3 +1,4 @@
+import type { BundleType as TauriBundleType } from '@tauri-apps/api/app';
 import type { StorageDestination } from './storage-destination';
 import { unsupportedSyncFolders } from './storage-destination';
 /**
@@ -215,6 +216,50 @@ export async function openFolder(path: string): Promise<{ ok: boolean; reason?: 
  */
 export async function openExternal(target: string): Promise<void> {
   await safeInvoke('open_external', { target });
+}
+
+/** How the Tauri bundler packaged the running app, as it stamps the type into the binary. */
+// Derived from Tauri's enum, so a renamed or added bundle type fails to compile instead of falling through to 'none'.
+export type BundleType = `${TauriBundleType}`;
+
+/**
+ * The runtime's own answer to "how was this app installed". `null` means the answer is
+ * unknown: a binary that no bundler stamped (a dev or `cargo build` binary), a web
+ * preview, or a runtime that cannot answer. Never inferred from the executable's path.
+ */
+export async function getBundleType(): Promise<BundleType | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    const { getBundleType: bundleType } = await import('@tauri-apps/api/app');
+    // The API types the result as always present, but the runtime returns null for an unstamped binary.
+    return ((await bundleType()) as BundleType | null) ?? null;
+  } catch (err) {
+    console.warn('[bundle-type] unavailable:', err);
+    return null;
+  }
+}
+
+/**
+ * Whether the running AppImage can be updated where it lies: its folder is writable and belongs to
+ * this person alone. A runtime that cannot answer counts as no.
+ */
+export async function canReplaceAppImage(): Promise<boolean> {
+  try {
+    return (await invoke<boolean>('can_replace_appimage')) === true;
+  } catch (err) {
+    console.warn('[updater] could not check the AppImage folder:', err);
+    return false;
+  }
+}
+
+/**
+ * Whether the webview runs on Linux, which a Tauri webview reports as WebKitGTK. Only the
+ * update gate asks, to tell an unstamped Linux binary from an unstamped Windows or macOS one.
+ * The engine's host OS cannot serve: it arrives only after the capabilities load, and the
+ * launch check runs before that.
+ */
+export function isLinuxRuntime(): boolean {
+  return typeof navigator !== 'undefined' && navigator.userAgent.includes('Linux');
 }
 
 export const invoke = safeInvoke;

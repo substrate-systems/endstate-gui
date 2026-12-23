@@ -142,10 +142,9 @@ if (await restoreRadio.count()) {
   // camera never holds on the dimmed re-previewing panel.
   await page.getByText('Preview complete').waitFor({ timeout: 90_000 });
   await hold(1200);
-  // Tick the settings module — the consent gesture is the storyboard's beat.
-  // Target the module row by its label; the row's checkbox toggles with it.
-  const moduleRow = page.getByText('Notepad++', { exact: true }).first();
-  if (await moduleRow.count()) { await moduleRow.click(); await hold(1200); }
+  // The choice is the consent and checks the settings of every app, so there is
+  // no box to tick. Hold on them: they are the storyboard's beat.
+  await hold(1200);
 }
 
 await page.getByRole('button', { name: /Apply changes/i }).hover(); // hover only — never apply

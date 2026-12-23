@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { describeEngineTarget } from './engine-target.cjs';
-import { reportAuditResult, run, validateCatalogMappingEnvelope } from './packaged-engine-checks.mjs';
+import {
+  reportAuditResult, run, validateCatalogMappingEnvelope, validateScheduleRegistration,
+} from './packaged-engine-checks.mjs';
 
 test('each platform keeps its sidecar name, and a deb sidecar cannot shadow a CLI install', async () => {
   const linux = describeEngineTarget('x86_64-unknown-linux-gnu');
@@ -65,4 +67,23 @@ test('a tool that fails without a message still fails with the stage it ran in',
     error => error.message.startsWith('extract the rpm: ') && error.message.includes('exited 1'),
   );
   assert.throws(() => run('endstate-no-such-tool', [], { stage: 'extract the rpm' }), /^Error: extract the rpm: /);
+});
+
+test('a schedule cannot be registered into the AppImage mount, and an installed package may register one', () => {
+  const capabilities = registration => ({ data: { features: { schedule: { registration } } } });
+  const refused = capabilities({ supported: false, reason: 'EPHEMERAL_EXECUTABLE' });
+  const available = capabilities({ supported: true, backend: 'systemd' });
+  // A runner without a user service manager is no reason to fault the package.
+  const unavailableHere = capabilities({ supported: false, reason: 'USER_MANAGER_UNAVAILABLE' });
+
+  assert.doesNotThrow(() => validateScheduleRegistration(refused, { insideAppImage: true }));
+  assert.throws(() => validateScheduleRegistration(available, { insideAppImage: true }), /temporary AppImage mount/);
+  assert.throws(() => validateScheduleRegistration(unavailableHere, { insideAppImage: true }), /temporary AppImage mount/);
+
+  assert.doesNotThrow(() => validateScheduleRegistration(available, { insideAppImage: false }));
+  assert.doesNotThrow(() => validateScheduleRegistration(unavailableHere, { insideAppImage: false }));
+  assert.throws(() => validateScheduleRegistration(refused, { insideAppImage: false }), /installed package/);
+
+  // An engine that predates the handshake says nothing, and silence is not a pass.
+  assert.throws(() => validateScheduleRegistration({ data: { features: {} } }, { insideAppImage: true }), /registration state/);
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -11,6 +11,29 @@ const RELEASE_TAG = '${{ needs.release-please.outputs.tag_name || github.event.i
 
 async function loadWorkflow(name) {
   return parse(await readFile(`.github/workflows/${name}.yml`, 'utf8'));
+}
+
+/** Workflows that build no release and hold no secret. Every other workflow and every shared action follows the release rules. */
+const OUTSIDE_THE_RELEASE = ['ci.yml', 'verify-engine-pin.yml'];
+
+/** Jobs that commit to a branch with the release App's token, so their checkout keeps it. Neither builds an installer. */
+const JOBS_THAT_PUSH = ['release-please.yml/release-please', 'engine-drift-check.yml/check-drift'];
+
+/** Every job of the release workflows and every shared action, as `{ where, workflow, job, steps }`. */
+async function releaseJobs() {
+  const files = (await readdir('.github/workflows')).filter((name) => !OUTSIDE_THE_RELEASE.includes(name));
+  const jobs = [];
+  for (const file of files) {
+    const workflow = parse(await readFile(`.github/workflows/${file}`, 'utf8'));
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      jobs.push({ where: `${file}/${name}`, workflow, job, steps: job.steps ?? [] });
+    }
+  }
+  for (const name of await readdir('.github/actions')) {
+    const action = parse(await readFile(`.github/actions/${name}/action.yml`, 'utf8'));
+    jobs.push({ where: name, workflow: {}, job: {}, steps: action.runs.steps });
+  }
+  return jobs;
 }
 
 function namedStep(job, name) {
@@ -65,14 +88,13 @@ test('release workflow runs release automation only for pushes', async () => {
   const tokenStep = namedStep(job, 'Mint GitHub App installation token');
   const releaseStep = namedStep(job, 'Run release-please');
   const releaseActions = Object.values(workflow.jobs)
-    .flatMap((candidate) => candidate.steps)
+    .flatMap((candidate) => candidate.steps ?? []) // a job that calls a reusable workflow has no steps
     .filter((step) => step.uses?.startsWith('googleapis/release-please-action@'));
 
   assert.equal(releaseActions.length, 1, 'release-please must have one combined invocation');
   assert.equal(tokenStep.if, PUSH_ONLY);
-  assert.equal(tokenStep.uses, 'actions/create-github-app-token@v1');
+  assert.ok(tokenStep.uses.startsWith('actions/create-github-app-token@'));
   assert.equal(releaseStep.if, PUSH_ONLY);
-  assert.equal(releaseStep.uses, 'googleapis/release-please-action@v4');
   assert.equal(releaseStep.id, 'release');
 
   assert.equal(job.outputs.release_created, '${{ steps.release.outputs.release_created }}');
@@ -82,7 +104,156 @@ test('release workflow runs release automation only for pushes', async () => {
     "${{ needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch' }}",
   );
   assert.equal(workflow.jobs.build.needs, 'release-please');
-  assert.equal(namedStep(workflow.jobs.build, 'Publish verified release').env.TAG, RELEASE_TAG);
+  assert.equal(namedStep(workflow.jobs.publish, 'Publish verified release').env.TAG, RELEASE_TAG);
+});
+
+test('the Linux build runs under the same condition as the Windows build, after it, and publishes nothing', async () => {
+  const { jobs } = await loadWorkflow('release-please');
+  const linux = await loadWorkflow('release-linux');
+
+  // After the Windows build: tauri-action rewrites latest.json from the copy on the release, so two builds at once would lose entries.
+  assert.deepEqual(jobs['build-linux'].needs, ['release-please', 'build']);
+  assert.equal(jobs['build-linux'].if, jobs.build.if);
+  assert.equal(jobs['build-linux'].uses, './.github/workflows/release-linux.yml');
+  assert.equal(jobs['build-linux'].with.tag_name, RELEASE_TAG);
+
+  // Only the publish job edits a release to non-draft, and it waits for every platform.
+  assert.deepEqual(jobs.publish.needs, ['release-please', 'build', 'build-linux']);
+  const publishers = Object.entries({ ...jobs, ...linux.jobs }).filter(([, job]) => (
+    (job.steps ?? []).some((step) => /--draft=false/.test(step.run ?? ''))
+  ));
+  assert.deepEqual(publishers.map(([name]) => name), ['publish']);
+
+  const build = linux.jobs.build;
+  const upload = build.steps.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
+  assert.equal(upload.with.releaseDraft, true);
+  assert.equal(upload.with.tagName, '${{ inputs.tag_name }}');
+  assert.equal(upload.with.args, '--bundles appimage,deb,rpm');
+  assert.equal(linux.jobs.lifecycle.needs, 'build');
+
+  // The package audit runs after the upload, so the signed packages are the ones audited.
+  const stepNames = build.steps.map((step) => step.name ?? step.uses);
+  assert.ok(stepNames.indexOf('./.github/actions/audit-linux-packages') > stepNames.indexOf(upload.name));
+});
+
+test('a release builds the commit it was cut from and passes each reusable workflow only the secrets it declares', async () => {
+  const { jobs } = await loadWorkflow('release-please');
+  const linux = await loadWorkflow('release-linux');
+  const rehearsal = await loadWorkflow('release-rehearsal');
+
+  // `main` moves on after a release is cut, so a build from `main` can differ between the two platforms; the run's own commit cannot.
+  const windowsCheckout = jobs.build.steps.find((step) => step.uses?.startsWith('actions/checkout@') && !step.with?.repository);
+  assert.equal(windowsCheckout.with.ref, '${{ github.sha }}');
+  assert.equal(jobs['build-linux'].with.ref, '${{ github.sha }}');
+
+  const declared = Object.keys(linux.on.workflow_call.secrets).sort();
+  for (const caller of [jobs['build-linux'], rehearsal.jobs.linux]) {
+    assert.notEqual(caller.secrets, 'inherit');
+    assert.deepEqual(Object.keys(caller.secrets).sort(), declared);
+  }
+});
+
+test('release workflows run other people\'s actions only at a fixed commit', async () => {
+  const moving = (await releaseJobs()).flatMap(({ where, job, steps }) => (
+    [job, ...steps]
+      .map((entry) => entry.uses)
+      .filter((uses) => uses && !uses.startsWith('./') && !/@[0-9a-f]{40}$/.test(uses))
+      .map((uses) => `${where}: ${uses}`)
+  ));
+  assert.deepEqual(moving, []);
+
+  for (const file of OUTSIDE_THE_RELEASE) {
+    const text = await readFile(`.github/workflows/${file}`, 'utf8');
+    assert.doesNotMatch(text, /secrets\.(?!GITHUB_TOKEN\b)/, `${file} holds a secret, so it has to follow the release rules`);
+  }
+});
+
+test('a checkout leaves no token in the working copy', async () => {
+  const kept = (await releaseJobs())
+    .filter(({ where }) => !JOBS_THAT_PUSH.includes(where))
+    .flatMap(({ where, steps }) => steps
+      .filter((step) => step.uses?.startsWith('actions/checkout@') && step.with?.['persist-credentials'] !== false)
+      .map(() => where));
+  assert.deepEqual(kept, []);
+});
+
+test('no workflow holds a separate token for the public engine repository', async () => {
+  for (const { where, workflow, job, steps } of await releaseJobs()) {
+    assert.doesNotMatch(JSON.stringify([workflow, job, steps]), /ENGINE_REPO_TOKEN|engine-repo-token/, where);
+  }
+});
+
+test('only the step that signs holds the signing key', async () => {
+  for (const { where, workflow, job, steps } of await releaseJobs()) {
+    assert.doesNotMatch(JSON.stringify([workflow.env, job.env]), /TAURI_SIGNING/, where);
+    for (const step of steps.filter((candidate) => JSON.stringify(candidate).includes('TAURI_SIGNING'))) {
+      const holds = `${where}: ${step.name ?? step.uses}`;
+      assert.match(step.run ?? '', /node scripts\/sign-installers\.mjs/, holds);
+      assert.doesNotMatch(step.run, /tauri build|npm ci/, holds);
+    }
+  }
+});
+
+test('a release builds with the pull-request command and no secret, then signs, then uploads', async () => {
+  const check = (await loadWorkflow('bundle-check')).jobs;
+  const platforms = [
+    { release: (await loadWorkflow('release-please')).jobs.build, tested: check['tauri-bundle'], bundles: 'msi,nsis' },
+    { release: (await loadWorkflow('release-linux')).jobs.build, tested: check['tauri-bundle-linux'], bundles: 'appimage,deb,rpm' },
+  ];
+  for (const { release, tested, bundles } of platforms) {
+    const only = (steps, matches) => {
+      const found = steps.filter(matches);
+      assert.equal(found.length, 1, `${bundles}: expected one matching step`);
+      return found[0];
+    };
+    const buildsApp = (step) => /tauri build/.test(step.run ?? '');
+    const build = only(release.steps, buildsApp);
+    const sign = only(release.steps, (step) => /sign-installers/.test(step.run ?? ''));
+    const upload = only(release.steps, (step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
+
+    assert.equal(build.run, only(tested.steps, buildsApp).run);
+    assert.ok(build.run.includes(`--bundles ${bundles} `));
+    assert.doesNotMatch(JSON.stringify(build), /secrets\.|github\.token/);
+
+    assert.equal(sign.run, `node scripts/sign-installers.mjs --bundles ${bundles}`);
+    assert.equal(sign.shell, 'bash'); // PowerShell, the default on Windows, would split the list at its comma
+    assert.deepEqual(sign.env, {
+      TAURI_SIGNING_PRIVATE_KEY: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}',
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}',
+    });
+
+    // The action runs this command where it would run a build, then uploads what it finds.
+    assert.equal(upload.with.tauriScript, 'node scripts/sign-installers.mjs --check');
+    assert.equal(upload.with.args, `--bundles ${bundles}`);
+    assert.deepEqual(Object.keys(upload.env), ['GITHUB_TOKEN']);
+
+    const order = [build, sign, upload].map((step) => release.steps.indexOf(step));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  }
+});
+
+test('the Fedora container that installs the rpm is pinned by digest', async () => {
+  const { jobs } = await loadWorkflow('linux-package-lifecycle');
+  assert.match(jobs.rpm.container, /@sha256:[0-9a-f]{64}$/);
+});
+
+test('the publish job verifies every platform before it publishes', async () => {
+  const { jobs } = await loadWorkflow('release-please');
+  const steps = jobs.publish.steps.map((step) => step.name ?? step.uses);
+  const verify = namedStep(jobs.publish, 'Verify installers + latest.json uploaded');
+
+  assert.ok(steps.indexOf('Verify installers + latest.json uploaded') < steps.indexOf('Publish verified release'));
+  assert.ok(verify.run.includes('--platform windows') && verify.run.includes('--platform linux'));
+});
+
+test('the rehearsal builds through the release workflow and never publishes', async () => {
+  const workflow = await loadWorkflow('release-rehearsal');
+
+  assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
+  assert.equal(workflow.jobs.linux.uses, './.github/workflows/release-linux.yml');
+  assert.equal(workflow.jobs.cleanup.if.includes('always()'), true);
+  const everyStep = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []).map((step) => step.run ?? '');
+  assert.equal(everyStep.some((run) => /--draft=false|--latest(?!=false)/.test(run)), false, 'a rehearsal step publishes');
 });
 
 test('release-please keeps the Rust lockfile package version synchronized', async () => {
@@ -99,17 +270,23 @@ test('release-please keeps the Rust lockfile package version synchronized', asyn
 });
 
 test('release workflow publishes only the current package tag as Latest', async () => {
-  const build = (await loadWorkflow('release-please')).jobs.build;
-  const upload = build.steps.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
-  const hold = namedStep(build, 'Hold release as draft until installers are verified');
-  const publish = namedStep(build, 'Publish verified release');
-  const backstop = namedStep(build, 'On failure, keep the release draft and out of Latest');
+  const { jobs } = await loadWorkflow('release-please');
+  const linux = (await loadWorkflow('release-linux')).jobs.build;
+  const upload = jobs.build.steps.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
+  const publish = namedStep(jobs.publish, 'Publish verified release');
+  const backstop = namedStep(jobs['hold-on-failure'], 'On failure, keep the release draft and out of Latest');
 
   assert.equal(upload.with.releaseDraft, true);
-  assert.equal(backstop.if, '${{ failure() || cancelled() }}');
+  assert.deepEqual(jobs['hold-on-failure'].needs, ['release-please', 'build', 'build-linux', 'publish']);
+  assert.ok(jobs['hold-on-failure'].if.startsWith('${{ (failure() || cancelled()) &&'));
 
-  // The pre-build hold and the failure backstop both leave the target a draft and out of Latest.
-  for (const holdingStep of [hold, backstop]) {
+  // Each platform's pre-build hold and the failure backstop leave the target a draft and out of Latest.
+  const holds = [
+    namedStep(jobs.build, 'Hold release as draft until installers are verified'),
+    namedStep(linux, 'Hold release as draft until packages are verified'),
+    backstop,
+  ];
+  for (const holdingStep of holds) {
     const { status, calls } = await runStepScript(holdingStep, { env: { TAG: 'gui-v1.0.0' } });
     assert.equal(status, 0);
     assert.deepEqual(calls, ['release edit gui-v1.0.0 --repo example/repository --draft=true --prerelease=false --latest=false']);
@@ -153,22 +330,65 @@ test('bundle workflow always reports a gate and builds Windows and Linux only wh
     assert.equal(jobs[bundleJob].needs, 'classify-bundle');
     assert.equal(jobs[bundleJob].if, "needs.classify-bundle.outputs.required == 'true'");
   }
-  assert.deepEqual(jobs['bundle-gate'].needs, ['classify-bundle', 'tauri-bundle', 'tauri-bundle-linux']);
+  // The installed-package check needs the Linux packages that tauri-bundle-linux uploads.
+  assert.deepEqual(jobs['linux-package-lifecycle'].needs, ['classify-bundle', 'tauri-bundle-linux']);
+  assert.equal(jobs['linux-package-lifecycle'].if, "needs.classify-bundle.outputs.required == 'true'");
+  // The update check builds its own throwaway versions; the journey drives the packages that tauri-bundle-linux uploads.
+  assert.equal(jobs['linux-update-build'].needs, 'classify-bundle');
+  assert.deepEqual(jobs['linux-update'].needs, ['classify-bundle', 'linux-update-build']);
+  assert.deepEqual(jobs['linux-journey'].needs, ['classify-bundle', 'tauri-bundle-linux']);
+  for (const installedJob of ['linux-update-build', 'linux-update', 'linux-journey']) {
+    assert.equal(jobs[installedJob].if, "needs.classify-bundle.outputs.required == 'true'", installedJob);
+  }
+  assert.deepEqual(jobs['bundle-gate'].needs, ['classify-bundle', 'tauri-bundle', 'tauri-bundle-linux', 'linux-package-lifecycle', 'linux-update', 'linux-journey']);
   assert.equal(jobs['bundle-gate'].if, '${{ always() }}');
+});
+
+// The in-app update check builds two throwaway versions that accept plain http from a local endpoint.
+// A shipped app that did the same would take an update from anyone on the network path.
+test('only the throwaway update-check build allows plain http updates', async () => {
+  for (const file of ['src-tauri/tauri.conf.json', 'src-tauri/tauri.linux.conf.json']) {
+    const updater = JSON.parse(await readFile(file, 'utf8')).plugins?.updater;
+    assert.equal(updater?.dangerousInsecureTransportProtocol, undefined, file);
+    assert.ok((updater?.endpoints ?? []).every((url) => url.startsWith('https://')), file);
+  }
+  for (const name of ['release-please', 'release-linux', 'release-rehearsal', 'linux-package-lifecycle']) {
+    const text = await readFile(`.github/workflows/${name}.yml`, 'utf8');
+    assert.ok(!text.includes('dangerousInsecureTransportProtocol'), `${name} must not build with the throwaway updater override`);
+  }
 });
 
 test('the bundle gate passes only the results the classification calls for', async () => {
   const { jobs } = await loadWorkflow('bundle-check');
   const gate = namedStep(jobs['bundle-gate'], 'Enforce classified bundle result');
-  const run = async (classify, required, windows, linux) => (await runStepScript(gate, {
-    env: { CLASSIFY_RESULT: classify, BUNDLE_REQUIRED: required, WINDOWS_BUNDLE_RESULT: windows, LINUX_BUNDLE_RESULT: linux },
-  })).status;
+  // Each job's result, which is `success` for a required bundle and `skipped` for one that policy skips.
+  const run = async (classify, required, results = {}) => {
+    const expected = required === 'true' ? 'success' : 'skipped';
+    const { windows = expected, linux = expected, install = expected, update = expected, journey = expected } = results;
+    return (await runStepScript(gate, {
+      env: {
+        CLASSIFY_RESULT: classify,
+        BUNDLE_REQUIRED: required,
+        WINDOWS_BUNDLE_RESULT: windows,
+        LINUX_BUNDLE_RESULT: linux,
+        LINUX_INSTALL_RESULT: install,
+        LINUX_UPDATE_RESULT: update,
+        LINUX_JOURNEY_RESULT: journey,
+      },
+    })).status;
+  };
 
-  assert.equal(await run('success', 'true', 'success', 'success'), 0);
-  assert.equal(await run('success', 'false', 'skipped', 'skipped'), 0);
-  assert.equal(await run('success', 'true', 'success', 'failure'), 1, 'a required Linux bundle must pass');
-  assert.equal(await run('success', 'true', 'skipped', 'success'), 1, 'a required Windows bundle must not be skipped');
-  assert.equal(await run('success', 'false', 'skipped', 'success'), 1, 'a bundle that policy skips must not run');
-  assert.equal(await run('failure', 'false', 'skipped', 'skipped'), 1, 'a failed classification must not pass');
-  assert.equal(await run('success', '', 'skipped', 'skipped'), 1, 'an unreadable classification must not pass');
+  assert.equal(await run('success', 'true'), 0);
+  assert.equal(await run('success', 'false'), 0);
+  assert.equal(await run('success', 'true', { linux: 'failure' }), 1, 'a required Linux bundle must pass');
+  assert.equal(await run('success', 'true', { install: 'failure' }), 1, 'the installed Linux packages must pass');
+  assert.equal(await run('success', 'true', { install: 'skipped' }), 1, 'the installed-package check must not be skipped');
+  assert.equal(await run('success', 'true', { update: 'failure' }), 1, 'the in-app update check must pass');
+  assert.equal(await run('success', 'true', { update: 'skipped' }), 1, 'the in-app update check must not be skipped');
+  assert.equal(await run('success', 'true', { journey: 'failure' }), 1, 'the installed-package journey must pass');
+  assert.equal(await run('success', 'true', { journey: 'skipped' }), 1, 'the installed-package journey must not be skipped');
+  assert.equal(await run('success', 'true', { windows: 'skipped' }), 1, 'a required Windows bundle must not be skipped');
+  assert.equal(await run('success', 'false', { linux: 'success' }), 1, 'a bundle that policy skips must not run');
+  assert.equal(await run('failure', 'false'), 1, 'a failed classification must not pass');
+  assert.equal(await run('success', ''), 1, 'an unreadable classification must not pass');
 });

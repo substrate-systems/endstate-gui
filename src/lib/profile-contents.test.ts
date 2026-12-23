@@ -135,6 +135,18 @@ describe("inspectProfileContents", () => {
     expect(contents.apps.map((app) => app.displayName)).toEqual(["One", "Two"]);
   });
 
+  it("names the apps of a setup in plain characters on one line", async () => {
+    const envelope = inspectionEnvelope();
+    envelope.data.apps[0].displayName = "Photo\n\u202Eeditor";
+    envelope.data.settingsApps[0].displayName = "P".repeat(300);
+    await mockInspection(envelope);
+
+    const contents = await inspectProfileContents(SETTINGS, "C:\\Profiles\\example\\manifest.jsonc");
+
+    expect(contents.apps[0].displayName).toBe("Photo editor");
+    expect(contents.settingsApps[0].displayName).toHaveLength(80);
+  });
+
   it("fails closed when the response describes a different manifest", async () => {
     const envelope = inspectionEnvelope();
     envelope.data.profile.manifestPath = "C:\\Profiles\\other\\manifest.jsonc";

@@ -1,0 +1,154 @@
+name: release-rehearsal
+
+# Rehearses the Linux half of a release without publishing anything. It
+# creates a throwaway draft release on a throwaway tag and seeds it with the
+# Windows installers, signatures and updater entries of the latest published
+# release, so the Linux build merges into a real three-key latest.json. It
+# builds and signs the Linux packages into the draft with the same workflow that
+# the release build calls (release-linux.yml), verifies both platforms like the
+# publish job does, and then deletes the draft and its tag. No job here
+# publishes: a draft is never public, and the cleanup job deletes it even when an
+# earlier job fails. It does not build Windows, run the publish job, mint the
+# release App token or run hold-on-failure.
+#
+# Run it from the Actions tab or with:
+#   gh workflow run release-rehearsal.yml --ref <branch>
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag_name: ${{ steps.draft.outputs.tag_name }}
+      seeded_signatures: ${{ steps.seed.outputs.signatures }}
+
+    steps:
+      - name: Create a throwaway draft release
+        id: draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="gui-rehearsal-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Rehearsal $tag" --notes "Throwaway draft. The rehearsal run deletes it and its tag."
+          echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
+
+      # The release build writes the Windows entries first, and the Linux build must keep them.
+      # The latest published release holds them for real: its installers, signatures and latest.json.
+      # Only the entry URLs change, to point at the installers that this throwaway release now holds.
+      - name: Seed the latest published release's Windows assets and entries
+        id: seed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.draft.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          published="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          mkdir seed
+          gh release download "$published" --repo "$GITHUB_REPOSITORY" --dir seed \
+            --pattern '*.msi' --pattern '*.msi.sig' --pattern '*.exe' --pattern '*.exe.sig' --pattern latest.json
+          jq --arg from "/releases/download/$published/" --arg to "/releases/download/$TAG/" \
+            '.platforms |= (with_entries(select(.key | startswith("windows-"))) | map_values(.url |= (split($from) | join($to))))' \
+            seed/latest.json > seed/latest.seeded.json
+          mv seed/latest.seeded.json seed/latest.json
+          [ "$(jq '.platforms | length' seed/latest.json)" -eq 3 ] || { echo "::error::$published does not carry three Windows updater entries"; exit 1; }
+          gh release upload "$TAG" seed/* --repo "$GITHUB_REPOSITORY"
+          echo "signatures=$(jq -c '[.platforms[].signature] | sort' seed/latest.json)" >> "$GITHUB_OUTPUT"
+          echo "Seeded $TAG from $published: $(ls seed | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  linux:
+    needs: prepare
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      tag_name: ${{ needs.prepare.outputs.tag_name }}
+      ref: ${{ github.sha }}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  verify:
+    needs: [prepare, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+
+      - name: Install minisign
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
+
+      # The same check, with the same arguments, that the publish job runs. The Windows signatures are the
+      # real ones from the latest published release, so this also runs the Windows minisign verification.
+      - name: Verify the Windows and Linux installers, signatures and latest.json entries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag_name }}
+        run: node scripts/verify-release-assets.mjs --tag "$TAG" --platform windows --platform linux | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the Linux build kept the three Windows entries unchanged
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag_name }}
+          SEEDED_SIGNATURES: ${{ needs.prepare.outputs.seeded_signatures }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --output latest.json
+          jq -e --argjson seeded "$SEEDED_SIGNATURES" \
+            '([.platforms | to_entries[] | select(.key | startswith("windows-")) | .value.signature] | sort) == $seeded and ($seeded | length) == 3' latest.json
+          echo "latest.json keys: $(jq -r '.platforms | keys | join(" ")' latest.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  cleanup:
+    needs: [prepare, linux, verify]
+    if: ${{ always() && needs.prepare.outputs.tag_name != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Delete the throwaway draft release and its tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          case "$TAG" in gui-rehearsal-*) ;; *) echo "::error::Refusing to delete a release that is not a rehearsal: $TAG"; exit 1 ;; esac
+
+          # Drafts have no tag lookup, so find the draft by listing, and delete only a draft.
+          ids="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\" and .draft == true) | .id")"
+          for id in $ids; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+            echo "Deleted draft release $TAG (id $id)."
+          done
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" 2> /dev/null && echo "Deleted tag $TAG." || echo "Tag $TAG was never created."
+
+          remaining="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id")"
+          if [ -n "$remaining" ] || git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$TAG" > /dev/null 2>&1; then
+            echo "::error::Rehearsal $TAG left a release or a tag behind."
+            exit 1
+          fi
+          echo "Rehearsal $TAG left no release and no tag." | tee -a "$GITHUB_STEP_SUMMARY"

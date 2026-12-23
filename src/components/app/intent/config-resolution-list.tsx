@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
+import { oneLine } from '@/lib/setup-text';
 
 interface ConfigResolutionListProps {
   resolutions: ConfigResolution[];
@@ -98,7 +99,7 @@ export function ConfigResolutionList(
                     >
                       <SelectTrigger
                         className="h-8"
-                        aria-label={`Target for ${resolution.captureId}`}
+                        aria-label={`Target for ${oneLine(resolution.captureId)}`}
                       >
                         <SelectValue placeholder="Choose a target" />
                       </SelectTrigger>
@@ -293,7 +294,7 @@ function ProvenanceList({ resolution }: { resolution: ConfigResolution }) {
       {provenanceEntries(resolution).map(([label, value]) => (
         <div key={label} className="grid grid-cols-[9rem_minmax(0,1fr)] gap-2">
           <dt>{label}</dt>
-          <dd className="break-all font-mono">{value}</dd>
+          <dd className="break-all font-mono">{oneLine(value)}</dd>
         </div>
       ))}
     </dl>

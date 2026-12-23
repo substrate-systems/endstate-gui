@@ -175,7 +175,7 @@ describe('SetupFlow config generations', () => {
     await waitFor(() => expect(onPreview).toHaveBeenNthCalledWith(3, profile, {
       restoreIntent: 'apps-and-settings',
     }));
-    expect(await screen.findByRole('checkbox', { name: 'Alpha settings' })).not.toBeChecked();
+    expect(await screen.findByRole('checkbox', { name: 'Alpha settings' })).toBeChecked();
     expect(screen.getByText('Recovered settings preview')).toBeVisible();
     expect(screen.queryByText('Settings preview unavailable')).not.toBeInTheDocument();
   });
@@ -221,6 +221,33 @@ describe('SetupFlow config generations', () => {
     expect(screen.queryByText('Engine settings preview failed')).not.toBeInTheDocument();
   });
 
+  it('keeps what the person chose when it looks at the settings again', async () => {
+    const preview = {
+      installed: 1,
+      alreadyPresent: 0,
+      appEvents: [{ app: 'Vendor.Alpha', action: 'To install', name: 'Alpha package', timestamp: 1 }],
+      restoreModulesAvailable: [{ id: 'alpha', displayName: 'Alpha settings' }, { id: 'bravo', displayName: 'Bravo settings' }],
+    };
+    const onPreview = vi.fn()
+      .mockResolvedValueOnce(preview)
+      .mockResolvedValueOnce({ ...preview, success: false, error: { code: 'SETTINGS_PREVIEW_FAILED', message: 'Engine settings preview failed' } })
+      .mockResolvedValueOnce({ ...preview, restoreModulesAvailable: [...preview.restoreModulesAvailable, { id: 'charlie', displayName: 'Charlie settings' }] });
+    const user = userEvent.setup();
+
+    renderWithProviders(<SetupFlow {...baseProps} onPreview={onPreview} />);
+
+    await user.click(screen.getByText('generation-profile'));
+    await user.click(await screen.findByRole('radio', { name: /settings/i }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Alpha settings' }));
+    await user.click(screen.getByRole('button', { name: 'Retry settings preview' }));
+
+    expect(await screen.findByText('Preview complete')).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: 'Alpha settings' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Bravo settings' })).toBeChecked();
+    // Nobody could drop these before, so the choice to restore settings covers them.
+    expect(screen.getByRole('checkbox', { name: 'Charlie settings' })).toBeChecked();
+  });
+
   it('does not label a failed live Apply as a settings-preview retry', async () => {
     const preview = {
       installed: 1,
@@ -249,7 +276,7 @@ describe('SetupFlow config generations', () => {
     expect(screen.getByRole('button', { name: 'Continue with apps only' })).toBeVisible();
   });
 
-  it('keeps legacy consent unchecked and forwards only an explicit target mapping', async () => {
+  it('takes the choice to restore settings as the yes to those it cannot check, says so, and forwards only an explicit target mapping', async () => {
     const installOnlyPreview = {
       installed: 1,
       alreadyPresent: 0,
@@ -282,6 +309,7 @@ describe('SetupFlow config generations', () => {
         configResolution({
           captureId: 'legacy-capture',
           resolution: 'legacy_unverified',
+          status: 'planned',
           label: 'Compatibility unknown',
           message: 'Engine legacy warning',
         }),
@@ -347,7 +375,11 @@ describe('SetupFlow config generations', () => {
     );
 
     const legacyConsent = screen.getByRole('checkbox', { name: 'Adobe Photoshop' });
-    expect(legacyConsent).not.toBeChecked();
+    expect(legacyConsent).toBeChecked();
+    const consent = 'Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back.';
+    expect(screen.getByText(consent)).toBeInTheDocument();
+    await user.click(legacyConsent);
+    expect(screen.queryByText(consent)).not.toBeInTheDocument();
     await user.click(legacyConsent);
 
     const targetSelector = screen.getByRole('combobox', { name: /target for ambiguous-capture/i });
@@ -458,10 +490,9 @@ describe('SetupFlow config generations', () => {
       restorePending.resolve(restoreEnabledPreview);
     });
 
-    expect(await screen.findByRole('checkbox', { name: 'Catalog Photoshop' })).not.toBeChecked();
+    expect(await screen.findByRole('checkbox', { name: 'Catalog Photoshop' })).toBeChecked();
     expect(screen.getByTestId('app-picker-checkbox-alpha')).toBeChecked();
     expect(screen.getByTestId('app-picker-checkbox-bravo')).not.toBeChecked();
-    await user.click(screen.getByRole('checkbox', { name: 'Catalog Photoshop' }));
     await user.click(screen.getByRole('combobox', { name: /target for restore-target/i }));
     await user.click(screen.getByRole('option', { name: 'photoshop-current · 26.0' }));
 
@@ -566,8 +597,7 @@ describe('SetupFlow config generations', () => {
     await user.click(screen.getByText('generation-profile'));
     await screen.findByText('Preview complete');
     await user.click(screen.getByRole('radio', { name: /settings/i }));
-    await screen.findByRole('checkbox', { name: 'Alpha settings' });
-    await user.click(screen.getByRole('checkbox', { name: 'Alpha settings' }));
+    expect(await screen.findByRole('checkbox', { name: 'Alpha settings' })).toBeChecked();
 
     await user.click(screen.getByTestId('setup-flow-back'));
     await user.click(screen.getByText('other-generation-profile'));
@@ -644,8 +674,8 @@ describe('SetupFlow config generations', () => {
     await user.click(screen.getByText('generation-profile'));
     await screen.findByText('Preview complete');
     await user.click(screen.getByRole('radio', { name: /settings/i }));
-    await user.click(await screen.findByRole('checkbox', { name: 'Adobe Photoshop' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Visual Studio Code' }));
+    expect(await screen.findByRole('checkbox', { name: 'Adobe Photoshop' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Visual Studio Code' })).toBeChecked();
 
     await user.click(screen.getByRole('combobox', { name: /target for photoshop-capture/i }));
     await user.click(screen.getByRole('option', { name: 'photoshop-2025 · 26.0' }));

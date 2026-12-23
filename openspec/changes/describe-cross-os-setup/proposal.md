@@ -6,7 +6,7 @@ The desktop app needs a native Linux engine and a way to review which parts of a
 
 - Bundle the native engine and its catalogue assets for the target platform. On Linux and macOS, keep engine state in the user state directory.
 - Use the existing capture and setup flows on Linux. Show the mappings, settings and unresolved items reported by the engine.
-- Save explicit destination choices locally. Show run-specific undo as a preview followed by confirmation, on Linux and macOS. Say what run undo covers and what it leaves to Undo settings.
+- Save explicit destination choices locally. Undo a run as one preview followed by one confirmation, on Linux and macOS, covering the apps, app preferences, settings and files that the run changed, and say which part was undone and which was not.
 - Verify AppImage and deb before any Linux release. Require signed updater metadata for each advertised target.
 
 ## Capabilities

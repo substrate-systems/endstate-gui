@@ -10,11 +10,99 @@ The desktop app SHALL offer capture and setup through its standard controls on L
 - **THEN** the GUI shows the engine's matches, skipped items and relevant settings
 - **AND** the GUI leaves uncertain outcomes visible
 
+#### Scenario: The plan skips an app
+
+- **WHEN** the preview lists an app the plan skips
+- **THEN** every list names the app by the engine's display name, or by its id when the engine sends none
+- **AND** the row gives the reason in plain words and the engine's note, wrapped in full
+- **AND** the row leaves out the engine's wording for the command line, such as a choices file
+
 #### Scenario: An app needs a native system package
 
 - **WHEN** the engine reports a native package transport and a separate approval requirement
 - **THEN** the GUI shows the reported installer and package details
 - **AND** choosing the app SHALL NOT grant administrator approval or trigger elevation
+
+### Requirement: Linux asks before the one-time setup
+
+The GUI SHALL read the setup state from the codes of the engine's `backend_setup_*` warnings, never from message text. It SHALL send `--bootstrap-backends` or `--no-bootstrap` only after the user answered a preview that reported `backend_setup_required`, and it SHALL send neither for a dry run or to an engine that reports no such warning. It SHALL NOT ask for, read or forward a password. It SHALL show the engine's message for the setup word for word, with each command in it ready to copy.
+
+#### Scenario: A preview reports that a setup is needed
+
+- **WHEN** the preview envelope has a `backend_setup_required` warning and apply is not a dry run
+- **THEN** the message stands beside the run buttons, which read "Set up and apply" and "Apply without setup"
+- **AND** no button applies without giving an answer, and "Apply without setup" appears only when the run would change something without the setup
+
+#### Scenario: The programs that wait are named
+
+- **WHEN** the GUI shows the engine's message and the same run reports programs with the reason `backend_unavailable`
+- **THEN** a list under the message names them, one entry for each, at most eight and then "and N more" for the further names it has
+- **AND** each name is quoted and stands outside the engine's message
+- **AND** the GUI states no total of its own
+
+#### Scenario: The consented setup runs
+
+- **WHEN** an apply that carries consent has reported no program yet
+- **THEN** the GUI says that the one-time setup is running and can take several minutes, without a progress figure
+
+#### Scenario: The user declines the setup
+
+- **WHEN** an apply ran with `--no-bootstrap` and left programs out for it
+- **THEN** the result says that the setup was not run and that what needs it was skipped
+- **AND** it offers "Set up and apply", which repeats the same selection with consent
+
+#### Scenario: A setup did not finish
+
+- **WHEN** the apply envelope reports `backend_setup_cancelled`, `backend_setup_not_authorized` or `backend_setup_failed`
+- **THEN** the result shows the message and offers "Try again", which repeats the same selection with consent
+
+#### Scenario: A system update comes first
+
+- **WHEN** the apply envelope reports `backend_setup_blocked`
+- **THEN** the result shows the message, which says how to finish the update, and offers "Check again", which previews the setup again with the same selection
+
+#### Scenario: The setup needs a terminal
+
+- **WHEN** a preview or an apply envelope reports `backend_setup_manual`
+- **THEN** the GUI shows the message with its command ready to copy and offers "Check again", which previews the setup again with the same selection
+
+#### Scenario: A program was skipped or failed for a package reason
+
+- **WHEN** an item carries the reason `backend_unavailable`, `build_failed` or `file_conflict` on a surface that explains the reason
+- **THEN** the GUI says it in plain words and names no package backend
+- **AND** `backend_unavailable` reads "Needs the one-time setup" when the run reports the setup or the user declined it, and "This computer is not set up for it yet." otherwise
+
+### Requirement: A name from a setup never reads as Endstate's own words
+
+Whoever made a setup wrote the names in it: of apps, packages, settings, files and the setup itself. The GUI SHALL show such a name on one line, without control or direction characters, and with at most 80 characters. Inside a sentence the name SHALL stand in quotation marks that the name itself cannot close. The GUI SHALL still join rows by, and send the engine, the text as the setup holds it.
+
+#### Scenario: A name spans lines or turns the reading direction
+
+- **WHEN** a setup names an app with a line break, a control character or a direction character
+- **THEN** its rows show the name on one line without them
+- **AND** a name without anything left to show falls back to the id
+- **AND** the same holds for the name from `profile inspect`, the words of a module id, and the ids, package references and warnings under "Details"
+
+#### Scenario: A name stands in a sentence
+
+- **WHEN** a notice, a warning or the undo of a setup names an app, a setting, a file or a setup inside a sentence
+- **THEN** the name is in quotation marks
+
+### Requirement: Each app is one row and one count
+
+The GUI SHALL show the manifest entries that are surely one app as one row and one count, on every list and result of a preview, a run and a verify. A name alone SHALL NOT join two entries, and a module SHALL NOT join two different packages of one manager. A choice or a tick on the row SHALL apply to each of its entries. The envelope stays as sent, and the run's outcome is the engine's.
+
+#### Scenario: A capture lists one app from two sources
+
+- **WHEN** two entries name the same module or the same package, or a Chocolatey id and a winget id of the form `Name.Name` name one program
+- **THEN** the GUI shows one row that names both sources and counts one app
+- **AND** the row takes the state that matters most to the person: failed, then needs a decision, then to install, then present, then left out
+
+#### Scenario: The plan holds Endstate itself on Linux or macOS
+
+- **WHEN** an entry belongs to the module `apps.endstate`
+- **THEN** the GUI shows it as present with "You are using it now." and offers no tick or choice for it
+- **AND** a verify check of it that the engine skipped is left out of the list and its counts
 
 ### Requirement: A portable transfer preserves the full backup
 
@@ -64,6 +152,58 @@ The GUI SHALL present only options supplied by the engine for the current destin
 - **THEN** the GUI refreshes the preview with the updated choices
 - **AND** apply and verify use those choices for the same destination profile
 
+### Requirement: Only settings that the engine can bring back are offered
+
+The GUI SHALL offer, count, check and send only settings that the engine names and can bring back. The engine speaks of them in the list `restoreModulesAvailable`, in config resolutions, in preference rows and in `config_not_carried` warnings. A no in one of the others SHALL win over the list, which on Linux can hold settings that do not come. The GUI SHALL NOT read settings from the file's `metadata.json`, which says nothing about this computer.
+
+#### Scenario: A file with settings from another system
+- **GIVEN** a Windows file with the settings of three apps, and a preview on Linux that names one preference of one of them
+- **WHEN** the preview completes
+- **THEN** the GUI offers the settings of that one app, and shows the engine's warning about the others
+- **AND** no count and no `--restore-filter` includes the others
+
+#### Scenario: The engine lists settings that it does not carry
+- **GIVEN** a Windows file that names no source system, and a preview on Linux whose `restoreModulesAvailable` holds a module that a `config_not_carried` warning names
+- **WHEN** the preview completes
+- **THEN** that module is not offered, not counted and not listed as "Settings only", and no `--restore-filter` includes it
+- **AND** the warning shows the app's name in place of the module id
+
+#### Scenario: A resolution takes back what the list holds
+- **GIVEN** a listed module whose only config resolution is `incompatible`, failed, or skipped for a reason that no later step of the run can change
+- **WHEN** the restore-enabled preview completes
+- **THEN** that module is not offered, and the card with the engine's message about it still has its name
+
+#### Scenario: A file with settings from this system
+- **GIVEN** a Linux file with the settings of two apps, and a preview without `restoreModulesAvailable` that has a config resolution for each
+- **WHEN** the user selects **Install apps and restore settings**
+- **THEN** both are offered and checked, and `--restore-filter` names both
+
+#### Scenario: The apps wait for the one-time setup
+- **GIVEN** a computer without the package manager, an app row with the reason `backend_unavailable`, and a config resolution with the reason `target_detection_failed`, because the engine cannot look for the app yet
+- **WHEN** the user selects **Install apps and restore settings**
+- **THEN** its settings are offered and checked, because the run sets the package manager up, installs the app and looks again
+- **AND** without such an app row, or when their own app does not wait, that reason means that the settings cannot come back, and they are not offered
+- **AND** settings that belong to no app wait for no package manager, so with that reason they are not offered
+
+#### Scenario: The engine refuses the run
+- **GIVEN** a run with some apps left out that the engine refuses
+- **WHEN** the error is shown and the user presses "Back to your choices"
+- **THEN** a new preview opens with the same apps and settings unchecked as before
+
+### Requirement: Settings have a name on every screen
+
+The GUI SHALL show the settings of a module by a name and never by the module id. It SHALL take the name that the engine lists, else the one from the engine's `profile inspect`, else the name of the app, else the words of the id. Each of these comes from the setup, so the rule for a name from a setup SHALL hold for it, wherever the name was found.
+
+#### Scenario: The engine names a module only in its look into the file
+- **GIVEN** a preview that has a config resolution for a module and no name for it, and an engine that supports `profile inspect`
+- **WHEN** the settings are offered
+- **THEN** the box, the cards and the engine's warnings show the name from `profile inspect`
+
+#### Scenario: No source has a name
+- **GIVEN** the module `desktop.example-clock` and an engine that names it nowhere
+- **WHEN** its settings are offered
+- **THEN** the box reads "Example clock"
+
 ### Requirement: Settings outcomes and run undo use the engine's result
 
 The GUI SHALL show portable settings outcomes from the completed command. It SHALL show failed, skipped and unknown outcomes separately, using the engine's message for an action when it sends one. It SHALL preserve the existing explicit consent to restore selected modules and SHALL keep Undo settings for restored configuration files.
@@ -71,21 +211,15 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 #### Scenario: The user reviews undo for a completed run
 
 - **WHEN** the engine returned a state run ID and the user requests undo
-- **THEN** the GUI requests a dry run for that ID
-- **AND** it offers confirmation only after the engine returns a successful preview
-- **AND** a confirmed undo uses the same ID and shows the engine's terminal result
-
-#### Scenario: Undo covers packages and preferences, not restored files
-
-- **WHEN** the result screen offers run undo for a run that also restored configuration files
-- **THEN** the GUI states that run undo reverses the apps and portable preferences and leaves the files to Undo settings
-- **AND** it says that files Home Manager activated on Linux stay as they are, because neither run undo nor Undo settings reverts them
-- **AND** Undo settings stays available
+- **THEN** the GUI requests a rollback dry run for that ID, and then a revert dry run
+- **AND** it offers confirmation only for a part whose preview succeeded and lists what that part would change
+- **AND** a confirmed undo uses the same ID and shows the engine's terminal result of each part
 
 #### Scenario: An undo preview cannot run or cannot list packages
 
 - **WHEN** the engine refuses the undo preview, or returns a preview that reports `partial`
-- **THEN** the GUI headlines it as an unavailable preview with the engine's message and offers no confirmation
+- **THEN** the GUI shows the engine's message and offers no confirmation of that part
+- **AND** when no part can be confirmed, it headlines the undo as an unavailable preview
 
 #### Scenario: A preview that switches a native package generation
 
@@ -95,7 +229,8 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 #### Scenario: Undo keeps a preference
 
 - **WHEN** a confirmed undo succeeds and reports a preference as kept
-- **THEN** the GUI headlines the undo as partially completed and shows each kept row with its reason and the engine's warning that the run's apps stay installed, and offers no new undo preview because the engine closed the run
+- **THEN** the GUI shows each kept row with its reason and the engine's warning that the run's apps stay installed, and offers no new undo preview because the engine closed the run
+- **AND** it headlines the undo as partly undone only when the answers report something else as undone, and otherwise says that nothing was undone
 
 #### Scenario: The user left settings restoration off
 
@@ -126,25 +261,263 @@ The GUI SHALL show portable settings outcomes from the completed command. It SHA
 - **AND** the setup preview for that profile is blocked with the app's error until the file is replaced
 - **AND** the app warns that the check ran without the choices, and the overview's verify result reflects the original manifest
 
+#### Scenario: Undo settings leaves a desktop setting for later
+
+- **GIVEN** the engine reports one or more items of a settings undo as `pending`
+- **WHEN** the GUI shows the undo preview or its result
+- **THEN** it does not count those items as undone, says how many have to wait, and shows each distinct cause with the names of its settings and the engine's next step
+- **AND** when nothing else of the setup can change, it says that the settings cannot be undone right now, never that there is nothing to undo; this holds also when the engine names the run because of items that are in place or kept
+- **AND** a result in which nothing changed says that nothing was undone
+- **AND** from the profile list it looks past that setup with `--skip-pending` when the engine advertises the flag, and offers the older setup by name
+- **AND** it never looks past the setup from that setup's own results
+
+#### Scenario: Undo settings meets a desktop setting that changed since
+
+- **WHEN** the engine reports an item of a settings undo as `kept`
+- **THEN** the GUI does not count it as undone and says that it stays as the person changed it
+- **AND** it says that something was put back only when the result reports something as reverted, and otherwise says that nothing was undone
+
+#### Scenario: Undo settings only finishes an interrupted restore
+
+- **WHEN** the engine names no restore run but reports a `revertCount` above 0, and the user chose Undo changes from the profile list
+- **THEN** the GUI offers and confirms the undo, and never says that there is nothing to undo
+
 #### Scenario: Run undo is hidden on Windows
 
 - **WHEN** the setup result is shown and the engine reports a host OS other than Linux or macOS, or reports none
-- **THEN** the GUI offers Undo settings but not run undo, until the Windows acceptance run has passed
+- **THEN** the GUI offers Undo settings, which runs the revert alone, but not run undo, until the Windows acceptance run has passed
 
 #### Scenario: A confirmed undo ends partial or fails
 
-- **WHEN** a confirmed undo fails, reports `partial`, or returns no result
-- **THEN** the GUI shows the engine's result or that none arrived and offers a new undo preview, so the engine decides whether the run is still outstanding, and a confirmation is offered only after that preview succeeds
+- **WHEN** a part of a confirmed undo fails, reports `partial`, or returns no result
+- **THEN** the GUI shows the engine's result or that none arrived and offers a new undo preview, so the engine decides whether that part is still outstanding, and a confirmation is offered only after that preview succeeds
 - **AND** a complete undo offers no further preview
 
-#### Scenario: Run undo is available only for the run just applied
+#### Scenario: The user leaves the setup result or restarts the app
 
-- **WHEN** the user leaves the setup result or restarts the app
-- **THEN** the GUI no longer offers run undo for that run
-- **AND** on Linux and macOS the CLI can still undo it, because it shares the app's state directory; on Windows the GUI's state is separate and no tool undoes the run
+- **WHEN** the setup result is no longer on screen
+- **THEN** Undo changes, in the profile list, offers the undo of the newest setup that still has something to undo
+- **AND** on Linux and macOS the CLI can undo the same runs, because it shares the app's state directory; on Windows the GUI's state is separate and no tool undoes a run's apps
+
+#### Scenario: A reason the GUI has no words for
+
+- **WHEN** the engine reports a reason or warning code that the GUI has no text for
+- **THEN** the GUI shows the engine's own message
+- **AND** when the engine sent no message, it says that this version of Endstate cannot explain why and to update the app, never an empty line or the code itself
 
 #### Scenario: A result is unknown
 
 - **WHEN** the engine returns no result envelope or an outcome the GUI does not know
 - **THEN** the setup card shows the result as unknown and does not count it as success
 - **AND** the overview shows an outcome the GUI does not know as needing review, and a missing envelope as an error with the unknown message as its detail
+
+### Requirement: Run undo covers both of a run's parts
+
+Where run undo is offered, the GUI SHALL undo both what `rollback` and what `revert` can undo of that run. It SHALL run `revert` only for a restore that the engine names as that run's, and SHALL say which part was undone and which was not.
+
+#### Scenario: Undo covers both parts of a run
+
+- **GIVEN** a run installed apps or applied preferences, and also restored settings or files
+- **WHEN** the user confirms the undo
+- **THEN** the GUI runs the rollback for the run ID, previews the revert again, and then runs the revert
+- **AND** the setup card and its rows stop describing each undone part as done
+- **AND** it says that files Home Manager activated on Linux stay as they are, because neither command reverts them
+
+#### Scenario: A run that only restored files
+
+- **WHEN** the rollback preview answers that there is no apply run to undo, the run installed no app and applied no preference, and the revert preview names that run
+- **THEN** the GUI offers and confirms the revert alone and shows no rollback error
+
+#### Scenario: The latest restore is not from this run
+
+- **WHEN** the revert preview names another run, or names another run at the check just before the live revert
+- **THEN** the GUI does not run the revert
+- **AND** when the run restored settings or files, it says that they stay
+
+#### Scenario: One part of an undo fails or is held back
+
+- **WHEN** one of the two commands refuses or fails, or leaves settings waiting for their desktop
+- **THEN** the GUI still runs the other command and says what each answer reports as undone, and which part did not finish or did not run
+- **AND** a new preview covers only what is not yet undone
+- **AND** when a command returns no result of the engine's, the GUI says that Endstate did not report what happened, not that the part stayed as it was
+
+#### Scenario: A rollback leaves a part of its own work
+
+- **WHEN** a confirmed rollback fails, whether its result names removed packages, a preference that an interrupted restore holds back, or nothing that went
+- **THEN** the GUI calls the undo partly undone only when the result names something that was undone, lists only what was removed, names each package that did not go, and shows the engine's message with the folder and the ways out
+- **AND** it counts the package state that the result names only when the answer shows that the rollback went there: it succeeded, names the generation it recorded, or fails only because that record could not be saved
+- **AND** it shows each reason once when the engine's message repeats one or more of the warnings
+- **AND** a preference that the engine could not write back is shown as failed with words for an undo, not for an apply
+- **AND** it offers a new preview of the same run, because the engine keeps that run open
+
+#### Scenario: A rollback finishes an interrupted restore first
+
+- **WHEN** the rollback preview or result has the warning `interrupted_restore_undone`, or a `setting_conflict` warning that names no module
+- **THEN** the GUI shows the engine's message, which names what was put back or kept
+- **AND** it counts something as undone only for `interrupted_restore_undone`
+- **AND** when the settings of the run were held back by that restore, it asks for a new preview to see what is left of them
+
+#### Scenario: An undo names nothing
+
+- **WHEN** a rollback preview succeeds, names nothing that it would change, and holds no preference back
+- **THEN** the GUI says that the undo only marks the setup as undone, so that earlier ones can be undone
+
+#### Scenario: Undo settings on a setup's own results
+
+- **WHEN** the user chooses Undo settings on the results of a run that has a state run ID
+- **THEN** the GUI offers to revert only a restore that names that run, and checks this again just before the live revert
+- **AND** otherwise it says that nothing was undone, and it never offers to pass over to an earlier run
+
+#### Scenario: Settings held back while the apps are undone
+
+- **WHEN** a confirmed undo removes a run's apps while its settings were held back
+- **THEN** the card says that the settings were not undone and why, and offers a new preview for them
+
+### Requirement: One function writes the result of an undo
+
+The GUI SHALL turn the live answers of `rollback` and `revert` into the result of an undo in one place, and every screen that shows a result SHALL show that text. Each sentence below the title SHALL state one fact that an answer, or the setup's own result, reports.
+
+#### Scenario: The title of a result
+
+- **WHEN** a confirmed undo ends
+- **THEN** the title is "Undo ran into a problem", with the engine's message, when a live command returned an error or no result
+- **AND** otherwise it is "Nothing was undone" when no field of an answer shows that something went back
+- **AND** otherwise it is "Partly undone" when an entry of the setup that the user asked to undo failed, was kept or waits, when a part of the undo did not run, or when the live revert names another run
+- **AND** otherwise it is "Undo finished"
+- **AND** an undo that was asked for no setup counts every entry that waits, and may name any run
+- **AND** an answer without one of its lists gives the title that its other fields support
+
+#### Scenario: The engine has nothing to put back for a file
+
+- **WHEN** the engine skips an entry of a settings undo, for which it gives one reason whatever the cause
+- **THEN** the GUI says "Left as it is" with the name of the file or setting, and gives no cause
+- **AND** it does not say this of a path that the same answer put back
+
+#### Scenario: The files that a setup placed
+
+- **WHEN** a result or a preview shows the undo of a run that restored files
+- **THEN** the GUI counts a file as put back only when an answer of the revert lists it as put back
+- **AND** when something went back and the run's own result says that it activated a Home Manager configuration, the result says that the files that Home Manager placed stay as they are
+- **AND** a preview never says that files stay while it offers to put them back
+
+#### Scenario: The owner of a setting
+
+- **WHEN** a result lists a setting that waits
+- **THEN** the GUI names a setup as its owner only when the entry names a run
+- **AND** it calls that setup another one only beside a run that the undo was asked for
+- **AND** it names the setup that the undo was asked for as the owner too when the answer covers another run
+
+### Requirement: The result of an undo states what the undo did
+
+The result of an undo SHALL say what the undo did, as its live answers report it. It SHALL NOT say that the computer, or any part of the setup, is as it was before the setup, because only the engine can know that.
+
+#### Scenario: An undo of the settings alone
+
+- **WHEN** an undo has no part for the apps
+- **THEN** the result says that this undo does not cover apps or app preferences
+- **AND** on Windows it says that Windows Settings can remove an app
+- **AND** on Linux and macOS it says that Undo changes in the profile list shows what else can be undone
+
+#### Scenario: An undo after a restart
+
+- **WHEN** the GUI has started again since the setup
+- **THEN** the same answers give the same title as before the restart
+
+### Requirement: Undo changes names the setup and the reason
+
+Undo changes, in the profile list, SHALL show which setup an undo changes before the user confirms it and in its result. It SHALL name the setup by the profile name of its saved run and by the time of the run. It SHALL call a setup the last one, or an earlier one, only when the runs that the app and the engine know prove it. A look that failed, or an answer that the GUI does not know exactly, SHALL be shown with the engine's message and what the user can do next, never as nothing to undo.
+
+#### Scenario: Both parts belong to one setup
+
+- **WHEN** the revert preview names a run whose apps or preferences the rollback can also undo
+- **THEN** the GUI shows both parts of that run on one undo card
+- **AND** it asks for the rollback by run ID, taken from the runs that `generations` lists
+
+#### Scenario: The parts belong to different setups
+
+- **WHEN** the newest apps to undo and the newest settings to undo belong to different runs
+- **THEN** the newer setup is the undo on screen
+- **AND** the GUI names the older setup beside it and shows its undo only when the user asks for it
+
+#### Scenario: Only an older setup has something left
+
+- **WHEN** the newest setup is already undone, or has nothing that this host can undo, and an older one has
+- **THEN** the GUI offers the older setup as an earlier setup, with its name and time
+
+#### Scenario: The engine cannot use its restore records
+
+- **WHEN** the engine refuses the revert, and the rollback holds app preferences back because of the restore records
+- **THEN** the GUI shows the rollback's message, which names the folder and the ways out, and offers no undo of settings until a new look succeeds
+- **AND** it still offers the packages that the rollback can remove
+
+#### Scenario: The engine cannot read its restore records
+
+- **WHEN** the engine refuses the revert for a reason other than `recovery_required`, such as `recovery_failed`
+- **THEN** the GUI shows the engine's message, next step and cause at once, claims no interrupted restore and offers no undo of settings
+
+#### Scenario: The newest restore has nothing to put back
+
+- **WHEN** the revert preview names a restore and lists only items that it would skip or keep
+- **THEN** the GUI names that setup, says that it has no settings of it to put back, and offers to go on
+- **AND** only that click runs the revert, which marks the setup's settings as undone and changes no file, after a new preview still says the same
+- **AND** the GUI then looks again, and an earlier setup's undo needs its own confirmation
+
+#### Scenario: Some settings of the newest restore wait and the others need no undo
+
+- **WHEN** the revert preview names a restore with items that it would skip or keep and at least one `pending` item, and with nothing that it would change
+- **THEN** the GUI names each setting that waits, why, and the engine's next step, and does not say that the setup has nothing to put back
+- **AND** when the engine advertises `--skip-pending`, the GUI offers to go on past that setup, and says that this changes no file and that the settings that wait can be undone later
+- **AND** the GUI then looks again and offers an earlier setup beside the settings that still wait
+
+#### Scenario: Apps stand behind a change that no run undo takes back
+
+- **WHEN** the newest run that is not undone only activated Home Manager, or only changed packages without adding one, and the engine refuses its rollback
+- **THEN** the GUI says that this app cannot undo that change, with the engine's words and the terminal commands that go back
+- **AND** it says that the apps of earlier setups stay only when the engine's records leave such a setup open; a later `rollback --to` that took its packages back closes it
+- **AND** it does not ask the engine for the older runs
+
+#### Scenario: The engine refuses every recorded run
+
+- **WHEN** the engine answers for each run that no record calls undone that it has nothing to undo
+- **THEN** the GUI shows the engine's words, not a bare "nothing to undo"
+
+#### Scenario: A restore was interrupted
+
+- **WHEN** the engine refuses the revert preview with the reason `recovery_required`
+- **THEN** the GUI shows the engine's message, offers Undo as a try to finish that restore, and says that the undo then goes on to a setup that it cannot name yet
+- **AND** when that try fails, it shows the engine's reason and next step, and promises nothing until the engine no longer asks for recovery
+- **AND** each offer to try again says too that the undo can go on to the newest finished setup, and the result names that setup
+- **AND** the result says that something was put back only for the items that the answer reports as reverted, and gives their count without an owner when the undo went on to a setup, because no item says whose it is
+- **AND** when the answer reports none as reverted, it is headlined as nothing undone, and says that no setting was put back and names what was kept
+- **AND** it says that the interrupted restore is finished only when the revert succeeded and no setting waits
+- **AND** a setup's own card sends the user to Undo changes, unless its own rollback finishes that restore or has named what holds it
+
+#### Scenario: The check before a confirmed settings undo fails
+
+- **WHEN** the new preview just before the live revert is refused, gets no answer or names another run
+- **THEN** the GUI runs no revert, says that nothing was undone, and shows the engine's message and next step
+- **AND** it says that the latest restore is another setup's only when the preview names another run
+
+#### Scenario: The live settings undo itself is refused
+
+- **WHEN** a live revert ends with an error
+- **THEN** the GUI says that the undo did not finish, not that nothing was undone, because the revert can have changed something back before it stopped
+- **AND** it shows the engine's message, which can name that, with the next step
+- **AND** when the engine gives `target_changed_since_restore` as the reason, it says before that message that a settings file was edited after Endstate restored it
+- **AND** when the error names a backup location, it says only where a copy of the files is, because the engine takes that copy before it changes a file
+
+#### Scenario: One look fails and the other succeeds
+
+- **WHEN** the engine lists no runs, or refuses one of the two previews
+- **THEN** the GUI still offers what the other preview can undo, and shows beside it why the rest cannot be undone
+
+#### Scenario: Another restore's settings wait
+
+- **WHEN** the result of a revert lists waiting settings of a different run
+- **THEN** the GUI offers no new undo of the run on screen, and names the setup of the waiting settings from the run that they name
+- **AND** the title is about the run that the user asked to undo, so what waits of the other run does not make it "Partly undone"
+
+#### Scenario: A confirmed undo is running
+
+- **WHEN** the user confirmed an undo and its result is not here yet
+- **THEN** the GUI keeps the undo on screen until the result arrives

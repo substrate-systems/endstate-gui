@@ -289,7 +289,7 @@ test.describe('configuration generations', () => {
 
     await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
     const legacyConsent = page.getByRole('checkbox', { name: 'Adobe Photoshop' });
-    await expect(legacyConsent).not.toBeChecked();
+    await expect(legacyConsent).toBeChecked();
     // The legacy settings fold into one quiet line, visible without opening
     // any disclosure; the engine's own warning sits behind the details.
     const folded = page.locator('[data-testid="config-resolution-folded"]');
@@ -306,7 +306,6 @@ test.describe('configuration generations', () => {
     await expect(firstResolution.getByText('photoshop-gen-25')).toBeVisible();
     await expect(firstResolution.getByText('sha256:source-one')).toBeVisible();
 
-    await legacyConsent.click();
     const firstTarget = page.getByRole('combobox', { name: 'Target for ambiguous-1' });
     await expect(firstTarget).toHaveAttribute('data-placeholder');
     await firstTarget.click();
@@ -349,13 +348,13 @@ test.describe('configuration generations', () => {
     ]);
   });
 
-  test('does not enable restore or invent target mappings while legacy consent is unchecked', async ({ page }) => {
+  test('does not enable restore or invent target mappings while no settings are checked', async ({ page }) => {
     await page.locator('[data-testid="intent-setup"]').click();
     await page.locator('[data-testid="profile-card-generation-profile"]').click();
     await expect(page.getByText('Preview complete')).toBeVisible({ timeout: 10_000 });
     await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
 
-    await expect(page.getByRole('checkbox', { name: 'Adobe Photoshop' })).not.toBeChecked();
+    await page.getByRole('checkbox', { name: 'Adobe Photoshop' }).click();
     await expect(page.getByRole('combobox', { name: 'Target for ambiguous-1' }))
       .toHaveAttribute('data-placeholder');
     await expect(page.getByRole('combobox', { name: 'Target for ambiguous-2' }))
@@ -380,7 +379,7 @@ test.describe('configuration generations', () => {
     await expect(page.getByText('Preview complete')).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-    await page.getByRole('checkbox', { name: 'Adobe Photoshop' }).click();
+    await expect(page.getByRole('checkbox', { name: 'Adobe Photoshop' })).toBeChecked();
     await page.locator('[data-testid="setup-flow-apply"]').click();
 
     await expect(page.getByText('Engine terminal migration failure')).toBeVisible({ timeout: 10_000 });

@@ -28,14 +28,34 @@ The desktop build SHALL stage the engine for the package's operating system and 
 - **WHEN** the desktop runner starts from Cargo output
 - **THEN** the matching executable and its catalogue are available in that layout
 
-### Requirement: Linux release promotion requires package and updater proof
+### Requirement: Linux release promotion requires package proof, and updater and signing proof for in-place updates
 
-The initial Linux release SHALL verify AppImage and deb packages on advertised architectures. It SHALL verify updater metadata and signatures before publication. An RPM or an additional architecture SHALL qualify through its own installed-client, updater and signing proof.
+The initial Linux release SHALL verify AppImage and deb packages on advertised architectures. It SHALL verify updater metadata and signatures before publication. The rpm SHALL ship with its installed-client proof and with download-only updates. The rpm's updater proof and signing proof SHALL gate only its in-place "Install and restart". An additional architecture SHALL qualify through its own installed-client, updater and signing proof.
 
 #### Scenario: A desktop target has no installed-client proof
 
 - **WHEN** a CLI release or a developer build succeeds for that target
 - **THEN** desktop promotion for that target remains pending
+
+#### Scenario: A built deb is installed and upgraded before it ships
+
+- **WHEN** the release workflow has built and signed the Linux packages
+- **THEN** it SHALL install the deb on Ubuntu, run the installed engine from its installed path, upgrade it from an older build, and remove it
+- **AND** `endstate` on PATH SHALL still resolve to a CLI install after the package installs, because the package installs no `endstate` command and declares no package relation
+- **AND** removal SHALL leave none of the package's files behind
+
+#### Scenario: The rpm has its installed-client proof, and no upgrade or signing proof
+
+- **WHEN** the release workflow has built the rpm
+- **THEN** its installed-client proof SHALL be an install on Fedora, a run of the installed engine from its installed path, a reinstall of the same build and a removal, with the same CLI and file-removal checks as the deb
+- **AND** it SHALL have no upgrade proof: no older rpm exists to upgrade from, so no upgrade or stale-file check runs for the rpm
+- **AND** it SHALL have no signing proof: the rpm carries no package signature, and only the updater's `.sig` over the file is verified
+- **AND** the rpm SHALL still ship, with download-only updates, as the deb does
+
+#### Scenario: A schedule cannot point into the AppImage mount
+
+- **WHEN** the packaged engine runs with the AppImage's `APPDIR` set
+- **THEN** it SHALL report schedule registration as unsupported with the reason `EPHEMERAL_EXECUTABLE`
 
 ## REMOVED Requirements
 

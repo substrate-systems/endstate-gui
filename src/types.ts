@@ -125,10 +125,15 @@ export interface ApplyRestoreOptions {
    */
   configModuleMap?: Record<string, string>;
   restoreModulesAvailable?: RestoreModuleRef[];
+  /**
+   * The answer to the one-time setup that the preview's `backend_setup_required` warning asked
+   * about. Omitted when the engine asked nothing.
+   */
+  backendSetup?: 'consent' | 'decline';
 }
 
 /** Engine-authored advisory attached to a completed command result. */
-/** An engine warning (`data.warnings`) from capture, plan, apply or verify. */
+/** An engine warning (`data.warnings`) from capture, plan, apply, restore, rollback or verify. */
 export interface CommandWarning {
   code: string;
   message: string;
@@ -181,6 +186,11 @@ export interface EndstateCapabilitiesData {
     profileInspection?: boolean;
     jsonOutput?: boolean;
     manualApps?: boolean;
+    /**
+     * GNOME and KDE Plasma settings. Describes the engine build, not the running
+     * session. Absent on engines without them, which means unsupported.
+     */
+    desktopSettings?: { supported: boolean; backends: string[] };
     hostedBackup?: EndstateHostedBackupCapability;
     /**
      * Scheduled setup-check capability. Additive in
@@ -662,6 +672,8 @@ export interface EndstateApplyData {
   logFile?: string;
   eventsFile?: string;
   configModuleMap?: Record<string, string>;
+  /** The modules that claim a package, keyed `winget:<ref>` or `chocolatey:<lower-case id>`. */
+  packageModuleMap?: Record<string, string[]>;
   restoreItems?: RestoreResult[];
   restoreJournalFile?: string;
   restoreFilter?: string[];
@@ -782,6 +794,12 @@ export interface ApplyAction {
   version?: string;
   manual?: ManualAppInfo | null;
   mapping?: DestinationMapping;
+  /** The install failed and the package is there all the same. */
+  addedOnFailure?: boolean;
+  /** GUI only, set by `lib/join-apps`: the manifest entries of this app when a run lists more than one. */
+  entries?: ApplyAction[];
+  /** GUI only, set by `lib/join-apps`: this entry is the running Endstate app. */
+  thisApp?: boolean;
 }
 
 export type DestinationChoice = { alternative: string } | { skip: true }
@@ -836,6 +854,8 @@ export interface EndstateRollbackData {
   removedPackages?: Array<{ id?: string; ref: string }>;
   failedRefs?: string[];
   partial?: boolean;
+  /** The record of a live rollback. Absent when it removed nothing. */
+  newGeneration?: number;
   warning?: string;
 }
 
@@ -893,8 +913,12 @@ export interface RevertResultItem {
   id: string;
   targetPath: string;
   type: string;
-  status: string; // 'skip' | 'dry-run' | 'reverted' | 'failed'
+  status: string; // 'skip' | 'dry-run' | 'reverted' | 'failed' | 'pending' | 'kept'
   reason: string | null;
+  /** Pending items only: what the person does so that a later undo finishes this one. */
+  remediation?: string;
+  /** Pending items only: the restore run that still holds this one. */
+  restoreRunId?: string;
 }
 
 /** Revert command data from CLI envelope */
@@ -904,8 +928,33 @@ export interface EndstateRevertData {
   revertCount: number;
   skipCount: number;
   failCount: number;
+  /** Desktop settings that only their own desktop can change back, so they wait. Absent on older engines. */
+  pendingCount?: number;
+  /** Desktop settings that changed after the restore, so the undo leaves them. Absent on older engines. */
+  keptCount?: number;
+  outcome?: 'preview' | 'complete' | 'partial';
   backupLocation: string | null;
   results: RevertResultItem[];
+}
+
+/** The recorded package and preference changes of `generations`, newest first; one run can have several. */
+export interface EndstateGenerationsData {
+  generations: Array<{
+    runId?: string;
+    number?: number;
+    backend?: string;
+    /** This record is an undo. `revertsRunId` names the run that it undid, when it undid a run. */
+    rollback?: boolean;
+    revertsRunId?: string;
+    /** The undo took the package profile back to this record, so it undid the profile changes of every later one. */
+    revertedNativeAfter?: number;
+    /** Packages that the undo removed one by one. */
+    removedRefs?: string[] | null;
+    /** What the run changed: packages that it added, a state of the package profile, a Home Manager activation. */
+    addedRefs?: string[] | null;
+    native?: string;
+    homeManager?: object;
+  }>;
 }
 
 /** Config module metadata from capture envelope */

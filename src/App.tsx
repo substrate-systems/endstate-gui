@@ -11,12 +11,14 @@ import {
   EndstateApplyData,
   EndstateCaptureData,
   EndstateRevertData,
+  EndstateGenerationsData,
   EndstateRollbackData,
   type DestinationChoices,
   type RestoreResult,
   type RestoreModuleRef,
   type ApplyRestoreOptions,
   type RestoreIntent,
+  type ApplyAction,
 } from './types';
 import { AppSettings, loadCloudInvitationConsumption, loadSettings, resetAppSettings, saveCloudInvitationConsumption, saveSettings, loadSettingsWithProfileMigration } from './settings';
 import { loadDraft, clearDraft } from './lib/draft-store';
@@ -27,6 +29,7 @@ import { findImportedProfile, profilePathKey } from './lib/profile-import';
 import { createNativeProfileDropHandler, createProfileImportCoordinator } from './lib/native-profile-drop';
 import { createOpenedFilesHandler, OPENED_FILES_EVENT } from './lib/opened-profile-files';
 import { backendErrorMessage, friendlyImportError, unsupportedProfileFilesMessage } from './lib/import-errors';
+import { oneLine, plainName, quotedName } from './lib/setup-text';
 import { importProfileFromFile, importProfileFromPath } from './lib/dropped-profile-import';
 import { StreamEvent } from './streaming-runner';
 import { runEngineStreaming } from './lib/engine';
@@ -34,7 +37,6 @@ import { LogBuffer } from './log-buffer';
 import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildOnlyFlagValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag, undoPreviewBlock } from './lib/apply-capabilities';
-import { rollbackNewestRun } from './lib/rollback-newest-run';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
 import { joinLocalPath } from './lib/local-path';
 import {
@@ -59,6 +61,7 @@ import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow } from '.
 import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
+import { moduleNamesFromInspection, needsModuleNames } from './lib/setup-settings';
 import { readProfilePackages } from './lib/profile-packages';
 import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
@@ -139,6 +142,7 @@ import { backupStatus, backupList, backupPush, backupLogout, BackupCommandError 
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
 import { findSynthesizedManualAppIds, loadAuthoredProfileAppIds } from './lib/profile-app-provenance';
+import { joinAppActions, joinAppEvents, rowFinder } from './lib/join-apps';
 import { resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
 import { PushProgressDialog } from './components/app/backup/push-progress-dialog';
 import { isBackupChunkEvent } from './lib/streaming-events';
@@ -160,28 +164,6 @@ interface AppState {
   capabilities: EndstateEnvelope<EndstateCapabilitiesData> | null;
   report: EndstateEnvelope<EndstateReportData> | null;
   verify: EndstateEnvelope<EndstateVerifyData> | null;
-}
-
-/**
- * Read bundle metadata.json from a profile's parent directory.
- * Returns config module info if the profile is inside a bundle (subdirectory with metadata.json).
- */
-async function readBundleMetadata(profilePath: string): Promise<{
-  configModulesIncluded?: RestoreModuleRef[];
-} | null> {
-  try {
-    const dir = profilePath.replace(/[\\/][^\\/]+$/, '');
-    const metadataPath = joinLocalPath(dir, 'metadata.json');
-    const exists = await invoke<boolean>('check_file_exists', { path: metadataPath });
-    if (!exists) return null;
-    const content = await invoke<string>('read_text_file', { path: metadataPath });
-    const metadata = JSON.parse(content);
-    const configModulesIncluded: RestoreModuleRef[] | undefined = metadata.configModulesIncluded;
-    if (!configModulesIncluded?.length) return null;
-    return { configModulesIncluded };
-  } catch {
-    return null;
-  }
 }
 
 async function readAuthoredProfileAppIds(profilePath: string): Promise<Set<string> | null> {
@@ -566,6 +548,8 @@ function AppContent() {
   // Throttled streaming updates: during engine runs, events arrive faster than
   // useful re-render rate. Buffer all streaming state and flush at ~5/sec.
   const pendingEventsRef = useRef<AppEvent[] | null>(null);
+  /** The app rows of the setup screen's last preview. The feed of a run joins its entries the same way. */
+  const setupRowsRef = useRef<{ profilePath: string; rows: ApplyAction[]; synthesizedAppIds: string[] } | null>(null);
   const pendingCountersRef = useRef<LiveCounters | null>(null);
   const pendingProgressRef = useRef<{ action: string; progress: { message: string; detail?: string; phase?: import('./lib/apply-utils').UiPhase } } | null>(null);
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -803,7 +787,7 @@ function AppContent() {
     }
 
     setRecentlyImportedProfile(importedProfile);
-    showToast(`Imported ${fileName} — setup review ready`, 'success');
+    showToast(`Imported ${quotedName(fileName)} — setup review ready`, 'success');
   };
 
   const handleOpenProfilesFolder = async () => {
@@ -1135,7 +1119,7 @@ function AppContent() {
           const discovered = await loadDiscoveredProfiles(dir);
           // Find the profile that matches the saved name
           const savedProfile = discovered.find(p => 
-            (trimmedValue && p.displayName === trimmedValue)
+            (trimmedValue && p.displayName === oneLine(trimmedValue))
           ) || discovered.sort((a, b) => b.path.localeCompare(a.path))[0];
           
           if (savedProfile) {
@@ -1259,7 +1243,7 @@ function AppContent() {
       }
     } catch (err) {
       console.error('Failed to delete profile:', err);
-      showToast(`Couldn't delete ${name}: ${backendErrorMessage(err)}`, 'error', { id: 'profile-delete' });
+      showToast(`Couldn't delete ${quotedName(name)}: ${backendErrorMessage(err)}`, 'error', { id: 'profile-delete' });
       // A setup that is already gone leaves the list.
       void refreshProfiles();
     }
@@ -2104,6 +2088,7 @@ function AppContent() {
     }
     const profileName = profile.name;
     const profilePath = profile.path;
+    if (setupRowsRef.current?.profilePath !== profilePath) setupRowsRef.current = null;
     const savedChoices = supportsDestinationChoices(state.capabilities?.data, 'apply')
       ? await savedDestinationChoices(profilePath, destinationChoices)
       : undefined;
@@ -2165,7 +2150,7 @@ function AppContent() {
             });
             throttledSetProgress('setup', {
               message: 'Evaluating changes',
-              detail: `${uiStatus.longLabel}: ${ndjsonEvent.name || ndjsonEvent.id}`
+              detail: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`
             });
           }
         },
@@ -2192,10 +2177,18 @@ function AppContent() {
     const synthesizedAppIds = authoredProfileAppIds
       ? findSynthesizedManualAppIds(previewActions, authoredProfileAppIds)
       : [];
+    // One row and one count per app: the engine sends one action per manifest entry.
+    const previewRows = joinAppActions(previewActions, {
+      configModuleMap: envelopeData?.configModuleMap,
+      packageModuleMap: envelopeData?.packageModuleMap,
+      synthesizedAppIds,
+      runningOnUnix: isUnixHost(hostOs),
+    });
+    setupRowsRef.current = { profilePath, rows: previewRows, synthesizedAppIds };
     let installed: number, alreadyPresent: number;
-    if (previewActions.length > 0) {
-      installed = previewActions.filter(a => a.status === 'to_install' || a.status === 'installed').length;
-      alreadyPresent = previewActions.filter(a => a.status === 'present').length;
+    if (previewRows.length > 0) {
+      installed = previewRows.filter(a => a.status === 'to_install' || a.status === 'installed').length;
+      alreadyPresent = previewRows.filter(a => a.status === 'present').length;
     } else {
       console.error('[PREVIEW] Envelope carried no actions[] — cannot derive reliable totals. Raw envelope:', applyResult.envelope);
       installed = 0;
@@ -2254,14 +2247,7 @@ function AppContent() {
       message: `${installed} to install, ${alreadyPresent} already present`
     });
 
-    let restoreModulesAvailable = envelopeData?.restoreModulesAvailable;
     const configModuleMap = envelopeData?.configModuleMap;
-    if (!restoreModulesAvailable) {
-      const bundleMeta = await readBundleMetadata(profilePath);
-      if (bundleMeta?.configModulesIncluded) {
-        restoreModulesAvailable = bundleMeta.configModulesIncluded;
-      }
-    }
 
     if (!previewSuccess && !hasConfigTerminalData) {
       if (previewError) {
@@ -2270,24 +2256,31 @@ function AppContent() {
       throw new Error(applyResult.envelope ? 'Preview failed' : 'Preview result unavailable');
     }
 
+    // Without the names the preview still stands, so a failed look into the file only leaves them out.
+    const moduleNames = envelopeData && state.capabilities?.data?.features?.profileInspection === true && needsModuleNames(envelopeData)
+      ? await inspectProfileContents(settings, profilePath).then(moduleNamesFromInspection, () => undefined)
+      : undefined;
+
     return {
       success: previewSuccess,
       error: previewError,
       installed,
       alreadyPresent,
       profile: profileName,
-      appEvents: collectedEvents,
+      appEvents: joinAppEvents(collectedEvents, previewRows, envelopeData?.configModuleMap),
       // Envelope actions carry the manifest app `id` (what `apply --only`
       // matches on) plus the winget `ref` streamed events are keyed by —
       // the setup-flow per-app picker maps rows to ids through these.
-      actions: previewActions,
+      actions: previewRows,
       synthesizedAppIds,
-      restoreModulesAvailable,
+      authoredAppIds: authoredProfileAppIds ? [...authoredProfileAppIds] : undefined,
+      restoreModulesAvailable: envelopeData?.restoreModulesAvailable,
       configModuleMap,
       configResolutions: envelopeData?.configResolutions,
       configResolutionSummary: envelopeData?.configResolutionSummary,
       warnings: envelopeData?.warnings,
       settings: envelopeData?.settings,
+      moduleNames,
       destinationChoices: savedChoices?.apps,
       destinationChoicesPath: savedChoices?.path ?? undefined,
     };
@@ -2335,6 +2328,10 @@ function AppContent() {
     };
     const counters = { installed: 0, alreadyPresent: 0, skipped: 0, failed: 0 };
     const verifyCounters = { confirmed: 0, missing: 0, total: 0 };
+    const setupRows = setupRowsRef.current?.profilePath === profilePath ? setupRowsRef.current : null;
+    const findRow = rowFinder(setupRows?.rows ?? []);
+    const countedRows = new Set<ApplyAction>();
+    const verifiedRows = new Set<ApplyAction>();
     let currentPhase: EnginePhase = 'apply';
     let hasInsertedApplyHeader = false;
     let hasInsertedVerifyHeader = false;
@@ -2364,6 +2361,11 @@ function AppContent() {
     const onlyValue = buildOnlyFlagValue(restoreOptions?.onlyAppIds);
     if (onlyValue) {
       applyArgs.push('--only', onlyValue);
+    }
+    // Set only when the setup flow asked about the one-time setup, so an engine
+    // that reports no such setup gets the arguments it always got.
+    if (restoreOptions?.backendSetup) {
+      applyArgs.push(restoreOptions.backendSetup === 'consent' ? '--bootstrap-backends' : '--no-bootstrap');
     }
     // Restore rows stream before the envelope arrives, so live rows take the
     // dry-run flag this run was started with; the envelope's flag replaces it
@@ -2419,6 +2421,30 @@ function AppContent() {
           // Handle item events
           else if (isItemEvent(ndjsonEvent)) {
             const appEvent = itemEventToAppEvent(ndjsonEvent, currentPhase);
+            const found = findRow(appEvent.app, appEvent.driver);
+            const joinedRow = found?.entries || found?.thisApp ? found : undefined;
+            // Another source of the app, or this running app, has it here: this entry's skip is not news.
+            // A skip that the person or the run caused is, so only the two that another source covers count.
+            const covered = !!joinedRow && appEvent.statusKey === 'skipped' && (joinedRow.thisApp
+              || (joinedRow.status !== 'skipped'
+                && (appEvent.reason === 'duplicate_package' || !!appEvent.reason?.startsWith('unsupported_on_'))));
+            const tally = () => {
+              // Config-only synthesized apps belong to the "Settings only"
+              // section and are excluded from every app counter on the results
+              // screen. Counting them here let the in-progress total run ahead
+              // of the final one — "97 already present" during a run that ended
+              // reporting 91 apps.
+              if (isConfigOnlyApp(appEvent) || (covered && !joinedRow.thisApp)) return;
+              if (joinedRow) {
+                if (countedRows.has(joinedRow)) return;
+                countedRows.add(joinedRow);
+              }
+              const statusKey = joinedRow?.thisApp ? 'present' : appEvent.statusKey;
+              if (statusKey === 'installed') counters.installed++;
+              else if (statusKey === 'present') counters.alreadyPresent++;
+              else if (statusKey === 'skipped') counters.skipped++;
+              else if (statusKey === 'failed') counters.failed++;
+            };
             
             // Update or append event
             const existingIndex = appEventIndex.get(ndjsonEvent.id);
@@ -2427,34 +2453,20 @@ function AppContent() {
               // Update counters on status change
               const isFinal = ['installed', 'present', 'skipped', 'failed'].includes(appEvent.statusKey || '');
               const wasNonFinal = existing.statusKey === 'installing' || existing.statusKey === 'to_install';
-              // Config-only synthesized apps belong to the "Settings only"
-              // section and are excluded from every app counter on the results
-              // screen. Counting them here let the in-progress total run ahead
-              // of the final one — "97 already present" during a run that ended
-              // reporting 91 apps.
-              if (isFinal && wasNonFinal && !isConfigOnlyApp(appEvent)) {
-                if (appEvent.statusKey === 'installed') counters.installed++;
-                else if (appEvent.statusKey === 'present') counters.alreadyPresent++;
-                else if (appEvent.statusKey === 'skipped') counters.skipped++;
-                else if (appEvent.statusKey === 'failed') counters.failed++;
-              }
+              if (isFinal && wasNonFinal) tally();
               appEventList[existingIndex] = appEvent;
             } else {
               // New item — also count if it arrives directly in a final state
               // (CLI may skip non-final events for fast-resolved items)
               const isFinal = ['installed', 'present', 'skipped', 'failed'].includes(appEvent.statusKey || '');
-              if (isFinal && !isConfigOnlyApp(appEvent)) {
-                if (appEvent.statusKey === 'installed') counters.installed++;
-                else if (appEvent.statusKey === 'present') counters.alreadyPresent++;
-                else if (appEvent.statusKey === 'skipped') counters.skipped++;
-                else if (appEvent.statusKey === 'failed') counters.failed++;
-              }
+              if (isFinal) tally();
               appEventIndex.set(ndjsonEvent.id, appEventList.length);
               appEventList.push(appEvent);
             }
             
             // Track verify phase counters separately
-            if (currentPhase === 'verify') {
+            if (currentPhase === 'verify' && !(joinedRow && verifiedRows.has(joinedRow))) {
+              if (joinedRow) verifiedRows.add(joinedRow);
               verifyCounters.total++;
               if (appEvent.statusKey === 'present' || appEvent.statusKey === 'installed') {
                 verifyCounters.confirmed++;
@@ -2470,6 +2482,7 @@ function AppContent() {
             );
             
             // Build progress message based on current phase
+            if (covered) return;
             const uiStatus = getPhaseAwareStatusForEvent({
               statusKey: appEvent.statusKey || 'skipped',
               phase: currentPhase === 'verify' ? 'verify' : 'apply',
@@ -2483,7 +2496,7 @@ function AppContent() {
                 ? `Verifying… ${verifyCounters.total}/${manifestTotal}`
                 : `Verifying… (${verifyCounters.total} checked)`;
               throttledSetProgress('setup', {
-                message: `${uiStatus.longLabel}: ${ndjsonEvent.name || ndjsonEvent.id}`,
+                message: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`,
                 detail: verifyProgress,
                 phase: 'verify'
               });
@@ -2497,7 +2510,7 @@ function AppContent() {
               const counterText = parts.join(' · ') || 'Working…';
 
               throttledSetProgress('setup', {
-                message: `${uiStatus.longLabel}: ${ndjsonEvent.name || ndjsonEvent.id}`,
+                message: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`,
                 detail: counterText,
                 phase: 'apply'
               });
@@ -2557,6 +2570,13 @@ function AppContent() {
     // (`items` belongs to `generations`), so reconciliation silently never ran
     // and stale plan-phase statuses survived into the results screen.
     const envelopeActions = envelopeData?.actions ?? [];
+    // One row and one count per app, as in the preview.
+    const rows = joinAppActions(envelopeActions, {
+      configModuleMap: envelopeData?.configModuleMap,
+      packageModuleMap: envelopeData?.packageModuleMap,
+      synthesizedAppIds: setupRows?.synthesizedAppIds,
+      runningOnUnix: isUnixHost(hostOs),
+    });
 
     // CRITICAL: Reconcile live activity with final envelope
     // This ensures "Working..." entries are updated to their final status (Failed, Installed, etc.)
@@ -2571,11 +2591,11 @@ function AppContent() {
     // Derived from actions[]; `summary` corroborates but is app-agnostic.
     // No streaming counter fallback — those are unreliable (inflated by plan/verify phases).
     let installed: number, alreadyPresent: number, failed: number, skipped: number;
-    if (envelopeActions.length > 0) {
-      installed = envelopeActions.filter(a => a.status === 'installed').length;
-      alreadyPresent = envelopeActions.filter(a => a.status === 'present').length;
-      failed = envelopeActions.filter(a => a.status === 'failed').length;
-      skipped = envelopeActions.filter(a => a.status === 'skipped').length;
+    if (rows.length > 0) {
+      installed = rows.filter(a => a.status === 'installed').length;
+      alreadyPresent = rows.filter(a => a.status === 'present').length;
+      failed = rows.filter(a => a.status === 'failed').length;
+      skipped = rows.filter(a => a.status === 'skipped').length;
     } else {
       console.error('[APPLY] Envelope carried no actions[] — cannot derive reliable totals. Raw envelope:', applyResult.envelope);
       installed = 0;
@@ -2637,6 +2657,7 @@ function AppContent() {
           logFile: runBundle.logPath,
           eventsFile: runBundle.eventsPath,
         },
+        stateRunId: envelopeData?.stateRunId,
       });
     }
     
@@ -2671,13 +2692,6 @@ function AppContent() {
     }
     
     const configModuleMapResult = envelopeData?.configModuleMap;
-    let restoreModulesAvailableResult = envelopeData?.restoreModulesAvailable;
-    if (!restoreModulesAvailableResult) {
-      const bundleMeta = await readBundleMetadata(profilePath);
-      if (bundleMeta?.configModulesIncluded) {
-        restoreModulesAvailableResult = bundleMeta.configModulesIncluded;
-      }
-    }
 
     return {
       success: isSuccess,
@@ -2687,12 +2701,12 @@ function AppContent() {
       dryRun,
       installed, alreadyPresent, failed, skipped,
       profile: profileName,
-      appEvents: reconciledEvents,
-      actions: envelopeActions,
+      appEvents: joinAppEvents(reconciledEvents, rows, envelopeData?.configModuleMap),
+      actions: rows,
       configModuleMap: configModuleMapResult,
       restoreItems: envelopeData?.restoreItems,
       restoreJournalFile: envelopeData?.restoreJournalFile,
-      restoreModulesAvailable: restoreModulesAvailableResult,
+      restoreModulesAvailable: envelopeData?.restoreModulesAvailable,
       configResolutions: envelopeData?.configResolutions,
       configResolutionSummary: envelopeData?.configResolutionSummary,
       homeManager: envelopeData?.homeManager,
@@ -3225,8 +3239,8 @@ function AppContent() {
                           } else {
                             showToast(
                               backupProviderKind === 'self-hosted'
-                                ? `"${profileName}" uploaded to your self-hosted backup service.`
-                                : backupProviderKind === 'endstate-cloud' ? `"${profileName}" backed up to cloud.` : `"${profileName}" uploaded to your backup service.`,
+                                ? `${quotedName(profileName)} uploaded to your self-hosted backup service.`
+                                : backupProviderKind === 'endstate-cloud' ? `${quotedName(profileName)} backed up to cloud.` : `${quotedName(profileName)} uploaded to your backup service.`,
                               'success',
                             );
                           }
@@ -3265,9 +3279,10 @@ function AppContent() {
               }}
               isRunning={isRunning}
               setupProgress={actionProgressByAction['setup'] ?? null}
-              liveAppEvents={liveAppEvents}
+              liveAppEvents={joinAppEvents(liveAppEvents, setupRowsRef.current?.rows)}
               liveConfigEvents={liveConfigEvents}
               applyOnlySupported={applyOnlySupported}
+              dryRun={settings.dryRunEnabled}
               restoreTargetSupported={restoreTargetSupported}
               profileInspectionSupported={state.capabilities?.data?.features?.profileInspection === true}
               onInspectProfile={(manifestPath) => inspectProfileContents(settings, manifestPath)}
@@ -3312,13 +3327,26 @@ function AppContent() {
                   setOverviewRunningAction(null);
                 }
               }}
-              onUndoDryRun={async () => {
+              canSkipPendingUndo={engineSupportsCommandFlag(state.capabilities?.data, 'revert', '--skip-pending')}
+              onUndoDryRun={async (skipPending) => {
                 // An engine without the flag runs the real revert for this call.
                 const blocked = undoPreviewBlock(state.capabilities?.data);
                 if (blocked) throw new Error(blocked);
-                return runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run']);
+                setIsRunning(true);
+                try {
+                  return await runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run', ...(skipPending ? ['--skip-pending'] : [])]);
+                } finally {
+                  setIsRunning(false);
+                }
               }}
-              onUndoExecute={() => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', [])}
+              onUndoExecute={async (skipPending) => {
+                setIsRunning(true);
+                try {
+                  return await runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', skipPending ? ['--skip-pending'] : []);
+                } finally {
+                  setIsRunning(false);
+                }
+              }}
               onVerifyRun={async (profile, choicesPath, onlyAppIds, restoredModules) => {
                 const args = ['--profile', profile.path];
                 const selection = buildOnlyFlagValue(onlyAppIds);
@@ -3352,20 +3380,23 @@ function AppContent() {
               onRollbackRun={isUnixHost(hostOs) ? async (runId, dryRun) => {
                 setIsRunning(true);
                 try {
-                  const rollback = (args: string[]) => runEndstateOnce<EndstateEnvelope<EndstateRollbackData>>(settings, 'rollback', args);
-                  return runId
-                    ? await rollback(['--run-id', runId, '--enable-restore', dryRun ? '--dry-run' : '--confirm'])
-                    : await rollbackNewestRun(rollback, dryRun);
+                  return await runEndstateOnce<EndstateEnvelope<EndstateRollbackData>>(settings, 'rollback', ['--run-id', runId, '--enable-restore', dryRun ? '--dry-run' : '--confirm']);
                 } finally {
                   setIsRunning(false);
                 }
               } : undefined}
-              onUndoComplete={(data) => {
-                showToast(
-                  `Undid ${data.revertCount} ${data.revertCount === 1 ? 'setting' : 'settings'} successfully`,
-                  'success',
-                );
-              }}
+              onListGenerations={isUnixHost(hostOs) ? async () => {
+                setIsRunning(true);
+                try {
+                  return await runEndstateOnce<EndstateEnvelope<EndstateGenerationsData>>(settings, 'generations');
+                } finally {
+                  setIsRunning(false);
+                }
+              } : undefined}
+              onListSavedSetups={async () => (profilesDirectory ? await loadRunSummaries(profilesDirectory) : { runs: [] }).runs
+                .filter(({ summary }) => summary.mode === 'apply')
+                .map(({ summary: { stateRunId, profileName, timestamp } }) => ({ runId: stateRunId, profileName, timestamp }))}
+              onUndoComplete={(result) => showToast(result.title, result.title === 'Undo finished' ? 'success' : 'info')}
               pendingUndo={setupPendingUndo}
               onPendingUndoConsumed={() => setSetupPendingUndo(false)}
             />
@@ -4509,7 +4540,7 @@ function AppContent() {
           <DialogHeader>
             <DialogTitle>Delete profile</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete <strong>{deleteProfileName}</strong>?
+              Are you sure you want to delete <strong>{quotedName(deleteProfileName)}</strong>?
               This action cannot be undone.
             </DialogDescription>
           </DialogHeader>

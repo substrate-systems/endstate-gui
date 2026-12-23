@@ -99,8 +99,16 @@ test('bundle-sensitive path families require packaging', () => {
     'scripts/ci-bundle-policy.mjs',
     'scripts/ci-bundle-policy.test.mjs',
     'release-please-config.json',
+    'scripts/check-installed-linux-package.sh',
+    'scripts/linux-webdriver.mjs',
+    'scripts/check-linux-update.mjs',
+    'scripts/check-linux-journey.mjs',
     '.github/workflows/bundle-check.yml',
     '.github/workflows/release-please.yml',
+    '.github/workflows/release-linux.yml',
+    '.github/workflows/linux-package-lifecycle.yml',
+    '.github/actions/prepare-linux-build/action.yml',
+    '.github/actions/audit-linux-packages/action.yml',
   ];
 
   for (const changedPath of sensitivePaths) {

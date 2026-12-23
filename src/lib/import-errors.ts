@@ -13,6 +13,7 @@
  */
 
 import { PROFILE_EXTENSIONS, extensionListPhrase } from './profile-extensions';
+import { quotedName } from './setup-text';
 
 /** ".endstate, .zip, .json, .jsonc or .json5", from the one extension list. */
 function acceptedProfileTypes(): string {
@@ -28,7 +29,7 @@ export function unsupportedProfileFilesMessage(fileNames: readonly string[]): st
   if (fileNames.length === 0) {
     return `That drop didn't include a file Endstate can import. ${accepted}`;
   }
-  return `Endstate can't import ${fileNames.join(', ')}. ${accepted}`;
+  return `Endstate can't import ${fileNames.map((name) => quotedName(name)).join(', ')}. ${accepted}`;
 }
 
 /** Substrings that indicate the bundle was rejected for being too large. */
@@ -102,9 +103,10 @@ export function backendErrorMessage(err: unknown): string {
  */
 export function friendlyImportError(fileName: string, err: unknown): string {
   const raw = messageOf(err);
+  const file = quotedName(fileName);
 
   if (OVERSIZE_PATTERNS.some((re) => re.test(raw))) {
-    return `${fileName} is too large to import. Try a smaller bundle, or open the folder and add it directly.`;
+    return `${file} is too large to import. Try a smaller bundle, or open the folder and add it directly.`;
   }
 
   // The transport prefix is noise; what it wraps may be the actual reason.
@@ -113,15 +115,15 @@ export function friendlyImportError(fileName: string, err: unknown): string {
   // Nothing survived the unwrap, or what did is still transport plumbing →
   // generic, safe copy (never echo it).
   if (!clean || JARGON_PATTERNS.some((re) => re.test(clean))) {
-    return `We couldn't import ${fileName}. Please try again.`;
+    return `We couldn't import ${file}. Please try again.`;
   }
 
   // A single-line engine/CLI message can be shown. The cap admits a full
   // validation sentence (which names a field and a path) while still rejecting
   // multi-line blobs and stack traces that read as raw output.
   if (clean.length <= 200 && !clean.includes('\n')) {
-    return `We couldn't import ${fileName}: ${clean}`;
+    return `We couldn't import ${file}: ${clean}`;
   }
 
-  return `We couldn't import ${fileName}. The file may be damaged or in an unexpected format.`;
+  return `We couldn't import ${file}. The file may be damaged or in an unexpected format.`;
 }

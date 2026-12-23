@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   restoreEventToAppEvent,
   deriveRestoreModuleId,
+  restoreRowTitle,
   restoreTargetBasename,
   artifactEventToAppEvent,
 } from './restore-activity';
@@ -93,6 +94,11 @@ describe('restore-activity row mapping', () => {
     );
   });
 
+  it('gives a row without a target an empty hover title', () => {
+    const event = { ...legacyRestored, source: undefined, target: undefined } as unknown as RestoreItemEvent;
+    expect(restoreRowTitle(event)).toBe('');
+  });
+
   it('carries the raw source→target detail only in the hover title', () => {
     const row = restoreEventToAppEvent(legacyRestored, ctx);
     expect(row.title).toContain('./configs/notepad-plus-plus/contextMenu.xml');
@@ -153,5 +159,26 @@ describe('artifact row mapping', () => {
     // The old bug rendered this as a DETECTED app row.
     expect(row.statusKey).not.toBe('detected');
     expect(row.title).toContain('captured.jsonc');
+  });
+});
+
+describe('a restore failure that the engine words with its code first', () => {
+  const failed = (message: string): RestoreItemEvent => ({ ...legacyRestored, status: 'failed', message });
+
+  it('shows the cause and the next step without the code', () => {
+    const row = restoreEventToAppEvent(
+      failed('recovery_required: An earlier restore was interrupted. Run a restore again to finish it.'),
+      ctx,
+    );
+    expect(row.secondary).toBe('An earlier restore was interrupted. Run a restore again to finish it.');
+  });
+
+  it('shows the plain failure when the message is only a code', () => {
+    expect(restoreEventToAppEvent(failed('staging_validation_failed'), ctx).secondary).toBe("Couldn't restore this file");
+    expect(restoreEventToAppEvent(failed('recovery_required'), ctx).secondary).toBe("Couldn't restore this file");
+  });
+
+  it('keeps a sentence that starts with a word and a colon', () => {
+    expect(restoreEventToAppEvent(failed('Note: the file is in use'), ctx).secondary).toBe('Note: the file is in use');
   });
 });

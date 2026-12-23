@@ -12,7 +12,7 @@ Endstate is governed by a set of public principles documented in the engine repo
 
 [![CI](https://github.com/substrate-systems/endstate-gui/actions/workflows/ci.yml/badge.svg)](https://github.com/substrate-systems/endstate-gui/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/substrate-systems/endstate-gui?display_name=tag&label=release)](https://github.com/substrate-systems/endstate-gui/releases/latest)
-![engine pin](https://img.shields.io/badge/engine-v2.35.8-blue)
+![engine pin](https://img.shields.io/badge/engine-v2.37.0-blue)
 
 Endstate GUI is released and actively maintained. Download the latest signed installer from [Releases](https://github.com/substrate-systems/endstate-gui/releases/latest). The installer is the only download: it bundles the Endstate engine, so you do not install the CLI separately.
 
@@ -236,15 +236,13 @@ After install on a clean machine:
 9. From the account section, type the email exactly to enable the Confirm
    button; delete the account and confirm signed-out state
 
-## Code Signing Policy
+## Code Signing
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+The Windows installers do not have a code signing certificate yet, so Windows can warn about an unknown publisher when you start one. Get Endstate from the [releases page](https://github.com/substrate-systems/endstate-gui/releases) of this repository, from its website, or with `winget install SubstrateSystems.Endstate`. Updates inside the app are checked against Endstate's own update key before they are installed.
 
-**Team roles:**
-- Committers and reviewers: [Hugo Ander Kivi](https://github.com/Artexis10)
-- Approvers: [Hugo Ander Kivi](https://github.com/Artexis10)
+## Privacy
 
-**Privacy policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
 ## License
 

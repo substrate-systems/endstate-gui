@@ -1,0 +1,38 @@
+{
+  "captureOs": "linux",
+  "version": 1,
+  "name": "example",
+  "captured": "2026-03-14T09:00:00Z",
+  "apps": [
+    {
+      "id": "bat",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#bat"
+      },
+      "displayName": "bat"
+    },
+    {
+      "id": "neovim",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3#neovim"
+      },
+      "displayName": "Neovim"
+    }
+  ],
+  "sourceInventory": {
+    "apt": [
+      "ripgrep",
+      "git",
+      "jq",
+      "vlc"
+    ]
+  },
+  "sourceInventorySections": {
+    "apt": {
+      "ripgrep": "utils",
+      "git": "vcs",
+      "jq": "utils",
+      "vlc": "video"
+    }
+  }
+}

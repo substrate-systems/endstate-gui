@@ -1,0 +1,36 @@
+{
+  "captureOs": "windows",
+  "version": 1,
+  "name": "example",
+  "captured": "2026-03-14T09:00:00Z",
+  "apps": [
+    {
+      "id": "git-git",
+      "refs": {
+        "windows": "Git.Git"
+      },
+      "displayName": "Git"
+    },
+    {
+      "id": "videolan-vlc",
+      "refs": {
+        "windows": "VideoLAN.VLC"
+      },
+      "displayName": "VLC media player"
+    },
+    {
+      "id": "7zip-7zip",
+      "refs": {
+        "windows": "7zip.7zip"
+      },
+      "displayName": "7-Zip"
+    },
+    {
+      "id": "microsoft-powertoys",
+      "refs": {
+        "windows": "Microsoft.PowerToys"
+      },
+      "displayName": "PowerToys"
+    }
+  ]
+}

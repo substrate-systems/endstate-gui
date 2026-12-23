@@ -28,15 +28,27 @@ const BUNDLE_SENSITIVE_FILES = new Set([
   'scripts/audit-linux-package.mjs',
   'scripts/packaged-engine-checks.mjs',
   'scripts/linux-package.test.mjs',
+  'scripts/check-installed-linux-package.sh',
+  'scripts/linux-webdriver.mjs',
+  'scripts/check-linux-update.mjs',
+  'scripts/check-linux-journey.mjs',
+  // The update flow that the linux-update gate drives.
+  'src/lib/update-support.ts',
+  'src/lib/tauri-bridge.ts',
+  'src/components/UpdatePrompt.tsx',
   'scripts/release-workflow.test.mjs',
+  'scripts/sign-installers.mjs',
+  'scripts/sign-installers.test.mjs',
   'scripts/ci-bundle-policy.mjs',
   'scripts/ci-bundle-policy.test.mjs',
   'release-please-config.json',
   '.github/workflows/bundle-check.yml',
   '.github/workflows/release-please.yml',
+  '.github/workflows/release-linux.yml',
+  '.github/workflows/linux-package-lifecycle.yml',
 ]);
 
-const BUNDLE_SENSITIVE_PREFIXES = ['src-tauri/', 'patches/'];
+const BUNDLE_SENSITIVE_PREFIXES = ['src-tauri/', 'patches/', '.github/actions/'];
 
 function normalizePath(changedPath) {
   return String(changedPath).replaceAll('\\', '/');

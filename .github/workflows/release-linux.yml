@@ -1,0 +1,97 @@
+name: release-linux
+
+# Builds, signs and uploads the Linux packages (AppImage, deb and rpm) to a
+# draft GitHub release, audits the uploaded packages, then installs the deb and
+# rpm. The audit and the install checks run after tauri-action has uploaded, so a
+# failed audit leaves the packages on the release; the release stays a draft, and
+# this workflow fails, so the publish job never runs. The release build
+# (release-please.yml) and the rehearsal (release-rehearsal.yml) both call it,
+# so a rehearsal proves the same steps that a release runs. This workflow
+# never publishes; the caller decides what happens to the draft.
+#
+# tauri-action rewrites latest.json by reading the copy on the release and
+# adding its own entries. Two builds writing it at once would lose one set of
+# entries, so the release build calls this workflow only after the Windows
+# build has finished.
+
+on:
+  workflow_call:
+    inputs:
+      tag_name:
+        description: Tag of the draft release that receives the packages.
+        type: string
+        required: true
+      ref:
+        description: Git ref to build.
+        type: string
+        required: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        description: Updater signing key.
+        required: true
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        description: Password of the updater signing key, empty when the key has none.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # ubuntu-22.04 keeps the AppImage's glibc floor low enough for current distributions.
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+
+    steps:
+      # The release must be a draft before any asset changes, so a failure
+      # cannot expose a partly uploaded release or change /releases/latest.
+      - name: Hold release as draft until packages are verified
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=true --prerelease=false --latest=false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+
+      - uses: ./.github/actions/prepare-linux-build
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The command that bundle-check runs on a pull request. It gets neither the
+      # signing key nor a token; `createUpdaterArtifacts` off means "do not sign yet".
+      - name: Build Tauri packages
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: npm run tauri build -- --bundles appimage,deb,rpm --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      # The only step of this job that holds the signing key.
+      - name: Sign the packages for the in-app update
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/sign-installers.mjs --bundles appimage,deb,rpm
+
+      # The action uploads the packages and their signatures and extends latest.json.
+      # It always runs a build command first: here one that only checks the signatures.
+      # The release exists as a draft, so the action must match that state to find it by tag.
+      - name: Upload the signed packages
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # action-v0.6.2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tauriScript: node scripts/sign-installers.mjs --check
+          tagName: ${{ inputs.tag_name }}
+          releaseDraft: true
+          args: --bundles appimage,deb,rpm
+
+      - uses: ./.github/actions/audit-linux-packages
+
+  lifecycle:
+    needs: build
+    uses: ./.github/workflows/linux-package-lifecycle.yml

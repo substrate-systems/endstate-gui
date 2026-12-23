@@ -340,7 +340,7 @@ describe('App native profile drag ownership', () => {
     await user.click(within(card).getByLabelText('Delete existing-profile'));
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
 
-    expect(await screen.findByText(`Couldn't delete existing-profile: ${deleteRefusal}`)).toBeInTheDocument();
+    expect(await screen.findByText(`Couldn't delete “existing-profile”: ${deleteRefusal}`)).toBeInTheDocument();
     expect(screen.getByTestId('profile-card-existing-profile')).toBeInTheDocument();
     expect(choiceWrites).toEqual([]);
   });
@@ -401,7 +401,7 @@ describe('App native profile drag ownership', () => {
     const importedCard = await screen.findByTestId('profile-card-dropped-profile');
     expect(importedCard).toHaveTextContent('Imported');
     expect(importedCard).toHaveTextContent('Review setup');
-    expect(screen.queryByText('Undo the changes from your last setup')).not.toBeInTheDocument();
+    expect(screen.queryByText('Undo the changes from a setup')).not.toBeInTheDocument();
   });
 
 });

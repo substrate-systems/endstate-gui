@@ -149,7 +149,7 @@ describe('file-discovery', () => {
 
       const message = describeSkippedProfiles([{ path: file, reason: `File does not exist: ${file}` }]);
 
-      expect(message).toBe("gone.jsonc in your profiles folder isn't a profile Endstate can use, so it isn't listed (File does not exist: gone.jsonc).");
+      expect(message).toBe("“gone.jsonc” in your profiles folder isn't a profile Endstate can use, so it isn't listed (File does not exist: gone.jsonc).");
     });
 
     it('handles empty result from invoke', async () => {
@@ -214,6 +214,21 @@ describe('file-discovery', () => {
       expect(discovery.descriptors.map((d) => d.id)).toEqual(['old-pc']);
       expect(discovery.skipped).toEqual([]);
       expect(describeSkippedProfiles(discovery.skipped)).toBeNull();
+    });
+
+    it('lists a setup by its name on one line, without control or direction characters', async () => {
+      vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+        if (cmd === 'list_manifest_files') return ['C:\\Setups\\old\u202E\u200Bpc.jsonc'];
+        if (cmd === 'validate_profile') return validResult('old-pc');
+        if (cmd === 'check_file_exists') return false;
+        return null;
+      });
+
+      const { profiles: [profile] } = await discoverProfiles('C:\\Setups');
+
+      expect(profile.displayName).toBe('oldpc');
+      // The name is also the key that selects the file, so it stays as it is.
+      expect(profile.name).toBe('old\u202E\u200Bpc');
     });
 
     // Deleting a bundle's manifest.jsonc beside a sync conflict copy leaves the copy, which still reads

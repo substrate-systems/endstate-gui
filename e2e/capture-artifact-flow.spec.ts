@@ -212,6 +212,7 @@ async function installConnectedJourneyFixture(page: Page) {
             actions: [{ id: appRef, ref: appRef, status: isPreview ? 'to_install' : 'installed' }],
             restoreModulesAvailable: [{ id: moduleId, displayName: settingsDisplayName }],
             configModuleMap: { [appRef]: moduleId },
+            ...(isPreview ? {} : { stateRunId: state.restoreJournal }),
             restoreSummary: isPreview
               ? undefined
               : { total: 1, restored: 1, skipped: 0, failed: 0, backupLocation: 'C:\\test\\backups\\restore-run-connected' },
@@ -435,7 +436,7 @@ test.describe('capture artifact flow regression', () => {
       buffer: downloadedBytes,
     });
 
-    await expect(page.getByText(`Imported ${download.suggestedFilename()} — setup review ready`)).toBeVisible();
+    await expect(page.getByText(`Imported “${download.suggestedFilename()}” — setup review ready`)).toBeVisible();
     const importedCard = page.getByTestId(`profile-card-${bundleFixture.manifest.name}`);
     await expect(importedCard.getByText('Imported', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => (window as any).__test_connectedJourney.previewArgs)).toEqual([]);
@@ -443,8 +444,7 @@ test.describe('capture artifact flow regression', () => {
     await importedCard.getByRole('button', { name: 'Review setup' }).click();
     await expect(page.getByText('Preview complete')).toBeVisible();
     await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-    await expect(page.getByRole('checkbox', { name: connectedSettingsDisplayName })).toBeVisible();
-    await page.getByRole('checkbox', { name: connectedSettingsDisplayName }).click();
+    await expect(page.getByRole('checkbox', { name: connectedSettingsDisplayName })).toBeChecked();
     await page.getByTestId('setup-flow-apply').click();
 
     await expect(page.getByText('Setup complete')).toBeVisible();
@@ -453,8 +453,10 @@ test.describe('capture artifact flow regression', () => {
     await expect(page.getByText('Undo settings changes')).toBeVisible();
     await expect(page.getByText(connectedSettingsFileName)).toBeVisible();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await expect(page.getByText('Changes undone')).toBeVisible();
-    await expect(page.getByText('1 setting restored successfully')).toBeVisible();
+    // The setup also installed the app, which an undo of the settings leaves alone.
+    await expect(page.getByTestId('setup-flow').getByText('Undo finished', { exact: true })).toBeVisible();
+    await expect(page.getByText('This undo does not cover apps or app preferences.')).toBeVisible();
+    await expect(page.getByText('1 setting was put back.')).toBeVisible();
 
     const journey = await page.evaluate(() => (window as any).__test_connectedJourney);
     expect(journey.importedBase64).toBe(connectedJourneyBundle.toString('base64'));
@@ -466,7 +468,8 @@ test.describe('capture artifact flow regression', () => {
       '--profile', bundleFixture.manifestPath,
       '--enable-restore', '--restore-filter', connectedModuleId,
     ]);
-    expect(journey.revertArgs).toEqual([['--dry-run'], []]);
+    // The preview, the check right before the undo, and the undo.
+    expect(journey.revertArgs).toEqual([['--dry-run'], ['--dry-run'], []]);
   });
 
   test('imports a v2 capture bundle and waits for explicit setup review', async ({ page }) => {
@@ -485,7 +488,7 @@ test.describe('capture artifact flow regression', () => {
       buffer: Buffer.from('mocked capture bundle; extraction is supplied by the semantic bridge fixture'),
     });
 
-    await expect(page.getByText(`Imported ${bundleFixture.fileName} — setup review ready`)).toBeVisible();
+    await expect(page.getByText(`Imported “${bundleFixture.fileName}” — setup review ready`)).toBeVisible();
     const importedCard = page.getByTestId(`profile-card-${bundleFixture.manifest.name}`);
     await expect(importedCard.getByText('Imported', { exact: true })).toBeVisible();
     await expect(importedCard.getByRole('button', { name: 'Review setup' })).toBeVisible();
@@ -495,7 +498,7 @@ test.describe('capture artifact flow regression', () => {
 
     await importedCard.getByRole('button', { name: 'Review setup' }).click();
     await expect(page.getByText('Preview complete')).toBeVisible();
-    await expect(page.getByText(/Setting up from capture-v2/)).toBeVisible();
+    await expect(page.getByText(/Setting up from “capture-v2/)).toBeVisible();
 
     const applyCalls = await page.evaluate(() => (window as any).__test_applyCalls as string[][]);
     expect(applyCalls).toEqual([[
@@ -512,7 +515,7 @@ test.describe('capture artifact flow regression', () => {
       buffer: Buffer.from('mocked rejected capture bundle'),
     });
 
-    await expect(page.getByText(`Imported ${bundleFixture.fileName} — setup review ready`)).toBeVisible();
+    await expect(page.getByText(`Imported “${bundleFixture.fileName}” — setup review ready`)).toBeVisible();
     const importedCard = page.getByTestId(`profile-card-${bundleFixture.manifest.name}`);
     await expect(importedCard.getByText('Imported', { exact: true })).toBeVisible();
     await expect(page.getByText(/Failed to import capture-v2\.zip/)).toHaveCount(0);
@@ -532,7 +535,7 @@ test.describe('capture artifact flow regression', () => {
       buffer: Buffer.from('{"version":1,"name":"portable-profile","apps":[]}'),
     });
 
-    await expect(page.getByText('Imported portable-profile.jsonc — setup review ready')).toBeVisible();
+    await expect(page.getByText('Imported “portable-profile.jsonc” — setup review ready')).toBeVisible();
     const importedCard = page.getByTestId('profile-card-portable-profile');
     await expect(importedCard.getByText('Imported', { exact: true })).toBeVisible();
     await expect(importedCard.getByRole('button', { name: 'Review setup' })).toBeVisible();
@@ -571,7 +574,7 @@ test.describe('capture artifact flow regression', () => {
     await dropZone.dispatchEvent('dragover', { dataTransfer });
     await dropZone.dispatchEvent('drop', { dataTransfer });
 
-    await expect(page.getByText('Imported second-profile.jsonc — setup review ready')).toBeVisible();
+    await expect(page.getByText('Imported “second-profile.jsonc” — setup review ready')).toBeVisible();
     await expect(dropZone.getByText('Click to browse or drop a file', { exact: true })).toBeVisible();
     const importedPaths = await page.evaluate(() => (
       (window as any).__test_operations as Array<{ type: string; path?: string }>

@@ -448,6 +448,23 @@ fn open_external(target: String) -> Result<(), String> {
     cmd_impl::open_external(&target)
 }
 
+/// Whether the running AppImage can be updated where it lies. False on every other system and for a
+/// build that is not a running AppImage: the updater would rewrite the running binary instead.
+#[tauri::command]
+fn can_replace_appimage(app: tauri::AppHandle) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        app.env().appimage.is_some_and(|appimage| {
+            endstate_engine_core::update_target::can_replace_in_place(appimage.as_ref())
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        false
+    }
+}
+
 /// Run endstate with streaming output.
 ///
 /// Spawns the process and emits events to the specified channel:
@@ -550,7 +567,10 @@ async fn run_endstate_streaming(
         } else {
             crate::cmd_impl::build_engine_command(&exe, &args)
         };
-        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        // No input: from a terminal's, the engine would ask for a password there, out of the person's sight.
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
 
         let mut child = cmd
             .spawn()
@@ -853,7 +873,8 @@ pub fn run() {
             copy_file,
             cleanup_capture_cache,
             validate_profile,
-            take_opened_file_args
+            take_opened_file_args,
+            can_replace_appimage
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

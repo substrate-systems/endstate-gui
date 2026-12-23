@@ -19,6 +19,8 @@ const MAX_LOG_SIZE = 100 * 1024;
 /** Zod schema for run summary */
 export const RunSummarySchema = z.object({
   runId: z.string(),
+  /** The engine's id of the run, which its undo commands name. */
+  stateRunId: z.string().optional(),
   command: z.enum(['capture', 'apply', 'verify']),
   mode: z.enum(['capture', 'preview', 'apply', 'verify']),
   timestamp: z.string(),

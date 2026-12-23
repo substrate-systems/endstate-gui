@@ -1,0 +1,56 @@
+name: linux-package-lifecycle
+
+# Installs the built deb on Ubuntu and the built rpm in a Fedora container, then
+# runs scripts/check-installed-linux-package.sh against each: the engine runs
+# from the installed path, a CLI install keeps the `endstate` command, and
+# removal leaves no files. The deb is also upgraded from an older build. The rpm is
+# reinstalled instead, because no older rpm exists to upgrade from.
+# Called by bundle-check (unsigned packages) and by the release build (signed
+# packages) after the audit-linux-packages action has audited and kept the packages.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    # Matches the runner that builds the packages, so the deb installs on its own glibc floor.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: endstate-linux-deb
+          path: packages
+
+      - name: Install, upgrade and remove the deb
+        run: scripts/check-installed-linux-package.sh deb packages/*.deb
+
+  rpm:
+    runs-on: ubuntu-22.04
+    # Fedora 45, pinned by digest so the rpm check does not move with the `latest` tag. Move both together.
+    container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    steps:
+      - name: Install tools that the checkout and the check need
+        run: dnf install -y git tar jq nodejs rpm
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: endstate-linux-rpm
+          path: packages
+
+      - name: Install, reinstall and remove the rpm
+        run: scripts/check-installed-linux-package.sh rpm packages/*.rpm

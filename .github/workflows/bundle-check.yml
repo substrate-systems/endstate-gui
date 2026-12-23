@@ -14,7 +14,11 @@ name: bundle-check
 # after merge. The pre-merge builds skip signing and publishing (MSI + NSIS on
 # Windows, AppImage + deb + rpm on Linux, updater artifacts disabled); their goal is
 # only to exercise resource bundling, not to ship anything. The Linux packages are
-# kept as short-lived workflow artifacts so a person can launch them.
+# kept as short-lived workflow artifacts so a person can launch them. The deb is
+# installed, upgraded and removed, and the rpm is installed, reinstalled and removed
+# (linux-package-lifecycle). The installed deb and AppImage then run the journey a
+# person takes (linux-journey). Against a local endpoint the AppImage updates itself,
+# and the installed deb offers the download and installs nothing (linux-update).
 
 on:
   pull_request:
@@ -29,6 +33,13 @@ permissions:
   contents: read
   pull-requests: read
 
+# The in-app update check builds two throwaway versions and serves the newer one on a local port.
+# These never reach a release: the real versions stay in package.json and tauri.conf.json.
+env:
+  UPDATE_FROM_VERSION: 0.0.1
+  UPDATE_TO_VERSION: 0.0.2
+  UPDATE_PORT: 18747
+
 jobs:
   classify-bundle:
     runs-on: ubuntu-latest
@@ -37,7 +48,9 @@ jobs:
       reason: ${{ steps.policy.outputs.reason }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Collect pull-request paths
         shell: bash
@@ -82,7 +95,9 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Read ENGINE_VERSION
         id: read_engine_ver
@@ -106,19 +121,21 @@ jobs:
 
       # Shallow checkout of the engine repo at the pinned version to obtain the
       # resource files (modules/ and SCHEMA_VERSION) bundled into the installer.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           repository: substrate-systems/endstate
           ref: v${{ steps.read_engine_ver.outputs.version }}
           path: endstate
           fetch-depth: 1
-          token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
       - name: Install npm dependencies
         run: npm ci
@@ -165,50 +182,14 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Read ENGINE_VERSION
-        id: read_engine_ver
-        run: echo "version=$(cat ENGINE_VERSION | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
-
-      # Shallow checkout of the engine repo at the pinned version to obtain the
-      # resource files (modules/, catalog/ and SCHEMA_VERSION) bundled into the packages.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: substrate-systems/endstate
-          ref: v${{ steps.read_engine_ver.outputs.version }}
-          path: endstate
-          fetch-depth: 1
-          token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      # The release build runs the same preparation, so the two cannot drift.
+      - uses: ./.github/actions/prepare-linux-build
         with:
-          node-version: 20
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - name: Install Tauri Linux build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
-            libxdo-dev libssl-dev patchelf file rpm libarchive-tools
-
-      - name: Install npm dependencies
-        run: npm ci
-
-      # Downloads endstate-linux-amd64 for ENGINE_VERSION, verifies its SHA-256 and
-      # places it at the Tauri sidecar location for this target.
-      - name: Download and verify the pinned engine
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run engine:refresh
-
-      - name: Test engine resource and release contracts
-        run: npm run engine:test-resources
-
-      - name: Stage and validate engine resources
-        run: npm run engine:stage
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       # The real bundler, with updater artifacts off (no signing key required).
       - name: Tauri bundle check (no signing, no publish)
@@ -216,74 +197,199 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: 1
         run: npm run tauri build -- --bundles appimage,deb,rpm --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
-      - name: Collect packages
-        id: packages
+      - uses: ./.github/actions/audit-linux-packages
+
+  # Installs the deb that tauri-bundle-linux just built, upgrades and removes it, and installs, reinstalls and removes the rpm.
+  linux-package-lifecycle:
+    needs: [classify-bundle, tauri-bundle-linux]
+    if: needs.classify-bundle.outputs.required == 'true'
+    uses: ./.github/workflows/linux-package-lifecycle.yml
+
+  # Builds the two throwaway versions the update check needs, N and N+1, as a deb and an AppImage.
+  # Both carry an updater override that exists only in this build: it points at the local endpoint, trusts a
+  # key generated in this job and allows plain http. The key signs N+1's installers and never leaves the job,
+  # so the real signing secret is not used. The shipped configuration has none of these three settings.
+  linux-update-build:
+    needs: classify-bundle
+    if: needs.classify-bundle.outputs.required == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/prepare-linux-build
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate the throwaway update-signing key
+        id: key
         run: |
-          set -euo pipefail
-          bundle_root=src-tauri/target/release/bundle
-          shopt -s nullglob
-          appimages=("$bundle_root"/appimage/*.AppImage)
-          debs=("$bundle_root"/deb/*.deb)
-          rpms=("$bundle_root"/rpm/*.rpm)
-          if [ "${#appimages[@]}" -ne 1 ] || [ "${#debs[@]}" -ne 1 ] || [ "${#rpms[@]}" -ne 1 ]; then
-            echo "::error::Expected exactly one AppImage, one deb and one rpm under $bundle_root."
-            exit 1
+          npx tauri signer generate --ci -p '' -w "$RUNNER_TEMP/update-key"
+          echo "pubkey=$(tr -d '\n' < "$RUNNER_TEMP/update-key.pub")" >> "$GITHUB_OUTPUT"
+
+      - name: Build N+1
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          VERSION: ${{ env.UPDATE_TO_VERSION }}
+          UPDATE_PUBKEY: ${{ steps.key.outputs.pubkey }}
+        run: |
+          config="$(jq -nc --arg version "$VERSION" --arg pubkey "$UPDATE_PUBKEY" \
+            --arg endpoint "http://127.0.0.1:$UPDATE_PORT/latest.json?current={{current_version}}&bundle={{bundle_type}}" \
+            '{version: $version, bundle: {createUpdaterArtifacts: false}, plugins: {updater: {endpoints: [$endpoint], pubkey: $pubkey, dangerousInsecureTransportProtocol: true}}}')"
+          npm run tauri build -- --bundles appimage,deb --config "$config"
+
+      # The step that a release runs, with the throwaway key in place of the release key.
+      - name: Sign N+1 with the throwaway key
+        env:
+          VERSION: ${{ env.UPDATE_TO_VERSION }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/update-key")"
+          export TAURI_SIGNING_PRIVATE_KEY
+          node scripts/sign-installers.mjs --bundles appimage,deb --app-version "$VERSION"
+          mkdir -p update/served
+          bundle=src-tauri/target/release/bundle
+          cp "$bundle/deb/Endstate_${VERSION}_amd64.deb" "$bundle/deb/Endstate_${VERSION}_amd64.deb.sig" update/served/
+          cp "$bundle/appimage/Endstate_${VERSION}_amd64.AppImage" "$bundle/appimage/Endstate_${VERSION}_amd64.AppImage.sig" update/served/
+
+      - name: Build N, which trusts the same key
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          VERSION: ${{ env.UPDATE_FROM_VERSION }}
+          UPDATE_PUBKEY: ${{ steps.key.outputs.pubkey }}
+        run: |
+          config="$(jq -nc --arg version "$VERSION" --arg pubkey "$UPDATE_PUBKEY" \
+            --arg endpoint "http://127.0.0.1:$UPDATE_PORT/latest.json?current={{current_version}}&bundle={{bundle_type}}" \
+            '{version: $version, bundle: {createUpdaterArtifacts: false}, plugins: {updater: {endpoints: [$endpoint], pubkey: $pubkey, dangerousInsecureTransportProtocol: true}}}')"
+          npm run tauri build -- --bundles appimage,deb --config "$config"
+          mkdir -p update/installed
+          bundle=src-tauri/target/release/bundle
+          cp "$bundle/deb/Endstate_${VERSION}_amd64.deb" "$bundle/appimage/Endstate_${VERSION}_amd64.AppImage" update/installed/
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-update-served
+          path: update/served
+          retention-days: 1
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-update-installed
+          path: update/installed
+          retention-days: 1
+          if-no-files-found: error
+
+  # Starts N, serves N+1 from a local endpoint and presses what the app offers, through WebDriver under a virtual
+  # display. The AppImage installs the update and restarts; the check then reads which executable it runs. The
+  # installed deb opens the release page, and the check then proves that nothing was fetched or installed.
+  linux-update:
+    needs: [classify-bundle, linux-update-build]
+    if: needs.classify-bundle.outputs.required == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [deb, appimage]
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-update-installed
+          path: installed
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-update-served
+          path: served
+
+      - name: Install the virtual display and the WebDriver server
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb webkit2gtk-driver libfuse2
+
+      - name: Press the update that the ${{ matrix.kind }} offers
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          if [ "$KIND" = deb ]; then
+            sudo apt-get install -y "./installed/Endstate_${UPDATE_FROM_VERSION}_amd64.deb"
+            binary=/usr/bin/endstate-gui
+          else
+            binary="$PWD/installed/Endstate_${UPDATE_FROM_VERSION}_amd64.AppImage"
+            chmod +x "$binary"
           fi
-          echo "appimage=${appimages[0]}" >> "$GITHUB_OUTPUT"
-          echo "deb=${debs[0]}" >> "$GITHUB_OUTPUT"
-          echo "rpm=${rpms[0]}" >> "$GITHUB_OUTPUT"
+          xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24' \
+            node scripts/check-linux-update.mjs "$KIND" --binary "$binary" --served served \
+            --from "$UPDATE_FROM_VERSION" --to "$UPDATE_TO_VERSION" --port "$UPDATE_PORT"
 
-      # Kept before the audit so a failing audit leaves the rpm to inspect.
-      - name: Upload rpm
-        if: ${{ always() && steps.packages.outputs.rpm != '' }}
-        uses: actions/upload-artifact@v4
+  # Installs each Linux package that tauri-bundle-linux built and drives the installed app through WebDriver under
+  # a virtual display: set up a stand-in profile, verify it and undo it. Setup installs through Nix, so the job
+  # installs Nix first. The AppImage leg also asks for a schedule, which the engine must refuse.
+  linux-journey:
+    needs: [classify-bundle, tauri-bundle-linux]
+    if: needs.classify-bundle.outputs.required == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [deb, appimage]
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          name: endstate-linux-rpm
-          path: ${{ steps.packages.outputs.rpm }}
-          retention-days: 7
-          if-no-files-found: error
+          persist-credentials: false
 
-      # Extracts each package, checks the sidecar and the engine catalogue, then runs
-      # the packaged sidecar against the packaged catalogue with a throwaway home.
-      - name: Audit and smoke AppImage, deb and rpm
-        env:
-          APPIMAGE: ${{ steps.packages.outputs.appimage }}
-          DEB: ${{ steps.packages.outputs.deb }}
-          RPM: ${{ steps.packages.outputs.rpm }}
-        run: npm run engine:audit-linux-package -- "$DEB" "$RPM" "$APPIMAGE"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
 
-      - name: List deb contents outside the catalogue
-        env:
-          DEB: ${{ steps.packages.outputs.deb }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: endstate-linux-${{ matrix.kind }}
+          path: packages
+
+      - name: Install the virtual display and the WebDriver server
         run: |
-          dpkg-deb -I "$DEB"
-          dpkg-deb -c "$DEB" | grep -Ev '/engine/(modules|catalog|bundles)/.'
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb webkit2gtk-driver libfuse2
 
-      - name: List rpm contents outside the catalogue
+      # The pin is the one the engine repository's own Nix jobs use. No GitHub token and no diagnostics.
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@9383ce2bf08796b65508822f5982f49151badc4e
+        with:
+          github-token: ''
+          diagnostic-endpoint: ''
+
+      - name: Set up, verify and undo through the installed ${{ matrix.kind }}
         env:
-          RPM: ${{ steps.packages.outputs.rpm }}
+          KIND: ${{ matrix.kind }}
         run: |
-          rpm -qpi "$RPM"
-          rpm -qpl "$RPM" | grep -Ev '/engine/(modules|catalog|bundles)/.'
-
-      - name: Upload AppImage
-        uses: actions/upload-artifact@v4
-        with:
-          name: endstate-linux-appimage
-          path: ${{ steps.packages.outputs.appimage }}
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Upload deb
-        uses: actions/upload-artifact@v4
-        with:
-          name: endstate-linux-deb
-          path: ${{ steps.packages.outputs.deb }}
-          retention-days: 7
-          if-no-files-found: error
+          if [ "$KIND" = deb ]; then
+            sudo apt-get install -y ./packages/*.deb
+            binary=/usr/bin/endstate-gui
+          else
+            binary="$(realpath packages/*.AppImage)"
+            chmod +x "$binary"
+          fi
+          xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24' \
+            node scripts/check-linux-journey.mjs "$KIND" --binary "$binary"
 
   bundle-gate:
-    needs: [classify-bundle, tauri-bundle, tauri-bundle-linux]
+    needs: [classify-bundle, tauri-bundle, tauri-bundle-linux, linux-package-lifecycle, linux-update, linux-journey]
     if: ${{ always() }}
     runs-on: ubuntu-latest
 
@@ -295,6 +401,9 @@ jobs:
           BUNDLE_REQUIRED: ${{ needs.classify-bundle.outputs.required }}
           WINDOWS_BUNDLE_RESULT: ${{ needs.tauri-bundle.result }}
           LINUX_BUNDLE_RESULT: ${{ needs.tauri-bundle-linux.result }}
+          LINUX_INSTALL_RESULT: ${{ needs.linux-package-lifecycle.result }}
+          LINUX_UPDATE_RESULT: ${{ needs.linux-update.result }}
+          LINUX_JOURNEY_RESULT: ${{ needs.linux-journey.result }}
         run: |
           set -euo pipefail
 
@@ -312,7 +421,7 @@ jobs:
           esac
 
           failed=0
-          for entry in "Windows:$WINDOWS_BUNDLE_RESULT" "Linux:$LINUX_BUNDLE_RESULT"; do
+          for entry in "Windows:$WINDOWS_BUNDLE_RESULT" "Linux:$LINUX_BUNDLE_RESULT" "Linux install:$LINUX_INSTALL_RESULT" "Linux update:$LINUX_UPDATE_RESULT" "Linux journey:$LINUX_JOURNEY_RESULT"; do
             platform="${entry%%:*}"
             result="${entry#*:}"
             if [ "$BUNDLE_REQUIRED" = "true" ]; then

@@ -1,0 +1,1632 @@
+{
+ "inspect": {
+  "profile": {
+   "name": "example",
+   "capturedAt": "2026-03-14T09:00:00Z",
+   "manifestVersion": 1,
+   "manifestPath": "/mnt/profile/manifest.jsonc"
+  },
+  "apps": [
+   {
+    "id": "app:aria2-aria2:1",
+    "manifestAppId": "aria2-aria2",
+    "displayName": "aria2",
+    "packageRefs": [
+     "aria2.aria2"
+    ],
+    "hasSettings": true
+   },
+   {
+    "id": "app:sharkdp-bat:1",
+    "manifestAppId": "sharkdp-bat",
+    "displayName": "bat",
+    "packageRefs": [
+     "sharkdp.bat"
+    ],
+    "hasSettings": true
+   },
+   {
+    "id": "app:notepad-plus-plus-notepad-plus-plus:1",
+    "manifestAppId": "notepad-plus-plus-notepad-plus-plus",
+    "displayName": "Notepad++",
+    "packageRefs": [
+     "Notepad++.Notepad++"
+    ],
+    "hasSettings": true
+   },
+   {
+    "id": "app:python-poetry:1",
+    "manifestAppId": "python-poetry",
+    "displayName": "Poetry",
+    "packageRefs": [
+     "Python.Poetry"
+    ],
+    "hasSettings": false
+   },
+   {
+    "id": "app:vscodium-vscodium:1",
+    "manifestAppId": "vscodium-vscodium",
+    "displayName": "VSCodium",
+    "packageRefs": [
+     "VSCodium.VSCodium"
+    ],
+    "hasSettings": true
+   }
+  ],
+  "settingsApps": [
+   {
+    "id": "settings:app:aria2-aria2:1",
+    "displayName": "aria2",
+    "associationStatus": "included",
+    "ownerId": "app:aria2-aria2:1",
+    "appId": "app:aria2-aria2:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "aria2.aria2"
+    ],
+    "moduleIds": [
+     "apps.aria2",
+     "aria2"
+    ],
+    "candidateAppIds": [
+     "app:aria2-aria2:1"
+    ],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:app:sharkdp-bat:1",
+    "displayName": "bat",
+    "associationStatus": "included",
+    "ownerId": "app:sharkdp-bat:1",
+    "appId": "app:sharkdp-bat:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "sharkdp.bat"
+    ],
+    "moduleIds": [
+     "apps.bat",
+     "bat"
+    ],
+    "candidateAppIds": [
+     "app:sharkdp-bat:1"
+    ],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:app:notepad-plus-plus-notepad-plus-plus:1",
+    "displayName": "Notepad++",
+    "associationStatus": "included",
+    "ownerId": "app:notepad-plus-plus-notepad-plus-plus:1",
+    "appId": "app:notepad-plus-plus-notepad-plus-plus:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "Notepad++.Notepad++"
+    ],
+    "moduleIds": [
+     "apps.notepad-plus-plus",
+     "notepad-plus-plus"
+    ],
+    "candidateAppIds": [
+     "app:notepad-plus-plus-notepad-plus-plus:1"
+    ],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:module:poetry",
+    "displayName": "Poetry",
+    "associationStatus": "unresolved",
+    "ownerId": null,
+    "appId": null,
+    "appIncluded": false,
+    "packageRefs": [],
+    "moduleIds": [
+     "apps.poetry",
+     "poetry"
+    ],
+    "candidateAppIds": [],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:app:vscodium-vscodium:1",
+    "displayName": "VSCodium",
+    "associationStatus": "included",
+    "ownerId": "app:vscodium-vscodium:1",
+    "appId": "app:vscodium-vscodium:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "VSCodium.VSCodium"
+    ],
+    "moduleIds": [
+     "apps.vscodium",
+     "vscodium"
+    ],
+    "candidateAppIds": [
+     "app:vscodium-vscodium:1"
+    ],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   }
+  ],
+  "warnings": [],
+  "summary": {
+   "appCount": 5,
+   "settingsRowCount": 5,
+   "verifiedSettingsAppCount": 4,
+   "unidentifiedSettingsRowCount": 1
+  }
+ },
+ "apply": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": ""
+   },
+   "summary": {
+    "total": 6,
+    "success": 0,
+    "skipped": 4,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "poetry",
+     "ref": null,
+     "driver": "manual",
+     "name": "Poetry",
+     "status": "to_install",
+     "reason": "manual_required",
+     "message": "Not found at /mnt/home/person/.config/pypoetry/config.toml",
+     "manual": {
+      "verifyPath": "${xdg.config}/pypoetry/config.toml"
+     }
+    },
+    {
+     "id": "vscodium-vscodium",
+     "ref": "com.vscodium.codium",
+     "driver": "flatpak",
+     "name": "VSCodium",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:VSCodium.VSCodium",
+      "class": "exact",
+      "moduleId": "apps.vscodium",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled"
+     }
+    },
+    {
+     "id": "notepad-plus-plus-notepad-plus-plus",
+     "ref": null,
+     "driver": "catalog",
+     "name": "Notepad++",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Notepad++.Notepad++",
+      "reason": "unsupported_on_linux",
+      "suggestions": [
+       {
+        "id": "bottles",
+        "name": "Bottles",
+        "note": "Installs a Wine environment manager. Install the Windows app separately inside a bottle. Compatibility varies.",
+        "platform": "linux",
+        "from": [
+         "winget:Notepad++.Notepad++",
+         "winget:IrfanSkiljan.IrfanView",
+         "winget:PeterPawlowski.foobar2000"
+        ],
+        "install": {
+         "ref": "com.usebottles.bottles",
+         "driver": "flatpak"
+        }
+       },
+       {
+        "id": "kate",
+        "name": "Kate",
+        "note": "The original editor's plugins and settings stay behind.",
+        "platform": "linux",
+        "from": [
+         "winget:Notepad++.Notepad++"
+        ],
+        "install": {
+         "ref": "org.kde.kate",
+         "driver": "flatpak"
+        }
+       }
+      ],
+      "class": "unsupported",
+      "moduleId": "apps.notepad-plus-plus",
+      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+     }
+    },
+    {
+     "id": "sharkdp-bat",
+     "ref": null,
+     "driver": "catalog",
+     "name": "bat",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.bat)",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:sharkdp.bat",
+      "reason": "unsupported_on_linux",
+      "class": "unsupported",
+      "moduleId": "apps.bat"
+     }
+    },
+    {
+     "id": "aria2-aria2",
+     "ref": null,
+     "driver": "catalog",
+     "name": "aria2",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.aria2)",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:aria2.aria2",
+      "reason": "unsupported_on_linux",
+      "class": "unsupported",
+      "moduleId": "apps.aria2"
+     }
+    },
+    {
+     "id": "python-poetry",
+     "ref": null,
+     "driver": "catalog",
+     "name": "Poetry",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Python.Poetry",
+      "reason": "unsupported_on_linux",
+      "class": "unsupported",
+      "moduleId": ""
+     }
+    }
+   ],
+   "warnings": [
+    {
+     "code": "config_not_carried",
+     "message": "Settings of apps.notepad-plus-plus, apps.bat, apps.poetry have no restore entries for linux and are not restored"
+    },
+    {
+     "code": "config_not_carried",
+     "message": "2 config entries name a Windows path and are skipped on linux"
+    }
+   ],
+   "restoreModulesAvailable": [
+    {
+     "id": "apps.poetry",
+     "displayName": "Poetry",
+     "entryCount": 1
+    }
+   ],
+   "configResolutions": [
+    {
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "skipped",
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    },
+    {
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "skipped",
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    }
+   ],
+   "configResolutionSummary": {
+    "total": 2,
+    "direct": 0,
+    "migrate": 0,
+    "incompatible": 0,
+    "unknown": 0,
+    "legacyUnverified": 2,
+    "selected": 0,
+    "skipped": 2,
+    "failed": 0
+   },
+   "restoreItems": []
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "notepad-plus-plus-notepad-plus-plus",
+    "driver": "catalog",
+    "name": "Notepad++",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+   },
+   {
+    "event": "item",
+    "id": "sharkdp-bat",
+    "driver": "catalog",
+    "name": "bat",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.bat)"
+   },
+   {
+    "event": "item",
+    "id": "aria2-aria2",
+    "driver": "catalog",
+    "name": "aria2",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.aria2)"
+   },
+   {
+    "event": "item",
+    "id": "python-poetry",
+    "driver": "catalog",
+    "name": "Poetry",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue"
+   },
+   {
+    "event": "item",
+    "id": "poetry",
+    "driver": "manual",
+    "name": "Poetry",
+    "status": "to_install",
+    "reason": "manual_required",
+    "message": "Not found at /mnt/home/person/.config/pypoetry/config.toml"
+   },
+   {
+    "event": "item",
+    "id": "com.vscodium.codium",
+    "driver": "flatpak",
+    "name": "VSCodium",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 6,
+    "success": 2,
+    "skipped": 4,
+    "failed": 0
+   },
+   {
+    "event": "phase",
+    "phase": "restore"
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "moduleId": "apps.vscodium",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": "restore_not_enabled",
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "Settings restore is not enabled for this invocation.",
+    "remediation": "Enable settings restore and retry."
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+    "moduleId": "apps.aria2",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": "restore_not_enabled",
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "Settings restore is not enabled for this invocation.",
+    "remediation": "Enable settings restore and retry."
+   },
+   {
+    "event": "summary",
+    "phase": "restore",
+    "total": 0,
+    "success": 0,
+    "skipped": 0,
+    "failed": 0
+   }
+  ]
+ },
+ "restore": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": ""
+   },
+   "summary": {
+    "total": 6,
+    "success": 0,
+    "skipped": 4,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "poetry",
+     "ref": null,
+     "driver": "manual",
+     "name": "Poetry",
+     "status": "to_install",
+     "reason": "manual_required",
+     "message": "Not found at /mnt/home/person/.config/pypoetry/config.toml",
+     "manual": {
+      "verifyPath": "${xdg.config}/pypoetry/config.toml"
+     }
+    },
+    {
+     "id": "vscodium-vscodium",
+     "ref": "com.vscodium.codium",
+     "driver": "flatpak",
+     "name": "VSCodium",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:VSCodium.VSCodium",
+      "class": "exact",
+      "moduleId": "apps.vscodium",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled"
+     }
+    },
+    {
+     "id": "notepad-plus-plus-notepad-plus-plus",
+     "ref": null,
+     "driver": "catalog",
+     "name": "Notepad++",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Notepad++.Notepad++",
+      "reason": "unsupported_on_linux",
+      "suggestions": [
+       {
+        "id": "bottles",
+        "name": "Bottles",
+        "note": "Installs a Wine environment manager. Install the Windows app separately inside a bottle. Compatibility varies.",
+        "platform": "linux",
+        "from": [
+         "winget:Notepad++.Notepad++",
+         "winget:IrfanSkiljan.IrfanView",
+         "winget:PeterPawlowski.foobar2000"
+        ],
+        "install": {
+         "ref": "com.usebottles.bottles",
+         "driver": "flatpak"
+        }
+       },
+       {
+        "id": "kate",
+        "name": "Kate",
+        "note": "The original editor's plugins and settings stay behind.",
+        "platform": "linux",
+        "from": [
+         "winget:Notepad++.Notepad++"
+        ],
+        "install": {
+         "ref": "org.kde.kate",
+         "driver": "flatpak"
+        }
+       }
+      ],
+      "class": "unsupported",
+      "moduleId": "apps.notepad-plus-plus",
+      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+     }
+    },
+    {
+     "id": "sharkdp-bat",
+     "ref": null,
+     "driver": "catalog",
+     "name": "bat",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.bat)",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:sharkdp.bat",
+      "reason": "unsupported_on_linux",
+      "class": "unsupported",
+      "moduleId": "apps.bat"
+     }
+    },
+    {
+     "id": "aria2-aria2",
+     "ref": null,
+     "driver": "catalog",
+     "name": "aria2",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.aria2)",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:aria2.aria2",
+      "reason": "unsupported_on_linux",
+      "class": "unsupported",
+      "moduleId": "apps.aria2"
+     }
+    },
+    {
+     "id": "python-poetry",
+     "ref": null,
+     "driver": "catalog",
+     "name": "Poetry",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Python.Poetry",
+      "reason": "unsupported_on_linux",
+      "class": "unsupported",
+      "moduleId": ""
+     }
+    }
+   ],
+   "warnings": [
+    {
+     "code": "config_not_carried",
+     "message": "Settings of apps.notepad-plus-plus, apps.bat, apps.poetry have no restore entries for linux and are not restored"
+    },
+    {
+     "code": "config_not_carried",
+     "message": "2 config entries name a Windows path and are skipped on linux"
+    }
+   ],
+   "restoreModulesAvailable": [
+    {
+     "id": "apps.poetry",
+     "displayName": "Poetry",
+     "entryCount": 1
+    }
+   ],
+   "configResolutions": [
+    {
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "planned",
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "planned",
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    }
+   ],
+   "configResolutionSummary": {
+    "total": 2,
+    "direct": 0,
+    "migrate": 0,
+    "incompatible": 0,
+    "unknown": 0,
+    "legacyUnverified": 2,
+    "selected": 2,
+    "skipped": 0,
+    "failed": 0
+   },
+   "restoreItems": [
+    {
+     "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "source": "/mnt/profile/configs/vscodium/settings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "status": "restored",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "source": "/mnt/profile/configs/vscodium/keybindings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+     "status": "skipped_missing_source",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "source": "/mnt/profile/configs/vscodium/snippets",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+     "status": "skipped_missing_source",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "source": "/mnt/profile/configs/vscodium/tasks.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+     "status": "skipped_missing_source",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restored",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "notepad-plus-plus-notepad-plus-plus",
+    "driver": "catalog",
+    "name": "Notepad++",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+   },
+   {
+    "event": "item",
+    "id": "sharkdp-bat",
+    "driver": "catalog",
+    "name": "bat",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.bat)"
+   },
+   {
+    "event": "item",
+    "id": "aria2-aria2",
+    "driver": "catalog",
+    "name": "aria2",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.aria2)"
+   },
+   {
+    "event": "item",
+    "id": "python-poetry",
+    "driver": "catalog",
+    "name": "Poetry",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue"
+   },
+   {
+    "event": "item",
+    "id": "poetry",
+    "driver": "manual",
+    "name": "Poetry",
+    "status": "to_install",
+    "reason": "manual_required",
+    "message": "Not found at /mnt/home/person/.config/pypoetry/config.toml"
+   },
+   {
+    "event": "item",
+    "id": "com.vscodium.codium",
+    "driver": "flatpak",
+    "name": "VSCodium",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 6,
+    "success": 2,
+    "skipped": 4,
+    "failed": 0
+   },
+   {
+    "event": "phase",
+    "phase": "restore"
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "moduleId": "apps.vscodium",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": null,
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+    "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+    "moduleId": "apps.aria2",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": null,
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+    "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+    "module": "apps.aria2",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/aria2/aria2.conf",
+    "target": "/mnt/home/person/.aria2/aria2.conf",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+    "module": "apps.aria2",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/aria2/aria2.conf",
+    "target": "/mnt/home/person/.aria2/aria2.conf",
+    "status": "restored",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Would restore settings",
+    "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/settings.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/settings.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "status": "restored",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Would restore settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/keybindings.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/keybindings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/keybindings.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+    "status": "skipped_missing_source",
+    "reason": "source_missing",
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Not included in the saved setup",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/snippets",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/snippets->~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/snippets",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+    "status": "skipped_missing_source",
+    "reason": "source_missing",
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Not included in the saved setup",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/tasks.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/tasks.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/tasks.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+    "status": "skipped_missing_source",
+    "reason": "source_missing",
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Not included in the saved setup",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "summary",
+    "phase": "restore",
+    "total": 5,
+    "success": 2,
+    "skipped": 3,
+    "failed": 0
+   }
+  ]
+ },
+ "skipped": {
+  "apply": {
+   "data": {
+    "outcome": "partial",
+    "dryRun": true,
+    "manifest": {
+     "path": "/mnt/profile/manifest.jsonc",
+     "name": "example",
+     "hash": ""
+    },
+    "summary": {
+     "total": 6,
+     "success": 0,
+     "skipped": 5,
+     "failed": 0
+    },
+    "actions": [
+     {
+      "id": "poetry",
+      "ref": null,
+      "driver": "manual",
+      "name": "Poetry",
+      "status": "to_install",
+      "reason": "manual_required",
+      "message": "Not found at /mnt/home/person/.config/pypoetry/config.toml",
+      "manual": {
+       "verifyPath": "${xdg.config}/pypoetry/config.toml"
+      }
+     },
+     {
+      "id": "notepad-plus-plus-notepad-plus-plus",
+      "ref": null,
+      "driver": "catalog",
+      "name": "Notepad++",
+      "status": "skipped",
+      "reason": "unsupported_on_linux",
+      "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
+      "manual": null,
+      "mapping": {
+       "sourceId": "winget:Notepad++.Notepad++",
+       "reason": "unsupported_on_linux",
+       "suggestions": [
+        {
+         "id": "bottles",
+         "name": "Bottles",
+         "note": "Installs a Wine environment manager. Install the Windows app separately inside a bottle. Compatibility varies.",
+         "platform": "linux",
+         "from": [
+          "winget:Notepad++.Notepad++",
+          "winget:IrfanSkiljan.IrfanView",
+          "winget:PeterPawlowski.foobar2000"
+         ],
+         "install": {
+          "ref": "com.usebottles.bottles",
+          "driver": "flatpak"
+         }
+        },
+        {
+         "id": "kate",
+         "name": "Kate",
+         "note": "The original editor's plugins and settings stay behind.",
+         "platform": "linux",
+         "from": [
+          "winget:Notepad++.Notepad++"
+         ],
+         "install": {
+          "ref": "org.kde.kate",
+          "driver": "flatpak"
+         }
+        }
+       ],
+       "class": "unsupported",
+       "moduleId": "apps.notepad-plus-plus",
+       "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+      }
+     },
+     {
+      "id": "sharkdp-bat",
+      "ref": null,
+      "driver": "catalog",
+      "name": "bat",
+      "status": "skipped",
+      "reason": "unsupported_on_linux",
+      "message": "No linux install in the catalogue (module apps.bat)",
+      "manual": null,
+      "mapping": {
+       "sourceId": "winget:sharkdp.bat",
+       "reason": "unsupported_on_linux",
+       "class": "unsupported",
+       "moduleId": "apps.bat"
+      }
+     },
+     {
+      "id": "vscodium-vscodium",
+      "ref": null,
+      "driver": "catalog",
+      "name": "VSCodium",
+      "status": "skipped",
+      "reason": "excluded_by_profile",
+      "message": "Excluded by the destination profile",
+      "manual": null,
+      "mapping": {
+       "sourceId": "winget:VSCodium.VSCodium",
+       "reason": "excluded_by_profile",
+       "class": "unsupported",
+       "moduleId": ""
+      }
+     },
+     {
+      "id": "aria2-aria2",
+      "ref": null,
+      "driver": "catalog",
+      "name": "aria2",
+      "status": "skipped",
+      "reason": "unsupported_on_linux",
+      "message": "No linux install in the catalogue (module apps.aria2)",
+      "manual": null,
+      "mapping": {
+       "sourceId": "winget:aria2.aria2",
+       "reason": "unsupported_on_linux",
+       "class": "unsupported",
+       "moduleId": "apps.aria2"
+      }
+     },
+     {
+      "id": "python-poetry",
+      "ref": null,
+      "driver": "catalog",
+      "name": "Poetry",
+      "status": "skipped",
+      "reason": "unsupported_on_linux",
+      "message": "No linux install in the catalogue",
+      "manual": null,
+      "mapping": {
+       "sourceId": "winget:Python.Poetry",
+       "reason": "unsupported_on_linux",
+       "class": "unsupported",
+       "moduleId": ""
+      }
+     }
+    ],
+    "warnings": [
+     {
+      "code": "config_not_carried",
+      "message": "Settings of apps.notepad-plus-plus, apps.bat, apps.poetry have no restore entries for linux and are not restored"
+     },
+     {
+      "code": "config_not_carried",
+      "message": "2 config entries name a Windows path and are skipped on linux"
+     }
+    ],
+    "restoreModulesAvailable": [
+     {
+      "id": "apps.poetry",
+      "displayName": "Poetry",
+      "entryCount": 1
+     }
+    ],
+    "configResolutions": [
+     {
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "moduleId": "apps.vscodium",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_filtered",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "This config set was excluded by the restore filter.",
+      "remediation": "Change the restore filter to include this module and retry."
+     },
+     {
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "moduleId": "apps.aria2",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_not_enabled",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "Settings restore is not enabled for this invocation.",
+      "remediation": "Enable settings restore and retry."
+     }
+    ],
+    "configResolutionSummary": {
+     "total": 2,
+     "direct": 0,
+     "migrate": 0,
+     "incompatible": 0,
+     "unknown": 0,
+     "legacyUnverified": 2,
+     "selected": 0,
+     "skipped": 2,
+     "failed": 0
+    },
+    "restoreItems": []
+   },
+   "events": [
+    {
+     "event": "phase",
+     "phase": "plan"
+    },
+    {
+     "event": "item",
+     "id": "notepad-plus-plus-notepad-plus-plus",
+     "driver": "catalog",
+     "name": "Notepad++",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+    },
+    {
+     "event": "item",
+     "id": "sharkdp-bat",
+     "driver": "catalog",
+     "name": "bat",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.bat)"
+    },
+    {
+     "event": "item",
+     "id": "vscodium-vscodium",
+     "driver": "catalog",
+     "name": "VSCodium",
+     "status": "skipped",
+     "reason": "excluded_by_profile",
+     "message": "Excluded by the destination profile"
+    },
+    {
+     "event": "item",
+     "id": "aria2-aria2",
+     "driver": "catalog",
+     "name": "aria2",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.aria2)"
+    },
+    {
+     "event": "item",
+     "id": "python-poetry",
+     "driver": "catalog",
+     "name": "Poetry",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue"
+    },
+    {
+     "event": "item",
+     "id": "poetry",
+     "driver": "manual",
+     "name": "Poetry",
+     "status": "to_install",
+     "reason": "manual_required",
+     "message": "Not found at /mnt/home/person/.config/pypoetry/config.toml"
+    },
+    {
+     "event": "summary",
+     "phase": "plan",
+     "total": 6,
+     "success": 1,
+     "skipped": 5,
+     "failed": 0
+    },
+    {
+     "event": "phase",
+     "phase": "restore"
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_filtered",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "This config set was excluded by the restore filter.",
+     "remediation": "Change the restore filter to include this module and retry."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    },
+    {
+     "event": "summary",
+     "phase": "restore",
+     "total": 0,
+     "success": 0,
+     "skipped": 0,
+     "failed": 0
+    }
+   ]
+  },
+  "restore": {
+   "data": {
+    "outcome": "partial",
+    "dryRun": true,
+    "manifest": {
+     "path": "/mnt/profile/manifest.jsonc",
+     "name": "example",
+     "hash": ""
+    },
+    "summary": {
+     "total": 6,
+     "success": 0,
+     "skipped": 5,
+     "failed": 0
+    },
+    "actions": [
+     {
+      "id": "poetry",
+      "ref": null,
+      "driver": "manual",
+      "name": "Poetry",
+      "status": "to_install",
+      "reason": "manual_required",
+      "message": "Not found at /mnt/home/person/.config/pypoetry/config.toml",
+      "manual": {
+       "verifyPath": "${xdg.config}/pypoetry/config.toml"
+      }
+     },
+     {
+      "id": "notepad-plus-plus-notepad-plus-plus",
+      "ref": null,
+      "driver": "catalog",
+      "name": "Notepad++",
+      "status": "skipped",
+      "reason": "unsupported_on_linux",
+      "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
+      "manual": null,
+      "mapping": {
+       "sourceId": "winget:Notepad++.Notepad++",
+       "reason": "unsupported_on_linux",
+       "suggestions": [
+        {
+         "id": "bottles",
+         "name": "Bottles",
+         "note": "Installs a Wine environment manager. Install the Windows app separately inside a bottle. Compatibility varies.",
+         "platform": "linux",
+         "from": [
+          "winget:Notepad++.Notepad++",
+          "winget:IrfanSkiljan.IrfanView",
+          "winget:PeterPawlowski.foobar2000"
+         ],
+         "install": {
+          "ref": "com.usebottles.bottles",
+          "driver": "flatpak"
+         }
+        },
+        {
+         "id": "kate",
+         "name": "Kate",
+         "note": "The original editor's plugins and settings stay behind.",
+         "platform": "linux",
+         "from": [
+          "winget:Notepad++.Notepad++"
+         ],
+         "install": {
+          "ref": "org.kde.kate",
+          "driver": "flatpak"
+         }
+        }
+       ],
+       "class": "unsupported",
+       "moduleId": "apps.notepad-plus-plus",
+       "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+      }
+     },
+     {
+      "id": "sharkdp-bat",
+      "ref": null,
+      "driver": "catalog",
+      "name": "bat",
+      "status": "skipped",
+      "reason": "unsupported_on_linux",
+      "message": "No linux install in the catalogue (module apps.bat)",
+      "manual": null,
+      "mapping": {
+       "sourceId": "winget:sharkdp.bat",
+       "reason": "unsupported_on_linux",
+       "class": "unsupported",
+       "moduleId": "apps.bat"
+      }
+     },
+     {
+      "id": "vscodium-vscodium",
+      "ref": null,
+      "driver": "catalog",
+      "name": "VSCodium",
+      "status": "skipped",
+      "reason": "excluded_by_profile",
+      "message": "Excluded by the destination profile",
+      "manual": null,
+      "mapping": {
+       "sourceId": "winget:VSCodium.VSCodium",
+       "reason": "excluded_by_profile",
+       "class": "unsupported",
+       "moduleId": ""
+      }
+     },
+     {
+      "id": "aria2-aria2",
+      "ref": null,
+      "driver": "catalog",
+      "name": "aria2",
+      "status": "skipped",
+      "reason": "unsupported_on_linux",
+      "message": "No linux install in the catalogue (module apps.aria2)",
+      "manual": null,
+      "mapping": {
+       "sourceId": "winget:aria2.aria2",
+       "reason": "unsupported_on_linux",
+       "class": "unsupported",
+       "moduleId": "apps.aria2"
+      }
+     },
+     {
+      "id": "python-poetry",
+      "ref": null,
+      "driver": "catalog",
+      "name": "Poetry",
+      "status": "skipped",
+      "reason": "unsupported_on_linux",
+      "message": "No linux install in the catalogue",
+      "manual": null,
+      "mapping": {
+       "sourceId": "winget:Python.Poetry",
+       "reason": "unsupported_on_linux",
+       "class": "unsupported",
+       "moduleId": ""
+      }
+     }
+    ],
+    "warnings": [
+     {
+      "code": "config_not_carried",
+      "message": "Settings of apps.notepad-plus-plus, apps.bat, apps.poetry have no restore entries for linux and are not restored"
+     },
+     {
+      "code": "config_not_carried",
+      "message": "2 config entries name a Windows path and are skipped on linux"
+     }
+    ],
+    "restoreModulesAvailable": [
+     {
+      "id": "apps.poetry",
+      "displayName": "Poetry",
+      "entryCount": 1
+     }
+    ],
+    "configResolutions": [
+     {
+      "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+      "moduleId": "apps.vscodium",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": "restore_filtered",
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "skipped",
+      "label": "Compatibility unknown",
+      "message": "This config set was excluded by the restore filter.",
+      "remediation": "Change the restore filter to include this module and retry."
+     },
+     {
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "moduleId": "apps.aria2",
+      "configSetId": "legacy",
+      "targetCandidates": [],
+      "resolution": "legacy_unverified",
+      "reason": null,
+      "migrationPath": [],
+      "resolvedTargets": [],
+      "status": "planned",
+      "label": "Compatibility unknown",
+      "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+      "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+     }
+    ],
+    "configResolutionSummary": {
+     "total": 2,
+     "direct": 0,
+     "migrate": 0,
+     "incompatible": 0,
+     "unknown": 0,
+     "legacyUnverified": 2,
+     "selected": 1,
+     "skipped": 1,
+     "failed": 0
+    },
+    "restoreItems": [
+     {
+      "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+      "source": "/mnt/profile/configs/aria2/aria2.conf",
+      "target": "/mnt/home/person/.aria2/aria2.conf",
+      "status": "restored",
+      "backupCreated": false,
+      "targetExistedBefore": false,
+      "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+      "configSetId": "legacy"
+     }
+    ]
+   },
+   "events": [
+    {
+     "event": "phase",
+     "phase": "plan"
+    },
+    {
+     "event": "item",
+     "id": "notepad-plus-plus-notepad-plus-plus",
+     "driver": "catalog",
+     "name": "Notepad++",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+    },
+    {
+     "event": "item",
+     "id": "sharkdp-bat",
+     "driver": "catalog",
+     "name": "bat",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.bat)"
+    },
+    {
+     "event": "item",
+     "id": "vscodium-vscodium",
+     "driver": "catalog",
+     "name": "VSCodium",
+     "status": "skipped",
+     "reason": "excluded_by_profile",
+     "message": "Excluded by the destination profile"
+    },
+    {
+     "event": "item",
+     "id": "aria2-aria2",
+     "driver": "catalog",
+     "name": "aria2",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.aria2)"
+    },
+    {
+     "event": "item",
+     "id": "python-poetry",
+     "driver": "catalog",
+     "name": "Poetry",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue"
+    },
+    {
+     "event": "item",
+     "id": "poetry",
+     "driver": "manual",
+     "name": "Poetry",
+     "status": "to_install",
+     "reason": "manual_required",
+     "message": "Not found at /mnt/home/person/.config/pypoetry/config.toml"
+    },
+    {
+     "event": "summary",
+     "phase": "plan",
+     "total": 6,
+     "success": 1,
+     "skipped": 5,
+     "failed": 0
+    },
+    {
+     "event": "phase",
+     "phase": "restore"
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_filtered",
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "This config set was excluded by the restore filter.",
+     "remediation": "Change the restore filter to include this module and retry."
+    },
+    {
+     "event": "config-resolution",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "moduleId": "apps.aria2",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "label": "Compatibility unknown",
+     "message": "These settings predate compatibility checks, so compatibility could not be verified.",
+     "remediation": "Review the legacy settings and enable restore only if you trust this backup."
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "module": "apps.aria2",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restoring",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Checking settings",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "restore-item",
+     "id": "copy:./configs/aria2/aria2.conf->~/.aria2/aria2.conf",
+     "module": "apps.aria2",
+     "restorer": "copy",
+     "source": "/mnt/profile/configs/aria2/aria2.conf",
+     "target": "/mnt/home/person/.aria2/aria2.conf",
+     "status": "restored",
+     "reason": null,
+     "backupPath": null,
+     "targetExisted": false,
+     "message": "Would restore settings",
+     "captureId": "legacy-c3b9e6e6573e76280b5e89c200586ffbe942ac0a41db05f974d6b561ba1876e8",
+     "configSetId": "legacy"
+    },
+    {
+     "event": "summary",
+     "phase": "restore",
+     "total": 1,
+     "success": 1,
+     "skipped": 0,
+     "failed": 0
+    }
+   ]
+  }
+ }
+}

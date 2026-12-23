@@ -21,7 +21,7 @@ describe('ProfileMissingModal', () => {
   it('renders the missing Capture profile headline with explanatory body', () => {
     renderWithProviders(<ProfileMissingModal {...makeProps()} />);
     expect(
-      screen.getByText(/"work-laptop" couldn't be found/),
+      screen.getByText(/“work-laptop” couldn't be found/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Capture profile/i)).toBeInTheDocument();
     expect(screen.getByText(/profiles folder changed/i)).toBeInTheDocument();
