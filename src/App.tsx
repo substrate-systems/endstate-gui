@@ -31,7 +31,7 @@ import { importProfileFromFile, importProfileFromPath } from './lib/dropped-prof
 import { StreamEvent } from './streaming-runner';
 import { runEngineStreaming } from './lib/engine';
 import { LogBuffer } from './log-buffer';
-import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildOnlyFlagValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
+import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildOnlyFlagValue, buildRestoreFilterValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag, manifestEntriesWord, undoPreviewBlock } from './lib/apply-capabilities';
 import { rollbackNewestRun } from './lib/rollback-newest-run';
@@ -160,28 +160,6 @@ interface AppState {
   capabilities: EndstateEnvelope<EndstateCapabilitiesData> | null;
   report: EndstateEnvelope<EndstateReportData> | null;
   verify: EndstateEnvelope<EndstateVerifyData> | null;
-}
-
-/**
- * Read bundle metadata.json from a profile's parent directory.
- * Returns config module info if the profile is inside a bundle (subdirectory with metadata.json).
- */
-async function readBundleMetadata(profilePath: string): Promise<{
-  configModulesIncluded?: RestoreModuleRef[];
-} | null> {
-  try {
-    const dir = profilePath.replace(/[\\/][^\\/]+$/, '');
-    const metadataPath = joinLocalPath(dir, 'metadata.json');
-    const exists = await invoke<boolean>('check_file_exists', { path: metadataPath });
-    if (!exists) return null;
-    const content = await invoke<string>('read_text_file', { path: metadataPath });
-    const metadata = JSON.parse(content);
-    const configModulesIncluded: RestoreModuleRef[] | undefined = metadata.configModulesIncluded;
-    if (!configModulesIncluded?.length) return null;
-    return { configModulesIncluded };
-  } catch {
-    return null;
-  }
 }
 
 async function readAuthoredProfileAppIds(profilePath: string): Promise<Set<string> | null> {
@@ -2256,14 +2234,9 @@ function AppContent() {
       message: `${installed} to install, ${alreadyPresent} already present`
     });
 
-    let restoreModulesAvailable = envelopeData?.restoreModulesAvailable;
+    // Only the engine says which settings can come back. What the setup's own files claim is not checked.
+    const restoreModulesAvailable = envelopeData?.restoreModulesAvailable;
     const configModuleMap = envelopeData?.configModuleMap;
-    if (!restoreModulesAvailable) {
-      const bundleMeta = await readBundleMetadata(profilePath);
-      if (bundleMeta?.configModulesIncluded) {
-        restoreModulesAvailable = bundleMeta.configModulesIncluded;
-      }
-    }
 
     if (!previewSuccess && !hasConfigTerminalData) {
       if (previewError) {
@@ -2357,11 +2330,11 @@ function AppContent() {
     }
     // The filter names only what the person ticked. The engine rejects an empty one.
     const restoreFilter = restoreOptions?.restoreIntent === 'apps-and-settings'
-      ? [...(restoreOptions.selectedModules ?? []), ...(restoreOptions.manifestEntries ? [restoreOptions.manifestEntries] : [])]
-      : [];
-    if (restoreOptions && restoreFilter.length > 0) {
+      ? buildRestoreFilterValue(restoreOptions.selectedModules, restoreOptions.manifestEntries)
+      : null;
+    if (restoreOptions && restoreFilter) {
       applyArgs.push('--enable-restore');
-      applyArgs.push('--restore-filter', restoreFilter.join(','));
+      applyArgs.push('--restore-filter', restoreFilter);
       applyArgs.push(...buildRestoreTargetArgs(restoreOptions.restoreTargets ?? []));
     }
     // Per-app subset (setup-flow picker). The picker passes manifest app ids
@@ -2678,13 +2651,6 @@ function AppContent() {
     }
     
     const configModuleMapResult = envelopeData?.configModuleMap;
-    let restoreModulesAvailableResult = envelopeData?.restoreModulesAvailable;
-    if (!restoreModulesAvailableResult) {
-      const bundleMeta = await readBundleMetadata(profilePath);
-      if (bundleMeta?.configModulesIncluded) {
-        restoreModulesAvailableResult = bundleMeta.configModulesIncluded;
-      }
-    }
 
     return {
       success: isSuccess,
@@ -2699,7 +2665,7 @@ function AppContent() {
       configModuleMap: configModuleMapResult,
       restoreItems: envelopeData?.restoreItems,
       restoreJournalFile: envelopeData?.restoreJournalFile,
-      restoreModulesAvailable: restoreModulesAvailableResult,
+      restoreModulesAvailable: envelopeData?.restoreModulesAvailable,
       configResolutions: envelopeData?.configResolutions,
       configResolutionSummary: envelopeData?.configResolutionSummary,
       homeManager: envelopeData?.homeManager,
@@ -3345,8 +3311,9 @@ function AppContent() {
                 }
                 // Verify checks what the setup restored: nothing when settings restore was off, otherwise the selected modules.
                 // Files outside app settings stay out: a place that the setup names can be on another computer.
-                if (restoredModules?.length) {
-                  if (engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--restore-filter')) args.push('--restore-filter', restoredModules.join(','));
+                const restoredFilter = buildRestoreFilterValue(restoredModules);
+                if (restoredFilter) {
+                  if (engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--restore-filter')) args.push('--restore-filter', restoredFilter);
                 } else if (restoredModules && engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--no-restore')) {
                   args.push('--no-restore');
                 }

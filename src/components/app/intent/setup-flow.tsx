@@ -64,6 +64,7 @@ import {
   NON_APP_SETTINGS_KINDS,
   SETTINGS_GROUP_COPY,
   appModuleKey,
+  isModuleId,
   settingsKind,
   settingIdsOfModules,
   settingsModulesPhrase,
@@ -211,10 +212,10 @@ function isSelectableSetting(setting: NonNullable<PreviewResult['settings']>[num
 }
 
 function setupRestoreModules(preview: PreviewResult | null): RestoreModuleRef[] {
-  const modules = new Map((preview?.restoreModulesAvailable ?? []).map(module => [module.id, module]));
+  const modules = new Map((preview?.restoreModulesAvailable ?? []).filter(({ id }) => isModuleId(id)).map(module => [module.id, module]));
   for (const setting of preview?.settings ?? []) {
     const id = setting.moduleId;
-    if (isSelectableSetting(setting) && id && !modules.has(id)) {
+    if (isSelectableSetting(setting) && isModuleId(id) && !modules.has(id)) {
       modules.set(id, { id, displayName: settingAppName(setting, preview?.actions) ?? id });
     }
   }

@@ -96,6 +96,30 @@ describe('SetupFlow — files that belong to no app settings', () => {
     expect(sent()).toMatchObject({ restoreIntent: 'apps-and-settings', selectedModules: ['apps.demo'], manifestEntries: '_words' });
   });
 
+  it('offers no settings under a text that is no module id', async () => {
+    const texts = ['_manifest', ' _manifest', 'apps.demo,_manifest'];
+    props.onPreview.mockResolvedValue({
+      ...preview([confirmed, claimed, own]),
+      restoreModulesAvailable: [
+        { id: 'apps.demo', displayName: 'Demo Editor', entryCount: 2 },
+        ...texts.map((id, index) => ({ id, displayName: `Wrong ${index}`, entryCount: 1 })),
+      ],
+      settings: texts.map((moduleId, index) => ({ id: `wrong-${index}`, class: 'preference', appId: 'demo', moduleId, status: 'planned' })),
+    });
+    renderWithProviders(<SetupFlow {...props} />);
+    await openSettings();
+    expect(screen.queryByText(/Wrong \d/)).toBeNull();
+
+    for (const checkbox of within(screen.getByTestId('config-module-selector')).getAllByRole('checkbox')) {
+      if (checkbox.getAttribute('aria-checked') !== 'true') await userEvent.click(checkbox);
+    }
+    expect(box()).not.toBeChecked();
+    await apply();
+
+    expect(sent().selectedModules).toEqual(['apps.demo']);
+    expect(sent()).not.toHaveProperty('manifestEntries');
+  });
+
   it('can restore these files alone, also when no app is to be installed', async () => {
     props.onPreview.mockResolvedValue({ ...preview([claimed]), installed: 0, alreadyPresent: 1 });
     renderWithProviders(<SetupFlow {...props} />);

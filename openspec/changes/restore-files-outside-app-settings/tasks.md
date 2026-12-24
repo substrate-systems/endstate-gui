@@ -6,6 +6,7 @@
 - [x] 1.4 Say before the run that the tick also covers files of an app that the person left out, and name after the run those that stayed out.
 - [x] 1.5 Keep the engine's word out of the check after the run.
 - [x] 1.6 Name in the result the ticked settings that stayed out because an app was left out, and say before the run that they can.
+- [x] 1.7 Offer and send only module IDs, and take the offered settings from the engine's answer only.
 
 ## 2. Undo
 
