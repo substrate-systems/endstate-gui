@@ -1,7 +1,7 @@
 // scripts/refresh-engine.mjs
 //
 // Refreshes the bundled engine binary to the version pinned in ENGINE_VERSION,
-// downloading the official signed release asset from substrate-systems/endstate and
+// downloading the official release asset from substrate-systems/endstate and
 // verifying its SHA-256 before placing it at the sidecar location.
 //
 //   Usage: npm run engine:refresh

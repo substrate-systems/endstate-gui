@@ -14,13 +14,13 @@ The system SHALL run a GitHub Actions workflow when a tag matching `gui-v*` is p
 
 ### Requirement: Build Windows installers in CI
 
-The release workflow SHALL build signed Tauri Windows installers (NSIS `.exe` and MSI `.msi`) on a `windows-latest` runner when a `gui-v*` tag is pushed. Signing SHALL be performed by `tauri-apps/tauri-action@v0` during the same build step, using ed25519 keys sourced from GitHub Actions secrets.
+The release workflow SHALL build Tauri Windows installers (NSIS `.exe` and MSI `.msi`) on a `windows-latest` runner when a `gui-v*` tag is pushed. The installers carry no Windows code signature. Update signatures SHALL be made by `tauri-apps/tauri-action@v0` during the same build step, using ed25519 keys sourced from GitHub Actions secrets.
 
 #### Scenario: Tag push triggers installer build
 
 - **WHEN** a tag matching `gui-v*` is pushed
 - **THEN** the workflow SHALL build the Go engine with version ldflags from `VERSION` and `SCHEMA_VERSION`
-- **AND** the workflow SHALL run `tauri-apps/tauri-action@v0` to produce signed NSIS and MSI installers
+- **AND** the workflow SHALL run `tauri-apps/tauri-action@v0` to produce NSIS and MSI installers with their update signatures
 
 #### Scenario: Engine binary has embedded version info
 
