@@ -9,23 +9,16 @@ describe('offeredModules', () => {
   const listed = [{ id: 'apps.demo', displayName: 'Demo Editor', entryCount: 2 }];
   const set = { type: 'config-set', source: './configs/capture-1', captureId: 'capture-1', module: 'apps.console', selected: true };
 
-  it('adds an app that has only captured sets, once, under the name of the app', () => {
-    const actions = [{ id: 'console', ref: 'Vendor.Console', name: 'Demo Console', status: 'to_install' }];
-    expect(offeredModules({
-      restoreModulesAvailable: listed, restoreEntries: [confirmed, set, { ...set, captureId: 'capture-2' }], actions, configModuleMap: { 'Vendor.Console': 'apps.console' },
-    })).toEqual([...listed, { id: 'apps.console', displayName: 'Demo Console' }]);
-    expect(offeredModules({ restoreEntries: [set], actions: [{ ...actions[0], ref: 'console', mapping: { moduleId: 'apps.console' } as never }] }))
-      .toEqual([{ id: 'apps.console', displayName: 'Demo Console' }]);
-    expect(offeredModules({ restoreEntries: [set] })).toEqual([{ id: 'apps.console', displayName: 'console' }]);
+  it('adds an app that has only captured sets, once', () => {
+    expect(offeredModules({ restoreModulesAvailable: listed, restoreEntries: [confirmed, set, { ...set, captureId: 'capture-2' }] }))
+      .toEqual([...listed, { id: 'apps.console', displayName: 'Console' }]);
   });
 
-  it('shows the name of the module beside a name that does not hold it', () => {
-    const named = (name: string) => offeredModules({
-      restoreEntries: [set], configModuleMap: { 'Vendor.Console': 'apps.console' }, actions: [{ id: 'a', ref: 'Vendor.Console', name, status: 'present' }],
-    })![0].displayName;
-    expect(named('CON-SOLE')).toBe('CON-SOLE');
-    expect(named('Demo Editor')).toBe('Demo Editor (console)');
-    expect(offeredModules({ restoreEntries: [{ ...set, module: 'desktop.clock-date' }] })![0].displayName).toBe('clock-date');
+  it('names a captured set after its module, never with a text of the setup', () => {
+    const actions = [{ id: 'console', ref: 'Vendor.Console', name: `Notes${'\u2800'.repeat(300)}democonsole`, status: 'to_install' }];
+    const data = { restoreEntries: [{ ...set, module: 'apps.demo-console' }], actions, configModuleMap: { 'Vendor.Console': 'apps.demo-console' } };
+    expect(offeredModules(data)![0].displayName).toBe('Demo Console');
+    expect(offeredModules({ restoreEntries: [{ ...set, module: 'desktop.clock-date' }] })![0].displayName).toBe('Clock Date');
   });
 
   it('keeps the list of the engine when no set is missing in it', () => {

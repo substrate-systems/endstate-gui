@@ -7,24 +7,21 @@ export function rowsOutsideAppSettings(rows: readonly RestoreEntryRow[] | undefi
   return (rows ?? []).filter(row => !row.module && row.type !== 'config-set');
 }
 
-const letters = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-
 /**
- * The name of an app can be a text of the setup, and a tick writes the files of the module. So the name stands
- * alone only when it holds the module's own name; otherwise the module's name stands beside it.
+ * The name beside the tick, from the module's id alone: "apps.demo-console" is "Demo Console". The setup can give an
+ * app any name, and a tick writes the files of the module, so no text of the setup stands here.
  */
-function setName(id: string, appName: string): string {
-  const own = id.slice(id.indexOf('.') + 1);
-  if (!appName) return own;
-  return letters(appName).includes(letters(own)) ? appName : `${appName} (${own})`;
-}
+const moduleName = (id: string): string => id
+  .slice(id.indexOf('.') + 1)
+  .replace(/[-_.]+/g, ' ')
+  .replace(/(^| )[a-z]/g, letter => letter.toUpperCase());
 
 /**
  * The modules whose settings the person can choose. The engine's own list counts only plain restore entries, so a
  * module of which the setup holds only captured sets is not in it. Its `config-set` rows name it.
  */
 export function offeredModules(
-  data: Pick<EndstateApplyData, 'restoreModulesAvailable' | 'restoreEntries' | 'actions' | 'configModuleMap'> | undefined,
+  data: Pick<EndstateApplyData, 'restoreModulesAvailable' | 'restoreEntries'> | undefined,
 ): RestoreModuleRef[] | undefined {
   const listed = data?.restoreModulesAvailable;
   const known = new Set((listed ?? []).map(({ id }) => appModuleKey(id)));
@@ -32,9 +29,7 @@ export function offeredModules(
   for (const { type, module: id } of data?.restoreEntries ?? []) {
     if (type !== 'config-set' || !isModuleId(id) || known.has(appModuleKey(id))) continue;
     known.add(appModuleKey(id));
-    const app = data?.actions?.find(({ ref, mapping }) =>
-      mapping?.moduleId === id || (!!ref && data.configModuleMap?.[ref] === id));
-    sets.push({ id, displayName: setName(id, oneLine(app?.name ?? '')) });
+    sets.push({ id, displayName: moduleName(id) });
   }
   return sets.length > 0 ? [...(listed ?? []), ...sets] : listed;
 }

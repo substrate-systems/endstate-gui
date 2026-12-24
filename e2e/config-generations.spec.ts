@@ -291,7 +291,7 @@ test.describe('configuration generations', () => {
     await expect(page.getByText('Preview complete')).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-    const legacyConsent = page.getByRole('checkbox', { name: 'Adobe Photoshop' });
+    const legacyConsent = page.getByRole('checkbox', { name: 'Photoshop', exact: true });
     await expect(legacyConsent).not.toBeChecked();
     // The legacy settings fold into one quiet line, visible without opening
     // any disclosure; the engine's own warning sits behind the details.
@@ -358,7 +358,7 @@ test.describe('configuration generations', () => {
     await expect(page.getByText('Preview complete')).toBeVisible({ timeout: 10_000 });
     await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
 
-    await expect(page.getByRole('checkbox', { name: 'Adobe Photoshop' })).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Photoshop', exact: true })).not.toBeChecked();
     await expect(page.getByRole('combobox', { name: 'Target for ambiguous-1' }))
       .toHaveAttribute('data-placeholder');
     await expect(page.getByRole('combobox', { name: 'Target for ambiguous-2' }))
@@ -383,7 +383,7 @@ test.describe('configuration generations', () => {
     await expect(page.getByText('Preview complete')).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-    await page.getByRole('checkbox', { name: 'Adobe Photoshop' }).click();
+    await page.getByRole('checkbox', { name: 'Photoshop', exact: true }).click();
     await page.locator('[data-testid="setup-flow-apply"]').click();
 
     await expect(page.getByText('Engine terminal migration failure')).toBeVisible({ timeout: 10_000 });
