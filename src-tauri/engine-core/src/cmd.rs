@@ -1167,7 +1167,9 @@ fn validate_v2_config_captures(
                 if module_schema != Some(3)
                     || !matches!(text("backend"), "gsettings" | "kconfig")
                     || text("platform") != "linux"
-                    || ["appId", "ref", "driver"].iter().any(|field| !text(field).is_empty())
+                    || ["appId", "ref", "driver"]
+                        .iter()
+                        .any(|field| !text(field).is_empty())
                 {
                     return Err(format!(
                         "configCaptures[{capture_index}].sourceInstance.evidence desktop requires a Linux desktop backend without package identity"
@@ -1189,7 +1191,17 @@ fn validate_v2_config_captures(
         }
 
         match module_schema {
-            Some(2) => {}
+            Some(2) => {
+                if capture
+                    .get("sourcePlatform")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|platform| !platform.is_empty())
+                {
+                    return Err(format!(
+                        "configCaptures[{capture_index}].sourcePlatform requires captureModule.schemaVersion 3"
+                    ));
+                }
+            }
             // Such a module exists for several systems, so the capture names the one it is from.
             Some(3) => {
                 let source_platform = required_string(capture, "sourcePlatform")?;
@@ -2324,6 +2336,10 @@ mod profile_validation_tests {
                 capture["captureModule"]["schemaVersion"] = json!(2);
                 capture.remove("sourcePlatform");
             }),
+            ("source platform with schema 2", |capture| {
+                capture["sourceInstance"]["evidence"] = json!({ "type": "path" });
+                capture["captureModule"]["schemaVersion"] = json!(2);
+            }),
             ("schema 4", |capture| {
                 capture["captureModule"]["schemaVersion"] = json!(4);
             }),
@@ -2331,7 +2347,10 @@ mod profile_validation_tests {
         for (label, mutate) in cases {
             let mut value = desktop_capture();
             mutate(first_config_capture_mut(&mut value));
-            assert!(!validate_profile_object(&value).valid, "{label} was accepted");
+            assert!(
+                !validate_profile_object(&value).valid,
+                "{label} was accepted"
+            );
         }
     }
 

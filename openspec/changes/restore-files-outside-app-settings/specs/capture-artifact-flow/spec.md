@@ -2,7 +2,7 @@
 
 ### Requirement: Saves from another system can be imported
 
-The shared validator SHALL accept a capture with `captureModule.schemaVersion` 3 when its `sourcePlatform` is `windows`, `linux` or `darwin` and `evidence.platform`, if present, is the same. It SHALL accept `evidence.type` `desktop` only with schema version 3, platform `linux`, backend `gsettings` or `kconfig`, and no `appId`, `ref` or `driver`. It SHALL refuse every other evidence type.
+The shared validator SHALL accept a capture with `captureModule.schemaVersion` 3 when its `sourcePlatform` is `windows`, `linux` or `darwin` and `evidence.platform`, if present, is the same. It SHALL accept `evidence.type` `desktop` only with schema version 3, platform `linux`, backend `gsettings` or `kconfig`, and no `appId`, `ref` or `driver`. It SHALL refuse every evidence type other than `package`, `path` and `desktop`.
 
 #### Scenario: A Linux save holds settings of the desktop
 
