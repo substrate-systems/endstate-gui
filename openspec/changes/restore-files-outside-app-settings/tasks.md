@@ -8,6 +8,7 @@
 - [x] 1.6 Name in the result the ticked settings that stayed out because an app was left out, and say before the run that they can.
 - [x] 1.7 Offer and send only module IDs, and take the offered settings from the engine's answer only.
 - [x] 1.8 Offer the settings that a setup holds as captured sets.
+- [x] 1.9 Give every row of the engine's answer one place: a tick, the list of other files, or a sentence. Prove it with answers of the published engine.
 
 ## 2. Undo
 

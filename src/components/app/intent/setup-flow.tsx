@@ -42,7 +42,7 @@ import { ConfigModuleSelector } from '@/components/app/overview/components/confi
 import { ConfigResolutionList } from './config-resolution-list';
 import { OtherFilesLeftOut, SetupOtherFiles } from './setup-other-files';
 import { UndoStays, staysAsItIs } from './undo-stays';
-import { plainRestoreWarnings, rowsOutsideAppSettings } from '@/lib/restore-entries';
+import { plainRestoreWarnings, rowsOutsideAppSettings, unknownSetNames } from '@/lib/restore-entries';
 import { settingsLeftOut, settingsThatCanStayOut, type SettingsPlan } from '@/lib/left-out-settings';
 import { ConfigMigrationProgress } from './config-migration-progress';
 import { ProfileContentsModal } from './profile-contents-modal';
@@ -65,6 +65,7 @@ import {
   SETTINGS_GROUP_COPY,
   appModuleKey,
   isModuleId,
+  joinPhrases,
   settingsKind,
   settingIdsOfModules,
   settingsModulesPhrase,
@@ -590,6 +591,7 @@ export function SetupFlow({
   );
   // Without the engine's word there is no choice to offer about them.
   const otherFiles = manifestEntriesWord ? rowsOutsideAppSettings(previewResult?.restoreEntries) : [];
+  const unknownSets = unknownSetNames(previewResult?.restoreEntries, previewModuleDisplayNames);
   const restoresOtherFiles = restoreIntent === 'apps-and-settings' && otherFilesTicked && otherFiles.length > 0;
   const previewSynthesizedAppIds = appIdSet(previewResult?.synthesizedAppIds);
   const settingsPlan = (ticked: readonly string[], onlyAppIds: readonly string[] | undefined): SettingsPlan => ({
@@ -922,7 +924,7 @@ export function SetupFlow({
       && relevantRestoreTargets.length > 0
       ? relevantRestoreTargets
       : undefined;
-    const restoreOpts: ApplyRestoreOptions | undefined = settingsCount > 0 || previewResult?.destinationChoicesPath
+    const restoreOpts: ApplyRestoreOptions | undefined = settingsCount > 0 || restoresOtherFiles || previewResult?.destinationChoicesPath
       ? {
           restoreIntent,
           selectedModules,
@@ -1821,7 +1823,13 @@ export function SetupFlow({
                   </div>
                 )}
 
-                {settingsCount > 0 && (
+                {unknownSets.length > 0 && (
+                  <p className="mt-4 text-xs text-foreground" data-testid="unknown-settings-notice">
+                    This version of Endstate does not know the settings of {joinPhrases(unknownSets)} in this setup. They stay in the setup.
+                  </p>
+                )}
+
+                {(settingsCount > 0 || otherFiles.length > 0) && (
                   <div className="mt-4 space-y-3">
                     {restoreIntent === 'apps-only' && settingsCount > 0 && (
                       <div
@@ -1841,6 +1849,7 @@ export function SetupFlow({
                         void handlePreview(selectedProfile, intent);
                       }}
                       configModuleCount={settingsCount}
+                      hasOtherFiles={otherFiles.length > 0}
                       nonAppSettingsCounts={Object.fromEntries(
                         NON_APP_SETTINGS_KINDS.map((kind) => [
                           kind,
@@ -1915,6 +1924,7 @@ export function SetupFlow({
                     {restoreIntent === 'apps-and-settings' && otherFiles.length > 0 && (
                       <SetupOtherFiles
                         rows={otherFiles}
+                        hasSettingsAbove={settingsCount > 0}
                         displayNames={previewModuleDisplayNames}
                         isSelectedModule={(id) => isSelectedConfigModule(id, selectedModules)}
                         leavesOutApps={leavesOutApps}
@@ -1929,7 +1939,6 @@ export function SetupFlow({
                         outcome, so the note is neutral, never a warning
                         (docs/ux-guardrails.md). */}
                     {restoreIntent === 'apps-and-settings'
-                      && settingsCount > 0
                       && selectedModules.length === 0
                       && !restoresOtherFiles && (
                       <p className="text-xs text-muted-foreground" data-testid="no-settings-selected-notice">

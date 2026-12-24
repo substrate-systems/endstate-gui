@@ -34,7 +34,13 @@ When the engine advertises `features.restoreFilter.manifestEntries`, the setting
 - **GIVEN** a `config-set` row with a `module` that `restoreModulesAvailable` does not list
 - **WHEN** the preview or the result is shown
 - **THEN** the GUI offers and names the settings of this module like those of a listed one, under the name of the app
-- **AND** a `config-set` row without `module` is not offered
+- **AND** a `config-set` row without `module` is not offered, and the preview says that this version does not know these settings and that they stay in the setup
+
+#### Scenario: A setup holds only files outside app settings
+
+- **GIVEN** a preview with such rows and without settings of an app
+- **WHEN** the preview is shown
+- **THEN** the GUI offers the choice to restore settings, with the list and its unchecked checkbox
 
 #### Scenario: A setup names settings with a text that is no module ID
 

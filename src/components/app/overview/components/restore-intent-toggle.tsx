@@ -12,6 +12,8 @@ interface RestoreIntentToggleProps {
   onRestoreIntentChange: (intent: RestoreIntent) => void;
   /** Every settings module the profile offers, of any kind. */
   configModuleCount: number;
+  /** True when the profile also holds files that belong to no app's settings. */
+  hasOtherFiles?: boolean;
   /** How many of those modules belong to no app, by kind. */
   nonAppSettingsCounts?: Partial<Record<Exclude<SettingsKind, 'app'>, number>>;
   disabled?: boolean;
@@ -21,10 +23,11 @@ export function RestoreIntentToggle({
   restoreIntent,
   onRestoreIntentChange,
   configModuleCount,
+  hasOtherFiles = false,
   nonAppSettingsCounts = {},
   disabled = false,
 }: RestoreIntentToggleProps) {
-  if (configModuleCount <= 0) return null;
+  if (configModuleCount <= 0 && !hasOtherFiles) return null;
 
   const nonAppKinds = NON_APP_SETTINGS_KINDS.filter((kind) => (nonAppSettingsCounts[kind] ?? 0) > 0);
   const appSettingsCount = configModuleCount
@@ -40,7 +43,7 @@ export function RestoreIntentToggle({
       data-testid="restore-intent-toggle"
     >
       <p className="text-sm text-muted-foreground">
-        This profile includes {joinPhrases(parts)}
+        This profile includes {parts.length > 0 ? joinPhrases(parts) : 'files that belong to no app settings'}
       </p>
 
       <RadioGroup

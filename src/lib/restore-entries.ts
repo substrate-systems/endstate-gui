@@ -39,6 +39,14 @@ export function offeredModules(
   return sets.length > 0 ? [...(listed ?? []), ...sets] : listed;
 }
 
+/** The apps of captured sets that this engine has no definition for. No choice brings these, so the screen says so. */
+export function unknownSetNames(
+  rows: readonly RestoreEntryRow[] | undefined,
+  displayNames: Readonly<Record<string, string>>,
+): string[] {
+  return claimedAppNames((rows ?? []).filter(row => row.type === 'config-set' && !row.module), displayNames);
+}
+
 /** The names of the apps that the rows say they come from, each once. */
 export function claimedAppNames(
   rows: readonly RestoreEntryRow[],

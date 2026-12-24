@@ -7,6 +7,8 @@ interface SetupOtherFilesProps {
   rows: readonly RestoreEntryRow[];
   /** App names by module id. */
   displayNames: Readonly<Record<string, string>>;
+  /** False when the setup has no settings of an app to tick. */
+  hasSettingsAbove: boolean;
   isSelectedModule: (moduleId: string) => boolean;
   /** True when the person leaves out an app of the setup. */
   leavesOutApps: boolean;
@@ -52,7 +54,7 @@ export function OtherFilesLeftOut({ rows, displayNames }: Pick<SetupOtherFilesPr
 }
 
 /** What the setup writes besides the settings of its apps. The engine has one word for all of it, so one box stands for every row. */
-export function SetupOtherFiles({ rows, displayNames, isSelectedModule, leavesOutApps, checked, onCheckedChange }: SetupOtherFilesProps) {
+export function SetupOtherFiles({ rows, displayNames, hasSettingsAbove, isSelectedModule, leavesOutApps, checked, onCheckedChange }: SetupOtherFilesProps) {
   const id = useId();
   const stayOut = claimedAppNames(rows.filter(row => row.claimedModule && isSelectedModule(row.claimedModule)), displayNames);
   return (
@@ -60,7 +62,7 @@ export function SetupOtherFiles({ rows, displayNames, isSelectedModule, leavesOu
       <div className="space-y-1">
         <p id={id} className="text-sm font-medium">Other files in this setup</p>
         <p className="text-xs text-muted-foreground">
-          The settings above do not include these. A setup from an older version, or from someone else, can hold more
+          {hasSettingsAbove && 'The settings above do not include these. '}A setup from an older version, or from someone else, can hold more
           than the settings that Endstate saves. Some of it can contain logins, or replace accounts and lists on this
           computer. The tick is for all of it.
         </p>

@@ -1,0 +1,413 @@
+{
+  "plain-only": {
+    "restoreModulesAvailable": [
+      {
+        "id": "apps.vscode",
+        "displayName": "Visual Studio Code",
+        "entryCount": 4
+      }
+    ],
+    "restoreEntries": [
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/settings.json",
+        "otherTarget": "/root/.config/Code/User/settings.json",
+        "source": "./configs/vscode/settings.json",
+        "module": "apps.vscode",
+        "selected": true
+      },
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/keybindings.json",
+        "otherTarget": "/root/.config/Code/User/keybindings.json",
+        "source": "./configs/vscode/keybindings.json",
+        "module": "apps.vscode",
+        "selected": true
+      },
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/snippets",
+        "otherTarget": "/root/.config/Code/User/snippets",
+        "source": "./configs/vscode/snippets",
+        "module": "apps.vscode",
+        "selected": true
+      },
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/tasks.json",
+        "otherTarget": "/root/.config/Code/User/tasks.json",
+        "source": "./configs/vscode/tasks.json",
+        "module": "apps.vscode",
+        "selected": true
+      }
+    ],
+    "configResolutions": [
+      {
+        "captureId": "legacy-4ebdd95c7b18145761ba1c1feec7ead3b0b3ba7073d91d6015ec6417f8fabb6a",
+        "moduleId": "apps.vscode",
+        "configSetId": "legacy",
+        "targetCandidates": [],
+        "resolution": "legacy_unverified",
+        "reason": "target_not_detected",
+        "migrationPath": [],
+        "resolvedTargets": [],
+        "status": "skipped",
+        "label": "Compatibility unknown",
+        "message": "No target instance was detected for these settings.",
+        "remediation": "Install the application or select a detected target, then retry."
+      }
+    ],
+    "actions": [
+      {
+        "id": "vscode",
+        "ref": "vscode",
+        "name": "vscode",
+        "status": "skipped"
+      }
+    ]
+  },
+  "sets-only": {
+    "restoreEntries": [
+      {
+        "type": "config-set",
+        "source": "configs/fixture-stable-preferences-installed",
+        "folder": true,
+        "captureId": "fixture-stable-preferences-installed",
+        "configSetId": "preferences",
+        "module": "apps.fixture-stable",
+        "selected": true
+      }
+    ],
+    "configResolutions": [
+      {
+        "captureId": "fixture-stable-preferences-installed",
+        "moduleId": "apps.fixture-stable",
+        "configSetId": "preferences",
+        "sourceInstance": {
+          "id": "installed",
+          "detectorId": "installed",
+          "rawVersion": "1.4.0",
+          "normalizedVersion": "1.4",
+          "evidence": {
+            "type": "package",
+            "backend": "winget",
+            "platform": "windows",
+            "ref": "Fixture.Stable"
+          }
+        },
+        "sourceInstanceId": "installed",
+        "targetCandidates": [],
+        "sourcePlatform": "windows",
+        "sourceGeneration": "g1",
+        "sourceGenerationFingerprint": "da190fe4fcbe22d2d49e60062fdd0b35bde8a3488390a2d8384dbf28792a2458",
+        "resolution": "unknown",
+        "reason": "restore_not_enabled",
+        "migrationPath": [],
+        "captureModuleRevision": "0c2c1430dcf9dd86c9bbd15945e342c40c28ea2117a8aee853dc7b5fcd485ed3",
+        "resolvedTargets": [],
+        "status": "skipped",
+        "label": "Compatibility unknown",
+        "message": "Settings restore is not enabled for this invocation.",
+        "remediation": "Enable settings restore and retry."
+      }
+    ],
+    "actions": []
+  },
+  "sets-and-plain": {
+    "restoreModulesAvailable": [
+      {
+        "id": "apps.vscode",
+        "displayName": "Visual Studio Code",
+        "entryCount": 4
+      }
+    ],
+    "restoreEntries": [
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/settings.json",
+        "otherTarget": "/root/.config/Code/User/settings.json",
+        "source": "./configs/vscode/settings.json",
+        "module": "apps.vscode",
+        "selected": true
+      },
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/keybindings.json",
+        "otherTarget": "/root/.config/Code/User/keybindings.json",
+        "source": "./configs/vscode/keybindings.json",
+        "module": "apps.vscode",
+        "selected": true
+      },
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/snippets",
+        "otherTarget": "/root/.config/Code/User/snippets",
+        "source": "./configs/vscode/snippets",
+        "module": "apps.vscode",
+        "selected": true
+      },
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/tasks.json",
+        "otherTarget": "/root/.config/Code/User/tasks.json",
+        "source": "./configs/vscode/tasks.json",
+        "module": "apps.vscode",
+        "selected": true
+      },
+      {
+        "type": "config-set",
+        "source": "configs/fixture-stable-preferences-installed",
+        "folder": true,
+        "captureId": "fixture-stable-preferences-installed",
+        "configSetId": "preferences",
+        "module": "apps.fixture-stable",
+        "selected": true
+      }
+    ],
+    "configResolutions": [
+      {
+        "captureId": "fixture-stable-preferences-installed",
+        "moduleId": "apps.fixture-stable",
+        "configSetId": "preferences",
+        "sourceInstance": {
+          "id": "installed",
+          "detectorId": "installed",
+          "rawVersion": "1.4.0",
+          "normalizedVersion": "1.4",
+          "evidence": {
+            "type": "package",
+            "backend": "winget",
+            "platform": "windows",
+            "ref": "Fixture.Stable"
+          }
+        },
+        "sourceInstanceId": "installed",
+        "targetCandidates": [],
+        "sourcePlatform": "windows",
+        "sourceGeneration": "g1",
+        "sourceGenerationFingerprint": "da190fe4fcbe22d2d49e60062fdd0b35bde8a3488390a2d8384dbf28792a2458",
+        "resolution": "unknown",
+        "reason": "restore_not_enabled",
+        "migrationPath": [],
+        "captureModuleRevision": "0c2c1430dcf9dd86c9bbd15945e342c40c28ea2117a8aee853dc7b5fcd485ed3",
+        "resolvedTargets": [],
+        "status": "skipped",
+        "label": "Compatibility unknown",
+        "message": "Settings restore is not enabled for this invocation.",
+        "remediation": "Enable settings restore and retry."
+      },
+      {
+        "captureId": "legacy-vscode",
+        "moduleId": "apps.vscode",
+        "configSetId": "legacy",
+        "targetCandidates": [],
+        "resolution": "legacy_unverified",
+        "reason": "target_not_detected",
+        "migrationPath": [],
+        "resolvedTargets": [],
+        "status": "skipped",
+        "label": "Compatibility unknown",
+        "message": "No target instance was detected for these settings.",
+        "remediation": "Install the application or select a detected target, then retry."
+      }
+    ],
+    "actions": [
+      {
+        "id": "vscode",
+        "ref": "vscode",
+        "name": "vscode",
+        "status": "skipped"
+      }
+    ]
+  },
+  "own-only": {
+    "restoreEntries": [
+      {
+        "type": "copy",
+        "target": "/root/note.txt",
+        "source": "./own/note.txt",
+        "selected": true
+      }
+    ],
+    "actions": [
+      {
+        "id": "vscode",
+        "ref": "vscode",
+        "name": "vscode",
+        "status": "skipped"
+      }
+    ]
+  },
+  "own-and-plain": {
+    "restoreModulesAvailable": [
+      {
+        "id": "apps.vscode",
+        "displayName": "Visual Studio Code",
+        "entryCount": 4
+      }
+    ],
+    "restoreEntries": [
+      {
+        "type": "copy",
+        "target": "/root/note.txt",
+        "source": "./own/note.txt",
+        "selected": true
+      },
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/settings.json",
+        "otherTarget": "/root/.config/Code/User/settings.json",
+        "source": "./configs/vscode/settings.json",
+        "module": "apps.vscode",
+        "selected": true
+      },
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/keybindings.json",
+        "otherTarget": "/root/.config/Code/User/keybindings.json",
+        "source": "./configs/vscode/keybindings.json",
+        "module": "apps.vscode",
+        "selected": true
+      },
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/snippets",
+        "otherTarget": "/root/.config/Code/User/snippets",
+        "source": "./configs/vscode/snippets",
+        "module": "apps.vscode",
+        "selected": true
+      },
+      {
+        "type": "copy",
+        "target": "/root/.var/app/com.visualstudio.code/config/Code/User/tasks.json",
+        "otherTarget": "/root/.config/Code/User/tasks.json",
+        "source": "./configs/vscode/tasks.json",
+        "module": "apps.vscode",
+        "selected": true
+      }
+    ],
+    "configResolutions": [
+      {
+        "captureId": "legacy-4ebdd95c7b18145761ba1c1feec7ead3b0b3ba7073d91d6015ec6417f8fabb6a",
+        "moduleId": "apps.vscode",
+        "configSetId": "legacy",
+        "targetCandidates": [],
+        "resolution": "legacy_unverified",
+        "reason": "target_not_detected",
+        "migrationPath": [],
+        "resolvedTargets": [],
+        "status": "skipped",
+        "label": "Compatibility unknown",
+        "message": "No target instance was detected for these settings.",
+        "remediation": "Install the application or select a detected target, then retry."
+      }
+    ],
+    "actions": [
+      {
+        "id": "vscode",
+        "ref": "vscode",
+        "name": "vscode",
+        "status": "skipped"
+      }
+    ]
+  },
+  "claimed-only": {
+    "restoreModulesAvailable": [
+      {
+        "id": "apps.not-there",
+        "displayName": "not-there",
+        "entryCount": 1
+      }
+    ],
+    "restoreEntries": [
+      {
+        "type": "copy",
+        "target": "/root/.config/Code/User/settings.json",
+        "source": "./own/note.txt",
+        "claimedModule": "apps.not-there",
+        "selected": true
+      }
+    ],
+    "configResolutions": [
+      {
+        "captureId": "legacy-f13239dafba47c6024ab1291cdddcf1d90085a1aa0adc32114a5ea6d9e971963",
+        "moduleId": "apps.not-there",
+        "configSetId": "legacy",
+        "targetCandidates": [],
+        "resolution": "legacy_unverified",
+        "reason": "restore_not_enabled",
+        "migrationPath": [],
+        "resolvedTargets": [],
+        "status": "skipped",
+        "label": "Compatibility unknown",
+        "message": "Settings restore is not enabled for this invocation.",
+        "remediation": "Enable settings restore and retry."
+      }
+    ],
+    "actions": [
+      {
+        "id": "vscode",
+        "ref": "vscode",
+        "name": "vscode",
+        "status": "skipped"
+      }
+    ]
+  },
+  "claimed-set-only": {
+    "restoreEntries": [
+      {
+        "type": "config-set",
+        "source": "configs/fixture-stable-preferences-installed",
+        "folder": true,
+        "captureId": "fixture-stable-preferences-installed",
+        "configSetId": "preferences",
+        "claimedModule": "apps.fixture-stable",
+        "selected": true
+      }
+    ],
+    "configResolutions": [
+      {
+        "captureId": "fixture-stable-preferences-installed",
+        "moduleId": "apps.fixture-stable",
+        "configSetId": "preferences",
+        "sourceInstance": {
+          "id": "installed",
+          "detectorId": "installed",
+          "rawVersion": "1.4.0",
+          "normalizedVersion": "1.4",
+          "evidence": {
+            "type": "package",
+            "backend": "winget",
+            "platform": "windows",
+            "ref": "Fixture.Stable"
+          }
+        },
+        "sourceInstanceId": "installed",
+        "targetCandidates": [],
+        "sourcePlatform": "windows",
+        "sourceGeneration": "g1",
+        "sourceGenerationFingerprint": "da190fe4fcbe22d2d49e60062fdd0b35bde8a3488390a2d8384dbf28792a2458",
+        "resolution": "unknown",
+        "reason": "restore_not_enabled",
+        "migrationPath": [],
+        "captureModuleRevision": "0c2c1430dcf9dd86c9bbd15945e342c40c28ea2117a8aee853dc7b5fcd485ed3",
+        "resolvedTargets": [],
+        "status": "skipped",
+        "label": "Compatibility unknown",
+        "message": "Settings restore is not enabled for this invocation.",
+        "remediation": "Enable settings restore and retry."
+      }
+    ],
+    "actions": []
+  },
+  "nothing": {
+    "actions": [
+      {
+        "id": "vscode",
+        "ref": "vscode",
+        "name": "vscode",
+        "status": "skipped"
+      }
+    ]
+  }
+}
