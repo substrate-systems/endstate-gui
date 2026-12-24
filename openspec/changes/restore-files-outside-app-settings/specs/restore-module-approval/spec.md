@@ -45,7 +45,7 @@ When the engine advertises `features.restoreFilter.manifestEntries`, the setting
 
 ### Requirement: Ticked settings that stay out are named
 
-When a run leaves out an app, the result SHALL name, directly under its verdict, each ticked module of which settings stayed out, with the reason and what to do. The `selected` values of the `restoreEntries` rows decide. Without such rows `configResolutions` decide, and without these the apps that were sent. The GUI SHALL NOT need a warning or a reason from the engine.
+When a run leaves out an app, the result SHALL name, under its verdict, each ticked module of which settings stayed out, with what to do. It SHALL give an app left out as the reason only when bringing that app would bring the settings back. The `selected` values of `restoreEntries` decide, else `configResolutions`. Without both, the GUI SHALL say only that the settings may not have been restored.
 
 #### Scenario: The app of ticked settings is left out
 
@@ -53,7 +53,26 @@ When a run leaves out an app, the result SHALL name, directly under its verdict,
 - **WHEN** the result has rows of its module with `selected: false`
 - **THEN** the GUI says under the verdict that the settings of this app were not restored because the person left it out
 - **AND** it says to set up again with the app
-- **AND** this holds also when the engine gives no reason, or when the run fails without a list
+- **AND** this holds also when the engine gives no reason
+
+#### Scenario: The result has no list
+
+- **GIVEN** the person ticks the settings of an app and leaves out the app
+- **WHEN** the result has neither rows nor `configResolutions` for its module, also when the run fails
+- **THEN** the GUI says that these settings may not have been restored, with the same reason and advice
+
+#### Scenario: The setup only claims the settings for an app
+
+- **GIVEN** the person ticks a module and leaves out an app
+- **WHEN** the module has only `claimedModule` rows, also with the reason `restore_filtered`
+- **THEN** neither the preview nor the result says that an app left out is the reason
+- **AND** the text about the box covers these files
+
+#### Scenario: No app in the list owns the settings of a run without a list
+
+- **GIVEN** the person ticks settings that belong to no app in the list, and leaves out an app
+- **WHEN** the result has neither rows nor `configResolutions` for them
+- **THEN** the result says nothing about apps left out
 
 #### Scenario: The engine restores them all the same
 
@@ -91,10 +110,17 @@ The GUI SHALL list each `revert` result with status `kept` or `pending`, with it
 
 #### Scenario: An undo changes nothing
 
-- **GIVEN** the undo preview has only `kept`, `pending` or skipped rows
+- **GIVEN** the undo preview has only `kept` or skipped rows and a `revertedRestoreRunId`
+- **WHEN** the GUI shows the preview
+- **THEN** it says that the undo changes nothing
+- **AND** it offers a button that sends the `revert`, so that the next undo reaches the setup before it
+- **AND** after that `revert` it does not report an undo as done, and offers to look at the undo before it
+
+#### Scenario: Everything left is pending
+
+- **GIVEN** the undo preview has only `pending` rows and a null `revertedRestoreRunId`
 - **WHEN** the GUI shows the preview
 - **THEN** it says that the undo changes nothing, and offers no undo button
-- **AND** an undo that ends with a `revertCount` of zero is not reported as done
 
 #### Scenario: An undo only puts back an interrupted restore
 

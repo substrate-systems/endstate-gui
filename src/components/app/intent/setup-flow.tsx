@@ -598,6 +598,8 @@ export function SetupFlow({
     configModuleMap: previewResult?.configModuleMap,
     preferences: (previewResult?.settings ?? []).filter(isSelectableSetting),
     displayNames: previewModuleDisplayNames,
+    restoreEntries: previewResult?.restoreEntries,
+    configResolutions: previewResult?.configResolutions,
   });
   // Apply runs the same profile plan as its preview. Keep using preview
   // provenance because the apply result only streams item rows, not actions.
@@ -642,6 +644,8 @@ export function SetupFlow({
   const partialApply = applyResult?.outcome === 'partial';
   const unknownApply = isUnknownApplyOutcome(applyResult?.outcome);
   const runUndone = !!applyResult?.stateRunId && applyResult.stateRunId === undoneRunId;
+  // This revert changed nothing and closed its setup, so the next undo is the one before it.
+  const skippedSetup = undoExecuteData?.revertCount === 0 && !!undoExecuteData.revertedRestoreRunId;
   const applyLeftOutSettings = applyResult && !runUndone
     ? settingsLeftOut(settingsPlan(applyResult.restoredModules ?? [], applyResult.onlyAppIds), applyResult)
     : [];
@@ -2493,6 +2497,8 @@ export function SetupFlow({
           );
           const actionableCount = actionableItems.length;
           const changesSomething = actionableCount > 0 || undoDryRunData.revertCount > 0;
+          // The engine undoes the newest open setup. Only a revert closes it, also when it changes nothing.
+          const canSkip = !changesSomething && !!undoDryRunData.revertedRestoreRunId;
           return (
           <motion.div
             key="undo-confirm"
@@ -2506,7 +2512,10 @@ export function SetupFlow({
                 <div className="flex items-center gap-3 mb-4">
                   <RotateCcw className={`h-5 w-5 ${changesSomething ? 'text-amber-500' : 'text-muted-foreground'}`} />
                   <div>
-                    <p className="text-sm font-medium">{changesSomething ? 'Undo settings changes' : 'This undo changes nothing'}</p>
+                    <p className="text-sm font-medium">{changesSomething ? 'Undo settings changes' : 'This undo changes nothing.'}</p>
+                    {canSkip && (
+                      <p className="text-xs text-muted-foreground mt-0.5">Skip it to reach the setup before it.</p>
+                    )}
                     {changesSomething && (
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {actionableCount} {actionableCount === 1 ? 'setting' : 'settings'} will be restored to how they were before your last setup
@@ -2564,6 +2573,11 @@ export function SetupFlow({
                       Undo
                     </Button>
                   )}
+                  {canSkip && (
+                    <Button variant="secondary" onClick={handleExecuteUndo}>
+                      Skip this setup
+                    </Button>
+                  )}
                   <Button variant="ghost" onClick={handleBackToProfiles}>
                     {changesSomething ? 'Cancel' : 'Back to profiles'}
                   </Button>
@@ -2616,6 +2630,9 @@ export function SetupFlow({
                     : <Info className="h-5 w-5 text-muted-foreground" />}
                   <div>
                     <p className="text-sm font-medium">{undoExecuteData.revertCount > 0 ? 'Changes undone' : 'Nothing was undone'}</p>
+                    {skippedSetup && (
+                      <p className="text-xs text-muted-foreground mt-0.5">This setup is skipped.</p>
+                    )}
                     {(undoExecuteData.revertCount > 0 || undoExecuteData.skipCount > 0) && (
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {[
@@ -2634,9 +2651,16 @@ export function SetupFlow({
                     The files it replaced were backed up to: <span className="font-mono">{undoExecuteData.backupLocation}</span>
                   </p>
                 )}
-                <Button onClick={handleBackToProfiles}>
-                  Done
-                </Button>
+                <div className="flex items-center gap-3">
+                  <Button onClick={handleBackToProfiles}>
+                    Done
+                  </Button>
+                  {skippedSetup && (
+                    <Button variant="secondary" onClick={handleStartUndo}>
+                      Look at the undo before it
+                    </Button>
+                  )}
+                </div>
               </CardContent>
             </Card>
           </motion.div>

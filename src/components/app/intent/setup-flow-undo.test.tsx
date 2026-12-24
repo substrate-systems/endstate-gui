@@ -908,13 +908,44 @@ describe('SetupFlow — what an undo leaves as it is', () => {
     expectStays();
   });
 
-  it('says that an undo changes nothing, and offers no button for it', async () => {
-    const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertCount: 0, keptCount: 1, results: [kept] }));
+  it('says that an undo changes nothing, and offers no button while no run can be closed', async () => {
+    const pending = { ...kept, status: 'pending' };
+    const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertedRestoreRunId: null, revertCount: 0, pendingCount: 1, results: [pending] }));
     renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={vi.fn()} pendingUndo />);
-    expect(await screen.findByText('This undo changes nothing')).toBeInTheDocument();
+    expect(await screen.findByText('This undo changes nothing.')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Stays as it is' })).toHaveTextContent('C:\\Demo\\linked.json');
+    expect(screen.queryByRole('button', { name: /^(Undo|Skip this setup)$/ })).toBeNull();
+    expect(screen.queryByText(/will be restored|Undo backs up|Skip it/)).toBeNull();
+  });
+
+  // The engine undoes the newest open setup. A revert closes it also when it changes no setting.
+  it('can skip a setup that has nothing to undo, and then undo the one before it', async () => {
+    const open = [
+      { revertedRestoreRunId: 'second', revertCount: 0, keptCount: 2, results: [kept, { ...kept, targetPath: 'C:\\Demo\\linked-too.json' }] },
+      { revertedRestoreRunId: 'first', revertCount: 1, results: [undone] },
+    ];
+    const onUndoDryRun = vi.fn(async () => makeRevertResult({ dryRun: true, ...(open[0] ?? { revertedRestoreRunId: null, revertCount: 0, results: [] }) }));
+    const onUndoExecute = vi.fn(async () => makeRevertResult(open.shift()));
+    const onUndoComplete = vi.fn();
+    renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={onUndoExecute} onUndoComplete={onUndoComplete} pendingUndo />);
+
+    expect(await screen.findByText('This undo changes nothing.')).toBeInTheDocument();
+    expect(screen.getByText('Skip it to reach the setup before it.')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Stays as it is' })).toHaveTextContent('C:\\Demo\\linked-too.json');
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(screen.queryByText(/will be restored|Undo backs up/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Skip this setup' }));
+
+    expect(await screen.findByText('Nothing was undone')).toBeInTheDocument();
+    expect(screen.getByText('This setup is skipped.')).toBeInTheDocument();
+    expect(onUndoComplete).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Look at the undo before it' }));
+
+    expect(await screen.findByText(/^1 setting will be restored/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Look at the undo before it' })).toBeNull();
+    expect(onUndoExecute).toHaveBeenCalledTimes(2);
   });
 
   it('does not call an undo done when it changed nothing', async () => {

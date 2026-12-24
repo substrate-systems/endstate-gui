@@ -702,6 +702,8 @@ export interface RestoreEntryRow {
   module?: string;
   /** The module that the setup names and the catalogue does not confirm. */
   claimedModule?: string;
+  /** `config-set`: the id that its `configResolutions` row has too. */
+  captureId?: string;
   /** Whether the filter of this run selects the row. */
   selected?: boolean;
 }

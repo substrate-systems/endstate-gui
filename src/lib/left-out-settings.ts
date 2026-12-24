@@ -1,11 +1,15 @@
 /**
- * Settings that the person ticked, of an app that the person left out of the run.
+ * Settings that the person ticked, and that stay out because the person left an app out of the run.
+ *
+ * Invariant: a sentence gives an app left out as the reason only when bringing that app would bring the settings back.
+ * So it never speaks for settings that the setup only claims for an app (the box brings those, and its text names
+ * them), for settings that the engine does not restore any more, or for an app that is in the run.
  *
  * What was sent is not enough to know that they stayed out: engine 2.38 still restores them when the app is
  * already installed. The answer is not enough either: a run can stop before its list, and an engine need not
- * give a reason. So the rows of the answer decide, and what was sent decides where the answer has none.
+ * give a reason. So the rows of the answer decide. Where it has none, the sentence says only that they may be missing.
  */
-import type { ConfigResolution, EndstateApplyData, PortableSettingResult } from '@/types';
+import type { ConfigResolution, EndstateApplyData, PortableSettingResult, RestoreEntryRow } from '@/types';
 import { oneLine } from './restore-entries';
 import { appModuleKey, joinPhrases } from './settings-kind';
 
@@ -21,6 +25,8 @@ export interface SettingsPlan {
   /** The preferences that the person can tick. */
   preferences: readonly PortableSettingResult[];
   displayNames: Readonly<Record<string, string>>;
+  restoreEntries?: readonly RestoreEntryRow[];
+  configResolutions?: readonly ConfigResolution[];
 }
 
 /** The part of the engine's answer that says what came back. */
@@ -49,6 +55,35 @@ const nameOf = (moduleId: string, { displayNames, actions, preferences }: Settin
   return oneLine(displayNames[moduleId] || actions?.find(({ id }) => id === owner)?.name || appModuleKey(moduleId));
 };
 
+const plainName = (name: string | undefined): string => (name ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * The apps of the list with the module's name. The engine's map leaves out a program that has no settings to save any
+ * more, so without this the app would say that such settings belong to no app in the list.
+ */
+function appsNamedLike(moduleId: string, { actions, displayNames }: SettingsPlan): string[] {
+  const names = new Set([appModuleKey(moduleId), displayNames[moduleId]].map(plainName).filter(Boolean));
+  return (actions ?? []).flatMap(({ id, name }) => (id && [id, name].some(text => names.has(plainName(text))) ? [id] : []));
+}
+
+/** These reasons concern the saved settings themselves, so no choice of apps changes them. */
+const NO_APP_BRINGS = new Set(['config_set_missing', 'catalog_module_missing', 'unsupported_module_schema']);
+
+/** The rows of a module that come back with its app. Undefined when the list has no row for the module. */
+function rowsOfApp(
+  moduleId: string,
+  rows: readonly RestoreEntryRow[] | undefined,
+  { configResolutions }: SettingsPlan,
+): RestoreEntryRow[] | undefined {
+  const all = (rows ?? []).filter(row => sameModule(row.module ?? row.claimedModule, moduleId));
+  if (all.length === 0) return undefined;
+  const lost = new Set(configResolutions?.flatMap(({ captureId, reason }) => (reason && NO_APP_BRINGS.has(reason) ? [captureId] : [])));
+  return all.filter(row => row.module && !(row.captureId && lost.has(row.captureId)));
+}
+
+const preferencesOf = (moduleId: string, { preferences }: SettingsPlan): PortableSettingResult[] =>
+  preferences.filter(setting => sameModule(setting.moduleId, moduleId));
+
 /** Before the run: what can stay out. Whether it does depends on the engine and on what is installed. */
 export function settingsThatCanStayOut(plan: SettingsPlan): string[] {
   const { onlyAppIds } = plan;
@@ -56,7 +91,9 @@ export function settingsThatCanStayOut(plan: SettingsPlan): string[] {
   const names: string[] = [];
   let ofNoListedApp = false;
   for (const moduleId of new Set(plan.ticked)) {
-    const owners = ownersOf(moduleId, plan);
+    if (rowsOfApp(moduleId, plan.restoreEntries, plan)?.length === 0 && preferencesOf(moduleId, plan).length === 0) continue;
+    const known = ownersOf(moduleId, plan);
+    const owners = known.length > 0 ? known : appsNamedLike(moduleId, plan);
     if (owners.length === 0) ofNoListedApp = true;
     else if (owners.some(id => !onlyAppIds.includes(id))) names.push(nameOf(moduleId, plan));
   }
@@ -64,47 +101,57 @@ export function settingsThatCanStayOut(plan: SettingsPlan): string[] {
     ...(names.length > 0
       ? [`You leave out ${joinPhrases(names)}. ${names.length === 1 ? 'Its' : 'Their'} ticked settings can stay out. If they do, the result names them.`]
       : []),
-    ...(ofNoListedApp
-      ? ['You leave out an app. Ticked settings that belong to no app in the list can stay out too. If they do, the result names them.']
-      : []),
+    ...(ofNoListedApp ? ['You leave out an app. Ticked settings that belong to no app in the list can stay out too.'] : []),
   ];
 }
 
-/** For each part of a module's settings that the answer or the request decides: true when it stayed out. */
-function partsLeftOut(moduleId: string, owners: string[], plan: SettingsPlan, answer: SettingsAnswer): boolean[] {
-  const only = plan.onlyAppIds ?? [];
-  const preferences = plan.preferences.filter(setting => sameModule(setting.moduleId, moduleId)).map(({ appId, id }) =>
-    !only.includes(appId) && !answer.settings?.some(setting => setting.appId === appId && setting.id === id));
-  const rows = (answer.restoreEntries ?? [])
-    .filter(row => sameModule(row.module ?? (row.type === 'config-set' ? row.claimedModule : undefined), moduleId) && row.selected !== undefined)
-    .map(row => row.selected === false);
-  if (rows.length > 0) return [...rows, ...preferences];
-  const reasons = (answer.configResolutions ?? [])
-    .filter(resolution => sameModule(resolution.moduleId, moduleId))
-    .map(resolution => resolution.reason === 'restore_filtered');
-  if (reasons.length > 0) return [...reasons, ...preferences];
-  return preferences.length > 0 ? preferences : [!owners.some(id => only.includes(id))];
+type Files = 'none' | 'came' | 'out' | 'part' | 'unknown';
+
+/** What happened to the files of a module that come back with its app. */
+function filesOf(moduleId: string, plan: SettingsPlan, answer: SettingsAnswer, owners: readonly string[]): Files {
+  const ofPreview = rowsOfApp(moduleId, plan.restoreEntries, plan);
+  const ofAnswer = rowsOfApp(moduleId, answer.restoreEntries, plan);
+  // No app brings them, or their app is in the run. Then an app left out is not the reason, and another text gives it.
+  if ((ofAnswer ?? ofPreview)?.length === 0) return 'none';
+  if (owners.some(id => plan.onlyAppIds?.includes(id))) return ofAnswer ?? ofPreview ? 'came' : 'none';
+  const rows = ofAnswer?.filter(row => row.selected !== undefined).map(row => row.selected === false) ?? [];
+  const out = rows.length > 0
+    ? rows
+    : (answer.configResolutions ?? []).filter(row => sameModule(row.moduleId, moduleId)).map(row => row.reason === 'restore_filtered');
+  if (out.length > 0) return out.every(Boolean) ? 'out' : out.includes(true) ? 'part' : 'came';
+  const named = appsNamedLike(moduleId, plan);
+  // Without a list, only an app that is left out for certain can be the reason.
+  if (owners.length === 0 && (named.length === 0 || named.some(id => plan.onlyAppIds?.includes(id)))) return 'none';
+  return ofPreview || preferencesOf(moduleId, plan).length === 0 ? 'unknown' : 'none';
 }
 
 /** After the run: one sentence for each kind of what the person ticked and did not get, with the reason and what to do. */
 export function settingsLeftOut(plan: SettingsPlan, answer: SettingsAnswer): string[] {
-  if (!plan.onlyAppIds) return [];
-  const groups = new Map<string, { some: boolean; appKnown: boolean; names: string[] }>();
+  const { onlyAppIds } = plan;
+  if (!onlyAppIds) return [];
+  const groups = new Map<string, { known: boolean; some: boolean; appKnown: boolean; names: string[] }>();
   for (const moduleId of new Set(plan.ticked)) {
     const owners = ownersOf(moduleId, plan);
-    const parts = partsLeftOut(moduleId, owners, plan, answer);
-    if (!parts.includes(true)) continue;
-    const some = parts.includes(false);
-    const appKnown = owners.length > 0 && owners.every(id => !plan.onlyAppIds!.includes(id));
-    const key = `${some}-${appKnown}`;
-    const group = groups.get(key) ?? { some, appKnown, names: [] };
+    const files = filesOf(moduleId, plan, answer, owners);
+    // `--only` always limits the preferences, so what was sent tells whether they stayed out.
+    const preferences = preferencesOf(moduleId, plan).map(({ appId, id }) =>
+      !onlyAppIds.includes(appId) && !answer.settings?.some(setting => setting.appId === appId && setting.id === id));
+    const known = files === 'out' || files === 'part' || preferences.includes(true);
+    if (!known && files !== 'unknown') continue;
+    const some = known && (files === 'part' || files === 'came' || files === 'unknown' || preferences.includes(false));
+    const appKnown = owners.length > 0 && owners.every(id => !onlyAppIds.includes(id));
+    const key = `${known}-${some}-${appKnown}`;
+    const group = groups.get(key) ?? { known, some, appKnown, names: [] };
     group.names.push(nameOf(moduleId, plan));
     groups.set(key, group);
   }
-  return [...groups.values()].map(({ some, appKnown, names }) => {
+  return [...groups.values()].map(({ known, some, appKnown, names }) => {
     const one = names.length === 1;
     const reason = appKnown ? `you left ${one ? 'that app' : 'those apps'} out` : 'you left out an app';
+    const verb = known
+      ? (answer.dryRun ? 'would not be' : 'were not')
+      : (answer.dryRun ? 'might not be' : 'may not have been');
     const remedy = appKnown ? (one ? 'it' : 'those apps') : 'all apps';
-    return `${some ? 'Some settings' : 'Settings'} of ${joinPhrases(names)} ${answer.dryRun ? 'would not be' : 'were not'} restored, because ${reason}. To restore them, set up again with ${remedy}.`;
+    return `${some ? 'Some settings' : 'Settings'} of ${joinPhrases(names)} ${verb} restored, because ${reason}. To restore them, set up again with ${remedy}.`;
   });
 }

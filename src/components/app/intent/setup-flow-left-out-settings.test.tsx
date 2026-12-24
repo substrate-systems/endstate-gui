@@ -60,7 +60,7 @@ const props = {
 
 const NAMED = 'Settings of Demo Editor were not restored, because you left that app out. To restore them, set up again with it.';
 const CAN_STAY_OUT = 'You leave out Demo Editor. Its ticked settings can stay out. If they do, the result names them.';
-const notRestored = () => screen.queryAllByText(/not (be )?restored, because you left/).map(element => element.textContent);
+const notRestored = () => screen.queryAllByText(/not (be |have been )?restored, because you left/).map(element => element.textContent);
 
 /** Ticks the settings, leaves the apps out, and runs the setup. */
 async function run({ tick, leaveOut, box = false }: { tick: string[]; leaveOut: string[]; box?: boolean }) {
@@ -88,15 +88,24 @@ describe('SetupFlow — ticked settings of an app that the person leaves out', (
     ['an engine that marks the rows and gives a reason', { restoreEntries: [row('apps.demo', false)], configResolutions: [filtered('apps.demo')] }],
     ['an engine that only marks the rows', { restoreEntries: [row('apps.demo', false)] }],
     ['an engine that only gives a reason', { configResolutions: [filtered('apps.demo')] }],
-    ['an engine that says nothing', {}],
     ['a run that partly fails', { outcome: 'partial', failed: 1, actions: [{ ...ACTIONS[1], status: 'failed' }], restoreEntries: [row('apps.demo', false)] }],
-    ['a run that fails without a list', { success: false, outcome: 'failed', error: { code: 'X', message: 'It stopped.' } }],
   ])('names them after %s', async (_case, answer) => {
     props.onApply.mockResolvedValue({ ...applied, ...answer });
     const { before, sent } = await run({ tick: ['Demo Editor'], leaveOut: ['Demo Editor'] });
     expect(sent).toMatchObject({ selectedModules: ['apps.demo'], onlyAppIds: ['other', 'third'] });
     expect(before).toBe(CAN_STAY_OUT);
     expect(notRestored()).toEqual([NAMED]);
+  });
+
+  // Engine 2.38 restores them when the app is already installed, so without a list nobody knows.
+  it.each([
+    ['an answer without a list', {}, 'may not have been'],
+    ['a run that fails without a list', { success: false, outcome: 'failed', error: { code: 'X', message: 'It stopped.' } }, 'may not have been'],
+    ['a run that changes nothing and gives no list', { dryRun: true, outcome: 'preview' }, 'might not be'],
+  ])('claims no more than it knows after %s', async (_case, answer, verb) => {
+    props.onApply.mockResolvedValue({ ...applied, ...answer });
+    await run({ tick: ['Demo Editor'], leaveOut: ['Demo Editor'] });
+    expect(notRestored()).toEqual([NAMED.replace('were not', verb)]);
   });
 
   it.each([
@@ -142,10 +151,41 @@ describe('SetupFlow — ticked settings of an app that the person leaves out', (
     }));
     props.onApply.mockResolvedValue({ ...applied, restoreEntries: [row('windows-settings.taskbar', false)] });
     const { before } = await run({ tick: ['Taskbar'], leaveOut: ['Demo Editor'] });
-    expect(before).toBe('You leave out an app. Ticked settings that belong to no app in the list can stay out too. If they do, the result names them.');
+    expect(before).toBe('You leave out an app. Ticked settings that belong to no app in the list can stay out too.');
     expect(notRestored()).toEqual([
       'Settings of Taskbar were not restored, because you left out an app. To restore them, set up again with all apps.',
     ]);
+  });
+
+  // Settings of an older save that the engine does not confirm any more. The box brings them, and no app does.
+  it.each([
+    ['its app is in the run', ['Other']],
+    ['its app is left out', ['Demo Editor']],
+  ])('blames no app for settings that only the box brings, when %s', async (_case, leaveOut) => {
+    const claimed = (selected?: boolean): RestoreEntryRow =>
+      ({ type: 'copy', target: 'C:\\Demo\\old.xml', source: './configs/demo/old.xml', claimedModule: 'apps.demo', selected });
+    const { 'Vendor.demo': _gone, ...configModuleMap } = previewOf().configModuleMap;
+    props.onPreview.mockResolvedValue(previewOf({ configModuleMap, restoreEntries: [claimed()] }));
+    props.onApply.mockResolvedValue({
+      ...applied,
+      restoreEntries: [claimed(false)],
+      configResolutions: [filtered('apps.demo')],
+      warnings: [{ code: 'restore_entries_not_selected', message: '1 entry was left out.' }],
+    });
+    const { before } = await run({ tick: ['Demo Editor'], leaveOut });
+    expect(before).toBeUndefined();
+    expect(notRestored()).toEqual([]);
+    expect(screen.queryByText(/set up again with (it|all apps)/)).toBeNull();
+    expect(screen.getByText(/\(Demo Editor\), because the box “Restore these too” was not ticked/)).toBeInTheDocument();
+  });
+
+  it('blames no app when a failed run gives no list and no app in the list owns the settings', async () => {
+    props.onPreview.mockResolvedValue(previewOf({
+      restoreModulesAvailable: [...MODULES, { id: 'windows-settings.taskbar', displayName: 'Taskbar', entryCount: 1 }],
+    }));
+    props.onApply.mockResolvedValue({ ...applied, success: false, outcome: 'failed', error: { code: 'X', message: 'It stopped.' } });
+    await run({ tick: ['Taskbar'], leaveOut: ['Demo Editor'] });
+    expect(notRestored()).toEqual([]);
   });
 
   it('names them also when the box for the other files is ticked', async () => {

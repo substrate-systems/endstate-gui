@@ -11,7 +11,7 @@
 
 - [x] 2.1 List what an undo leaves, and show its warnings.
 - [x] 2.2 Offer the undo of an interrupted restore, which names no finished run.
-- [x] 2.3 Say when an undo changes nothing, and offer no button for it.
+- [x] 2.3 Say when an undo changes nothing, and offer to close a run that the engine names, so that the setup before it can be undone.
 
 ## 3. Engine answers
 
