@@ -36,6 +36,13 @@ When the engine advertises `features.restoreFilter.manifestEntries`, the setting
 - **THEN** the GUI offers and names the settings of this module like those of a listed one, under a name made from the module's id, without a text of the setup
 - **AND** a `config-set` row without `module` is not offered, and the preview says that this version does not know these settings and that they stay in the setup
 
+#### Scenario: The app of ticked settings is not on the computer
+
+- **GIVEN** a finished run whose `configResolutions` give a ticked module the status `skipped` and the reason `target_not_detected`
+- **WHEN** the result is shown
+- **THEN** it names these settings, says that Endstate did not find the app, and says to install it, start it once and set up again
+- **AND** a preview says nothing of this, because the same run can install the app
+
 #### Scenario: A setup holds only files outside app settings
 
 - **GIVEN** a preview with such rows and without settings of an app

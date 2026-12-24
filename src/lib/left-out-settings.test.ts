@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApplyAction, ConfigResolution, PortableSettingResult, RestoreEntryRow } from '@/types';
-import { settingsLeftOut, settingsThatCanStayOut, type SettingsAnswer, type SettingsPlan } from './left-out-settings';
+import { settingsLeftOut, settingsThatCanStayOut, settingsWithoutApp, type SettingsAnswer, type SettingsPlan } from './left-out-settings';
 
 /**
  * Every combination of where the app is, whose settings these are, whether the box for the other files is ticked,
@@ -130,5 +130,34 @@ describe('settingsThatCanStayOut', () => {
     const appBringsThem = kind === 'confirmed' || kind === 'preferences';
     const expected = inRun(place) || !appBringsThem ? [] : [place === 'not in the list' ? PREVIEW_UNOWNED : PREVIEW_NAMED];
     expect(settingsThatCanStayOut(planOf(place, kind))).toEqual(expected);
+  });
+});
+
+describe('settingsWithoutApp', () => {
+  const names = { [MODULE]: 'Demo Editor' };
+  const missing = reason('target_not_detected');
+  const came = { ...missing, captureId: 'second', status: 'restored', reason: null } as ConfigResolution;
+
+  it('names ticked settings whose app is not on the computer', () => {
+    expect(settingsWithoutApp([MODULE], { configResolutions: [missing] }, names)).toEqual([
+      'The settings of Demo Editor were not restored, because Endstate did not find this app on this computer. Install it, start it once, and set up again.',
+    ]);
+    expect(settingsWithoutApp([MODULE], { configResolutions: [missing, came] }, names)[0]).toMatch(/^Some settings of Demo Editor were/);
+  });
+
+  it('says nothing for a preview, for settings without a tick, and for settings that came back or have another reason', () => {
+    expect(settingsWithoutApp([MODULE], { dryRun: true, configResolutions: [missing] }, names)).toEqual([]);
+    expect(settingsWithoutApp([], { configResolutions: [missing] }, names)).toEqual([]);
+    expect(settingsWithoutApp([MODULE], { configResolutions: [came, reason('restore_filtered')] }, names)).toEqual([]);
+  });
+
+  it('leaves settings that this version does not restore to the reason of the engine', () => {
+    const answer: SettingsAnswer = {
+      configResolutions: [missing], restoreEntries: [set(false)],
+      warnings: [{ code: 'restore_entries_not_selected', moduleId: MODULE, message: 'Sign in here instead.' }],
+    };
+    expect(settingsWithoutApp([MODULE], answer, names)).toEqual([]);
+    expect(settingsLeftOut(planOf('left out', 'confirmed'), answer)).toEqual([]);
+    expect(settingsLeftOut(planOf('left out', 'confirmed'), { ...answer, warnings: [] })).toHaveLength(1);
   });
 });

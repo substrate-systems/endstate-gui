@@ -9,7 +9,7 @@
  * already installed. The answer is not enough either: a run can stop before its list, and an engine need not
  * give a reason. So the rows of the answer decide. Where it has none, the sentence says only that they may be missing.
  */
-import type { ConfigResolution, EndstateApplyData, PortableSettingResult, RestoreEntryRow } from '@/types';
+import type { CommandWarning, ConfigResolution, EndstateApplyData, PortableSettingResult, RestoreEntryRow } from '@/types';
 import { oneLine } from './restore-entries';
 import { appModuleKey, joinPhrases } from './settings-kind';
 
@@ -35,6 +35,7 @@ export interface SettingsAnswer {
   restoreEntries?: EndstateApplyData['restoreEntries'];
   configResolutions?: readonly ConfigResolution[];
   settings?: readonly PortableSettingResult[];
+  warnings?: readonly CommandWarning[];
 }
 
 const sameModule = (a: string | undefined, b: string): boolean => !!a && appModuleKey(a) === appModuleKey(b);
@@ -125,12 +126,45 @@ function filesOf(moduleId: string, plan: SettingsPlan, answer: SettingsAnswer, o
   return ofPreview || preferencesOf(moduleId, plan).length === 0 ? 'unknown' : 'none';
 }
 
+/** The engine gives its own reason for a module whose captured sets it does not restore, so an app left out is not it. */
+function hasOtherReason(moduleId: string, { warnings, restoreEntries }: SettingsAnswer): boolean {
+  const rows = (restoreEntries ?? []).filter(row => sameModule(row.module ?? row.claimedModule, moduleId));
+  return rows.length > 0 && rows.every(row => row.type === 'config-set')
+    && !!warnings?.some(({ code, moduleId: id }) => code === 'restore_entries_not_selected' && sameModule(id, moduleId));
+}
+
+/**
+ * After the run: the ticked settings that stayed out because their app is not on this computer. A preview gives the
+ * same reason for an app that the run installs first, so it says nothing there.
+ */
+export function settingsWithoutApp(
+  ticked: readonly string[],
+  answer: SettingsAnswer,
+  displayNames: Readonly<Record<string, string>>,
+): string[] {
+  if (answer.dryRun) return [];
+  const out = new Map<string, boolean>();
+  for (const moduleId of new Set(ticked)) {
+    if (hasOtherReason(moduleId, answer)) continue;
+    const rows = (answer.configResolutions ?? []).filter(row => sameModule(row.moduleId, moduleId));
+    const missing = rows.filter(row => row.status === 'skipped' && row.reason === 'target_not_detected');
+    if (missing.length > 0) out.set(oneLine(displayNames[moduleId] || appModuleKey(moduleId)), missing.length < rows.length);
+  }
+  return [false, true].flatMap(some => {
+    const names = [...out].flatMap(([name, part]) => (part === some ? [name] : []));
+    if (names.length === 0) return [];
+    const [app, it] = names.length === 1 ? ['this app', 'it'] : ['these apps', 'them'];
+    return [`${some ? 'Some settings' : 'The settings'} of ${joinPhrases(names)} were not restored, because Endstate did not find ${app} on this computer. Install ${it}, start ${it} once, and set up again.`];
+  });
+}
+
 /** After the run: one sentence for each kind of what the person ticked and did not get, with the reason and what to do. */
 export function settingsLeftOut(plan: SettingsPlan, answer: SettingsAnswer): string[] {
   const { onlyAppIds } = plan;
   if (!onlyAppIds) return [];
   const groups = new Map<string, { known: boolean; some: boolean; appKnown: boolean; names: string[] }>();
   for (const moduleId of new Set(plan.ticked)) {
+    if (hasOtherReason(moduleId, answer)) continue;
     const owners = ownersOf(moduleId, plan);
     const files = filesOf(moduleId, plan, answer, owners);
     // `--only` always limits the preferences, so what was sent tells whether they stayed out.

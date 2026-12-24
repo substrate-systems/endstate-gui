@@ -9,6 +9,7 @@
 - [x] 1.7 Offer and send only module IDs, and take the offered settings from the engine's answer only.
 - [x] 1.8 Offer the settings that a setup holds as captured sets.
 - [x] 1.9 Give every row of the engine's answer one place: a tick, the list of other files, or a sentence. Prove it with answers of the published engine.
+- [x] 1.10 Name ticked settings that stayed out because their app is not on the computer.
 
 ## 2. Undo
 

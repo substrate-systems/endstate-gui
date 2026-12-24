@@ -42,8 +42,8 @@ import { ConfigModuleSelector } from '@/components/app/overview/components/confi
 import { ConfigResolutionList } from './config-resolution-list';
 import { OtherFilesLeftOut, SetupOtherFiles } from './setup-other-files';
 import { UndoStays, staysAsItIs } from './undo-stays';
-import { plainRestoreWarnings, rowsOutsideAppSettings, unknownSetNames } from '@/lib/restore-entries';
-import { settingsLeftOut, settingsThatCanStayOut, type SettingsPlan } from '@/lib/left-out-settings';
+import { plainRestoreWarnings, rowsOutsideAppSettings, unknownSetNames, unknownSetsSentence } from '@/lib/restore-entries';
+import { settingsLeftOut, settingsThatCanStayOut, settingsWithoutApp, type SettingsPlan } from '@/lib/left-out-settings';
 import { ConfigMigrationProgress } from './config-migration-progress';
 import { ProfileContentsModal } from './profile-contents-modal';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
@@ -65,7 +65,6 @@ import {
   SETTINGS_GROUP_COPY,
   appModuleKey,
   isModuleId,
-  joinPhrases,
   settingsKind,
   settingIdsOfModules,
   settingsModulesPhrase,
@@ -650,7 +649,10 @@ export function SetupFlow({
   // This revert changed nothing and closed its setup, so the next undo is the one before it.
   const skippedSetup = undoExecuteData?.revertCount === 0 && !!undoExecuteData.revertedRestoreRunId;
   const applyLeftOutSettings = applyResult && !runUndone
-    ? settingsLeftOut(settingsPlan(applyResult.restoredModules ?? [], applyResult.onlyAppIds), applyResult)
+    ? [
+        ...settingsLeftOut(settingsPlan(applyResult.restoredModules ?? [], applyResult.onlyAppIds), applyResult),
+        ...settingsWithoutApp(applyResult.restoredModules ?? [], applyResult, applyModuleDisplayNames),
+      ]
     : [];
   let applyVerdict = 'Setup complete';
   if (unknownApply) applyVerdict = applyResult?.dryRun ? 'Preview result unknown' : 'Setup result unknown';
@@ -1825,7 +1827,7 @@ export function SetupFlow({
 
                 {unknownSets.length > 0 && (
                   <p className="mt-4 text-xs text-foreground" data-testid="unknown-settings-notice">
-                    This version of Endstate does not know the settings of {joinPhrases(unknownSets)} in this setup. They stay in the setup.
+                    {unknownSetsSentence(unknownSets)}
                   </p>
                 )}
 

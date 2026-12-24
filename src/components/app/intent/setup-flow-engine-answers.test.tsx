@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import answers from '../../../../tests/fixtures/setup-answers.engine-2.39.json';
+import results from '../../../../tests/fixtures/setup-results.engine-2.39.json';
 import { offeredModules, rowsOutsideAppSettings, unknownSetNames } from '../../../lib/restore-entries';
 import { renderWithProviders, screen } from '../../../test/test-utils';
 import type { ApplyRestoreOptions, EndstateApplyData } from '../../../types';
@@ -57,6 +58,20 @@ describe('SetupFlow — real answers of the engine', () => {
       for (const box of selector.querySelectorAll<HTMLElement>('[role="checkbox"]')) if (box.getAttribute('aria-checked') !== 'true') await userEvent.click(box);
       await apply();
       expect([...sent().selectedModules!].sort()).toEqual([...modules].sort());
+    },
+  );
+
+  it.each([['sets-only', 'Fixture Stable'], ['sets-and-plain', 'Visual Studio Code and Fixture Stable'], ['plain-only', 'Visual Studio Code']] as const)(
+    'says after the run of "%s" that settings without their app stayed out', async (kind, names) => {
+      const data = results[kind] as unknown as EndstateApplyData;
+      props.onApply.mockResolvedValue({ ...data, success: true, installed: 0, alreadyPresent: 0, skipped: 0, failed: 0, appEvents: [], restoreModulesAvailable: offeredModules(data) });
+      await open(kind);
+      await chooseSettings();
+      const selector = await screen.findByTestId('config-module-selector');
+      for (const box of selector.querySelectorAll<HTMLElement>('[role="checkbox"]')) if (box.getAttribute('aria-checked') !== 'true') await userEvent.click(box);
+      await apply();
+      const several = names.includes(' and ');
+      expect(await screen.findByText(`The settings of ${names} were not restored, because Endstate did not find ${several ? 'these apps' : 'this app'} on this computer. Install ${several ? 'them, start them' : 'it, start it'} once, and set up again.`)).toBeInTheDocument();
     },
   );
 

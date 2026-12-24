@@ -1,6 +1,6 @@
 /** The files of a setup that belong to no app's settings. A restore leaves them out unless the person ticks them. */
 import type { CommandWarning, EndstateApplyData, RestoreEntryRow, RestoreModuleRef } from '@/types';
-import { appModuleKey, isModuleId } from './settings-kind';
+import { appModuleKey, isModuleId, joinPhrases } from './settings-kind';
 
 /** The rows that a filter of modules leaves out. A `config-set` row always goes with its settings. */
 export function rowsOutsideAppSettings(rows: readonly RestoreEntryRow[] | undefined): RestoreEntryRow[] {
@@ -41,6 +41,9 @@ export function unknownSetNames(
 ): string[] {
   return claimedAppNames((rows ?? []).filter(row => row.type === 'config-set' && !row.module), displayNames);
 }
+
+export const unknownSetsSentence = (names: string[]): string =>
+  `This version of Endstate does not know the settings of ${joinPhrases(names)} in this setup. They stay in the setup.`;
 
 /** The names of the apps that the rows say they come from, each once. */
 export function claimedAppNames(
@@ -94,6 +97,11 @@ export function plainRestoreWarnings(
   const leftOut = warnings?.filter(warning => warning.code === 'restore_entries_not_selected');
   const held = new Set(leftOut?.map(warning => warning.moduleId));
   return warnings?.map(warning => {
+    // Its advice is a command-line option, which would not bring a set that this engine does not know.
+    if (warning.code === 'only_settings_left_out') {
+      const unknown = unknownSetNames(rows?.filter(row => !!warning.moduleId && row.claimedModule === warning.moduleId), displayNames);
+      return unknown.length > 0 ? { ...warning, message: unknownSetsSentence(unknown) } : warning;
+    }
     if (!leftOut?.includes(warning) || warning.moduleId) return warning;
     const names = claimedAppNames(rowsOutsideAppSettings(rows).filter(row => !held.has(row.claimedModule ?? '')), displayNames);
     return {

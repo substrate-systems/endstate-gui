@@ -100,6 +100,14 @@ describe('plainRestoreWarnings', () => {
       .toMatch(/^Some files of this setup were not restored \(Demo Editor\), because/);
   });
 
+  it('gives no command-line advice for a captured set that this engine does not know', () => {
+    const only = { code: 'only_settings_left_out', moduleId: 'apps.invented', message: 'Add apps.invented to --only to bring them too.' };
+    const rows = [{ type: 'config-set', claimedModule: 'apps.invented', selected: false }];
+    expect(plainRestoreWarnings([only], rows, {})![0].message)
+      .toBe('This version of Endstate does not know the settings of invented in this setup. They stay in the setup.');
+    expect(plainRestoreWarnings([only], [], {})![0]).toBe(only);
+  });
+
   it('names no app for files that name none', () => {
     expect(plainRestoreWarnings([engine], [own], {})![0].message).toMatch(/^Some files of this setup were not restored, because/);
     expect(plainRestoreWarnings(undefined, [own], {})).toBeUndefined();
