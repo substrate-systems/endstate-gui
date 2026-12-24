@@ -29,6 +29,13 @@ When the engine advertises `features.restoreFilter.manifestEntries`, the setting
 - **THEN** `--restore-filter` does not hold the advertised word
 - **AND** the GUI shows the general warning `restore_entries_not_selected` in words that name the checkbox
 
+#### Scenario: A setup holds settings of an app as a captured set
+
+- **GIVEN** a `config-set` row with a `module` that `restoreModulesAvailable` does not list
+- **WHEN** the preview or the result is shown
+- **THEN** the GUI offers and names the settings of this module like those of a listed one, under the name of the app
+- **AND** a `config-set` row without `module` is not offered
+
 #### Scenario: A setup names settings with a text that is no module ID
 
 - **GIVEN** a module entry whose ID holds a comma or a space, or does not start with a letter or a digit

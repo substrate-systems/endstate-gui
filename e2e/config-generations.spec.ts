@@ -241,8 +241,11 @@ test.describe('configuration generations', () => {
                     skippedFiltered: 0,
                   },
                   items: [],
-                  actions: [{ id: 'photoshop', ref: 'Adobe.Photoshop', status: isPreview ? 'to_install' : 'installed' }],
-                  restoreModulesAvailable: [{ id: 'photoshop', displayName: 'Adobe Photoshop' }],
+                  actions: [{ id: 'photoshop', ref: 'Adobe.Photoshop', name: 'Adobe Photoshop', status: isPreview ? 'to_install' : 'installed' }],
+                  // The engine names a captured set in its rows only, not in `restoreModulesAvailable`.
+                  restoreEntries: finalResolutions.map(({ captureId, configSetId, moduleId }) => ({
+                    type: 'config-set', source: `./configs/${captureId}`, captureId, configSetId, module: moduleId, selected: true,
+                  })),
                   configModuleMap: { 'Adobe.Photoshop': 'apps.photoshop' },
                   warnings: commandFailed
                     ? [{ code: 'config_warning', message: 'Engine warning retained on failure' }]
@@ -341,7 +344,7 @@ test.describe('configuration generations', () => {
       'C:\\test\\profiles\\generation-profile.jsonc',
       '--enable-restore',
       '--restore-filter',
-      'photoshop',
+      'apps.photoshop',
       '--restore-target',
       'ambiguous-1=photoshop-2025',
       '--restore-target',

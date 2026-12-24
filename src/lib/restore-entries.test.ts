@@ -1,9 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { claimedAppNames, describeEntry, plainRestoreWarnings, rowsOutsideAppSettings } from './restore-entries';
+import { claimedAppNames, describeEntry, offeredModules, plainRestoreWarnings, rowsOutsideAppSettings } from './restore-entries';
 
 const own = { type: 'copy', target: '/home/user/note', source: './own/note', selected: false };
 const claimed = { type: 'copy', target: '/home/user/.demo/sites.xml', source: './configs/demo/sites.xml', claimedModule: 'apps.demo', selected: false };
 const confirmed = { type: 'copy', target: '/home/user/.demo/layout.xml', module: 'apps.demo', selected: true };
+
+describe('offeredModules', () => {
+  const listed = [{ id: 'apps.demo', displayName: 'Demo Editor', entryCount: 2 }];
+  const set = { type: 'config-set', source: './configs/capture-1', captureId: 'capture-1', module: 'apps.console', selected: true };
+
+  it('adds an app that has only captured sets, once, under the name of the app', () => {
+    const actions = [{ id: 'console', ref: 'Vendor.Console', name: 'Demo Console', status: 'to_install' }];
+    expect(offeredModules({
+      restoreModulesAvailable: listed, restoreEntries: [confirmed, set, { ...set, captureId: 'capture-2' }], actions, configModuleMap: { 'Vendor.Console': 'apps.console' },
+    })).toEqual([...listed, { id: 'apps.console', displayName: 'Demo Console' }]);
+    expect(offeredModules({ restoreEntries: [set], actions: [{ ...actions[0], ref: 'console', mapping: { moduleId: 'apps.console' } as never }] }))
+      .toEqual([{ id: 'apps.console', displayName: 'Demo Console' }]);
+    expect(offeredModules({ restoreEntries: [set] })).toEqual([{ id: 'apps.console', displayName: 'console' }]);
+  });
+
+  it('shows the name of the module beside a name that does not hold it', () => {
+    const named = (name: string) => offeredModules({
+      restoreEntries: [set], configModuleMap: { 'Vendor.Console': 'apps.console' }, actions: [{ id: 'a', ref: 'Vendor.Console', name, status: 'present' }],
+    })![0].displayName;
+    expect(named('CON-SOLE')).toBe('CON-SOLE');
+    expect(named('Demo Editor')).toBe('Demo Editor (console)');
+    expect(offeredModules({ restoreEntries: [{ ...set, module: 'desktop.clock-date' }] })![0].displayName).toBe('clock-date');
+  });
+
+  it('keeps the list of the engine when no set is missing in it', () => {
+    expect(offeredModules({ restoreModulesAvailable: listed, restoreEntries: [{ ...set, module: 'apps.demo' }] })).toBe(listed);
+    expect(offeredModules({ restoreModulesAvailable: listed })).toBe(listed);
+    expect(offeredModules(undefined)).toBeUndefined();
+  });
+
+  it('offers no set that the engine does not confirm, and no text that is no module id', () => {
+    expect(offeredModules({ restoreEntries: [{ ...set, module: undefined, claimedModule: 'apps.console' }, { ...set, module: '_manifest' }, claimed, own] })).toBeUndefined();
+  });
+});
 
 describe('rowsOutsideAppSettings', () => {
   it('keeps the rows that no filter of modules brings', () => {

@@ -34,6 +34,7 @@ import { LogBuffer } from './log-buffer';
 import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildOnlyFlagValue, buildRestoreFilterValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag, manifestEntriesWord, undoPreviewBlock } from './lib/apply-capabilities';
+import { offeredModules } from './lib/restore-entries';
 import { rollbackNewestRun } from './lib/rollback-newest-run';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
 import { joinLocalPath } from './lib/local-path';
@@ -2235,7 +2236,7 @@ function AppContent() {
     });
 
     // Only the engine says which settings can come back. What the setup's own files claim is not checked.
-    const restoreModulesAvailable = envelopeData?.restoreModulesAvailable;
+    const restoreModulesAvailable = offeredModules(envelopeData);
     const configModuleMap = envelopeData?.configModuleMap;
 
     if (!previewSuccess && !hasConfigTerminalData) {
@@ -2665,7 +2666,7 @@ function AppContent() {
       configModuleMap: configModuleMapResult,
       restoreItems: envelopeData?.restoreItems,
       restoreJournalFile: envelopeData?.restoreJournalFile,
-      restoreModulesAvailable: envelopeData?.restoreModulesAvailable,
+      restoreModulesAvailable: offeredModules(envelopeData),
       configResolutions: envelopeData?.configResolutions,
       configResolutionSummary: envelopeData?.configResolutionSummary,
       homeManager: envelopeData?.homeManager,

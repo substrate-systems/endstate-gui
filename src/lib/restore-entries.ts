@@ -1,10 +1,42 @@
 /** The files of a setup that belong to no app's settings. A restore leaves them out unless the person ticks them. */
-import type { CommandWarning, RestoreEntryRow } from '@/types';
-import { appModuleKey } from './settings-kind';
+import type { CommandWarning, EndstateApplyData, RestoreEntryRow, RestoreModuleRef } from '@/types';
+import { appModuleKey, isModuleId } from './settings-kind';
 
 /** The rows that a filter of modules leaves out. A `config-set` row always goes with its settings. */
 export function rowsOutsideAppSettings(rows: readonly RestoreEntryRow[] | undefined): RestoreEntryRow[] {
   return (rows ?? []).filter(row => !row.module && row.type !== 'config-set');
+}
+
+const letters = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * The name of an app can be a text of the setup, and a tick writes the files of the module. So the name stands
+ * alone only when it holds the module's own name; otherwise the module's name stands beside it.
+ */
+function setName(id: string, appName: string): string {
+  const own = id.slice(id.indexOf('.') + 1);
+  if (!appName) return own;
+  return letters(appName).includes(letters(own)) ? appName : `${appName} (${own})`;
+}
+
+/**
+ * The modules whose settings the person can choose. The engine's own list counts only plain restore entries, so a
+ * module of which the setup holds only captured sets is not in it. Its `config-set` rows name it.
+ */
+export function offeredModules(
+  data: Pick<EndstateApplyData, 'restoreModulesAvailable' | 'restoreEntries' | 'actions' | 'configModuleMap'> | undefined,
+): RestoreModuleRef[] | undefined {
+  const listed = data?.restoreModulesAvailable;
+  const known = new Set((listed ?? []).map(({ id }) => appModuleKey(id)));
+  const sets: RestoreModuleRef[] = [];
+  for (const { type, module: id } of data?.restoreEntries ?? []) {
+    if (type !== 'config-set' || !isModuleId(id) || known.has(appModuleKey(id))) continue;
+    known.add(appModuleKey(id));
+    const app = data?.actions?.find(({ ref, mapping }) =>
+      mapping?.moduleId === id || (!!ref && data.configModuleMap?.[ref] === id));
+    sets.push({ id, displayName: setName(id, oneLine(app?.name ?? '')) });
+  }
+  return sets.length > 0 ? [...(listed ?? []), ...sets] : listed;
 }
 
 /** The names of the apps that the rows say they come from, each once. */
