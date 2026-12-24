@@ -29,6 +29,8 @@ describe('describeEntry', () => {
     [{ type: 'home-manager', source: './flake' }, './flake', ['Home Manager configuration. It replaces the one you use now, and Undo does not bring it back']],
     [{ ...own, source: '../elsewhere/note' }, '/home/user/note', ['Copies from outside this setup: ../elsewhere/note']],
     [{ ...own, source: 'D:\\note' }, '/home/user/note', ['Copies from outside this setup: D:\\note']],
+    [{ ...own, sourceLeadsTo: '/elsewhere/note' }, '/home/user/note', ['Copies from outside this setup: /elsewhere/note']],
+    [{ type: 'home-manager', source: './flake', sourceLeadsTo: '/elsewhere/flake' }, '/elsewhere/flake', ['Home Manager configuration. It replaces the one you use now, and Undo does not bring it back']],
     [{ ...own, otherTarget: '/home/user/other' }, '/home/user/note', ['Or: /home/user/other']],
     [{ type: 'something-new', target: '/home/user/x' }, '/home/user/x', ['Type: something-new']],
     [{ type: 'copy' }, 'Unknown place', []],
@@ -58,6 +60,12 @@ describe('plainRestoreWarnings', () => {
     const [same, plain] = plainRestoreWarnings([withheld, engine], [claimed, { ...claimed, claimedModule: 'apps.other' }], { 'apps.demo': 'Demo Editor' })!;
     expect(same).toBe(withheld);
     expect(plain.message).toMatch(/^Some files of this setup were not restored \(other\), because/);
+  });
+
+  it('names an app that another kind of warning is about', () => {
+    const version = { code: 'app_version_unsupported', message: 'The version of Demo Editor is not supported.', moduleId: 'apps.demo' };
+    expect(plainRestoreWarnings([version, engine], [claimed], { 'apps.demo': 'Demo Editor' })![1].message)
+      .toMatch(/^Some files of this setup were not restored \(Demo Editor\), because/);
   });
 
   it('names no app for files that name none', () => {

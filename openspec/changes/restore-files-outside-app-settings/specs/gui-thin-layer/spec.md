@@ -17,5 +17,5 @@ The GUI SHALL treat each command warning as presentation data from the engine. I
 #### Scenario: General warning about files outside app settings
 - **WHEN** the engine reports `restore_entries_not_selected` without `moduleId`
 - **THEN** the GUI replaces the command-line advice with the name of its checkbox, as `command-warning-presentation` defines it
-- **AND** the app names in the message come from the `restoreEntries` rows of the same result
+- **AND** the app names in the message come from the `restoreEntries` rows of the same result, without the modules that have their own warning of this code
 - **AND** it changes no outcome, count or selection

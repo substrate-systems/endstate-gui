@@ -75,8 +75,8 @@ export function SetupOtherFiles({ rows, displayNames, isSelectedModule, leavesOu
       )}
       {leavesOutApps && rows.some(isClaimed) && (
         <p className="text-xs text-foreground">
-          You leave out an app. Files that this setup lists under it can stay out, also with the tick. The result names
-          them.
+          You leave out an app. The tick also covers files that this setup lists under it. If any of them stay out, the
+          result names them.
         </p>
       )}
     </div>

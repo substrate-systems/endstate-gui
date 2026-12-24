@@ -141,7 +141,7 @@ describe('SetupFlow — files that belong to no app settings', () => {
   });
 
   describe('with an app that the person leaves out', () => {
-    const leftOut = /can stay out, also with the tick/;
+    const leftOut = 'You leave out an app. The tick also covers files that this setup lists under it. If any of them stay out, the result names them.';
     const stayed = /These stay out, although the box was ticked/;
 
     async function applyWithoutDemo(selected: boolean) {

@@ -692,6 +692,8 @@ export interface RestoreEntryRow {
   /** The place when the app is installed another way. */
   otherTarget?: string;
   source?: string;
+  /** The place outside the setup that `source` leads to through a link. */
+  sourceLeadsTo?: string;
   folder?: boolean;
   /** `delete-glob`: the files that go. */
   pattern?: string;

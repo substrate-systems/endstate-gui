@@ -27,7 +27,7 @@ const isOutsideSetup = (path: string): boolean => /^[\\/~%$]|^[a-z]:|(^|[\\/])\.
 /** Where a row writes, and what else to know before a person ticks it. */
 export function describeEntry(row: RestoreEntryRow): { place: string; notes: string[] } {
   const notes: string[] = [];
-  const source = oneLine(row.source ?? '');
+  const source = oneLine(row.sourceLeadsTo ?? row.source ?? '');
   if (row.type === 'home-manager') {
     notes.push('Home Manager configuration. It replaces the one you use now, and Undo does not bring it back');
   } else if (row.type === 'delete-glob') {
@@ -56,9 +56,10 @@ export function plainRestoreWarnings(
   rows: readonly RestoreEntryRow[] | undefined,
   displayNames: Readonly<Record<string, string>>,
 ): CommandWarning[] | undefined {
-  const held = new Set(warnings?.map(warning => warning.moduleId));
+  const leftOut = warnings?.filter(warning => warning.code === 'restore_entries_not_selected');
+  const held = new Set(leftOut?.map(warning => warning.moduleId));
   return warnings?.map(warning => {
-    if (warning.code !== 'restore_entries_not_selected' || warning.moduleId) return warning;
+    if (!leftOut?.includes(warning) || warning.moduleId) return warning;
     const names = claimedAppNames(rowsOutsideAppSettings(rows).filter(row => !held.has(row.claimedModule ?? '')), displayNames);
     return {
       ...warning,

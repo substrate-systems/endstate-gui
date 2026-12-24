@@ -35,6 +35,7 @@ When the engine advertises `features.restoreFilter.manifestEntries`, the setting
 - **WHEN** the result has a listed row with `claimedModule` and `selected: false`
 - **THEN** the GUI names the row as left out
 - **AND** it says nothing about rows with `selected: true`
+- **AND** the preview says that the tick also covers files that the setup lists under this app
 
 #### Scenario: The engine has no such word
 
