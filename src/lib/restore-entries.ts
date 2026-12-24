@@ -47,15 +47,19 @@ export function describeEntry(row: RestoreEntryRow): { place: string; notes: str
   return { place: oneLine(row.target ?? '') || source || 'Unknown place', notes };
 }
 
-/** The engine's advice for this warning is a command-line option. The screen says it in words that fit the box. */
+/**
+ * The engine's advice for this warning is a command-line option. The screen says it in words that fit the box.
+ * A warning about one module gives the engine's reason for holding its files back, so it stays as it is.
+ */
 export function plainRestoreWarnings(
   warnings: CommandWarning[] | undefined,
   rows: readonly RestoreEntryRow[] | undefined,
   displayNames: Readonly<Record<string, string>>,
 ): CommandWarning[] | undefined {
+  const held = new Set(warnings?.map(warning => warning.moduleId));
   return warnings?.map(warning => {
-    if (warning.code !== 'restore_entries_not_selected') return warning;
-    const names = claimedAppNames(rowsOutsideAppSettings(rows), displayNames);
+    if (warning.code !== 'restore_entries_not_selected' || warning.moduleId) return warning;
+    const names = claimedAppNames(rowsOutsideAppSettings(rows).filter(row => !held.has(row.claimedModule ?? '')), displayNames);
     return {
       ...warning,
       message: `Some files of this setup were not restored${names.length ? ` (${names.join(', ')})` : ''}, because the box “Restore these too” was not ticked. To restore them, set up again and tick it.`,

@@ -3343,7 +3343,7 @@ function AppContent() {
                   }
                   args.push('--choices', choicesPath);
                 }
-                // Verify checks what the setup restored: nothing when settings restore was off, otherwise the selected modules.
+                // Verify checks what the setup restored: nothing when settings restore was off, otherwise the restore filter of that run.
                 if (restoredModules?.length) {
                   if (engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--restore-filter')) args.push('--restore-filter', restoredModules.join(','));
                 } else if (restoredModules && engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--no-restore')) {

@@ -78,7 +78,7 @@ describe('SetupFlow — files that belong to no app settings', () => {
     expect(within(group).queryByText(/stay out/)).toBeNull();
 
     await userEvent.click(screen.getByRole('checkbox', { name: /Demo Editor/ }));
-    expect(within(group).getByText('Without this tick, these files of Demo Editor stay out.')).toBeInTheDocument();
+    expect(within(group).getByText('Without this tick, files that this setup lists under Demo Editor stay out.')).toBeInTheDocument();
     await apply();
 
     expect(sent().selectedModules).toEqual(['apps.demo']);
@@ -127,6 +127,59 @@ describe('SetupFlow — files that belong to no app settings', () => {
     renderWithProviders(<SetupFlow {...props} manifestEntriesWord={word} />);
     await openSettings();
     expect(screen.queryByRole('group', { name: groupName })).toBeNull();
+  });
+
+  it('checks after the run what the run restored', async () => {
+    const onVerifyRun = vi.fn().mockResolvedValue({ success: true, envelope: { success: true, data: { summary: { total: 0, pass: 0, fail: 0 }, results: [] } } });
+    props.onApply.mockResolvedValue({ ...applied, stateRunId: 'run-1' });
+    renderWithProviders(<SetupFlow {...props} onVerifyRun={onVerifyRun} />);
+    await openSettings();
+    await userEvent.click(box());
+    await apply();
+    await userEvent.click(await screen.findByRole('button', { name: /^Verify/ }));
+    expect(onVerifyRun.mock.calls[0][3]).toEqual(['_manifest']);
+  });
+
+  describe('with an app that the person leaves out', () => {
+    const leftOut = /can stay out, also with the tick/;
+    const stayed = /These stay out, although the box was ticked/;
+
+    async function applyWithoutDemo(selected: boolean) {
+      props.onPreview.mockResolvedValue({
+        ...preview([claimed, own]),
+        installed: 2,
+        actions: [
+          { id: 'demo', ref: 'Vendor.Demo', driver: 'winget', name: 'Demo Editor', status: 'to_install' },
+          { id: 'other', ref: 'Vendor.Other', driver: 'winget', name: 'Other', status: 'to_install' },
+        ],
+        appEvents: [
+          { app: 'Vendor.Demo', action: 'To install', name: 'Demo Editor', timestamp: 1 },
+          { app: 'Vendor.Other', action: 'To install', name: 'Other', timestamp: 1 },
+        ],
+      });
+      props.onApply.mockResolvedValue({ ...applied, restoreEntries: [{ ...claimed, selected }, own] });
+      renderWithProviders(<SetupFlow {...props} applyOnlySupported />);
+      await openSettings();
+      expect(screen.queryByText(leftOut)).toBeNull();
+      await userEvent.click(screen.getByRole('checkbox', { name: /Include Demo Editor/ }));
+      expect(screen.getByText(leftOut)).toBeInTheDocument();
+      await userEvent.click(box());
+      expect(screen.getByText(leftOut)).toBeInTheDocument();
+      await apply();
+      await screen.findByText('Setup complete');
+    }
+
+    it('names its files when the engine left them out', async () => {
+      await applyWithoutDemo(false);
+      expect(screen.getByText(stayed)).toBeInTheDocument();
+      expect(screen.getByText('C:\\Demo\\sites.xml')).toBeInTheDocument();
+      expect(screen.queryByText('C:\\Notes\\note.txt')).toBeNull();
+    });
+
+    it('says nothing when the engine brought them', async () => {
+      await applyWithoutDemo(true);
+      expect(screen.queryByText(stayed)).toBeNull();
+    });
   });
 
   it('says in plain words afterwards which files stayed behind', async () => {

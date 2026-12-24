@@ -61,7 +61,7 @@ test('files outside app settings stay out without a tick, and the screen says so
   const group = page.getByRole('group', { name: 'Other files in this setup' });
   await expect(group.getByText('sites.xml')).toBeVisible();
   await expect(group.getByText('layout.xml')).toHaveCount(0);
-  await expect(group.getByText('Without this tick, these files of Demo Editor stay out.')).toBeVisible();
+  await expect(group.getByText('Without this tick, files that this setup lists under Demo Editor stay out.')).toBeVisible();
   await expect(group.getByRole('checkbox')).not.toBeChecked();
 
   await page.getByTestId('setup-flow-apply').click();

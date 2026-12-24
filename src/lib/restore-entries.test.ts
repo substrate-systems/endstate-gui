@@ -52,6 +52,14 @@ describe('plainRestoreWarnings', () => {
     expect(same).toBe(other);
   });
 
+  // Engines after 2.38 also use the code for settings that they hold back on purpose, with the module.
+  it('keeps a warning about one module word for word, and offers no tick for its files', () => {
+    const withheld = { ...engine, moduleId: 'apps.demo', message: 'This run does not restore these settings of Demo Editor. The list of sites would replace the list on this computer.' };
+    const [same, plain] = plainRestoreWarnings([withheld, engine], [claimed, { ...claimed, claimedModule: 'apps.other' }], { 'apps.demo': 'Demo Editor' })!;
+    expect(same).toBe(withheld);
+    expect(plain.message).toMatch(/^Some files of this setup were not restored \(other\), because/);
+  });
+
   it('names no app for files that name none', () => {
     expect(plainRestoreWarnings([engine], [own], {})![0].message).toMatch(/^Some files of this setup were not restored, because/);
     expect(plainRestoreWarnings(undefined, [own], {})).toBeUndefined();

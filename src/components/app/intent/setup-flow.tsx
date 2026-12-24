@@ -40,7 +40,7 @@ import type { ConfigProgressEvent } from '@/lib/streaming-events';
 import { RestoreIntentToggle } from '@/components/app/overview/components/restore-intent-toggle';
 import { ConfigModuleSelector } from '@/components/app/overview/components/config-module-selector';
 import { ConfigResolutionList } from './config-resolution-list';
-import { SetupOtherFiles } from './setup-other-files';
+import { OtherFilesLeftOut, SetupOtherFiles } from './setup-other-files';
 import { UndoStays, staysAsItIs } from './undo-stays';
 import { plainRestoreWarnings, rowsOutsideAppSettings } from '@/lib/restore-entries';
 import { ConfigMigrationProgress } from './config-migration-progress';
@@ -339,7 +339,7 @@ function buildOnlyAppIds(
 
 interface ApplyResult {
   onlyAppIds?: string[];
-  /** The modules this run asked the engine to restore; verify checks only these. */
+  /** The restore filter of this run; verify checks only what it names. */
   restoredModules?: string[];
   success?: boolean;
   /**
@@ -930,7 +930,9 @@ export function SetupFlow({
       setApplyResult({
         ...result,
         onlyAppIds: options?.onlyAppIds,
-        restoredModules: options?.restoreIntent === 'apps-and-settings' ? options.selectedModules ?? [] : [],
+        restoredModules: options?.restoreIntent === 'apps-and-settings' 
+          ? [...(options.selectedModules ?? []), ...(options.manifestEntries ? [options.manifestEntries] : [])]
+          : [],
       });
       setPhase('apply-done');
     } catch (err) {
@@ -1891,6 +1893,7 @@ export function SetupFlow({
                         rows={otherFiles}
                         displayNames={previewModuleDisplayNames}
                         isSelectedModule={(id) => isSelectedConfigModule(id, selectedModules)}
+                        leavesOutApps={applyOnlySupported && pickerSelectedCount < pickerIds.length}
                         checked={otherFilesTicked}
                         onCheckedChange={setOtherFilesTicked}
                       />
@@ -2079,6 +2082,12 @@ export function SetupFlow({
                 )}
 
                 {!runUndone && <CommandWarningList warnings={plainRestoreWarnings(applyResult.warnings, applyResult.restoreEntries, applyModuleDisplayNames)} actions={applyResult.actions} />}
+                {!runUndone && manifestEntriesWord && applyResult.restoredModules?.includes(manifestEntriesWord) && (
+                  <OtherFilesLeftOut
+                    rows={rowsOutsideAppSettings(applyResult.restoreEntries)}
+                    displayNames={applyModuleDisplayNames}
+                  />
+                )}
                 {!runUndone && <DestinationSetupDetails actions={applyResult.actions} />}
                 {!runUndone && <SetupSettingResults items={applyResult.settings} actions={applyResult.actions} />}
                 {restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (
