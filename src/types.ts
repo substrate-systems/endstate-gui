@@ -116,6 +116,8 @@ export interface ApplyRestoreOptions {
   restoreIntent?: RestoreIntent;
   destinationChoicesPath?: string;
   selectedModules?: string[];
+  /** The engine's own word for the files that belong to no app's settings, when the person ticked them. */
+  manifestEntries?: string;
   onlyAppIds?: string[];
   restoreTargets?: RestoreTargetMapping[];
   /**
@@ -181,6 +183,8 @@ export interface EndstateCapabilitiesData {
     profileInspection?: boolean;
     jsonOutput?: boolean;
     manualApps?: boolean;
+    /** Present when `--restore-filter` limits everything that a restore writes (engine v2.38+). */
+    restoreFilter?: { manifestEntries: string };
     hostedBackup?: EndstateHostedBackupCapability;
     /**
      * Scheduled setup-check capability. Additive in
@@ -666,6 +670,8 @@ export interface EndstateApplyData {
   restoreJournalFile?: string;
   restoreFilter?: string[];
   restoreModulesAvailable?: RestoreModuleRef[];
+  /** Everything that the setup file writes itself; also there in a preview (engine v2.38+). */
+  restoreEntries?: RestoreEntryRow[];
   /**
    * The Home Manager configuration stage, present only when it ran (Nix realizer, apply with
    * restore on). `activated` is false on a dry run. A rollback of a run never reverts it: a
@@ -677,6 +683,25 @@ export interface EndstateApplyData {
   /** Engine-owned counts for configResolutions; omitted for config-free input. */
   configResolutionSummary?: ConfigResolutionSummary;
   warnings?: CommandWarning[];
+}
+
+/** One thing that a restore writes. `module` is set only when the catalogue confirms the entry. */
+export interface RestoreEntryRow {
+  type: string;
+  target?: string;
+  /** The place when the app is installed another way. */
+  otherTarget?: string;
+  source?: string;
+  folder?: boolean;
+  /** `delete-glob`: the files that go. */
+  pattern?: string;
+  /** `registry-set`: the new value. */
+  data?: string;
+  module?: string;
+  /** The module that the setup names and the catalogue does not confirm. */
+  claimedModule?: string;
+  /** Whether the filter of this run selects the row. */
+  selected?: boolean;
 }
 
 /** Enriched module reference from engine (v1.5+), or plain string ID from older CLIs. */
@@ -893,8 +918,11 @@ export interface RevertResultItem {
   id: string;
   targetPath: string;
   type: string;
-  status: string; // 'skip' | 'dry-run' | 'reverted' | 'failed'
+  /** `kept` and `pending` rows stay as they are. */
+  status: string; // 'skip' | 'dry-run' | 'reverted' | 'failed' | 'kept' | 'pending'
   reason: string | null;
+  /** What the person can do about a row that stays. */
+  remediation?: string;
 }
 
 /** Revert command data from CLI envelope */
@@ -904,8 +932,12 @@ export interface EndstateRevertData {
   revertCount: number;
   skipCount: number;
   failCount: number;
+  /** Rows that this undo leaves for good, and rows that a later undo finishes (engine v2.38+). */
+  keptCount?: number;
+  pendingCount?: number;
   backupLocation: string | null;
   results: RevertResultItem[];
+  warnings?: CommandWarning[];
 }
 
 /** Config module metadata from capture envelope */

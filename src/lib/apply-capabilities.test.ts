@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   engineSupportsApplyOnly,
   engineSupportsApplyRestoreTarget,
+  manifestEntriesWord,
   undoPreviewBlock,
 } from './apply-capabilities';
 import type { EndstateCapabilitiesData } from '../types';
@@ -14,6 +15,14 @@ function capsWithApplyFlags(flags: string[]): EndstateCapabilitiesData {
     },
   } as unknown as EndstateCapabilitiesData;
 }
+
+describe('manifestEntriesWord', () => {
+  it('is the word that the engine gives, and nothing for an engine without the choice', () => {
+    const caps = (features?: object) => ({ features }) as unknown as EndstateCapabilitiesData;
+    expect(manifestEntriesWord(caps({ restoreFilter: { manifestEntries: '_manifest' } }))).toBe('_manifest');
+    for (const older of [null, undefined, caps(), caps({}), caps({ restoreFilter: {} })]) expect(manifestEntriesWord(older)).toBeUndefined();
+  });
+});
 
 describe('engineSupportsApplyOnly', () => {
   it('returns false for null/undefined capabilities', () => {

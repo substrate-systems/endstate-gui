@@ -33,7 +33,7 @@ import { runEngineStreaming } from './lib/engine';
 import { LogBuffer } from './log-buffer';
 import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildOnlyFlagValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
-import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag, undoPreviewBlock } from './lib/apply-capabilities';
+import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag, manifestEntriesWord, undoPreviewBlock } from './lib/apply-capabilities';
 import { rollbackNewestRun } from './lib/rollback-newest-run';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
 import { joinLocalPath } from './lib/local-path';
@@ -421,6 +421,7 @@ function AppContent() {
   const [applyOnlySupported, setApplyOnlySupported] = useState(false);
   // Gates explicit capture-to-target choices; dark unless advertised.
   const [restoreTargetSupported, setRestoreTargetSupported] = useState(false);
+  const [ownFilesWord, setOwnFilesWord] = useState<string | undefined>(undefined);
   const [autoBackupChip, setAutoBackupChip] =
     useState<'idle' | 'backing-up' | 'backed-up' | 'paused'>('idle');
   const [autoBackupAuthPaused, setAutoBackupAuthPaused] = useState(false);
@@ -1722,6 +1723,7 @@ function AppContent() {
       // Per-app setup picker gate: dark unless `apply --only` is advertised.
       setApplyOnlySupported(engineSupportsApplyOnly(capResult.envelope.data));
       setRestoreTargetSupported(engineSupportsApplyRestoreTarget(capResult.envelope.data));
+      setOwnFilesWord(manifestEntriesWord(capResult.envelope.data));
       if (supported) {
         try {
           const status = await readAndApplyBackupStatus();
@@ -2288,6 +2290,7 @@ function AppContent() {
       configResolutionSummary: envelopeData?.configResolutionSummary,
       warnings: envelopeData?.warnings,
       settings: envelopeData?.settings,
+      restoreEntries: envelopeData?.restoreEntries,
       destinationChoices: savedChoices?.apps,
       destinationChoicesPath: savedChoices?.path ?? undefined,
     };
@@ -2352,9 +2355,13 @@ function AppContent() {
     if (settings.dryRunEnabled) {
       applyArgs.push('--dry-run');
     }
-    if (restoreOptions?.restoreIntent === 'apps-and-settings' && restoreOptions.selectedModules && restoreOptions.selectedModules.length > 0) {
+    // The filter names only what the person ticked. The engine rejects an empty one.
+    const restoreFilter = restoreOptions?.restoreIntent === 'apps-and-settings'
+      ? [...(restoreOptions.selectedModules ?? []), ...(restoreOptions.manifestEntries ? [restoreOptions.manifestEntries] : [])]
+      : [];
+    if (restoreOptions && restoreFilter.length > 0) {
       applyArgs.push('--enable-restore');
-      applyArgs.push('--restore-filter', restoreOptions.selectedModules.join(','));
+      applyArgs.push('--restore-filter', restoreFilter.join(','));
       applyArgs.push(...buildRestoreTargetArgs(restoreOptions.restoreTargets ?? []));
     }
     // Per-app subset (setup-flow picker). The picker passes manifest app ids
@@ -2700,6 +2707,7 @@ function AppContent() {
       outcome,
       stateRunId: envelopeData?.stateRunId,
       settings: envelopeData?.settings,
+      restoreEntries: envelopeData?.restoreEntries,
       error: applyResult.envelope?.error,
     };
   };
@@ -3269,6 +3277,7 @@ function AppContent() {
               liveConfigEvents={liveConfigEvents}
               applyOnlySupported={applyOnlySupported}
               restoreTargetSupported={restoreTargetSupported}
+              manifestEntriesWord={ownFilesWord}
               profileInspectionSupported={state.capabilities?.data?.features?.profileInspection === true}
               onInspectProfile={(manifestPath) => inspectProfileContents(settings, manifestPath)}
               onReadProfilePackages={readProfilePackages}

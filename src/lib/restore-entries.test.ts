@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { claimedAppNames, describeEntry, plainRestoreWarnings, rowsOutsideAppSettings } from './restore-entries';
+
+const own = { type: 'copy', target: '/home/user/note', source: './own/note', selected: false };
+const claimed = { type: 'copy', target: '/home/user/.demo/sites.xml', source: './configs/demo/sites.xml', claimedModule: 'apps.demo', selected: false };
+const confirmed = { type: 'copy', target: '/home/user/.demo/layout.xml', module: 'apps.demo', selected: true };
+
+describe('rowsOutsideAppSettings', () => {
+  it('keeps the rows that no filter of modules brings', () => {
+    expect(rowsOutsideAppSettings([own, claimed, confirmed, { type: 'config-set', claimedModule: 'apps.other' }])).toEqual([own, claimed]);
+    expect(rowsOutsideAppSettings(undefined)).toEqual([]);
+  });
+});
+
+describe('claimedAppNames', () => {
+  it('names each app once, by its display name when there is one', () => {
+    expect(claimedAppNames([claimed, claimed, own, { ...claimed, claimedModule: 'apps.other' }], { 'apps.demo': 'Demo Editor' }))
+      .toEqual(['Demo Editor', 'other']);
+  });
+});
+
+describe('describeEntry', () => {
+  it.each([
+    [own, '/home/user/note', []],
+    [{ ...own, folder: true }, '/home/user/note', ['The whole folder']],
+    [{ type: 'delete-glob', target: '/home/user/cache', pattern: '*.tmp' }, '/home/user/cache', ['Deletes files: *.tmp']],
+    [{ type: 'registry-set', target: 'HKCU\\Software\\Demo\\Mode', data: '1' }, 'HKCU\\Software\\Demo\\Mode', ['Windows setting. New value: 1']],
+    [{ type: 'registry-import', target: 'HKCU\\Software\\Demo', source: './own/demo.reg' }, 'HKCU\\Software\\Demo', ['Windows settings from a file. This list does not name them']],
+    [{ type: 'home-manager', source: './flake' }, './flake', ['Home Manager configuration. It replaces the one you use now, and Undo does not bring it back']],
+    [{ ...own, source: '../elsewhere/note' }, '/home/user/note', ['Copies from outside this setup: ../elsewhere/note']],
+    [{ ...own, source: 'D:\\note' }, '/home/user/note', ['Copies from outside this setup: D:\\note']],
+    [{ ...own, otherTarget: '/home/user/other' }, '/home/user/note', ['Or: /home/user/other']],
+    [{ type: 'something-new', target: '/home/user/x' }, '/home/user/x', ['Type: something-new']],
+    [{ type: 'copy' }, 'Unknown place', []],
+    [{ ...own, target: '/home/user/\n\u202Enote' }, '/home/user/ note', []],
+  ])('says where %o writes and what else to know', (row, place, notes) => {
+    expect(describeEntry(row)).toEqual({ place, notes });
+  });
+});
+
+describe('plainRestoreWarnings', () => {
+  const other = { code: 'config_not_carried', message: 'Settings of apps.other stay.' };
+  const engine = {
+    code: 'restore_entries_not_selected',
+    message: '--restore-filter leaves out restore entries that belong to no module of the catalogue: 1. They name apps.demo. Add _manifest to the filter to restore them as well.',
+  };
+
+  it('says without command-line words which files stayed behind and what to do', () => {
+    const [plain, same] = plainRestoreWarnings([engine, other], [claimed, confirmed], { 'apps.demo': 'Demo Editor' })!;
+    expect(plain.code).toBe(engine.code);
+    expect(plain.message).toBe('Some files of this setup were not restored (Demo Editor), because the box “Restore these too” was not ticked. To restore them, set up again and tick it.');
+    expect(same).toBe(other);
+  });
+
+  it('names no app for files that name none', () => {
+    expect(plainRestoreWarnings([engine], [own], {})![0].message).toMatch(/^Some files of this setup were not restored, because/);
+    expect(plainRestoreWarnings(undefined, [own], {})).toBeUndefined();
+  });
+});

@@ -878,3 +878,40 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     expect(screen.queryByText('Nothing to undo')).toBeNull();
   });
 });
+
+describe('SetupFlow — what an undo leaves as it is', () => {
+  const kept = {
+    id: 'k', targetPath: 'C:\\Demo\\linked.json', type: 'revert', status: 'kept',
+    reason: 'the target is a link now', remediation: 'Its earlier content is in C:\\copies\\linked.json.',
+  };
+  const undone = { id: 'u', targetPath: 'C:\\Demo\\settings.json', type: 'revert', status: 'dry-run', reason: null };
+  const stopped = { code: 'restore_stopped_early', message: 'An earlier restore stopped before it finished.' };
+
+  it('counts only what it changes, and lists what stays with the reason, before and after', async () => {
+    const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertCount: 1, keptCount: 1, results: [undone, kept], warnings: [stopped] }));
+    const onUndoExecute = vi.fn().mockResolvedValue(makeRevertResult({ revertCount: 1, keptCount: 1, results: [{ ...undone, status: 'reverted' }, kept], warnings: [stopped] }));
+    renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={onUndoExecute} pendingUndo />);
+
+    expect(await screen.findByText(/^1 setting will be restored/)).toBeInTheDocument();
+    const expectStays = () => {
+      const list = screen.getByRole('list', { name: 'Stays as it is' });
+      expect(list).toHaveTextContent('C:\\Demo\\linked.json');
+      expect(list).toHaveTextContent('the target is a link now');
+      expect(list).toHaveTextContent('Its earlier content is in C:\\copies\\linked.json.');
+      expect(list).not.toHaveTextContent('settings.json');
+      expect(screen.getByText(stopped.message)).toBeInTheDocument();
+    };
+    expectStays();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+    expectStays();
+  });
+
+  it('offers the undo of an interrupted restore, which names no finished run', async () => {
+    const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertedRestoreRunId: null, revertCount: 1, results: [undone] }));
+    renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={vi.fn()} pendingUndo />);
+    expect(await screen.findByText('Undo settings changes')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing to undo')).toBeNull();
+  });
+});

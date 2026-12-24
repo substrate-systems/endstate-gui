@@ -40,6 +40,9 @@ import type { ConfigProgressEvent } from '@/lib/streaming-events';
 import { RestoreIntentToggle } from '@/components/app/overview/components/restore-intent-toggle';
 import { ConfigModuleSelector } from '@/components/app/overview/components/config-module-selector';
 import { ConfigResolutionList } from './config-resolution-list';
+import { SetupOtherFiles } from './setup-other-files';
+import { UndoStays, staysAsItIs } from './undo-stays';
+import { plainRestoreWarnings, rowsOutsideAppSettings } from '@/lib/restore-entries';
 import { ConfigMigrationProgress } from './config-migration-progress';
 import { ProfileContentsModal } from './profile-contents-modal';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
@@ -197,6 +200,7 @@ interface PreviewResult {
   configResolutionSummary?: ConfigResolutionSummary;
   warnings?: CommandWarning[];
   settings?: EndstateApplyData['settings'];
+  restoreEntries?: EndstateApplyData['restoreEntries'];
   destinationChoices?: DestinationChoices;
   destinationChoicesPath?: string;
 }
@@ -362,6 +366,7 @@ interface ApplyResult {
   outcome?: string;
   stateRunId?: string;
   settings?: EndstateApplyData['settings'];
+  restoreEntries?: EndstateApplyData['restoreEntries'];
 }
 
 export interface SetupFlowProps {
@@ -408,6 +413,11 @@ export interface SetupFlowProps {
    * exactly as before, with no checkboxes and no selection affordances.
    */
   applyOnlySupported?: boolean;
+  /**
+   * The engine's word that adds the files of no app's settings to a restore
+   * (see manifestEntriesWord). Absent → no choice about them is shown.
+   */
+  manifestEntriesWord?: string;
   // Undo settings flow
   onUndoDryRun?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
   onUndoExecute?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
@@ -483,6 +493,7 @@ export function SetupFlow({
   onApply,
   applyOnlySupported = false,
   restoreTargetSupported = false,
+  manifestEntriesWord,
   onUndoDryRun,
   onUndoExecute,
   onUndoComplete,
@@ -528,6 +539,7 @@ export function SetupFlow({
   const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
   const [restoreIntent, setRestoreIntent] = useState<RestoreIntent>('apps-only');
   const [selectedModules, setSelectedModules] = useState<string[]>([]);
+  const [otherFilesTicked, setOtherFilesTicked] = useState(false);
   const [restoreTargets, setRestoreTargets] = useState<RestoreTargetMapping[]>([]);
   // Per-app picker selection: manifest app ids currently INCLUDED in the run.
   // Initialized to the full selectable set when a preview completes (default
@@ -572,6 +584,9 @@ export function SetupFlow({
     applyResult?.configModuleMap ?? previewResult?.configModuleMap,
     applyRestoreModules,
   );
+  // Without the engine's word there is no choice to offer about them.
+  const otherFiles = manifestEntriesWord ? rowsOutsideAppSettings(previewResult?.restoreEntries) : [];
+  const restoresOtherFiles = restoreIntent === 'apps-and-settings' && otherFilesTicked && otherFiles.length > 0;
   const previewSynthesizedAppIds = appIdSet(previewResult?.synthesizedAppIds);
   // Apply runs the same profile plan as its preview. Keep using preview
   // provenance because the apply result only streams item rows, not actions.
@@ -649,6 +664,7 @@ export function SetupFlow({
       setActiveFilters(new Set());
       setRestoreIntent('apps-only');
       setSelectedModules([]);
+      setOtherFilesTicked(false);
       setRestoreTargets([]);
       setSelectedAppIds(new Set());
       selectedAppIdsProfileRef.current = null;
@@ -812,7 +828,10 @@ export function SetupFlow({
     setErrorMessage('');
     setErrorRemediation(null);
     setActiveFilters(new Set());
-    if (!destinationChoices) setSelectedModules([]);
+    if (!destinationChoices) {
+      setSelectedModules([]);
+      setOtherFilesTicked(false);
+    }
     setRestoreTargets([]);
     try {
       const result = await onPreview(profile, {
@@ -888,6 +907,7 @@ export function SetupFlow({
       ? {
           restoreIntent,
           selectedModules,
+          ...(restoresOtherFiles ? { manifestEntries: manifestEntriesWord } : {}),
           ...(previewResult?.destinationChoicesPath ? { destinationChoicesPath: previewResult.destinationChoicesPath } : {}),
           ...(explicitRestoreTargets ? { restoreTargets: explicitRestoreTargets } : {}),
           // Thread engine display-name context so live restore rows read
@@ -971,7 +991,9 @@ export function SetupFlow({
       }
       const envelope = result.envelope as EndstateEnvelope<EndstateRevertData>;
       const data = envelope.data;
-      if (!data.revertedRestoreRunId) {
+      setUndoDryRunData(data);
+      // An undo that only puts back an interrupted restore names no finished run.
+      if (!data.revertedRestoreRunId && !data.revertCount && !data.keptCount && !data.pendingCount) {
         // The restore journal holds only files restored by a copy. A setup whose settings went through
         // the package generation has its undo in the rollback, so the answer is not "nothing" yet.
         const rollback = onRollbackRun ? await onRollbackRun(undefined, true) : null;
@@ -984,7 +1006,6 @@ export function SetupFlow({
         setPhase('undo-empty');
         return;
       }
-      setUndoDryRunData(data);
       setPhase('undo-confirm');
     } catch (err) {
       setUndoError(err instanceof Error ? err.message : String(err));
@@ -1865,6 +1886,15 @@ export function SetupFlow({
                         </>
                       );
                     })()}
+                    {restoreIntent === 'apps-and-settings' && otherFiles.length > 0 && (
+                      <SetupOtherFiles
+                        rows={otherFiles}
+                        displayNames={previewModuleDisplayNames}
+                        isSelectedModule={(id) => isSelectedConfigModule(id, selectedModules)}
+                        checked={otherFilesTicked}
+                        onCheckedChange={setOtherFilesTicked}
+                      />
+                    )}
                     {/* Choosing "apps and settings" but checking nothing sends
                         no --enable-restore at all, so the run silently becomes
                         apps-only. Say so rather than letting the label imply
@@ -1873,7 +1903,8 @@ export function SetupFlow({
                         (docs/ux-guardrails.md). */}
                     {restoreIntent === 'apps-and-settings'
                       && settingsCount > 0
-                      && selectedModules.length === 0 && (
+                      && selectedModules.length === 0
+                      && !restoresOtherFiles && (
                       <p className="text-xs text-muted-foreground" data-testid="no-settings-selected-notice">
                         No settings selected — this will set up apps only.
                       </p>
@@ -1906,7 +1937,7 @@ export function SetupFlow({
                         Retry settings preview
                       </Button>
                     )}
-                  {(previewResult.installed > 0 || activeSettingsCount > 0) && (
+                  {(previewResult.installed > 0 || activeSettingsCount > 0 || restoresOtherFiles) && (
                     <Button
                       onClick={handleApply}
                       data-testid="setup-flow-apply"
@@ -2047,7 +2078,7 @@ export function SetupFlow({
                   </div>
                 )}
 
-                {!runUndone && <CommandWarningList warnings={applyResult.warnings} actions={applyResult.actions} />}
+                {!runUndone && <CommandWarningList warnings={plainRestoreWarnings(applyResult.warnings, applyResult.restoreEntries, applyModuleDisplayNames)} actions={applyResult.actions} />}
                 {!runUndone && <DestinationSetupDetails actions={applyResult.actions} />}
                 {!runUndone && <SetupSettingResults items={applyResult.settings} actions={applyResult.actions} />}
                 {restoreIntent === 'apps-and-settings' && (applyResult.configResolutions?.length ?? 0) > 0 && (
@@ -2415,6 +2446,7 @@ export function SetupFlow({
                     </p>
                   </div>
                 </div>
+                {undoDryRunData && <UndoStays data={undoDryRunData} />}
                 <Button variant="ghost" onClick={handleBackToProfiles}>
                   Back to profiles
                 </Button>
@@ -2426,7 +2458,7 @@ export function SetupFlow({
         {/* Undo: Confirm */}
         {phase === 'undo-confirm' && undoDryRunData && (() => {
           const actionableItems = undoDryRunData.results.filter(
-            (r) => r.status !== 'skip' && r.status !== 'skipped',
+            (r) => r.status !== 'skip' && r.status !== 'skipped' && !staysAsItIs(r),
           );
           const actionableCount = actionableItems.length;
           return (
@@ -2464,6 +2496,8 @@ export function SetupFlow({
                     ))}
                   </div>
                 )}
+
+                <UndoStays data={undoDryRunData} />
 
                 <p className="text-xs text-amber-500 mb-4">
                   Undo backs up the current files first, then replaces them.
@@ -2548,6 +2582,7 @@ export function SetupFlow({
                     </p>
                   </div>
                 </div>
+                <UndoStays data={undoExecuteData} />
                 {undoExecuteData.backupLocation && (
                   <p className="text-xs text-muted-foreground mb-4 break-all">
                     The files it replaced were backed up to: <span className="font-mono">{undoExecuteData.backupLocation}</span>
@@ -2593,6 +2628,7 @@ export function SetupFlow({
                     Replaced files were backed up to: <span className="font-mono">{undoErrorBackup}</span>
                   </div>
                 )}
+                {undoExecuteData && <UndoStays data={undoExecuteData} />}
                 {undoExecuteData && (
                   <div className="space-y-1 mb-4 text-xs">
                     {undoExecuteData.revertCount > 0 && (

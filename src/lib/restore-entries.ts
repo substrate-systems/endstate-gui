@@ -1,0 +1,64 @@
+/** The files of a setup that belong to no app's settings. A restore leaves them out unless the person ticks them. */
+import type { CommandWarning, RestoreEntryRow } from '@/types';
+import { appModuleKey } from './settings-kind';
+
+/** The rows that a filter of modules leaves out. A `config-set` row always goes with its settings. */
+export function rowsOutsideAppSettings(rows: readonly RestoreEntryRow[] | undefined): RestoreEntryRow[] {
+  return (rows ?? []).filter(row => !row.module && row.type !== 'config-set');
+}
+
+/** The names of the apps that the rows say they come from, each once. */
+export function claimedAppNames(
+  rows: readonly RestoreEntryRow[],
+  displayNames: Readonly<Record<string, string>>,
+): string[] {
+  const names = rows.flatMap(({ claimedModule: id }) => (id ? [displayNames[id] ?? appModuleKey(id)] : []));
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+}
+
+/** The setup wrote this text: control characters and line breaks must not change how the screen reads. */
+const oneLine = (text: string): string => text.replace(/[\p{C}\s]+/gu, ' ').trim();
+
+const FILE_TYPES = new Set(['copy', 'append', 'merge-json', 'merge-ini', 'home-manager-file']);
+
+/** A path that starts at a disk, a home folder or a variable, or that climbs out of the setup's own folder. */
+const isOutsideSetup = (path: string): boolean => /^[\\/~%$]|^[a-z]:|(^|[\\/])\.\.([\\/]|$)/i.test(path);
+
+/** Where a row writes, and what else to know before a person ticks it. */
+export function describeEntry(row: RestoreEntryRow): { place: string; notes: string[] } {
+  const notes: string[] = [];
+  const source = oneLine(row.source ?? '');
+  if (row.type === 'home-manager') {
+    notes.push('Home Manager configuration. It replaces the one you use now, and Undo does not bring it back');
+  } else if (row.type === 'delete-glob') {
+    notes.push(`Deletes files: ${oneLine(row.pattern ?? '') || 'unknown'}`);
+  } else if (row.type === 'registry-set') {
+    notes.push(`Windows setting. New value: ${oneLine(row.data ?? '') || 'empty'}`);
+  } else if (row.type === 'registry-import') {
+    notes.push('Windows settings from a file. This list does not name them');
+  } else if (!FILE_TYPES.has(row.type)) {
+    notes.push(`Type: ${oneLine(row.type)}`);
+  } else if (row.folder) {
+    notes.push('The whole folder');
+  }
+  if (row.type !== 'home-manager' && isOutsideSetup(source)) notes.push(`Copies from outside this setup: ${source}`);
+  if (row.type === 'home-manager-file') notes.push('Undo does not bring back the file that was there');
+  if (row.otherTarget) notes.push(`Or: ${oneLine(row.otherTarget)}`);
+  return { place: oneLine(row.target ?? '') || source || 'Unknown place', notes };
+}
+
+/** The engine's advice for this warning is a command-line option. The screen says it in words that fit the box. */
+export function plainRestoreWarnings(
+  warnings: CommandWarning[] | undefined,
+  rows: readonly RestoreEntryRow[] | undefined,
+  displayNames: Readonly<Record<string, string>>,
+): CommandWarning[] | undefined {
+  return warnings?.map(warning => {
+    if (warning.code !== 'restore_entries_not_selected') return warning;
+    const names = claimedAppNames(rowsOutsideAppSettings(rows), displayNames);
+    return {
+      ...warning,
+      message: `Some files of this setup were not restored${names.length ? ` (${names.join(', ')})` : ''}, because the box “Restore these too” was not ticked. To restore them, set up again and tick it.`,
+    };
+  });
+}

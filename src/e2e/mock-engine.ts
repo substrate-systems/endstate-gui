@@ -101,6 +101,17 @@ function restoreModulesAvailable(): Array<Record<string, unknown>> {
   }));
 }
 
+/** What a run writes, one row for each entry. The engine lists it also when restore is off. */
+function restoreEntries(): Array<Record<string, unknown>> {
+  return MOCK_RESTORE_MODULES.flatMap(({ id, entries }) => entries.map((file) => ({
+    type: 'copy',
+    target: `C:\\Users\\user\\AppData\\Roaming\\TestApp1\\${file}`,
+    source: `./configs/${id.replace(/^apps\./, '')}/${file}`,
+    module: id,
+    selected: true,
+  })));
+}
+
 function applyEnvelope(input: {
   dryRun: boolean;
   summary: { total: number; success: number; skipped: number; failed: number };
@@ -127,6 +138,7 @@ function applyEnvelope(input: {
       // Scoped to what a profile actually carries, with per-module entry counts
       // derived from a single source (see MOCK_RESTORE_MODULES).
       restoreModulesAvailable: restoreModulesAvailable(),
+      restoreEntries: restoreEntries(),
     },
     error: null,
   };
@@ -290,7 +302,7 @@ const SCENARIOS: Record<E2EScenario, {
       data: {
         version: '1.0.0',
         drivers: ['winget', 'scoop'],
-        features: { profileInspection: true },
+        features: { profileInspection: true, restoreFilter: { manifestEntries: '_manifest' } },
         commands: ['capture', 'apply', 'verify', 'report'],
       },
     },
