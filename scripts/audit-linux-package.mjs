@@ -40,6 +40,38 @@ function desktopEntryBinary(applicationsDirectory) {
   return command ? { name: basename(command.replaceAll('"', '')) } : { error: `${entries[0]} has no Exec= command` };
 }
 
+// The libraries that the app's window needs from the system, and the Debian package that owns each. An rpm
+// requires the library by its own name.
+const SYSTEM_LIBRARIES = { 'libwebkit2gtk-4.1.so.0': 'libwebkit2gtk-4.1-0', 'libgtk-3.so.0': 'libgtk-3-0' };
+
+// Every compiled program or library in the tree other than the app and its engine, relative to the root.
+export function packedLibraries(root, programs) {
+  return readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => join(entry.parentPath ?? entry.path, entry.name))
+    .filter(path => !programs.includes(path) && isElf(path))
+    .map(path => path.slice(root.length + 1));
+}
+
+// A deb and an rpm must use the libraries of the system they are installed on: a packed copy would oblige the
+// release to bring its licence text and its source. `dynamic` is what `readelf -d` prints for the app binary,
+// `declared` what the package says it depends on.
+export function systemLibraryProblems({ packed, dynamic, declared }) {
+  const errors = packed.map(path => `package packs a library or program of its own: ${path}`);
+  if (/\((?:RPATH|RUNPATH)\)/.test(dynamic)) errors.push('app binary names a library folder of its own (RPATH or RUNPATH)');
+  for (const [library, debianPackage] of Object.entries(SYSTEM_LIBRARIES)) {
+    if (!dynamic.includes(`[${library}]`)) errors.push(`app binary does not load ${library} from the system`);
+    if (!declared.includes(library) && !declared.includes(debianPackage)) errors.push(`package does not depend on the system's ${library}`);
+  }
+  return errors;
+}
+
+function declaredDependencies(artifact) {
+  return extname(artifact).toLowerCase() === '.deb'
+    ? run('dpkg-deb', ['-f', resolve(artifact), 'Depends'], { stage: "read the deb's dependencies" }).stdout
+    : run('rpm', ['-qpR', resolve(artifact)], { stage: "read the rpm's dependencies" }).stdout;
+}
+
 // Inspect an extracted deb, rpm or AppImage tree the way the installed app resolves it:
 // the sidecar sits beside the app binary and the resources under ../lib/<productName>.
 function inspectPackageTree(root, { productName, sidecarName, expectedModuleCount }) {
@@ -159,6 +191,12 @@ async function auditArtifact(artifact, { productName, stageRoot, target }) {
       return { artifact: resolve(artifact), errors: [`packaged sidecar differs from the pinned engine at ${pinned}`] };
     }
     const isAppImage = extname(artifact).toLowerCase() === '.appimage';
+    const packed = packedLibraries(root, [inspection.facts.mainBinary, inspection.facts.sidecar]);
+    if (!isAppImage) {
+      const dynamic = run('readelf', ['-d', '--wide', inspection.facts.mainBinary], { stage: 'read the libraries of the app binary' }).stdout;
+      const errors = systemLibraryProblems({ packed, dynamic, declared: declaredDependencies(artifact) });
+      if (errors.length > 0) return { artifact: resolve(artifact), errors };
+    }
     const smoke = await smokePackagedSidecar({
       sidecar: inspection.facts.sidecar,
       engineRoot: inspection.facts.engineRoot,
@@ -172,7 +210,8 @@ async function auditArtifact(artifact, { productName, stageRoot, target }) {
       summary: `app ${relativePath(inspection.facts.mainBinary)}, sidecar ${relativePath(inspection.facts.sidecar)} `
         + `(engine ${smoke.cliVersion}, identical to the pinned binary), engine resources ${relativePath(inspection.facts.engineRoot)} `
         + `with ${inspection.facts.moduleCount} modules; sidecar mapped git to apps.git from the packaged catalogue`
-        + (isAppImage ? '; schedule registration refused inside the AppImage mount' : '; schedule registration not refused'),
+        + (isAppImage ? `; schedule registration refused inside the AppImage mount; packs ${packed.length} libraries and programs of the build system, so it is not for a release`
+          : '; schedule registration not refused; packs no library and uses those of the system'),
     };
   } finally {
     await rm(workDirectory, { recursive: true, force: true });

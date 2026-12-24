@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
+import { packedLibraries, systemLibraryProblems } from './audit-linux-package.mjs';
 import { describeEngineTarget } from './engine-target.cjs';
 import {
   reportAuditResult, run, validateCatalogMappingEnvelope, validateScheduleRegistration,
@@ -86,4 +89,28 @@ test('a schedule cannot be registered into the AppImage mount, and an installed 
 
   // An engine that predates the handshake says nothing, and silence is not a pass.
   assert.throws(() => validateScheduleRegistration({ data: { features: {} } }, { insideAppImage: true }), /registration state/);
+});
+
+test('a deb or rpm that brings a library of its own is refused, and so is one that does not depend on the system\'s', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'endstate-packed-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const elf = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2]);
+  await mkdir(join(root, 'usr/bin'), { recursive: true });
+  await mkdir(join(root, 'usr/lib/Endstate'), { recursive: true });
+  const app = join(root, 'usr/bin/endstate-gui');
+  await writeFile(app, elf);
+  await writeFile(join(root, 'usr/lib/Endstate/notes.so'), 'text');
+  assert.deepEqual(packedLibraries(root, [app]), []);
+  await copyFile(app, join(root, 'usr/lib/libgtk-3.so.0'));
+  assert.deepEqual(packedLibraries(root, [app]), ['usr/lib/libgtk-3.so.0']);
+
+  const dynamic = '(NEEDED) Shared library: [libwebkit2gtk-4.1.so.0]\n(NEEDED) Shared library: [libgtk-3.so.0]\n';
+  const deb = 'libwebkit2gtk-4.1-0, libgtk-3-0';
+  const rpm = 'libwebkit2gtk-4.1.so.0()(64bit)\nlibgtk-3.so.0()(64bit)\n';
+  assert.deepEqual(systemLibraryProblems({ packed: [], dynamic, declared: deb }), []);
+  assert.deepEqual(systemLibraryProblems({ packed: [], dynamic, declared: rpm }), []);
+  assert.match(systemLibraryProblems({ packed: ['usr/lib/libgtk-3.so.0'], dynamic, declared: deb }).join(), /packs a library/);
+  assert.match(systemLibraryProblems({ packed: [], dynamic: `${dynamic}(RUNPATH) Library runpath: [$ORIGIN/../lib]`, declared: deb }).join(), /RUNPATH/);
+  assert.match(systemLibraryProblems({ packed: [], dynamic, declared: 'libgtk-3-0' }).join(), /does not depend on the system's libwebkit2gtk/);
+  assert.match(systemLibraryProblems({ packed: [], dynamic: '', declared: deb }).join(), /does not load libgtk-3/);
 });
