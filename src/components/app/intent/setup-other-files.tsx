@@ -43,8 +43,8 @@ export function OtherFilesLeftOut({ rows, displayNames }: Pick<SetupOtherFilesPr
   return (
     <div className="mb-4 space-y-2">
       <p className="text-xs">
-        These stay out, although the box was ticked, because the setup lists them under an app that you left out. To
-        restore them, set up again with that app.
+        These stay out, although the box was ticked, because you left out an app. To restore them, set up again
+        with all apps.
       </p>
       <PlaceList rows={leftOut} displayNames={displayNames} />
     </div>

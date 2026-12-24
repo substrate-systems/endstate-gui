@@ -908,6 +908,27 @@ describe('SetupFlow — what an undo leaves as it is', () => {
     expectStays();
   });
 
+  it('says that an undo changes nothing, and offers no button for it', async () => {
+    const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertCount: 0, keptCount: 1, results: [kept] }));
+    renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={vi.fn()} pendingUndo />);
+    expect(await screen.findByText('This undo changes nothing')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Stays as it is' })).toHaveTextContent('C:\\Demo\\linked.json');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.queryByText(/will be restored|Undo backs up/)).toBeNull();
+  });
+
+  it('does not call an undo done when it changed nothing', async () => {
+    const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertCount: 1, results: [undone] }));
+    const onUndoExecute = vi.fn().mockResolvedValue(makeRevertResult({ revertCount: 0, keptCount: 1, results: [kept] }));
+    const onUndoComplete = vi.fn();
+    renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={onUndoExecute} onUndoComplete={onUndoComplete} pendingUndo />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Nothing was undone')).toBeInTheDocument();
+    expect(screen.queryByText(/Changes undone|restored successfully/)).toBeNull();
+    expect(onUndoComplete).not.toHaveBeenCalled();
+    expect(screen.getByRole('list', { name: 'Stays as it is' })).toBeInTheDocument();
+  });
+
   it('offers the undo of an interrupted restore, which names no finished run', async () => {
     const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertedRestoreRunId: null, revertCount: 1, results: [undone] }));
     renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={vi.fn()} pendingUndo />);

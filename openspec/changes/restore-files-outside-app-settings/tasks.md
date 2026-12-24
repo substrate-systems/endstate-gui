@@ -4,13 +4,16 @@
 - [x] 1.2 Send the engine's word only for a ticked box, also when no app is ticked.
 - [x] 1.3 Say in plain words after the run which files stayed behind, and keep a warning about one module as the engine wrote it.
 - [x] 1.4 Say before the run that the tick also covers files of an app that the person left out, and name after the run those that stayed out.
-- [x] 1.5 Give the check after the run the same filter.
+- [x] 1.5 Keep the engine's word out of the check after the run.
+- [x] 1.6 Name in the result the ticked settings that stayed out because an app was left out, and say before the run that they can.
 
 ## 2. Undo
 
 - [x] 2.1 List what an undo leaves, and show its warnings.
 - [x] 2.2 Offer the undo of an interrupted restore, which names no finished run.
+- [x] 2.3 Say when an undo changes nothing, and offer no button for it.
 
 ## 3. Engine answers
 
 - [x] 3.1 Update the mock engine and the envelope fixtures to the answers of engine 2.38.
+- [x] 3.2 Accept a save with captures of module schema 3, also of the Linux desktop.

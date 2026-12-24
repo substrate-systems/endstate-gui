@@ -12,12 +12,12 @@ export function claimedAppNames(
   rows: readonly RestoreEntryRow[],
   displayNames: Readonly<Record<string, string>>,
 ): string[] {
-  const names = rows.flatMap(({ claimedModule: id }) => (id ? [displayNames[id] ?? appModuleKey(id)] : []));
+  const names = rows.flatMap(({ claimedModule: id }) => (id ? [oneLine(displayNames[id] ?? appModuleKey(id))] : []));
   return [...new Set(names)].sort((a, b) => a.localeCompare(b));
 }
 
 /** The setup wrote this text: control characters and line breaks must not change how the screen reads. */
-const oneLine = (text: string): string => text.replace(/[\p{C}\s]+/gu, ' ').trim();
+export const oneLine = (text: string): string => text.replace(/[\p{C}\s]+/gu, ' ').trim();
 
 const FILE_TYPES = new Set(['copy', 'append', 'merge-json', 'merge-ini', 'home-manager-file']);
 

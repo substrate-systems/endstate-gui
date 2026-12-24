@@ -129,7 +129,8 @@ describe('SetupFlow — files that belong to no app settings', () => {
     expect(screen.queryByRole('group', { name: groupName })).toBeNull();
   });
 
-  it('checks after the run what the run restored', async () => {
+  // The check would open every place that the setup names, also one on another computer, and find nothing more.
+  it('does not send these files to the check after the run', async () => {
     const onVerifyRun = vi.fn().mockResolvedValue({ success: true, envelope: { success: true, data: { summary: { total: 0, pass: 0, fail: 0 }, results: [] } } });
     props.onApply.mockResolvedValue({ ...applied, stateRunId: 'run-1' });
     renderWithProviders(<SetupFlow {...props} onVerifyRun={onVerifyRun} />);
@@ -137,12 +138,12 @@ describe('SetupFlow — files that belong to no app settings', () => {
     await userEvent.click(box());
     await apply();
     await userEvent.click(await screen.findByRole('button', { name: /^Verify/ }));
-    expect(onVerifyRun.mock.calls[0][3]).toEqual(['_manifest']);
+    expect(onVerifyRun.mock.calls[0][3]).toEqual([]);
   });
 
   describe('with an app that the person leaves out', () => {
     const leftOut = 'You leave out an app. The tick also covers files that this setup lists under it. If any of them stay out, the result names them.';
-    const stayed = /These stay out, although the box was ticked/;
+    const stayed = 'These stay out, although the box was ticked, because you left out an app. To restore them, set up again with all apps.';
 
     async function applyWithoutDemo(selected: boolean) {
       props.onPreview.mockResolvedValue({

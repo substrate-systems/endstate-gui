@@ -17,6 +17,11 @@ describe('claimedAppNames', () => {
     expect(claimedAppNames([claimed, claimed, own, { ...claimed, claimedModule: 'apps.other' }], { 'apps.demo': 'Demo Editor' }))
       .toEqual(['Demo Editor', 'other']);
   });
+
+  it('keeps a name from the setup on one line', () => {
+    expect(claimedAppNames([claimed], { 'apps.demo': 'Demo\n\u202EEditor' })).toEqual(['Demo Editor']);
+    expect(claimedAppNames([{ ...claimed, claimedModule: 'apps.de\nmo' }], {})).toEqual(['de mo']);
+  });
 });
 
 describe('describeEntry', () => {

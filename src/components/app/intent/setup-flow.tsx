@@ -43,6 +43,7 @@ import { ConfigResolutionList } from './config-resolution-list';
 import { OtherFilesLeftOut, SetupOtherFiles } from './setup-other-files';
 import { UndoStays, staysAsItIs } from './undo-stays';
 import { plainRestoreWarnings, rowsOutsideAppSettings } from '@/lib/restore-entries';
+import { settingsLeftOut, settingsThatCanStayOut, type SettingsPlan } from '@/lib/left-out-settings';
 import { ConfigMigrationProgress } from './config-migration-progress';
 import { ProfileContentsModal } from './profile-contents-modal';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
@@ -339,8 +340,10 @@ function buildOnlyAppIds(
 
 interface ApplyResult {
   onlyAppIds?: string[];
-  /** The restore filter of this run; verify checks only what it names. */
+  /** The modules that the person ticked for this run; verify checks only these. */
   restoredModules?: string[];
+  /** True when the run also got the word for the files outside app settings. */
+  restoredOtherFiles?: boolean;
   success?: boolean;
   /**
    * True when the run was a preview that changed nothing. The results surface
@@ -588,6 +591,14 @@ export function SetupFlow({
   const otherFiles = manifestEntriesWord ? rowsOutsideAppSettings(previewResult?.restoreEntries) : [];
   const restoresOtherFiles = restoreIntent === 'apps-and-settings' && otherFilesTicked && otherFiles.length > 0;
   const previewSynthesizedAppIds = appIdSet(previewResult?.synthesizedAppIds);
+  const settingsPlan = (ticked: readonly string[], onlyAppIds: readonly string[] | undefined): SettingsPlan => ({
+    ticked,
+    onlyAppIds,
+    actions: previewResult?.actions,
+    configModuleMap: previewResult?.configModuleMap,
+    preferences: (previewResult?.settings ?? []).filter(isSelectableSetting),
+    displayNames: previewModuleDisplayNames,
+  });
   // Apply runs the same profile plan as its preview. Keep using preview
   // provenance because the apply result only streams item rows, not actions.
   const applySynthesizedAppIds = previewSynthesizedAppIds;
@@ -631,6 +642,9 @@ export function SetupFlow({
   const partialApply = applyResult?.outcome === 'partial';
   const unknownApply = isUnknownApplyOutcome(applyResult?.outcome);
   const runUndone = !!applyResult?.stateRunId && applyResult.stateRunId === undoneRunId;
+  const applyLeftOutSettings = applyResult && !runUndone
+    ? settingsLeftOut(settingsPlan(applyResult.restoredModules ?? [], applyResult.onlyAppIds), applyResult)
+    : [];
   let applyVerdict = 'Setup complete';
   if (unknownApply) applyVerdict = applyResult?.dryRun ? 'Preview result unknown' : 'Setup result unknown';
   else if (applyResult?.dryRun) {
@@ -930,9 +944,8 @@ export function SetupFlow({
       setApplyResult({
         ...result,
         onlyAppIds: options?.onlyAppIds,
-        restoredModules: options?.restoreIntent === 'apps-and-settings' 
-          ? [...(options.selectedModules ?? []), ...(options.manifestEntries ? [options.manifestEntries] : [])]
-          : [],
+        restoredModules: options?.restoreIntent === 'apps-and-settings' ? options.selectedModules ?? [] : [],
+        restoredOtherFiles: !!options?.manifestEntries,
       });
       setPhase('apply-done');
     } catch (err) {
@@ -1039,7 +1052,7 @@ export function SetupFlow({
         setPhase('undo-error');
       } else {
         setPhase('undo-done');
-        onUndoComplete?.(envelope.data);
+        if (envelope.data.revertCount > 0) onUndoComplete?.(envelope.data);
       }
     } catch (err) {
       setUndoError(err instanceof Error ? err.message : String(err));
@@ -1506,6 +1519,8 @@ export function SetupFlow({
           const pickerIdSet = new Set(pickerIds);
           const pickerEnabled = applyOnlySupported && pickerIds.length > 0;
           const pickerSelectedCount = pickerIds.filter((id) => selectedAppIds.has(id)).length;
+          // The same rule as the run: an app that `--only` cannot name turns the choice of apps off.
+          const leavesOutApps = pickerEnabled && pickerSelectedCount < pickerIds.length && !hasUnmappableInstallable(pickerActions);
           const manifestIdByEventKey = new Map<string, string>();
           if (pickerEnabled) {
             for (const a of pickerActions) {
@@ -1888,12 +1903,16 @@ export function SetupFlow({
                         </>
                       );
                     })()}
+                    {restoreIntent === 'apps-and-settings' && leavesOutApps && settingsThatCanStayOut(settingsPlan(
+                      selectedModules,
+                      buildOnlyAppIds(pickerActions, selectedAppIds, previewSynthesizedAppIds),
+                    )).map(sentence => <p key={sentence} className="text-xs text-foreground">{sentence}</p>)}
                     {restoreIntent === 'apps-and-settings' && otherFiles.length > 0 && (
                       <SetupOtherFiles
                         rows={otherFiles}
                         displayNames={previewModuleDisplayNames}
                         isSelectedModule={(id) => isSelectedConfigModule(id, selectedModules)}
-                        leavesOutApps={applyOnlySupported && pickerSelectedCount < pickerIds.length}
+                        leavesOutApps={leavesOutApps}
                         checked={otherFilesTicked}
                         onCheckedChange={setOtherFilesTicked}
                       />
@@ -2054,6 +2073,9 @@ export function SetupFlow({
                     <p className="text-sm font-medium">
                       {applyVerdict}
                     </p>
+                    {applyLeftOutSettings.map(sentence => (
+                      <p key={sentence} className="text-xs mt-0.5">{sentence}</p>
+                    ))}
                     {!runUndone && applyResult.appEvents.length === 0 && applyDisplayAppCounts.total > 0 && (
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {applyResult.dryRun
@@ -2082,7 +2104,7 @@ export function SetupFlow({
                 )}
 
                 {!runUndone && <CommandWarningList warnings={plainRestoreWarnings(applyResult.warnings, applyResult.restoreEntries, applyModuleDisplayNames)} actions={applyResult.actions} />}
-                {!runUndone && manifestEntriesWord && applyResult.restoredModules?.includes(manifestEntriesWord) && (
+                {!runUndone && applyResult.restoredOtherFiles && (
                   <OtherFilesLeftOut
                     rows={rowsOutsideAppSettings(applyResult.restoreEntries)}
                     displayNames={applyModuleDisplayNames}
@@ -2470,6 +2492,7 @@ export function SetupFlow({
             (r) => r.status !== 'skip' && r.status !== 'skipped' && !staysAsItIs(r),
           );
           const actionableCount = actionableItems.length;
+          const changesSomething = actionableCount > 0 || undoDryRunData.revertCount > 0;
           return (
           <motion.div
             key="undo-confirm"
@@ -2478,15 +2501,17 @@ export function SetupFlow({
             exit={{ opacity: 0, y: -8 }}
             transition={transition}
           >
-            <Card className="border-l-2 border-l-amber-500/50">
+            <Card className={`border-l-2 ${changesSomething ? 'border-l-amber-500/50' : 'border-l-muted-foreground/30'}`}>
               <CardContent className="py-6 px-6">
                 <div className="flex items-center gap-3 mb-4">
-                  <RotateCcw className="h-5 w-5 text-amber-500" />
+                  <RotateCcw className={`h-5 w-5 ${changesSomething ? 'text-amber-500' : 'text-muted-foreground'}`} />
                   <div>
-                    <p className="text-sm font-medium">Undo settings changes</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {actionableCount} {actionableCount === 1 ? 'setting' : 'settings'} will be restored to how they were before your last setup
-                    </p>
+                    <p className="text-sm font-medium">{changesSomething ? 'Undo settings changes' : 'This undo changes nothing'}</p>
+                    {changesSomething && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {actionableCount} {actionableCount === 1 ? 'setting' : 'settings'} will be restored to how they were before your last setup
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -2508,9 +2533,11 @@ export function SetupFlow({
 
                 <UndoStays data={undoDryRunData} />
 
-                <p className="text-xs text-amber-500 mb-4">
-                  Undo backs up the current files first, then replaces them.
-                </p>
+                {changesSomething && (
+                  <p className="text-xs text-amber-500 mb-4">
+                    Undo backs up the current files first, then replaces them.
+                  </p>
+                )}
 
                 <DetailsDisclosure title="Details">
                   <div className="space-y-1 text-xs text-muted-foreground">
@@ -2529,14 +2556,16 @@ export function SetupFlow({
                 </DetailsDisclosure>
 
                 <div className="flex items-center gap-3 mt-6">
-                  <Button
-                    onClick={handleExecuteUndo}
-                    className="bg-amber-600 hover:bg-amber-700 text-white"
-                  >
-                    Undo
-                  </Button>
+                  {changesSomething && (
+                    <Button
+                      onClick={handleExecuteUndo}
+                      className="bg-amber-600 hover:bg-amber-700 text-white"
+                    >
+                      Undo
+                    </Button>
+                  )}
                   <Button variant="ghost" onClick={handleBackToProfiles}>
-                    Cancel
+                    {changesSomething ? 'Cancel' : 'Back to profiles'}
                   </Button>
                 </div>
               </CardContent>
@@ -2579,16 +2608,24 @@ export function SetupFlow({
             exit={{ opacity: 0, y: -8 }}
             transition={transition}
           >
-            <Card className="border-l-2 border-l-green-500/50">
+            <Card className={`border-l-2 ${undoExecuteData.revertCount > 0 ? 'border-l-green-500/50' : 'border-l-muted-foreground/30'}`}>
               <CardContent className="py-6 px-6">
                 <div className="flex items-center gap-3 mb-4">
-                  <CheckCircle2 className="h-5 w-5 text-green-500" />
+                  {undoExecuteData.revertCount > 0
+                    ? <CheckCircle2 className="h-5 w-5 text-green-500" />
+                    : <Info className="h-5 w-5 text-muted-foreground" />}
                   <div>
-                    <p className="text-sm font-medium">Changes undone</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {undoExecuteData.revertCount} {undoExecuteData.revertCount === 1 ? 'setting' : 'settings'} restored successfully
-                      {undoExecuteData.skipCount > 0 && ` · ${undoExecuteData.skipCount} skipped`}
-                    </p>
+                    <p className="text-sm font-medium">{undoExecuteData.revertCount > 0 ? 'Changes undone' : 'Nothing was undone'}</p>
+                    {(undoExecuteData.revertCount > 0 || undoExecuteData.skipCount > 0) && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {[
+                          ...(undoExecuteData.revertCount > 0
+                            ? [`${undoExecuteData.revertCount} ${undoExecuteData.revertCount === 1 ? 'setting' : 'settings'} restored successfully`]
+                            : []),
+                          ...(undoExecuteData.skipCount > 0 ? [`${undoExecuteData.skipCount} skipped`] : []),
+                        ].join(' · ')}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <UndoStays data={undoExecuteData} />
