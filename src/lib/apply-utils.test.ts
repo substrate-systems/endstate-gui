@@ -18,6 +18,7 @@ import {
   getActivityRowLabel,
   deriveCountersFromEvents,
   buildOnlyFlagValue,
+  buildRestoreFilterValue,
   UI_STATUS_MAP,
   type AppEvent,
   type RestoreStatusKey,
@@ -1226,5 +1227,29 @@ describe('apply-utils', () => {
     it('drops blank entries and duplicates while preserving order', () => {
       expect(buildOnlyFlagValue([' git-git ', '', 'firefox', 'git-git'])).toBe('git-git,firefox');
     });
+
+    it('refuses an id that would select other apps too', () => {
+      expect(() => buildOnlyFlagValue(['demo', 'notes,other'])).toThrow(/comma/);
+    });
+  });
+
+  describe('buildRestoreFilterValue', () => {
+    it('joins the ticked modules, and the word only when it is given', () => {
+      expect(buildRestoreFilterValue(['apps.demo', 'windows-settings.mouse'])).toBe('apps.demo,windows-settings.mouse');
+      expect(buildRestoreFilterValue(['apps.demo'], '_manifest')).toBe('apps.demo,_manifest');
+      expect(buildRestoreFilterValue([], '_manifest')).toBe('_manifest');
+    });
+
+    it('is null when nothing is ticked', () => {
+      expect(buildRestoreFilterValue(undefined)).toBe(null);
+      expect(buildRestoreFilterValue([])).toBe(null);
+    });
+
+    it.each(['_manifest', ' _manifest', 'apps.demo,_manifest', 'apps.demo _manifest', 'apps.demo\n', '', undefined])(
+      'refuses %j as a module, with and without the word', (id) => {
+        expect(() => buildRestoreFilterValue([id as string])).toThrow(/does not accept/);
+        expect(() => buildRestoreFilterValue(['apps.demo', id as string], '_manifest')).toThrow(/does not accept/);
+      },
+    );
   });
 });

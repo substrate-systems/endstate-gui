@@ -15,6 +15,7 @@
     "dryRun",
     "manifest",
     "outcome",
+    "restoreEntries",
     "restoreModulesAvailable",
     "stateRunId",
     "summary"

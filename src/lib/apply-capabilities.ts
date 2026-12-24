@@ -31,6 +31,16 @@ export function engineSupportsApplyRestoreTarget(
   return engineSupportsCommandFlag(caps, 'apply', '--restore-target');
 }
 
+/**
+ * The engine's word that adds the files of no app's settings to a restore
+ * filter, or undefined for an engine that restores them whatever the filter is.
+ */
+export function manifestEntriesWord(
+  caps: EndstateCapabilitiesData | null | undefined,
+): string | undefined {
+  return caps?.features?.restoreFilter?.manifestEntries || undefined;
+}
+
 export function engineSupportsCommandFlag(
   caps: EndstateCapabilitiesData | null | undefined,
   command: 'apply' | 'verify' | 'capture' | 'revert',

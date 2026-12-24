@@ -209,8 +209,9 @@ async function installConnectedJourneyFixture(page: Page) {
               skippedFiltered: 0,
             },
             items: [item],
-            actions: [{ id: appRef, ref: appRef, status: isPreview ? 'to_install' : 'installed' }],
-            restoreModulesAvailable: [{ id: moduleId, displayName: settingsDisplayName }],
+            actions: [{ id: appRef, ref: appRef, name: appName, status: isPreview ? 'to_install' : 'installed' }],
+            // The engine names a captured set in its rows only, not in `restoreModulesAvailable`.
+            restoreEntries: [{ type: 'config-set', source: './configs/capture-1', captureId: 'capture-1', configSetId, module: moduleId, selected: true }],
             configModuleMap: { [appRef]: moduleId },
             restoreSummary: isPreview
               ? undefined
@@ -443,8 +444,8 @@ test.describe('capture artifact flow regression', () => {
     await importedCard.getByRole('button', { name: 'Review setup' }).click();
     await expect(page.getByText('Preview complete')).toBeVisible();
     await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-    await expect(page.getByRole('checkbox', { name: connectedSettingsDisplayName })).toBeVisible();
-    await page.getByRole('checkbox', { name: connectedSettingsDisplayName }).click();
+    await expect(page.getByRole('checkbox', { name: connectedAppName })).toBeVisible();
+    await page.getByRole('checkbox', { name: connectedAppName }).click();
     await page.getByTestId('setup-flow-apply').click();
 
     await expect(page.getByText('Setup complete')).toBeVisible();

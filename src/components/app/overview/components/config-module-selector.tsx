@@ -99,7 +99,7 @@ export function ConfigModuleSelector({
                 htmlFor={`config-module-${mod.id}`}
                 className="flex-1 flex items-center justify-between text-sm cursor-pointer"
               >
-                <span>{mod.displayName}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{mod.displayName}</span>
                 {mod.entries > 0 && (
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {mod.entries} {mod.entries === 1 ? entryNoun.singular : entryNoun.plural}

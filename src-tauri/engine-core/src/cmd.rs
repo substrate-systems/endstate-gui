@@ -1141,6 +1141,10 @@ fn validate_v2_config_captures(
                 ));
             }
         }
+        let capture_module = required_object(capture, "captureModule")?;
+        let module_schema = capture_module
+            .get("schemaVersion")
+            .and_then(serde_json::Value::as_i64);
         match required_string(evidence, "type")? {
             "package" => {
                 for field in ["backend", "ref"] {
@@ -1152,6 +1156,26 @@ fn validate_v2_config_captures(
                 }
             }
             "path" => {}
+            // A setting of the Linux desktop itself. It names no package.
+            "desktop" => {
+                let text = |field: &str| {
+                    evidence
+                        .get(field)
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                };
+                if module_schema != Some(3)
+                    || !matches!(text("backend"), "gsettings" | "kconfig")
+                    || text("platform") != "linux"
+                    || ["appId", "ref", "driver"]
+                        .iter()
+                        .any(|field| !text(field).is_empty())
+                {
+                    return Err(format!(
+                        "configCaptures[{capture_index}].sourceInstance.evidence desktop requires a Linux desktop backend without package identity"
+                    ));
+                }
+            }
             unsupported => {
                 return Err(format!(
                     "configCaptures[{capture_index}].sourceInstance.evidence.type {unsupported:?} is unsupported"
@@ -1166,15 +1190,41 @@ fn validate_v2_config_captures(
             ));
         }
 
-        let capture_module = required_object(capture, "captureModule")?;
-        if capture_module
-            .get("schemaVersion")
-            .and_then(serde_json::Value::as_i64)
-            != Some(2)
-        {
-            return Err(format!(
-                "configCaptures[{capture_index}].captureModule.schemaVersion must be the integer 2"
-            ));
+        match module_schema {
+            Some(2) => {
+                if capture
+                    .get("sourcePlatform")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|platform| !platform.is_empty())
+                {
+                    return Err(format!(
+                        "configCaptures[{capture_index}].sourcePlatform requires captureModule.schemaVersion 3"
+                    ));
+                }
+            }
+            // Such a module exists for several systems, so the capture names the one it is from.
+            Some(3) => {
+                let source_platform = required_string(capture, "sourcePlatform")?;
+                if !matches!(source_platform, "windows" | "linux" | "darwin") {
+                    return Err(format!(
+                        "configCaptures[{capture_index}].sourcePlatform {source_platform:?} is unsupported"
+                    ));
+                }
+                if evidence
+                    .get("platform")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|platform| !platform.is_empty() && platform != source_platform)
+                {
+                    return Err(format!(
+                        "configCaptures[{capture_index}].sourceInstance.evidence.platform must match sourcePlatform"
+                    ));
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "configCaptures[{capture_index}].captureModule.schemaVersion must be the integer 2 or 3"
+                ));
+            }
         }
         let content_hash = required_string(capture_module, "contentHash")?;
         if !lowercase_sha256(content_hash) {
@@ -2212,6 +2262,95 @@ mod profile_validation_tests {
 
             assert!(result.valid, "version {version}: {:?}", result.errors);
             assert_eq!(result.summary.expect("summary").version, version);
+        }
+    }
+
+    /// The shape that a Linux save gives for a setting of the desktop itself.
+    fn desktop_capture() -> serde_json::Value {
+        let mut value = valid_v2_value();
+        let capture = first_config_capture_mut(&mut value);
+        capture.insert("moduleId".to_string(), json!("desktop.example-clock"));
+        capture.insert("sourcePlatform".to_string(), json!("linux"));
+        capture.insert(
+            "sourceInstance".to_string(),
+            json!({
+                "id": format!("instance-{}", "a".repeat(64)),
+                "detectorId": "session",
+                "rawVersion": "50.1",
+                "normalizedVersion": "50.1",
+                "evidence": { "type": "desktop", "backend": "gsettings", "platform": "linux" }
+            }),
+        );
+        capture["captureModule"]["schemaVersion"] = json!(3);
+        capture["captureModule"]["snapshotPath"] =
+            json!("provenance/modules/desktop.example-clock.json");
+        value
+    }
+
+    #[test]
+    fn accepts_the_captures_that_the_engine_writes_with_module_schema_3() {
+        for backend in ["gsettings", "kconfig"] {
+            let mut value = desktop_capture();
+            first_config_capture_mut(&mut value)["sourceInstance"]["evidence"]["backend"] =
+                json!(backend);
+            let result = validate_profile_object(&value);
+            assert!(result.valid, "{backend}: {:?}", result.errors);
+        }
+        for platform in ["windows", "linux", "darwin"] {
+            let mut value = valid_v2_value();
+            let capture = first_config_capture_mut(&mut value);
+            capture.insert("sourcePlatform".to_string(), json!(platform));
+            capture["sourceInstance"]["evidence"] = json!({ "type": "path", "platform": platform });
+            capture["captureModule"]["schemaVersion"] = json!(3);
+            let result = validate_profile_object(&value);
+            assert!(result.valid, "{platform}: {:?}", result.errors);
+        }
+    }
+
+    #[test]
+    fn rejects_schema_3_captures_that_the_engine_refuses() {
+        type Mutation = fn(&mut serde_json::Map<String, serde_json::Value>);
+        let cases: Vec<(&str, Mutation)> = vec![
+            ("no source platform", |capture| {
+                capture.remove("sourcePlatform");
+            }),
+            ("unknown source platform", |capture| {
+                capture.insert("sourcePlatform".to_string(), json!("plan9"));
+                capture["sourceInstance"]["evidence"] = json!({ "type": "path" });
+            }),
+            ("desktop of another platform", |capture| {
+                capture.insert("sourcePlatform".to_string(), json!("windows"));
+                capture["sourceInstance"]["evidence"]["platform"] = json!("windows");
+            }),
+            ("evidence of another platform", |capture| {
+                capture["sourceInstance"]["evidence"] =
+                    json!({ "type": "path", "platform": "windows" });
+            }),
+            ("unknown desktop backend", |capture| {
+                capture["sourceInstance"]["evidence"]["backend"] = json!("registry");
+            }),
+            ("desktop evidence with a package", |capture| {
+                capture["sourceInstance"]["evidence"]["ref"] = json!("Example.App");
+            }),
+            ("desktop evidence with schema 2", |capture| {
+                capture["captureModule"]["schemaVersion"] = json!(2);
+                capture.remove("sourcePlatform");
+            }),
+            ("source platform with schema 2", |capture| {
+                capture["sourceInstance"]["evidence"] = json!({ "type": "path" });
+                capture["captureModule"]["schemaVersion"] = json!(2);
+            }),
+            ("schema 4", |capture| {
+                capture["captureModule"]["schemaVersion"] = json!(4);
+            }),
+        ];
+        for (label, mutate) in cases {
+            let mut value = desktop_capture();
+            mutate(first_config_capture_mut(&mut value));
+            assert!(
+                !validate_profile_object(&value).valid,
+                "{label} was accepted"
+            );
         }
     }
 

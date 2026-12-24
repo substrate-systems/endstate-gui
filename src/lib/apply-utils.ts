@@ -1,7 +1,7 @@
 import type { ApplyAction, ApplyItem, RestoreResultStatus } from '../types';
 import { packageRowIdentity } from './source-inventory';
 import type { EngineItemStatus, ItemEvent, EnginePhase } from './streaming-events';
-import type { SettingsKind } from './settings-kind';
+import { isModuleId, type SettingsKind } from './settings-kind';
 
 /**
  * Canonical status keys used for filtering and internal logic.
@@ -852,13 +852,25 @@ export function isAllAlreadyPresent(
 }
 
 /**
+ * Build the value of `--restore-filter` from the ticked modules, and the engine's word for the files outside app
+ * settings when the person ticked them. Null when nothing is ticked: the engine rejects an empty filter. It throws
+ * for a text that is no module ID, because that text could select more than the person ticked.
+ */
+export function buildRestoreFilterValue(moduleIds: readonly string[] | undefined, manifestEntries?: string): string | null {
+  if (!(moduleIds ?? []).every(isModuleId)) {
+    throw new Error('This setup names settings in a way that Endstate does not accept. Nothing was changed.');
+  }
+  return [...(moduleIds ?? []), ...(manifestEntries ? [manifestEntries] : [])].join(',') || null;
+}
+
+/**
  * Build the value for `apply --only <ids>` from the selected manifest app ids.
  *
  * Pure presentation-to-CLI translation: blank entries are dropped and
  * duplicates removed. The GUI must never emit an empty/blank `--only` (the
  * engine rejects it with MANIFEST_VALIDATION_ERROR), so this returns null
  * when the input yields no ids — callers must then OMIT the flag entirely,
- * leaving behavior unchanged.
+ * leaving behavior unchanged. An ID with a comma would select other apps too, so it throws.
  */
 export function buildOnlyFlagValue(ids: string[] | undefined | null): string | null {
   if (!ids || ids.length === 0) return null;
@@ -866,6 +878,9 @@ export function buildOnlyFlagValue(ids: string[] | undefined | null): string | n
   const out: string[] = [];
   for (const raw of ids) {
     const id = raw.trim();
+    if (id.includes(',')) {
+      throw new Error('This setup has an app whose ID holds a comma, so Endstate can only set up all of its apps together. Select all apps and try again. Nothing was changed.');
+    }
     if (id && !seen.has(id)) {
       seen.add(id);
       out.push(id);

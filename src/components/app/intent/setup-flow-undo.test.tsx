@@ -878,3 +878,92 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     expect(screen.queryByText('Nothing to undo')).toBeNull();
   });
 });
+
+describe('SetupFlow — what an undo leaves as it is', () => {
+  const kept = {
+    id: 'k', targetPath: 'C:\\Demo\\linked.json', type: 'revert', status: 'kept',
+    reason: 'the target is a link now', remediation: 'Its earlier content is in C:\\copies\\linked.json.',
+  };
+  const undone = { id: 'u', targetPath: 'C:\\Demo\\settings.json', type: 'revert', status: 'dry-run', reason: null };
+  const stopped = { code: 'restore_stopped_early', message: 'An earlier restore stopped before it finished.' };
+
+  it('counts only what it changes, and lists what stays with the reason, before and after', async () => {
+    const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertCount: 1, keptCount: 1, results: [undone, kept], warnings: [stopped] }));
+    const onUndoExecute = vi.fn().mockResolvedValue(makeRevertResult({ revertCount: 1, keptCount: 1, results: [{ ...undone, status: 'reverted' }, kept], warnings: [stopped] }));
+    renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={onUndoExecute} pendingUndo />);
+
+    expect(await screen.findByText(/^1 setting will be restored/)).toBeInTheDocument();
+    const expectStays = () => {
+      const list = screen.getByRole('list', { name: 'Stays as it is' });
+      expect(list).toHaveTextContent('C:\\Demo\\linked.json');
+      expect(list).toHaveTextContent('the target is a link now');
+      expect(list).toHaveTextContent('Its earlier content is in C:\\copies\\linked.json.');
+      expect(list).not.toHaveTextContent('settings.json');
+      expect(screen.getByText(stopped.message)).toBeInTheDocument();
+    };
+    expectStays();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+    expectStays();
+  });
+
+  it('says that an undo changes nothing, and offers no button while no run can be closed', async () => {
+    const pending = { ...kept, status: 'pending' };
+    const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertedRestoreRunId: null, revertCount: 0, pendingCount: 1, results: [pending] }));
+    renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={vi.fn()} pendingUndo />);
+    expect(await screen.findByText('This undo changes nothing.')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Stays as it is' })).toHaveTextContent('C:\\Demo\\linked.json');
+    expect(screen.queryByRole('button', { name: /^(Undo|Skip this setup)$/ })).toBeNull();
+    expect(screen.queryByText(/will be restored|Undo backs up|Skip it/)).toBeNull();
+  });
+
+  // The engine undoes the newest open setup. A revert closes it also when it changes no setting.
+  it('can skip a setup that has nothing to undo, and then undo the one before it', async () => {
+    const open = [
+      { revertedRestoreRunId: 'second', revertCount: 0, keptCount: 2, results: [kept, { ...kept, targetPath: 'C:\\Demo\\linked-too.json' }] },
+      { revertedRestoreRunId: 'first', revertCount: 1, results: [undone] },
+    ];
+    const onUndoDryRun = vi.fn(async () => makeRevertResult({ dryRun: true, ...(open[0] ?? { revertedRestoreRunId: null, revertCount: 0, results: [] }) }));
+    const onUndoExecute = vi.fn(async () => makeRevertResult(open.shift()));
+    const onUndoComplete = vi.fn();
+    renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={onUndoExecute} onUndoComplete={onUndoComplete} pendingUndo />);
+
+    expect(await screen.findByText('This undo changes nothing.')).toBeInTheDocument();
+    expect(screen.getByText('Skip it to reach the setup before it.')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Stays as it is' })).toHaveTextContent('C:\\Demo\\linked-too.json');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.queryByText(/will be restored|Undo backs up/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Skip this setup' }));
+
+    expect(await screen.findByText('Nothing was undone')).toBeInTheDocument();
+    expect(screen.getByText('This setup is skipped.')).toBeInTheDocument();
+    expect(onUndoComplete).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Look at the undo before it' }));
+
+    expect(await screen.findByText(/^1 setting will be restored/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Changes undone')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Look at the undo before it' })).toBeNull();
+    expect(onUndoExecute).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not call an undo done when it changed nothing', async () => {
+    const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertCount: 1, results: [undone] }));
+    const onUndoExecute = vi.fn().mockResolvedValue(makeRevertResult({ revertCount: 0, keptCount: 1, results: [kept] }));
+    const onUndoComplete = vi.fn();
+    renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={onUndoExecute} onUndoComplete={onUndoComplete} pendingUndo />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Nothing was undone')).toBeInTheDocument();
+    expect(screen.queryByText(/Changes undone|restored successfully/)).toBeNull();
+    expect(onUndoComplete).not.toHaveBeenCalled();
+    expect(screen.getByRole('list', { name: 'Stays as it is' })).toBeInTheDocument();
+  });
+
+  it('offers the undo of an interrupted restore, which names no finished run', async () => {
+    const onUndoDryRun = vi.fn().mockResolvedValue(makeRevertResult({ dryRun: true, revertedRestoreRunId: null, revertCount: 1, results: [undone] }));
+    renderWithProviders(<SetupFlow {...baseProps} onUndoDryRun={onUndoDryRun} onUndoExecute={vi.fn()} pendingUndo />);
+    expect(await screen.findByText('Undo settings changes')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing to undo')).toBeNull();
+  });
+});

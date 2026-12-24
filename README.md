@@ -12,9 +12,9 @@ Endstate is governed by a set of public principles documented in the engine repo
 
 [![CI](https://github.com/substrate-systems/endstate-gui/actions/workflows/ci.yml/badge.svg)](https://github.com/substrate-systems/endstate-gui/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/substrate-systems/endstate-gui?display_name=tag&label=release)](https://github.com/substrate-systems/endstate-gui/releases/latest)
-![engine pin](https://img.shields.io/badge/engine-v2.35.8-blue)
+![engine pin](https://img.shields.io/badge/engine-v2.39.0-blue)
 
-Endstate GUI is released and actively maintained. Download the latest signed installer from [Releases](https://github.com/substrate-systems/endstate-gui/releases/latest). The installer is the only download: it bundles the Endstate engine, so you do not install the CLI separately.
+Endstate GUI is released and actively maintained. Download the latest installer from [Releases](https://github.com/substrate-systems/endstate-gui/releases/latest). The Windows installers are not signed, so Windows may show a warning when you start one; only the app's own update files carry a signature, which the app checks. The installer is the only download: it bundles the Endstate engine, so you do not install the CLI separately.
 
 ## Development Prerequisites
 
@@ -238,7 +238,7 @@ After install on a clean machine:
 
 ## Code Signing Policy
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+The `.exe` and `.msi` installers are not signed yet. When they are, this policy applies: free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 **Team roles:**
 - Committers and reviewers: [Hugo Ander Kivi](https://github.com/Artexis10)

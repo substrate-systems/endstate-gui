@@ -156,14 +156,22 @@ test('MSI inventory reconstruction follows component and directory target paths'
   ]);
 });
 
-test('catalog smoke envelope requires the pinned restore module to load', () => {
+test('catalog smoke envelope requires the catalog module of the package to load', () => {
   assert.equal(typeof installerAudit.validateCatalogSmokeEnvelope, 'function');
   assert.doesNotThrow(() => installerAudit.validateCatalogSmokeEnvelope({
     success: true,
-    data: { restoreModulesAvailable: [{ id: 'apps.git' }] },
+    data: { packageModuleMap: { 'winget:Git.Git': ['apps.git'] } },
   }));
-  assert.throws(
-    () => installerAudit.validateCatalogSmokeEnvelope({ success: true, data: {} }),
-    /apps\.git/,
-  );
+  for (const data of [
+    {},
+    { packageModuleMap: {} },
+    { packageModuleMap: { 'winget:Git.Git': ['apps.other'] } },
+    { packageModuleMap: { 'winget:Other.App': ['apps.git'] } },
+    { restoreModulesAvailable: [{ id: 'apps.git' }] },
+  ]) {
+    assert.throws(
+      () => installerAudit.validateCatalogSmokeEnvelope({ success: true, data }),
+      /apps\.git/,
+    );
+  }
 });

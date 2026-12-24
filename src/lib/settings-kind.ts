@@ -23,6 +23,15 @@ function moduleTier(moduleId: string): string | null {
   return dot > 0 ? moduleId.slice(0, dot) : null;
 }
 
+/**
+ * Whether a text can be the ID of a settings module. A setup can write any text where its module ID belongs, and
+ * the engine takes a list with commas, so only such an ID may stand in one. A reserved word of the engine starts
+ * with `_` and is no ID.
+ */
+export function isModuleId(id: unknown): id is string {
+  return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id);
+}
+
 export function settingsKind(moduleId: string): SettingsKind {
   const tier = moduleTier(moduleId.trim());
   if (tier === null || tier === APP_TIER) return 'app';
