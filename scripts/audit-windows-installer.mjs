@@ -125,10 +125,10 @@ export function validateCatalogSmokeEnvelope(envelope) {
   if (!envelope || envelope.success !== true) {
     throw new Error(`packaged engine catalog smoke failed: ${envelope?.error?.message ?? 'unsuccessful envelope'}`);
   }
-  const restoreModules = Array.isArray(envelope.data?.restoreModulesAvailable)
-    ? envelope.data.restoreModulesAvailable
-    : [];
-  if (!restoreModules.some(module => module?.id === 'apps.git')) {
+  // `restoreModulesAvailable` lists only modules with settings in the setup, and apps.git has none.
+  // The package map names each module of the catalogue that matches an app.
+  const owners = envelope.data?.packageModuleMap?.['winget:Git.Git'];
+  if (!Array.isArray(owners) || !owners.includes('apps.git')) {
     throw new Error('packaged engine did not load expected catalog module apps.git');
   }
 }
