@@ -128,7 +128,8 @@ test('the Linux build runs under the same condition as the Windows build, after 
   const upload = build.steps.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
   assert.equal(upload.with.releaseDraft, true);
   assert.equal(upload.with.tagName, '${{ inputs.tag_name }}');
-  assert.equal(upload.with.args, '--bundles appimage,deb,rpm');
+  // No AppImage: it packs system libraries, and their licences ask for more than the release brings.
+  assert.equal(upload.with.args, '--bundles deb,rpm');
   assert.equal(linux.jobs.lifecycle.needs, 'build');
 
   // The package audit runs after the upload, so the signed packages are the ones audited.
@@ -198,9 +199,9 @@ test('a release builds with the pull-request command and no secret, then signs, 
   const check = (await loadWorkflow('bundle-check')).jobs;
   const platforms = [
     { release: (await loadWorkflow('release-please')).jobs.build, tested: check['tauri-bundle'], bundles: 'msi,nsis' },
-    { release: (await loadWorkflow('release-linux')).jobs.build, tested: check['tauri-bundle-linux'], bundles: 'appimage,deb,rpm' },
+    { release: (await loadWorkflow('release-linux')).jobs.build, tested: check['tauri-bundle-linux'], bundles: 'deb,rpm', onlyTested: 'appimage,' },
   ];
-  for (const { release, tested, bundles } of platforms) {
+  for (const { release, tested, bundles, onlyTested = '' } of platforms) {
     const only = (steps, matches) => {
       const found = steps.filter(matches);
       assert.equal(found.length, 1, `${bundles}: expected one matching step`);
@@ -211,7 +212,7 @@ test('a release builds with the pull-request command and no secret, then signs, 
     const sign = only(release.steps, (step) => /sign-installers/.test(step.run ?? ''));
     const upload = only(release.steps, (step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
 
-    assert.equal(build.run, only(tested.steps, buildsApp).run);
+    assert.equal(build.run, only(tested.steps, buildsApp).run.replace(`--bundles ${onlyTested}`, '--bundles '));
     assert.ok(build.run.includes(`--bundles ${bundles} `));
     assert.doesNotMatch(JSON.stringify(build), /secrets\.|github\.token/);
 

@@ -1,13 +1,18 @@
 name: release-linux
 
-# Builds, signs and uploads the Linux packages (AppImage, deb and rpm) to a
-# draft GitHub release, audits the uploaded packages, then installs the deb and
-# rpm. The audit and the install checks run after tauri-action has uploaded, so a
-# failed audit leaves the packages on the release; the release stays a draft, and
-# this workflow fails, so the publish job never runs. The release build
+# Builds, signs and uploads the Linux packages (deb and rpm) to a draft GitHub
+# release, audits the uploaded packages, then installs both. The audit and the
+# install checks run after tauri-action has uploaded, so a failed audit leaves
+# the packages on the release; the release stays a draft, and this workflow
+# fails, so the publish job never runs. The release build
 # (release-please.yml) and the rehearsal (release-rehearsal.yml) both call it,
 # so a rehearsal proves the same steps that a release runs. This workflow
 # never publishes; the caller decides what happens to the draft.
+#
+# No AppImage: it carries copies of the system's libraries. The LGPL 2.1 lets a
+# release pass those on only with their licence texts and with their exact
+# source, offered from the same place as the package. A deb and an rpm carry no
+# such copies. bundle-check still builds and tests the AppImage.
 #
 # tauri-action rewrites latest.json by reading the copy on the release and
 # adding its own entries. Two builds writing it at once would lose one set of
@@ -38,7 +43,7 @@ permissions:
 
 jobs:
   build:
-    # ubuntu-22.04 keeps the AppImage's glibc floor low enough for current distributions.
+    # ubuntu-22.04 keeps the packages' glibc floor low enough for current distributions.
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -62,12 +67,10 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      # The command that bundle-check runs on a pull request. It gets neither the
-      # signing key nor a token; `createUpdaterArtifacts` off means "do not sign yet".
+      # The command that bundle-check runs on a pull request, without the AppImage.
+      # It gets neither the signing key nor a token; `createUpdaterArtifacts` off means "do not sign yet".
       - name: Build Tauri packages
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: 1
-        run: npm run tauri build -- --bundles appimage,deb,rpm --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        run: npm run tauri build -- --bundles deb,rpm --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       # The only step of this job that holds the signing key.
       - name: Sign the packages for the in-app update
@@ -75,7 +78,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: node scripts/sign-installers.mjs --bundles appimage,deb,rpm
+        run: node scripts/sign-installers.mjs --bundles deb,rpm
 
       # The action uploads the packages and their signatures and extends latest.json.
       # It always runs a build command first: here one that only checks the signatures.
@@ -88,7 +91,7 @@ jobs:
           tauriScript: node scripts/sign-installers.mjs --check
           tagName: ${{ inputs.tag_name }}
           releaseDraft: true
-          args: --bundles appimage,deb,rpm
+          args: --bundles deb,rpm
 
       - uses: ./.github/actions/audit-linux-packages
 

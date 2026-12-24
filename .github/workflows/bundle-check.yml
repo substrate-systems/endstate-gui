@@ -198,6 +198,8 @@ jobs:
         run: npm run tauri build -- --bundles appimage,deb,rpm --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - uses: ./.github/actions/audit-linux-packages
+        with:
+          appimage: true
 
   # Installs the deb that tauri-bundle-linux just built, upgrades and removes it, and installs, reinstalls and removes the rpm.
   linux-package-lifecycle:

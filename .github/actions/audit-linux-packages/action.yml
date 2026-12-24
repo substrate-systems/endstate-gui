@@ -1,8 +1,13 @@
 name: Audit Linux packages
 description: >
-  Finds the AppImage, deb and rpm that a Tauri build produced, audits them and
+  Finds the deb and rpm, and with `appimage` the AppImage, that a Tauri build produced, audits them and
   keeps each as a short-lived workflow artifact. One definition for the
   pull-request bundle check and the release build.
+
+inputs:
+  appimage:
+    description: Whether the build made an AppImage. A release makes none, and then finding one is an error.
+    default: 'false'
 
 runs:
   using: composite
@@ -10,6 +15,8 @@ runs:
     - name: Collect packages
       id: packages
       shell: bash
+      env:
+        WITH_APPIMAGE: ${{ inputs.appimage }}
       run: |
         set -euo pipefail
         bundle_root=src-tauri/target/release/bundle
@@ -17,11 +24,13 @@ runs:
         appimages=("$bundle_root"/appimage/*.AppImage)
         debs=("$bundle_root"/deb/*.deb)
         rpms=("$bundle_root"/rpm/*.rpm)
-        if [ "${#appimages[@]}" -ne 1 ] || [ "${#debs[@]}" -ne 1 ] || [ "${#rpms[@]}" -ne 1 ]; then
-          echo "::error::Expected exactly one AppImage, one deb and one rpm under $bundle_root."
+        expected_appimages=0
+        if [ "$WITH_APPIMAGE" = true ]; then expected_appimages=1; fi
+        if [ "${#appimages[@]}" -ne "$expected_appimages" ] || [ "${#debs[@]}" -ne 1 ] || [ "${#rpms[@]}" -ne 1 ]; then
+          echo "::error::Expected exactly one deb, one rpm and $expected_appimages AppImage(s) under $bundle_root."
           exit 1
         fi
-        echo "appimage=${appimages[0]}" >> "$GITHUB_OUTPUT"
+        echo "appimage=${appimages[0]:-}" >> "$GITHUB_OUTPUT"
         echo "deb=${debs[0]}" >> "$GITHUB_OUTPUT"
         echo "rpm=${rpms[0]}" >> "$GITHUB_OUTPUT"
 
@@ -38,13 +47,13 @@ runs:
     # Extracts each package, checks the sidecar and the engine catalogue, then runs
     # the packaged sidecar against the packaged catalogue with a throwaway home.
     # The AppImage must also refuse to register a schedule inside its temporary mount.
-    - name: Audit and smoke AppImage, deb and rpm
+    - name: Audit and smoke the packages
       shell: bash
       env:
         APPIMAGE: ${{ steps.packages.outputs.appimage }}
         DEB: ${{ steps.packages.outputs.deb }}
         RPM: ${{ steps.packages.outputs.rpm }}
-      run: npm run engine:audit-linux-package -- "$DEB" "$RPM" "$APPIMAGE"
+      run: npm run engine:audit-linux-package -- "$DEB" "$RPM" ${APPIMAGE:+"$APPIMAGE"}
 
     - name: List deb contents outside the catalogue
       shell: bash
@@ -63,6 +72,7 @@ runs:
         rpm -qpl "$RPM" | grep -Ev '/engine/(modules|catalog|bundles)/.'
 
     - name: Upload AppImage
+      if: ${{ steps.packages.outputs.appimage != '' }}
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: endstate-linux-appimage

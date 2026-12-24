@@ -16,8 +16,12 @@ import { isMainModule } from './packaged-engine-checks.mjs';
 // Each bundle type maps to the extension of the installer file it produces.
 export const PLATFORMS = {
   windows: { key: 'windows-x86_64', bundles: { msi: '.msi', nsis: '.exe' } },
-  linux: { key: 'linux-x86_64', bundles: { appimage: '.AppImage', deb: '.deb', rpm: '.rpm' } },
+  linux: { key: 'linux-x86_64', bundles: { deb: '.deb', rpm: '.rpm' } },
 };
+
+// An AppImage carries copies of the system's libraries, whose licences ask for their texts and their exact source
+// beside it. Until a release brings those, an AppImage on it is a mistake.
+const WITHHELD = '.AppImage';
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
@@ -46,6 +50,10 @@ export function checkReleaseAssets({ repo, tag, platforms, assetNames, signature
     return ['latest.json has no platforms object'];
   }
   if (!SEMVER.test(String(latest.version))) errors.push(`latest.json version is not a bare semver: ${latest.version}`);
+
+  for (const name of names) {
+    if (name.endsWith(WITHHELD)) errors.push(`${name} must not be on a release: it packs system libraries without their licence texts and source`);
+  }
 
   // `extensions` is the one installer extension a bundle entry must point at, or the list a generic entry may use.
   function checkEntry(key, entry, extensions) {

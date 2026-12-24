@@ -7,16 +7,15 @@ const TAG = 'gui-v9.9.9';
 const REPO = 'substrate-systems/endstate-gui';
 const INSTALLERS = {
   windows: ['Endstate_9.9.9_x64_en-US.msi', 'Endstate_9.9.9_x64-setup.exe'],
-  linux: ['Endstate_9.9.9_amd64.AppImage', 'Endstate_9.9.9_amd64.deb', 'Endstate-9.9.9-1.x86_64.rpm'],
+  linux: ['Endstate_9.9.9_amd64.deb', 'Endstate-9.9.9-1.x86_64.rpm'],
 };
 const ENTRIES = {
   'windows-x86_64': INSTALLERS.windows[1],
   'windows-x86_64-msi': INSTALLERS.windows[0],
   'windows-x86_64-nsis': INSTALLERS.windows[1],
   'linux-x86_64': INSTALLERS.linux[0],
-  'linux-x86_64-appimage': INSTALLERS.linux[0],
-  'linux-x86_64-deb': INSTALLERS.linux[1],
-  'linux-x86_64-rpm': INSTALLERS.linux[2],
+  'linux-x86_64-deb': INSTALLERS.linux[0],
+  'linux-x86_64-rpm': INSTALLERS.linux[1],
 };
 const urlOf = name => `https://github.com/${REPO}/releases/download/${TAG}/${encodeURIComponent(name)}`;
 
@@ -47,9 +46,15 @@ test('a release that only the Windows build finished is not ready for Linux', ()
 
   assert.deepEqual(checkReleaseAssets({ ...release, platforms: ['windows'] }), []);
   const errors = checkReleaseAssets(release);
-  for (const needed of ['.AppImage installer', '.deb.sig signature', '.rpm installer', 'no linux-x86_64 entry', 'no linux-x86_64-appimage entry', 'no linux-x86_64-deb entry', 'no linux-x86_64-rpm entry']) {
+  for (const needed of ['.deb.sig signature', '.rpm installer', 'no linux-x86_64 entry', 'no linux-x86_64-deb entry', 'no linux-x86_64-rpm entry']) {
     assert.ok(errors.some(error => error.includes(needed)), `expected a problem naming "${needed}" in:\n${errors.join('\n')}`);
   }
+});
+
+test('an AppImage on a release is a problem, because it packs system libraries', () => {
+  const release = completeRelease();
+  release.assetNames.push('Endstate_9.9.9_amd64.AppImage');
+  assert.ok(checkReleaseAssets(release).some(error => error.startsWith('Endstate_9.9.9_amd64.AppImage must not be on a release')));
 });
 
 test('a Linux updater entry that cannot install what it points at is a problem', () => {
@@ -63,7 +68,7 @@ test('a Linux updater entry that cannot install what it points at is a problem',
   assert.ok(checkReleaseAssets(stale).some(error => error.includes('linux-x86_64-rpm signature differs')));
 
   const draftUrl = completeRelease();
-  draftUrl.latest.platforms['linux-x86_64-appimage'].url = 'https://github.com/substrate-systems/endstate-gui/releases/download/untagged-1234/Endstate_9.9.9_amd64.AppImage';
+  draftUrl.latest.platforms['linux-x86_64-deb'].url = 'https://github.com/substrate-systems/endstate-gui/releases/download/untagged-1234/Endstate_9.9.9_amd64.deb';
   assert.ok(checkReleaseAssets(draftUrl).some(error => error.includes('url is not an https download')));
 
   const missingAsset = completeRelease();
@@ -72,7 +77,7 @@ test('a Linux updater entry that cannot install what it points at is a problem',
 });
 
 test('an updater entry has to be an https download from this repository and this release', () => {
-  const deb = encodeURIComponent(INSTALLERS.linux[1]);
+  const deb = encodeURIComponent(INSTALLERS.linux[0]);
   const path = `${REPO}/releases/download/${TAG}/${deb}`;
   const elsewhere = {
     'no TLS': `http://github.com/${path}`,
