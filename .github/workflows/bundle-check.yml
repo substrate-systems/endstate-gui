@@ -37,7 +37,7 @@ jobs:
       reason: ${{ steps.policy.outputs.reason }}
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Collect pull-request paths
         shell: bash
@@ -82,7 +82,7 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Read ENGINE_VERSION
         id: read_engine_ver
@@ -106,7 +106,7 @@ jobs:
 
       # Shallow checkout of the engine repo at the pinned version to obtain the
       # resource files (modules/ and SCHEMA_VERSION) bundled into the installer.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: substrate-systems/endstate
           ref: v${{ steps.read_engine_ver.outputs.version }}
@@ -167,7 +167,7 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Read ENGINE_VERSION
         id: read_engine_ver
@@ -175,7 +175,7 @@ jobs:
 
       # Shallow checkout of the engine repo at the pinned version to obtain the
       # resource files (modules/, catalog/ and SCHEMA_VERSION) bundled into the packages.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: substrate-systems/endstate
           ref: v${{ steps.read_engine_ver.outputs.version }}

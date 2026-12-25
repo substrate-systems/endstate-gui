@@ -73,7 +73,7 @@ jobs:
       # of this repo relies on.
       - name: Check out Release PR branch to sync Cargo.lock
         if: github.event_name == 'push' && steps.release.outputs.pr
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.release.outputs.pr && fromJSON(steps.release.outputs.pr).headBranchName }}
           token: ${{ steps.app-token.outputs.token }}
@@ -152,7 +152,7 @@ jobs:
           TAG: ${{ needs.release-please.outputs.tag_name || github.event.inputs.tag_name }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=true --prerelease=false --latest=false
 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
 
@@ -217,7 +217,7 @@ jobs:
       # resource files (modules/ and SCHEMA_VERSION) bundled in the installer.
       # No build occurs here — the binary was downloaded above.
       # TODO: remove once the engine release publishes a modules asset directly.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: substrate-systems/endstate
           ref: v${{ steps.read_engine_ver.outputs.version }}
