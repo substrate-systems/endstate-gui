@@ -13,26 +13,28 @@ on:
         description: "Version to publish (e.g. 2.19.0); the gui-v<version> release must exist"
         required: true
 
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Derive version from tag or input
-        id: version
-        # Release tags look like "gui-v2.18.0" -> winget wants "2.18.0"
-        run: |
-          if [ -n "${{ github.event.inputs.version }}" ]; then
-            echo "value=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "value=${GITHUB_REF_NAME#gui-v}" >> "$GITHUB_OUTPUT"
-          fi
+permissions:
+  contents: read
 
+jobs:
+  sync-fork:
+    runs-on: ubuntu-latest
+    # No reviewers and no wait timer on this environment; a ref rule must allow main and the gui-v* tags, or the publish is skipped.
+    environment:
+      name: winget-fork-sync # holds WINGET_FORK_SYNC_TOKEN
+      deployment: false # no deployment record for each run
+    outputs:
+      fork_owner: ${{ steps.token.outputs.fork_owner }}
+      token_check: ${{ steps.token.outcome }}
+    steps:
       # The publish action can only push through the Artexis10/winget-pkgs fork.
       # An expired or under-scoped WINGET_TOKEN once failed there quietly, so
       # check the token first and fail with the fix in the message.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          sparse-checkout: scripts/check-winget-token.sh
+          sparse-checkout: |
+            scripts/check-winget-token.sh
+            scripts/sync-winget-fork.sh
           sparse-checkout-cone-mode: false
 
       - name: Check WINGET_TOKEN can publish through the winget-pkgs fork
@@ -41,8 +43,33 @@ jobs:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: bash scripts/check-winget-token.sh 0
 
+      - name: Sync the winget-pkgs fork
+        env:
+          FORK_OWNER: ${{ steps.token.outputs.fork_owner }}
+          GH_TOKEN: ${{ secrets.WINGET_FORK_SYNC_TOKEN }}
+        run: bash scripts/sync-winget-fork.sh
+
+  publish:
+    needs: sync-fork
+    # A refused sync turns the run red, but the publish is still tried: it needs the
+    # sync only when upstream changed a workflow file. A failed token check stops it.
+    if: ${{ !cancelled() && needs.sync-fork.outputs.token_check == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Derive version from tag or input
+        id: version
+        # Release tags look like "gui-v2.18.0" -> winget wants "2.18.0"
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            echo "value=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=${GITHUB_REF_NAME#gui-v}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish to WinGet
-        uses: vedantmgoyal9/winget-releaser@v2
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         with:
           identifier: SubstrateSystems.Endstate
           version: ${{ steps.version.outputs.value }}
@@ -51,4 +78,4 @@ jobs:
           installers-regex: '\.msi$'
           token: ${{ secrets.WINGET_TOKEN }}
           # The fork lives on the token owner's account, not on the repository owner.
-          fork-user: ${{ steps.token.outputs.fork_owner }}
+          fork-user: ${{ needs.sync-fork.outputs.fork_owner }}
