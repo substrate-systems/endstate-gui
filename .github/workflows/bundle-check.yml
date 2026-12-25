@@ -37,7 +37,7 @@ jobs:
       reason: ${{ steps.policy.outputs.reason }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Collect pull-request paths
         shell: bash
@@ -82,7 +82,7 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Read ENGINE_VERSION
         id: read_engine_ver
@@ -106,7 +106,7 @@ jobs:
 
       # Shallow checkout of the engine repo at the pinned version to obtain the
       # resource files (modules/ and SCHEMA_VERSION) bundled into the installer.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: substrate-systems/endstate
           ref: v${{ steps.read_engine_ver.outputs.version }}
@@ -114,11 +114,13 @@ jobs:
           fetch-depth: 1
           token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
 
       - name: Install npm dependencies
         run: npm ci
@@ -165,7 +167,7 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Read ENGINE_VERSION
         id: read_engine_ver
@@ -173,7 +175,7 @@ jobs:
 
       # Shallow checkout of the engine repo at the pinned version to obtain the
       # resource files (modules/, catalog/ and SCHEMA_VERSION) bundled into the packages.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: substrate-systems/endstate
           ref: v${{ steps.read_engine_ver.outputs.version }}
@@ -181,11 +183,13 @@ jobs:
           fetch-depth: 1
           token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
 
       - name: Install Tauri Linux build dependencies
         run: |
@@ -236,7 +240,7 @@ jobs:
       # Kept before the audit so a failing audit leaves the rpm to inspect.
       - name: Upload rpm
         if: ${{ always() && steps.packages.outputs.rpm != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: endstate-linux-rpm
           path: ${{ steps.packages.outputs.rpm }}
@@ -267,7 +271,7 @@ jobs:
           rpm -qpl "$RPM" | grep -Ev '/engine/(modules|catalog|bundles)/.'
 
       - name: Upload AppImage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: endstate-linux-appimage
           path: ${{ steps.packages.outputs.appimage }}
@@ -275,7 +279,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload deb
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: endstate-linux-deb
           path: ${{ steps.packages.outputs.deb }}

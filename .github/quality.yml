@@ -40,6 +40,7 @@ classes:
     - "src/lib/compat.ts"
     # CI that ships nothing (bundle-check builds unsigned installers, publishes none).
     - ".github/quality.yml"
+    - ".github/dependabot.yml"
     - ".github/FUNDING.yml"
     - ".github/workflows/ci.yml"
     - ".github/workflows/bundle-check.yml"

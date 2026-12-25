@@ -71,9 +71,9 @@ test('release workflow runs release automation only for pushes', async () => {
 
   assert.equal(releaseActions.length, 1, 'release-please must have one combined invocation');
   assert.equal(tokenStep.if, PUSH_ONLY);
-  assert.equal(tokenStep.uses, 'actions/create-github-app-token@v1');
+  assert.equal(tokenStep.uses.split('@')[0], 'actions/create-github-app-token');
   assert.equal(releaseStep.if, PUSH_ONLY);
-  assert.equal(releaseStep.uses, 'googleapis/release-please-action@v4');
+  assert.equal(releaseStep.uses.split('@')[0], 'googleapis/release-please-action');
   assert.equal(releaseStep.id, 'release');
 
   assert.equal(job.outputs.release_created, '${{ steps.release.outputs.release_created }}');
@@ -241,13 +241,18 @@ test('the WinGet publish runs after a refused fork sync but not after a failed t
   assert.equal(namedStep(publish, 'Publish to WinGet').with['fork-user'], '${{ needs.sync-fork.outputs.fork_owner }}');
 });
 
-test('the WinGet workflows pin every action to a commit', async () => {
-  for (const name of ['winget', 'winget-watch']) {
-    const { jobs } = await loadWorkflow(name);
-    const actions = Object.values(jobs).flatMap((job) => job.steps.flatMap((step) => step.uses ?? []));
-    assert.ok(actions.length > 0);
-    for (const action of actions) assert.match(action, /@[0-9a-f]{40}$/);
+test('every workflow names its actions by a full commit', async () => {
+  const files = (await readdir('.github/workflows')).filter((file) => /\.ya?ml$/.test(file));
+  assert.ok(files.length > 0);
+  const unpinned = [];
+  for (const file of files) {
+    const { jobs } = parse(await readFile(`.github/workflows/${file}`, 'utf8'));
+    const references = Object.values(jobs).flatMap((job) => [job, ...(job.steps ?? [])]).flatMap(({ uses }) => uses ?? []);
+    for (const reference of references) {
+      if (!reference.startsWith('./') && !/@[0-9a-f]{40}$/.test(reference)) unpinned.push(`${file}: ${reference}`);
+    }
   }
+  assert.deepEqual(unpinned, []);
 });
 
 test('the fork sync skips only an absent secret and names the secret that GitHub refuses', async () => {
