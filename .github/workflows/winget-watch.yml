@@ -6,7 +6,9 @@ name: WinGet publication watch
 # This daily check fails when the newest published GUI release is more than
 # 3 days old and still missing from microsoft/winget-pkgs, or when
 # WINGET_TOKEN is rejected, cannot publish through the fork, or expires
-# within 14 days.
+# within 14 days. When the WINGET_FORK_SYNC_TOKEN secret is set, it also syncs
+# the winget-pkgs fork and fails when GitHub refuses. Without the secret it does
+# not sync.
 
 on:
   schedule:
@@ -50,13 +52,26 @@ jobs:
 
   winget-token:
     runs-on: ubuntu-latest
+    # No reviewers and no wait timer on this environment; a ref rule must allow main and the gui-v* tags, or the publish is skipped.
+    environment:
+      name: winget-fork-sync # holds WINGET_FORK_SYNC_TOKEN
+      deployment: false # no deployment record for each run
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          sparse-checkout: scripts/check-winget-token.sh
+          sparse-checkout: |
+            scripts/check-winget-token.sh
+            scripts/sync-winget-fork.sh
           sparse-checkout-cone-mode: false
 
       - name: Check WINGET_TOKEN can publish and is not about to expire
+        id: token
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: bash scripts/check-winget-token.sh 14
+
+      - name: Sync the winget-pkgs fork
+        env:
+          FORK_OWNER: ${{ steps.token.outputs.fork_owner }}
+          GH_TOKEN: ${{ secrets.WINGET_FORK_SYNC_TOKEN }}
+        run: bash scripts/sync-winget-fork.sh

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -21,6 +21,7 @@ function namedStep(job, name) {
 
 /**
  * Runs a workflow step's shell script with `gh` replaced by a function that records its arguments.
+ * GH_ANSWER and GH_STATUS in `env` set what that function prints and returns.
  * A function needs no executable file, so a temporary folder mounted noexec still works.
  * HOME and the XDG folders point into the same throwaway folder, so a real CLI that slips past the
  * function writes its state there and never into the repository; the folder is removed afterwards.
@@ -31,7 +32,7 @@ async function runStepScript(step, { env = {}, packageVersion = '0.0.0' } = {}) 
     const ghLog = join(directory, 'gh.log');
     await writeFile(join(directory, 'package.json'), JSON.stringify({ version: packageVersion }));
     await writeFile(ghLog, '');
-    const result = spawnSync('bash', ['-c', `gh() { echo "$*" >> "$GH_LOG"; }\n${step.run}`], {
+    const result = spawnSync('bash', ['-c', `gh() { echo "$*" >> "$GH_LOG"; printf '%s' "\${GH_ANSWER:-}"; return "\${GH_STATUS:-0}"; }\n${step.run}`], {
       cwd: directory,
       encoding: 'utf8',
       env: {
@@ -171,4 +172,117 @@ test('the bundle gate passes only the results the classification calls for', asy
   assert.equal(await run('success', 'false', 'skipped', 'success'), 1, 'a bundle that policy skips must not run');
   assert.equal(await run('failure', 'false', 'skipped', 'skipped'), 1, 'a failed classification must not pass');
   assert.equal(await run('success', '', 'skipped', 'skipped'), 1, 'an unreadable classification must not pass');
+});
+
+test('the WinGet version comes from the typed input or, without one, from the release tag', async () => {
+  const { jobs } = await loadWorkflow('winget');
+  const derive = namedStep(jobs.publish, 'Derive version from tag or input');
+  const run = async (typed) => (await runStepScript({ run: `${derive.run}\ncat version.out` }, {
+    env: { INPUT_VERSION: typed, GITHUB_REF_NAME: 'gui-v3.2.1', GITHUB_OUTPUT: 'version.out' },
+  })).output;
+
+  assert.equal(derive.env.INPUT_VERSION, '${{ inputs.version }}');
+  assert.equal(await run(''), 'value=3.2.1\n');
+  assert.equal(await run('3.1.0'), 'value=3.1.0\n');
+  assert.equal(await run('$(echo 9)"; echo 9'), 'value=$(echo 9)"; echo 9\n', 'the input is text, not shell');
+});
+
+test('a job of its own syncs the winget-pkgs fork, and the daily watch syncs it too', async () => {
+  const winget = await loadWorkflow('winget');
+  const watch = await loadWorkflow('winget-watch');
+  const uses = (value) => JSON.stringify(value).split('WINGET_FORK_SYNC_TOKEN').length - 1;
+
+  assert.deepEqual(winget.permissions, { contents: 'read' });
+  assert.ok(!JSON.stringify(winget.jobs.publish).includes('WINGET_FORK_SYNC_TOKEN'), 'the publish job must not name the sync token');
+
+  for (const [workflow, job] of [[winget, winget.jobs['sync-fork']], [watch, watch.jobs['winget-token']]]) {
+    const sync = namedStep(job, 'Sync the winget-pkgs fork');
+    assert.deepEqual(sync.env, {
+      FORK_OWNER: '${{ steps.token.outputs.fork_owner }}',
+      GH_TOKEN: '${{ secrets.WINGET_FORK_SYNC_TOKEN }}',
+    });
+    assert.equal(uses(workflow), uses(sync), 'nothing else in the workflow names the sync token');
+    assert.equal(sync.if, undefined);
+    assert.ok(!sync['continue-on-error'] && !job['continue-on-error'], 'a refused sync must turn the run red');
+    assert.ok(job.steps.findIndex((step) => step.id === 'token') < job.steps.indexOf(sync));
+
+    const actions = job.steps.filter((step) => step.uses);
+    assert.deepEqual(actions.map((step) => step.uses.split('@')[0]), ['actions/checkout'], 'the job runs no other action');
+    assert.ok(actions[0].with['sparse-checkout'].split('\n').includes(sync.run.replace('bash ', '')));
+  }
+});
+
+test('only the two fork sync jobs use the environment that holds the sync token', async () => {
+  const users = [];
+  for (const file of (await readdir('.github/workflows')).sort()) {
+    const { jobs } = await loadWorkflow(file.replace(/\.yml$/, ''));
+    for (const [id, job] of Object.entries(jobs)) {
+      if (JSON.stringify(job).includes('winget-fork-sync')) users.push(`${file} ${id}`);
+    }
+  }
+  assert.deepEqual(users, ['winget-watch.yml winget-token', 'winget.yml sync-fork']);
+
+  for (const [name, id] of [['winget', 'sync-fork'], ['winget-watch', 'winget-token']]) {
+    const { jobs } = await loadWorkflow(name);
+    assert.deepEqual(jobs[id].environment, { name: 'winget-fork-sync', deployment: false });
+  }
+  assert.equal((await loadWorkflow('winget')).jobs.publish.environment, undefined);
+});
+
+test('the WinGet publish runs after a refused fork sync but not after a failed token check', async () => {
+  const { 'sync-fork': sync, publish } = (await loadWorkflow('winget')).jobs;
+
+  assert.equal(publish.needs, 'sync-fork');
+  assert.equal(publish.if, "${{ !cancelled() && needs.sync-fork.outputs.token_check == 'success' }}");
+  assert.deepEqual(sync.outputs, {
+    fork_owner: '${{ steps.token.outputs.fork_owner }}',
+    token_check: '${{ steps.token.outcome }}',
+  });
+  assert.equal(namedStep(publish, 'Publish to WinGet').with['fork-user'], '${{ needs.sync-fork.outputs.fork_owner }}');
+});
+
+test('the WinGet workflows pin every action to a commit', async () => {
+  for (const name of ['winget', 'winget-watch']) {
+    const { jobs } = await loadWorkflow(name);
+    const actions = Object.values(jobs).flatMap((job) => job.steps.flatMap((step) => step.uses ?? []));
+    assert.ok(actions.length > 0);
+    for (const action of actions) assert.match(action, /@[0-9a-f]{40}$/);
+  }
+});
+
+test('the fork sync skips only an absent secret and names the secret that GitHub refuses', async () => {
+  // Git can check the script out with CRLF on Windows, where bash would not read it.
+  const run = (await readFile('scripts/sync-winget-fork.sh', 'utf8')).replaceAll('\r\n', '\n');
+  const sync = (env) => runStepScript({ run }, { env: { FORK_OWNER: 'example', GH_TOKEN: 'placeholder', ...env } });
+
+  const absent = await sync({ GH_TOKEN: '' });
+  assert.equal(absent.status, 0);
+  assert.deepEqual(absent.calls, []);
+  assert.match(absent.output, /^The WINGET_FORK_SYNC_TOKEN secret is not set[^\n]*\n$/);
+
+  const ownerless = await sync({ FORK_OWNER: '' });
+  assert.notEqual(ownerless.status, 0);
+  assert.deepEqual(ownerless.calls, []);
+
+  const synced = await sync({ GH_ANSWER: 'Successfully fetched' });
+  assert.equal(synced.status, 0);
+  assert.deepEqual(synced.calls, ['api --method POST repos/example/winget-pkgs/merge-upstream -f branch=master --jq .message']);
+  assert.equal(synced.output, 'example/winget-pkgs: Successfully fetched\n');
+
+  for (const code of [401, 403, 404, 422]) {
+    const refused = await sync({ GH_ANSWER: `{"status":"${code}"}\ngh: Refused (HTTP ${code})`, GH_STATUS: '1' });
+    assert.equal(refused.status, 1);
+    const advice = code === 403 ? 'If this is not a rate limit, renew' : 'Renew';
+    assert.equal(
+      refused.output,
+      '::error::GitHub refused WINGET_FORK_SYNC_TOKEN for the sync of example/winget-pkgs. '
+        + `${advice} that token on the example account and replace the secret in the winget-fork-sync environment. `
+        + `GitHub's answer: {"status":"${code}"}%0Agh: Refused (HTTP ${code})\n`,
+    );
+  }
+
+  const unavailable = await sync({ GH_ANSWER: 'gh: Bad gateway (HTTP 502)', GH_STATUS: '1' });
+  assert.equal(unavailable.status, 1);
+  assert.match(unavailable.output, /^::error::[^\n]*Bad gateway \(HTTP 502\)\n$/);
+  assert.doesNotMatch(unavailable.output, /renew/i, 'an outage is not a fault of the token');
 });
