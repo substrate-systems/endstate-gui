@@ -50,7 +50,7 @@ export function packedLibraries(root, programs) {
     .filter(entry => entry.isFile())
     .map(entry => join(entry.parentPath ?? entry.path, entry.name))
     .filter(path => !programs.includes(path) && isElf(path))
-    .map(path => path.slice(root.length + 1));
+    .map(path => path.slice(root.length + 1).replaceAll('\\', '/'));
 }
 
 // A deb and an rpm must use the libraries of the system they are installed on: a packed copy would oblige the
