@@ -10,7 +10,7 @@
    - Verifies `vX.Y.Z` release exists on [`substrate-systems/endstate`](https://github.com/substrate-systems/endstate/releases).
    - Downloads `endstate.exe` and `endstate.exe.sha256` from that release.
    - Verifies the SHA-256, places the binary at the Tauri sidecar location.
-   - Calls `tauri-apps/tauri-action@v0` to build, sign, and upload `.msi`, `.exe`, and `latest.json` to the GUI release.
+   - Calls `tauri-apps/tauri-action` to build, sign, and upload `.msi`, `.exe`, and `latest.json` to the GUI release.
 5. A final step asserts `latest.json` is present — if missing, the run fails loudly.
 
 ## The engine pin contract

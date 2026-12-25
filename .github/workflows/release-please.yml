@@ -39,7 +39,7 @@ jobs:
       - name: Mint GitHub App installation token
         if: github.event_name == 'push'
         id: app-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
         with:
           app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
@@ -48,7 +48,7 @@ jobs:
       # release history into a bogus PR. Manual rebuilds skip release automation.
       - name: Run release-please
         if: github.event_name == 'push'
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         id: release
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -73,7 +73,7 @@ jobs:
       # of this repo relies on.
       - name: Check out Release PR branch to sync Cargo.lock
         if: github.event_name == 'push' && steps.release.outputs.pr
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ steps.release.outputs.pr && fromJSON(steps.release.outputs.pr).headBranchName }}
           token: ${{ steps.app-token.outputs.token }}
@@ -81,7 +81,9 @@ jobs:
 
       - name: Set up Rust toolchain
         if: github.event_name == 'push' && steps.release.outputs.pr
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
 
       - name: Regenerate and push Cargo.lock
         if: github.event_name == 'push' && steps.release.outputs.pr
@@ -135,7 +137,7 @@ jobs:
       # gui-v3.0.0 through gui-v3.2.1). The App token makes the cascade fire.
       - name: Mint GitHub App installation token
         id: app-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
         with:
           app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
@@ -150,7 +152,7 @@ jobs:
           TAG: ${{ needs.release-please.outputs.tag_name || github.event.inputs.tag_name }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=true --prerelease=false --latest=false
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
 
@@ -215,7 +217,7 @@ jobs:
       # resource files (modules/ and SCHEMA_VERSION) bundled in the installer.
       # No build occurs here — the binary was downloaded above.
       # TODO: remove once the engine release publishes a modules asset directly.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: substrate-systems/endstate
           ref: v${{ steps.read_engine_ver.outputs.version }}
@@ -223,11 +225,13 @@ jobs:
           fetch-depth: 1
           token: ${{ secrets.ENGINE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
 
       - name: Install npm dependencies
         run: npm ci
@@ -243,7 +247,7 @@ jobs:
       # The prebuild script (rebuild-engine.cjs) auto-detects the pre-placed
       # binary in src-tauri/binaries/ and skips the Go build automatically.
       - name: Build, sign, and upload Tauri installers
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

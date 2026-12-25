@@ -71,9 +71,9 @@ test('release workflow runs release automation only for pushes', async () => {
 
   assert.equal(releaseActions.length, 1, 'release-please must have one combined invocation');
   assert.equal(tokenStep.if, PUSH_ONLY);
-  assert.equal(tokenStep.uses, 'actions/create-github-app-token@v1');
+  assert.equal(tokenStep.uses.split('@')[0], 'actions/create-github-app-token');
   assert.equal(releaseStep.if, PUSH_ONLY);
-  assert.equal(releaseStep.uses, 'googleapis/release-please-action@v4');
+  assert.equal(releaseStep.uses.split('@')[0], 'googleapis/release-please-action');
   assert.equal(releaseStep.id, 'release');
 
   assert.equal(job.outputs.release_created, '${{ steps.release.outputs.release_created }}');

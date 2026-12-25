@@ -14,13 +14,13 @@ The system SHALL run a GitHub Actions workflow when a tag matching `gui-v*` is p
 
 ### Requirement: Build Windows installers in CI
 
-The release workflow SHALL build Tauri Windows installers (NSIS `.exe` and MSI `.msi`) on a `windows-latest` runner when a `gui-v*` tag is pushed. The installers carry no Windows code signature. Update signatures SHALL be made by `tauri-apps/tauri-action@v0` during the same build step, using ed25519 keys sourced from GitHub Actions secrets.
+The release workflow SHALL build Tauri Windows installers (NSIS `.exe` and MSI `.msi`) on a `windows-latest` runner when a `gui-v*` tag is pushed. The installers carry no Windows code signature. Update signatures SHALL be made by `tauri-apps/tauri-action` during the same build step, using ed25519 keys sourced from GitHub Actions secrets.
 
 #### Scenario: Tag push triggers installer build
 
 - **WHEN** a tag matching `gui-v*` is pushed
 - **THEN** the workflow SHALL build the Go engine with version ldflags from `VERSION` and `SCHEMA_VERSION`
-- **AND** the workflow SHALL run `tauri-apps/tauri-action@v0` to produce NSIS and MSI installers with their update signatures
+- **AND** the workflow SHALL run `tauri-apps/tauri-action` to produce NSIS and MSI installers with their update signatures
 
 #### Scenario: Engine binary has embedded version info
 
@@ -29,14 +29,14 @@ The release workflow SHALL build Tauri Windows installers (NSIS `.exe` and MSI `
 
 #### Scenario: Signing environment sourced from secrets
 
-- **WHEN** `tauri-apps/tauri-action@v0` runs
+- **WHEN** `tauri-apps/tauri-action` runs
 - **THEN** `TAURI_SIGNING_PRIVATE_KEY` SHALL be set from the GitHub Actions secret of the same name
 - **AND** `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` SHALL be set from the GitHub Actions secret of the same name
 
 #### Scenario: Missing signing secrets fail the build
 
 - **WHEN** the build job runs and either `TAURI_SIGNING_PRIVATE_KEY` or `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` is unset
-- **THEN** `tauri-apps/tauri-action@v0` SHALL fail the job instead of producing unsigned bundles
+- **THEN** `tauri-apps/tauri-action` SHALL fail the job instead of producing unsigned bundles
 
 ### Requirement: Attach installer artifacts to GitHub Release
 
