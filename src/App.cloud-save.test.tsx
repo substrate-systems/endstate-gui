@@ -54,7 +54,8 @@ async function openPlaces() {
   const place = await screen.findByRole('region', { name: 'Endstate Cloud' });
   return { user, save: await within(place).findByRole('button', { name: /^studio/ }) };
 }
-const stored = () => Object.values({ ...localStorage }).join('\n');
+/** The storage of a test does not list its entries as properties. */
+const stored = () => Array.from({ length: localStorage.length }, (_, at) => localStorage.getItem(localStorage.key(at)!)).join('\n');
 const LINKED = /"profileBackupIds":\{[^}]*b-1/;
 /** The file of the setup that the engine looked at last. */
 const seen = () => engine.runs[engine.runs.length - 1]?.join(' ');
