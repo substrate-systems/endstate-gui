@@ -23,7 +23,7 @@ describe('SaveFlow Store capture results', () => {
   it('names the sources that could not be read, before the save and with it, each with a way to look again', async () => {
     const { props } = await scan({ warnings });
     const expectAll = () => {
-      expect(screen.getByTestId('save-unread')).toHaveTextContent("Endstate couldn't read Microsoft Store and Winget. What is there can be missing");
+      expect(screen.getByTestId('save-unread')).toHaveTextContent("Endstate couldn't read Microsoft Store and Winget. Some apps or settings may be missing.");
       expect(within(screen.getByTestId('save-unread')).getByRole('button', { name: 'Look again' })).toBeVisible();
     };
     expectAll();

@@ -9,7 +9,7 @@ import { joinPhrases } from '@/lib/settings-kind';
 import { cn } from '@/lib/utils';
 import { useRoom } from '../board/room';
 import { notesTitle, SaveNotes } from './save-notes';
-import { Mark } from './save-unknown';
+import { INCOMPLETE_SAVE_NOTE, Mark } from './save-unknown';
 
 /** One sentence about the look, with what the person can do about it. */
 export interface Line {
@@ -34,7 +34,7 @@ const isOneThing = (names: readonly string[]) => names.length === 1 && !/^(Some 
 /** What a look could not say, and what became of the things of the look before it. The most serious comes first. */
 export function linesOf({ unreadWords, unsure, labels, lost }: KnownSave, { waiting, gone, lost: away, turned }: Table, { onLookAgain, onForget, onAccept, onChoose }: Answers): Line[] {
   const warnings: Line[] = [
-    ...(unreadWords ? [{ id: 'save-unread', text: `${unreadWords}. What is there can be missing.` }] : []),
+    ...(unreadWords ? [{ id: 'save-unread', text: `${unreadWords}. ${INCOMPLETE_SAVE_NOTE}` }] : []),
     ...unsure.map((note) => ({ id: 'save-unsure', text: note.text })),
   ].map((line, index) => ({ ...line, warns: true, press: index === 0 ? { label: 'Look again', run: onLookAgain } : undefined }));
   const lostNames = lost.map((loss) => loss.name);

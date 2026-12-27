@@ -77,8 +77,8 @@ export interface Look {
   /** The places that were read, and the names of those that could not be. */
   read: ReadonlySet<string>;
   unread: readonly string[];
-  /** Settings groups whose capture warnings say that something could not be read. */
-  unreadSettingsGroups: number;
+  /** Settings groups whose capture warnings report a read problem. Null when a warning doesn't name its group. */
+  unreadSettingsGroups: number | null;
   /** Apps that the engine saw and does not know: they are not known to be in the file. */
   unplaced: readonly string[];
   /** Each name of an app that is here and not in the list, in small letters. */
@@ -196,7 +196,7 @@ export function captureSourceName(source: string): string | undefined {
 /** The place that a warning says could not be read, or null for another warning. */
 export function unreadBy(warning: Pick<CaptureWarning, 'code' | 'source' | 'driver'>): string | null {
   if (warning.code === 'source_failed' || warning.code === 'capture_source_unavailable') {
-    return captureSourceName(warning.source ?? warning.driver ?? '') ?? 'one of the places with apps';
+    return captureSourceName(warning.source ?? '') ?? captureSourceName(warning.driver ?? '') ?? 'one of the places with apps';
   }
   return ownEntry(UNREAD, warning.code) ?? null;
 }
@@ -282,7 +282,8 @@ export function readAnswer(answer: SaveAnswer): Look {
     read: new Set(sources.filter((source) => source.state === 'succeeded').map((source) => source.id)),
     // The warning says the same as the state. An answer that has only one of them is as clear.
     unread: [...new Set([...failed, ...others.map(unreadBy)].filter((name): name is string => name !== null))],
-    unreadSettingsGroups: new Set(unreadSettings.flatMap(({ moduleId }) => moduleId ? qualifiedModuleId(moduleId) : [])).size,
+    unreadSettingsGroups: unreadSettings.some(({ moduleId }) => !moduleId)
+      ? null : new Set(unreadSettings.flatMap(({ moduleId }) => moduleId ? qualifiedModuleId(moduleId) : [])).size,
     unplaced: [...new Set(unresolved.filter((item) => item.package === undefined).map((item) => oneLine(item.displayName) || oneLine(item.id)))],
     namesElsewhere: new Set(unresolved.flatMap((item) => [item.displayName, item.id, item.package, ...(item.evidence ?? []).map((fact) => fact.ref)]).flatMap((name) => name?.toLowerCase() || [])),
   };

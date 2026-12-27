@@ -126,6 +126,23 @@ const isNoted = (warning: CaptureWarning): boolean => unreadBy(warning) === null
 const UNREAD_APP = 'capture_app_unreadable';
 const NOT_WHOLE = new Set(['historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', UNREAD_APP, 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP]);
 
+/** Count only the apps the capture warning identifies. A failed source alone gives no app count. */
+function unreadAppPhrases(warnings: readonly CaptureWarning[]): string[] {
+  const sources = new Map<string | undefined, (string | undefined)[]>();
+  for (const { code, source, driver, ref } of warnings) {
+    if (code !== UNREAD_APP) continue;
+    const key = source ?? driver;
+    const refs = sources.get(key) ?? [];
+    refs.push(ref);
+    sources.set(key, refs);
+  }
+  return [...sources].map(([key, refs]) => {
+    const name = captureSourceName(key ?? '');
+    const apps = refs.every(Boolean) ? countOf(new Set(refs).size, 'app', 'apps')[0] : 'some apps';
+    return name ? `${apps} from ${name}` : `${apps} from an unnamed source`;
+  });
+}
+
 /** A warning that this version does not know can mean that something is missing. */
 const unknownIn = (look: Look): CaptureWarning[] => look.warnings.filter((warning) => unreadBy(warning) === null && !knowsWarning(warning.code));
 /** Nothing says that a look could not read a list. */
@@ -355,17 +372,11 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     leftOut: rows.filter((row) => row.state === 'out').length,
   };
   const system = counts.windows + counts.desktop + counts.other;
-  // The capture warning gives one identifiable entry per unread app. A failed source alone gives no app count.
-  const appWarnings = file?.warnings.filter(({ code }) => code === UNREAD_APP) ?? [];
-  const unreadApps = new Set(appWarnings.flatMap(({ driver, source, ref }) => ref ? JSON.stringify([source ?? driver, ref]) : [])).size;
-  const appSources = appWarnings.map(({ source, driver }) => captureSourceName(source ?? driver ?? ''));
-  const from = appSources.every((name): name is string => !!name) ? joinPhrases([...new Set(appSources)]) : '';
-  const appsNotRead = appWarnings.some(({ ref }) => !ref) ? 'some apps' : countOf(unreadApps, 'app', 'apps')[0];
-  const groups = file?.unreadSettingsGroups ?? 0;
+  const groups = file ? file.unreadSettingsGroups : 0;
   const unread = [
     ...answer.unread,
-    ...(appsNotRead ? [from ? `${appsNotRead} from ${from}` : appsNotRead] : []),
-    ...(groups > 0 ? [`all the settings in ${groups} ${groups === 1 ? 'group' : 'groups'}`] : []),
+    ...unreadAppPhrases(file?.warnings ?? []),
+    ...(groups === null ? ['some settings'] : groups > 0 ? [`all the settings in ${groups} ${groups === 1 ? 'group' : 'groups'}`] : []),
   ];
   const ownersOf = (module: string | undefined) => {
     const those = rows.filter((row) => row.modules.includes(module ?? ''));
@@ -395,7 +406,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     unreadWords: unread.length > 0 ? `Endstate couldn't read ${joinPhrases(unread)}` : null,
     unsure, notes, problems: answer.problems,
     holdsFiles: [...answer.modules.values()].some(({ id, held, files }) => held === 'yes' && files > 0 && settingsKind(id) !== 'windows'),
-    title: gone.length > 0 || answer.unread.length > 0 || appWarnings.length > 0 ? 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved',
+    title: gone.length > 0 || unread.length > 0 ? 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved',
     whole: [gone, missing, stays, stillIn, unread, unsure, answer.problems].every((list) => list.length === 0) && !notes.some((note) => NOT_WHOLE.has(note.warning?.code ?? '')),
     where: to ? whereIs(to) : null,
   };

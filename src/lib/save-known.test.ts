@@ -301,7 +301,7 @@ describe('places that could not be read', () => {
       ...answerOf([app('Notes')]), warnings: [{ code: 'capture_source_unavailable', message: 'x', driver: 'flatpak' }],
       discovery: { sources: [{ id: 'flatpak-applications', state: 'failed' }, { id: 'debian-explicit', state: 'failed' }, { id: 'arch-explicit', state: 'not_available' }, { id: 'nix-user-profile', state: 'succeeded' }, { id: 'new-place', state: 'failed' }], warnings: [{ code: 'source_failed', source: 'flatpak-applications' }] },
     });
-    expect(save.unreadWords).toBe("Endstate couldn't read Flatpak, apt and new place");
+    expect(save.unreadWords).toBe("Endstate couldn't read Flatpak, apt and one of the places with apps");
     expect(save.notes).toEqual([]);
   });
 
@@ -314,6 +314,23 @@ describe('places that could not be read', () => {
     const look = (state: string) => answerOf([app('Notes')], [], { discovery: { sources: [{ id: 'flatpak-applications', state }] } });
     expect(written(look('succeeded'), look('failed')).unreadWords).toBe("Endstate couldn't read Flatpak");
     expect(written(look('failed'), look('succeeded')).unreadWords).toBeNull();
+  });
+
+  it('counts the unread apps by source and settings by group in one receipt warning', () => {
+    const before = answerOf([]);
+    const unreadApp = (driver: string, ref: string): CaptureWarning => ({ code: 'capture_app_unreadable', driver, ref, message: `Could not read ${ref}.` });
+    const file = answerOf([], [], { warnings: [
+      { code: 'winget_source_unavailable', driver: 'winget', source: 'winget', message: 'Winget did not answer.' },
+      unreadApp('flatpak', 'org.example.Notes'), unreadApp('flatpak', 'org.example.Paint'), unreadApp('flatpak', 'org.example.Notes'),
+      unreadApp('chocolatey', 'reader'),
+      { code: 'settings_not_saved', moduleId: 'apps.notes', message: 'Some settings of Notes could not be saved.' },
+      { code: 'setting_unreadable', moduleId: 'apps.notes', message: 'An option of Notes could not be read.' },
+    ] });
+    const save = written(before, file);
+    expect(save).toMatchObject({ title: 'Saved, but not everything', whole: false });
+    expect(save.unreadWords).toBe("Endstate couldn't read Winget, 2 apps from Flatpak, 1 app from Chocolatey and all the settings in 1 group");
+    expect(save.notes.some(({ warning }) => warning?.code === 'capture_app_unreadable')).toBe(false);
+    expect(written(before, before).unreadWords).toBeNull();
   });
 });
 
@@ -350,7 +367,8 @@ describe('a warning', () => {
       ['setting_owner_unavailable', 'Endstate could not tell which copy of the app they belong to'], ['config_secret_scope_conflict', 'A part is left out, because it can hold private data'],
     ]) {
       const look = answerOf([app('Notes')], [module('Notes')], { warnings: [{ code, message: '', moduleId: 'apps.notes' }] });
-      expect(written(look, look)).toMatchObject({ title: 'Saved', whole: false, missing: [{ name: 'Notes', why: `Saved in part. ${words}.` }], notes: [], unsure: [] });
+      const unread = code === 'settings_not_saved' || code === 'setting_unreadable';
+      expect(written(look, look)).toMatchObject({ title: unread ? 'Saved, but not everything' : 'Saved', whole: false, missing: [{ name: 'Notes', why: `Saved in part. ${words}.` }], notes: [], unsure: [] });
     }
     // On Linux the module can have no row of its own.
     const alone: SaveAnswer = { appsIncluded: [app('Notes', { moduleIds: ['apps.notes'] })], configModules: [], modulesWithoutApp: [{ id: 'apps.shell', displayName: 'Shell' }], warnings: [{ code: 'settings_not_saved', message: 'x', moduleId: 'apps.notes' }, { code: 'settings_not_saved', message: 'x', moduleId: 'apps.shell' }] };
