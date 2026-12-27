@@ -322,7 +322,7 @@ describe('itemEventToAppEvent - Streaming Event Conversion', () => {
     const row = itemEventToAppEvent(failed, 'verify');
     expect(row.name).toBe('example-tool');
     expect(row.secondary).toBe('xbps · example-tool is not installed');
-    expect(row.title).toBe('example-tool · example-tool is not installed\nxbps:example-tool is not installed');
+    expect(row.title).toBe('example-tool · example-tool is not installed\n“xbps:example-tool” is not installed');
     expect(itemEventToAppEvent({ ...failed, message: '' } as unknown as ItemEvent, 'verify').secondary).toBe("xbps · Couldn't verify this package");
     expect(itemEventToAppEvent({ ...failed, message: '' } as unknown as ItemEvent, 'verify').action)
       .toBe("Couldn't verify this package (no details provided)");

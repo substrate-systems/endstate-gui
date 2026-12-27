@@ -9,6 +9,8 @@
 import { useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers';
+// The app loads this with its first command, and `settle` does not wait for a file. So it is here before the first walk.
+import '@tauri-apps/api/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppSettings } from '@/settings';
 import { IntentLanding } from '@/components/app/intent/intent-landing';
@@ -46,7 +48,7 @@ const OTHER = [
   /^(waits|updating|done|not updated|no result yet)$/,
   /^(App \w is open|Close it, then try again|Endstate cannot tell whether App \w is open|Save your work and close it first|App \w waits for a restart|Choose Restart in Windows; switching off and on is not enough|\d\.\d to \d\.\d|\d\.\d|Windows asks|Windows may ask)$/,
   /^(You can keep using your computer|Stops after this app|Stops before the next app|Finishing|Getting ready|Getting the next app ready|Updating "App \w"|The update goes on)$/,
-  /^(The update did not work|The update ended without an error, and there was no new version|It had another version than at the last look|Look again first|It was not found on this computer|The engine gave no answer\.?|The engine cannot start)$/,
+  /^(The update did not work|The update ended without an error, and there was no new version|The update ended without an error, but Endstate could not tell which version was there afterwards|It had another version than at the last look|Look again first|It was not found on this computer|The engine gave no answer\.?|The engine cannot start)$/,
   /^(Endstate|What would you like to do\?|Checked at \d\d:\d\d( on .*)?)$/,
 ];
 
@@ -826,16 +828,24 @@ afterEach(() => {
   for (const key of Object.keys(globals)) if (key.startsWith('__ENDSTATE_') || key.startsWith('__MODEL_')) delete globals[key];
 });
 
+/** A walk that breaks off keeps its faults, and leaves none of them to the next test. */
+async function expectNoFaults(walks: () => Promise<void>) {
+  try {
+    await walks();
+  } catch (error) {
+    faults.push(`a walk broke off: ${error instanceof Error ? error.stack : error}`);
+  }
+  expect(faults.splice(0).join('\n')).toBe('');
+}
+
 describe('the sentences of Manage and its door', () => {
   it.each(Array.from({ length: Math.ceil(WALKS / 10) }, (_, i) => i * 10))('are in the table and true, from walk %i on', async (first) => {
-    for (let seed = first; seed < Math.min(first + 10, WALKS); seed++) await walk(FIRST + seed);
-    expect(faults.splice(0).join('\n')).toBe('');
+    await expectNoFaults(async () => { for (let seed = first; seed < Math.min(first + 10, WALKS); seed++) await walk(FIRST + seed); });
   }, 120_000);
 
   it('are each said in a script, whatever chance brings', async () => {
     said.clear();
-    for (const [i, play] of PLAYS.entries()) await walk(i, play);
-    expect(faults.splice(0).join('\n')).toBe('');
+    await expectNoFaults(async () => { for (const [i, play] of PLAYS.entries()) await walk(i, play); });
     expect(SENTENCES.filter((sentence) => !said.has(sentence)).map(({ says, where }) => `${where}: ${says}`)).toEqual([]);
   }, 120_000);
 

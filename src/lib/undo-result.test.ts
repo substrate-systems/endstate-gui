@@ -3,6 +3,7 @@
  * claims, builds the claims that the raw fields allow by its own rule, and compares the two. A sentence
  * that it cannot read fails too, so a new one needs a rule here first.
  */
+import { isDeepStrictEqual } from 'node:util';
 import { warningWords } from './engine-warnings';
 import { describe, expect, it } from 'vitest';
 import type { EndstateError, EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
@@ -30,11 +31,17 @@ function distinct<T>(answers: T[]): T[] {
   return [...new Map(answers.map((answer) => [JSON.stringify(answer), answer])).values()];
 }
 
+/** Several tests read the same answers, and none changes them. */
+function once<T>(make: () => Promise<T>): () => Promise<T> {
+  let made: Promise<T> | undefined;
+  return () => (made ??= make());
+}
+
 const FILES = ['/home/example/.config/a.json', '/home/example/.config/b.json'];
 const IN_PLACE = '/home/example/.config/c.json';
 const DESKTOP = ['kconfig:kwinrc[Windows]FocusPolicy', 'kconfig:kdeglobals[General]accentColor'];
 
-async function settingsAnswers() {
+const settingsAnswers = once(async () => {
   const runs = combine<Pick<UndoRun, 'files' | 'inPlace' | 'edited' | 'editedFiles' | 'desktop' | 'waits'>>({
     files: [undefined, FILES.slice(0, 1), FILES], inPlace: [undefined, [IN_PLACE], [IN_PLACE, FILES[0]]],
     edited: [undefined, ['kconfig:kwinrc[Windows]AutoRaise']], editedFiles: [undefined, FILES], desktop: [undefined, DESKTOP], waits: [undefined, 'now', 'on write', 'interrupted'],
@@ -102,9 +109,9 @@ async function settingsAnswers() {
       return copy;
     });
   return { live: distinct([...live, ...older]), older: distinct(older), parts: distinct(parts) };
-}
+});
 
-async function appsAnswers() {
+const appsAnswers = once(async () => {
   const runs = combine<Pick<UndoRun, 'apps' | 'preferences' | 'preferenceEdited' | 'homeManager' | 'noAnchor'>>({
     apps: [undefined, [], ['org.example.One'], ['org.example.One', 'org.example.Two']], preferences: [undefined, true],
     preferenceEdited: [undefined, true], homeManager: [undefined, true], noAnchor: [undefined, true],
@@ -148,7 +155,7 @@ async function appsAnswers() {
   ];
   live.push(...byHand.map(([data, error]) => hand(data, error)));
   return { live: distinct(live), held: distinct(held) };
-}
+});
 
 /** What the sentences say. One that is not here has to be the engine's own, or the words of a warning. */
 const SENTENCES: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
@@ -298,7 +305,9 @@ function check(asked: UndoAnswers) {
   for (const screen of SCREENS) {
     const answers = { ...asked, ...screen };
     const result = undoResult(answers);
-    expect({ claims: result.facts.map((fact) => claimOf(fact.text)).sort(), changed: result.changed, title: result.title }, JSON.stringify(asked, null, 1)).toEqual(rule(answers));
+    const [got, expected] = [{ claims: result.facts.map((fact) => claimOf(fact.text)).sort(), changed: result.changed, title: result.title }, rule(answers)];
+    // The text for a failure costs more than the comparison, and there are thousands of them.
+    if (!isDeepStrictEqual(got, expected)) expect(got, JSON.stringify(asked, null, 1)).toEqual(expected);
     seen.add(result.title);
     // Causes and next steps are the engine's words too, beside the entry or the error that they belong to.
     const notes = result.facts.flatMap((fact) => fact.notes ?? []).join('\n');
