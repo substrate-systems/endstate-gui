@@ -17,6 +17,9 @@ import { packageCountPhrases, type SourceInventoryCounts } from './source-invent
 import { sourceName } from './source-names';
 import { ownEntry } from './own-entry';
 
+/** What no save brings. The receipt says it before a person erases a computer, and the end of a setup says it again. */
+export const NOT_IN_A_SAVE = 'documents, photos, mail, browser bookmarks, browser passwords and app licences';
+
 export interface SavedTo {
   place: 'folder' | 'elsewhere' | 'cloud';
   /** The file itself. Absent when a browser chose its place, and online. */
@@ -123,7 +126,11 @@ const SAME_APP = 'excluded_same_app_left_out';
 const isNoted = (warning: CaptureWarning): boolean => unreadBy(warning) === null && knowsWarning(warning.code);
 
 /** Something that was there is not in the file, and no list of the receipt has it. */
-const NOT_WHOLE = new Set(['historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', 'capture_app_unreadable', 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP]);
+const UNREAD_APP = 'capture_app_unreadable';
+const NOT_WHOLE = new Set([
+  'historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', UNREAD_APP, 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP,
+  'settings_not_saved', 'settings_path_unavailable', 'settings_path_unreadable', 'settings_path_unsafe', 'settings_content_unsupported', 'config_secret_scope_conflict',
+]);
 
 /** A warning that this version does not know can mean that something is missing. */
 const unknownIn = (look: Look): CaptureWarning[] => look.warnings.filter((warning) => unreadBy(warning) === null && !knowsWarning(warning.code));
@@ -343,7 +350,10 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     if (now < before) unsure.push({ text: `The first look had ${before} ${sourceName(manager)} ${before === 1 ? 'package' : 'packages'}, and the file has ${now}` });
   }
 
-  const lost = lossesOf(table, labels);
+  // The receipt gives the app's own warning. Keep any separate loss of its settings.
+  const things = file ? table.lost.filter(({ row, module }) => module || !file.warnings.some(warning =>
+    warning.code === UNREAD_APP && isAbout({ ...warning, source: warning.source ?? warning.driver }, row))) : table.lost;
+  const lost = lossesOf({ ...table, lost: things }, labels);
 
   const gone = file ? lost : [];
   const inSave = rows.filter((row) => row.state === 'in');
@@ -359,6 +369,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     const out = those.filter((row) => row.state === 'out' || !wants(row, module ?? ''));
     return (out.length > 0 ? out : those).map((row) => (row.kind === 'app' ? row.name : row.letters!));
   };
+  const namedUnread = new Set<string>();
   const notes: Note[] = [
     // No row names a loss for it, and still something failed.
     ...(answer.problems.length > 0 && missing.length === 0 && gone.length === 0 ? [{ text: 'Endstate had a problem with some settings' }] : []),
@@ -367,7 +378,14 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     })),
     // On the receipt no card says them.
     ...inSave.filter((row) => file || (row.kind !== 'app' && row.kind !== 'settings-only')).flatMap((row) => row.remarks.map((text) => ({ text: `${row.name}: ${text}` }))),
-  ];
+  ].filter((note: Note) => {
+    if (!file || note.warning?.code !== UNREAD_APP || !note.warning.ref) return true;
+    if (namedUnread.has(note.text)) return false;
+    namedUnread.add(note.text);
+    return true;
+  });
+  const incomplete = [gone, missing, answer.unread, answer.problems].some((list) => list.length > 0)
+    || notes.some((note) => NOT_WHOLE.has(note.warning?.code ?? ''));
 
   return {
     rows, counts, packages: answer.packages, labels,
@@ -382,8 +400,8 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     unreadWords: answer.unread.length > 0 ? `Endstate couldn't read ${joinPhrases([...answer.unread])}` : null,
     unsure, notes, problems: answer.problems,
     holdsFiles: [...answer.modules.values()].some(({ id, held, files }) => held === 'yes' && files > 0 && settingsKind(id) !== 'windows'),
-    title: gone.length > 0 || answer.unread.length > 0 ? 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved',
-    whole: [gone, missing, stays, stillIn, answer.unread, unsure, answer.problems].every((list) => list.length === 0) && !notes.some((note) => NOT_WHOLE.has(note.warning?.code ?? '')),
+    title: incomplete ? 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved',
+    whole: !incomplete && [stays, stillIn, unsure].every((list) => list.length === 0),
     where: to ? whereIs(to) : null,
   };
 }

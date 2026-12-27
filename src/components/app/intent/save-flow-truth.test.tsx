@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, userEvent, waitFor, within } from '../../../test/test-utils';
-import { answerOf, app, module } from '../../../test/save-answer';
+import { answerOf, app, lost, module } from '../../../test/save-answer';
 import { capture, closeCard, openApp, openSave, renderSave, rested, saveButton, saveNow } from '../../../test/save-flow';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
 import { readOtherSystem, type OtherSystem } from '@/lib/other-system';
@@ -12,6 +12,7 @@ import { SaveFlow } from './save-flow';
 const base = capture();
 const [notes, paint, mail] = base.appsIncluded!;
 const looks = (more: object) => ({ onStartCapture: vi.fn().mockResolvedValue(capture(more)) });
+const complete = { configModules: base.configModules!.map(row => row.id === 'apps.paint' ? module('Paint', lost('not_found')) : row) };
 const legend = (name: RegExp) => screen.getByRole('button', { name });
 const nameField = () => screen.getByRole('textbox', { name: 'Name of the file' }) as HTMLInputElement;
 const switchOff = (app: string, name: string | RegExp = 'Save this app') => { fireEvent.click(openApp(app).getByRole('switch', { name })); closeCard(); };
@@ -42,7 +43,7 @@ describe('what the look could not read', () => {
 
 describe('what this version does not know', () => {
   it('is named before the save and on the receipt, with a way to look again', async () => {
-    await openSave(looks({ warnings: [{ code: 'a_code_of_tomorrow', message: 'Three apps have no name.' }] }));
+    await openSave(looks({ ...complete, warnings: [{ code: 'a_code_of_tomorrow', message: 'Three apps have no name.' }] }));
     const text = 'Not known if this save has everything. Three apps have no name.';
     expect(screen.getByTestId('save-unsure')).toHaveTextContent(text);
     expect(within(screen.getByTestId('save-unsure')).getByRole('button', { name: 'Look again' })).toBeVisible();
@@ -95,7 +96,7 @@ describe('the receipt', () => {
   it.each([['not_readable', true], ['failed', true], ['unsafe_location', false]])('has no tick when settings are missing, and opens the line when it can work next time (%s)', async (reason, isOpen) => {
     await openSave(paint(reason));
     await saveNow();
-    expect(screen.getByRole('heading', { level: 1, name: 'Saved' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'Saved, but not everything' })).toBeVisible();
     expect(screen.queryByTestId('save-whole')).toBeNull();
     expect(line().open).toBe(isOpen);
   });
@@ -130,7 +131,7 @@ describe('the receipt', () => {
   });
 
   it('says in one line under "Saved" what failed after the file was saved', async () => {
-    await openSave({ onSaveToFile: vi.fn().mockResolvedValue({ saved: true, path: '/saves/one.endstate', problem: "Endstate can't compare with this save later" }) });
+    await openSave({ ...looks(complete), onSaveToFile: vi.fn().mockResolvedValue({ saved: true, path: '/saves/one.endstate', problem: "Endstate can't compare with this save later" }) });
     await saveNow();
     expect(screen.getByRole('heading', { level: 1, name: 'Saved' })).toBeVisible();
     expect(screen.getByTestId('save-problem')).toHaveTextContent("Endstate can't compare with this save later");
@@ -367,7 +368,7 @@ describe('a name that is taken', () => {
     const many = Array.from({ length: 200 }, (_, i) => `laptop-${i + 2}.endstate`);
     const { props, keepBoth } = await ask({ onIsTaken: vi.fn(async (name: string) => ['laptop.endstate', ...many].includes(name)) });
     fireEvent.click(keepBoth);
-    await screen.findByRole('heading', { name: 'Saved' });
+    await screen.findByRole('heading', { name: 'Saved, but not everything' });
     expect(props.onSaveToFile).toHaveBeenCalledWith(expect.anything(), { fileName: 'laptop-202.endstate', place: 'folder' });
   });
 
@@ -400,7 +401,7 @@ describe('a name that is taken', () => {
     const { props, keepBoth } = await ask({ onIsTaken });
     const replace = screen.getByRole('button', { name: 'Replace it' });
     [keepBoth, keepBoth, replace].forEach((button) => fireEvent.click(button));
-    await screen.findByRole('heading', { name: 'Saved' });
+    await screen.findByRole('heading', { name: 'Saved, but not everything' });
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(vi.mocked(props.onSaveToFile).mock.calls.map(([, target]) => target.fileName)).toEqual(['laptop-2.endstate']);
   });

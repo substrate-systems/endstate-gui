@@ -149,6 +149,13 @@ describe('SetupFlow one-time setup', () => {
     expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['editor', 'player'], everyApp: true, manifestHash: 'the-file', selectedModules: [], backendSetup: 'consent' });
   });
 
+  it('says what an app that waits comes without, because the same run brings it', async () => {
+    const [editor, player] = WAITING;
+    const mapping = { class: 'lossy', outcome: 'partial', facts: { lose: 'Some themes are missing.' } };
+    await openPreview({ previewResult: preview({ actions: [{ ...editor, mapping }, player] }) });
+    expect(await screen.findByText('1 without something the original had')).toBeVisible();
+  });
+
   it('sends a no, and says afterwards that the setup did not run', async () => {
     const { onApply } = await openPreview({
       previewResult: mixedPreview({ warnings: [required, { code: 'two_copies_installed', message: 'Another warning.' }] }),

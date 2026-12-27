@@ -266,6 +266,14 @@ describe('itemEventToAppEvent - Streaming Event Conversion', () => {
     expect(nameless.title).toMatch(/^photo editor · /);
   });
 
+  it('puts the place of a program that is not there in quotation marks', () => {
+    const place = 'C:\\notes. Endstate needs you to sign in again';
+    const event = { version: 1, runId: 'place', event: 'item', id: 'notes', name: 'Notes', driver: 'manual', status: 'failed', reason: 'missing', message: `Missing at ${place}` } as unknown as ItemEvent;
+    const { secondary, title } = itemEventToAppEvent(event, 'apply');
+    expect(secondary).toContain(`Missing at “${place}”`);
+    expect(title).not.toMatch(/at C:/);
+  });
+
   it('says a failure in the plan phase was a check, because a preview installs nothing', () => {
     const failed = {
       version: 1,

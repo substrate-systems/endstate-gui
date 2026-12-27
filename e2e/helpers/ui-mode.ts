@@ -160,11 +160,11 @@ export async function openSaveScreen(page: Page): Promise<void> {
 
 export const saveButton = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
 
-/** Press Save and wait for the receipt. */
-export async function saveCapture(page: Page): Promise<void> {
+/** Press Save and wait for the receipt. `title`: another one than for a save that has everything. */
+export async function saveCapture(page: Page, title = 'Saved'): Promise<void> {
   await saveButton(page).click();
   // With something left out, the engine looks again, and the package manager has its rest before that.
-  await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible({ timeout: 20_000 });
 }
 
 /**

@@ -85,6 +85,8 @@ export interface SetupRow {
   home?: SetupGroup;
   /** More about the state, for example why the app failed. */
   word?: string;
+  replacement?: { original?: string };
+  less?: { text: string; reason?: string };
   lines: SetupLine[];
   /** What happens to its settings, in a few words. */
   settings?: string;
@@ -160,6 +162,18 @@ export const trayOrder = (rows: readonly SetupRow[]): SetupRow[] =>
 export const listOrder = (rows: readonly SetupRow[]): SetupRow[] => [...rows].sort(byName);
 
 export const appCount = (count: number): string => `${count} ${count === 1 ? 'app' : 'apps'}`;
+
+export const replacementText = ({ replacement }: SetupRow): string | undefined =>
+  replacement && (replacement.original ? `in place of ${quotedName(replacement.original)}` : 'replacement app');
+
+export function appDifferences(rows: readonly SetupRow[]): string {
+  const replacements = rows.filter(({ replacement }) => replacement).length;
+  const less = rows.filter((row) => row.less).length;
+  return [
+    replacements > 0 && `${replacements} ${replacements === 1 ? 'replacement' : 'replacements'}`,
+    less > 0 && `${less} without something the original had`,
+  ].filter(Boolean).join(' · ');
+}
 
 /** What a run does besides apps, for example the settings that come along. `one`: the text is about one thing. */
 export interface OtherWork { text: string; label: string; one?: boolean }
@@ -258,10 +272,12 @@ export function boardItem(row: SetupRow): BoardItem {
   const { one, look } = GROUPS[row.group];
   // The tile says what the person needs for it, and its card says how.
   const more = row.word ?? (row.checksAgain && row.group !== 'out' ? 'Needs the administrator password' : undefined);
+  const replacement = replacementText(row);
   return {
     key: row.key, name: row.name, icon: row.icon, look,
     note: more ?? one.charAt(0).toUpperCase() + one.slice(1),
-    spoken: [row.name, row.also?.length ? `with ${row.also.map(({ name }) => quotedName(name)).join(', ')}` : '', one, more && lowerFirst(more)].filter(Boolean).join(', '),
+    iconNote: !more && replacement ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : undefined,
+    spoken: [row.name, row.also?.length ? `with ${row.also.map(({ name }) => quotedName(name)).join(', ')}` : '', one, more && lowerFirst(more), replacement, row.less?.text].filter(Boolean).join(', '),
     tick: row.ticked === undefined ? undefined : { on: row.ticked, label: tickLabel(row) },
   };
 }

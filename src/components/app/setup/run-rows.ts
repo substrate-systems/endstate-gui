@@ -535,7 +535,7 @@ export function resultRows(before: readonly AppRow[], answer: SetupAnswer, run: 
 
   const ran = appRows({
     screen: { blocks: appBlocks(after, [], [], hasSetup), settings: [] }, setup: hasSetup ? 'waits' : 'none',
-    answer: after, system, restores: false,
+    answer: after, system, restores: false, live: !run.dryRun,
   }).map((row): AppRow => {
     const { action } = row;
     // The setup says which apps come with this one, also when the engine leaves them out of its answer.
@@ -558,7 +558,7 @@ export function resultRows(before: readonly AppRow[], answer: SetupAnswer, run: 
     return base;
   });
   const others = before.filter(({ action }) => !entriesOf(action).some(({ id }) => ids.has(id)))
-    .map((row): AppRow => ({ ...row, home: undefined, ticked: undefined, settings: undefined,
+    .map((row): AppRow => ({ ...row, home: undefined, ticked: undefined, settings: undefined, replacement: undefined, less: undefined,
       // What it would need for a run is no word about one that left it out.
       ...(isInRun(row) ? { group: 'unclear', word: NOT_SAID } : row.group === 'out' ? { word: undefined } : {}),
     }));

@@ -2,11 +2,11 @@ import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { quotedName } from '@/lib/setup-text';
+import { oneLine, quotedName } from '@/lib/setup-text';
 import { cn } from '@/lib/utils';
 import { Picture } from '../board/picture';
 import { CommandToCopy } from './command-to-copy';
-import { boardItem, TAKE_BACK, tickLabel, type SetupRow } from './rows';
+import { boardItem, replacementText, TAKE_BACK, tickLabel, type SetupRow } from './rows';
 import { optionTitle, SetupOptions } from './setup-option';
 import { WithCommands } from './with-commands';
 
@@ -24,6 +24,9 @@ interface SetupCardProps {
 export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, anchor, onClose }: SetupCardProps) {
   const item = boardItem(row);
   const facts = [...row.lines, ...(row.settings ? [{ label: 'Settings', text: row.settings }] : [])];
+  const chosen = row.choice?.options.find(({ id }) => id === row.choice?.chosen);
+  // The chosen option already shows its facts and note lower in this card.
+  const lossReason = [chosen?.lose, chosen?.note].includes(oneLine(row.less?.reason)) ? undefined : row.less?.reason;
   return (
     <AnchoredDialog open onClose={onClose} anchor={anchor} className="tone-setup w-[372px] p-5">
       <div className="flex items-center gap-4 pr-8">
@@ -33,6 +36,12 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, anchor, onC
         </div>
       </div>
       <DialogDescription className="sr-only">{item.spoken}</DialogDescription>
+      {row.replacement && <p className="mt-3.5 text-[14px] [overflow-wrap:anywhere]">{replacementText(row)}</p>}
+      {row.less && (
+        <p className="mt-3.5 whitespace-pre-line text-[14px] [overflow-wrap:anywhere]">
+          {row.less.text.charAt(0).toUpperCase() + row.less.text.slice(1)}{lossReason && <span className="block text-muted-foreground"><WithCommands text={lossReason} /></span>}
+        </p>
+      )}
       {row.what && <p className="mt-3.5 text-[14px] leading-snug text-muted-foreground">{row.what}</p>}
       {row.word && <p className="mt-3.5 break-words text-[14px]">{row.word}</p>}
       {row.note && <p className="mt-3.5 whitespace-pre-line break-words rounded-xl bg-foreground/[0.06] px-3.5 py-2.5 text-[14px] leading-snug"><WithCommands text={row.note} /></p>}

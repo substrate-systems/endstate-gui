@@ -117,6 +117,10 @@ function moduleDisplayNameMap(
 export interface ApplyResult {
   /** What this run was about. "Verify setup" checks the same. */
   scope?: RunScope;
+  /** The preview offered to bring settings and the switch was off when the run started. */
+  settingsStayedOff?: boolean;
+  /** This real run was about more than one app. */
+  showMoveReminder?: boolean;
   success?: boolean;
   /**
    * True when the run was a preview that changed nothing. The results surface
@@ -645,7 +649,7 @@ export function SetupFlow({
     setStop(null);
     try {
       const result = await onApply(selectedProfile, options);
-      setApplyResult({ ...result, scope });
+      setApplyResult({ ...result, scope, settingsStayedOff: !choices.restores && settings.some(({ works }) => works) });
       setPhase('apply-done');
     } catch (error) {
       stopWith(error, 'The setup did not finish', again, true);

@@ -12,7 +12,7 @@ import { appModuleKey } from '@/lib/settings-kind';
 import { waitsForSetup, type AppBox } from '@/lib/setup-choices';
 import type { SettingsLine, SetupAnswer, SetupScreen } from '@/lib/setup-look';
 import { cannotSeeWhether, engineNote, programIdentity, programNames, NEEDS_SETUP, skippedReason } from '@/lib/setup-reasons';
-import type { AppLine } from '@/lib/setup-rows';
+import { appDifference, type AppLine } from '@/lib/setup-rows';
 import { asLine, oneLine, plainName, quotedName, withQuotedTexts } from '@/lib/setup-text';
 import { LEAVE_OUT, type SetupChoice, type SetupGroup, type SetupLine, type SetupOption, type SetupRow, TAKE_BACK } from './rows';
 import { ownEntry } from '@/lib/own-entry';
@@ -212,12 +212,14 @@ export interface AppRowsInput {
   screen: Pick<SetupScreen, 'blocks' | 'settings'>;
   /** What the one-time setup of a package manager does: this run asks for it, or it waits for the person. */
   setup: 'none' | 'asked' | 'waits';
-  answer: Pick<SetupAnswer, 'actions' | 'configModuleMap' | 'packageModuleMap'>;
+  answer: Pick<SetupAnswer, 'actions' | 'configModuleMap' | 'packageModuleMap' | 'savedApps'>;
   /** The saved choices, by source. Absent when this engine takes none, so there is nothing to choose. */
   matches?: DestinationChoices;
   /** The name of the system here. */
   system: string;
   restores: boolean;
+  /** The actions came from a live run. */
+  live?: boolean;
 }
 
 /** What the one-time setup means for a run that changes nothing, or that can ask for it. */
@@ -225,7 +227,7 @@ export const setupIn = ({ state }: SetupScreen['backendSetup'], canAsk = true): 
   (state === 'none' ? 'none' : state === 'can-set-up' && canAsk ? 'asked' : 'waits');
 
 /** Every app of the setup once. A row that the engine made for settings is no app. */
-export function appRows({ screen, setup, answer, matches, system, restores }: AppRowsInput): AppRow[] {
+export function appRows({ screen, setup, answer, matches, system, restores, live }: AppRowsInput): AppRow[] {
   const names = programNames(answer.actions);
   const seen = new Map<string, number>();
 
@@ -265,6 +267,7 @@ export function appRows({ screen, setup, answer, matches, system, restores }: Ap
     return {
       key: count === 1 ? row.id : `${row.id} ${count}`,
       action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId,
+      ...((group === 'ready' || group === 'here' || (live && row.addedOnFailure)) && appDifference(row, answer.savedApps, live)),
       what: oneLine(mapping?.facts?.what) || undefined,
       word: row.thisApp ? THIS_APP_TEXT.replace(/\.$/, '') : isBehindSetup && home === 'ready' ? 'Needs the one-time setup first'
         // The title of its group says that the look failed. Only a reason is news.

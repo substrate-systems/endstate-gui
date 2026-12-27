@@ -180,7 +180,7 @@ describe('settings that are missing', () => {
   });
 
   it('says it of a part as well', async () => {
-    await openSave({ onStartCapture: vi.fn().mockResolvedValue(capture(answerOf([app('Paint')], [module('Paint', { reason: 'withheld' })]))) });
+    await openSave({ onStartCapture: vi.fn().mockResolvedValue(capture(answerOf([app('Paint')], [module('Paint', { reason: 'too_large' })]))) });
     expect(legend(/1\s*without some settings/)).toBeVisible();
     await saveNow();
     expect(screen.getByText('Some settings of 1 app are missing')).toBeVisible();
@@ -338,7 +338,7 @@ describe('the file', () => {
     expect(await screen.findByText('laptop.endstate is already there')).toBeVisible();
     expect(props.onSaveToFile).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Keep both' }));
-    await screen.findByRole('heading', { name: 'Saved' });
+    await screen.findByRole('heading', { name: 'Saved, but not everything' });
     expect(props.onSaveToFile).toHaveBeenCalledWith(expect.anything(), { fileName: 'laptop-2.endstate', place: 'folder' });
   });
 
@@ -347,7 +347,7 @@ describe('the file', () => {
     fireEvent.change(nameField(), { target: { value: 'laptop' } });
     fireEvent.click(saveButton());
     fireEvent.click(await screen.findByRole('button', { name: 'Replace it' }));
-    await screen.findByRole('heading', { name: 'Saved' });
+    await screen.findByRole('heading', { name: 'Saved, but not everything' });
     expect(props.onSaveToFile).toHaveBeenCalledWith(expect.anything(), { fileName: 'laptop.endstate', place: 'folder' });
   });
 
@@ -409,7 +409,7 @@ describe('the receipt', () => {
     expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('my-computer.endstate');
     expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent('3 apps, 2 with settings, 1 system setting');
     const missing = screen.getByRole('region', { name: 'Not in this file' });
-    expect(missing).toHaveTextContent('Documents and photos');
+    expect(missing).toHaveTextContent('Documents, photos, mail, browser bookmarks, browser passwords and app licences');
     expect(missing).toHaveTextContent('Settings of 1 app are missing');
     expect(missing).toHaveTextContent('Paint: They are there, but could not be read');
     expect(props.onSaved).toBeUndefined();

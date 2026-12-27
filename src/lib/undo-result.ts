@@ -5,7 +5,7 @@
  * only the engine can know that.
  */
 import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
-import { revertChanges, revertNotes, rollbackNotes, type FilesUndo, type RollbackResult } from './run-undo';
+import { PACKAGE_LEFT, revertChanges, revertNotes, rollbackNotes, rollbackWarnings, type FilesUndo, type RollbackResult } from './run-undo';
 import { EDITED, engineRefusal, entriesOf, needsRecovery, pendingUndoItems, settingName, undoNotes, type UndoRefusal } from './undo-refusal';
 
 export interface UndoFact {
@@ -115,7 +115,7 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
   if (apps && !apps.ran) {
     appsPart = 'open';
     partly = true;
-    if (apps.answer.success) say('Apps and app preferences were not undone.', ...rollbackNotes(apps.answer));
+    if (apps.answer.success) say('Apps and app preferences were not undone.', ...rollbackNotes(apps.answer, nameApp));
     else facts.push(...problem('Apps and app preferences were not undone.', engineRefusal(apps.answer)));
   } else if (apps) {
     const { answer } = apps;
@@ -131,14 +131,16 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
     const wentBack = switched || removed.length > 0 || preferences('reverted') > 0;
     const closed = answer.success && !!data && !data.partial;
     failed = !answer.success;
-    const stays = stayed.length > 0 || ['kept', 'skipped', 'failed'].some(preferences);
-    const warns = (code: string) => !!data?.warnings?.some((warning) => warning.code === code);
+    const warnings = rollbackWarnings(data);
+    const warns = (code: string) => warnings.some(warning => warning.code === code);
+    const packagesStay = stayed.length > 0 || warns(PACKAGE_LEFT);
+    const stays = packagesStay || ['kept', 'skipped', 'failed'].some(preferences);
     changed = wentBack || warns('interrupted_restore_undone');
     // Only a warning names what the engine kept of an interrupted restore.
     partly = stays || !!data?.partial || warns('setting_conflict');
     appsPart = !closed ? 'open' : stays ? 'closed' : 'undone';
     say(
-      switched && `${stayed.length ? 'The other packages' : 'Packages'} returned to their state before this setup`,
+      switched && `${packagesStay ? 'The other packages' : 'Packages'} returned to their state before this setup`,
       ...removed.map(({ ref, id }) => `Removed · ${nameApp(ref, id)}`),
       ...stayed.map((ref) => `Failed to remove · ${nameApp(ref)}`),
       counted(preferences('reverted'), 'app preference', 'was put back.', 'were put back.'),
@@ -148,7 +150,7 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
       closed && !wentBack && 'Endstate marked this setup as undone, so that earlier ones can be undone.',
     );
     if (!answer.success) facts.push(...problem(failure('apps and app preferences', !!error, alone), engineRefusal(answer)));
-    say(data?.warning, ...rollbackNotes(answer));
+    say(data?.warning, ...rollbackNotes(answer, nameApp));
   }
 
   if (settings && !answer) {

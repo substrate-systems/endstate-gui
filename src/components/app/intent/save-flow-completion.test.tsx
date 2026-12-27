@@ -86,7 +86,7 @@ describe('SaveFlow completion', () => {
     await saveNow();
     fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
     fireEvent.click(screen.getByTestId('save-flow-back'));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Saved' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Saved, but not everything' })).toBeVisible());
     expect(props.onBack).not.toHaveBeenCalled();
   });
 });

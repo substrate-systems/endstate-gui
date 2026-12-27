@@ -4,6 +4,7 @@ import { quotedName } from '@/lib/setup-text';
 import { cn } from '@/lib/utils';
 import { Picture } from '../board/picture';
 import { LEAVE_OUT, type SetupChoice, type SetupOption } from './rows';
+import { WithCommands } from './with-commands';
 
 export const optionTitle = (option: SetupOption): string => (option.licence ? 'Accept the licence and install' : option.name);
 
@@ -23,7 +24,7 @@ export function OptionFacts({ option, className }: { option: SetupOption; classN
     <>
       {option.here && <span className={cn('block text-foreground', className)}>Already here</span>}
       {facts.map(([label, text], at) => text && (
-        <span key={at} className={cn('block whitespace-pre-line break-words', className)}>{label && <span className="text-foreground/80">{label}: </span>}{text}</span>
+        <span key={at} className={cn('block whitespace-pre-line break-words', className)}>{label && <span className="text-foreground/80">{label}: </span>}<WithCommands text={text} /></span>
       ))}
     </>
   );
@@ -56,7 +57,7 @@ export function SetupOptions({ name, choice, busy, onChoose }: { name: string; c
           </label>
         ))}
       </RadioGroup>
-      {note && <p className="mt-2.5 whitespace-pre-line break-words text-[13px] text-muted-foreground">{note}</p>}
+      {note && <p className="mt-2.5 whitespace-pre-line break-words text-[13px] text-muted-foreground"><WithCommands text={note} /></p>}
     </>
   );
 }

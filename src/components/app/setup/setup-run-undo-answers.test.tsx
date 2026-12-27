@@ -206,6 +206,25 @@ describe('the undo of a setup, undone run', () => {
     expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     expect(onUndone).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])('shows why an app stayed and closes the confirmed undo (name known: %s)', async (named) => {
+    const onUndone = vi.fn();
+    const message = 'Endstate leaves org.example.Editor. It cannot see when this copy came onto the computer, so it can be one that you installed yourself.';
+    const onRollback = async (dryRun: boolean) => rollbackResult(true, {
+      dryRun, toNative: 'previous', removedRefs: ['org.example.Viewer'],
+      warnings: [{ code: 'package_left', driver: 'flatpak', ref: 'org.example.Editor', message }],
+    });
+    const actions = named ? [{ id: 'editor', name: 'Editor', ref: 'org.example.Editor', status: 'installed' }] : undefined;
+    await openRunUndo({ onRollback, onUndone, actions });
+    const explanation = named ? message.replace('org.example.Editor', '“Editor”') : message;
+    expect(await screen.findByText('The other packages return to their state before this setup')).toBeVisible();
+    expect(screen.getAllByText(explanation)).toHaveLength(1);
+    await confirmUndo();
+    expect(await screen.findByRole('heading', { name: 'Partly undone' })).toBeVisible();
+    expect(screen.getAllByText(explanation)).toHaveLength(1);
+    expect(lookAgainButton()).toBeNull();
+    expect(onUndone).toHaveBeenCalledOnce();
+  });
 });
 
 describe('the undo of a setup, after a rollback that failed', () => {

@@ -11,6 +11,7 @@ import { homeManagerOutcome } from '@/lib/home-manager-item';
 import { allEntries } from '@/lib/join-apps';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
 import { claimedApps, claimedPhrase, countOfEntries, entryText } from '@/lib/restore-entries';
+import { NOT_IN_A_SAVE } from '@/lib/save-known';
 import { STAYS_SAVED } from '@/lib/saved-versions';
 import { isLeftToDo, staysList } from '@/lib/settings-staying';
 import { openExternal } from '@/lib/tauri-bridge';
@@ -25,7 +26,7 @@ import { cameBack, cameBackText, hasPlainEnd, sameTogether } from './came-back';
 import { isLost, isToldAsLoss, lostSettings, MANY, OWN_FILES, settingsNews, stayedAfter, type NewsLine, type StayedOut, type VersionNews } from './run-rows';
 import { countRows, LEFT } from './rows';
 import { useSetupCheck } from './setup-check';
-import { SetupParts, type SetupPartInfo } from './setup-part';
+import { BRING_SETTINGS_LABEL, SetupParts, type SetupPartInfo } from './setup-part';
 import { SetupResult } from './setup-result';
 import { SetupSteps } from './setup-steps';
 import { wayBack } from './way-back';
@@ -116,14 +117,18 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   const settings = (result.settings ?? []).filter((row) => wasAsked(row) && !(isLossTold && isLost(row, dryRun)));
   const list = cameBack({ events, sets: resolutions, names, isTry: !!dryRun, isLossTold });
   const isTold = (row: ConfigResolution) => hasPlainEnd(row, !!dryRun) || (isLossTold && isLost(row, dryRun)) || (STAYS_SAVED.has(row.reason) && versions.length > 0);
-  if (list.length + settings.length > 0 || resolutions.some((row) => !isTold(row)) || (showDetails && events.length + resolutions.length > 0)) {
+  const hasSettingsDetails = list.length + settings.length > 0 || resolutions.some((row) => !isTold(row)) || (showDetails && events.length + resolutions.length > 0);
+  const settingsOff = result.settingsStayedOff && (dryRun ? 'The settings stayed off'
+    : `The settings stayed off. To bring them, set up again with “${BRING_SETTINGS_LABEL}” on.`);
+  if (hasSettingsDetails || settingsOff) {
     // The names of apps say more than a count, as long as the list has nothing but these.
     const isAll = ownModules.length === 0 && settings.length === 0 && events.every(({ module }) => module) && resolutions.every(isTold);
     const words = isLossTold ? '' : formatRestoreCounts(counts, { preview: dryRun });
     counted.push({
       id: 'settings', label: 'Settings',
-      text: isLossTold ? 'What happened to the other settings' : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : ranModules.length > 0 ? 'What happened to the settings' : 'The settings stayed off'),
-      details: {
+      text: settingsOff || (isLossTold ? 'What happened to the other settings'
+        : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : ranModules.length > 0 ? 'What happened to the settings' : 'The settings stayed off')),
+      details: hasSettingsDetails ? {
         title: 'Settings after this setup',
         content: (
           <div className="space-y-3 text-[13.5px]">
@@ -133,7 +138,7 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
             {events.length > 0 && <DetailsDisclosure title="Every file"><SetupSteps events={sortFailedFirst(events)} /></DetailsDisclosure>}
           </div>
         ),
-      },
+      } : undefined,
     });
   }
   const staying = stayedAfter(result, ranModules);
@@ -244,6 +249,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       extra={onVerify && check.button}
       crowded={setup.state !== 'none' || declinedSetup}
       above={<>
+        {result.showMoveReminder && <p className="mx-auto max-w-[680px] break-words text-center text-[13px] text-muted-foreground">Moving from another computer? Endstate does not bring your {NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again.</p>}
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
         {setup.state !== 'none' && (
           <BackendSetupNotice setup={setup} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>

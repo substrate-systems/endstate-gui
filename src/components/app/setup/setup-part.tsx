@@ -4,6 +4,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
+export const BRING_SETTINGS_LABEL = 'Bring the settings';
+
 /** A part of a setup that is no app: the settings, and what the setup writes itself. */
 export interface SetupPartInfo {
   id: string;

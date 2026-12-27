@@ -25,7 +25,7 @@ import { CLASHES_WITH_SETUP, comesAlong, comesInPart, isUnseen, needsSetup, wait
 import { heldFile, isBesideAnApp } from './run-rows';
 import { appCount, isInRun, isLookedFor, type OtherWork, type SetupRow } from './rows';
 import { SetupBoard, type SetupBoardProps } from './setup-board';
-import type { SetupPartInfo } from './setup-part';
+import { BRING_SETTINGS_LABEL, type SetupPartInfo } from './setup-part';
 import { VersionQuestions } from './version-questions';
 import { WithCommands } from './with-commands';
 
@@ -250,7 +250,7 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
       chosen.length > 0 && undo.rows.length > 0 && SAYS_WHAT,
     ])].filter(Boolean).join(' ');
     parts.push({
-      id: 'settings', text, label: 'Bring the settings', on: choices.restores && available.length > 0,
+      id: 'settings', text, label: BRING_SETTINGS_LABEL, on: choices.restores && available.length > 0,
       note: asLine(note) || undefined,
       onChange: available.length > 0 ? onSettings : undefined,
       details: { title: 'Settings', content: <SettingsDetails {...props} /> },

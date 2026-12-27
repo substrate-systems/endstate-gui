@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { openExternal } from '@/lib/tauri-bridge';
 import { cn } from '@/lib/utils';
-import type { KnownSave, Loss } from '@/lib/save-known';
+import { NOT_IN_A_SAVE, type KnownSave, type Loss } from '@/lib/save-known';
 import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Picture } from '../board/picture';
 import { useRoom } from '../board/room';
@@ -95,7 +95,7 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, backup, onS
       </div>
 
       <section aria-label="Not in this file" className="mx-auto mt-3 max-w-[508px] rounded-2xl border border-border px-4 text-[14px]">
-        <p className="flex flex-wrap justify-between gap-x-4 py-2.5"><span className="font-medium">Not in this file</span><span className="text-muted-foreground">Documents and photos</span></p>
+        <p className="flex flex-wrap justify-between gap-x-4 py-2.5"><span className="font-medium">Not in this file</span><span className="text-muted-foreground">{NOT_IN_A_SAVE[0].toUpperCase() + NOT_IN_A_SAVE.slice(1)}</span></p>
         <SaveUnknown known={known}>
           <Button variant="secondary" size="sm" className="rounded-full border border-foreground/15" onClick={onLookAgain}>Look again</Button>
         </SaveUnknown>

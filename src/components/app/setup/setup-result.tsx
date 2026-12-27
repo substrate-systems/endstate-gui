@@ -120,7 +120,7 @@ export function SetupResult({ rows: before, system, heading, trouble, children, 
 
   return (
     <Column onKeyDown={apps.onKeyDown} data-testid="setup-result">
-      <AppsHeading apps={apps} sub={sub} system={system} step="result" crowded={crowded}>{heading ?? resultHeadingOf(rows)}</AppsHeading>
+      <AppsHeading apps={apps} rows={rows} sub={sub} system={system} step="result" crowded={crowded}>{heading ?? resultHeadingOf(rows)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="The result" onOpenLink={onOpenLink} />
       {children}
       {left.length + absent.length > 0 && <LeftForYou rows={[...left, ...absent]} blocked={blocked} onRetry={onRetry} onCheckAgain={onCheckAgain} onOpen={(key) => apps.set({ open: { key, at: 'left' } })} />}

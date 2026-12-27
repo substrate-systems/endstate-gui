@@ -586,6 +586,13 @@ table.
 
 | Sentence | Where | True when |
 |----------|-------|-----------|
+| {n} {replacement\|replacements} | App differences below the title | So many apps come in place of another app |
+| {n} without something the original had | App differences below the title | So many apps come or came with a known loss |
+| In place of “{name}” | Below an app, on its card and for a screen reader | The app replaces the named app in the save |
+| Replacement app | Below an app, on its card and for a screen reader | The app replaces an app whose saved name is unavailable |
+| Would come without something the original had | Below an app, on its card and for a screen reader | The app has a known loss and is waiting to be installed |
+| Came without something the original had | Below an app, on its card and for a screen reader | The app is here after an install and has a known loss |
+| Comes without something the original had | Below an app, on its card and for a screen reader | The app was already here and has a known loss |
 | {n} {app is\|apps are} ready to install | Title | A run installs so many apps, and the look failed at none |
 | {n} {app is\|apps are} ready to install, {m} could not be checked | Title | The same, and the look failed at `{m}` more |
 | {settings} {is\|are} ready | Title | A run installs no app that is known to be ready, and it brings these settings |
@@ -736,6 +743,7 @@ table.
 | What happened to the other settings | Line of the settings | A setting that the person ticked did not come back, and a line has it with its reason. The list has the others |
 | {n} more things to know | Line of the settings | The result has more than two of these lines, so this one stands for all after the first. Its list has each of them |
 | The settings stayed off | Line of the settings | The run was about no settings |
+| To bring them, set up again with “Bring the settings” on. | Line of the settings | The switch was available and stayed off for a real run |
 | Not everything came back: {names} | Line of the settings | There is more than a person reads at once, so one line has the names, and a list the sentences of this table |
 | The list says why, and what to do | Line of the settings | After this |
 | Endstate did not say whether everything came back: {names} | Line of the settings | The same, when the answer has another word for each of them than the ends of a run |

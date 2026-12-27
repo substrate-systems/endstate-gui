@@ -408,6 +408,21 @@ describe('undoResult', () => {
     expect(result.title).toBe(title);
   });
 
+  it('closes a successful rollback that leaves an app, including when nothing was removed', () => {
+    const message = 'Endstate left Editor installed because you may have installed it yourself.';
+    const warnings = [{ code: 'package_left', message }];
+    const kept = undoResult({ runId: NEW_RUN, apps: rolls({ newGeneration: 9, warnings }) });
+    expect(kept).toMatchObject({ apps: 'closed', changed: false, title: 'Nothing was undone' });
+    expect(kept.facts).toContainEqual({ text: message });
+
+    const partly = undoResult({ runId: NEW_RUN, apps: rolls({ removedRefs: ['org.example.Viewer'], warnings }) });
+    expect(partly).toMatchObject({ apps: 'closed', changed: true, title: 'Partly undone' });
+    expect(partly.facts).toEqual([{ text: 'Removed · org.example.Viewer' }, { text: message }]);
+
+    const failed = undoResult({ runId: NEW_RUN, apps: rolls({ partial: true, warnings }, { code: 'ROLLBACK_FAILED', message: 'A different app could not be removed.' }) });
+    expect(failed).toMatchObject({ apps: 'open', title: 'Undo ran into a problem' });
+  });
+
   it('calls no setting one of another setup when the undo named none', async () => {
     const engine = Object.assign(new UndoEngine([]), { records: 'interrupted', recovery: ['puts back', 'waits'] });
     const settings = await finishRestore((dryRun) => engine.revert(dryRun));

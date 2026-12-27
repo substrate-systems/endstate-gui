@@ -110,7 +110,7 @@ export const REASONS: Record<string, Reason> = {
   too_large: { word: 'One of their files is too large for Endstate', is: 'missing' },
   version_not_supported: { word: 'Endstate does not know this version of the app', is: 'missing' },
   not_supported: { word: "Endstate can't save this kind yet", is: 'missing' },
-  withheld: { word: 'Left out, because they can hold private data', is: 'missing' },
+  withheld: { word: 'Left out, because they can hold private data', is: 'stays' },
   failed: { word: 'Something went wrong with them', is: 'missing', broke: true },
   settings_not_saved: { word: 'Not all of them could be saved', is: 'missing', broke: true },
   settings_file_missing: { word: 'None found on this computer', is: 'none' },
@@ -169,6 +169,7 @@ function readModule(id: string, module: CaptureConfigModule | undefined, name: s
 /** What the sources of the discovery look at. */
 const LOOKED_AT: Record<string, string> = {
   'arch-explicit': 'pacman', 'debian-explicit': 'apt', 'rpm-explicit': 'dnf', 'zypper-explicit': 'zypper', 'flatpak-applications': 'Flatpak',
+  apt: 'apt', dnf: 'dnf', pacman: 'pacman', zypper: 'zypper',
   'snap-applications': 'Snap', 'snap-applications-experimental': 'Snap', 'nix-user-profile': 'Nix', 'endstate-profile': 'the apps that Endstate installed',
   'xdg-desktop-applications': 'the menu of apps', 'catalog-executables': 'the folders with programs',
   'catalog-config-paths': 'the folders with settings', 'home-manager-live-settings': 'the folders with settings', uninstall_list: 'the list of installed programs',
@@ -184,12 +185,16 @@ const UNREAD: Record<string, string> = {
   desktop_settings_not_read: 'the settings of your desktop', snap_command_evidence_unavailable: 'a part of Snap',
 };
 
+/** A source name a person can read. A new source's ID is not a label. */
+function captureSourceName(source: string): string | undefined {
+  const name = sourceName(source);
+  return ownEntry(LOOKED_AT, source) ?? (name !== source ? name : undefined);
+}
+
 /** The place that a warning says could not be read, or null for another warning. */
 export function unreadBy(warning: Pick<CaptureWarning, 'code' | 'source' | 'driver'>): string | null {
   if (warning.code === 'source_failed' || warning.code === 'capture_source_unavailable') {
-    const place = warning.source ?? warning.driver ?? '';
-    const name = ownEntry(LOOKED_AT, place) ?? sourceName(place);
-    return (name === place ? oneLine(place.replace(/-/g, ' ')) : name) || 'one of the places with apps';
+    return captureSourceName(warning.source ?? '') ?? captureSourceName(warning.driver ?? '') ?? 'one of the places with apps';
   }
   return ownEntry(UNREAD, warning.code) ?? null;
 }
