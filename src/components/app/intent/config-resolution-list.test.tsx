@@ -55,12 +55,14 @@ describe('ConfigResolutionList', () => {
             captureId: 'legacy-a',
             resolution: 'unknown',
             label: 'Compatibility unknown',
-            message: 'These settings predate compatibility checks.',
+            reason: 'process_observation_failed',
+            message: 'The payload of the set has no generation.',
           }),
           resolution({
             captureId: 'collision-a',
             resolution: 'unknown',
             label: 'Compatibility unknown',
+            reason: 'target_collision',
             message: 'This config set overlaps another selected restore target.',
           }),
         ]}
@@ -68,7 +70,7 @@ describe('ConfigResolutionList', () => {
     );
 
     const headings = screen.getAllByText(
-      /predate compatibility checks|overlaps another selected restore target/,
+      /could not check whether the app is open|writes the same files/,
     );
     expect(headings).toHaveLength(2);
     // Each reason is the card headline, not a muted footnote.
@@ -80,7 +82,7 @@ describe('ConfigResolutionList', () => {
     expect(screen.getAllByText('Compatibility unknown')).toHaveLength(2);
   });
 
-  it('renders engine labels, messages, remediation, and statuses verbatim', () => {
+  it('has plain words for each card, and the status in words', () => {
     renderWithProviders(
       <ConfigResolutionList
         resolutions={[
@@ -103,9 +105,16 @@ describe('ConfigResolutionList', () => {
     expect(screen.getByText('Will be upgraded')).toBeInTheDocument();
     expect(screen.getByText('Compatibility unknown')).toBeInTheDocument();
     expect(screen.getByText('Not supported')).toBeInTheDocument();
-    expect(screen.getByText('Engine terminal message')).toBeInTheDocument();
+    expect(screen.getByText('They do not fit the version that is here')).toBeInTheDocument();
     expect(screen.getByText('Engine remediation')).toBeInTheDocument();
-    expect(screen.getByText('rollback_failed')).toBeInTheDocument();
+    // A code of the engine is never on the screen.
+    expect(screen.getByText('Could not be put back as it was')).toBeInTheDocument();
+  });
+
+  it.each([[false, 'Came along only in part'], [true, 'Comes along only in part']])('says that plain files came in part, and never that something could not be put back (look: %s)', (isLook, says) => {
+    renderWithProviders(<ConfigResolutionList isLook={isLook} resolutions={[resolution({ captureId: 'files', resolution: 'legacy_unverified', label: 'Not known', status: 'failed', cameInPart: true })]} />);
+    expect(screen.getByText(says)).toBeInTheDocument();
+    expect(screen.queryByText(/put back|Did not come|Does not come/)).toBeNull();
   });
 
   it('folds same-verdict legacy sets into one quiet line, never a card', () => {
@@ -124,7 +133,7 @@ describe('ConfigResolutionList', () => {
     expect(section.children).toHaveLength(1);
     expect(screen.queryByTestId('config-resolution-group-legacy_unverified')).not.toBeInTheDocument();
     expect(screen.getByTestId('config-resolution-folded')).toHaveTextContent(
-      'Compatibility not checked for 10 settings. They were saved before Endstate checked versions.',
+      'Compatibility not checked for 10 settings. They carry no version, so Endstate cannot tell whether they fit here.',
     );
     // The engine copy lives behind the details disclosure, which is off here.
     expect(screen.queryByText('Review these legacy settings before restoring them.')).not.toBeInTheDocument();
@@ -160,7 +169,7 @@ describe('ConfigResolutionList', () => {
             remediation: 'Shared remediation',
           }),
         ]}
-        moduleDisplayNames={{ 'apps.a': 'App A', 'apps.b': 'App B', 'apps.c': 'App C' }}
+        moduleDisplayNames={new Map([['apps.a', 'App A'], ['apps.b', 'App B'], ['apps.c', 'App C']])}
       />,
     );
 
@@ -207,7 +216,7 @@ describe('ConfigResolutionList', () => {
       { name: 'direct with backup_failed', overrides: { resolution: 'direct', reason: 'backup_failed' } },
       { name: 'direct with journal_intent_failed', overrides: { resolution: 'direct', reason: 'journal_intent_failed' } },
       { name: 'legacy_unverified that failed', overrides: { resolution: 'legacy_unverified', status: 'failed' } },
-      { name: 'legacy_unverified that rolled back', overrides: { resolution: 'legacy_unverified', status: 'rolled_back' } },
+      { name: 'legacy_unverified that stayed out without a reason', overrides: { resolution: 'legacy_unverified', status: 'skipped' } },
       { name: 'unknown and allowlisted that failed', overrides: { resolution: 'unknown', reason: 'target_not_detected', status: 'rollback_failed' } },
     ];
 
@@ -253,7 +262,25 @@ describe('ConfigResolutionList', () => {
       );
 
       // One engine message groups both rows; the failure keeps the group in a card.
-      expect(screen.getByRole('article')).toHaveTextContent('failed');
+      expect(screen.getByRole('article')).toHaveTextContent('Did not come along');
+    });
+
+    it.each(['direct', 'incompatible'] as const)('says of a look what does not come, and not that something happened (%s)', async (kind) => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <ConfigResolutionList
+          isLook
+          resolutions={[
+            resolution({ captureId: 'clash', resolution: kind, label: 'Compatible', message: 'Another one writes there', status: 'failed' }),
+            resolution({ captureId: 'left', resolution: kind, label: 'Compatible', message: 'Another one writes there', status: 'skipped' }),
+            resolution({ captureId: 'comes', resolution: 'legacy_unverified', label: 'Not known', message: 'Not checked', status: 'skipped' }),
+          ]}
+        />,
+      );
+      for (const more of screen.queryAllByRole('button', { name: 'Configuration details' })) await user.click(more);
+      expect(document.body).toHaveTextContent('Does not come along');
+      expect(document.body).toHaveTextContent('Stays as it is');
+      expect(document.body).not.toHaveTextContent(/Did not come along|Left as it was/);
     });
   });
 
@@ -269,13 +296,10 @@ describe('ConfigResolutionList', () => {
             targetCandidates: [candidate('t-1', '1.0')],
           }),
         ]}
-        restoreTargetSupported
-        onTargetMappingChange={vi.fn()}
       />,
     );
 
-    expect(screen.getByTestId('config-resolution-pick-me')).toBeInTheDocument();
-    expect(screen.getByRole('combobox')).toBeInTheDocument();
+    expect(screen.getByTestId('config-resolution-group-legacy_unverified')).toHaveTextContent('Choose a target');
     expect(screen.queryByTestId('config-resolution-folded')).not.toBeInTheDocument();
   });
 
@@ -333,7 +357,7 @@ describe('ConfigResolutionList', () => {
       );
 
       expect(screen.getByTestId('config-resolution-folded')).toHaveTextContent(
-        'Compatibility not checked for 2 app settings and 1 Windows setting. They were saved before Endstate checked versions.',
+        'Compatibility not checked for 2 app settings and 1 Windows setting. They carry no version, so Endstate cannot tell whether they fit here.',
       );
     });
 
@@ -341,7 +365,7 @@ describe('ConfigResolutionList', () => {
       renderWithProviders(<ConfigResolutionList resolutions={[legacy('a', 'apps.a')]} />);
 
       expect(screen.getByTestId('config-resolution-folded')).toHaveTextContent(
-        'Compatibility not checked for 1 setting. It was saved before Endstate checked versions.',
+        'Compatibility not checked for 1 setting. It carries no version, so Endstate cannot tell whether it fits here.',
       );
     });
 
@@ -363,7 +387,7 @@ describe('ConfigResolutionList', () => {
       );
 
       expect(screen.getByTestId('config-resolution-folded')).toHaveTextContent(
-        'Compatibility not checked for 3 settings. 2 of them were saved before Endstate checked versions.',
+        'Compatibility not checked for 3 settings. 2 of them carry no version, so Endstate cannot tell whether they fit here.',
       );
     });
 
@@ -386,38 +410,6 @@ describe('ConfigResolutionList', () => {
         /^Compatibility not checked for 1 setting\.$/,
       );
     });
-  });
-
-  it('renders ambiguous-target rows as individual decision cards, never grouped', () => {
-    renderWithProviders(
-      <ConfigResolutionList
-        resolutions={[
-          resolution({
-            captureId: 'amb-1',
-            resolution: 'unknown',
-            label: 'Choose a target',
-            message: 'Same ambiguity message',
-            reason: 'ambiguous_target_instance',
-            targetCandidates: [candidate('t-1', '1.0'), candidate('t-2', '2.0')],
-          }),
-          resolution({
-            captureId: 'amb-2',
-            resolution: 'unknown',
-            label: 'Choose a target',
-            message: 'Same ambiguity message',
-            reason: 'ambiguous_target_instance',
-            targetCandidates: [candidate('t-3', '3.0')],
-          }),
-        ]}
-        restoreTargetSupported
-        onTargetMappingChange={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByTestId('config-resolution-amb-1')).toBeInTheDocument();
-    expect(screen.getByTestId('config-resolution-amb-2')).toBeInTheDocument();
-    expect(screen.queryByTestId('config-resolution-group-unknown')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('combobox')).toHaveLength(2);
   });
 
   it('renders the direct resolution as a quiet line with no card chrome or status tag', () => {
@@ -506,12 +498,13 @@ describe('ConfigResolutionList', () => {
             label: 'Compatibility unknown',
             message: 'Review these legacy settings before restoring them.',
             status: 'skipped',
+            reason: 'restore_filtered',
           }),
         ]}
-        moduleDisplayNames={{
-          'apps.photoshop': 'Adobe Photoshop',
-          'apps.vscode': 'Visual Studio Code',
-        }}
+        moduleDisplayNames={new Map([
+          ['apps.photoshop', 'Adobe Photoshop'],
+          ['apps.vscode', 'Visual Studio Code'],
+        ])}
       />,
     );
 
@@ -519,65 +512,10 @@ describe('ConfigResolutionList', () => {
     await user.click(screen.getByRole('button', { name: 'Configuration details' }));
     const photoshop = screen.getByTestId('config-resolution-photoshop-legacy');
     expect(within(photoshop).getByText('Adobe Photoshop')).toBeVisible();
-    expect(within(photoshop).getByText('planned')).toBeVisible();
+    expect(within(photoshop).getByText('Comes along')).toBeVisible();
     const vscode = screen.getByTestId('config-resolution-vscode-legacy');
     expect(within(vscode).getByText('Visual Studio Code')).toBeVisible();
-    expect(within(vscode).getByText('skipped')).toBeVisible();
-  });
-
-  it('offers engine candidates in input order with no default target', async () => {
-    const onTargetMappingChange = vi.fn();
-    const user = userEvent.setup();
-    renderWithProviders(
-      <ConfigResolutionList
-        resolutions={[
-          resolution({
-            captureId: 'ambiguous',
-            resolution: 'unknown',
-            label: 'Engine ambiguity label',
-            reason: 'ambiguous_target_instance',
-            targetCandidates: [
-              {
-                id: 'instance-z',
-                moduleId: 'apps.photoshop',
-                detectorId: 'photoshop-install',
-                rawVersion: '25.0',
-                normalizedVersion: '25.0.0',
-                evidence: { type: 'registry', appId: 'Adobe.Photoshop' },
-                restoreModuleRevision: 'revision-restore',
-              },
-              {
-                id: 'instance-a',
-                moduleId: 'apps.photoshop',
-                detectorId: 'photoshop-install',
-                rawVersion: '26.0',
-                normalizedVersion: '26.0.0',
-                evidence: { type: 'registry', appId: 'Adobe.Photoshop' },
-                restoreModuleRevision: 'revision-restore',
-              },
-            ],
-          }),
-        ]}
-        restoreTargetSupported
-        targetMappings={[]}
-        onTargetMappingChange={onTargetMappingChange}
-      />,
-    );
-
-    const selector = screen.getByRole('combobox', { name: /target for ambiguous/i });
-    expect(selector).toHaveAttribute('data-placeholder');
-
-    await user.click(selector);
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'instance-z · 25.0',
-      'instance-a · 26.0',
-    ]);
-
-    await user.click(screen.getByRole('option', { name: 'instance-a · 26.0' }));
-    expect(onTargetMappingChange).toHaveBeenCalledWith({
-      captureId: 'ambiguous',
-      targetInstanceId: 'instance-a',
-    });
+    expect(within(vscode).getByText('Left as it was')).toBeVisible();
   });
 
   it('keeps grouped provenance collapsed until details are requested', async () => {
@@ -634,31 +572,37 @@ describe('ConfigResolutionList', () => {
     expect(screen.getByText('engine_reason')).toBeInTheDocument();
   });
 
-  it('keeps target selection dark when the engine does not advertise it', () => {
+  it('names no module beside the rows that name them, and has the words of the engine in the details', async () => {
+    vi.mocked(useShowDetails).mockReturnValue(true);
+    const user = userEvent.setup();
     renderWithProviders(
       <ConfigResolutionList
+        isLook
+        isTold={() => true}
+        moduleDisplayNames={new Map([['apps.a', 'Notes'], ['apps.b', 'Mail']])}
         resolutions={[
-          resolution({
-            captureId: 'unsupported',
-            resolution: 'unknown',
-            label: 'Engine ambiguity stays visible',
-            reason: 'ambiguous_target_instance',
-            targetCandidates: [{
-              id: 'candidate-1',
-              moduleId: 'apps.photoshop',
-              detectorId: 'photoshop-install',
-              rawVersion: '1.0',
-              normalizedVersion: '1.0.0',
-              evidence: { type: 'registry', appId: 'Adobe.Photoshop' },
-              restoreModuleRevision: 'revision-restore',
-            }],
-          }),
+          resolution({ captureId: 'old', moduleId: 'apps.a', resolution: 'legacy_unverified', label: 'Compatibility unknown', status: 'planned' }),
+          resolution({ captureId: 'new', moduleId: 'apps.b', resolution: 'migrate', label: 'Will be upgraded', message: 'They change into the newer form', status: 'planned' }),
         ]}
-        restoreTargetSupported={false}
       />,
     );
+    expect(document.body).toHaveTextContent('Compatibility not checked for 1 setting.');
+    expect(document.body).not.toHaveTextContent(/Notes|Mail|Comes along|They change/);
+    await user.click(screen.getByRole('button', { name: 'Configuration details' }));
+    expect(document.body).toHaveTextContent('They change into the newer form');
+    for (const name of ['Notes', 'Mail']) expect(screen.getAllByText(name)).toHaveLength(1);
+  });
 
-    expect(screen.getByText('Engine ambiguity stays visible')).toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  it('says nothing when the rows say it all', () => {
+    renderWithProviders(<ConfigResolutionList isLook isTold={() => true} resolutions={[resolution({ captureId: 'same', resolution: 'direct', label: 'Compatible', status: 'planned' })]} />);
+    expect(screen.getByRole('region', { name: 'Settings compatibility' })).toHaveTextContent('');
+  });
+
+  it('shows no command to type as advice', () => {
+    renderWithProviders(
+      <ConfigResolutionList resolutions={[resolution({ captureId: 'typed', resolution: 'migrate', label: 'Will be upgraded', message: 'Another version stayed out', remediation: 'Run the restore again with --restore-target typed=folder-2.' })]} />,
+    );
+    expect(screen.getByText('They change into the form that the version here uses')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('--restore-target');
   });
 });

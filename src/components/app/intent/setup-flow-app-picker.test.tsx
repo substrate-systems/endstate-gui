@@ -1,15 +1,11 @@
 /**
- * SetupFlow — per-app picker (apply --only).
- *
- * The picker is capability-gated on the engine advertising `apply --only`
- * (`applyOnlySupported` prop). Selection is presentation-only: the component
- * re-slices engine-reported counts and passes manifest app ids up via
- * `onApply(profile, { onlyAppIds })` ONLY for a strict subset. All-selected
- * omits the field so the invocation is identical to a picker-less run.
+ * SetupFlow — the box of each app. A run gets the ids of the ticked boxes, and `everyApp` says that all are ticked.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders, screen, waitFor } from '../../../test/test-utils';
+import { counts, factsOf, install, openSetup, rowOf, settingsSwitch, showList, startButton, tick, tickOf } from '../../../test/setup-flow';
+import { looks } from '../../../test/fake-look';
 import userEvent from '@testing-library/user-event';
 import { SetupFlow } from './setup-flow';
 
@@ -58,13 +54,13 @@ function makePreviewWithActions() {
   };
 }
 
-async function renderToPreviewDone(props: Record<string, unknown>) {
-  renderWithProviders(<SetupFlow {...baseProps} {...props} />);
-  const profileButton = screen.getByText('test-profile');
-  await userEvent.click(profileButton);
-  await waitFor(() => {
-    expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-  });
+const needsOtherIds = /^Endstate cannot leave out apps of this setup, because /;
+
+async function renderToPreviewDone({ onPreview, ...props }: Record<string, unknown>) {
+  renderWithProviders(<SetupFlow {...baseProps} onPreview={looks(onPreview as Parameters<typeof looks>[0])} {...props} />);
+  await openSetup('test-profile');
+  await screen.findByText('The setup is ready to look at');
+  await showList();
 }
 
 describe('SetupFlow — per-app picker', () => {
@@ -72,89 +68,47 @@ describe('SetupFlow — per-app picker', () => {
     vi.clearAllMocks();
   });
 
-  describe('capability gating', () => {
-    it('renders no picker without applyOnlySupported (dark by default)', async () => {
-      const onPreview = vi.fn().mockResolvedValue(makePreviewWithActions());
-      await renderToPreviewDone({ onPreview });
-
-      expect(screen.queryByTestId('app-picker-header')).not.toBeInTheDocument();
-      expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-    });
-
-    it('omits picker options from onApply when dark', async () => {
-      const onPreview = vi.fn().mockResolvedValue(makePreviewWithActions());
-      const onApply = vi.fn().mockResolvedValue({
-        installed: 2, alreadyPresent: 1, failed: 0, skipped: 0, appEvents: [],
-      });
-      await renderToPreviewDone({ onPreview, onApply });
-
-      await userEvent.click(screen.getByTestId('setup-flow-apply'));
-
-      expect(onApply).toHaveBeenCalledWith(mockProfile, undefined);
-    });
-
-    it('renders no picker when capability is on but preview carries no actions', async () => {
-      const preview = makePreviewWithActions();
-      const onPreview = vi.fn().mockResolvedValue({ ...preview, actions: undefined });
-      await renderToPreviewDone({ onPreview, applyOnlySupported: true });
-
-      expect(screen.queryByTestId('app-picker-header')).not.toBeInTheDocument();
-    });
-  });
-
   describe('selection defaults and affordances', () => {
-    it('defaults to all apps checked with an N of M header', async () => {
-      const onPreview = vi.fn().mockResolvedValue(makePreviewWithActions());
-      await renderToPreviewDone({ onPreview, applyOnlySupported: true });
+    it('has every app that comes ticked, and nothing to choose for one that is here', async () => {
+      await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreviewWithActions()) });
 
-      expect(screen.getByTestId('app-picker-count')).toHaveTextContent('3 of 3 selected');
-      expect(screen.getByTestId('app-picker-checkbox-git-git')).toBeChecked();
-      expect(screen.getByTestId('app-picker-checkbox-7zip-7zip')).toBeChecked();
-      expect(screen.getByTestId('app-picker-checkbox-firefox')).toBeChecked();
+      expect(counts()).toEqual(['2 ready', '1 already here']);
+      expect(tickOf('Git')).toBeChecked();
+      expect(tickOf('7-Zip')).toBeChecked();
+      expect(tickOf('Firefox')).toBeNull();
     });
 
-    it('select none unchecks everything and disables Apply', async () => {
-      const onPreview = vi.fn().mockResolvedValue(makePreviewWithActions());
-      await renderToPreviewDone({ onPreview, applyOnlySupported: true });
+    it('has no run to start when every app is left out', async () => {
+      await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreviewWithActions()) });
 
-      await userEvent.click(screen.getByTestId('app-picker-select-none'));
-
-      expect(screen.getByTestId('app-picker-count')).toHaveTextContent('0 of 3 selected');
-      expect(screen.getByTestId('app-picker-checkbox-git-git')).not.toBeChecked();
-      expect(screen.getByTestId('setup-flow-apply')).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Leave all out' }));
+      expect(counts()).toEqual(['1 already here', '2 left out']);
+      expect(tickOf('Git')).not.toBeChecked();
+      expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
     });
 
-    it('select all restores the full selection and re-enables Apply', async () => {
-      const onPreview = vi.fn().mockResolvedValue(makePreviewWithActions());
+    it('ticks all of them again with one press', async () => {
       const onApply = vi.fn().mockResolvedValue({
         installed: 2, alreadyPresent: 1, failed: 0, skipped: 0, appEvents: [],
       });
-      await renderToPreviewDone({ onPreview, onApply, applyOnlySupported: true });
+      await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreviewWithActions()), onApply });
 
-      await userEvent.click(screen.getByTestId('app-picker-select-none'));
-      await userEvent.click(screen.getByTestId('app-picker-select-all'));
+      await userEvent.click(screen.getByRole('button', { name: 'Leave all out' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Tick all' }));
+      expect(counts()).toEqual(['2 ready', '1 already here']);
 
-      expect(screen.getByTestId('app-picker-count')).toHaveTextContent('3 of 3 selected');
-      const applyButton = screen.getByTestId('setup-flow-apply');
-      expect(applyButton).toBeEnabled();
-
-      // Full selection → identical to today: no onlyAppIds field at all.
-      await userEvent.click(applyButton);
-      expect(onApply).toHaveBeenCalledWith(mockProfile, undefined);
+      await install();
+      expect(onApply).toHaveBeenCalledWith(mockProfile, { onlyAppIds: ['git-git', '7zip-7zip', 'firefox'], everyApp: true, manifestHash: 'the-file', selectedModules: [] });
     });
 
-    it('updates the summary counts client-side as apps are unchecked', async () => {
-      const onPreview = vi.fn().mockResolvedValue(makePreviewWithActions());
-      await renderToPreviewDone({ onPreview, applyOnlySupported: true });
+    it('counts again with each tick, also on the button that starts the run', async () => {
+      await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreviewWithActions()) });
+      expect(await startButton()).toHaveTextContent('Install 2 apps');
 
-      expect(screen.getByRole('button', { name: '2 to install' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: '1 present' })).toBeInTheDocument();
-
-      await userEvent.click(screen.getByTestId('app-picker-checkbox-git-git'));
-
-      expect(screen.getByRole('button', { name: '1 to install' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: '1 present' })).toBeInTheDocument();
-      expect(screen.getByTestId('app-picker-count')).toHaveTextContent('2 of 3 selected');
+      await tick('Git');
+      expect(counts()).toEqual(['1 ready', '1 already here', '1 left out']);
+      expect(await startButton()).toHaveTextContent('Install 1 app');
     });
   });
 
@@ -164,17 +118,17 @@ describe('SetupFlow — per-app picker', () => {
       const onApply = vi.fn().mockResolvedValue({
         installed: 1, alreadyPresent: 1, failed: 0, skipped: 0, appEvents: [],
       });
-      await renderToPreviewDone({ onPreview, onApply, applyOnlySupported: true });
+      await renderToPreviewDone({ onPreview, onApply });
 
-      await userEvent.click(screen.getByTestId('app-picker-checkbox-7zip-7zip'));
-      await userEvent.click(screen.getByTestId('setup-flow-apply'));
+      await tick('7-Zip');
+      await install();
 
       expect(onApply).toHaveBeenCalledWith(mockProfile, {
-        onlyAppIds: ['git-git', 'firefox'],
+        onlyAppIds: ['git-git', 'firefox'], everyApp: false, manifestHash: 'the-file', selectedModules: [],
       });
     });
 
-    it('always includes manual/config-only app ids in a subset (no checkbox for them)', async () => {
+    it('gives a row that the engine made for settings no box, and leaves it out with its settings', async () => {
       const base = makePreviewWithActions();
       const preview = {
         ...base,
@@ -185,220 +139,435 @@ describe('SetupFlow — per-app picker', () => {
         ],
         actions: [
           ...base.actions,
-          { type: 'install', id: 'lightroom', ref: null, status: 'present', message: '' },
+          { type: 'install', id: 'lightroom', ref: null, driver: 'manual', status: 'present', message: '', standsFor: 'apps.lightroom' },
         ],
         restoreModulesAvailable: [{ id: 'apps.lightroom', displayName: 'Lightroom Classic' }],
-        synthesizedAppIds: ['lightroom'],
       };
       const onPreview = vi.fn().mockResolvedValue(preview);
       const onApply = vi.fn().mockResolvedValue({
         installed: 1, alreadyPresent: 2, failed: 0, skipped: 0, appEvents: [],
       });
-      await renderToPreviewDone({ onPreview, onApply, applyOnlySupported: true });
+      await renderToPreviewDone({ onPreview, onApply });
 
-      // Manual apps are governed by the restore-intent controls — no checkbox.
-      expect(screen.queryByTestId('app-picker-checkbox-lightroom')).not.toBeInTheDocument();
-      expect(screen.getByTestId('app-picker-count')).toHaveTextContent('3 of 3 selected');
+      expect(screen.queryByText('Lightroom Classic')).toBeNull();
+      expect(counts()).toEqual(['2 ready', '1 already here']);
 
-      await userEvent.click(screen.getByTestId('app-picker-checkbox-git-git'));
-      await userEvent.click(screen.getByTestId('setup-flow-apply'));
+      await tick('Git');
+      await install();
 
-      expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({
-        onlyAppIds: ['7zip-7zip', 'firefox', 'lightroom'],
-      }));
-    });
-
-    it('makes user-authored manual apps selectable and includes them in picker counts', async () => {
-      const base = makePreviewWithActions();
-      const preview = {
-        ...base,
-        alreadyPresent: 2,
-        appEvents: [
-          ...base.appEvents,
-          { app: 'lightroom', action: 'OK', statusKey: 'present' as const, name: 'Lightroom Classic', timestamp: 4, driver: 'manual' },
-        ],
-        actions: [
-          ...base.actions,
-          { type: 'install', id: 'lightroom', ref: null, status: 'present', message: '' },
-        ],
-      };
-      const onPreview = vi.fn().mockResolvedValue(preview);
-      const onApply = vi.fn().mockResolvedValue({
-        installed: 1, alreadyPresent: 2, failed: 0, skipped: 0, appEvents: [],
-      });
-      await renderToPreviewDone({ onPreview, onApply, applyOnlySupported: true });
-
-      expect(screen.getByTestId('app-picker-count')).toHaveTextContent('4 of 4 selected');
-      expect(screen.getByTestId('app-picker-checkbox-lightroom')).toBeChecked();
-
-      await userEvent.click(screen.getByTestId('app-picker-checkbox-lightroom'));
-      await userEvent.click(screen.getByTestId('setup-flow-apply'));
-
-      expect(onApply).toHaveBeenCalledWith(mockProfile, {
-        onlyAppIds: ['git-git', '7zip-7zip', 'firefox'],
-      });
+      expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({ onlyAppIds: ['7zip-7zip', 'firefox'] }));
     });
 
     it('composes onlyAppIds with the restore-intent options', async () => {
       const preview = {
         ...makePreviewWithActions(),
-        restoreModulesAvailable: [{ id: 'git', displayName: 'Git' }],
+        restoreModulesAvailable: [{ id: 'apps.git', displayName: 'Git' }],
         configModuleMap: { 'Git.Git': 'apps.git' } as Record<string, string>,
       };
       const onPreview = vi.fn().mockResolvedValue(preview);
       const onApply = vi.fn().mockResolvedValue({
         installed: 2, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [],
       });
-      await renderToPreviewDone({ onPreview, onApply, applyOnlySupported: true });
+      await renderToPreviewDone({ onPreview, onApply });
 
-      const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
-      await userEvent.click(appsAndSettingsRadio);
-      await userEvent.click(await screen.findByRole('checkbox', { name: /^Git$/ }));
-
-      await userEvent.click(screen.getByTestId('app-picker-checkbox-firefox'));
-      await userEvent.click(screen.getByTestId('setup-flow-apply'));
+      await userEvent.click(await settingsSwitch());
+      await startButton();
+      await tick('7-Zip');
+      await install();
 
       // objectContaining: the apply options also carry the engine display-name
       // context threaded from the preview envelope (restoreModulesAvailable /
       // configModuleMap); this test asserts the restore-intent + subset args.
       expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({
-        restoreIntent: 'apps-and-settings',
-        selectedModules: ['git'],
-        onlyAppIds: ['git-git', '7zip-7zip'],
+        selectedModules: ['apps.git'],
+        onlyAppIds: ['git-git', 'firefox', 'apps.git'],
       }));
     });
 
     it('does not turn a zero-app selection into an unfiltered settings apply', async () => {
       const preview = {
         ...makePreviewWithActions(),
-        restoreModulesAvailable: [{ id: 'git', displayName: 'Git' }],
+        restoreModulesAvailable: [{ id: 'apps.git', displayName: 'Git' }],
         configModuleMap: { 'Git.Git': 'apps.git' } as Record<string, string>,
       };
       const onPreview = vi.fn().mockResolvedValue(preview);
-      await renderToPreviewDone({ onPreview, applyOnlySupported: true });
+      await renderToPreviewDone({ onPreview });
 
-      await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
-      await userEvent.click(await screen.findByRole('checkbox', { name: /^Git$/ }));
-      await userEvent.click(screen.getByTestId('app-picker-select-none'));
+      await userEvent.click(await settingsSwitch());
+      await startButton();
+      await userEvent.click(screen.getByRole('button', { name: 'Leave all out' }));
 
-      expect(screen.getByTestId('setup-flow-apply')).toBeDisabled();
-    });
-  });
-
-  describe('PRESENT apps stay selectable', () => {
-    it('lets the user uncheck an already-present app, excluding it from the subset', async () => {
-      const onPreview = vi.fn().mockResolvedValue(makePreviewWithActions());
-      const onApply = vi.fn().mockResolvedValue({
-        installed: 2, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [],
-      });
-      await renderToPreviewDone({ onPreview, onApply, applyOnlySupported: true });
-
-      const firefoxCheckbox = screen.getByTestId('app-picker-checkbox-firefox');
-      expect(firefoxCheckbox).toBeEnabled();
-      await userEvent.click(firefoxCheckbox);
-
-      expect(screen.getByRole('button', { name: '2 to install' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /present$/ })).not.toBeInTheDocument();
-
-      await userEvent.click(screen.getByTestId('setup-flow-apply'));
-      expect(onApply).toHaveBeenCalledWith(mockProfile, {
-        onlyAppIds: ['git-git', '7zip-7zip'],
-      });
+      // The settings of an app go with its tick, so nothing is left to do.
+      expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
     });
   });
 
   describe('boundary guards', () => {
-    it('falls back to a full apply when an installable action lacks a manifest id', async () => {
+    it('runs no choice of apps from a setup with an app that has no id', async () => {
       const base = makePreviewWithActions();
       const preview = {
         ...base,
         appEvents: [...base.appEvents, { app: 'Notepad++.Notepad++', action: 'To install', name: 'Notepad++', timestamp: 4 }],
         actions: [
           ...base.actions,
-          { type: 'install', id: null, ref: 'Notepad++.Notepad++', status: 'to_install', message: '' },
+          { type: 'install', id: '', ref: 'Notepad++.Notepad++', status: 'to_install', message: '' },
         ],
       };
       const onPreview = vi.fn().mockResolvedValue(preview);
       const onApply = vi.fn().mockResolvedValue({
         installed: 3, alreadyPresent: 1, failed: 0, skipped: 0, appEvents: [],
       });
-      await renderToPreviewDone({ onPreview, onApply, applyOnlySupported: true });
+      await renderToPreviewDone({ onPreview, onApply });
 
-      await userEvent.click(screen.getByTestId('app-picker-checkbox-git-git')); // strict subset
-      await userEvent.click(screen.getByTestId('setup-flow-apply'));
+      expect(screen.queryByText(needsOtherIds)).not.toBeInTheDocument();
+      await tick('Git');
+      // By the name that the list shows, also when only the event has it.
+      expect(screen.getByText(needsOtherIds)).toHaveTextContent('because “Notepad++” has an unclear “id” in the setup file.');
+      expect(await startButton()).toBeDisabled();
 
-      await waitFor(() => expect(onApply).toHaveBeenCalled());
-      // Subset mode is deactivated: the unmappable app would be silently
-      // skipped by a subset run, so no onlyAppIds may be sent.
-      expect(onApply).toHaveBeenCalledWith(mockProfile, undefined);
+      await userEvent.click(screen.getByRole('button', { name: 'Select all apps' }));
+      expect(screen.queryByText(needsOtherIds)).not.toBeInTheDocument();
+      await install();
+      expect(onApply).toHaveBeenCalledWith(mockProfile, { everyApp: true, manifestHash: 'the-file', selectedModules: [] });
     });
 
-    it('renders no picker and keeps Apply enabled when no installable rows exist', async () => {
+    it('has no app list to choose from in a setup of settings only, and runs once the person wants them', async () => {
       const preview = {
         installed: 1,
         alreadyPresent: 0,
         appEvents: [{ app: 'lightroom', action: 'To install', statusKey: 'to_install' as const, name: 'Lightroom Classic', timestamp: 1, driver: 'manual' }],
-        actions: [{ type: 'install', id: 'lightroom', ref: null, status: 'to_install', message: '' }],
+        actions: [{ type: 'install', id: 'lightroom', ref: null, driver: 'manual', status: 'to_install', message: '', standsFor: 'apps.lightroom' }],
         restoreModulesAvailable: [{ id: 'apps.lightroom', displayName: 'Lightroom Classic' }],
-        synthesizedAppIds: ['lightroom'],
       };
-      const onPreview = vi.fn().mockResolvedValue(preview);
-      await renderToPreviewDone({ onPreview, applyOnlySupported: true });
-
-      expect(screen.queryByTestId('app-picker-header')).not.toBeInTheDocument();
-      expect(screen.getByTestId('setup-flow-apply')).toBeEnabled();
+      renderWithProviders(<SetupFlow {...baseProps} onPreview={looks(vi.fn().mockResolvedValue(preview))} />);
+      await openSetup('test-profile');
+      await userEvent.click(await settingsSwitch());
+      expect(await startButton()).toHaveTextContent('Bring back the settings');
+      expect(screen.queryByRole('button', { name: 'List' })).toBeNull();
     });
   });
 });
 
-/**
- * The "N apps" chip clears the filters, so it counts every app row the cleared
- * list shows: a manual app the engine skipped is an app row too.
- */
-describe('SetupFlow — preview "N apps" chip', () => {
-  function makePreviewWithManualApp() {
+/** The engine names the source of a package in `otherSource` when it is not the standard one of its driver. */
+describe('SetupFlow — apps of another source', () => {
+  const tools = {
+    id: 'tools', name: 'Example Tools', ref: 'github:example/tools#cli', driver: 'nix', status: 'to_install', reason: 'missing',
+    otherSource: 'github:example/tools',
+  };
+  const setup = { code: 'backend_setup_required', message: 'Example Tools needs a setup that happens once.', driver: 'nix' };
+
+  function makePreview(row: Record<string, unknown> = tools, { alone = false } = {}) {
+    const base = makePreviewWithActions();
+    const waits = row.status === 'skipped';
+    const event = {
+      app: row.ref as string, name: row.name as string, timestamp: 4, action: waits ? 'Skipped' : 'To install',
+      ...(waits ? { statusKey: 'skipped' as const, reason: row.reason as string } : {}),
+    };
     return {
-      installed: 1,
-      alreadyPresent: 1,
+      ...base,
+      installed: (alone ? 0 : 2) + (waits ? 0 : 1),
+      alreadyPresent: alone ? 0 : 1,
+      appEvents: [...(alone ? [] : base.appEvents), event],
+      actions: [...(alone ? [] : base.actions), row],
+    };
+  }
+  const box = () => tickOf('Example Tools')!;
+  const applied = { installed: 1, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [] };
+
+  it('shows the source under the name and leaves the app out until it is ticked', async () => {
+    const onApply = vi.fn().mockResolvedValue(applied);
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreview()), onApply });
+
+    expect(factsOf('Example Tools')).toContain('Source: github:example/tools');
+    expect(box()).not.toBeChecked();
+    expect(counts()).toEqual(['2 ready', '1 already here', '1 to look at first']);
+
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, { onlyAppIds: ['git-git', '7zip-7zip', 'firefox'], everyApp: false, manifestHash: 'the-file', selectedModules: [] });
+  });
+
+  it('installs the app once it is ticked', async () => {
+    const onApply = vi.fn().mockResolvedValue(applied);
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreview()), onApply });
+
+    await userEvent.click(box());
+    expect(box()).toBeChecked();
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, { onlyAppIds: ['git-git', '7zip-7zip', 'firefox', 'tools'], everyApp: true, manifestHash: 'the-file', selectedModules: [] });
+  });
+
+  it('counts for a row that joins several entries', async () => {
+    const { otherSource: _, ...standard } = { ...tools, id: 'tools-standard', ref: 'nixpkgs#tools' };
+    const joined = { ...standard, entries: [standard, tools] };
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreview(joined)) });
+
+    expect(factsOf('Example Tools')).toContain('Source: github:example/tools');
+    expect(box()).not.toBeChecked();
+  });
+
+  it('shows a long source in full and as plain text', async () => {
+    const otherSource = `<b>example</b>/${'tools'.repeat(40)}`;
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreview({ ...tools, otherSource })) });
+
+    expect(factsOf('Example Tools')).toContain(`Source: ${otherSource}`);
+  });
+
+  it('does not install an app that waits for the one-time setup until it is ticked', async () => {
+    const waiting = { ...tools, status: 'skipped', reason: 'backend_unavailable', message: 'Package backend is not set up; skipped' };
+    const onApply = vi.fn().mockResolvedValue(applied);
+    const preview = { ...makePreview(waiting, { alone: true }), warnings: [setup] };
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(preview), onApply });
+
+    expect(factsOf('Example Tools')).toContain('Source: github:example/tools');
+    expect(box()).not.toBeChecked();
+    // Nothing is ready, so no button starts a run.
+    expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
+
+    await userEvent.click(box());
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up and install 1 app' }));
+    expect(onApply).toHaveBeenCalledWith(mockProfile, { onlyAppIds: ['tools'], everyApp: true, manifestHash: 'the-file', selectedModules: [], backendSetup: 'consent' });
+  });
+});
+
+/** An id can repeat in a setup. `--only` takes every app with exactly that id, so those apps have one tick. */
+describe('SetupFlow — apps that share an id', () => {
+  const editor = { id: 'editor', name: 'Editor', ref: 'Example.Editor', driver: 'winget', status: 'to_install', version: '2.1' };
+  const addons = { id: 'editor', name: 'Editor add-ons', ref: 'Example.Addons', driver: 'winget', status: 'to_install', version: '1.4', otherSource: 'example-feed' };
+  const applied = { installed: 1, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [] };
+
+  /** The rows of the picker's own preview, between two others. */
+  function makePreview(first: Record<string, unknown>, last: Record<string, unknown>) {
+    const base = makePreviewWithActions();
+    const event = (row: Record<string, unknown>, timestamp: number) => (row.status === 'skipped'
+      ? { app: row.id as string, name: row.name as string, driver: 'winget', action: 'Skipped', statusKey: 'skipped' as const, reason: row.reason as string, timestamp }
+      : { app: row.ref as string, name: row.name as string, driver: 'winget', action: 'To install', timestamp });
+    return {
+      ...base,
+      installed: 4,
+      appEvents: [event(first, 0), ...base.appEvents, event(last, 4)],
+      actions: [first, ...base.actions, last],
+    };
+  }
+  async function open(first: Record<string, unknown>, last: Record<string, unknown>) {
+    const onApply = vi.fn().mockResolvedValue(applied);
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreview(first, last)), onApply });
+    return onApply;
+  }
+
+  it('gives them one box that waits for a tick when one of them has another source', async () => {
+    const onApply = await open(editor, addons);
+
+    expect(screen.getAllByRole('checkbox', { name: /Editor/ })).toHaveLength(1);
+    expect(tickOf('Editor')).not.toBeChecked();
+    expect(counts()).toEqual(['2 ready', '1 already here', '2 to look at first']);
+
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, { onlyAppIds: ['git-git', '7zip-7zip', 'firefox'], everyApp: false, manifestHash: 'the-file', selectedModules: [] });
+  });
+
+  it('shows the name, the source and the version of each, one under the other', async () => {
+    await open(editor, addons);
+
+    expect(factsOf('Editor')).toEqual(['Package: Example.Editor', 'Source: winget', 'Version: 2.1']);
+    expect(factsOf('Editor add-ons')).toEqual(['Package: Example.Addons', 'Source: example-feed', 'Version: 1.4', 'Goes with “Editor”']);
+  });
+
+  it('shows a long version in full', async () => {
+    const version = `2.1-${'0'.repeat(90)}`;
+    await open({ ...editor, version }, addons);
+    expect(factsOf('Editor')).toContain(`Version: ${version}`);
+  });
+
+  it('tells two apps with one name apart after the run by their source, and no others', async () => {
+    const namesake = { ...addons, name: 'Editor', ref: 'Example.EditorPreview' };
+    const onApply = await open(editor, namesake);
+    const git = { id: 'git-git', name: 'Git', ref: 'Git.Git', driver: 'winget', status: 'installed' };
+    onApply.mockResolvedValue({
+      ...applied,
+      installed: 2,
+      failed: 1,
       appEvents: [
-        { app: 'Git.Git', action: 'To install', statusKey: 'to_install' as const, name: 'Git', timestamp: 1 },
-        { app: 'Mozilla.Firefox', action: 'OK', statusKey: 'present' as const, name: 'Firefox', timestamp: 2 },
-        { app: 'lightroom', action: 'Skipped', statusKey: 'skipped' as const, reason: 'manual_required', name: 'Lightroom Classic', timestamp: 3, driver: 'manual' },
+        { app: 'editor', ref: 'Example.Editor', name: 'Editor', driver: 'winget', action: 'Installed', statusKey: 'installed' as const, timestamp: 0 },
+        { app: 'editor', ref: 'Example.EditorPreview', name: 'Editor', driver: 'winget', action: 'Failed', statusKey: 'failed' as const, secondary: "Couldn't install this app", timestamp: 1 },
+        { app: 'git-git', ref: 'Git.Git', name: 'Git', driver: 'winget', action: 'Installed', statusKey: 'installed' as const, timestamp: 2 },
       ],
-      actions: [
-        { type: 'install', id: 'git-git', ref: 'Git.Git', status: 'to_install', message: '' },
-        { type: 'install', id: 'firefox', ref: 'Mozilla.Firefox', status: 'present', message: '' },
-        { type: 'install', id: 'lightroom', status: 'skipped', reason: 'manual_required', message: '' },
-      ],
+      actions: [{ ...editor, status: 'installed' }, { ...namesake, status: 'failed' }, git],
+    });
+    await tick('Editor');
+    await install();
+
+    await screen.findByRole('group', { name: 'The result' });
+    await showList();
+    const editors = screen.getAllByRole('button', { name: /^Editor, / }).map((row) => row.closest('li')!.textContent);
+    expect(editors).toEqual([expect.stringMatching(/Source: example-feed/), expect.stringMatching(/Source: winget/)]);
+    expect(screen.getByRole('button', { name: /^Editor, didn’t install/ }).closest('li')).toHaveTextContent('Source: example-feed');
+  });
+
+  it('takes both with the tick, and names their id once', async () => {
+    const onApply = await open(editor, addons);
+
+    await tick('Editor');
+    expect(counts()).toEqual(['4 ready', '1 already here']);
+    await tick('Git');
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, { onlyAppIds: ['editor', '7zip-7zip', 'firefox'], everyApp: false, manifestHash: 'the-file', selectedModules: [] });
+  });
+
+  it('starts them ticked when none has another source', async () => {
+    const onApply = await open(editor, { ...addons, otherSource: undefined });
+
+    expect(tickOf('Editor')).toBeChecked();
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, { onlyAppIds: ['editor', 'git-git', '7zip-7zip', 'firefox'], everyApp: true, manifestHash: 'the-file', selectedModules: [] });
+  });
+
+  it('puts the box on the app that the run can install, also when the setup lists the skipped one first', async () => {
+    const skipped = { ...addons, status: 'skipped', reason: 'manual_required' };
+    await open(skipped, editor);
+
+    expect(screen.getAllByRole('checkbox', { name: /Editor/ })).toHaveLength(1);
+    expect(tickOf('Editor')).not.toBeChecked();
+    expect(factsOf('Editor')).toEqual(expect.arrayContaining(['Source: winget', 'Version: 2.1']));
+    expect(factsOf('Editor add-ons')).toEqual(expect.arrayContaining(['Source: example-feed', 'Goes with “Editor”']));
+  });
+
+  it('keeps an id with a space at its end apart from the same id without it, and runs only the whole setup', async () => {
+    const onApply = await open(
+      { ...editor, id: 'tools', name: 'Tools' },
+      { ...addons, id: 'tools ', name: 'More tools', otherSource: undefined },
+    );
+    const tools = () => tickOf('Tools');
+    const more = () => tickOf('More tools')!;
+    expect(counts()).toEqual(['4 ready', '1 already here']);
+    expect(screen.queryByText(needsOtherIds)).not.toBeInTheDocument();
+
+    await userEvent.click(more());
+    expect(more()).not.toBeChecked();
+    expect(tools()).toBeChecked();
+    expect(screen.getByText(needsOtherIds)).toHaveTextContent('because “More tools” has an unclear “id”');
+    expect(await startButton()).toBeDisabled();
+
+    await userEvent.click(more());
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, { everyApp: true, manifestHash: 'the-file', selectedModules: [] });
+  });
+
+  it('runs a setup that has an unclear id and an app from another source only when every app is ticked', async () => {
+    const onApply = await open({ ...editor, id: 'tools', name: 'Tools' }, { ...addons, id: 'tools ', name: 'More tools' });
+    const message = /^Endstate cannot run this setup, because an app comes from another source than usual and “More tools” has an unclear “id”/;
+    expect(screen.getByText(message)).toBeVisible();
+    expect(await startButton()).toBeDisabled();
+
+    await tick('More tools');
+    expect(counts()).toEqual(['4 ready', '1 already here']);
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    await install();
+    // The hash of the file makes sure that the whole setup is still the one on screen.
+    expect(onApply).toHaveBeenCalledWith(mockProfile, { everyApp: true, manifestHash: 'the-file', selectedModules: [] });
+  });
+});
+
+/**
+ * A profile saved on another system: the plan installs some apps and skips others. A tick on a
+ * skipped app would promise an install that never happens, so the picker leaves those apps out.
+ */
+describe('SetupFlow — apps the plan skips', () => {
+  const genericNote = 'Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.';
+  const names: Record<string, string | undefined> = {
+    'amber-editor': 'Amber Editor', 'birch-notes': 'Birch Notes', 'cobalt-browser': 'Cobalt Browser', 'dune-driver': undefined, 'ember-viewer': 'Ember Viewer',
+  };
+
+  /** The dry run for these choices: Cobalt Browser installs once a counterpart is chosen for it. */
+  function plan(chosen: boolean) {
+    const mapping = (source: string, rest: object) => ({ sourceId: `winget:${source}`, moduleId: '', ...rest });
+    const suggestions = [{ id: 'open-browser', name: 'Open Browser', note: 'Sign in again.' }];
+    const actions = [
+      { id: 'amber-editor', ref: 'org.example.Amber', status: 'to_install', mapping: mapping('Example.Amber', { class: 'exact' }) },
+      { id: 'birch-notes', ref: 'org.example.Birch', status: 'present', mapping: mapping('Example.Birch', { class: 'exact' }) },
+      chosen
+        ? { id: 'cobalt-browser', ref: 'org.example.Open', status: 'to_install', mapping: mapping('Example.Cobalt', { class: 'lossy', alternative: 'open-browser', suggestions }) }
+        : { id: 'cobalt-browser', ref: null, status: 'skipped', reason: 'unsupported_on_linux', message: `No linux install in the catalogue: ${genericNote}`, mapping: mapping('Example.Cobalt', { class: 'unsupported', reason: 'unsupported_on_linux', note: genericNote, suggestions }) },
+      { id: 'dune-driver', ref: null, status: 'skipped', reason: 'unsupported_on_linux', mapping: mapping('Example.Dune', { class: 'unsupported', reason: 'unsupported_on_linux', note: 'Stays on Windows. It is a driver for hardware that Linux already supports.' }) },
+      { id: 'ember-viewer', ref: 'org.example.Birch', status: 'skipped', reason: 'duplicate_package', mapping: mapping('Example.Ember', { class: 'exact', reason: 'duplicate_package', note: 'same package as birch-notes' }) },
+      // A package from the source system's own list: the profile holds no app for it.
+      { id: 'apt:example-tool', ref: null, name: 'apt:example-tool', status: 'skipped', reason: 'unsupported_on_linux', mapping: { sourceId: 'apt:example-tool', moduleId: '', class: 'unsupported', reason: 'unsupported_on_linux' } },
+    ].map((action) => ({ type: 'install', name: names[action.id], ...action }));
+    return {
+      installed: chosen ? 2 : 1,
+      alreadyPresent: 1,
+      // The engine keys a row by its package ref when the plan acts on it, else by the app id.
+      appEvents: actions.map((action, i) => ({
+        app: action.status === 'skipped' ? action.id : action.ref!,
+        action: action.status,
+        statusKey: action.status as 'skipped' | 'present' | 'to_install',
+        name: action.name,
+        timestamp: i,
+      })),
+      actions,
+      destinationChoices: chosen ? { 'winget:Example.Cobalt': { alternative: 'open-browser' } } : {},
     };
   }
 
-  const appRowLabels = () => screen.getAllByText(/^(TO INSTALL|PRESENT|SKIPPED)$/);
+  const applied = () => vi.fn().mockResolvedValue({ installed: 1, alreadyPresent: 1, failed: 0, skipped: 4, appEvents: [] });
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('counts a skipped manual app, the same rows its click shows', async () => {
-    const onPreview = vi.fn().mockResolvedValue(makePreviewWithManualApp());
-    await renderToPreviewDone({ onPreview });
+  it('gives a skipped app no tick, and says where it stands', async () => {
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(plan(false)) });
 
-    await userEvent.click(screen.getByRole('button', { name: '1 to install' }));
-    expect(appRowLabels()).toHaveLength(1);
-
-    await userEvent.click(screen.getByRole('button', { name: '3 apps' }));
-    expect(appRowLabels()).toHaveLength(3);
-    expect(screen.getByText('Lightroom Classic')).toBeInTheDocument();
+    expect(counts()).toEqual(['1 ready', '1 already here', '1 needs a replacement', '3 stay behind']);
+    expect(screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))).toEqual(['Install “Amber Editor”']);
   });
 
-  it('counts a selected manual app with the per-app picker on', async () => {
-    const onPreview = vi.fn().mockResolvedValue(makePreviewWithManualApp());
-    await renderToPreviewDone({ onPreview, applyOnlySupported: true });
+  it('names every app with a tick while every tick is on', async () => {
+    const onApply = applied();
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(plan(false)), onApply });
 
-    expect(screen.getByRole('button', { name: '3 apps' })).toBeInTheDocument();
-    expect(appRowLabels()).toHaveLength(3);
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, { onlyAppIds: ['amber-editor', 'birch-notes'], everyApp: true, manifestHash: 'the-file', selectedModules: [] });
+  });
 
-    await userEvent.click(screen.getByTestId('app-picker-checkbox-lightroom'));
-    expect(screen.getByRole('button', { name: '2 apps' })).toBeInTheDocument();
+  it('ticks a skipped app once a choice makes it installable, and leaves the other ticks as they were', async () => {
+    const onPreview = vi.fn().mockResolvedValueOnce(plan(false)).mockResolvedValue(plan(true));
+    const onApply = applied();
+    await renderToPreviewDone({ onPreview, onApply });
+    await tick('Amber Editor');
+
+    await userEvent.click(screen.getByRole('button', { name: /^Cobalt Browser, needs a replacement/ }));
+    await userEvent.click(await screen.findByRole('radio', { name: /Open Browser/ }));
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(counts()).toEqual(['1 ready', '1 already here', '3 stay behind', '1 left out']));
+    expect(rowOf('Cobalt Browser')).toHaveTextContent('Open Browser instead');
+    expect(tickOf('Amber Editor')).not.toBeChecked();
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({ onlyAppIds: ['birch-notes', 'cobalt-browser'] }));
+  });
+
+  it('shows why each app is skipped, in words that fit the screen', async () => {
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(plan(false)) });
+
+    expect(factsOf('dune-driver')).toEqual(['Stays on Windows. It is a driver for hardware that Linux already supports.']);
+    expect(factsOf('Ember Viewer')).toEqual(expect.arrayContaining(['Another app in this setup uses the same package.', 'same package as “Birch Notes”']));
+    expect(factsOf('example-tool')).toEqual(['This package is unavailable on Linux.']);
+    // Its question says it already.
+    await userEvent.click(screen.getByRole('button', { name: /^Cobalt Browser, / }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('It doesn’t run on this computer');
+    // An option of which the engine says nothing in parts has its whole note before the choice.
+    expect(screen.getByRole('radio', { name: 'Open Browser' })).toHaveAccessibleDescription('Sign in again.');
+    expect(document.body).not.toHaveTextContent(/choices file/i);
+    expect(document.body).not.toHaveTextContent('winget:');
+  });
+
+  it('says of an app that the person has to install how, and gives it no tick', async () => {
+    const preview = makePreviewWithActions();
+    preview.actions[2] = { type: 'install', id: 'firefox', driver: 'manual', name: 'Firefox', status: 'skipped', reason: 'manual_required', message: '', manual: { instructions: 'Get it from its maker.' } } as never;
+    preview.appEvents[2] = { app: 'firefox', action: 'Skipped', statusKey: 'skipped', reason: 'manual_required', name: 'Firefox', timestamp: 3, driver: 'manual' } as never;
+    await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(preview) });
+    expect(counts()).toEqual(['2 ready', '1 to get yourself']);
+    expect(tickOf('Firefox')).toBeNull();
+    expect(factsOf('Firefox')).toContain('The setup says: “Get it from its maker.”');
   });
 });

@@ -215,7 +215,7 @@ describe("ProfileContentsModal", () => {
     await user.click(windowsTab);
     const panel = document.getElementById(windowsTab.getAttribute("aria-controls")!)!;
     expect(within(panel).getByText("Windows theme: light or dark mode")).toBeVisible();
-    expect(within(panel).queryByText("Association could not be identified.")).not.toBeInTheDocument();
+    expect(within(panel).queryByText("Association could not be identified")).not.toBeInTheDocument();
   });
 
   it("uses App settings as the default tab for a settings-only profile", async () => {
@@ -235,7 +235,7 @@ describe("ProfileContentsModal", () => {
     ).toHaveAttribute("aria-selected", "true");
     expect(
       screen.getByText(
-        "This profile carries app settings but includes no apps.",
+        "This save has app settings but no apps",
       ),
     ).toBeVisible();
   });
@@ -261,7 +261,25 @@ describe("ProfileContentsModal", () => {
       expect(await screen.findByText("2 apt packages")).toBeVisible();
       expect(screen.getByRole("tab", { name: "Packages (2)" })).toHaveAttribute("aria-selected", "true");
       expect(screen.getByText("htop")).toBeVisible();
-      expect(screen.queryByText("This profile has no apps or app settings.")).not.toBeInTheDocument();
+      expect(screen.queryByText("This save has no apps or app settings")).not.toBeInTheDocument();
+    });
+
+    it("lists the packages that the engine names when the app did not read the file", async () => {
+      renderModal({ ...noAppsOrSettings(), sourceInventory: { apt: ["htop", "git"], dnf: [] } } as ProfileInspectionData, {
+        onReadPackages: vi.fn().mockResolvedValue(null),
+      });
+
+      expect(await screen.findByText("2 apt packages")).toBeVisible();
+      expect(screen.getByRole("tab", { name: "Packages (2)" })).toHaveAttribute("aria-selected", "true");
+    });
+
+    it("keeps to the packages that the app read in the file", async () => {
+      renderModal({ ...noAppsOrSettings(), sourceInventory: { apt: ["htop", "git"] } } as ProfileInspectionData, {
+        onReadPackages: vi.fn().mockResolvedValue({ dnf: ["vim"] }),
+      });
+
+      expect(await screen.findByText("1 dnf package")).toBeVisible();
+      expect(screen.queryByText("htop")).not.toBeInTheDocument();
     });
 
     it("claims no packages when the manifest could not be read", async () => {
@@ -269,7 +287,7 @@ describe("ProfileContentsModal", () => {
         onReadPackages: vi.fn().mockResolvedValue(null),
       });
 
-      expect(await screen.findByText("This profile has no apps or app settings.")).toBeVisible();
+      expect(await screen.findByText("This save has no apps or app settings")).toBeVisible();
       expect(screen.queryByRole("tab", { name: /Packages/ })).not.toBeInTheDocument();
     });
   });
@@ -381,7 +399,7 @@ describe("ProfileContentsModal", () => {
       screen.getByRole("searchbox", { name: "Search apps" }),
       "missing",
     );
-    expect(screen.getByText("No apps match “missing”.")).toBeVisible();
+    expect(screen.getByText("No apps match “missing”")).toBeVisible();
     expect(screen.getByRole("tab", { name: "Apps (2)" })).toBeVisible();
   });
 
@@ -395,7 +413,7 @@ describe("ProfileContentsModal", () => {
     expect(screen.getByText("App not included")).toBeVisible();
     expect(screen.getByText("Unidentified app settings")).toBeVisible();
     expect(
-      screen.getByText("Association could not be identified."),
+      screen.getByText("Association could not be identified"),
     ).toBeVisible();
   });
 
@@ -464,7 +482,7 @@ describe("ProfileContentsModal", () => {
       }),
     );
     expect(
-      await screen.findByText("Some settings could not be inventoried."),
+      await screen.findByText("Endstate could not read everything in this file, so something can be missing here."),
     ).toBeVisible();
     expect(screen.queryByText("Technical trace.")).not.toBeInTheDocument();
     await user.click(
@@ -493,7 +511,7 @@ describe("ProfileContentsModal", () => {
     );
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("This profile could not be read.");
+    expect(alert).toHaveTextContent("This save could not be read");
     expect(alert).toHaveTextContent("MANIFEST_INVALID: missing apps");
   });
 
@@ -542,7 +560,7 @@ describe("ProfileContentsModal", () => {
 
     expect(
       await screen.findByText(
-        "Update Endstate to inspect app settings accurately.",
+        "Update Endstate to inspect app settings accurately",
       ),
     ).toBeVisible();
     expect(onInspectProfile).not.toHaveBeenCalled();

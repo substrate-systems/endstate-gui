@@ -15,13 +15,13 @@ describe('DropZone', () => {
 
   it('renders the drop zone region', () => {
     renderWithProviders(<DropZone {...defaultProps} />);
-    expect(screen.getByRole('region', { name: /drop zone/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Drop a saved file' })).toBeInTheDocument();
   });
 
   it('shows idle text when not dragging', () => {
     renderWithProviders(<DropZone {...defaultProps} />);
-    expect(screen.getByText(/click to browse or drop a file/i)).toBeInTheDocument();
-    expect(screen.getByText('Accepts .endstate bundles (.zip also works) or .json, .jsonc or .json5 manifest files')).toBeInTheDocument();
+    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
+    expect(screen.getByText('Endstate opens .endstate, .zip, .json, .jsonc or .json5 files')).toBeInTheDocument();
   });
 
   it('shows drag-over text during drag', () => {
@@ -30,7 +30,7 @@ describe('DropZone', () => {
     fireEvent.dragOver(zone, {
       dataTransfer: { files: [createFile('profile.zip')] },
     });
-    expect(screen.getByText(/drop to import/i)).toBeInTheDocument();
+    expect(screen.getByText('Drop to open it')).toBeInTheDocument();
   });
 
   it('shows controlled native acceptance without a browser drag event', () => {
@@ -41,13 +41,13 @@ describe('DropZone', () => {
     const { rerender } = renderWithProviders(<DropZone {...props} />);
 
     const zone = screen.getByTestId('drop-zone');
-    expect(screen.getByText(/drop to import/i)).toBeInTheDocument();
-    expect(zone.className).toContain('border-green-500');
+    expect(screen.getByText('Drop to open it')).toBeInTheDocument();
+    expect(zone.className).toContain('border-tone bg-tone/10');
 
     const clearedProps = { ...props, nativeDragAccepted: false };
     rerender(<DropZone {...clearedProps} />);
-    expect(screen.getByText(/click to browse or drop a file/i)).toBeInTheDocument();
-    expect(screen.getByTestId('drop-zone').className).not.toContain('border-green-500 bg-green-500/5');
+    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
+    expect(screen.getByTestId('drop-zone').className).not.toContain('border-tone bg-tone/10');
   });
 
   it('accepts supported browser drag enter and clears acceptance on leave', () => {
@@ -56,10 +56,10 @@ describe('DropZone', () => {
     const dataTransfer = { files: [createFile('profile.json5')] };
 
     fireEvent.dragEnter(zone, { dataTransfer });
-    expect(screen.getByText(/drop to import/i)).toBeInTheDocument();
+    expect(screen.getByText('Drop to open it')).toBeInTheDocument();
 
     fireEvent.dragLeave(screen.getByTestId('drop-zone'), { dataTransfer });
-    expect(screen.getByText(/click to browse or drop a file/i)).toBeInTheDocument();
+    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
   });
 
   it('never shows acceptance for an unsupported browser drag', () => {
@@ -70,18 +70,18 @@ describe('DropZone', () => {
     fireEvent.dragEnter(zone, { dataTransfer });
     fireEvent.dragOver(zone, { dataTransfer });
 
-    expect(screen.getByText(/click to browse or drop a file/i)).toBeInTheDocument();
-    expect(zone.className).not.toContain('border-green-500 bg-green-500/5');
+    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
+    expect(zone.className).not.toContain('border-tone bg-tone/10');
   });
 
   it('applies drag-over styling during drag and has leave handler', () => {
     renderWithProviders(<DropZone {...defaultProps} />);
     const zone = screen.getByTestId('drop-zone');
-    // Before drag, no green-500 border
-    expect(zone.className).not.toContain('border-green-500 bg-green-500/5');
+    // Before a drag it looks like any other place.
+    expect(zone.className).not.toContain('border-tone bg-tone/10');
     fireEvent.dragOver(zone);
-    // After dragOver, isDragOver is true => green styling
-    expect(zone.className).toContain('border-green-500');
+    // It takes the file, and says so with its colour.
+    expect(zone.className).toContain('border-tone bg-tone/10');
   });
 
   it('calls onFileDrop with accepted files on drop', () => {
@@ -98,7 +98,7 @@ describe('DropZone', () => {
     expect(onFileDrop).toHaveBeenCalledTimes(1);
     const droppedFiles = onFileDrop.mock.calls[0][0];
     expect(droppedFiles).toEqual([zipFile, jsoncFile]);
-    expect(screen.getByText(/click to browse or drop a file/i)).toBeInTheDocument();
+    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
   });
 
   it('filters out non-accepted file types on drop', () => {
@@ -159,7 +159,7 @@ describe('DropZone', () => {
     const zone = screen.getByTestId('drop-zone');
     fireEvent.dragOver(zone);
     // Should not show drag-over text
-    expect(screen.getByText(/click to browse or drop a file/i)).toBeInTheDocument();
+    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
   });
 
   it('does not call onFileDrop on drop when disabled', () => {
@@ -210,7 +210,7 @@ describe('NativeProfileDropFeedback', () => {
   it('shows App-level landing feedback and clears with controlled state', () => {
     const { rerender } = renderWithProviders(<NativeProfileDropFeedback visible />);
 
-    expect(screen.getByRole('status')).toHaveTextContent('Drop to import');
+    expect(screen.getByRole('status')).toHaveTextContent('Drop to open it');
 
     rerender(<NativeProfileDropFeedback visible={false} />);
     expect(screen.queryByTestId('native-profile-drop-feedback')).not.toBeInTheDocument();

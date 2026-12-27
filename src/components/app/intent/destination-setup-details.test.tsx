@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen } from '../../../test/test-utils';
-import { DestinationSetupDetails, SetupSettingResults } from './destination-setup-details';
+import { SetupSettingResults } from './destination-setup-details';
+import type { PortableSettingResult } from '@/types';
 
 // What the engine sends for a Windows profile previewed on Linux.
 const crossOsAction = {
@@ -14,21 +14,12 @@ const crossOsAction = {
   mapping: { sourceId: 'winget:VSCodium.VSCodium', class: 'exact', moduleId: 'apps.vscodium' },
 };
 
-describe('DestinationSetupDetails on a cross-OS preview', () => {
-  it('names the app and the package it matched, in plain words', () => {
-    renderWithProviders(
-      <DestinationSetupDetails actions={[crossOsAction]} choices={{}} onChange={vi.fn()} />,
-    );
-    expect(screen.getByText('Not installed on this computer yet.')).toBeInTheDocument();
-    expect(screen.getByText('Matched package · com.vscodium.codium')).toBeInTheDocument();
-    expect(screen.queryByText('missing')).toBeNull();
-  });
+describe('names that a setup brings', () => {
+  const odd = { ...crossOsAction, name: 'Photo\n\u202Eeditor', ref: 'photo\u202E-editor' };
 
-  it('labels the choice by the app name, not the profile package id', () => {
-    renderWithProviders(
-      <DestinationSetupDetails actions={[crossOsAction]} choices={{}} onChange={vi.fn()} />,
-    );
-    expect(screen.getByRole('combobox', { name: 'Destination choice for VSCodium' })).toBeInTheDocument();
+  it('shows them in plain characters on one line', () => {
+    renderWithProviders(<SetupSettingResults actions={[odd]} items={[{ appId: odd.id, id: 'font\nsize', status: 'applied' }]} />);
+    expect(screen.getByText('Photo editor · font size')).toBeInTheDocument();
   });
 });
 
@@ -39,12 +30,12 @@ describe('SetupSettingResults playback device choice', () => {
 
   it('labels the output choice by the name of the action that has the setting\'s appId', () => {
     renderWithProviders(<SetupSettingResults items={[setting]} actions={[player]} choices={{}} onChange={vi.fn()} />);
-    expect(screen.getByRole('combobox', { name: 'Playback device for Player' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Playback device for “Player”' })).toBeInTheDocument();
   });
 
   it('names the app from the setting row when the run carries no matching action', () => {
     renderWithProviders(<SetupSettingResults items={[{ ...setting, name: 'Player' }]} choices={{}} onChange={vi.fn()} />);
-    expect(screen.getByRole('combobox', { name: 'Playback device for Player' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Playback device for “Player”' })).toBeInTheDocument();
   });
 });
 
@@ -77,63 +68,6 @@ const skippedCatalogRow = {
   mapping: { sourceId: 'winget:Example.Tool', reason: 'unsupported_on_linux', class: 'unsupported', moduleId: 'apps.example-tool', note: skippedNote },
 };
 
-describe('DestinationSetupDetails on a skipped row', () => {
-  it('gives the reason once, then the note once, and no module id', () => {
-    renderWithProviders(<DestinationSetupDetails actions={[skippedCatalogRow]} />);
-
-    expect(screen.getAllByText('This app is unavailable on Linux.')).toHaveLength(1);
-    expect(screen.getAllByText(skippedNote)).toHaveLength(1);
-    expect(screen.queryByText(/apps\.example-tool|module/)).toBeNull();
-  });
-
-  it('shows the engine sentence for a reason code it does not know, without the module id or the note repeated', () => {
-    const action = { ...skippedCatalogRow, reason: 'held_back', mapping: { ...skippedCatalogRow.mapping, reason: 'held_back' }, message: `Held back by the catalogue (module apps.example-tool): ${skippedNote}` };
-    renderWithProviders(<DestinationSetupDetails actions={[action]} />);
-
-    expect(screen.getByText('Held back by the catalogue')).toBeInTheDocument();
-    expect(screen.getAllByText(skippedNote)).toHaveLength(1);
-    expect(screen.queryByText(/held_back|apps\.example-tool/)).toBeNull();
-  });
-});
-
-describe('DestinationSetupDetails on a package left to the user', () => {
-  // The engine names such a row by its `<manager>:<name>` identity, id, name and sourceId alike.
-  const packageRow = {
-    id: 'xbps:example-container-toolkit',
-    ref: null,
-    driver: 'catalog',
-    name: 'xbps:example-container-toolkit',
-    status: 'skipped',
-    reason: 'unsupported_on_linux',
-    mapping: { sourceId: 'xbps:example-container-toolkit', reason: 'unsupported_on_linux', class: 'unsupported', moduleId: '' },
-  };
-
-  it('titles the row by the package, with its manager beside it, and speaks of a package', async () => {
-    renderWithProviders(<DestinationSetupDetails actions={[packageRow]} choices={{}} onChange={vi.fn()} />);
-
-    expect(screen.getByText('example-container-toolkit')).toBeInTheDocument();
-    expect(screen.getByText(/· xbps$/)).toBeInTheDocument();
-    expect(screen.getByText('This package is unavailable on Linux.')).toBeInTheDocument();
-    expect(screen.queryByText(/xbps:example-container-toolkit/)).toBeNull();
-    await userEvent.click(screen.getByRole('combobox', { name: 'Destination choice for example-container-toolkit' }));
-    expect(await screen.findByRole('option', { name: 'Skip this package' })).toBeInTheDocument();
-  });
-
-  it('says a skipped package was skipped by choice in the words of a package', () => {
-    const action = { ...packageRow, reason: 'excluded_by_profile', mapping: { ...packageRow.mapping, reason: 'excluded_by_profile' } };
-    renderWithProviders(<DestinationSetupDetails actions={[action]} />);
-
-    expect(screen.getByText('You chose to skip this package.')).toBeInTheDocument();
-  });
-
-  it('keeps another app id with a colon as it is', () => {
-    const action = { ...packageRow, id: 'tool', name: undefined, mapping: { ...packageRow.mapping, sourceId: 'winget:Example.ObscureTool' } };
-    renderWithProviders(<DestinationSetupDetails actions={[action]} />);
-
-    expect(screen.getByText('winget:Example.ObscureTool')).toBeInTheDocument();
-  });
-});
-
 describe('SetupSettingResults for a setting that names only its module', () => {
   it('names the app that owns the module in this run, not the module id', () => {
     const setting = { moduleId: 'apps.example-tool', id: 'editor.fontSize', status: 'applied' };
@@ -141,5 +75,52 @@ describe('SetupSettingResults for a setting that names only its module', () => {
 
     expect(screen.getByText('Example Tool · editor.fontSize')).toBeInTheDocument();
     expect(screen.queryByText(/apps\.example-tool/)).toBeNull();
+  });
+});
+
+describe('reasons of a program that was skipped or failed', () => {
+  const action = (reason: string) => ({ ...crossOsAction, status: 'skipped', reason });
+
+  it.each([
+    ['backend_unavailable', 'This computer is not set up for it yet.'],
+    ['build_failed', "Couldn't download or build this app."],
+    ['file_conflict', 'Another app already provides one of its files.'],
+  ])('reads %s in plain words on its settings row', (reason, text) => {
+    renderWithProviders(<SetupSettingResults items={[{ id: 'editor.fontSize', appId: 'vscodium-vscodium', status: 'skipped', reason }]} actions={[action(reason)]} />);
+    expect(screen.getByRole('region', { name: 'Settings outcomes' })).toHaveTextContent(text);
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
+  });
+});
+
+it('says of a look what a setting will do, and not that something happened', () => {
+  const rows = ['planned', 'skipped', 'failed'].map((status) => ({ id: `editor.${status}`, status }) as PortableSettingResult);
+  renderWithProviders(<SetupSettingResults isLook items={rows} />);
+  expect(screen.getAllByRole('listitem').map((row) => row.textContent!.split(' · ')[1])).toEqual(['To restore', 'Stays as it is', 'Does not come along']);
+});
+
+describe('reasons on settings rows', () => {
+  const row = (reason: string, extra: object = {}) =>
+    ({ appId: 'vscodium-1', moduleId: 'apps.vscodium', id: 'editor.fontSize', status: 'skipped', reason, ...extra });
+
+  it.each([
+    ['setting_target_changed', 'The setting has moved since setup, so its value stays.'],
+    ['settings_file_moved', 'The settings folder is not the one setup used.'],
+    ['app_version_unsupported', 'The installed version is too old. Update the app, then try again.'],
+    ['process_observation_failed', 'Endstate could not check whether the app is open. Restart the computer and leave the app closed, then try again.'],
+    ['recovery_required', 'An interrupted restore has to be finished first.'],
+    ['desktop_change_refused', 'The desktop refused this change.'],
+  ])('says %s in plain words', (reason, text) => {
+    renderWithProviders(<SetupSettingResults items={[row(reason)]} />);
+    expect(screen.getByRole('listitem')).toHaveTextContent(text);
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
+  });
+
+  it('has the sentence of the engine for an unknown code, and never prints the code', () => {
+    const { unmount } = renderWithProviders(<SetupSettingResults items={[row('invented_future_reason', { message: 'The blue lamp is still warm.' })]} />);
+    expect(screen.getByRole('listitem')).toHaveTextContent('The blue lamp is still warm.');
+    unmount();
+    renderWithProviders(<SetupSettingResults items={[row('invented_future_reason')]} />);
+    expect(screen.getByRole('listitem')).toHaveTextContent('Endstate gave no reason.');
+    expect(screen.queryByText(/invented_future_reason/)).toBeNull();
   });
 });

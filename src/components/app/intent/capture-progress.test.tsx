@@ -28,13 +28,19 @@ describe('CaptureProgress', () => {
     expect(screen.getByText(copy)).toHaveAttribute('aria-live', 'polite');
   });
 
+  it('says that it waits, and not the stage of the look before', () => {
+    renderWithProviders(<CaptureProgress stage="packaging" waiting />);
+    expect(screen.getByText('Waiting a few seconds for the package manager…')).toBeInTheDocument();
+    expect(screen.queryByText('Packaging your setup…')).toBeNull();
+  });
+
   it('shows elapsed time and the exact reassurance at eight seconds without announcing the timer', () => {
     renderWithProviders(<CaptureProgress stage="inventory" />);
 
     act(() => vi.advanceTimersByTime(8_000));
 
     expect(screen.getByText('Elapsed 8s')).not.toHaveAttribute('aria-live');
-    expect(screen.getByText('Still working — your package manager can take 20 seconds or more on systems with many apps.')).toBeInTheDocument();
+    expect(screen.getByText('Still working — your package manager can take 20 seconds or more on systems with many apps')).toBeInTheDocument();
   });
 
   it('clears its elapsed timer when unmounted', () => {
