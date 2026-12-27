@@ -66,6 +66,43 @@ describe('streaming-runner', () => {
       expect(result.stdout).toBe(JSON.stringify(mockEnvelope));
     });
 
+    it('gives two commands of the same moment a channel each', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+      vi.mocked(listen).mockResolvedValue(vi.fn());
+      vi.mocked(invoke).mockResolvedValue(undefined);
+      const runs = [1, 2].map(() => runEndstateStreaming(mockSettings, 'saves', ['list'], vi.fn()));
+      await vi.waitFor(() => expect(listen).toHaveBeenCalledTimes(2));
+      const [first, second] = vi.mocked(listen).mock.calls.map(([channel]) => channel);
+      vi.mocked(Date.now).mockRestore();
+      expect(first).not.toBe(second);
+      void Promise.allSettled(runs);
+    });
+
+    it('gives the caller the icons of an answer, and writes them to no debug file', async () => {
+      const icon = 'data:image/png;base64,iVBORw0KGgo=';
+      const answer = { schemaVersion: '1.0', cliVersion: '1.0.0', command: 'capture', runId: 'r', timestampUtc: '2025-01-01T00:00:00Z', success: true, data: { appsIncluded: [{ id: 'a', icon }] }, error: null };
+      let eventCallback: (event: any) => void = () => {};
+      vi.mocked(listen).mockImplementation(async (_channel, callback) => {
+        eventCallback = callback;
+        return () => undefined;
+      });
+      const written: string[] = [];
+      vi.mocked(invoke).mockImplementation(async (command: string, args: any) => {
+        if (command === 'write_text_file_debug') written.push(args.content);
+        else {
+          eventCallback({ payload: { type: 'stdout', data: JSON.stringify(answer) } });
+          eventCallback({ payload: { type: 'exit', exitCode: 0 } });
+        }
+        return true;
+      });
+
+      const result = await runEndstateStreaming(mockSettings, 'capture', [], vi.fn());
+
+      expect((result.envelope?.data as any).appsIncluded[0].icon).toBe(icon);
+      expect(written.length).toBeGreaterThan(0);
+      expect(written.join('')).not.toContain('base64');
+    });
+
     it('returns null envelope when stdout is not JSON', async () => {
       const mockUnlisten = vi.fn();
       let eventCallback: (event: any) => void = () => {};
@@ -631,6 +668,25 @@ describe('streaming-runner', () => {
       expect(result.stderr).toContain('[INFO] Starting apply...');
       expect(result.stderr).toContain('[DEBUG] Processing item...');
       expect(result.stderr).toContain('[INFO] Apply complete');
+    });
+
+    it.each([[undefined, []], [true, ['put_in_line', 'put_in_line']]])('passes on an item status that it does not know only to who asks for it (%s)', async (anyItemStatus, statuses) => {
+      let eventCallback: (event: any) => void = () => {};
+      vi.mocked(listen).mockImplementation(async (_channel, callback) => {
+        eventCallback = callback;
+        return () => {};
+      });
+      const item = '{"version":1,"event":"item","id":"App.Test","driver":"winget","status":"put_in_line","reason":null,"timestamp":"2025-01-01T00:00:00.000Z"}';
+      vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+        if (cmd === 'run_endstate_streaming') {
+          eventCallback({ payload: { type: 'stderr', data: `${item}\n${item.replace('"put_in_line"', '7')}\n${item}` } });
+          eventCallback({ payload: { type: 'exit', exitCode: 0 } });
+        }
+        return true;
+      });
+
+      const { ndjsonEvents } = await runEndstateStreaming(mockSettings, 'install-updates', [], vi.fn(), { enableNdjsonEvents: true, anyItemStatus });
+      expect(ndjsonEvents.map((event: any) => event.status)).toEqual(statuses);
     });
 
     it('flushes remaining partial NDJSON event on exit', async () => {

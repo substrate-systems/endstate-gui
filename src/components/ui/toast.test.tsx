@@ -31,6 +31,12 @@ describe('Toast System', () => {
       );
     });
 
+    it('stays for the time that a longer message asks for', () => {
+      showToast('A longer message', 'success', { duration: 12_000 });
+
+      expect(toast.success).toHaveBeenCalledWith('A longer message', expect.objectContaining({ duration: 12_000 }));
+    });
+
     it('uses 3000ms duration for success toast', () => {
       const mockId = 'toast-456';
       vi.mocked(toast.success).mockReturnValue(mockId);
