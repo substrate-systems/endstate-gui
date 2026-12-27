@@ -96,7 +96,13 @@ is_installed || fail "$name is not installed after the install"
 check_cli_untouched
 [ -x /usr/bin/endstate-engine ] || fail "the engine sidecar is not at /usr/bin/endstate-engine"
 [ -x /usr/bin/endstate-gui ] || fail "the app is not at /usr/bin/endstate-gui"
-[ -f /usr/share/applications/Endstate.desktop ] || fail "the desktop entry is missing"
+desktop_entry=/usr/share/applications/Endstate.desktop
+[ -f "$desktop_entry" ] || fail "the desktop entry is missing"
+grep -qx 'Exec=.* %u' "$desktop_entry" || fail "the desktop entry does not pass a link or a save on: $(grep '^Exec=' "$desktop_entry")"
+for type in x-scheme-handler/endstate application/x-endstate; do
+  grep '^MimeType=' "$desktop_entry" | tr '=;' '\n\n' | grep -qx "$type" || fail "the desktop entry does not name $type: $(grep '^MimeType=' "$desktop_entry")"
+done
+[ -f /usr/share/mime/packages/endstate.xml ] || fail "the package does not tell the system what a save is"
 # The app runs the sidecar with ENDSTATE_ROOT under /usr/lib/Endstate/engine; this runs it the same way.
 node scripts/audit-linux-package.mjs --installed
 

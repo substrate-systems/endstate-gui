@@ -1,7 +1,7 @@
 /** The arguments that the app gives the engine for the answer to the one-time setup. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashOf } from './test/fake-setup-engine';
-import { PROFILE, engine, finished, installSetup, openSetup, removeSetup, showList, switchSettingsOn, tick, ticks } from './test/setup-app';
+import { PROFILE, engine, finished, installSetup, openSetup, removeSetup, showList, switchSettingsOn, tick, tickSettings, ticks } from './test/setup-app';
 import { cleanup, screen, within } from './test/test-utils';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
@@ -18,6 +18,10 @@ const apps = [
   { id: 'browser', ref: 'org.example.Browser', driver: 'flatpak', status: 'to_install' },
   { id: 'editor', ref: 'nixpkgs#editor', driver: 'nix', status: 'skipped', reason: 'backend_unavailable' },
 ];
+const editorFiles = {
+  id: 'apps.editor', name: 'Editor', owners: ['editor'], start: 'files' as const,
+  entries: [{ type: 'copy', source: 'configs/editor/words.dic', target: '/test/editor/words.dic' }],
+};
 
 async function lookThenPress(name: string): Promise<string[]> {
   const user = await openSetup(App);
@@ -146,6 +150,42 @@ describe('An app that waits for the one-time setup', () => {
     await tick(user, 'browser');
     expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent('Set up and install 1 app');
     expect(screen.queryByRole('button', { name: /without it/ })).toBeNull();
+  });
+
+  it('keeps the plain files in the save after going on without their app', async () => {
+    installSetup({
+      apps: [{ ...apps[0], status: 'present' }, apps[1]], oneTime: 'works',
+      modules: [editorFiles, ...things.modules],
+    });
+    const user = await openSetup(App);
+    await switchSettingsOn(user);
+    await user.click(screen.getByRole('button', { name: 'Go on without it' }));
+    expect(await finished()).toHaveTextContent('1 needs the one-time setup');
+    expect(screen.queryByText(/did not come back/)).toBeNull();
+    expect(screen.getByText('Settings came back: Browser')).toBeVisible();
+    expect(screen.getByText(/Some settings stayed in the save\./)).toBeVisible();
+  });
+
+  it('offers only the one-time setup when the only settings files are already here', async () => {
+    installSetup({
+      apps: [apps[1]], oneTime: 'works',
+      modules: [{ ...editorFiles, start: undefined }],
+      files: { [editorFiles.entries[0].target]: 'skipped_up_to_date' },
+    });
+    const user = await openSetup(App);
+    await switchSettingsOn(user);
+    expect(screen.queryByRole('button', { name: 'Go on without it' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Set up and install 1 app' })).toBeEnabled();
+    expect(screen.getByText('Choose “Set up and install” to continue.')).toBeVisible();
+  });
+
+  it('offers to go on without the setup once a setting that needs no app is ticked', async () => {
+    installSetup({ apps: [apps[1]], oneTime: 'works', modules: [{ id: 'desktop.clock', name: 'Clock' }] });
+    const user = await openSetup(App);
+    await switchSettingsOn(user);
+    await tickSettings(user, 'Clock');
+    expect(await screen.findByRole('button', { name: 'Go on without it' })).toBeEnabled();
+    expect(screen.queryByText('Choose “Set up and install” to continue.')).toBeNull();
   });
 
   it('does not say that nothing was installed when the setup was, and no app came', async () => {

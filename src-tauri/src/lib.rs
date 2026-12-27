@@ -496,9 +496,12 @@ fn open_external(target: String) -> Result<(), String> {
 fn can_replace_appimage(app: tauri::AppHandle) -> bool {
     #[cfg(target_os = "linux")]
     {
-        app.env().appimage.is_some_and(|appimage| {
-            endstate_engine_core::update_target::can_replace_in_place(appimage.as_ref())
-        })
+        app.env()
+            .appimage
+            .filter(|_| endstate_engine_core::child_env::runs_from_appimage())
+            .is_some_and(|appimage| {
+                endstate_engine_core::update_target::can_replace_in_place(appimage.as_ref())
+            })
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -801,8 +804,7 @@ const OPENED_FILES_EVENT: &str = "endstate://opened-files";
 /// arguments are parked here and the frontend drains them once on mount via
 /// [`take_opened_file_args`].
 ///
-/// Raw argv is handed over verbatim: which arguments actually name an importable
-/// profile is decided by the single shared predicate in
+/// Which arguments actually name an importable profile is decided by the shared predicate in
 /// `src/lib/profile-extensions.ts`, so that rule is never duplicated here.
 #[derive(Default)]
 struct PendingOpenArgs(std::sync::Mutex<Vec<String>>);
@@ -819,11 +821,6 @@ fn take_opened_file_args(pending: State<'_, PendingOpenArgs>) -> Vec<String> {
         // nothing to import in that case and failing the launch would be worse.
         Err(_) => Vec::new(),
     }
-}
-
-/// Strip `argv[0]` (our own executable path) from a launch argument vector.
-fn launch_file_args<I: IntoIterator<Item = String>>(arguments: I) -> Vec<String> {
-    arguments.into_iter().skip(1).collect()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -843,7 +840,7 @@ pub fn run() {
                 // Warm start: the running instance already has a listener, so
                 // hand the arguments straight to it. Emitting unconditionally
                 // is safe — the frontend ignores argv that names no profile.
-                let opened = launch_file_args(arguments);
+                let opened = endstate_engine_core::launch_args::launch_file_args(arguments);
                 if !opened.is_empty() {
                     let _ = app.emit(OPENED_FILES_EVENT, opened);
                 }
@@ -860,20 +857,44 @@ pub fn run() {
         .manage(EventBroadcaster::new())
         // Cold start: park argv now, before the window exists, so a bundle
         // double-clicked from Explorer survives until the frontend can drain it.
-        .manage(PendingOpenArgs(std::sync::Mutex::new(launch_file_args(
-            std::env::args(),
-        ))))
+        .manage(PendingOpenArgs(std::sync::Mutex::new(
+            endstate_engine_core::launch_args::launch_file_args(std::env::args()),
+        )))
         .setup(|app| {
-            #[cfg(all(not(debug_assertions), any(windows, target_os = "linux")))]
+            #[cfg(all(not(debug_assertions), windows))]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
 
-                // Repair missing installer/AppImage protocol registration in
+                // Repair missing installer protocol registration in
                 // packaged builds without allowing dev builds to replace the
                 // installed handler with a temporary debug executable.
                 // Register the known scheme explicitly. This keeps runtime repair
                 // independent of whether the generated plugin config is present.
                 let _ = app.deep_link().register("endstate");
+            }
+
+            // The desktop entry of a deb or rpm opens the links. An AppImage has no installed entry, and it can
+            // move, so it makes one of its own at each start. An earlier version made one for every build, and it
+            // comes before the entry of the package, so an installed app keeps that one right. The plugin takes the
+            // address from APPIMAGE, which can name the AppImage of another program that started this one.
+            #[cfg(all(not(debug_assertions), target_os = "linux"))]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+
+                let named = app.env().appimage.is_some();
+                let mounted = endstate_engine_core::child_env::runs_from_appimage();
+                let has_own_entry = || {
+                    let name = std::env::current_exe()
+                        .ok()?
+                        .file_name()?
+                        .to_str()?
+                        .to_owned();
+                    let entries = app.path().data_dir().ok()?.join("applications");
+                    Some(entries.join(format!("{name}-handler.desktop")).is_file())
+                };
+                if named == mounted && (mounted || has_own_entry() == Some(true)) {
+                    let _ = app.deep_link().register("endstate");
+                }
             }
 
             // The host window is created programmatically (tauri.conf.json's

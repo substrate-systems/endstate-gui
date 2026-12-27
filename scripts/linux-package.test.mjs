@@ -47,6 +47,26 @@ test('a Linux package without one of the licence files fails its audit', async (
   assert.deepEqual(missing(), [packaged[1]]);
 });
 
+test('the Linux bundles share a desktop entry that accepts a link or save as one operand', async () => {
+  const { bundle } = JSON.parse(await readFile('src-tauri/tauri.linux.conf.json', 'utf8'));
+  assert.ok(bundle.linux, 'expected Linux packaging settings');
+  const { deb, rpm, appimage } = bundle.linux;
+  assert.equal(deb.desktopTemplate, rpm.desktopTemplate);
+  const desktop = await readFile(join('src-tauri', deb.desktopTemplate), 'utf8');
+  assert.match(desktop, /^Exec=\{\{exec\}\} %u$/m);
+  assert.match(desktop, /^MimeType=\{\{mime_type\}\};$/m);
+  // The tool that packs the AppImage refuses an entry without a category.
+  assert.match(desktop, /^Categories=\w+;$/m);
+
+  const mimePath = '/usr/share/mime/packages/endstate.xml';
+  assert.equal(deb.files[mimePath], rpm.files[mimePath]);
+  assert.equal(deb.files[mimePath], appimage.files[mimePath]);
+  const mime = await readFile(join('src-tauri', deb.files[mimePath]), 'utf8');
+  assert.match(mime, /<glob pattern="\*\.endstate"\/>/);
+  // A general type, such as a ZIP file, belongs to the program that the person chose for it.
+  assert.deepEqual(bundle.fileAssociations.map(type => type.mimeType), ['application/x-endstate']);
+});
+
 test('catalogue smoke rejects an engine that reports success without loading its catalogue', () => {
   const loaded = {
     success: true,

@@ -55,6 +55,7 @@ import type { AppSettings } from '@/settings';
 import type { BackupListItem, BackupStatusData } from '@/types';
 import { useToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
+import { leftOutText } from '@/lib/cloud-save';
 import { openExternal } from '@/lib/tauri-bridge';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { hasSeenFirstPushFor, markFirstPushFor } from '@/lib/first-push-flag';
@@ -99,6 +100,8 @@ export interface BackupPaneProps {
   /** Called after a backup is deleted so the parent can drop its local
    *  profile→backupId mapping (else a later push targets a dead id). */
   onBackupDeleted?: (backupId: string) => void;
+  /** Called after a restore that lacks files, so the parent can drop the link of that place to the backup. */
+  onRestoredInPart?: (writtenTo: string, backupId: string) => void;
 }
 
 interface DeleteTarget {
@@ -122,6 +125,7 @@ export function BackupPane({
   onResumeAutoBackup,
   renameSupported,
   onBackupDeleted,
+  onRestoredInPart,
 }: BackupPaneProps) {
   const managedService = providerKind === 'endstate-cloud';
   const selfHostedService = providerKind === 'self-hosted';
@@ -318,18 +322,22 @@ export function BackupPane({
           onEvent: state.pullOnEvent,
         });
         state.setPullOpen(false);
-        showToast(`Profile restored to ${result.writtenTo}`, 'success');
+        const missing = leftOutText(result.leftOut);
+        if (missing) {
+          onRestoredInPart?.(result.writtenTo, backupId);
+          showToast(`Profile restored to ${result.writtenTo}. ${missing}`, 'warning', { stays: true });
+        } else showToast(`Profile restored to ${result.writtenTo}`, 'success');
       } catch (err) {
         state.setPullOpen(false);
         if (err instanceof BackupCommandError) {
           const f = friendlyBackupError(err, { providerKind });
-          showToast(f.headline, f.tone);
+          showToast(f.headline, f.tone, { stays: f.stays });
         } else {
           showToast(err instanceof Error ? err.message : String(err), 'error');
         }
       }
     },
-    [settings, selectedProfileName, state, showToast],
+    [settings, selectedProfileName, state, showToast, providerKind, onRestoredInPart],
   );
 
   const handleDelete = useCallback(

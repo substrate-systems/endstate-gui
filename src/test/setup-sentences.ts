@@ -64,6 +64,8 @@ export interface ModelSet {
   lostPart?: boolean;
   /** What does not come without its app was to come, and the app is not on this computer after the run. */
   missesApp?: boolean;
+  /** The run tried and failed to install its app. */
+  installFailed?: boolean;
   /** It has plain files, and the engine does not compare those with the version of the app here. */
   unchecked?: boolean;
   /** How the plain files of it end, by name. Each of them ends alone. */
@@ -414,7 +416,9 @@ export const SENTENCES: Sentence[] = [
   { says: 'Some settings of {names} did not come back, because {its app was|their apps were} not in this run', where: 'settings', when: 'The run wrote the files of these settings. The rest does not come without the app', holds: areLeft(() => true, 'part') },
   { says: 'Settings of {names} did not come back, because Endstate did not find {that app|those apps} here. Install {it|them}, start {it|them} once, then set up again.', where: 'settings', when: 'They were ticked, and their app is not on this computer after the run', holds: areLost((set) => isWithoutApp(set) && !set.lostPart) },
   { says: 'Some settings of {names} did not come back, because Endstate did not find {that app|those apps} here. Install {it|them}, start {it|them} once, then set up again.', where: 'settings', when: 'The same, and the run wrote their files', holds: areLost((set) => isWithoutApp(set) && !!set.lostPart) },
-  { says: 'Settings of {names} did not come back, because Endstate did not find where they go. Start {that app|those apps} once, then set up again.', where: 'settings', when: 'Their app is here, and the engine did not find the place of its settings', holds: areLost(({ passed }) => !passed) },
+  { says: 'Settings of {names} did not come back, because Endstate did not find where they go. Set up again to try once more.', where: 'settings', when: 'Their app is here, and the engine did not find where the settings go', holds: areLost(({ passed }) => !passed) },
+  { says: 'Settings of {names} did not come back, because {its app|their apps} could not be installed. Try installing {it|them} again.', where: 'settings', when: 'The app failed to install, and its settings need it', holds: areLost((set) => !!set.installFailed && !set.lostPart) },
+  { says: 'Some settings of {names} did not come back, because {its app|their apps} could not be installed. Try installing {it|them} again.', where: 'settings', when: 'The same, and part of the settings came back without the app', holds: areLost((set) => !!set.installFailed && !!set.lostPart) },
   { says: 'Settings of {names} did not come back', where: 'settings', when: 'They were ticked, and nothing of them came. The reason comes next, and then what to do', holds: areLost(({ lostPart }) => !lostPart) },
   { says: 'Some settings of {names} did not come back', where: 'settings', when: 'The same, and another part of them came, or stayed out for a reason of its own', holds: areLost(({ lostPart }) => !!lostPart) },
   { says: 'Files for the app that the setup calls “{name}” did not come back', where: 'settings', when: 'The setup writes them itself, the person ticked that, and none of them came. The reason comes next, and then what to do', holds: (w, { name }) => forApp(false)(w).some(({ calls }) => calls === name), must: (w) => !w.unclear && forApp(false)(w).length > 0 },
@@ -449,7 +453,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'Install {n} {app|apps}', where: 'button', when: 'A press installs so many apps. An app that nobody could look at is one of them', holds: (w, { n }) => isBefore(w) && !asksSetup(w) && n === count(w, 'ready', 'unchecked'), must: (w) => isBefore(w) && !asksSetup(w) && count(w, 'ready', 'unchecked') > 0 },
   { says: 'Set up and install {n} {app|apps}', where: 'button', when: 'The same, and one of them needs the one-time setup. A press says yes to that setup', holds: (w, { n }) => asksSetup(w) && n === count(w, 'ready', 'unchecked'), must: asksSetup },
   { says: 'Install {n} without it', where: 'button', when: 'A press says no to the one-time setup, and installs so many other apps', holds: (w, { n }) => asksSetup(w) && n === without(w), must: (w) => asksSetup(w) && without(w) > 0 },
-  { says: 'Go on without it', where: 'button', when: 'A press says no to the one-time setup. It installs no app, and does something else', holds: (w) => asksSetup(w) && without(w) === 0 && doesOther(w), must: (w) => asksSetup(w) && without(w) === 0 && doesOther(w) },
+  { says: 'Go on without it', where: 'button', when: 'A press says no to the one-time setup. It installs no app, and can still bring settings, write files or check places', holds: (w) => asksSetup(w) && without(w) === 0 && doesOther(w), must: (w) => asksSetup(w) && without(w) === 0 && doesOther(w) },
   { says: 'Bring back the settings', where: 'button', when: 'A press installs no app, and brings settings', holds: (w) => isBefore(w) && count(w, 'ready', 'unchecked') === 0 && coming(w).length > 0 },
   { says: 'Bring back some settings', where: 'button', when: 'The same, when the run brings only a part of the settings of each app', holds: () => false },
   { says: 'Write the files', where: 'button', when: 'A press only writes the files of the setup', holds: (w) => isBefore(w) && count(w, 'ready', 'unchecked') === 0 && coming(w).length === 0 && ownComes(w) },

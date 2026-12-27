@@ -21,11 +21,13 @@ const SAVED = '2026-05-10T20:00:00Z';
 const FOLDER = '/test/profiles/studio 2026-05-10 20.00.00';
 const online = { signedIn: true, saves: [{ id: 'b-1', name: 'studio', versionCount: 2, totalSize: 1024, updatedAt: SAVED }] };
 const pulls: string[][] = [];
+let leftOut: string[] | undefined;
 type PullFault = { code: string; message: string } | null;
 let answersPull: () => PullFault = () => null;
 
 beforeEach(() => {
   pulls.length = 0;
+  leftOut = undefined;
   answersPull = () => { engine.files = [PROFILE, `${FOLDER}/manifest.jsonc`]; return null; };
   const capabilities = capabilitiesOf();
   installSetup({ apps: [{ id: 'notes', ref: 'org.example.Notes', name: 'Notes', driver: 'flatpak', status: 'to_install' }] }, {
@@ -34,7 +36,7 @@ beforeEach(() => {
       if (command !== 'backup') return data;
       if (args[0] === 'status') return { signedIn: online.signedIn, userId: 'person', email: 'person@example.com', issuerUrl: 'https://backup.example', subscriptionStatus: 'active' };
       if (args[0] === 'list') return { backups: online.saves };
-      return { backupId: 'b-1', versionId: 'v-2', writtenTo: FOLDER };
+      return { backupId: 'b-1', versionId: 'v-2', writtenTo: FOLDER, leftOut };
     },
     fail: (command, args) => {
       if (command !== 'backup' || args[0] !== 'pull') return null;
@@ -52,6 +54,9 @@ async function openPlaces() {
   const place = await screen.findByRole('region', { name: 'Endstate Cloud' });
   return { user, save: await within(place).findByRole('button', { name: /^studio/ }) };
 }
+/** The storage of a test does not list its entries as properties. */
+const stored = () => Array.from({ length: localStorage.length }, (_, at) => localStorage.getItem(localStorage.key(at)!)).join('\n');
+const LINKED = /"profileBackupIds":\{[^}]*b-1/;
 /** The file of the setup that the engine looked at last. */
 const seen = () => engine.runs[engine.runs.length - 1]?.join(' ');
 
@@ -61,6 +66,19 @@ it('gets the save into a folder of its own, and looks at that file', async () =>
   await looked();
   expect(pulls).toEqual([['pull', '--backup-id', 'b-1', '--to', FOLDER]]);
   expect(seen()).toContain(`${FOLDER}/manifest.jsonc`);
+  // The same save as online, so a later push makes a version of it.
+  await waitFor(() => expect(stored()).toMatch(LINKED));
+});
+
+it('says which file of the save this computer cannot have', async () => {
+  leftOut = ['notes/a:b.txt'];
+  const { user, save } = await openPlaces();
+  await user.click(save);
+  await looked();
+  await waitFor(() => expect(document.querySelector('[data-sonner-toast]')).toHaveTextContent('could not take “notes/a:b.txt” from the save'));
+  // It is not the same as the save online, so a later push must not become its newest version.
+  expect(stored()).not.toMatch(LINKED);
+  expect(screen.getByRole('button', { name: 'Close toast' })).toBeVisible();
 });
 
 it('does not get it again while the same state is here', async () => {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  linkAfterRestore,
   resolveCloudEntriesByKey,
   buildProfilePushArgs,
   pruneProfileBackupIds,
@@ -123,5 +124,15 @@ describe('pruneProfileBackupIds', () => {
     expect(
       pruneProfileBackupIds(undefined as unknown as Record<string, string>, 'b1'),
     ).toEqual({});
+  });
+});
+
+describe('linkAfterRestore', () => {
+  const links = { work: 'b-1', home: 'b-2' };
+  it('links a whole save to the backup that it came from', () => {
+    expect(linkAfterRestore(links, 'work', 'b-3', true)).toEqual({ work: 'b-3', home: 'b-2' });
+  });
+  it('drops an earlier link of a place that now holds a save without some of its files', () => {
+    expect(linkAfterRestore(links, 'work', 'b-1', false)).toEqual({ home: 'b-2' });
   });
 });

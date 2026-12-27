@@ -10,7 +10,7 @@ import { claimedPhrase } from '@/lib/restore-entries';
 import { isMissing, isPlainSet, lostAlone, lostFiles, lostFilesText, SOURCE_MISSING, type LostFiles } from '@/lib/plain-files';
 import { appModuleKey, joinPhrases, qualifiedModuleId, settingsKind } from '@/lib/settings-kind';
 import { CLASH, type SetupAnswer, type SetupScreen } from '@/lib/setup-look';
-import { FIRST_START, FIRST_START_SAYS, folderNotes, folderNoteText, STAYS_SAVED, twinsIn, versionQuestions, versionsAfter, type FolderNote } from '@/lib/saved-versions';
+import { FIRST_START, FIRST_START_SAYS, folderNotes, folderNoteText, START_REASONS, STAYS_SAVED, twinsIn, versionQuestions, versionsAfter, type FolderNote } from '@/lib/saved-versions';
 import { causeSaid } from '@/lib/engine-sentence';
 import { restoresAny } from '@/lib/setup-scope';
 import { fitAdvice, knownReason, nextStep, reasonText } from '@/lib/setup-reasons';
@@ -56,16 +56,23 @@ const AS_ASKED: ReadonlySet<string> = new Set(['restore_filtered', 'restore_not_
 
 /**
  * The lists of a run can name settings and leave out their app. Of what does not come without the app the engine says
- * that no app was found, also when the app is here. The lists left it out, as the screen said before the run.
+ * that no app was found, also when the app is here. A no to the one-time setup can also leave files waiting for
+ * their app's first start. In either case the person chose to leave out what needs the app.
  */
-export function asLeftOut<T extends Pick<EndstateApplyData, 'settings' | 'configResolutions'>>(run: T, withoutApp: readonly string[]): T {
-  if (withoutApp.length === 0) return run;
+export function asLeftOut<T extends Pick<EndstateApplyData, 'settings' | 'configResolutions'>>(run: T, withoutApp: readonly string[], declined: readonly string[] = []): T {
+  if (withoutApp.length + declined.length === 0) return run;
   const modules = new Set(withoutApp.map(appModuleKey));
-  const say = <R extends { moduleId: string; status: string; reason?: string | null }>(row: R): R =>
-    (row.status === 'skipped' && NO_APP.has(row.reason) && modules.has(appModuleKey(row.moduleId)) ? { ...row, reason: 'restore_filtered' } : row);
+  const waiting = new Set(declined.map(appModuleKey));
+  const say = <R extends { moduleId: string; status: string; reason?: string | null }>(row: R): R => {
+    const { status, reason, moduleId } = row;
+    const key = appModuleKey(moduleId);
+    const skipped = (NO_APP.has(reason) && modules.has(key)) || (waiting.has(key) && needsApp(reason));
+    return status === 'skipped' && skipped ? { ...row, reason: 'restore_filtered' } : row;
+  };
   return { ...run, settings: run.settings?.map(say), configResolutions: run.configResolutions?.map(say) };
 }
 const NO_APP: ReadonlySet<string | null | undefined> = new Set(['target_not_detected', 'setting_owner_unavailable']);
+const needsApp = (reason: string | null | undefined): boolean => NO_APP.has(reason) || START_REASONS.has(reason) || reason === 'app_not_in_setup';
 
 type SettingRow = ConfigResolution | PortableSettingResult;
 const isOf = (module: string) => ({ moduleId }: { moduleId?: string }): boolean => !!moduleId && appModuleKey(moduleId) === appModuleKey(module);
@@ -125,8 +132,8 @@ export interface StayedOut {
   isPart: boolean;
   /** The lists of the run left them out. A tick brings them: that of their app, or that of every app when nobody knows whose they are. */
   needs?: 'its app' | 'every app';
-  /** The engine did not find their app, or it did not find their place in an app that is here. */
-  misses?: 'app' | 'place';
+  /** Their app failed to install, was not found, or is here with no matching place for the settings. */
+  misses?: 'install' | 'app' | 'place';
   /** Another reason, and what the person can do, in whole sentences. */
   why?: string;
   /** Of plain files the engine says one by one why they did not come: those of each app here, in the order of the names. */
@@ -188,6 +195,7 @@ export function stayedOut({ settings: rows, boxes }: Pick<SetupScreen, 'settings
   const { settings = [], configResolutions = [], warnings = [], dryRun, appEvents = [], rows: apps = [], ownModules = [] } = run;
   const isOpen = (owners: readonly string[]) => boxes.some(({ ids, ticked }) => !ticked && owners.some((owner) => ids.has(owner)));
   const here = new Set(apps.filter(({ group }) => IS_HERE.has(group)).flatMap(({ action }) => entriesOf(action).map(({ id }) => id)));
+  const failed = new Set(apps.filter(({ group }) => group === 'failed').flatMap(({ action }) => entriesOf(action).filter(({ status }) => status === 'failed').map(({ id }) => id)));
   const named = new Map(rows.map(({ id, displayName }) => [qualifiedModuleId(id), displayName]));
   const groups = new Map<string, StayedOut>();
   /** What the names of each group stand for. Two files can have one name. */
@@ -218,8 +226,10 @@ export function stayedOut({ settings: rows, boxes }: Pick<SetupScreen, 'settings
     const ofFiles = appEvents.flatMap((event) => (event.restoreStatus === 'failed' && event.configSet === row.configSetId && event.said && isOf(row.moduleId)({ moduleId: event.module }) ? oneLine(event.said) : []));
     return ofFiles.length > 0 ? ofFiles : [row.reason === 'staging_validation_failed' && row.configSetId !== 'legacy' ? causeIn(row.message) : ''].filter(Boolean);
   };
-  const addLost = (name: string, row: SettingRow, rest: { isPart: boolean; isOwn?: boolean }, isHere: boolean, told: readonly SettingRow[] = []) => {
-    if (NO_APP.has(row.reason) && row.status === 'skipped' && causeSaid(row.reason, row.message) === undefined) add(name, { ...rest, misses: isHere ? 'place' : 'app' });
+  const addLost = (name: string, row: SettingRow, rest: { isPart: boolean; isOwn?: boolean }, owners: readonly string[] = [], told: readonly SettingRow[] = []) => {
+    const isHere = owners.some((owner) => here.has(owner));
+    if (row.status === 'skipped' && needsApp(row.reason) && !isHere && owners.some((owner) => failed.has(owner))) add(name, { ...rest, misses: 'install' });
+    else if (row.status === 'skipped' && (NO_APP.has(row.reason) || (isHere && row.reason === 'app_not_in_setup')) && causeSaid(row.reason, row.message) === undefined) add(name, { ...rest, misses: isHere ? 'place' : 'app' });
     else if (!hasEnded(row)) add(name, { ...rest, isPart: false, isUnsure: true });
     else if (isByFile(row)) add(name, { ...rest, files: lostFiles(row.moduleId, appEvents) });
     else if (twins.has(row)) add(name, { ...rest, why: 'The save has several copies of one version of them, and none was chosen. Set up again and choose a version.' });
@@ -247,13 +257,13 @@ export function stayedOut({ settings: rows, boxes }: Pick<SetupScreen, 'settings
     const lost = counted.filter((row) => isLost(row, dryRun));
     // Plain files have a row of their own among these only as an older set.
     const isPart = lost.length < counted.length || lost.some(isInPart) || (entries > 0 && !lost.some(isPlainSet));
-    for (const row of lost) addLost(name, row, { isPart }, !!owners?.some((owner) => here.has(owner)), told);
+    for (const row of lost) addLost(name, row, { isPart }, owners, told);
     for (const warning of warnings) if (isHeldBack(warning, [id])) add(name, { isPart: told.length > lost.length, why: nameModulesInText(warningWords(warning), named) });
   }
   // The files that the setup writes itself have no box of an app. The engine tells of those that name an app like of settings.
   const isOwn = (moduleId: string) => !said.has(appModuleKey(moduleId)) && ownModules.some((module) => isOf(module)({ moduleId }));
   const calledOf = (moduleId: string) => quotedName(appModuleKey(moduleId)) || 'another app';
-  for (const row of configResolutions) if (isOwn(row.moduleId) && isLost(row, dryRun)) addLost(calledOf(row.moduleId), row, { isPart: isInPart(row), isOwn: true }, false);
+  for (const row of configResolutions) if (isOwn(row.moduleId) && isLost(row, dryRun)) addLost(calledOf(row.moduleId), row, { isPart: isInPart(row), isOwn: true });
   for (const { code, moduleId, message } of warnings) if (moduleId && isOwn(moduleId) && isHeldBack({ code, message, moduleId }, [moduleId])) add(calledOf(moduleId), { isPart: false, isOwn: true, why: oneLine(nameModulesInText(message, named)) });
   // The others have no row at all, so only its own event says that a file did not come.
   const alone = lostAlone(appEvents, configResolutions);
@@ -329,8 +339,9 @@ function whatStayedOut({ names, isPart, needs, misses, why, files, isFiles, isOw
   const what = `${isPart ? `Some ${all}` : `${all.charAt(0).toUpperCase()}${all.slice(1)}`} ${isTry ? 'would' : 'did'} not come back`;
   if (why || files) return `${what}. ${why === FIRST_START_SAYS && !isOne ? FIRST_START_OF_ALL : why ?? filesText(files!, !!isFiles, isTry)}`;
   const [app, it] = isOne ? ['that app', 'it'] : ['those apps', 'them'];
+  if (misses === 'install') return `${what}, because ${isOne ? 'its app' : 'their apps'} could not be installed. Try installing ${it} again`;
   if (misses === 'app') return `${what}, because Endstate did not find ${app} here. Install ${it}, start ${it} once, then set up again`;
-  if (misses === 'place') return `${what}, because Endstate did not find where they go. Start ${app} once, then set up again`;
+  if (misses === 'place') return `${what}, because Endstate did not find where they go. ${AGAIN}`;
   const because = needs === 'its app' ? `you left ${app} out` : `${isOne ? 'its app was' : 'their apps were'} not in this run`;
   const next = needs && `. To bring them back, set up again with ${needs === 'every app' ? needs : isOne ? 'it' : 'those apps'}`;
   return `${what}, because ${because}${next ?? ''}`;
@@ -505,6 +516,7 @@ function settingsAfter(row: AppRow, answer: SetupAnswer, { configResolutions = [
     return left.length > 0 && came.length === 1 ? `Came along, from version ${came[0]}` : 'Came along';
   }
   const { reason, message } = lost[0] ?? own[0];
+  if (IS_HERE.has(row.group) && (NO_APP.has(reason) || reason === 'app_not_in_setup')) return 'Did not come along';
   return reason === 'restore_filtered' || reason === 'restore_not_enabled' ? 'Left out' : reasonText(reason, message) || 'Left out';
 }
 

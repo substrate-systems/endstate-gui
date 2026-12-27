@@ -215,9 +215,9 @@ describe('ticked settings that the engine did not bring', () => {
   it('are named with the reason and with what to do', () => {
     const missing = [set('notes', 'skipped', 'target_not_detected')];
     expect(saysOf({ configResolutions: missing })).toEqual(['Settings of Notes did not come back, because Endstate did not find that app here. Install it, start it once, then set up again.']);
-    // The engine finds the place of some settings only after the first start of their app.
+    // A missing target alone does not say whether the app was started.
     expect(saysOf({ configResolutions: missing, rows: [{ group: 'installed', action: { id: 'notes' } }] }))
-      .toEqual(['Settings of Notes did not come back, because Endstate did not find where they go. Start that app once, then set up again.']);
+      .toEqual(['Settings of Notes did not come back, because Endstate did not find where they go. Set up again to try once more.']);
     expect(saysOf({ settings: [set('notes', 'skipped', 'app_running')] })).toEqual(['Settings of Notes did not come back. Close the app, then try again.']);
     expect(saysOf({ configResolutions: [set('notes', 'skipped', 'target_collision')] }))
       .toEqual(['Settings of Notes did not come back. Another part of this setup writes the same files. Set up again and leave one of them out.']);

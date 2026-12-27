@@ -160,11 +160,11 @@ import {
 import { AccountSection } from './components/app/account/account-section';
 import { backupStatus, backupList, backupPull, backupPush, backupLogout, BackupCommandError } from './lib/backup-bridge';
 import { friendlyBackupError } from './lib/backup-errors';
-import { cloudSaveFolder, isBelow } from './lib/cloud-save';
+import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
 import { joinAppActions, joinAppEvents, rowFinder } from './lib/join-apps';
-import { resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
+import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
 import { PushProgressDialog } from './components/app/backup/push-progress-dialog';
 import { isBackupChunkEvent } from './lib/streaming-events';
 import { hasRecordedFirstPush, hasSeenFirstPushFor, markFirstPushFor } from './lib/first-push-flag';
@@ -853,20 +853,24 @@ function AppContent() {
         const folder = cloudSaveFolder(item, directory);
         const inFolder = async () => (await loadDiscoveredProfiles(directory)).find((profile) => isBelow(profile.path, folder)) ?? null;
         got = await inFolder();
+        let isWhole = false;
         if (!got) {
-          await backupPull(settings, { backupId, to: folder });
+          const missing = leftOutText((await backupPull(settings, { backupId, to: folder })).leftOut);
+          isWhole = !missing;
+          if (missing) showToast(missing, 'warning', { stays: true });
           got = await inFolder();
           if (!got) throw new Error('This save holds nothing that Endstate can open.');
         }
         const { path } = got;
-        // The save here and the one online are the same, so a later push makes a version of it.
-        updateSettings((current) => ({ profileBackupIds: { ...current.profileBackupIds, [profileKeyFor({ path })]: backupId } }));
+        // Only a whole save is the same as the one online, and a later push makes a version of it. One that lacks files
+        // is pushed as a save of its own, so the files stay in the newest version online.
+        if (isWhole) updateSettings((current) => ({ profileBackupIds: linkAfterRestore(current.profileBackupIds, profileKeyFor({ path }), backupId, true) }));
         await refreshProfiles();
       } catch (err) {
         got = null;
         if (err instanceof BackupCommandError) {
-          const { headline, tone } = friendlyBackupError(err, { providerKind: backupProviderKind });
-          showToast(headline, tone);
+          const { headline, tone, stays } = friendlyBackupError(err, { providerKind: backupProviderKind });
+          showToast(headline, tone, { stays });
         } else {
           showToast(err instanceof Error ? err.message : String(err), 'error');
         }
@@ -3675,6 +3679,9 @@ function AppContent() {
                   profileBackupIds: pruneProfileBackupIds(current.profileBackupIds, backupId),
                 }));
               }}
+              onRestoredInPart={(writtenTo, backupId) => updateSettings((current) => ({
+                profileBackupIds: linkAfterRestore(current.profileBackupIds, profileKeyFor({ path: writtenTo }), backupId, false),
+              }))}
               isReauthOpen={() => reauthOpenRef.current}
               onAuthLost={() => {
                 invalidateBackupStatusRequests();
@@ -3702,7 +3709,7 @@ function AppContent() {
               providerKind={backupProviderKind}
               defaultDestination={profilesDirectory}
               onDismiss={() => setRestoreWizardOpen(false)}
-              onComplete={(writtenTo, backupId) => {
+              onComplete={(writtenTo, backupId, isWhole) => {
                 setRestoreWizardOpen(false);
                 // Link the restored profile to the backup it came from, so it
                 // reads as "Backed up" (not "Local only") and future hosts /
@@ -3714,10 +3721,7 @@ function AppContent() {
                 // deferred manifest-embedded profile id.
                 if (writtenTo && backupId) {
                   updateSettings((current) => ({
-                    profileBackupIds: {
-                      ...current.profileBackupIds,
-                      [profileKeyFor({ path: writtenTo })]: backupId,
-                    },
+                    profileBackupIds: linkAfterRestore(current.profileBackupIds, profileKeyFor({ path: writtenTo }), backupId, isWhole),
                   }));
                 }
                 // Refresh local profiles list after a wizard restore so the

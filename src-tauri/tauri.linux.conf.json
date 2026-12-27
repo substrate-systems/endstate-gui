@@ -2,6 +2,28 @@
   "bundle": {
     "externalBin": [
       "binaries/endstate-engine"
-    ]
+    ],
+    "fileAssociations": [
+      { "ext": ["endstate"], "mimeType": "application/x-endstate" }
+    ],
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/endstate.desktop",
+        "files": {
+          "/usr/share/mime/packages/endstate.xml": "linux/endstate.xml"
+        }
+      },
+      "rpm": {
+        "desktopTemplate": "linux/endstate.desktop",
+        "files": {
+          "/usr/share/mime/packages/endstate.xml": "linux/endstate.xml"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/mime/packages/endstate.xml": "linux/endstate.xml"
+        }
+      }
+    }
   }
 }

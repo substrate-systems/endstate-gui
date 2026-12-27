@@ -40,6 +40,7 @@ import {
   BackupCommandError,
 } from '@/lib/backup-bridge';
 import { friendlyBackupError } from '@/lib/backup-errors';
+import { leftOutText } from '@/lib/cloud-save';
 import { isPhaseEvent, isBackupChunkEvent } from '@/lib/streaming-events';
 import type { StreamingEvent } from '@/lib/streaming-events';
 import { PullProgressDialog } from './pull-progress-dialog';
@@ -60,8 +61,9 @@ export interface RestoreWizardProps {
   onDismiss: () => void;
   /** Called when the user finishes the wizard. `backupId` is the backup the
    *  profile was restored from, so the caller can record the local→cloud link
-   *  (so the restored profile reads as "Backed up", not "Local only"). */
-  onComplete: (writtenTo: string, backupId: string) => void;
+   *  (so the restored profile reads as "Backed up", not "Local only").
+   *  `isWhole` is false when this computer could not take a file of it. */
+  onComplete: (writtenTo: string, backupId: string, isWhole: boolean) => void;
 }
 
 type Step = 'choose' | 'progress' | 'done';
@@ -92,6 +94,7 @@ export function RestoreWizard({
     currentChunkIndex: null as number | null,
   });
   const [completionPath, setCompletionPath] = useState<string | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
 
   // Reset wizard state on every closed→open transition so a reopen always starts
   // from a clean loading state and re-fetches. The component stays mounted across
@@ -257,11 +260,12 @@ export function RestoreWizard({
         },
       });
       setCompletionPath(result.writtenTo);
+      setMissing(leftOutText(result.leftOut));
       setStep('done');
     } catch (err) {
       if (err instanceof BackupCommandError) {
         const f = friendlyBackupError(err, { providerKind });
-        showToast(f.headline, f.tone);
+        showToast(f.headline, f.tone, { stays: f.stays });
       } else {
         showToast(err instanceof Error ? err.message : String(err), 'error');
       }
@@ -375,13 +379,14 @@ export function RestoreWizard({
             </>
           ) : (
             <>
-              <div className="rounded-md border border-success/30 bg-success/10 p-3 text-sm">
-                <p className="font-medium">Restore complete.</p>
+              <div className={`rounded-md border p-3 text-sm ${missing ? 'border-warning/30 bg-warning/10' : 'border-success/30 bg-success/10'}`}>
+                <p className="font-medium">{missing ? 'Restored in part.' : 'Restore complete.'}</p>
                 <p className="text-xs text-muted-foreground">
                   Profile written to{' '}
                   <code className="font-mono">{completionPath}</code>
                 </p>
               </div>
+              {missing && <p role="status" className="text-sm">{missing}</p>}
               <div className="flex justify-end gap-2">
                 <Button
                   type="button"
@@ -405,7 +410,7 @@ export function RestoreWizard({
                   variant="primary"
                   onClick={() => {
                     if (completionPath && selectedBackupId) {
-                      onComplete(completionPath, selectedBackupId);
+                      onComplete(completionPath, selectedBackupId, !missing);
                     }
                     onDismiss();
                   }}

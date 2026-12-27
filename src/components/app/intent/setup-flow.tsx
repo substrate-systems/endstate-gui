@@ -358,13 +358,13 @@ export function SetupFlow({
   const [setupAnswer, setSetupAnswer] = useState<BackendSetupAnswer>();
   // After a no to it, the settings of an app that needs it stay behind with that app, as asked.
   const declined = useMemo(() => {
-    if (setupAnswer !== 'decline' || !look || !shown) return [];
-    const waiting = new Set(allEntries(look.answer.actions)?.filter(waitsForSetup).map(({ id }) => id));
-    return shown.settings.filter(({ entries, owners }) => entries === 0 && !!owners && owners.every((id) => waiting.has(id))).map(({ id }) => id);
-  }, [setupAnswer, look, shown]);
+    if (setupAnswer !== 'decline' || !finished || !shown) return [];
+    const waiting = new Set(allEntries(finished.actions)?.filter(waitsForSetup).map(({ id }) => id));
+    return shown.settings.filter(({ owners }) => owners?.every((id) => waiting.has(id))).map(({ id }) => id);
+  }, [setupAnswer, finished, shown]);
   const applyResult = useMemo(() => finished && asLeftOut({ ...withFileEnds(finished), settings: finished.settings && saidSettings(finished.settings, finished.warnings) }, [
-    ...(shown?.settings ?? []).filter(({ note, partly }) => note || partly).map(({ id }) => id), ...declined,
-  ]), [finished, shown, declined]);
+    ...(shown?.settings ?? []).filter(({ note, partly }) => note || partly).map(({ id }) => id),
+  ], declined), [finished, shown, declined]);
   // The apps of every setup this screen applied, kept after "Back to profiles" clears the result. An undo
   // opened from the profile list removes those same packages, and a ref names one package in any run.
   const [appliedActions, setAppliedActions] = useState<NonNullable<EndstateApplyData['actions']>>([]);
@@ -401,7 +401,12 @@ export function SetupFlow({
   const ranRows = useMemo(() => (look && applyResult ? resultRows(rows, look.answer, applyResult, system) : []), [look, applyResult, rows, system]);
   const from = quotedName(selectedProfile?.displayName, selectedProfile?.name) || 'a save';
   // The settings that this run was about.
-  const ranModules = (applyResult?.scope?.selectedModules ?? []).filter((id) => !declined.includes(id));
+  const runSettings = [...applyResult?.settings ?? [], ...applyResult?.configResolutions ?? []];
+  const selectedModules = applyResult?.scope?.selectedModules ?? [];
+  const ranModules = selectedModules.filter((id) => !declined.includes(id)
+    || runSettings.some(({ moduleId, reason }) => appModuleKey(moduleId) === appModuleKey(id) && reason !== 'restore_filtered'));
+  const declinedSettings = declined.some((id) => selectedModules.includes(id)
+    && runSettings.some(({ moduleId, reason }) => appModuleKey(moduleId) === appModuleKey(id) && reason === 'restore_filtered'));
   // What the setup writes itself, and the apps that it names there. The run was about these files only with their tick.
   const ownFiles = ownEntries(look?.answer.restoreEntries);
   const ownModules = applyResult?.scope?.ownWord ? [...new Set(ownFiles.flatMap(({ claimedModule }) => claimedModule ?? []))] : [];
@@ -923,6 +928,7 @@ export function SetupFlow({
           fileModuleNames={look.answer.moduleNames}
           isNews={shown?.isNews ?? (() => true)}
           declinedSetup={declinedSetup}
+          declinedSettings={declinedSettings}
           askedSetup={setupAnswer === 'consent'}
           blocked={interactionBlocked || isEndingLook}
           finishing={isEndingLook}

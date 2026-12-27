@@ -71,3 +71,9 @@ export function pruneProfileBackupIds(
 ): Record<string, string> {
   return Object.fromEntries(Object.entries(profileBackupIds ?? {}).filter(([, id]) => id !== deletedBackupId));
 }
+
+/** The mapping after a restore to `key`. A save that lacks files is not the backup, so it keeps no link to it. */
+export function linkAfterRestore(profileBackupIds: Record<string, string>, key: string, backupId: string, isWhole: boolean): Record<string, string> {
+  const others = Object.fromEntries(Object.entries(profileBackupIds ?? {}).filter(([linked]) => linked !== key));
+  return isWhole ? { ...others, [key]: backupId } : others;
+}

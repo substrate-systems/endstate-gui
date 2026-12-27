@@ -3,8 +3,10 @@
 import type { BackupListItem } from '@/types';
 import { joinLocalPath } from './local-path';
 import { nameProblem } from './save-name';
+import { quotedName } from './setup-text';
 
 const MOST_LETTERS = 60;
+const MOST_NAMES = 5;
 
 /**
  * The folder that this state of the save comes into. A later state gets a folder of its own, so nothing that is
@@ -23,4 +25,14 @@ export function cloudSaveFolder({ id, name, updatedAt, latestVersionId }: Backup
 export function isBelow(path: string, folder: string): boolean {
   const key = (text: string) => (folder.startsWith('/') ? text : text.replace(/\\/g, '/').toLowerCase()).replace(/\/+$/, '');
   return key(path).startsWith(`${key(folder)}/`);
+}
+
+/** Which files of an online save did not come, because this computer has no such names: Windows has no "a:b.txt". */
+export function leftOutText(leftOut: readonly string[] | undefined): string | null {
+  if (!leftOut?.length) return null;
+  const shown = leftOut.slice(0, MOST_NAMES).map((file) => quotedName(file) || 'a file');
+  const more = leftOut.length - shown.length;
+  if (more > 0) shown.push(`${more} more`);
+  const names = shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}` : shown[0];
+  return `This computer could not take ${names} from the save, because of ${leftOut.length === 1 ? 'its name' : 'their names'}. ${leftOut.length === 1 ? 'It is' : 'They are'} still in the save online.`;
 }

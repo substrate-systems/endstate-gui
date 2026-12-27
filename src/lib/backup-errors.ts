@@ -13,6 +13,7 @@
  * Mirrors `src/components/app/auth/auth-errors.ts`.
  */
 import type { BackupCommandError } from '@/lib/backup-bridge';
+import { leftOutText } from '@/lib/cloud-save';
 import { adviceText } from '@/lib/setup-text';
 
 export type FriendlyBackupErrorTone = 'info' | 'warning' | 'error';
@@ -33,6 +34,8 @@ export interface FriendlyBackupError {
   body?: string;
   cta?: FriendlyBackupErrorCta;
   tone: FriendlyBackupErrorTone;
+  /** It names files, so it waits until the person closes it. */
+  stays?: boolean;
 }
 
 const NETWORK_ERROR_CODES: ReadonlySet<string> = new Set([
@@ -47,7 +50,7 @@ export function isNetworkErrorCode(code?: string): boolean {
 }
 
 export function friendlyBackupError(
-  err: BackupCommandError | { code?: string; message: string; remediation?: string },
+  err: BackupCommandError | { code?: string; message: string; remediation?: string; detail?: Record<string, unknown> },
   options: { providerKind?: 'endstate-cloud' | 'self-hosted' | 'unknown' } = {},
 ): FriendlyBackupError {
   const providerKind = options.providerKind ?? 'endstate-cloud';
@@ -56,6 +59,11 @@ export function friendlyBackupError(
   const serviceName = managedService
     ? 'Endstate Cloud'
     : selfHostedService ? 'your self-hosted backup service' : 'your backup service';
+  // None of the files can come to this computer, so another try does not help.
+  const leftOut = err.detail?.leftOut;
+  if (Array.isArray(leftOut) && leftOut.length > 0) {
+    return { headline: leftOutText(leftOut.map(String)) ?? err.message, body: 'Nothing on this computer changed.', tone: 'warning', stays: true };
+  }
   switch (err.code) {
     case 'AUTH_REQUIRED':
       return {

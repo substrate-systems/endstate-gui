@@ -36,6 +36,10 @@ describe('selectProfilePathsFromArgv', () => {
     ]);
   });
 
+  it('takes no address for a file, also when it ends like a save', () => {
+    expect(selectProfilePathsFromArgv(['endstate://open/work.endstate'])).toEqual([]);
+  });
+
   it('matches the extension case-insensitively', () => {
     expect(selectProfilePathsFromArgv(['C:\\Downloads\\WORK.ENDSTATE'])).toEqual([
       'C:\\Downloads\\WORK.ENDSTATE',
