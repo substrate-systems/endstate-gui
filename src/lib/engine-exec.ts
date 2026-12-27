@@ -4,6 +4,7 @@
  * This module provides typed errors and proper handling for both Tauri and web modes.
  */
 
+import { whileComputerChanges } from './computer-state';
 import { invoke, isEngineAvailable } from './tauri-bridge';
 import { AppSettings } from '../settings';
 
@@ -91,6 +92,7 @@ const MOCK_CAPABILITIES = {
     supportedSchemaVersions: { min: '1.0', max: '1.0' },
     // The map the real engine sends. Undo previews only when `revert` lists `--dry-run`.
     commands: { capabilities: {}, verify: {}, apply: {}, capture: {}, report: {}, revert: { flags: ['--dry-run'] } },
+    features: { captureNames: true },
   },
 };
 
@@ -138,11 +140,23 @@ function tryParseEnvelope<T>(stdout: string | undefined): T | undefined {
  * @param stdinInput - Optional payload written to child stdin and closed.
  *                     Used by hosted-backup auth commands (signup, login, recover)
  *                     that accept secrets via stdin instead of flags.
+ *
+ * The engine runs on a thread that is not the window's, so two calls can be at work at the same time. A caller that
+ * needs an order awaits the first one.
  */
 export async function runEndstateOnce<T>(
   settings: AppSettings,
   command: string,
   args: string[] = [],
+  stdinInput?: string,
+): Promise<EngineExecResult<T>> {
+  return whileComputerChanges(command, args, () => runOnce<T>(settings, command, args, stdinInput));
+}
+
+async function runOnce<T>(
+  settings: AppSettings,
+  command: string,
+  args: string[],
   stdinInput?: string,
 ): Promise<EngineExecResult<T>> {
   const fullArgs = [command, '--json', ...args];
@@ -192,30 +206,7 @@ export async function runEndstateOnce<T>(
     }
     const result = await invoke<ExecResult>('endstate_exec', invokeParams);
     
-    // Check for command not found (typically exit code 1 with specific stderr)
     if (result.exitCode !== 0) {
-      const isNotFound = result.stderr?.includes('not recognized') ||
-                         result.stderr?.includes('not found') ||
-                         result.stderr?.includes('CommandNotFoundException');
-
-      if (isNotFound) {
-        const message = 'endstate command not found. Check that it is installed and in PATH.';
-
-        return {
-          success: false,
-          error: {
-            kind: 'command_not_found',
-            message,
-            command: commandStr,
-            exitCode: result.exitCode,
-            stderr: result.stderr,
-          },
-          stdout: result.stdout,
-          stderr: result.stderr,
-          exitCode: result.exitCode,
-        };
-      }
-
       // The engine exits non-zero on domain failures (e.g. SUBSCRIPTION_REQUIRED,
       // AUTH_REQUIRED) but still emits a full envelope on stdout. Try to surface
       // that envelope so callers see structured error codes instead of a generic
@@ -234,6 +225,29 @@ export async function runEndstateOnce<T>(
             stderr: result.stderr,
           },
           envelope,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          exitCode: result.exitCode,
+        };
+      }
+
+      // Without an answer there was perhaps no engine. Only the shell says so, in its own words.
+      const isNotFound = result.stderr?.includes('not recognized') ||
+                         result.stderr?.includes('not found') ||
+                         result.stderr?.includes('CommandNotFoundException');
+
+      if (isNotFound) {
+        const message = 'endstate command not found. Check that it is installed and in PATH.';
+
+        return {
+          success: false,
+          error: {
+            kind: 'command_not_found',
+            message,
+            command: commandStr,
+            exitCode: result.exitCode,
+            stderr: result.stderr,
+          },
           stdout: result.stdout,
           stderr: result.stderr,
           exitCode: result.exitCode,

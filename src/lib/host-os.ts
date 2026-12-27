@@ -30,8 +30,3 @@ export function anotherComputer(os: HostOs | null): string {
 export function thisComputer(os: HostOs | null): string {
   return isUnixHost(os) ? 'this computer' : 'this PC';
 }
-
-/** "PC" on Windows, "computer" on Linux and macOS, for a sentence like "On your new PC". */
-export function computerNoun(os: HostOs | null): string {
-  return isUnixHost(os) ? 'computer' : 'PC';
-}

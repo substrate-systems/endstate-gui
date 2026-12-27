@@ -13,6 +13,7 @@
  * Mirrors `src/components/app/auth/auth-errors.ts`.
  */
 import type { BackupCommandError } from '@/lib/backup-bridge';
+import { adviceText } from '@/lib/setup-text';
 
 export type FriendlyBackupErrorTone = 'info' | 'warning' | 'error';
 
@@ -33,8 +34,6 @@ export interface FriendlyBackupError {
   cta?: FriendlyBackupErrorCta;
   tone: FriendlyBackupErrorTone;
 }
-
-const CLI_JARGON_PATTERN = /`endstate /;
 
 const NETWORK_ERROR_CODES: ReadonlySet<string> = new Set([
   'BACKEND_UNREACHABLE',
@@ -183,11 +182,9 @@ export function friendlyBackupError(
         tone: 'error',
       };
     default: {
-      const cliJargon =
-        err.remediation != null && CLI_JARGON_PATTERN.test(err.remediation);
       return {
         headline: err.message || 'Something went wrong',
-        body: cliJargon ? undefined : err.remediation,
+        body: adviceText(err.remediation),
         tone: 'error',
       };
     }

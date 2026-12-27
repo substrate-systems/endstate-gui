@@ -6,6 +6,7 @@
 
 import { runEndstateStreaming, StreamEvent, RunResult, StreamingOptions } from '../streaming-runner';
 import { AppSettings } from '../settings';
+import { whileComputerChanges } from './computer-state';
 
 // Test seam: allow mock injection in tests
 declare global {
@@ -28,17 +29,19 @@ export async function runEngineStreaming<T>(
   onEvent: (event: StreamEvent) => void,
   options?: StreamingOptions
 ): Promise<RunResult<T>> {
-  // Test seam: check for mock
-  if (typeof window !== 'undefined' && window.__ENDSTATE_MOCK_ENGINE__) {
-    return window.__ENDSTATE_MOCK_ENGINE__.runEndstateStreaming<T>(
-      settings,
-      command,
-      args,
-      onEvent,
-      options
-    );
-  }
+  return whileComputerChanges(command, args, () => {
+    // Test seam: check for mock
+    if (typeof window !== 'undefined' && window.__ENDSTATE_MOCK_ENGINE__) {
+      return window.__ENDSTATE_MOCK_ENGINE__.runEndstateStreaming<T>(
+        settings,
+        command,
+        args,
+        onEvent,
+        options
+      );
+    }
 
-  // Production: use real streaming runner
-  return runEndstateStreaming<T>(settings, command, args, onEvent, options);
+    // Production: use real streaming runner
+    return runEndstateStreaming<T>(settings, command, args, onEvent, options);
+  });
 }

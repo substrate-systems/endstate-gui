@@ -1,5 +1,9 @@
-import { invoke } from './lib/tauri-bridge';
+import { AnswerShapeError } from './lib/answer-shape';
+import { messageOf } from './lib/ask-engine';
 import { backendErrorMessage } from './lib/import-errors';
+import { isBundlePath } from './lib/profile-extensions';
+import { oneLine, quotedName } from './lib/setup-text';
+import { invoke } from './lib/tauri-bridge';
 
 /**
  * ProfileDescriptor: First-class profile object.
@@ -12,14 +16,16 @@ export interface ProfileDescriptor {
   availability?: 'local' | 'online-only';
   /** Path to the setup file (setup_*.json or setup_*.jsonc) */
   setupPath: string;
-  /** Path to the metadata file (optional, may not exist) */
-  metaPath: string;
+  /** Path to the metadata file (optional, may not exist). A save file has none. */
+  metaPath: string | null;
   /** User-provided display name from metadata (optional) */
   displayName?: string;
   /** Computed label: displayName if present, else fallback to id */
   label: string;
   /** Profile summary from validation (optional) */
   summary?: ProfileSummary;
+  /** Why this save file cannot be opened, as a sentence for the person: the engine's message, or what to update. */
+  problem?: string;
 }
 
 /**
@@ -47,6 +53,19 @@ export interface DiscoveredProfile {
   path: string;
   availability?: 'local' | 'online-only';
   displayName?: string;
+  /** Why this save file cannot be opened, as a sentence for the person. */
+  problem?: string;
+}
+
+/**
+ * The engine's part in the list. A save file is a file with the ending `.endstate` or `.zip`: the app does not read it,
+ * and the engine says whether it can.
+ */
+export interface SaveFileList {
+  /** Why this engine cannot take a save file, as a sentence for the person, or null when it can. */
+  block: string | null;
+  /** `profile validate` of the file. It rejects when the engine said neither yes nor no. */
+  validate: (path: string) => Promise<ValidationResult>;
 }
 
 interface ProfileMetadata {
@@ -71,16 +90,98 @@ export interface ProfileDescriptorDiscovery {
   error: string | null;
   /** The folder does not exist yet; the first save creates it. */
   folderMissing?: boolean;
+  /** The save files on this computer, for {@link askAboutSaves}. */
+  saves: ListedEntry[];
 }
 
 export interface ProfileDiscovery {
   profiles: DiscoveredProfile[];
   skipped: SkippedProfileFile[];
+  saves: ListedEntry[];
   error: string | null;
   folderMissing?: boolean;
 }
 
-type ListedEntry = { path: string; availability: 'local' | 'online-only'; metadataAvailable: boolean };
+export type ListedEntry = { path: string; availability: 'local' | 'online-only'; metadataAvailable: boolean; size?: number | null; modified?: number | null };
+
+/** The answers of the engine about save files, each for the path, the size and the time of the file that it is about. */
+const saveFileAnswers = new Map<string, { size: number; modified: number; answer: ValidationResult }>();
+/** The engine reads one save file at a time. */
+let saveFileTurn: Promise<unknown> = Promise.resolve();
+
+/** Counts the engines, so that a late answer of an earlier one is not kept for the engine of now. */
+let saveFileEngines = 0;
+
+/** Forgets the kept answers, and waits for none that is still out: another engine can answer otherwise. */
+export function forgetSaveFileAnswers(): void {
+  saveFileAnswers.clear();
+  saveFileTurn = Promise.resolve();
+  saveFileEngines += 1;
+}
+
+/** The kept answer about a save file, while its size and its time are the ones that the answer is about. */
+function keptAnswer({ path, size, modified }: ListedEntry): ValidationResult | undefined {
+  const kept = saveFileAnswers.get(path);
+  return kept && kept.size === size && kept.modified === modified ? kept.answer : undefined;
+}
+
+/** What the row of a save file says about an answer: nothing when the engine takes the file. */
+function problemIn(answer: ValidationResult): string | undefined {
+  if (answer.valid) return undefined;
+  const said = answer.errors.map((error) => oneLine(error.message)).filter(Boolean).join(' ');
+  // A no without a reason gives the row nothing to say.
+  return said || messageOf(new AnswerShapeError('reason'));
+}
+
+/**
+ * Asks the engine about the save files of a list, one after another, and tells what each row says. The list is on screen
+ * before that, so a file that takes long, or an engine that does not answer, holds back no row. It ends when `isCurrent`
+ * says that a newer list took over.
+ */
+export async function askAboutSaves(
+  saves: readonly ListedEntry[],
+  engine: () => Promise<SaveFileList>,
+  tell: (path: string, problem: string | undefined) => void,
+  isCurrent: () => boolean,
+): Promise<void> {
+  if (saves.length === 0) return;
+  const asked = await engine();
+  await Promise.all(saves.map(async (entry) => {
+    // An engine that cannot read a save file is not given one.
+    let problem = asked.block ?? undefined;
+    if (!asked.block) {
+      try {
+        const answer = await validateSaveFile(entry, asked, isCurrent);
+        if (!answer) return;
+        problem = problemIn(answer);
+      } catch (err) {
+        problem = messageOf(err);
+      }
+    }
+    if (isCurrent()) tell(entry.path, problem);
+  }));
+}
+
+/**
+ * The engine's answer about one save file: the kept one while the file is the same, else a new one in its turn. Null when
+ * a newer list took over before the turn came.
+ */
+function validateSaveFile(entry: ListedEntry, saveFiles: SaveFileList, isCurrent: () => boolean): Promise<ValidationResult | null> {
+  const { path, size, modified } = entry;
+  const engine = saveFileEngines;
+  const answer = saveFileTurn.then(async () => {
+    if (!isCurrent()) return null;
+    const kept = keptAnswer(entry);
+    if (kept) return kept;
+    const fresh = await saveFiles.validate(path);
+    if (engine !== saveFileEngines) return null;
+    if (typeof size === 'number' && typeof modified === 'number') saveFileAnswers.set(path, { size, modified, answer: fresh });
+    else saveFileAnswers.delete(path);
+    return fresh;
+  });
+  saveFileTurn = answer.catch(() => undefined);
+  return answer;
+}
 
 /**
  * Check if a filename is a metadata file (*.meta.json)
@@ -108,10 +209,10 @@ function isBundleMetadata(path: string, listed: readonly string[], directory: st
 }
 
 /**
- * Get the metadata path for a setup file
+ * Get the metadata path for a setup file. A save file has none: `NAME.meta.json` belongs to the setup file `NAME.jsonc`.
  */
-export function getMetaPath(setupPath: string): string {
-  return setupPath.replace(/\.(jsonc?|json5)$/i, '.meta.json');
+export function getMetaPath(setupPath: string): string | null {
+  return isBundlePath(setupPath) ? null : setupPath.replace(/\.(jsonc?|json5)$/i, '.meta.json');
 }
 
 /**
@@ -120,6 +221,7 @@ export function getMetaPath(setupPath: string): string {
 async function readProfileMetadata(setupPath: string): Promise<ProfileMetadata | null> {
   try {
     const metaPath = getMetaPath(setupPath);
+    if (!metaPath) return null;
     const exists = await invoke<boolean>('check_file_exists', { path: metaPath });
     if (!exists) return null;
     
@@ -155,10 +257,13 @@ export async function validateProfile(path: string): Promise<ValidationResult> {
  * Profile validity is determined by the engine's profile contract:
  * - Must have version field (number, supported values 1 or 2)
  * - Must have apps field (array)
+ *
+ * A save file (`.endstate` or `.zip`) is not opened here. Each one has a row, with what the engine said about it before
+ * while the file is the same. `saves` names the ones on this computer, and {@link askAboutSaves} asks the engine.
  */
 export async function discoverProfileDescriptors(directory: string): Promise<ProfileDescriptorDiscovery> {
   if (!directory || !directory.trim()) {
-    return { descriptors: [], skipped: [], error: null };
+    return { descriptors: [], skipped: [], saves: [], error: null };
   }
 
   try {
@@ -171,7 +276,7 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
     const byPath = new Map(entries.map(entry => [entry.path, entry]));
     const files = entries.map(entry => entry.path);
     if (files.length === 0) {
-      return { descriptors: [], skipped: [], error: null, ...(folderMissing ? { folderMissing } : {}) };
+      return { descriptors: [], skipped: [], saves: [], error: null, ...(folderMissing ? { folderMissing } : {}) };
     }
 
     // Filter out .meta.json files and bundle metadata - they are not profiles
@@ -181,6 +286,8 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
       return !isMetaFile(filename) && !isBundleMetadata(path, files, directory);
     });
     
+    const saves: ListedEntry[] = [];
+
     // Validate each candidate and only include valid profiles
     const profileResults = await Promise.all(
       candidateFiles.map(async (setupPath): Promise<{ descriptor: ProfileDescriptor } | { skipped: SkippedProfileFile }> => {
@@ -192,13 +299,23 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
         // use the parent directory name as the profile ID instead of "manifest"
         const dirBasename = directory.split(/[/\\]/).pop() || '';
         const isNestedInSubdir = parentDir !== '' && parentDir.toLowerCase() !== dirBasename.toLowerCase();
-        const id = isNestedInSubdir ? parentDir : bareFilename;
+        // A save file keeps its ending in its name, so that it is never the name of a setup file beside it.
+        const isSaveFile = isBundlePath(filename);
+        const id = isSaveFile ? filename : isNestedInSubdir ? parentDir : bareFilename;
         const metaPath = getMetaPath(setupPath);
         
         const entry = byPath.get(setupPath);
         if (entry?.availability === 'online-only') {
           // Online-only placeholders are listed by name without opening them.
-          return { descriptor: { id, setupPath, metaPath, label: filename, availability: 'online-only' } };
+          return { descriptor: { id, setupPath, metaPath, label: oneLine(filename), availability: 'online-only' } };
+        }
+
+        if (isSaveFile) {
+          const save = entry ?? { path: setupPath, availability: 'local', metadataAvailable: false };
+          saves.push(save);
+          const kept = keptAnswer(save);
+          const problem = kept && problemIn(kept);
+          return { descriptor: { id, setupPath, metaPath, label: oneLine(id), ...(problem ? { problem } : {}) } };
         }
 
         // Validate against profile contract
@@ -220,7 +337,7 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
           setupPath,
           metaPath,
           displayName,
-          label: displayName || id,
+          label: oneLine(displayName) || oneLine(id),
           summary: validation.summary,
         };
         return { descriptor };
@@ -237,11 +354,11 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
     const counts = new Map<string, number>();
     for (const profile of descriptors) counts.set(profile.label, (counts.get(profile.label) || 0) + 1);
     for (const profile of descriptors) {
-      if ((counts.get(profile.label) || 0) > 1) profile.label += ` (${profile.setupPath.slice(directory.length).replace(/^[\\/]+/, '')})`;
+      if ((counts.get(profile.label) || 0) > 1) profile.label += ` (${oneLine(profile.setupPath.slice(directory.length).replace(/^[\\/]+/, ''))})`;
     }
-    return { descriptors, skipped, error: null };
+    return { descriptors, skipped, saves, error: null };
   } catch (err) {
-    return { descriptors: [], skipped: [], error: backendErrorMessage(err) };
+    return { descriptors: [], skipped: [], saves: [], error: backendErrorMessage(err) };
   }
 }
 
@@ -250,15 +367,17 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
  * Legacy function for backward compatibility.
  */
 export async function discoverProfiles(directory: string): Promise<ProfileDiscovery> {
-  const { descriptors, skipped, error, folderMissing } = await discoverProfileDescriptors(directory);
+  const { descriptors, skipped, saves, error, folderMissing } = await discoverProfileDescriptors(directory);
   return {
     profiles: descriptors.map(d => ({
       name: d.id,
       path: d.setupPath,
       displayName: d.label !== d.id ? d.label : d.displayName,
       ...(d.availability ? { availability: d.availability } : {}),
+      ...(d.problem ? { problem: d.problem } : {}),
     })),
     skipped,
+    saves,
     error,
     ...(folderMissing ? { folderMissing } : {}),
   };
@@ -283,7 +402,7 @@ function withoutKnownPath(reason: string, path: string, name: string): string {
  * the backend reason (e.g. the folder does not exist) without its path.
  */
 export function describeUnreadableProfilesFolder(directory: string, reason: string): string {
-  return `Couldn't read your profiles folder: ${withoutKnownPath(reason, directory, 'the folder')}`;
+  return `Couldn’t read the folder with your saves: ${withoutKnownPath(reason, directory, 'the folder')}`;
 }
 
 /**
@@ -296,8 +415,8 @@ export function describeSkippedProfiles(skipped: readonly SkippedProfileFile[]):
   if (skipped.length === 1) {
     const [only] = skipped;
     const name = fileNameOf(only.path);
-    return `${name} in your profiles folder isn't a profile Endstate can use, so it isn't listed (${withoutKnownPath(only.reason, only.path, name)}).`;
+    return `${quotedName(name)} in the folder with your saves is no save that Endstate can use, so it isn’t listed (${withoutKnownPath(only.reason, only.path, name)}).`;
   }
-  const names = skipped.map((file) => fileNameOf(file.path)).join(', ');
-  return `${skipped.length} files in your profiles folder aren't profiles Endstate can use, so they aren't listed: ${names}.`;
+  const names = skipped.map((file) => quotedName(fileNameOf(file.path))).join(', ');
+  return `${skipped.length} files in the folder with your saves are no saves that Endstate can use, so they aren’t listed: ${names}.`;
 }

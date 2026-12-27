@@ -1,41 +1,62 @@
 /**
- * Runtime-aware transport for profile imports (drop / browse in the Set up flow).
+ * How a file comes into the folder of the saves: by browse, by drop or by a
+ * double-click on it. There is one way in, {@link importProfile}.
  *
- * There are two ways a profile file reaches the import handler, and they use
- * different backend commands so bundle bytes are handled efficiently:
+ * The ending of the name decides what a file is. One with the ending
+ * `.endstate` or `.zip` is a save file: the app does not read it. It copies the
+ * file into the folder under a name that the list leaves out, gives that copy
+ * to the engine's `profile inspect`, and gives the copy its name when the
+ * engine takes it. A name that is there already stays, and the copy gets a
+ * free one. When the engine refuses the copy, the app removes it.
  *
- *  - **Native file PATH** — the Tauri desktop runtime delivers real file paths
- *    (the native drag-drop event and the native browse dialog). These go to the
- *    path-based commands (`extract_zip_profile` / `import_profile`), which unzip
- *    directly from disk. A multi-MB bundle is NEVER base64-encoded and pushed
- *    across IPC (issue #187).
+ * Every other file is a plain setup file, which the app's own validator reads.
  *
- *  - **DOM File blob** — the pure-browser / dev-bridge runtime only has a `File`
- *    (a browser drop or the `<input type="file">` fallback), which carries no
- *    path. Zip bytes are base64-encoded and sent to `import_zip_from_base64`.
- *    This transport is reserved for that runtime; the dev-bridge body limit was
- *    raised in #186 so realistic bundles no longer 413.
- *
- * Keeping the dispatch here (instead of inline in `App.tsx`) makes the
- * runtime split explicit and unit-testable.
- *
- * Bundles arrive as `.endstate` or as the legacy `.zip`; both are the same zip
- * container, so both take the same transport. See `./profile-extensions`.
+ * A file arrives as a path (the desktop app) or as a DOM `File` without a path
+ * (a browser, or the dev bridge). A path is copied on the disk, so the bytes of
+ * a save never cross the bridge as text (issue #187).
  */
 
 import { isBundlePath, isManifestPath } from './profile-extensions';
 
-/**
- * Minimal shape of the tauri-bridge `invoke` these helpers need. All profile
- * import commands resolve to the imported manifest path (a string). The real
- * generic `invoke<T>` is assignable to this.
- */
+/** The `invoke` of the bridge, as far as an import needs it: each command answers with a path. */
 export type ImportInvoke = (
   cmd: string,
   args?: Record<string, unknown>,
 ) => Promise<string>;
 
-/** Base64-encode a File's raw bytes (browser/dev-bridge transport only). */
+/** A file to import: where it lies, or the file itself when it has no path. */
+export type ImportSource = { path: string } | { file: File };
+
+/** What an import asks the engine about a save file. */
+export interface SaveFileEngine {
+  /** Why this engine cannot take a save file, as a sentence for the person, or null when it can. */
+  block: string | null;
+  /** Gives the file to `profile inspect`. It rejects with a {@link SaveRefused} when the engine does not take the file. */
+  inspect: (path: string) => Promise<unknown>;
+}
+
+/** The engine did not take a save file. The message and the advice are its own words. */
+export class SaveRefused extends Error {
+  constructor(message: string, readonly advice?: string) {
+    super(message);
+    this.name = 'SaveRefused';
+  }
+}
+
+/** This engine cannot take a save file at all. The message is the whole sentence for the person. */
+export class EngineTooOld extends Error {
+  constructor(sentence: string) {
+    super(sentence);
+    this.name = 'EngineTooOld';
+  }
+}
+
+/** The name of the file that a source brings. */
+export function importedFileName(source: ImportSource): string {
+  return 'path' in source ? source.path.split(/[/\\]/).pop() || '' : source.file.name;
+}
+
+/** The bytes of a file as base64, for a file that has no path. */
 export async function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = '';
@@ -45,56 +66,38 @@ export async function fileToBase64(file: File): Promise<string> {
   return btoa(binary);
 }
 
-/**
- * Import a profile that arrived as a native file PATH (Tauri drag-drop event or
- * native browse dialog). Uses the path-based engine commands so no base64 blob
- * crosses IPC. Returns the imported manifest path.
- */
-export async function importProfileFromPath(
-  path: string,
-  profilesDir: string,
-  invoke: ImportInvoke,
-): Promise<string> {
-  const fileName = path.split(/[/\\]/).pop() || '';
-  if (isBundlePath(fileName)) {
-    return invoke('extract_zip_profile', {
-      zipPath: path,
-      profilesDir,
-    });
+/** The engine's part in an import, or a way to it that only the import of a save file takes. */
+export type SaveFileEngineSource = SaveFileEngine | (() => Promise<SaveFileEngine>);
+
+/** A save file: copy, the engine's `profile inspect` of the copy, then the name. */
+async function importSaveFile(source: ImportSource, profilesDir: string, invoke: ImportInvoke, from: SaveFileEngineSource, makeFolder: () => Promise<void>): Promise<string> {
+  const engine = typeof from === 'function' ? await from() : from;
+  // Nothing is written for an engine that cannot read what would be written.
+  if (engine.block) throw new EngineTooOld(engine.block);
+  const fileName = importedFileName(source);
+  await makeFolder();
+  const stagedPath = 'path' in source
+    ? await invoke('stage_save_file', { sourcePath: source.path, profilesDir })
+    : await invoke('stage_save_bytes', { data: await fileToBase64(source.file), fileName, profilesDir });
+  try {
+    await engine.inspect(stagedPath);
+    return await invoke('keep_staged_save', { stagedPath, fileName, profilesDir });
+  } catch (err) {
+    // The start of the app removes a copy that stays here, once it is a day old.
+    await invoke('discard_staged_save', { stagedPath, profilesDir }).catch(() => undefined);
+    throw err;
   }
-  return invoke('import_profile', {
-    sourcePath: path,
-    profilesDir,
-  });
 }
 
 /**
- * Import a profile that arrived as a DOM `File` blob (pure-browser / dev-bridge
- * runtime, where no native path exists). Zip bytes are base64-encoded — this
- * transport is the reserved fallback; the Tauri desktop path uses
- * {@link importProfileFromPath}. Returns the imported manifest path, or `null`
- * when the file type is unsupported.
+ * Imports one file into the folder of the saves and returns the path that it has there. Null for a file without a path
+ * whose name has none of the endings that Endstate imports. `makeFolder` runs before the first file is written, so
+ * nothing is made for a file that stays out.
  */
-export async function importProfileFromFile(
-  file: File,
-  profilesDir: string,
-  invoke: ImportInvoke,
-): Promise<string | null> {
-  if (isBundlePath(file.name)) {
-    const data = await fileToBase64(file);
-    return invoke('import_zip_from_base64', {
-      data,
-      fileName: file.name,
-      profilesDir,
-    });
-  }
-  if (isManifestPath(file.name)) {
-    const content = await file.text();
-    return invoke('import_profile_text', {
-      content,
-      fileName: file.name,
-      profilesDir,
-    });
-  }
-  return null;
+export async function importProfile(source: ImportSource, profilesDir: string, invoke: ImportInvoke, engine: SaveFileEngineSource, makeFolder: () => Promise<void> = async () => {}): Promise<string | null> {
+  if (isBundlePath(importedFileName(source))) return importSaveFile(source, profilesDir, invoke, engine, makeFolder);
+  if (!('path' in source) && !isManifestPath(source.file.name)) return null;
+  await makeFolder();
+  if ('path' in source) return invoke('import_profile', { sourcePath: source.path, profilesDir });
+  return invoke('import_profile_text', { content: await source.file.text(), fileName: source.file.name, profilesDir });
 }

@@ -5,14 +5,16 @@
  * through the Tauri IPC bridge or the dev HTTP bridge. When that transport
  * rejects a request the raw error speaks in transport jargon — e.g.
  * "HTTP bridge error: 413 Payload Too Large", "Failed to buffer the request
- * body: length limit exceeded", or "Tauri invoke failed for 'import_zip_from_base64'".
+ * body: length limit exceeded", or "Tauri invoke failed for 'stage_save_bytes'".
  * Surfacing that verbatim in a toast leaks CLI/HTTP internals to the user
  * (violates the friendly-error UX rule). This maps the known failure shapes to
  * plain-language copy and, for everything else, returns a safe generic line
  * that never echoes the raw transport message.
  */
 
+import { EngineTooOld, SaveRefused } from './dropped-profile-import';
 import { PROFILE_EXTENSIONS, extensionListPhrase } from './profile-extensions';
+import { oneLine, quotedName } from './setup-text';
 
 /** ".endstate, .zip, .json, .jsonc or .json5", from the one extension list. */
 function acceptedProfileTypes(): string {
@@ -28,7 +30,7 @@ export function unsupportedProfileFilesMessage(fileNames: readonly string[]): st
   if (fileNames.length === 0) {
     return `That drop didn't include a file Endstate can import. ${accepted}`;
   }
-  return `Endstate can't import ${fileNames.join(', ')}. ${accepted}`;
+  return `Endstate can't import ${fileNames.map((name) => quotedName(name)).join(', ')}. ${accepted}`;
 }
 
 /** Substrings that indicate the bundle was rejected for being too large. */
@@ -102,26 +104,36 @@ export function backendErrorMessage(err: unknown): string {
  */
 export function friendlyImportError(fileName: string, err: unknown): string {
   const raw = messageOf(err);
+  const file = quotedName(fileName);
+
+  // This sentence names what to update, and nothing was written for the file.
+  if (err instanceof EngineTooOld) return err.message;
+  // The engine's message and its advice for a save file that it does not take, both whole: they are written for a
+  // person, and the limit of length below is for the words of anything else.
+  if (err instanceof SaveRefused) {
+    return `We couldn't import ${file}: ${[oneLine(err.message), oneLine(err.advice)].filter(Boolean).join(' ')}`;
+  }
 
   if (OVERSIZE_PATTERNS.some((re) => re.test(raw))) {
-    return `${fileName} is too large to import. Try a smaller bundle, or open the folder and add it directly.`;
+    return `${file} is too large to import. Try a smaller bundle, or open the folder and add it directly.`;
   }
 
   // The transport prefix is noise; what it wraps may be the actual reason.
-  const clean = unwrapTransport(raw);
+  // "(os error 28)" after the words of the system says nothing to a person.
+  const clean = unwrapTransport(raw).replace(/ \(os error \d+\)/g, '');
 
   // Nothing survived the unwrap, or what did is still transport plumbing →
   // generic, safe copy (never echo it).
   if (!clean || JARGON_PATTERNS.some((re) => re.test(clean))) {
-    return `We couldn't import ${fileName}. Please try again.`;
+    return `We couldn't import ${file}. Please try again.`;
   }
 
   // A single-line engine/CLI message can be shown. The cap admits a full
   // validation sentence (which names a field and a path) while still rejecting
   // multi-line blobs and stack traces that read as raw output.
   if (clean.length <= 200 && !clean.includes('\n')) {
-    return `We couldn't import ${fileName}: ${clean}`;
+    return `We couldn't import ${file}: ${clean}`;
   }
 
-  return `We couldn't import ${fileName}. The file may be damaged or in an unexpected format.`;
+  return `We couldn't import ${file}. The file may be damaged or in an unexpected format.`;
 }

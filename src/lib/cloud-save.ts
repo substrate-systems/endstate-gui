@@ -1,0 +1,26 @@
+/** A save that comes from online into the folder of the saves on this computer. */
+
+import type { BackupListItem } from '@/types';
+import { joinLocalPath } from './local-path';
+import { nameProblem } from './save-name';
+
+const MOST_LETTERS = 60;
+
+/**
+ * The folder that this state of the save comes into. A later state gets a folder of its own, so nothing that is
+ * here is written over, and the same state is not fetched twice.
+ */
+export function cloudSaveFolder({ id, name, updatedAt, latestVersionId }: BackupListItem, directory: string): string {
+  // eslint-disable-next-line no-control-regex -- control characters are refused in a file name on Windows
+  const words = [...name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim()].slice(0, MOST_LETTERS).join('').trim();
+  const saved = new Date(updatedAt);
+  const state = Number.isNaN(saved.getTime()) ? (latestVersionId ?? id).replace(/[^\w-]+/g, '-') : saved.toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '.');
+  const folder = `${words || 'save'} ${state}`;
+  return joinLocalPath(directory, nameProblem(folder) || folder.startsWith('.') ? `save ${state}` : folder);
+}
+
+/** Whether a file is in this folder. Windows does not tell `\` from `/`, nor `A` from `a`. */
+export function isBelow(path: string, folder: string): boolean {
+  const key = (text: string) => (folder.startsWith('/') ? text : text.replace(/\\/g, '/').toLowerCase()).replace(/\/+$/, '');
+  return key(path).startsWith(`${key(folder)}/`);
+}

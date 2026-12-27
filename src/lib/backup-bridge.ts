@@ -67,6 +67,17 @@ export class BackupCommandError extends Error {
   }
 }
 
+let last: Promise<unknown> = Promise.resolve();
+/**
+ * Runs one such command after the other. Each can renew the login that they share, and a renewed login can make the
+ * one before it useless, so two at a time could sign the person out.
+ */
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const mine = last.then(run, run);
+  last = mine;
+  return mine;
+}
+
 /** Run a one-shot `backup`/`account` subcommand and return typed `data`. */
 async function runBackupOnce<T>(
   settings: AppSettings,
@@ -74,12 +85,12 @@ async function runBackupOnce<T>(
   args: string[],
   stdinInput?: string,
 ): Promise<T> {
-  const result = await runEndstateOnce<EndstateEnvelope<T>>(
+  const result = await inTurn(() => runEndstateOnce<EndstateEnvelope<T>>(
     settings,
     command,
     args,
     stdinInput,
-  );
+  ));
 
   if (!result.success) {
     // Try to surface the engine's error envelope if the JSON parsed; otherwise

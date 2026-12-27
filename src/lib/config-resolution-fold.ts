@@ -43,6 +43,8 @@ export function disposition(resolution: FoldInput): Disposition {
   if (resolution.reason !== null && !REASONS_NEEDING_NOTHING.has(resolution.reason)) {
     return 'attention';
   }
+  // Nothing says why these stayed out.
+  if (resolution.reason === null && resolution.status === 'skipped') return 'attention';
   switch (resolution.resolution) {
     case 'direct':
       return 'direct';
@@ -60,7 +62,8 @@ export function disposition(resolution: FoldInput): Disposition {
 /**
  * The GUI-authored line over the folded resolutions. Counts come from the
  * data, over distinct modules. The reason sentence only claims what holds:
- * the legacy kind is the only one that was saved before version checks.
+ * the engine gives the legacy kind to settings that carry no version, new ones
+ * and old ones, and to no others.
  */
 export function foldedLine(
   resolutions: ReadonlyArray<{ moduleId: string; resolution: ConfigResolutionKind }>,
@@ -71,9 +74,9 @@ export function foldedLine(
   const lead = `Compatibility not checked for ${settingsModulesPhrase(all)}.`;
 
   if (legacy.length === 0) return lead;
-  const reason = 'saved before Endstate checked versions';
+  const reason = (count: number) => (count === 1 ? 'carries no version, so Endstate cannot tell whether it fits here' : 'carry no version, so Endstate cannot tell whether they fit here');
   if (legacy.length === all.length) {
-    return `${lead} ${all.length === 1 ? 'It was' : 'They were'} ${reason}.`;
+    return `${lead} ${all.length === 1 ? 'It' : 'They'} ${reason(all.length)}.`;
   }
-  return `${lead} ${legacy.length} of them ${legacy.length === 1 ? 'was' : 'were'} ${reason}.`;
+  return `${lead} ${legacy.length} of them ${reason(legacy.length)}.`;
 }
