@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import * as installerAudit from './audit-windows-installer.mjs';
-import { stageEngineResources, validateEngineResources } from './engine-resources.mjs';
+import {
+  PACKAGED_ENGINE_NOTICES, PACKAGED_LICENCES, requiredLicences, stageEngineResources, stageLicences, validateEngineResources,
+} from './engine-resources.mjs';
 
 const { auditInventory } = installerAudit;
 
@@ -79,7 +81,7 @@ test('resource staging refuses an engine without its catalog', async (t) => {
 });
 
 test('installer inventory accepts sidecar, schema, and a sane module catalog', () => {
-  const inventory = ['endstate-gui.exe', 'endstate.exe', 'engine/SCHEMA_VERSION', 'engine/catalog/native-packages.json'];
+  const inventory = ['endstate-gui.exe', 'endstate.exe', 'engine/SCHEMA_VERSION', 'engine/catalog/native-packages.json', ...requiredLicences('99.0.0')];
   for (let index = 0; index < 300; index += 1) {
     inventory.push(`engine/modules/apps/app-${index}/module.jsonc`);
   }
@@ -88,6 +90,43 @@ test('installer inventory accepts sidecar, schema, and a sane module catalog', (
 
   assert.equal(result.valid, true, result.errors.join('\n'));
   assert.equal(result.moduleCount, 300);
+});
+
+test('installer inventory names each licence file that is missing', () => {
+  const packaged = [...PACKAGED_LICENCES, PACKAGED_ENGINE_NOTICES];
+  assert.deepEqual(requiredLicences('2.39.0'), PACKAGED_LICENCES);
+  for (const version of ['2.39.1', '2.40.0', '3.0.0']) assert.deepEqual(requiredLicences(version), packaged);
+  assert.throws(() => requiredLicences('unknown'), /engine version/);
+
+  for (const missing of packaged) {
+    const { errors } = auditInventory(packaged.filter(path => path !== missing), 300, packaged);
+    assert.deepEqual(errors.filter(error => error.includes('licences/')), [`installer is missing ${missing}`]);
+  }
+});
+
+test('staging collects the licences of the app and the engine, and needs the notices of a later engine', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'endstate-licences-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const [guiRoot, sourceRoot, destinationRoot] = ['app', 'engine', 'staged'].map(name => join(root, name));
+  for (const [folder, names] of [[guiRoot, ['LICENSE', 'THIRD-PARTY-NOTICES']], [sourceRoot, ['LICENSE', 'NOTICE']]]) {
+    await mkdir(folder);
+    for (const name of names) await writeFile(join(folder, name), `${folder} ${name}`);
+  }
+  const stage = engineVersion => stageLicences({ sourceRoot, guiRoot, destinationRoot, engineVersion });
+  const staged = path => readFile(join(destinationRoot, path), 'utf8');
+
+  await stage('2.39.0');
+  assert.equal(await staged('LICENSE.txt'), `${guiRoot} LICENSE`);
+  assert.equal(await staged('engine/NOTICE.txt'), `${sourceRoot} NOTICE`);
+  await assert.rejects(staged('engine/THIRD-PARTY-NOTICES.txt'), /ENOENT/);
+  await assert.rejects(stage('2.40.0'), /licence file missing: .*THIRD-PARTY-NOTICES/);
+
+  await writeFile(join(sourceRoot, 'THIRD-PARTY-NOTICES'), 'of the engine');
+  await stage('2.40.0');
+  assert.equal(await staged('engine/THIRD-PARTY-NOTICES.txt'), 'of the engine');
+
+  await rm(join(guiRoot, 'THIRD-PARTY-NOTICES'));
+  await assert.rejects(stage('2.40.0'), /licence file missing: .*THIRD-PARTY-NOTICES/);
 });
 
 test('installer inventory rejects catalog-shaped files outside runtime engine paths', () => {

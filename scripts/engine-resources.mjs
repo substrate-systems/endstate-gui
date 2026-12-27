@@ -69,6 +69,49 @@ export async function stageEngineResources({ sourceRoot, destinationRoot } = {})
   return { ...stagedFacts, sourceRoot: source, destinationRoot: destination };
 }
 
+// What a package holds under licences/, for the app and for the engine beside it.
+export const PACKAGED_LICENCES = [
+  'licences/LICENSE.txt',
+  'licences/THIRD-PARTY-NOTICES.txt',
+  'licences/engine/LICENSE.txt',
+  'licences/engine/NOTICE.txt',
+];
+export const PACKAGED_ENGINE_NOTICES = 'licences/engine/THIRD-PARTY-NOTICES.txt';
+// The last engine release that came without THIRD-PARTY-NOTICES.
+const LAST_ENGINE_WITHOUT_NOTICES = [2, 39, 0];
+
+// The licence files that a package with this engine version has to hold.
+export function requiredLicences(engineVersion) {
+  const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(String(engineVersion).trim())?.slice(1).map(Number);
+  if (!parts) throw new Error(`cannot read the engine version "${engineVersion}"`);
+  const changed = parts.findIndex((part, index) => part !== LAST_ENGINE_WITHOUT_NOTICES[index]);
+  const later = changed >= 0 && parts[changed] > LAST_ENGINE_WITHOUT_NOTICES[changed];
+  return later ? [...PACKAGED_LICENCES, PACKAGED_ENGINE_NOTICES] : PACKAGED_LICENCES;
+}
+
+export function pinnedEngineVersion() {
+  return readFileSync(new URL('../ENGINE_VERSION', import.meta.url), 'utf8').trim();
+}
+
+// Collect the licence files of the app and of the engine at `sourceRoot` in one folder.
+export async function stageLicences({ sourceRoot, guiRoot, destinationRoot, engineVersion } = {}) {
+  const app = resolve(guiRoot ?? fileURLToPath(new URL('..', import.meta.url)));
+  const destination = resolve(destinationRoot ?? join(app, 'src-tauri', 'licences'));
+  const required = requiredLicences(engineVersion ?? pinnedEngineVersion());
+  await rm(destination, { recursive: true, force: true });
+  await mkdir(join(destination, 'engine'), { recursive: true });
+  for (const packaged of [...PACKAGED_LICENCES, PACKAGED_ENGINE_NOTICES]) {
+    const [owner, name] = packaged.startsWith('licences/engine/')
+      ? [resolve(sourceRoot), packaged.slice('licences/engine/'.length)]
+      : [app, packaged.slice('licences/'.length)];
+    // .txt, so that a click opens the file on Windows.
+    const source = join(owner, name.replace(/\.txt$/, ''));
+    if (existsSync(source)) await copyFile(source, join(destination, packaged.slice('licences/'.length)));
+    else if (required.includes(packaged)) throw new Error(`licence file missing: ${source}`);
+  }
+  return destination;
+}
+
 function readOption(name) {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : undefined;
@@ -80,6 +123,8 @@ async function main() {
     sourceRoot,
     destinationRoot: readOption('--destination'),
   });
+  const licences = await stageLicences({ sourceRoot });
+  console.log(`Staged the licences to ${licences}`);
   console.log(`Staged ${result.moduleCount} engine modules and SCHEMA_VERSION ${result.schemaVersion} from ${result.sourceRoot} to ${result.destinationRoot}`);
 }
 

@@ -1,0 +1,79 @@
+{
+  "programs": [
+    {
+      "kind": "the same program on both, from Nix, with a settings file that crosses",
+      "winget": "sharkdp.bat", "name": "^bat\\b",
+      "before": "Ready", "after": "Installed",
+      "installs": { "command": "bat" },
+      "start": { "command": "bat", "args": ["--paging=never", "{hello}"], "prints": "^\\s*1\\s+hello" }
+    },
+    {
+      "kind": "the same program on both, a Flatpak",
+      "winget": "PuTTY.PuTTY", "name": "^PuTTY\\b",
+      "before": "Ready", "after": "Installed",
+      "installs": { "flatpak": "uk.org.greenend.chiark.sgtatham.putty" }
+    },
+    {
+      "kind": "a counterpart by choice, with a settings file that stays behind",
+      "winget": "Notepad++.Notepad++", "name": "^(Notepad\\+\\+|Kate$)",
+      "before": "Need a replacement", "choose": "^Kate$", "after": "Installed",
+      "installs": { "flatpak": "org.kde.kate" }
+    },
+    {
+      "kind": "only a part of it, and a licence to accept",
+      "winget": "RARLab.WinRAR", "name": "^WinRAR\\b",
+      "before": "Need a replacement", "choose": "^WinRAR\\b", "acceptLicence": true, "after": "Installed",
+      "installs": { "command": "rar" },
+      "start": { "command": "rar", "args": ["a", "-idq", "{scratch}/rehearsal.rar", "{hello}"], "makes": "{scratch}/rehearsal.rar" }
+    },
+    {
+      "kind": "the person leaves it out",
+      "winget": "7zip.7zip", "name": "^7-Zip\\b",
+      "before": "Need a replacement", "choose": "leave out", "after": "Left out"
+    },
+    {
+      "kind": "a counterpart that needs the administrator",
+      "winget": "ShareX.ShareX", "name": "^(ShareX\\b|Spectacle$)",
+      "before": "Need a replacement", "choose": "^Spectacle$",
+      "optionSays": ["administrator password"],
+      "saysAfterChoice": ["Spectacle", "administrator password", "sudo dnf install spectacle"],
+      "after": "Get these yourself"
+    },
+    {
+      "kind": "the same program, as a package that needs the administrator",
+      "winget": "Alacritty.Alacritty", "name": "^Alacritty\\b",
+      "before": "Get these yourself", "says": ["administrator password", "sudo dnf install alacritty"], "after": "Get these yourself"
+    },
+    {
+      "kind": "a program with a sentence and no package",
+      "winget": "NSSM.NSSM", "name": "^(NSSM|Non-Sucking)",
+      "before": "Stay behind", "says": ["Stays on Windows"], "after": "Did not come"
+    },
+    {
+      "kind": "a program that Endstate does not know",
+      "winget": "WinMerge.WinMerge", "name": "^WinMerge\\b",
+      "before": "Not known yet", "says": ["Linux"], "after": "Did not come"
+    },
+    {
+      "kind": "a program that is on the new computer already",
+      "winget": "Git.Git", "name": "^Git$",
+      "before": "Already here", "after": "Already here"
+    }
+  ],
+  "settings": [
+    {
+      "name": "^bat$",
+      "says": "1 file",
+      "windows": "%APPDATA%\\bat\\config",
+      "linux": "~/.config/bat/config",
+      "saved": "# Invented for the rehearsal\n--style=numbers\n--decorations=always\n--color=never\n",
+      "earlier": "# This was here before the move\n--style=plain\n"
+    },
+    {
+      "name": "^Notepad(\\+\\+| Plus Plus)$",
+      "says": "no place on Linux",
+      "windows": "%APPDATA%\\Notepad++\\shortcuts.xml",
+      "saved": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<NotepadPlus>\n    <InternalCommands />\n    <Macros>\n        <Macro name=\"Invented for the rehearsal\" Ctrl=\"no\" Alt=\"no\" Shift=\"no\" Key=\"0\" />\n    </Macros>\n    <UserDefinedCommands />\n    <PluginCommands />\n    <ScintillaKeys />\n</NotepadPlus>\n"
+    }
+  ]
+}
