@@ -1,6 +1,6 @@
 # Endstate GUI
 
-Endstate GUI is the official desktop app for **Endstate** — set up a new Windows PC by reinstalling your apps and restoring your settings from one portable file. Free and open source. It gives you a graphical interface to scan your current machine, save your apps and settings, and restore them on a fresh Windows install in minutes.
+Endstate GUI is the official desktop app for **Endstate** — set up a new computer by reinstalling your apps and restoring your settings from one portable file. It runs on Windows, and on Linux as a preview. Free and open source. It gives you a graphical interface to scan your current machine, save your apps and settings, and restore them on another one.
 
 Website: <https://substratesystems.io/endstate> · Download: <https://substratesystems.io/download>
 
@@ -14,7 +14,9 @@ Endstate is governed by a set of public principles documented in the engine repo
 [![Latest release](https://img.shields.io/github/v/release/substrate-systems/endstate-gui?display_name=tag&label=release)](https://github.com/substrate-systems/endstate-gui/releases/latest)
 ![engine pin](https://img.shields.io/badge/engine-v2.40.0-blue)
 
-Endstate GUI is released and actively maintained. Download the latest installer from [Releases](https://github.com/substrate-systems/endstate-gui/releases/latest). The Windows installers are not signed, so Windows may show a warning when you start one; only the app's own update files carry a signature, which the app checks. The installer is the only download: it bundles the Endstate engine, so you do not install the CLI separately.
+Endstate GUI is released and actively maintained. Download the latest installer from [Releases](https://github.com/substrate-systems/endstate-gui/releases/latest). The Windows installers are not signed, so Windows may show a warning when you start one; only the app's own update files carry a signature, which the app checks. Each download bundles the Endstate engine, so you do not install the CLI separately.
+
+The packages for Linux are a **preview**: a `.rpm` for Fedora and a `.deb` for Ubuntu, on the same page. For an update you install the new package yourself. The [release text](https://github.com/substrate-systems/endstate-gui/releases/tag/gui-v3.19.0) says how, and what does not work there yet.
 
 ## Development Prerequisites
 

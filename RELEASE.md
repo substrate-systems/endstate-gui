@@ -48,6 +48,16 @@ move-set-up-fedora: success
 
 When a job is red, the end of its log names the first step that failed, and the artifacts `move-windows` and `move-fedora` have the pictures and the engine's logs. A fault of winget, Flathub or the Nix cache is a reason to start it again, and never a reason to release without it.
 
+## Right after the merge: the release text
+
+The release starts as a draft with the changelog lines alone. Write the text for the people who use the app before you merge, in a file. After the `release-please` job made the draft, and before `publish` runs, put it there:
+
+```bash
+gh release edit gui-v<VERSION> --repo substrate-systems/endstate-gui --notes-file <file>
+```
+
+Say what is new, what a person must do before or after the update, and that Linux is a preview for as long as it is one.
+
 ## Rehearsing the Linux release without publishing
 
 `release-rehearsal.yml` builds, signs and verifies the Linux packages with the same `release-linux.yml` that the release calls, in a draft release on a throwaway `gui-rehearsal-*` tag. It first copies the latest published release's Windows installers, signatures and three `latest.json` entries into the draft, so the Linux build merges into a real Windows `latest.json`. It then runs `verify-release-assets.mjs` for both platforms, as `publish` does, which includes the Windows minisign verification. It deletes the draft and its tag at the end, also after a failure, and has no publish step. The seeded Windows assets must carry the version of the tree under test, so run it from a branch cut from the commit of the latest release.
