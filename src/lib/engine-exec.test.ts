@@ -291,6 +291,13 @@ ${JSON.stringify(validEnvelope)}`;
   });
 
   describe('non-zero exit code (not command-not-found)', () => {
+    it('takes the answer of the engine, whatever the programs behind it write', async () => {
+      const envelope = { schemaVersion: '1.0', command: 'apply', success: false, data: null, error: { code: 'INSTALL_FAILED', message: 'An app did not install.' } };
+      mockInvoke.mockResolvedValue({ stdout: JSON.stringify(envelope), stderr: 'package not found', exitCode: 1 });
+      const result = await runEndstateOnce(baseSettings, 'apply');
+      expect(result).toMatchObject({ success: false, error: { kind: 'command_failed', message: 'An app did not install.' }, envelope: { error: { code: 'INSTALL_FAILED' } } });
+    });
+
     it('returns command_failed for generic non-zero exit', async () => {
       mockInvoke.mockResolvedValue({
         stdout: 'some output',
