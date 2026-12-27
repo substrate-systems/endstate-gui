@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.19.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.18.2...gui-v3.19.0) (2026-12-27)
+
+
+### Features
+
+* save, set up and look after the apps of a computer on one screen each ([#293](https://github.com/substrate-systems/endstate-gui/issues/293)) ([8660ecb](https://github.com/substrate-systems/endstate-gui/commit/8660ecb2cf357cacc31796634ba93a190d09856a))
+
 ## [3.18.2](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.18.1...gui-v3.18.2) (2026-12-24)
 
 
