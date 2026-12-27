@@ -175,7 +175,9 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
           {/* Both looks can name the same interrupted restore. */}
           {rollbackNotes(appsPreview).filter(note => !fileFacts.some(({ text }) => text === note)).map(note => <p key={note}>{asLine(note)}</p>)}
           {/* The engine's native generation names (a number, "previous", "empty") mean nothing to a person; the apps above name each removal. */}
-          {appsPreview && data?.toNative && !data.partial && <p>Packages return to their state before this setup</p>}
+          {appsPreview && data?.toNative && !data.partial && (
+            <p>{data.warnings?.some(({ code }) => code === PACKAGE_LEFT) ? 'The other packages' : 'Packages'} return to their state before this setup</p>
+          )}
           {appsPreview && data?.failedRefs?.map(ref => <p key={ref}>Cannot remove · {packageName(ref)}</p>)}
           <SetupSettingResults actions={actions} items={saidSettings(data?.settings, data?.warnings, true)} undo />
           {filesPreview && (
