@@ -136,6 +136,7 @@ function applyEnvelope(input: {
       // derived from a single source (see MOCK_RESTORE_MODULES).
       restoreModulesAvailable: restoreModulesAvailable(),
       restoreEntries: restoreEntries(),
+      staying: [],
     },
     error: null,
   };

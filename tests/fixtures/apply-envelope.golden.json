@@ -19,6 +19,7 @@
     "packageModuleMap",
     "restoreEntries",
     "restoreModulesAvailable",
+    "staying",
     "summary"
   ],
   "actionKeys": [
