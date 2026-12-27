@@ -496,9 +496,12 @@ fn open_external(target: String) -> Result<(), String> {
 fn can_replace_appimage(app: tauri::AppHandle) -> bool {
     #[cfg(target_os = "linux")]
     {
-        app.env().appimage.is_some_and(|appimage| {
-            endstate_engine_core::update_target::can_replace_in_place(appimage.as_ref())
-        })
+        app.env()
+            .appimage
+            .filter(|_| endstate_engine_core::child_env::runs_from_appimage())
+            .is_some_and(|appimage| {
+                endstate_engine_core::update_target::can_replace_in_place(appimage.as_ref())
+            })
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -871,12 +874,27 @@ pub fn run() {
             }
 
             // The desktop entry of a deb or rpm opens the links. An AppImage has no installed entry, and it can
-            // move, so it makes one of its own at each start.
+            // move, so it makes one of its own at each start. An earlier version made one for every build, and it
+            // comes before the entry of the package, so an installed app keeps that one right. The plugin takes the
+            // address from APPIMAGE, which can name the AppImage of another program that started this one.
             #[cfg(all(not(debug_assertions), target_os = "linux"))]
-            if app.env().appimage.is_some() {
+            {
                 use tauri_plugin_deep_link::DeepLinkExt;
 
-                let _ = app.deep_link().register("endstate");
+                let named = app.env().appimage.is_some();
+                let mounted = endstate_engine_core::child_env::runs_from_appimage();
+                let has_own_entry = || {
+                    let name = std::env::current_exe()
+                        .ok()?
+                        .file_name()?
+                        .to_str()?
+                        .to_owned();
+                    let entries = app.path().data_dir().ok()?.join("applications");
+                    Some(entries.join(format!("{name}-handler.desktop")).is_file())
+                };
+                if named == mounted && (mounted || has_own_entry() == Some(true)) {
+                    let _ = app.deep_link().register("endstate");
+                }
             }
 
             // The host window is created programmatically (tauri.conf.json's

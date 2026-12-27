@@ -160,6 +160,20 @@ fn apply_edits(cmd: &mut Command, edits: Vec<EnvEdit>) {
     }
 }
 
+/// Whether this process runs from an AppImage. APPIMAGE alone is not proof: every program that an
+/// AppImage starts inherits it, and it then names that other AppImage.
+#[cfg(target_os = "linux")]
+pub fn runs_from_appimage() -> bool {
+    std::env::var_os("APPDIR").is_some_and(|appdir| {
+        is_appimage_of(Path::new(&appdir), std::env::current_exe().ok().as_deref())
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn is_appimage_of(appdir: &Path, exe: Option<&Path>) -> bool {
+    appdir.is_absolute() && appdir.parent().is_some() && !mount_roots(appdir, exe).is_empty()
+}
+
 /// Take the AppImage entries out of the environment `cmd` will inherit, when
 /// this process runs from an AppImage. Set a variable the child needs, such as
 /// ENDSTATE_ROOT, after this call: an explicit value always wins.
@@ -195,6 +209,22 @@ mod tests {
             .iter()
             .map(|(name, value)| (OsString::from(name), OsString::from(value)))
             .collect()
+    }
+
+    #[test]
+    fn only_a_program_in_the_mount_runs_from_the_appimage() {
+        let is_appimage =
+            |appdir: &str, exe: Option<&str>| is_appimage_of(Path::new(appdir), exe.map(Path::new));
+        let mounted = format!("{MOUNT}/usr/bin/endstate-gui");
+        assert!(is_appimage(MOUNT, Some(&mounted)));
+        // An installed app that the AppImage of another program started.
+        assert!(!is_appimage(
+            "/tmp/.mount_Browser1",
+            Some("/usr/bin/endstate-gui")
+        ));
+        assert!(!is_appimage("/", Some("/usr/bin/endstate-gui")));
+        assert!(!is_appimage("", Some("/usr/bin/endstate-gui")));
+        assert!(!is_appimage(MOUNT, None));
     }
 
     /// What an AppImage launch from a desktop session exports, as seen on a real run.

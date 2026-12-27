@@ -50,7 +50,7 @@ function isOptionArgument(argument: string): boolean {
  */
 export function selectProfilePathsFromArgv(argv: readonly string[]): string[] {
   return argv.filter(
-    argument => !isOptionArgument(argument) && isSupportedProfilePath(argument),
+    argument => !isOptionArgument(argument) && !URL_SCHEME.test(argument.trim()) && isSupportedProfilePath(argument),
   );
 }
 
