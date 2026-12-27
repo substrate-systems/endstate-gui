@@ -47,9 +47,9 @@ const SUBSCRIPTION_LABEL: Record<SubscriptionStatus, string> = {
 
 const SUBSCRIPTION_TONE: Record<SubscriptionStatus, string> = {
   none: 'border-muted bg-muted/20 text-muted-foreground',
-  active: 'border-success/30 bg-success/10 text-success',
-  grace: 'border-warning/30 bg-warning/10 text-warning',
-  cancelled: 'border-danger/30 bg-danger/10 text-danger',
+  active: 'border-success/30 bg-success/10 text-status-success',
+  grace: 'border-warning/30 bg-warning/10 text-status-warning',
+  cancelled: 'border-danger/30 bg-danger/10 text-status-danger',
 };
 
 export function AccountSection({

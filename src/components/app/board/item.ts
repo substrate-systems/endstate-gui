@@ -1,0 +1,38 @@
+/** One app, or one group of settings, on the screens that save and set up. */
+
+export type Look =
+  | 'plain'
+  /** Not part of what happens now. */
+  | 'out'
+  /** Waits for a choice. */
+  | 'ask'
+  /** Waits for a look, because something about it is unusual. */
+  | 'look'
+  /** Went wrong, or cannot be done. */
+  | 'bad'
+  /** Is at work. */
+  | 'busy'
+  | 'done';
+
+export interface BoardItem {
+  key: string;
+  name: string;
+  icon?: string;
+  /** What the letters of the tile come from, when that is not the name. */
+  letters?: string;
+  /** Name and state in words, for a screen reader. */
+  spoken: string;
+  /** The second line in the list. */
+  note?: string;
+  look: Look;
+  /** The tick in the list, when the person can change it there. */
+  tick?: { on: boolean; label: string };
+}
+
+export interface BoardGroup {
+  id: string;
+  title: string;
+  items: BoardItem[];
+  /** One press for the whole group. */
+  all?: { label: string; onPress: () => void };
+}

@@ -25,6 +25,7 @@ interface Pending {
   estimate: BackupEstimateData;
   assessment: PrePushQuotaAssessment;
   run: () => void;
+  stopped?: () => void;
 }
 
 export function usePrePushGuard(
@@ -37,6 +38,8 @@ export function usePrePushGuard(
     async (
       args: { profile: string; backupId?: string },
       run: () => void | Promise<void>,
+      /** The person closed the question without a yes. */
+      stopped?: () => void,
     ): Promise<void> => {
       let estimate: BackupEstimateData;
       try {
@@ -58,7 +61,7 @@ export function usePrePushGuard(
       );
 
       if (assessment.level === 'warn') {
-        setPending({ estimate, assessment, run: () => void run() });
+        setPending({ estimate, assessment, run: () => void run(), stopped });
       } else {
         await run();
       }
@@ -70,7 +73,9 @@ export function usePrePushGuard(
     <PrePushSizeDialog
       open={pending !== null}
       onOpenChange={(o) => {
-        if (!o) setPending(null);
+        if (o) return;
+        pending?.stopped?.();
+        setPending(null);
       }}
       estimatedUploadBytes={pending?.estimate.estimatedUploadBytes ?? 0}
       remainingBytes={pending?.assessment.remainingBytes}

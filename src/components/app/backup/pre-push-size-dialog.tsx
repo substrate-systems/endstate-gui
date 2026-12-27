@@ -79,10 +79,7 @@ export function PrePushSizeDialog({
           <Button
             type="button"
             variant={exceeds ? 'danger' : 'primary'}
-            onClick={() => {
-              onOpenChange(false);
-              onConfirm();
-            }}
+            onClick={onConfirm}
           >
             {exceeds ? 'Push anyway' : 'Continue'}
           </Button>

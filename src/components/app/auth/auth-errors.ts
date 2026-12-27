@@ -11,6 +11,7 @@
  * `remediation` is suppressed only when it's CLI-flavoured.
  */
 import type { BackupCommandError } from '@/lib/backup-bridge';
+import { adviceText } from '@/lib/setup-text';
 
 export type AuthErrorCta = {
   label: string;
@@ -22,8 +23,6 @@ export interface FriendlyAuthError {
   remediation?: string;
   cta?: AuthErrorCta;
 }
-
-const CLI_JARGON_PATTERN = /`endstate /;
 
 export function friendlyAuthError(
   err: BackupCommandError | { code?: string; message: string; remediation?: string },
@@ -82,11 +81,9 @@ export function friendlyAuthError(
         remediation: 'Wait a few minutes, then try again.',
       };
     default: {
-      const cliJargon =
-        err.remediation && CLI_JARGON_PATTERN.test(err.remediation);
       return {
         message: err.message,
-        remediation: cliJargon ? undefined : err.remediation,
+        remediation: adviceText(err.remediation),
       };
     }
   }

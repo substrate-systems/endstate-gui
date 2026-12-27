@@ -1,3 +1,4 @@
+import { LicencesLink } from './components/app/settings/licences-link';
 import { StorageLocation } from './components/app/settings/storage-location';
 import { UpdatesCard } from './components/app/settings/updates-card';
 import { HostOsContext, hostOsFromCapabilities, isUnixHost } from './lib/host-os';
@@ -11,31 +12,33 @@ import {
   EndstateApplyData,
   EndstateCaptureData,
   EndstateRevertData,
+  EndstateGenerationsData,
   EndstateRollbackData,
-  type DestinationChoices,
   type RestoreResult,
   type RestoreModuleRef,
   type ApplyRestoreOptions,
-  type RestoreIntent,
+  type ApplyAction,
 } from './types';
 import { AppSettings, loadCloudInvitationConsumption, loadSettings, resetAppSettings, saveCloudInvitationConsumption, saveSettings, loadSettingsWithProfileMigration } from './settings';
 import { loadDraft, clearDraft } from './lib/draft-store';
 import { resolveDraftContent } from './lib/draft-content-resolver';
 import { isConfigOnlyApp } from './lib/app-event-kind';
-import { discoverProfiles, describeSkippedProfiles, describeUnreadableProfilesFolder, validateProfile, DiscoveredProfile } from './file-discovery';
+import { askAboutSaves, discoverProfiles, describeSkippedProfiles, describeUnreadableProfilesFolder, forgetSaveFileAnswers, validateProfile, DiscoveredProfile } from './file-discovery';
 import { findImportedProfile, profilePathKey } from './lib/profile-import';
 import { createNativeProfileDropHandler, createProfileImportCoordinator } from './lib/native-profile-drop';
 import { createOpenedFilesHandler, OPENED_FILES_EVENT } from './lib/opened-profile-files';
 import { backendErrorMessage, friendlyImportError, unsupportedProfileFilesMessage } from './lib/import-errors';
-import { importProfileFromFile, importProfileFromPath } from './lib/dropped-profile-import';
+import { oneLine, plainName, quotedName } from './lib/setup-text';
+import { importProfile, importedFileName, type ImportSource } from './lib/dropped-profile-import';
+import { saveFileEngine } from './lib/save-file-engine';
 import { StreamEvent } from './streaming-runner';
 import { runEngineStreaming } from './lib/engine';
+import { fileIsSaved, useComputerState, whileWorkChanges } from './lib/computer-state';
 import { LogBuffer } from './log-buffer';
-import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildOnlyFlagValue, buildRestoreFilterValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
+import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildExcludeFlagValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
+import { HOME_MANAGER_CONFIGURATION, settleHomeManager } from './lib/home-manager-item';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
-import { engineSupportsApplyOnly, engineSupportsApplyRestoreTarget, engineSupportsCommandFlag, manifestEntriesWord, undoPreviewBlock } from './lib/apply-capabilities';
-import { offeredModules } from './lib/restore-entries';
-import { rollbackNewestRun } from './lib/rollback-newest-run';
+import { engineSupportsCommandFlag, manifestEntriesWord, saveBlock, undoPreviewBlock } from './lib/apply-capabilities';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
 import { joinLocalPath } from './lib/local-path';
 import {
@@ -46,20 +49,37 @@ import {
   isPhaseEvent,
   isProgressEvent,
   isRestoreItemEvent,
+  isWaitingEvent,
   type CaptureStage,
   type ConfigProgressEvent,
   type EnginePhase,
+  type StreamingEvent,
 } from './lib/streaming-events';
-import { buildRestoreTargetArgs } from './lib/config-restore';
+import { waitOf } from './lib/ask-engine';
+import { waitingLine } from './lib/manage-model';
+import { answerOf } from './lib/setup-look';
+import { scopeArgs } from './lib/setup-scope';
 import { pushBounded } from './lib/bounded-list';
 import { EngineEnvelopeError } from './lib/engine-envelope-error';
 import { loadLastRunForCommand, migrateLegacyLastRun, type LastRunData } from './lib/last-run';
 import { loadLifecycleState, recordLifecycleEvent, formatRelativeTime, type LifecycleState, type LifecycleEvent } from './lib/lifecycle-state';
 import { loadSidebarVisible, saveSidebarVisible } from './lib/ui-mode';
-import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow } from './components/app/intent';
+import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow, type SetupPreviewOptions } from './components/app/intent';
+import type { CaptureResult } from './components/app/intent/save-flow';
+import { FlowTools } from './components/app/board/flow-bar';
+import { askOtherSystem, otherSystemsOf, type OtherSystem } from './lib/other-system';
+import { folderInWords, isOnOwnDisk } from './lib/save-name';
+import { ManageScreen } from './components/app/manage';
+import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
+import { engineHasCommand, engineTakes } from './lib/manage-capabilities';
+import { noteSave } from './lib/use-saves';
+import { SAVE_CHANGES_SWITCH } from './lib/manage-names';
+import { scheduleNotices } from './lib/schedule-notices';
 import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
+import { moduleNamesOf, needsModuleNames } from './lib/setup-settings';
+import { readSetupPlan } from './lib/restore-entries';
 import { readProfilePackages } from './lib/profile-packages';
 import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
@@ -82,6 +102,7 @@ import { InlineFeedbackPopover } from './components/ui/inline-feedback-popover';
 import { CopyButton } from './components/app/copy-button';
 import { copyText } from './lib/clipboard';
 import { UpdatePrompt } from './components/UpdatePrompt';
+import { LeaveGuard } from './components/leave-guard';
 import { AuthPane } from './components/app/auth/auth-pane';
 import {
   INITIAL_AUTH_SESSION_TRUTH,
@@ -104,7 +125,6 @@ import {
 import { BackupPane } from './components/app/backup/backup-pane';
 import { HostedBackupSignedOut } from './components/app/backup/hosted-backup-signed-out';
 import { usePrePushGuard } from './components/app/backup/use-pre-push-guard';
-import { ProfileMissingModal } from './components/app/profile-missing-modal';
 import { RestoreWizard } from './components/app/backup/restore-wizard';
 import { ReauthDialog } from './components/app/backup/reauth-dialog';
 import { AutoBackupConsent } from './components/app/backup/auto-backup-consent';
@@ -114,6 +134,7 @@ import { runAutoBackup } from './lib/auto-backup';
 import { autoBackupAvailable, endstateCloudAvailable, engineSupportsIfChanged, engineSupportsRename, hasManagedCloudAccountEvidence, normalizeIssuerUrl } from './lib/backup-capabilities';
 import {
   scheduleEnable,
+  scheduleSetSaveChanges,
   scheduleDisable,
   scheduleStatus,
   scheduleDiscardUpload,
@@ -134,24 +155,29 @@ import {
   BUNDLE_DIALOG_EXTENSIONS,
   DEFAULT_BUNDLE_EXTENSION,
   PROFILE_DIALOG_EXTENSIONS,
+  isBundlePath,
 } from './lib/profile-extensions';
 import { AccountSection } from './components/app/account/account-section';
-import { backupStatus, backupList, backupPush, backupLogout, BackupCommandError } from './lib/backup-bridge';
+import { backupStatus, backupList, backupPull, backupPush, backupLogout, BackupCommandError } from './lib/backup-bridge';
+import { friendlyBackupError } from './lib/backup-errors';
+import { cloudSaveFolder, isBelow } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
-import { findSynthesizedManualAppIds, loadAuthoredProfileAppIds } from './lib/profile-app-provenance';
+import { joinAppActions, joinAppEvents, rowFinder } from './lib/join-apps';
 import { resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
 import { PushProgressDialog } from './components/app/backup/push-progress-dialog';
 import { isBackupChunkEvent } from './lib/streaming-events';
 import { hasRecordedFirstPush, hasSeenFirstPushFor, markFirstPushFor } from './lib/first-push-flag';
 import type { BackupListItem, BackupStatusData, ScheduleStatusData } from './types';
+import { ownEntry } from '@/lib/own-entry';
+import { Page, ScreenBoundary } from '@/components/app/screen-boundary';
 
 type AppStatus = 'loading' | 'ready' | 'error';
-type PageType = 'landing' | 'save' | 'setup' | 'report' | 'settings' | 'auth' | 'backup';
+type PageType = 'landing' | 'save' | 'setup' | 'manage' | 'report' | 'settings' | 'auth' | 'backup';
 
 const MAX_LIVE_CONFIG_EVENTS = 2000;
-const PROFILE_IMPORT_BUSY_MESSAGE = 'Finish the current operation or setup review before importing another profile.';
-const PROFILE_IMPORT_NAVIGATION_MESSAGE = 'Finish importing this profile before leaving Setup.';
+const PROFILE_IMPORT_BUSY_MESSAGE = 'Finish what is running before you open another save.';
+const PROFILE_IMPORT_NAVIGATION_MESSAGE = 'Wait until this save is open before you leave this page.';
 
 interface AppState {
   status: AppStatus;
@@ -161,19 +187,6 @@ interface AppState {
   capabilities: EndstateEnvelope<EndstateCapabilitiesData> | null;
   report: EndstateEnvelope<EndstateReportData> | null;
   verify: EndstateEnvelope<EndstateVerifyData> | null;
-}
-
-async function readAuthoredProfileAppIds(profilePath: string): Promise<Set<string> | null> {
-  try {
-    return await loadAuthoredProfileAppIds(
-      profilePath,
-      (path) => invoke<string>('read_text_file', { path }),
-    );
-  } catch {
-    // Older bridges or an externally moved profile may make source provenance
-    // unavailable. Stay conservative: do not hide any planned rows as settings-only.
-    return null;
-  }
 }
 
 function AppContent() {
@@ -189,7 +202,13 @@ function AppContent() {
   const [activeFlowPage, setActiveFlowPage] = useState<'save' | 'setup' | null>(null);
   const [flowHasWork, setFlowHasWork] = useState<Record<'save' | 'setup', boolean>>({ save: false, setup: false });
   const [saveFlowCompleted, setSaveFlowCompleted] = useState(false);
-  const [saveFlowResetKey, setSaveFlowResetKey] = useState(0);
+  /** The folder that Save writes to, as last read. */
+  const [saveFolder, setSaveFolder] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    void getProfilesDirectory(settings.storageDestination).catch(() => null).then((folder) => { if (current) setSaveFolder(folder); });
+    return () => { current = false; };
+  }, [settings.storageDestination, currentPage]);
   const [setupFlowResetKey, setSetupFlowResetKey] = useState(0);
   const [isProfileImporting, setIsProfileImportingState] = useState(false);
   const isProfileImportingRef = useRef(isProfileImporting);
@@ -203,18 +222,28 @@ function AppContent() {
     showToast(PROFILE_IMPORT_NAVIGATION_MESSAGE, 'info');
     return true;
   };
+  // The number of the last look for updates, for the start screen, and whether the person comes back from Manage.
+  const [lastUpdateCheck, setLastUpdateCheck] = useState(loadLastUpdateCheck);
+  const [updatingApps, setUpdatingApps] = useState(0);
+  const [restartLine, setRestartLine] = useState<string | null>(null);
+  const [cameFromManage, setCameFromManage] = useState(false);
   // Navigation handler
   const handleNavigate = async (page: PageType) => {
     if (page !== 'setup' && blockProfileImportNavigation()) return;
     // Remember flow page for direct back-navigation from settings/reports
-    if ((currentPage === 'save' || currentPage === 'setup') && page !== 'landing' && page !== 'save' && page !== 'setup') {
+    if ((currentPage === 'save' || currentPage === 'setup' || currentPage === 'manage')
+      && page !== 'landing' && page !== 'save' && page !== 'setup' && page !== 'manage') {
       setPreviousPage(currentPage);
     }
+    setCameFromManage(page === 'landing' && currentPage === 'manage');
     if (page === 'save' || page === 'setup') {
       setActiveFlowPage(page);
     }
+    setHistoryOpen(false);
     setCurrentPage(page);
   };
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [saveAsked, setSaveAsked] = useState(0);
   const [sidebarVisible, setSidebarVisible] = useState(loadSidebarVisible());
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [profiles, setProfiles] = useState<DiscoveredProfile[]>([]);
@@ -237,14 +266,34 @@ function AppContent() {
     report: null,
     verify: null,
   });
+  // What the engine can do is known once its first answers are in, or once it is known that it gave none. A save file
+  // waits for that: the app does not read one, and gives none to an engine that cannot.
+  const stateRef = useRef(state);
+  const engineWaitersRef = useRef<Array<() => void>>([]);
+  useEffect(() => {
+    stateRef.current = state;
+    if (state.status !== 'loading') engineWaitersRef.current.splice(0).forEach((go) => go());
+  }, [state]);
+  const saveFiles = async () => {
+    if (stateRef.current.status === 'loading') await new Promise<void>((resolve) => engineWaitersRef.current.push(resolve));
+    return saveFileEngine(settingsRef.current, stateRef.current.capabilities?.data);
+  };
 
   const [isRunning, setIsRunningState] = useState(false);
   const isRunningRef = useRef(isRunning);
   isRunningRef.current = isRunning;
+  /** What the run waits for: another run of Endstate comes first. */
+  const [waitsFor, setWaitsFor] = useState<string | null>(null);
+  /** The event after the one that says it waits ends the wait. */
+  const followWait = (event: StreamingEvent) =>
+    setWaitsFor(isWaitingEvent(event) && event.for === 'package-managers' ? waitingLine(waitOf(event), [], new Date()) : null);
   const setIsRunning = (running: boolean) => {
     isRunningRef.current = running;
+    setWaitsFor(null);
     setIsRunningState(running);
   };
+  /** A fresh start of the engine closes the screens, and the result of a run with them. */
+  const isAtWork = useComputerState().underWay > 0 || isRunning;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_runLogs, setRunLogs] = useState<string>('');
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -395,12 +444,7 @@ function AppContent() {
   // Gates the per-backup rename affordance; stays dark until the engine
   // advertises `features.hostedBackup.rename`. Defaults false when unknown.
   const [renameSupported, setRenameSupported] = useState(false);
-  // Gates the setup-flow per-app picker; stays dark until the engine
-  // advertises `apply --only` in commands.apply.flags. Defaults false.
-  const [applyOnlySupported, setApplyOnlySupported] = useState(false);
   // Gates explicit capture-to-target choices; dark unless advertised.
-  const [restoreTargetSupported, setRestoreTargetSupported] = useState(false);
-  const [ownFilesWord, setOwnFilesWord] = useState<string | undefined>(undefined);
   const [autoBackupChip, setAutoBackupChip] =
     useState<'idle' | 'backing-up' | 'backed-up' | 'paused'>('idle');
   const [autoBackupAuthPaused, setAutoBackupAuthPaused] = useState(false);
@@ -459,16 +503,6 @@ function AppContent() {
     hasRecordedFirstPush(),
   );
 
-  // ProfileMissingModal state — shown only when a saved Capture target cannot
-  // be resolved at startup. Deliberate deletion clears that target in place.
-  interface ProfileMissingState {
-    previousName: string;
-    firstAvailableLabel: string | null;
-    onAccept: () => void;
-  }
-  const [profileMissingState, setProfileMissingState] =
-    useState<ProfileMissingState | null>(null);
-  
   // Overview action state - tracks which action is running and its status
   type OverviewActionType = 'capture' | 'setup' | 'check' | null;
   type OverviewActionStatus = 'idle' | 'running' | 'success' | 'partial' | 'error';
@@ -546,6 +580,8 @@ function AppContent() {
   // Throttled streaming updates: during engine runs, events arrive faster than
   // useful re-render rate. Buffer all streaming state and flush at ~5/sec.
   const pendingEventsRef = useRef<AppEvent[] | null>(null);
+  /** The app rows of the setup screen's last preview. The feed of a run joins its entries the same way. */
+  const setupRowsRef = useRef<{ profilePath: string; rows: ApplyAction[] } | null>(null);
   const pendingCountersRef = useRef<LiveCounters | null>(null);
   const pendingProgressRef = useRef<{ action: string; progress: { message: string; detail?: string; phase?: import('./lib/apply-utils').UiPhase } } | null>(null);
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -726,7 +762,7 @@ function AppContent() {
       return await getProfilesDirectory(settingsRef.current.storageDestination);
     } catch (err) {
       if (isCurrent()) {
-        showToast(`Couldn't open your profiles folder: ${backendErrorMessage(err)}`, 'error', { id: 'profiles-folder' });
+        showToast(`Couldn’t open the folder with your saves: ${backendErrorMessage(err)}`, 'error', { id: 'profiles-folder' });
       }
       return null;
     }
@@ -738,6 +774,11 @@ function AppContent() {
   const loadDiscoveredProfiles = async (directory: string, isCurrent: () => boolean = startProfileLoad()) => {
     const discovery = await discoverProfiles(directory);
     if (!isCurrent()) return discovery.profiles;
+    // The rows are there at once. What the engine says about a save file comes to its row later.
+    setProfiles(discovery.profiles);
+    void askAboutSaves(discovery.saves, saveFiles, (path, problem) => {
+      setProfiles((rows) => rows.map((row) => (row.path === path && row.problem !== problem ? { ...row, problem } : row)));
+    }, isCurrent);
     setProfilesFolderMissing(discovery.folderMissing === true);
     const unreadable = discovery.error
       ? describeUnreadableProfilesFolder(directory, discovery.error)
@@ -757,33 +798,81 @@ function AppContent() {
     const dir = await loadProfilesDirectory(isCurrent);
     if (!dir || !isCurrent()) return;
     setProfilesDirectory(dir);
-    const discovered = await loadDiscoveredProfiles(dir, isCurrent);
-    if (isCurrent()) setProfiles(discovered);
+    await loadDiscoveredProfiles(dir, isCurrent);
   };
 
   const finishProfileImport = async (
     directory: string,
     importedPath: string,
-    fileName: string,
   ) => {
+    // The name that the file has in the folder, which is another one when that name was taken.
+    const added = `Endstate added ${quotedName(importedFileName({ path: importedPath }))}`;
+    if (isBundlePath(importedPath)) {
+      // The engine took the save file before it got its name. So it is added, whatever the list then shows.
+      showToast(`${added}. Endstate does not look for commands in the settings of a save. Use a save only from someone you trust.`, 'success', { duration: 12_000 });
+      try {
+        const discovered = await loadDiscoveredProfiles(directory);
+        const importedProfile = findImportedProfile(discovered, importedPath);
+        if (importedProfile) setRecentlyImportedProfile(importedProfile);
+      } catch (err) {
+        console.error('Failed to list the saves after an import:', err);
+      }
+      return;
+    }
+
+    // A plain setup file is read by the app's own validator.
     const validation = await validateProfile(importedPath);
     if (!validation.valid) {
       const reason = validation.errors
         ?.map((error) => error.message)
         .filter(Boolean)
         .join('; ');
-      throw new Error(reason || 'The imported manifest is not a supported Endstate profile');
+      throw new Error(reason || 'This file is no save that Endstate can open');
     }
 
     const discovered = await loadDiscoveredProfiles(directory);
-    setProfiles(discovered);
     const importedProfile = findImportedProfile(discovered, importedPath);
     if (!importedProfile) {
-      throw new Error('The imported file does not contain a supported Endstate profile');
+      throw new Error('This file holds no save that Endstate can open');
     }
 
     setRecentlyImportedProfile(importedProfile);
-    showToast(`Imported ${fileName} — setup review ready`, 'success');
+    showToast(added, 'success');
+  };
+
+  /** Gets the newest state of an online save into the folder of the saves, unless it is there already. */
+  const getCloudSave = async (backupId: string): Promise<DiscoveredProfile | null> => {
+    const item = cloudBackupIndex.byId.get(backupId);
+    if (!item) return null;
+    let got: DiscoveredProfile | null = null;
+    // It can take minutes, and it changes nothing that is on screen. So it only keeps other imports away.
+    await withImportLease(async () => {
+      try {
+        const directory = (await loadProfilesDirectory()) || '';
+        if (!directory) throw new Error('Profiles directory not available');
+        const folder = cloudSaveFolder(item, directory);
+        const inFolder = async () => (await loadDiscoveredProfiles(directory)).find((profile) => isBelow(profile.path, folder)) ?? null;
+        got = await inFolder();
+        if (!got) {
+          await backupPull(settings, { backupId, to: folder });
+          got = await inFolder();
+          if (!got) throw new Error('This save holds nothing that Endstate can open.');
+        }
+        const { path } = got;
+        // The save here and the one online are the same, so a later push makes a version of it.
+        updateSettings((current) => ({ profileBackupIds: { ...current.profileBackupIds, [profileKeyFor({ path })]: backupId } }));
+        await refreshProfiles();
+      } catch (err) {
+        got = null;
+        if (err instanceof BackupCommandError) {
+          const { headline, tone } = friendlyBackupError(err, { providerKind: backupProviderKind });
+          showToast(headline, tone);
+        } else {
+          showToast(err instanceof Error ? err.message : String(err), 'error');
+        }
+      }
+    });
+    return got;
   };
 
   const handleOpenProfilesFolder = async () => {
@@ -802,75 +891,69 @@ function AppContent() {
     }
   };
 
-  // Handle file drops from the Setup flow drop zone (ADR-001)
-  const importDroppedFiles = async (files: File[]) => {
+  /**
+   * Browse, drop and double-click bring a file in the same way. A file comes as a path in the desktop app, and as a
+   * DOM File without one in a browser or over the dev bridge.
+   */
+  const importSources = async (sources: ImportSource[]) => {
     // Resolve profiles directory on-demand if startup init hasn't completed yet
     const dir = (await loadProfilesDirectory()) || '';
     if (dir) setProfilesDirectory(dir);
     if (!dir) return;
 
-    await ensureDirectory(dir);
+    // The folder is made for the first file that goes into it, so nothing is written for a file that stays out.
+    let folder: Promise<void> | undefined;
+    const makeFolder = () => (folder ??= ensureDirectory(dir));
 
-    for (const file of files) {
+    for (const source of sources) {
       try {
-        // Browser / dev-bridge fallback: a DOM File carries no native path, so
-        // zip bytes go base64 → import_zip_from_base64. In the Tauri desktop
-        // runtime, drops arrive as real file paths via the native drag-drop
-        // event (importFilePaths → extract_zip_profile) and never reach here as
-        // a base64/IPC blob — see #187 and lib/dropped-profile-import.
-        const importedManifestPath = await importProfileFromFile(file, dir, invoke);
-        if (importedManifestPath !== null) {
-          await finishProfileImport(dir, importedManifestPath, file.name);
+        // A save that lies in the folder already is in the list. It is shown there, and not added once more.
+        if ('path' in source && isBundlePath(source.path) && isBelow(source.path, dir)) {
+          const listed = findImportedProfile(await loadDiscoveredProfiles(dir), source.path);
+          if (listed) {
+            setRecentlyImportedProfile(listed);
+            continue;
+          }
+        }
+        const importedPath = await importProfile(source, dir, invoke, saveFiles, makeFolder);
+        if (importedPath !== null) {
+          await finishProfileImport(dir, importedPath);
         }
       } catch (err) {
-        showToast(friendlyImportError(file.name, err), 'error');
+        showToast(friendlyImportError(importedFileName(source), err), 'error');
       }
     }
-
   };
 
-  const runProfileImport = async (operation: () => Promise<void>) => {
+  /** One save at a time comes into the folder of the saves. */
+  const withImportLease = async (operation: () => Promise<void>) => {
     const lease = profileImportCoordinatorRef.current.tryAcquire();
     if (!lease) {
       showToast(PROFILE_IMPORT_BUSY_MESSAGE, 'error');
       return;
     }
 
+    try {
+      await operation();
+    } finally {
+      lease.release();
+    }
+  };
+
+  const runProfileImport = (operation: () => Promise<void>) => withImportLease(async () => {
     setIsProfileImporting(true);
     try {
       await operation();
     } finally {
       setIsProfileImporting(false);
-      lease.release();
     }
-  };
+  });
 
   const handleFileDrop = async (files: File[]) => {
-    await runProfileImport(() => importDroppedFiles(files));
+    await runProfileImport(() => importSources(files.map((file) => ({ file }))));
   };
 
-  // Import profiles by file path (Tauri mode: Rust handles file I/O directly)
-  const importFilePaths = async (paths: string[]) => {
-    // Resolve profiles directory on-demand if startup init hasn't completed yet
-    const dir = (await loadProfilesDirectory()) || '';
-    if (dir) setProfilesDirectory(dir);
-    if (!dir) return;
-
-    await ensureDirectory(dir);
-
-    for (const filePath of paths) {
-      const fileName = filePath.split(/[/\\]/).pop() || '';
-      try {
-        // Native file path (Tauri drag-drop event / native browse dialog):
-        // extract directly from disk (extract_zip_profile / import_profile), so
-        // a multi-MB bundle is never base64-encoded over IPC — see #187.
-        const importedManifestPath = await importProfileFromPath(filePath, dir, invoke);
-        await finishProfileImport(dir, importedManifestPath, fileName);
-      } catch (err) {
-        showToast(friendlyImportError(fileName, err), 'error');
-      }
-    }
-  };
+  const importFilePaths = (paths: string[]) => importSources(paths.map((path) => ({ path })));
 
   const handleFilePathImport = async (paths: string[]) => {
     await runProfileImport(() => importFilePaths(paths));
@@ -883,7 +966,7 @@ function AppContent() {
       const selected = await open({
         multiple: true,
         filters: [{
-          name: 'Profile files',
+          name: 'Saves',
           extensions: PROFILE_DIALOG_EXTENSIONS,
         }],
       });
@@ -1115,8 +1198,8 @@ function AppContent() {
           const discovered = await loadDiscoveredProfiles(dir);
           // Find the profile that matches the saved name
           const savedProfile = discovered.find(p => 
-            (trimmedValue && p.displayName === trimmedValue)
-          ) || discovered.sort((a, b) => b.path.localeCompare(a.path))[0];
+            (trimmedValue && p.displayName === oneLine(trimmedValue))
+          ) || [...discovered].sort((a, b) => b.path.localeCompare(a.path))[0];
           
           if (savedProfile) {
             savedProfileForAnimation = savedProfile;
@@ -1222,8 +1305,7 @@ function AppContent() {
       const dir = await loadProfilesDirectory();
       if (dir) {
         setProfilesDirectory(dir);
-        const discovered = await loadDiscoveredProfiles(dir);
-        setProfiles(discovered);
+        await loadDiscoveredProfiles(dir);
         
         // Setup profile choice is local to Setup. If the deliberately deleted
         // file also happened to be the saved Capture target, clear that stale
@@ -1239,7 +1321,7 @@ function AppContent() {
       }
     } catch (err) {
       console.error('Failed to delete profile:', err);
-      showToast(`Couldn't delete ${name}: ${backendErrorMessage(err)}`, 'error', { id: 'profile-delete' });
+      showToast(`Couldn't delete ${quotedName(name)}: ${backendErrorMessage(err)}`, 'error', { id: 'profile-delete' });
       // A setup that is already gone leaves the list.
       void refreshProfiles();
     }
@@ -1251,6 +1333,12 @@ function AppContent() {
 
   useEffect(() => {
     const initializeApp = async () => {
+      // Clean up any leftover transient capture files from previous sessions. This goes before everything that waits:
+      // later, the file of a capture that the person has just made could be among them.
+      invoke('cleanup_capture_cache').catch(() => {
+        // Ignore cleanup errors - best effort only
+      });
+
       // Load profiles directory first
       const dir = await loadProfilesDirectory();
       if (dir) {
@@ -1272,8 +1360,7 @@ function AppContent() {
         setSelectedProfile('');
         setSelectedProfilePath('');
         // Refresh profiles list
-        const discovered = await loadDiscoveredProfiles(dir);
-        setProfiles(discovered);
+        await loadDiscoveredProfiles(dir);
       }
       
       // Migrate legacy last run and load per-command last runs
@@ -1282,10 +1369,12 @@ function AppContent() {
       setLastRunApply(loadLastRunForCommand('apply'));
       setLastRunVerify(loadLastRunForCommand('verify'));
       
-      // Clean up any leftover transient capture files from previous sessions
-      invoke('cleanup_capture_cache').catch(() => {
-        // Ignore cleanup errors - best effort only
-      });
+      // An import that was stopped leaves its copy of the save file in the folder. A copy older than a day goes.
+      if (dir) {
+        invoke('remove_old_staged_saves', { profilesDir: dir }).catch(() => {
+          // Best effort: the list leaves such a copy out either way.
+        });
+      }
       
       // Load draft from store if exists (survives reload)
       const storedDraft = await loadDraft();
@@ -1305,6 +1394,13 @@ function AppContent() {
   useEffect(() => {
     refreshProfiles();
   }, [settings.storageDestination]);
+
+  // Another engine can answer otherwise about a save file, so the list asks again once the engine is known.
+  useEffect(() => {
+    if (state.status === 'loading') return;
+    forgetSaveFileAnswers();
+    if (profiles.some(({ path }) => isBundlePath(path))) refreshProfiles();
+  }, [state.status, state.capabilities]);
 
 
   const updateSettings = (
@@ -1392,7 +1488,7 @@ function AppContent() {
       time: opts.time ?? currentSettings.scheduleTime,
       autoPush: (opts.autoPush ?? currentSettings.scheduleAutoPush) && scheduleAutoPushCapable,
       backupId: scheduleBackupIdCapable
-        ? currentSettings.profileBackupIds[profileKeyFor({ path: manifest })] ?? opts.backupId
+        ? ownEntry(currentSettings.profileBackupIds, profileKeyFor({ path: manifest })) ?? opts.backupId
         : undefined,
     });
   };
@@ -1412,6 +1508,18 @@ function AppContent() {
       const msg = err instanceof Error ? err.message : String(err);
       showToast(`Could not discard the ambiguous upload — ${msg}`, 'error');
     } finally {
+      setScheduleBusy(false);
+    }
+  };
+
+  const handleSaveChangesToggle = async (on: boolean) => {
+    setScheduleBusy(true);
+    try {
+      await scheduleSetSaveChanges(settingsRef.current, on);
+    } catch (err) {
+      showToast(`“${SAVE_CHANGES_SWITCH}” could not be turned ${on ? 'on' : 'off'} — ${scheduleErrorText(err)}`, 'error');
+    } finally {
+      await refreshScheduleStatus();
       setScheduleBusy(false);
     }
   };
@@ -1545,7 +1653,7 @@ function AppContent() {
         setAutoBackupAuthPaused(false);
         setAutoBackupChip('backed-up');
         const backupId = outcome.backupId;
-        if (backupId && !settingsRef.current.profileBackupIds[profileKey]) {
+        if (backupId && !ownEntry(settingsRef.current.profileBackupIds, profileKey)) {
           updateSettings((current) => ({
             profileBackupIds: { ...current.profileBackupIds, [profileKey]: backupId },
           }));
@@ -1699,10 +1807,6 @@ function AppContent() {
       // `backup push --if-changed`. Defaults false when unknown.
       setIfChangedSupported(engineSupportsIfChanged(capResult.envelope.data));
       setRenameSupported(engineSupportsRename(capResult.envelope.data));
-      // Per-app setup picker gate: dark unless `apply --only` is advertised.
-      setApplyOnlySupported(engineSupportsApplyOnly(capResult.envelope.data));
-      setRestoreTargetSupported(engineSupportsApplyRestoreTarget(capResult.envelope.data));
-      setOwnFilesWord(manifestEntriesWord(capResult.envelope.data));
       if (supported) {
         try {
           const status = await readAndApplyBackupStatus();
@@ -1780,7 +1884,7 @@ function AppContent() {
               time: settings.scheduleTime,
               autoPush: settings.scheduleAutoPush && schedAutoPushCapable,
               backupId: schedBackupIdCapable
-                ? settings.profileBackupIds[profileKeyFor({ path: manifest })] ?? schedStatus.backupId
+                ? ownEntry(settings.profileBackupIds, profileKeyFor({ path: manifest })) ?? schedStatus.backupId
                 : undefined,
             })
               .then(() => refreshScheduleStatus())
@@ -1820,7 +1924,8 @@ function AppContent() {
   }, [settings.engineMode]);
 
   // Overview-specific handlers that execute in-place without navigation or modals
-  const handleCaptureFromOverview = async (portable = false) => {
+  const handleCaptureFromOverview = async (leftOut: readonly string[] = []) => {
+    const staysOut = buildExcludeFlagValue(leftOut);
     setIsRunning(true);
     setRunLogs('');
     setLogTruncated(false);
@@ -1856,7 +1961,7 @@ function AppContent() {
     const captureResult = await runEngineStreaming(
       settings,
       'capture',
-      [portable ? '--portable' : '--WithConfig', '--out', outputPath],
+      ['--WithConfig', ...(staysOut ? ['--exclude', staysOut] : []), '--out', outputPath],
       (event: StreamEvent) => {
         // Collect raw output for Technical Details only
         if (event.type === 'stdout' || event.type === 'stderr') {
@@ -1865,7 +1970,8 @@ function AppContent() {
       },
       {
         enableNdjsonEvents: true,
-        onNdjsonEvent: (ndjsonEvent: import('./lib/streaming-events').StreamingEvent) => {
+        onNdjsonEvent: (ndjsonEvent: StreamingEvent) => {
+          followWait(ndjsonEvent);
           if (isPhaseEvent(ndjsonEvent)) {
             overviewCapturePhase = ndjsonEvent.phase;
           } else if (isProgressEvent(ndjsonEvent)) {
@@ -1900,7 +2006,10 @@ function AppContent() {
       if (errorCode === 'ENGINE_CLI_NOT_FOUND') {
         throw new Error(errorHint || 'Engine CLI not found. Configure Engine path in Settings.');
       }
-      
+      if (captureResult.envelope?.error) {
+        throw new EngineEnvelopeError({ ...captureResult.envelope.error, message: errorMessage });
+      }
+
       throw new Error(errorMessage);
     }
 
@@ -1909,16 +2018,11 @@ function AppContent() {
     
     // DEV INVESTIGATION: Log raw capture envelope to determine if bug is GUI or Engine
     if (import.meta.env.DEV) {
-      console.log('[CAPTURE] raw envelope:', captureResult.envelope);
       console.log(
         '[CAPTURE] envelope.data keys:',
         captureResult.envelope?.data
           ? Object.keys(captureResult.envelope.data as object)
           : null
-      );
-      console.log(
-        '[CAPTURE] appsIncluded:',
-        (captureResult.envelope?.data as EndstateCaptureData | undefined)?.appsIncluded
       );
       console.log(
         '[CAPTURE] appsIncluded length:',
@@ -2007,14 +2111,6 @@ function AppContent() {
       name: a.name || streamingNameMap.get(a.id),
     }));
 
-    // App rows omit preference values. A transfer requires the original bundle.
-    if (portable) {
-      if (envelopeData?.outputFormat !== 'zip' || !envelopeData.outputPath) {
-        throw new Error('The transfer file is missing. Scan again to create it.');
-      }
-      return { count: capturedCount, draftText: '', apps: appsList, appsIncluded: enrichedAppsIncluded, envelopeData };
-    }
-
     // Read manifest content from temp file
     // The engine may write to a different path than --out (e.g. ZIP format in Profiles dir),
     // so we try multiple sources: --out path, envelope outputPath, then construct from envelope data.
@@ -2047,8 +2143,8 @@ function AppContent() {
       draftText = JSON.stringify(manifest, null, 2);
     }
 
-    // Validate draft content is non-empty and contains manifest structure
-    if (isEmptyCapture(draftText, envelopeData, envelopeOutputPath)) {
+    // A computer without apps is an answer, and the screen says so. No list and no file is none.
+    if (envelopeData?.appsIncluded === undefined && isEmptyCapture(draftText, envelopeData, envelopeOutputPath)) {
       throw new Error('Capture output is empty or invalid. Please try again.');
     }
 
@@ -2075,20 +2171,19 @@ function AppContent() {
     return { count: capturedCount, draftText, apps: appsList, appsIncluded: enrichedAppsIncluded, envelopeData };
   };
 
-  const handlePreviewFromOverview = async (
-    profile: DiscoveredProfile,
-    restoreIntent: RestoreIntent = 'apps-only',
-    destinationChoices?: DestinationChoices,
-  ) => {
+  const handlePreviewFromOverview = async (profile: DiscoveredProfile, { scope, file: knownFile, destinationChoices }: SetupPreviewOptions) => {
     if (profile.availability === 'online-only') {
       throw new Error('Make this setup available locally in your sync app first.');
     }
     const profileName = profile.name;
     const profilePath = profile.path;
+    if (setupRowsRef.current?.profilePath !== profilePath) setupRowsRef.current = null;
     const savedChoices = supportsDestinationChoices(state.capabilities?.data, 'apply')
       ? await savedDestinationChoices(profilePath, destinationChoices)
       : undefined;
-    const authoredProfileAppIds = await readAuthoredProfileAppIds(profilePath);
+    const ownWord = manifestEntriesWord(state.capabilities?.data);
+    const scopeOfPreview = scope ? scopeArgs(scope, 'apply') : [];
+    const setupPlan = knownFile ?? await readSetupPlan(settings, profilePath, savedChoices?.path);
 
     setIsRunning(true);
     setRunLogs('');
@@ -2113,11 +2208,9 @@ function AppContent() {
     // A preview is always a dry run, so its rows start in the plan phase.
     let previewPhase: EnginePhase = 'plan';
 
-    const previewArgs = ['--profile', profilePath, '--dry-run'];
+    const previewArgs = ['--profile', profilePath, '--dry-run', '--show-left-out', '--expect-manifest-hash', setupPlan.manifestHash];
     if (savedChoices?.path) previewArgs.push('--choices', savedChoices.path);
-    if (restoreIntent === 'apps-and-settings') {
-      previewArgs.push('--enable-restore');
-    }
+    previewArgs.push(...scopeOfPreview);
 
     const applyResult = await runEngineStreaming<EndstateApplyData>(
       settings,
@@ -2131,7 +2224,8 @@ function AppContent() {
       },
       {
         enableNdjsonEvents: true,
-        onNdjsonEvent: (ndjsonEvent: import('./lib/streaming-events').StreamingEvent) => {
+        onNdjsonEvent: (ndjsonEvent: StreamingEvent) => {
+          followWait(ndjsonEvent);
           if (isPhaseEvent(ndjsonEvent)) {
             previewPhase = ndjsonEvent.phase;
           } else if (isItemEvent(ndjsonEvent)) {
@@ -2139,6 +2233,7 @@ function AppContent() {
             previewAppEvents.push(appEvent);
             // Bounded buffer: keep up to 2000 events for scrollback
             throttledSetLiveAppEvents(previewAppEvents.length > 2000 ? previewAppEvents.slice(-2000) : [...previewAppEvents]);
+            if (appEvent.kind === 'home-manager') return;
             const uiStatus = getPhaseAwareStatusForEvent({
               statusKey: appEvent.statusKey || 'skipped',
               phase: 'apply',
@@ -2146,7 +2241,7 @@ function AppContent() {
             });
             throttledSetProgress('setup', {
               message: 'Evaluating changes',
-              detail: `${uiStatus.longLabel}: ${ndjsonEvent.name || ndjsonEvent.id}`
+              detail: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`
             });
           }
         },
@@ -2155,9 +2250,6 @@ function AppContent() {
 
     // Flush any pending throttled updates before processing result
     flushLiveUpdates();
-
-    // Use collected events from NDJSON streaming
-    const collectedEvents = [...previewAppEvents];
 
     logBufferRef.current?.flush();
     applyLineBufferRef.current?.clear();
@@ -2169,19 +2261,24 @@ function AppContent() {
     const previewSuccess = applyResult.envelope?.success === true;
     const previewError = applyResult.envelope?.error;
     const hasConfigTerminalData = (envelopeData?.configResolutions?.length ?? 0) > 0;
-    const previewActions = envelopeData?.actions ?? [];
-    const synthesizedAppIds = authoredProfileAppIds
-      ? findSynthesizedManualAppIds(previewActions, authoredProfileAppIds)
-      : [];
-    let installed: number, alreadyPresent: number;
-    if (previewActions.length > 0) {
-      installed = previewActions.filter(a => a.status === 'to_install' || a.status === 'installed').length;
-      alreadyPresent = previewActions.filter(a => a.status === 'present').length;
-    } else {
-      console.error('[PREVIEW] Envelope carried no actions[] — cannot derive reliable totals. Raw envelope:', applyResult.envelope);
-      installed = 0;
-      alreadyPresent = 0;
-    }
+    // Without the names the preview still stands, so a failed look into the file only leaves them out.
+    const inspection = !knownFile && envelopeData && state.capabilities?.data?.features?.profileInspection === true && needsModuleNames(envelopeData)
+      ? await inspectProfileContents(settings, profilePath).catch(() => undefined)
+      : undefined;
+    // A preview that failed can have settings to show, and no apps.
+    const answered = previewSuccess || !hasConfigTerminalData ? envelopeData : { ...envelopeData, actions: envelopeData?.actions ?? [] };
+    const answer = previewSuccess || hasConfigTerminalData ? answerOf(answered, knownFile ?? {
+      ...setupPlan,
+      ownWord,
+      moduleNames: moduleNamesOf(envelopeData ?? {}, inspection),
+      configModuleMap: envelopeData?.configModuleMap,
+      packageModuleMap: envelopeData?.packageModuleMap,
+      runningOnUnix: isUnixHost(hostOs),
+    }) : undefined;
+    const previewRows = answer?.actions ?? [];
+    setupRowsRef.current = { profilePath, rows: previewRows };
+    const installed = previewRows.filter(a => a.status === 'to_install' || a.status === 'installed').length;
+    const alreadyPresent = previewRows.filter(a => a.status === 'present').length;
 
     // Persist run artifacts (logs, diagnostics, summary)
     if (runBundle) {
@@ -2232,54 +2329,35 @@ function AppContent() {
     setLifecycleState(newState);
 
     setOverviewActionProgress('setup', {
-      message: `${installed} to install, ${alreadyPresent} already present`
+      message: `${installed} to install, ${alreadyPresent} already here`
     });
 
-    // Only the engine says which settings can come back. What the setup's own files claim is not checked.
-    const restoreModulesAvailable = offeredModules(envelopeData);
-    const configModuleMap = envelopeData?.configModuleMap;
-
-    if (!previewSuccess && !hasConfigTerminalData) {
+    if (!answer) {
       if (previewError) {
         throw new EngineEnvelopeError(previewError);
       }
-      throw new Error(applyResult.envelope ? 'Preview failed' : 'Preview result unavailable');
+      throw new Error(applyResult.envelope ? 'Endstate could not look at this computer' : 'Endstate gave no answer');
     }
 
     return {
+      ...answer,
       success: previewSuccess,
       error: previewError,
-      installed,
-      alreadyPresent,
-      profile: profileName,
-      appEvents: collectedEvents,
-      // Envelope actions carry the manifest app `id` (what `apply --only`
-      // matches on) plus the winget `ref` streamed events are keyed by —
-      // the setup-flow per-app picker maps rows to ids through these.
-      actions: previewActions,
-      synthesizedAppIds,
-      restoreModulesAvailable,
-      configModuleMap,
-      configResolutions: envelopeData?.configResolutions,
-      configResolutionSummary: envelopeData?.configResolutionSummary,
-      warnings: envelopeData?.warnings,
-      settings: envelopeData?.settings,
-      restoreEntries: envelopeData?.restoreEntries,
       destinationChoices: savedChoices?.apps,
       destinationChoicesPath: savedChoices?.path ?? undefined,
     };
   };
 
-
   const handleApplyFromOverview = async (
     profile: DiscoveredProfile,
-    restoreOptions?: ApplyRestoreOptions,
+    restoreOptions: ApplyRestoreOptions,
   ) => {
     if (profile.availability === 'online-only') {
       throw new Error('Make this setup available locally in your sync app first.');
     }
     const profileName = profile.name;
     const profilePath = profile.path;
+    const scopeOfRun = scopeArgs(restoreOptions, 'apply');
 
     setIsRunning(true);
     setRunLogs('');
@@ -2303,22 +2381,26 @@ function AppContent() {
     const appEventList: AppEvent[] = [];
     const configProgressEvents: ConfigProgressEvent[] = [];
     const appEventIndex = new Map<string, number>();
+    /** The rows that are no app. Their keys can be the same as the id of an app. */
+    const otherEventIndex = new Map<string, number>();
     // Engine display-name context for restore rows. Sourced from the preview
     // envelope (threaded via restore options); absent context degrades to
     // `<module-id> · <basename>` — never the raw copy-spec.
     const restoreRowContext: RestoreRowContext = {
-      configModuleMap: restoreOptions?.configModuleMap,
-      restoreModulesAvailable: restoreOptions?.restoreModulesAvailable,
+      configModuleMap: restoreOptions.configModuleMap,
+      restoreModulesAvailable: restoreOptions.restoreModulesAvailable,
     };
     const counters = { installed: 0, alreadyPresent: 0, skipped: 0, failed: 0 };
     const verifyCounters = { confirmed: 0, missing: 0, total: 0 };
+    const setupRows = setupRowsRef.current?.profilePath === profilePath ? setupRowsRef.current : null;
+    const findRow = rowFinder(setupRows?.rows ?? []);
+    const countedRows = new Set<ApplyAction>();
+    const verifiedRows = new Set<ApplyAction>();
     let currentPhase: EnginePhase = 'apply';
-    let hasInsertedApplyHeader = false;
-    let hasInsertedVerifyHeader = false;
-    
+
     // Build apply command args with optional restore flags
-    const applyArgs = ['--profile', profilePath];
-    if (restoreOptions?.destinationChoicesPath) {
+    const applyArgs = ['--profile', profilePath, '--expect-manifest-hash', restoreOptions.manifestHash];
+    if (restoreOptions.destinationChoicesPath) {
       applyArgs.push('--choices', restoreOptions.destinationChoicesPath);
     }
     // Honor the user's "dry run" preference. Without this the Setup-flow
@@ -2329,27 +2411,30 @@ function AppContent() {
     if (settings.dryRunEnabled) {
       applyArgs.push('--dry-run');
     }
-    // The filter names only what the person ticked. The engine rejects an empty one.
-    const restoreFilter = restoreOptions?.restoreIntent === 'apps-and-settings'
-      ? buildRestoreFilterValue(restoreOptions.selectedModules, restoreOptions.manifestEntries)
-      : null;
-    if (restoreOptions && restoreFilter) {
-      applyArgs.push('--enable-restore');
-      applyArgs.push('--restore-filter', restoreFilter);
-      applyArgs.push(...buildRestoreTargetArgs(restoreOptions.restoreTargets ?? []));
-    }
-    // Per-app subset (setup-flow picker). The picker passes manifest app ids
-    // only when the user selected a strict subset; all-selected omits the
-    // field so this run is identical to today. buildOnlyFlagValue never
-    // yields an empty value (the engine rejects a blank --only).
-    const onlyValue = buildOnlyFlagValue(restoreOptions?.onlyAppIds);
-    if (onlyValue) {
-      applyArgs.push('--only', onlyValue);
+    applyArgs.push(...scopeOfRun);
+    // Set only when the setup flow asked about the one-time setup, so an engine
+    // that reports no such setup gets the arguments it always got.
+    if (restoreOptions.backendSetup) {
+      applyArgs.push(restoreOptions.backendSetup === 'consent' ? '--bootstrap-backends' : '--no-bootstrap');
     }
     // Restore rows stream before the envelope arrives, so live rows take the
     // dry-run flag this run was started with; the envelope's flag replaces it
     // on the finished rows below.
     const requestedDryRun = applyArgs.includes('--dry-run');
+    /** Shows a row that is no app. A later event of the same thing takes its place. */
+    const keepRow = (row: AppEvent) => {
+      const index = otherEventIndex.get(row.app);
+      if (index !== undefined) {
+        appEventList[index] = row;
+      } else {
+        otherEventIndex.set(row.app, appEventList.length);
+        appEventList.push(row);
+      }
+      throttledSetLiveAppEvents(
+        appEventList.length > 2000 ? appEventList.slice(-2000) : [...appEventList],
+        { ...counters }
+      );
+    };
     const applyResult = await runEngineStreaming<EndstateApplyData>(
       settings,
       'apply',
@@ -2362,33 +2447,12 @@ function AppContent() {
       },
       {
         enableNdjsonEvents: true,
-        onNdjsonEvent: (ndjsonEvent: import('./lib/streaming-events').StreamingEvent) => {
+        onNdjsonEvent: (ndjsonEvent: StreamingEvent) => {
+          followWait(ndjsonEvent);
           // Handle phase transitions
           if (isPhaseEvent(ndjsonEvent)) {
             const newPhase = ndjsonEvent.phase;
-            // Insert APPLY phase header at start
-            if (newPhase === 'apply' && !hasInsertedApplyHeader) {
-              hasInsertedApplyHeader = true;
-              const applyHeaderEvent: AppEvent = { 
-                app: '── APPLY ──', 
-                action: '', 
-                timestamp: Date.now(),
-                phase: 'apply'
-              };
-              appEventList.push(applyHeaderEvent);
-              throttledSetLiveAppEvents([...appEventList]);
-            }
-            // Insert VERIFY phase header when transitioning to verify phase
-            if (currentPhase === 'apply' && newPhase === 'verify' && !hasInsertedVerifyHeader) {
-              hasInsertedVerifyHeader = true;
-              const verifyHeaderEvent: AppEvent = {
-                app: '── VERIFY ──',
-                action: '',
-                timestamp: Date.now(),
-                phase: 'verify'
-              };
-              appEventList.push(verifyHeaderEvent);
-              throttledSetLiveAppEvents([...appEventList]);
+            if (currentPhase === 'apply' && newPhase === 'verify') {
               throttledSetProgress('setup', {
                 message: 'Verifying installation…',
                 detail: undefined,
@@ -2400,6 +2464,35 @@ function AppContent() {
           // Handle item events
           else if (isItemEvent(ndjsonEvent)) {
             const appEvent = itemEventToAppEvent(ndjsonEvent, currentPhase);
+            if (appEvent.kind === 'home-manager') {
+              keepRow(appEvent);
+              throttledSetProgress('setup', { message: HOME_MANAGER_CONFIGURATION, detail: appEvent.secondary, phase: 'apply' });
+              return;
+            }
+            const found = findRow(appEvent);
+            const joinedRow = found?.entries || found?.thisApp ? found : undefined;
+            // Another source of the app, or this running app, has it here: this entry's skip is not news.
+            // A skip that the person or the run caused is, so only the two that another source covers count.
+            const covered = !!joinedRow && appEvent.statusKey === 'skipped' && (joinedRow.thisApp
+              || (joinedRow.status !== 'skipped'
+                && (appEvent.reason === 'duplicate_package' || !!appEvent.reason?.startsWith('unsupported_on_'))));
+            const tally = () => {
+              // Config-only synthesized apps belong to the "Settings only"
+              // section and are excluded from every app counter on the results
+              // screen. Counting them here let the in-progress total run ahead
+              // of the final one — "97 already present" during a run that ended
+              // reporting 91 apps.
+              if (isConfigOnlyApp(appEvent) || (covered && !joinedRow.thisApp)) return;
+              if (joinedRow) {
+                if (countedRows.has(joinedRow)) return;
+                countedRows.add(joinedRow);
+              }
+              const statusKey = joinedRow?.thisApp ? 'present' : appEvent.statusKey;
+              if (statusKey === 'installed') counters.installed++;
+              else if (statusKey === 'present') counters.alreadyPresent++;
+              else if (statusKey === 'skipped') counters.skipped++;
+              else if (statusKey === 'failed') counters.failed++;
+            };
             
             // Update or append event
             const existingIndex = appEventIndex.get(ndjsonEvent.id);
@@ -2408,34 +2501,20 @@ function AppContent() {
               // Update counters on status change
               const isFinal = ['installed', 'present', 'skipped', 'failed'].includes(appEvent.statusKey || '');
               const wasNonFinal = existing.statusKey === 'installing' || existing.statusKey === 'to_install';
-              // Config-only synthesized apps belong to the "Settings only"
-              // section and are excluded from every app counter on the results
-              // screen. Counting them here let the in-progress total run ahead
-              // of the final one — "97 already present" during a run that ended
-              // reporting 91 apps.
-              if (isFinal && wasNonFinal && !isConfigOnlyApp(appEvent)) {
-                if (appEvent.statusKey === 'installed') counters.installed++;
-                else if (appEvent.statusKey === 'present') counters.alreadyPresent++;
-                else if (appEvent.statusKey === 'skipped') counters.skipped++;
-                else if (appEvent.statusKey === 'failed') counters.failed++;
-              }
+              if (isFinal && wasNonFinal) tally();
               appEventList[existingIndex] = appEvent;
             } else {
               // New item — also count if it arrives directly in a final state
               // (CLI may skip non-final events for fast-resolved items)
               const isFinal = ['installed', 'present', 'skipped', 'failed'].includes(appEvent.statusKey || '');
-              if (isFinal && !isConfigOnlyApp(appEvent)) {
-                if (appEvent.statusKey === 'installed') counters.installed++;
-                else if (appEvent.statusKey === 'present') counters.alreadyPresent++;
-                else if (appEvent.statusKey === 'skipped') counters.skipped++;
-                else if (appEvent.statusKey === 'failed') counters.failed++;
-              }
+              if (isFinal) tally();
               appEventIndex.set(ndjsonEvent.id, appEventList.length);
               appEventList.push(appEvent);
             }
             
             // Track verify phase counters separately
-            if (currentPhase === 'verify') {
+            if (currentPhase === 'verify' && !(joinedRow && verifiedRows.has(joinedRow))) {
+              if (joinedRow) verifiedRows.add(joinedRow);
               verifyCounters.total++;
               if (appEvent.statusKey === 'present' || appEvent.statusKey === 'installed') {
                 verifyCounters.confirmed++;
@@ -2451,6 +2530,7 @@ function AppContent() {
             );
             
             // Build progress message based on current phase
+            if (covered) return;
             const uiStatus = getPhaseAwareStatusForEvent({
               statusKey: appEvent.statusKey || 'skipped',
               phase: currentPhase === 'verify' ? 'verify' : 'apply',
@@ -2464,7 +2544,7 @@ function AppContent() {
                 ? `Verifying… ${verifyCounters.total}/${manifestTotal}`
                 : `Verifying… (${verifyCounters.total} checked)`;
               throttledSetProgress('setup', {
-                message: `${uiStatus.longLabel}: ${ndjsonEvent.name || ndjsonEvent.id}`,
+                message: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`,
                 detail: verifyProgress,
                 phase: 'verify'
               });
@@ -2472,13 +2552,13 @@ function AppContent() {
               // Apply phase: show apply counters
               const parts: string[] = [];
               if (counters.installed > 0) parts.push(`${counters.installed} installed`);
-              if (counters.alreadyPresent > 0) parts.push(`${counters.alreadyPresent} already present`);
+              if (counters.alreadyPresent > 0) parts.push(`${counters.alreadyPresent} already here`);
               if (counters.skipped > 0) parts.push(`${counters.skipped} skipped`);
               if (counters.failed > 0) parts.push(`${counters.failed} failed`);
               const counterText = parts.join(' · ') || 'Working…';
 
               throttledSetProgress('setup', {
-                message: `${uiStatus.longLabel}: ${ndjsonEvent.name || ndjsonEvent.id}`,
+                message: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`,
                 detail: counterText,
                 phase: 'apply'
               });
@@ -2497,20 +2577,7 @@ function AppContent() {
           // row carries the engine-provided module display name + file basename,
           // never the raw copy-spec.
           else if (isRestoreItemEvent(ndjsonEvent)) {
-            const restoreAppEvent = restoreEventToAppEvent(ndjsonEvent, restoreRowContext, { preview: requestedDryRun });
-            const restoreKey = restoreAppEvent.app;
-            const existingIndex = appEventIndex.get(restoreKey);
-            if (existingIndex !== undefined) {
-              appEventList[existingIndex] = restoreAppEvent;
-            } else {
-              appEventIndex.set(restoreKey, appEventList.length);
-              appEventList.push(restoreAppEvent);
-            }
-
-            throttledSetLiveAppEvents(
-              appEventList.length > 2000 ? appEventList.slice(-2000) : [...appEventList],
-              { ...counters }
-            );
+            keepRow(restoreEventToAppEvent(ndjsonEvent, restoreRowContext, { preview: requestedDryRun }));
 
             // Counted from the rows themselves, so the line matches the feed.
             throttledSetProgress('setup', {
@@ -2538,25 +2605,32 @@ function AppContent() {
     // (`items` belongs to `generations`), so reconciliation silently never ran
     // and stale plan-phase statuses survived into the results screen.
     const envelopeActions = envelopeData?.actions ?? [];
+    // One row and one count per app, as in the preview.
+    const rows = joinAppActions(envelopeActions, {
+      configModuleMap: envelopeData?.configModuleMap,
+      packageModuleMap: envelopeData?.packageModuleMap,
+      runningOnUnix: isUnixHost(hostOs),
+    });
 
     // CRITICAL: Reconcile live activity with final envelope
     // This ensures "Working..." entries are updated to their final status (Failed, Installed, etc.)
     // The envelope's dry-run flag is authoritative for the finished app and restore rows.
     const dryRun = envelopeData?.dryRun ?? requestedDryRun;
-    const reconciledEvents = applyResult.envelope ? reconcileLiveActivity(appEventList, envelopeActions, dryRun).map((event) =>
+    const finishedRows = reconcileLiveActivity(appEventList, envelopeActions, dryRun).map((event) =>
       event.kind === 'restore' && event.preview !== dryRun ? { ...event, preview: dryRun } : event,
-    ) : [];
+    );
+    const reconciledEvents = applyResult.envelope ? settleHomeManager(finishedRows, envelopeData?.homeManager) : [];
     // Bounded buffer: keep up to 2000 events for scrollback
     setLiveAppEvents(reconciledEvents.length > 2000 ? reconciledEvents.slice(-2000) : reconciledEvents);
 
     // Derived from actions[]; `summary` corroborates but is app-agnostic.
     // No streaming counter fallback — those are unreliable (inflated by plan/verify phases).
     let installed: number, alreadyPresent: number, failed: number, skipped: number;
-    if (envelopeActions.length > 0) {
-      installed = envelopeActions.filter(a => a.status === 'installed').length;
-      alreadyPresent = envelopeActions.filter(a => a.status === 'present').length;
-      failed = envelopeActions.filter(a => a.status === 'failed').length;
-      skipped = envelopeActions.filter(a => a.status === 'skipped').length;
+    if (rows.length > 0) {
+      installed = rows.filter(a => a.status === 'installed').length;
+      alreadyPresent = rows.filter(a => a.status === 'present').length;
+      failed = rows.filter(a => a.status === 'failed').length;
+      skipped = rows.filter(a => a.status === 'skipped').length;
     } else {
       console.error('[APPLY] Envelope carried no actions[] — cannot derive reliable totals. Raw envelope:', applyResult.envelope);
       installed = 0;
@@ -2586,7 +2660,7 @@ function AppContent() {
       if (applyResult.envelope?.error) {
         throw new EngineEnvelopeError(applyResult.envelope.error);
       }
-      throw new Error('Apply failed');
+      throw new Error('The setup did not finish');
     }
     
     // Persist run artifacts (logs, diagnostics, summary)
@@ -2618,6 +2692,7 @@ function AppContent() {
           logFile: runBundle.logPath,
           eventsFile: runBundle.eventsPath,
         },
+        stateRunId: envelopeData?.stateRunId,
       });
     }
     
@@ -2643,11 +2718,11 @@ function AppContent() {
     } else if (failed > 0) {
       setOverviewActionProgress('setup', { 
         message: `${installed} installed, ${failed} failed`,
-        detail: `${alreadyPresent} already present`
+        detail: `${alreadyPresent} already here`
       });
     } else {
       setOverviewActionProgress('setup', { 
-        message: `${installed} installed, ${alreadyPresent} already present` 
+        message: `${installed} installed, ${alreadyPresent} already here` 
       });
     }
     
@@ -2661,20 +2736,20 @@ function AppContent() {
       dryRun,
       installed, alreadyPresent, failed, skipped,
       profile: profileName,
-      appEvents: reconciledEvents,
-      actions: envelopeActions,
+      appEvents: joinAppEvents(reconciledEvents, rows, envelopeData?.configModuleMap),
+      actions: rows,
       configModuleMap: configModuleMapResult,
       restoreItems: envelopeData?.restoreItems,
       restoreJournalFile: envelopeData?.restoreJournalFile,
-      restoreModulesAvailable: offeredModules(envelopeData),
+      restoreModulesAvailable: envelopeData?.restoreModulesAvailable,
       configResolutions: envelopeData?.configResolutions,
       configResolutionSummary: envelopeData?.configResolutionSummary,
+      staying: envelopeData?.staying,
       homeManager: envelopeData?.homeManager,
       warnings: envelopeData?.warnings,
       outcome,
       stateRunId: envelopeData?.stateRunId,
       settings: envelopeData?.settings,
-      restoreEntries: envelopeData?.restoreEntries,
       error: applyResult.envelope?.error,
     };
   };
@@ -2792,7 +2867,7 @@ function AppContent() {
             </span>
           </div>
           <div className="flex items-center gap-1.5 flex-shrink-0">
-            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={loadInitialData}>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={isAtWork} onClick={loadInitialData}>
               Retry
             </Button>
             <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => {
@@ -2851,22 +2926,72 @@ function AppContent() {
 
   // Note: Error state no longer blocks UI - it shows a banner instead
 
+  /** Looks for the apps and writes them to the capture cache, without `leftOut`. */
+  const captureForSave = async (leftOut: readonly string[] = []): Promise<CaptureResult> => {
+    setSaveFlowCompleted(false);
+    setIsRunning(true);
+    setCaptureStage(null);
+    setLiveAppEvents([]);
+    setAutoBackupChip('idle');
+    setOverviewRunningAction('capture');
+    setOverviewActionStatus('capture', 'running');
+    setOverviewActionProgress('capture', { message: 'Scanning installed applications...' });
+    try {
+      const result = await handleCaptureFromOverview(leftOut);
+      setOverviewActionStatus('capture', 'success');
+      setFlowHasWork(prev => ({ ...prev, save: true }));
+      // The whole answer: the screen decides what it needs of it.
+      return { ...result.envelopeData, appsIncluded: result.envelopeData?.appsIncluded && result.appsIncluded, draftText: result.draftText };
+    } finally {
+      setIsRunning(false);
+      setOverviewRunningAction(null);
+    }
+  };
+
+  /**
+   * The automatic online backup, after a person saved the whole computer. It sends the same file as
+   * the manual push, silently and with `--if-changed`.
+   */
+  const backUpAfterSave = (capturedPath: string | undefined) => {
+    if (!capturedPath || !autoBackupAvailable({
+      hostedBackupSupported,
+      ifChangedSupported,
+      managedService: !selfHostedBackupService,
+      status: backupStatusData,
+    })) return;
+    if (!settings.autoBackupPromptSeen) {
+      // First eligible save: ask once (no push this time).
+      setAutoBackupConsentOpen(true);
+    } else if (settings.autoBackupEnabled) {
+      // Auto-backup is a single stable per-machine backup (key `auto:this-computer`). The human label
+      // is owned by the engine, which uses this name only on a first push.
+      void runCaptureAutoBackup(capturedPath, 'auto:this-computer', 'This computer');
+    }
+  };
+
   // Always-mounted flow pages — hidden via CSS when not active to preserve internal state
   const renderPersistentFlows = () => {
     const errorBanner = renderErrorBanner();
+    const leaveSave = () => { setActiveFlowPage(null); setCurrentPage('landing'); };
+    const leaveSetup = () => { setActiveFlowPage(null); setFlowHasWork(prev => ({ ...prev, setup: false })); setRecentlyImportedProfile(null); setNativeDragAccepted(false); setSetupFlowResetKey(k => k + 1); setCurrentPage('landing'); };
     return (
       <>
-        <div style={{ display: currentPage === 'save' ? undefined : 'none' }}>
-          <div className="space-y-6">
-            {errorBanner}
+        <div className="h-full" style={{ display: currentPage === 'save' ? undefined : 'none' }}>
+          <ScreenBoundary onStart={() => { setFlowHasWork(prev => ({ ...prev, save: false })); leaveSave(); }}>
             <SaveFlow
-              onBack={() => { setCaptureStage(null); setActiveFlowPage(null); setFlowHasWork(prev => ({ ...prev, save: false })); setSaveFlowCompleted(false); setSaveFlowResetKey(k => k + 1); setCurrentPage('landing'); }}
-              resetKey={saveFlowResetKey}
+              open={currentPage === 'save'}
+              asked={saveAsked}
+              banner={errorBanner}
+              // The hidden page must not hold a second pair of the tools that the open one shows.
+              tools={currentPage === 'save' && <FlowTools onOpenSettings={() => handleNavigate('settings')} onOpenCommandPalette={() => setCommandPaletteOpen(true)} />}
+              onBack={leaveSave}
               onFlowReset={() => { setCaptureStage(null); setFlowHasWork(prev => ({ ...prev, save: false })); setSaveFlowCompleted(false); }}
               onSaved={() => setSaveFlowCompleted(true)}
               engineConnected={state.status !== 'error'}
+              engineProblem={saveBlock(state.capabilities?.data, settings.engineMode === 'path')}
               isRunning={isRunning}
               captureStage={captureStage}
+              waitsFor={waitsFor}
               liveAppEvents={liveAppEvents}
               hostedBackupSupported={hostedBackupSupported}
               hostedBackupProviderKind={backupProviderKind}
@@ -2914,8 +3039,8 @@ function AppContent() {
                 hostedBackupSupported
                 && backupStatusData?.signedIn
                 && (selfHostedBackupService || backupStatusData.subscriptionStatus === 'active')
-                  ? async (capturedPath: string) => {
-                      await guardManualPush({ profile: capturedPath }, async () => {
+                  ? (capturedPath: string) => new Promise<boolean>((resolve, reject) => {
+                      void guardManualPush({ profile: capturedPath }, async () => {
                         // Reset counters and open the dialog before kicking off
                         // the push so the first chunk event lands into clean state.
                         setPushTotalChunks(0);
@@ -2953,104 +3078,52 @@ function AppContent() {
                           // Refresh the cloud index so the new backup gets a
                           // cloud badge in Setup immediately.
                           void cloudBackupIndex.refresh();
+                          resolve(true);
                         } catch (err) {
                           const msg =
-                            err instanceof BackupCommandError
-                              ? `${err.code}: ${err.message}`
-                              : err instanceof Error
-                                ? err.message
-                                : String(err);
+                            err instanceof Error ? err.message : String(err);
                           showToast(`Push failed — ${msg}`, 'error');
+                          reject(new Error(msg));
                         } finally {
                           setPushDialogOpen(false);
                         }
-                      });
-                    }
+                      }, () => resolve(false));
+                    })
                   : undefined
               }
-              portableSupported={engineSupportsCommandFlag(state.capabilities?.data, 'capture', '--portable')}
-              onStartCapture={async (portable = false) => {
-                setSaveFlowCompleted(false);
-                setIsRunning(true);
-                setCaptureStage(null);
-                setLiveAppEvents([]);
-                setAutoBackupChip('idle');
-                setOverviewRunningAction('capture');
-                setOverviewActionStatus('capture', 'running');
-                setOverviewActionProgress('capture', { message: 'Scanning installed applications...' });
-                try {
-                  const result = await handleCaptureFromOverview(portable);
-                  setOverviewActionStatus('capture', 'success');
-                  setFlowHasWork(prev => ({ ...prev, save: true }));
-
-                  // Automatic hosted backup (capture-only). Pushes the same
-                  // persisted engine output the manual push uses, silently and
-                  // with --if-changed. Capability-gated → dark until the engine
-                  // advertises --if-changed (ifChangedSupported defaults false).
-                  const autoBackupPath = result.envelopeData?.outputPath;
-                  if (
-                    // A reduced transfer must not replace the machine's full automatic backup.
-                    !portable && autoBackupPath &&
-                  autoBackupAvailable({
-                    hostedBackupSupported,
-                    ifChangedSupported,
-                    managedService: !selfHostedBackupService,
-                    status: backupStatusData,
-                    })
-                  ) {
-                    if (!settings.autoBackupPromptSeen) {
-                      // First eligible capture: ask once (no push this time).
-                      setAutoBackupConsentOpen(true);
-                    } else if (settings.autoBackupEnabled) {
-                      // Auto-backup is a single stable per-machine backup
-                      // (key `auto:this-computer`). The human label is owned by
-                      // the engine (it defaults the backup name to a device
-                      // label) — the GUI does not fabricate it. Until that
-                      // engine default ships, the name passed here is a
-                      // placeholder the engine only uses on a first push.
-                      void runCaptureAutoBackup(autoBackupPath, 'auto:this-computer', 'This computer');
-                    }
-                  }
-
-                  return {
-                    count: result.count,
-                    draftText: result.draftText,
-                    apps: result.appsIncluded ?? [],
-                    outputPath: result.envelopeData?.outputPath,
-                    outputFormat: result.envelopeData?.outputFormat,
-                    configsIncluded: result.envelopeData?.configsIncluded,
-                    configModules: result.envelopeData?.configModules,
-                    warnings: result.envelopeData?.warnings,
-                    sourceInventoryCounts: result.envelopeData?.sourceInventoryCounts,
-                  };
-                } finally {
-                  setIsRunning(false);
-                  setOverviewRunningAction(null);
-                }
-              }}
-              onSaveToFile={async (captureResult) => {
-                // `outputFormat` names the container (still "zip"); the file the
-                // user saves is named with the first-class bundle extension.
+              onStartCapture={() => captureForSave()}
+              onCaptureWithout={captureForSave}
+              onAskOtherSystems={engineSupportsCommandFlag(state.capabilities?.data, 'plan', '--target')
+                ? async (file) => (await Promise.all(otherSystemsOf(hostOs).map((system) => askOtherSystem(settings, file, system).catch(() => null))))
+                    .filter((system): system is OtherSystem => system !== null)
+                : undefined}
+              folder={saveFolder && folderInWords(saveFolder)}
+              choosesFolder={isTauriRuntime()}
+              onIsTaken={isTauriRuntime() ? async (fileName) => {
+                const storageDir = await getProfilesDirectory(settingsRef.current.storageDestination);
+                return invoke<boolean>('check_file_exists', { path: joinLocalPath(storageDir, fileName) });
+              } : undefined}
+              onSaveToFile={async (captureResult, { fileName, place }) => {
                 const isZip = captureResult.outputFormat === 'zip' && captureResult.outputPath;
-                const ext = isZip ? DEFAULT_BUNDLE_EXTENSION : '.jsonc';
-                const defaultName = `endstate-capture_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}${ext}`;
                 let savedPath: string | undefined;
                 if (isTauriRuntime()) {
-                  // Native Tauri: use OS save dialog
                   const storageDir = await getProfilesDirectory(settingsRef.current.storageDestination);
                   await ensureDirectory(storageDir);
-                  const { save } = await import('@tauri-apps/plugin-dialog');
-                  const savePath = await save({
-                    defaultPath: joinLocalPath(storageDir, defaultName),
-                    filters: isZip
-                      ? [{ name: 'Endstate Bundle', extensions: BUNDLE_DIALOG_EXTENSIONS }]
-                      : [{ name: 'Endstate Profile', extensions: ['jsonc'] }],
-                    title: 'Save Capture File',
-                  });
+                  let savePath: string | null = joinLocalPath(storageDir, fileName);
+                  if (place === 'elsewhere') {
+                    const { save } = await import('@tauri-apps/plugin-dialog');
+                    savePath = await save({
+                      defaultPath: savePath,
+                      filters: isZip
+                        ? [{ name: 'Endstate Bundle', extensions: BUNDLE_DIALOG_EXTENSIONS }]
+                        : [{ name: 'Endstate Profile', extensions: ['jsonc'] }],
+                      title: 'Save Capture File',
+                    });
+                  }
                   if (!savePath) return { saved: false };
                   const baselines = [scheduleStatusData?.manifest, settingsRef.current.scheduleManifestPath];
-                  if (captureResult.portable && baselines.some(path => path && profilePathKey(path) === profilePathKey(savePath))) {
-                    throw new Error('Scheduled checks use this file. Choose another file for the transfer.');
+                  if (captureResult.partial && baselines.some(path => path && profilePathKey(path) === profilePathKey(savePath))) {
+                    throw new Error('Scheduled checks use this file. Choose another name for this save.');
                   }
                   savedPath = savePath;
                   if (isZip) {
@@ -3058,6 +3131,9 @@ function AppContent() {
                   } else {
                     await invoke('save_profile', { path: savePath, content: captureResult.draftText, metadata: null, createNew: false });
                   }
+                  fileIsSaved(savePath);
+                  // The next look at Set up has the new save.
+                  void refreshProfiles();
                   // Record the saved capture as the continuous-protection
                   // baseline. The transient capture cache is wiped at app
                   // start, so only this durable user-saved copy is a valid
@@ -3066,8 +3142,8 @@ function AppContent() {
                   // baseline on its own — no sidecar to write, and nothing to
                   // keep paired with the bundle. If protection is already on,
                   // re-point the task at the fresh snapshot (idempotent).
-                  // A transfer omits local settings that scheduled checks still need.
-                  const baselinePath = captureResult.portable
+                  // A save with something left out is not the computer that scheduled checks compare with.
+                  const baselinePath = captureResult.partial
                     ? null
                     : resolveScheduleBaselinePath(savePath, scheduleBundleManifestCapable);
                   if (baselinePath) {
@@ -3079,6 +3155,11 @@ function AppContent() {
                         .catch((err) => console.warn('schedule re-point failed:', err));
                     }
                   }
+                  // The file is good whatever comes of this, so nobody waits for it. Without an app that the person
+                  // left out, it is not the whole computer.
+                  if (!captureResult.partial && engineTakes(state.capabilities?.data, 'saves', '--from')) {
+                    void noteSave(settingsRef.current, savePath).then((lines) => lines.forEach((line) => showToast(line, 'warning', { duration: 12_000 })));
+                  }
                 } else {
                   // Web / browser-bridge: browser download.
                   // scheduleManifestPath is deliberately NOT updated on this
@@ -3087,7 +3168,7 @@ function AppContent() {
                   // there is no stable on-disk path to bake into the
                   // scheduled task.
                   let blob: Blob;
-                  let downloadName = defaultName;
+                  let downloadName = fileName;
                   if (isZip) {
                     try {
                       const base64 = await invoke<string>('read_file_base64', { path: captureResult.outputPath });
@@ -3095,8 +3176,9 @@ function AppContent() {
                       const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
                       blob = new Blob([bytes], { type: 'application/zip' });
                     } catch {
-                      if (captureResult.portable) {
-                        throw new Error('Could not read the transfer file. Try saving again.');
+                      // The text is the manifest alone, without the settings, so it stands in for the whole computer only.
+                      if (captureResult.partial) {
+                        throw new Error('Could not read the capture file. Try saving again.');
                       }
                       // A package-only capture has no manifest text to fall back to.
                       if (!captureResult.draftText.trim()) {
@@ -3104,7 +3186,7 @@ function AppContent() {
                       }
                       // read_file_base64 unavailable — fall back to jsonc text
                       blob = new Blob([captureResult.draftText], { type: 'application/json' });
-                      downloadName = defaultName.replace(DEFAULT_BUNDLE_EXTENSION, '.jsonc');
+                      downloadName = fileName.replace(DEFAULT_BUNDLE_EXTENSION, '.jsonc');
                     }
                   } else {
                     blob = new Blob([captureResult.draftText], { type: 'application/json' });
@@ -3116,8 +3198,10 @@ function AppContent() {
                   a.click();
                   URL.revokeObjectURL(url);
                 }
-                showToast('File saved', 'success');
-                return { saved: true, path: savedPath };
+                if (!captureResult.partial) backUpAfterSave(captureResult.outputPath);
+                if (!savedPath) return { saved: true };
+                const ownFolder = await getProfilesDirectory().catch(() => null);
+                return { saved: true, path: savedPath, onThisDisk: ownFolder !== null && isOnOwnDisk(savedPath, ownFolder) };
               }}
               onOpenSavedFolder={async (savedPath) => {
                 const parentDirectory = savedPath.replace(/[\\/][^\\/]+$/, '');
@@ -3128,12 +3212,17 @@ function AppContent() {
                 }
               }}
             />
-          </div>
+          </ScreenBoundary>
         </div>
-        <div style={{ display: currentPage === 'setup' ? undefined : 'none' }}>
-          <div className="space-y-6">
-            {errorBanner}
+        <div className="h-full" style={{ display: currentPage === 'setup' ? undefined : 'none' }}>
+          <ScreenBoundary onStart={leaveSetup}>
             <SetupFlow
+              banner={errorBanner}
+              // The hidden page must not hold a second pair of the tools that the open one shows.
+              tools={currentPage === 'setup' && <FlowTools onOpenSettings={() => handleNavigate('settings')} onOpenCommandPalette={() => setCommandPaletteOpen(true)} />}
+              folder={saveFolder && folderInWords(saveFolder)}
+              cloudSaves={{ state: cloudBackupIndex.authoritative ? 'known' : cloudBackupIndex.error ? 'unreachable' : 'looking', items: [...cloudBackupIndex.byId.values()] }}
+              onGetCloudSave={getCloudSave}
               profiles={profiles}
               recentlyImportedProfile={recentlyImportedProfile}
               onRecentlyImportedConsumed={() => setRecentlyImportedProfile(null)}
@@ -3144,14 +3233,6 @@ function AppContent() {
               hostedBackupSignedIn={!!backupStatusData?.signedIn}
               hostedBackupSubscriptionStatus={backupStatusData?.subscriptionStatus}
               onOpenHostedBackup={() => handleNavigate('backup')}
-              onRestoreFromCloud={() => {
-                // Route to the Backup page where RestoreWizard is mounted,
-                // then open it. After the wizard completes the user lands on
-                // the Backup pane viewing the freshly-restored backup, which
-                // is the natural follow-up surface.
-                handleNavigate('backup');
-                setRestoreWizardOpen(true);
-              }}
               onPushProfileToCloud={
               hostedBackupSupported &&
               backupStatusData?.signedIn &&
@@ -3200,19 +3281,15 @@ function AppContent() {
                           } else {
                             showToast(
                               backupProviderKind === 'self-hosted'
-                                ? `"${profileName}" uploaded to your self-hosted backup service.`
-                                : backupProviderKind === 'endstate-cloud' ? `"${profileName}" backed up to cloud.` : `"${profileName}" uploaded to your backup service.`,
+                                ? `${quotedName(profileName)} uploaded to your self-hosted backup service.`
+                                : backupProviderKind === 'endstate-cloud' ? `${quotedName(profileName)} backed up to cloud.` : `${quotedName(profileName)} uploaded to your backup service.`,
                               'success',
                             );
                           }
                           void cloudBackupIndex.refresh();
                         } catch (err) {
                           const msg =
-                            err instanceof BackupCommandError
-                              ? `${err.code}: ${err.message}`
-                              : err instanceof Error
-                                ? err.message
-                                : String(err);
+                            err instanceof Error ? err.message : String(err);
                           showToast(`Push failed — ${msg}`, 'error');
                         } finally {
                           setPushDialogOpen(false);
@@ -3221,7 +3298,7 @@ function AppContent() {
                     }
                   : undefined
               }
-              onBack={() => { setActiveFlowPage(null); setFlowHasWork(prev => ({ ...prev, setup: false })); setRecentlyImportedProfile(null); setNativeDragAccepted(false); setSetupFlowResetKey(k => k + 1); setCurrentPage('landing'); }}
+              onBack={leaveSetup}
               resetKey={setupFlowResetKey}
               onFlowReset={() => { setFlowHasWork(prev => ({ ...prev, setup: false })); setRecentlyImportedProfile(null); }}
               onOpenProfilesFolder={handleOpenProfilesFolder}
@@ -3240,11 +3317,10 @@ function AppContent() {
               }}
               isRunning={isRunning}
               setupProgress={actionProgressByAction['setup'] ?? null}
-              liveAppEvents={liveAppEvents}
+              waitsFor={waitsFor}
+              liveAppEvents={joinAppEvents(liveAppEvents, setupRowsRef.current?.rows)}
               liveConfigEvents={liveConfigEvents}
-              applyOnlySupported={applyOnlySupported}
-              restoreTargetSupported={restoreTargetSupported}
-              manifestEntriesWord={ownFilesWord}
+              dryRun={settings.dryRunEnabled}
               profileInspectionSupported={state.capabilities?.data?.features?.profileInspection === true}
               onInspectProfile={(manifestPath) => inspectProfileContents(settings, manifestPath)}
               onReadProfilePackages={readProfilePackages}
@@ -3257,7 +3333,7 @@ function AppContent() {
                 setOverviewActionStatus('setup', 'running');
                 setOverviewActionProgress('setup', { message: 'Evaluating changes' });
                 try {
-                  const result = await handlePreviewFromOverview(profile, previewOptions.restoreIntent, previewOptions.destinationChoices);
+                  const result = await handlePreviewFromOverview(profile, previewOptions);
                   setOverviewActionStatus('setup', result.success === false ? 'error' : 'success');
                   setFlowHasWork(prev => ({ ...prev, setup: true }));
                   return result;
@@ -3275,7 +3351,8 @@ function AppContent() {
                 setOverviewActionStatus('setup', 'running');
                 setOverviewActionProgress('setup', { message: 'Applying setup...' });
                 try {
-                  const result = await handleApplyFromOverview(profile, restoreOptions);
+                  const run = () => handleApplyFromOverview(profile, restoreOptions);
+                  const result = await (settings.dryRunEnabled ? run() : whileWorkChanges('apply', run));
                   setOverviewActionStatus(
                     'setup',
                     result.success === false || result.failed > 0 || result.settings?.some(setting => setting.status === 'failed') ? 'error'
@@ -3288,35 +3365,33 @@ function AppContent() {
                   setOverviewRunningAction(null);
                 }
               }}
-              onUndoDryRun={async () => {
+              canSkipPendingUndo={engineSupportsCommandFlag(state.capabilities?.data, 'revert', '--skip-pending')}
+              onUndoDryRun={async (skipPending) => {
                 // An engine without the flag runs the real revert for this call.
                 const blocked = undoPreviewBlock(state.capabilities?.data);
                 if (blocked) throw new Error(blocked);
-                return runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run']);
-              }}
-              onUndoExecute={() => runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', [])}
-              onVerifyRun={async (profile, choicesPath, onlyAppIds, restoredModules) => {
-                const args = ['--profile', profile.path];
-                const selection = buildOnlyFlagValue(onlyAppIds);
-                if (selection) {
-                  if (!engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--only')) {
-                    throw new Error('This engine cannot verify just the selected apps.');
-                  }
-                  args.push('--only', selection);
+                setIsRunning(true);
+                try {
+                  return await runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run', ...(skipPending ? ['--skip-pending'] : [])]);
+                } finally {
+                  setIsRunning(false);
                 }
+              }}
+              onUndoExecute={async (skipPending) => {
+                setIsRunning(true);
+                try {
+                  return await runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', skipPending ? ['--skip-pending'] : []);
+                } finally {
+                  setIsRunning(false);
+                }
+              }}
+              onVerifyRun={async (profile, choicesPath, scope) => {
+                const args = ['--profile', profile.path, ...scopeArgs(scope, 'verify')];
                 if (choicesPath) {
                   if (!supportsDestinationChoices(state.capabilities?.data, 'verify')) {
                     throw new Error('This engine cannot verify the saved destination choices.');
                   }
                   args.push('--choices', choicesPath);
-                }
-                // Verify checks what the setup restored: nothing when settings restore was off, otherwise the selected modules.
-                // Files outside app settings stay out: a place that the setup names can be on another computer.
-                const restoredFilter = buildRestoreFilterValue(restoredModules);
-                if (restoredFilter) {
-                  if (engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--restore-filter')) args.push('--restore-filter', restoredFilter);
-                } else if (restoredModules && engineSupportsCommandFlag(state.capabilities?.data, 'verify', '--no-restore')) {
-                  args.push('--no-restore');
                 }
                 setIsRunning(true);
                 try {
@@ -3330,24 +3405,57 @@ function AppContent() {
               onRollbackRun={isUnixHost(hostOs) ? async (runId, dryRun) => {
                 setIsRunning(true);
                 try {
-                  const rollback = (args: string[]) => runEndstateOnce<EndstateEnvelope<EndstateRollbackData>>(settings, 'rollback', args);
-                  return runId
-                    ? await rollback(['--run-id', runId, '--enable-restore', dryRun ? '--dry-run' : '--confirm'])
-                    : await rollbackNewestRun(rollback, dryRun);
+                  return await runEndstateOnce<EndstateEnvelope<EndstateRollbackData>>(settings, 'rollback', ['--run-id', runId, '--enable-restore', dryRun ? '--dry-run' : '--confirm']);
                 } finally {
                   setIsRunning(false);
                 }
               } : undefined}
-              onUndoComplete={(data) => {
-                showToast(
-                  `Undid ${data.revertCount} ${data.revertCount === 1 ? 'setting' : 'settings'} successfully`,
-                  'success',
-                );
-              }}
+              onListGenerations={isUnixHost(hostOs) ? async () => {
+                setIsRunning(true);
+                try {
+                  return await runEndstateOnce<EndstateEnvelope<EndstateGenerationsData>>(settings, 'generations');
+                } finally {
+                  setIsRunning(false);
+                }
+              } : undefined}
+              onListSavedSetups={async () => (profilesDirectory ? await loadRunSummaries(profilesDirectory) : { runs: [] }).runs
+                .filter(({ summary }) => summary.mode === 'apply')
+                .map(({ summary: { stateRunId, profileName, timestamp } }) => ({ runId: stateRunId, profileName, timestamp }))}
+              onUndoComplete={(result) => showToast(result.title, result.title === 'Undo finished' ? 'success' : 'info')}
               pendingUndo={setupPendingUndo}
               onPendingUndoConsumed={() => setSetupPendingUndo(false)}
             />
-          </div>
+          </ScreenBoundary>
+        </div>
+        <div className="h-full" style={{ display: currentPage === 'manage' ? undefined : 'none' }}>
+          <ScreenBoundary onStart={() => void handleNavigate('landing')}>
+            <ManageScreen
+              settings={settings}
+              open={currentPage === 'manage'}
+              canLookForUpdates={engineHasCommand(state.capabilities?.data, 'updates')}
+              canUpdate={engineHasCommand(state.capabilities?.data, 'install-updates')}
+              keepsSaves={engineHasCommand(state.capabilities?.data, 'saves')}
+              onRunning={setUpdatingApps}
+              onRestarts={setRestartLine}
+              save={settings.scheduleManifestPath ?? ''}
+              saveMark={scheduleStatusData ? scheduleStatusData.lastRun?.timestampUtc ?? '' : null}
+              dailyCheck={scheduleSupported && !scheduleRegistrationBlocked
+                ? { on: settings.scheduleEnabled, busy: scheduleBusy, onChange: (on) => void handleScheduleToggle(on) }
+                : null}
+              saveSwitch={engineTakes(state.capabilities?.data, 'schedule', '--save-changes') ? {
+                on: scheduleStatusData ? scheduleStatusData.saveChanges === true : null,
+                busy: scheduleBusy,
+                onChange: (on) => void handleSaveChangesToggle(on),
+                daily: scheduleRegistrationBlocked ? { registered: false, ...scheduleRegistrationBlocked } : scheduleStatusData?.daily,
+                onLook: () => { if (scheduleStatusData?.daily?.reason === 'NOT_KNOWN') void refreshScheduleStatus(); },
+              } : null}
+              onChecked={(check) => { saveLastUpdateCheck(check); setLastUpdateCheck(check); }}
+              history={historyOpen}
+              onHistory={setHistoryOpen}
+              onSave={() => { setSaveAsked((times) => times + 1); void handleNavigate('save'); }}
+              onBack={() => void handleNavigate('landing')}
+            />
+          </ScreenBoundary>
         </div>
       </>
     );
@@ -3357,9 +3465,10 @@ function AppContent() {
     // Show error banner at top of any page when in error state
     const errorBanner = renderErrorBanner();
 
-    // Drift chip state from the engine's `schedule status` (pure mapping —
-    // no drift logic client-side). never-run/clean render nothing.
+    // State of the scheduled check from the engine's `schedule status` (pure mapping —
+    // no drift logic client-side).
     const scheduleDrift = driftStateFromStatus(scheduleStatusData);
+    const canManage = !state.capabilities || engineHasCommand(state.capabilities.data, 'scan');
     const configuredEndpointAction = !cloudInvitationAvailable && selfHostedEndpoint ? (
       <Button
         type="button"
@@ -3382,32 +3491,22 @@ function AppContent() {
               engineConnected={state.status !== 'error'}
               saveHasSession={flowHasWork.save}
               setupHasSession={flowHasWork.setup}
-              driftCount={scheduleDrift.kind === 'drift' ? scheduleDrift.count : undefined}
-              driftCheckedAt={'checkedAt' in scheduleDrift ? scheduleDrift.checkedAt : undefined}
-              driftCheckFailing={scheduleDrift.kind === 'failing'}
-              scheduleAttention={
-                scheduleDrift.kind === 'upload-pending' ||
-                scheduleDrift.kind === 'capture-pending' ||
-                scheduleDrift.kind === 'sign-in-required' ||
-                scheduleDrift.kind === 'subscription-required' ||
-                scheduleDrift.kind === 'setup-required' ||
-                scheduleDrift.kind === 'upload-uncertain' ||
-                scheduleDrift.kind === 'upload-failed' ||
-                scheduleDrift.kind === 'offline' ||
-                scheduleDrift.kind === 'local-only'
-                  ? scheduleDrift.kind
-                  : undefined
-              }
-              pendingUploadCount={scheduleStatusData?.pendingUpload?.count}
-              managedBackupService={backupProviderKind === 'endstate-cloud'}
-              backupProviderKind={backupProviderKind}
+              onSelectManage={() => void handleNavigate('manage')}
+              canManage={canManage}
+              lastUpdateCheck={lastUpdateCheck}
+              updatingApps={updatingApps}
+              restartLine={restartLine}
+              cameFrom={cameFromManage ? 'manage' : null}
+              notices={scheduleNotices(scheduleStatusData, { managed: backupProviderKind === 'endstate-cloud', providerKind: backupProviderKind, canManage })}
+              onNoticeAct={(act) => void handleNavigate(act === 'sign-in' ? 'auth' : act)}
             />
           </div>
         );
 
-      // Save and Setup are always mounted via renderPersistentFlows — skip here
+      // Save, Setup and Manage are always mounted via renderPersistentFlows — skip here
       case 'save':
       case 'setup':
+      case 'manage':
         return null;
 
       case 'auth':
@@ -3883,8 +3982,8 @@ function AppContent() {
                             <div>
                               <span className="text-muted-foreground">Status: </span>
                               <span className={`font-medium ${
-                                run.status === 'success' ? 'text-success' : 
-                                run.status === 'partial' || run.status === 'unknown' ? 'text-warning' : 'text-destructive'
+                                run.status === 'success' ? 'text-status-success' :
+                                run.status === 'partial' || run.status === 'unknown' ? 'text-status-warning' : 'text-status-danger'
                               }`}>
                                 {run.status === 'success' ? 'Success' : 
                                  run.status === 'partial' ? 'Partial' :
@@ -4085,17 +4184,19 @@ function AppContent() {
             <Card>
               <CardHeader>
                 <CardTitle>Engine Configuration</CardTitle>
-                <CardDescription className="flex items-center gap-2">
+                <CardDescription className="flex flex-wrap items-center gap-2">
                   Choose how to run the endstate engine
                   <span className="text-xs font-mono text-muted-foreground/70">
                     Endstate v{__APP_VERSION__}
                     {state.capabilities?.cliVersion && ` · engine v${state.capabilities.cliVersion}`}
                   </span>
+                  <LicencesLink />
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <RadioGroup
                   value={settings.engineMode}
+                  disabled={isAtWork}
                   onValueChange={(value: 'bundled' | 'path') => updateSettings({ engineMode: value })}
                 >
                   <div className="flex items-center space-x-2">
@@ -4114,13 +4215,14 @@ function AppContent() {
 
 
                 <div className="flex gap-2 pt-4">
-                  <Button onClick={loadInitialData}>
+                  <Button disabled={isAtWork} onClick={loadInitialData}>
                     Reload Engine
                   </Button>
-                  <Button variant="ghost" onClick={resetSettings}>
+                  <Button variant="ghost" disabled={isAtWork} onClick={resetSettings}>
                     Reset to Defaults
                   </Button>
                 </div>
+                {isAtWork && <p className="text-sm text-muted-foreground">Another run has to finish first</p>}
               </CardContent>
             </Card>
 
@@ -4286,6 +4388,7 @@ function AppContent() {
       case 'landing': return '';
       case 'save': return '';
       case 'setup': return '';
+      case 'manage': return 'Manage this computer';
       case 'report': return 'Reports';
       case 'settings': return 'Settings';
       case 'auth': return backupProviderKind === 'self-hosted' ? 'Self-hosted backup' : backupProviderKind === 'endstate-cloud' ? 'Endstate Cloud' : 'Backup service';
@@ -4301,6 +4404,7 @@ function AppContent() {
         onNavigate={handleNavigate}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         pageTitle={getPageTitle()}
+        history={engineHasCommand(state.capabilities?.data, 'saves') ? { open: historyOpen, onOpenChange: setHistoryOpen } : undefined}
         navIndicators={navIndicators}
         sidebarVisible={sidebarVisible}
         onToggleSidebar={handleToggleSidebar}
@@ -4309,7 +4413,9 @@ function AppContent() {
         showBackupNav={hostedBackupSupported}
       >
         {renderPersistentFlows()}
-        {renderPage()}
+        <ScreenBoundary key={currentPage} onStart={() => void handleNavigate('landing')}>
+          <Page render={renderPage} />
+        </ScreenBoundary>
       </AppShell>
 
       <NativeProfileDropFeedback visible={nativeDragAccepted && currentPage !== 'setup'} />
@@ -4319,7 +4425,8 @@ function AppContent() {
         onOpenChange={setCommandPaletteOpen}
         onNavigate={handleNavigate}
         showBackupNav={hostedBackupSupported}
-        onUndoSettings={() => {
+        showManageNav={engineHasCommand(state.capabilities?.data, 'scan')}
+        onUndoSettings={isAtWork ? undefined : () => {
           if (blockProfileImportNavigation()) return;
           setSetupPendingUndo(true);
           setCurrentPage('setup');
@@ -4434,7 +4541,7 @@ function AppContent() {
                 transition={{ delay: 0.4, duration: 0.6 }}
                 className="text-center space-y-1"
               >
-                <p className="text-lg font-semibold text-success">Profile saved</p>
+                <p className="text-lg font-semibold text-status-success">Profile saved</p>
                 <p className="text-sm text-muted-foreground">{savedProfileDisplayName}</p>
               </motion.div>
             </motion.div>
@@ -4485,9 +4592,9 @@ function AppContent() {
       <Dialog open={showDeleteProfileModal} onOpenChange={setShowDeleteProfileModal}>
         <DialogContent data-testid="delete-profile-modal" role="alertdialog">
           <DialogHeader>
-            <DialogTitle>Delete profile</DialogTitle>
+            <DialogTitle>Delete this save</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete <strong>{deleteProfileName}</strong>?
+              Are you sure you want to delete <strong>{quotedName(deleteProfileName)}</strong>?
               This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
@@ -4510,39 +4617,6 @@ function AppContent() {
         title={logViewerTitle}
         isLoading={logViewerLoading}
         error={logViewerError}
-      />
-
-      {/* The saved Capture target disappeared outside the app. */}
-      <ProfileMissingModal
-        open={!!profileMissingState}
-        onOpenChange={(open) => {
-          if (!open) setProfileMissingState(null);
-        }}
-        previousName={profileMissingState?.previousName ?? ''}
-        firstAvailableLabel={profileMissingState?.firstAvailableLabel ?? null}
-        hasCloudBackup={
-          // Best-effort "this missing profile may have a cloud backup" hint.
-          // The local profile is gone, so we only have its former name
-          // (not a path key to resolve by id) — a name match against the list
-          // is the right heuristic here. This is a discoverability nudge to the
-          // Backup pane, not the authoritative per-profile badge (which is
-          // id-based via `cloudEntryByKey`).
-          !!profileMissingState &&
-          cloudBackupIndex.index.has(profileMissingState.previousName)
-        }
-        onSwitchToFirstAvailable={() => {
-          profileMissingState?.onAccept();
-          setProfileMissingState(null);
-        }}
-        onRestoreFromCloud={() => {
-          setProfileMissingState(null);
-          // Route the user to the backup pane; they'll see the cloud-backed
-          // profile in the list and can pick a version to restore.
-          setCurrentPage('backup');
-        }}
-        onContinueWithoutProfile={() => {
-          setProfileMissingState(null);
-        }}
       />
 
       <Dialog
@@ -4612,6 +4686,7 @@ function App() {
   return (
     <ToastProvider>
       <UpdatePrompt />
+      <LeaveGuard />
       <AppContent />
     </ToastProvider>
   );
