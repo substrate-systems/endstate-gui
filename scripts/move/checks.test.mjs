@@ -7,7 +7,7 @@ import {
   menuProblems, questionProblems, readPlan, receiptProblems, resultProblems, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
 } from './checks.mjs';
 
-const row = (name, group, says = '') => ({ key: name, name, group, says });
+const row = (name, group, says = '', spoken = '') => ({ key: name, name, group, says, spoken });
 const programs = [
   { winget: 'Example.Reader', name: '^Reader$', before: 'Ready', after: 'Installed', installs: { flatpak: 'org.example.Reader' } },
   { winget: 'Example.Writer', name: '^(Writer|Cog$)', before: 'Need a replacement', choose: '^Cog$', acceptLicence: true, optionSays: ['password'], says: ['password'], after: 'Get these yourself' },
@@ -73,9 +73,10 @@ const CHECKS = {
     'an empty screen': () => failedProblems([]),
     'nothing installed': () => failedProblems([row('Writer', 'Did not come')]),
   }],
-  'the second look': [() => againProblems([row('Reader', 'Installed')], [row('Reader', 'Already here')]), {
-    'an empty first run': () => againProblems([], [row('Reader', 'Already here')]),
+  'the second look': [() => againProblems([row('Reader', 'Installed')], [row('Reader', 'Need a replacement', '', 'Reader, already here')]), {
+    'an empty first run': () => againProblems([], [row('Reader', 'Already here', '', 'Reader, already here')]),
     'an empty second screen': () => againProblems([row('Reader', 'Installed')], []),
+    'a program that is not here': () => againProblems([row('Reader', 'Installed')], [row('Reader', 'Ready', '', 'Reader, ready')]),
   }],
   'the second result': [() => installedTwice([row('Reader', 'Already here')]), { 'an empty screen': () => installedTwice([]) }],
   installs: [() => installProblems(fresh, after, programs), {

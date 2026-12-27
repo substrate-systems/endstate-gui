@@ -99,6 +99,15 @@ vm bash -s << 'EOF'
 set -euo pipefail
 cloud-init status --wait > /dev/null || [ $? -eq 2 ]
 sudo dnf install -y -q flatpak PackageKit polkit git nodejs webkitgtk6.0 xorg-x11-server-Xvfb
+echo '==> load the package lists of PackageKit'
+# PackageKit has lists of its own and reads them when it starts. If that fails, it only notes it in the journal, and then
+# answers for each package that there is none, without an error. The app then says that no source has Alacritty. On a
+# Fedora KDE desktop Discover loads the lists again; nothing does so here. The first answer and the journal show what a
+# computer has without this step. It can go when the engine tells "no lists yet" from "no such package".
+pkcon --plain resolve alacritty || true
+sudo journalctl --no-pager -u packagekit | tail -n 20
+sudo pkcon --plain refresh force
+pkcon --plain resolve alacritty | grep '^Available' || { echo '::error::PackageKit has no package lists, so this says nothing of the app.'; exit 1; }
 echo '==> install the app'
 sudo dnf install -y ./rehearsal/endstate.rpm
 sudo tee /etc/polkit-1/rules.d/00-rehearsal.rules > /dev/null << 'RULE'

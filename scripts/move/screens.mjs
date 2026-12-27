@@ -95,7 +95,8 @@ export async function openSave(session, card = null) {
 // The button that installs, or null when there is nothing to do.
 export const installButton = (session) => session.findBy(`${HELPERS} return all('[data-testid=setup-flow-apply]').find(free) ?? null;`);
 
-// The list of the apps: each group with its title, and each app with all that its row says.
+// The list of the apps: each group with its title, and each app with all that its row says. `spoken` is its name and where
+// it stands for a screen reader. An app with an answered question stays in the group of the question, wherever it stands.
 export async function readList(session, label) {
   if (!(await namesOf(session, '[aria-pressed=true]')).includes('List')) await press(session, 'List');
   return session.read(`${HELPERS}
@@ -105,7 +106,7 @@ export async function readList(session, label) {
         title: section.getAttribute('aria-label'),
         rows: all('li', section).map((row) => {
           const name = flat(row.querySelector('[data-app]').innerText);
-          return { key: row.querySelector('[data-app]').dataset.app, name, says: flat(row.innerText).replace(name, '').trim() };
+          return { key: row.querySelector('[data-app]').dataset.app, name, spoken: named(row.querySelector('[data-app]')), says: flat(row.innerText).replace(name, '').trim() };
         }),
       })),
       counts: legend ? all('b', legend).map((count) => Number(count.textContent)) : [],

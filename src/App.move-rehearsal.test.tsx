@@ -12,7 +12,7 @@ import { engine, installSetup, removeSetup } from './test/setup-app';
 import { NEW_RUN, UndoEngine } from './test/undo-engine';
 import { renderWithProviders } from './test/test-utils';
 // @ts-expect-error -- A script for Node, without types.
-import { groupProblems, linuxProblems, questionProblems, resultProblems, rowsOf, settingProblems } from '../scripts/move/checks.mjs';
+import { againProblems, groupProblems, linuxProblems, questionProblems, resultProblems, rowsOf, settingProblems, wordProblems } from '../scripts/move/checks.mjs';
 import plan from '../scripts/move/plan.json';
 // @ts-expect-error -- A script for Node, without types.
 import * as screens from '../scripts/move/screens.mjs';
@@ -73,14 +73,22 @@ it('goes through a setup, from the save to the undo', async () => {
     row('clock', 'Clock', { status: 'present' } as Partial<ApplyAction>),
     left('writer', 'Writer', 'unsupported_on_linux', 'stand_in', { suggestions }),
     left('service', 'Service Tool', 'unsupported_on_linux', 'no_match'),
+    left('terminal', 'Terminal', 'native_preview_required', 'same_app', { class: 'exact', native: { ref: 'terminal', package: 'terminal', transport: 'dnf5' } }),
   ];
+  // The run brings the apps, so the next look finds them.
+  let status = 'to_install';
   installSetup({ apps, modules: [{ id: 'apps.reader', name: 'Reader', owners: ['reader'] }] }, {
     capabilities: fedora,
     before: () => {
+      apps[0] = row('reader', 'Reader', { status } as Partial<ApplyAction>);
       const choices = engine.saved[engine.saved.length - 1] as Record<string, { alternative?: string }> | undefined;
-      if (choices?.['windows:winget:writer']?.alternative) apps[2] = row('writer', 'Cog', { ref: 'org.example.cog', mapping: { sourceId: 'windows:winget:writer', class: 'lossy', outcome: 'stand_in', alternative: 'cog', suggestions } } as Partial<ApplyAction>);
+      if (choices?.['windows:winget:writer']?.alternative) apps[2] = row('writer', 'Cog', { status, ref: 'org.example.cog', mapping: { sourceId: 'windows:winget:writer', class: 'lossy', outcome: 'stand_in', alternative: 'cog', suggestions } } as Partial<ApplyAction>);
     },
-    alter: (command, args, data) => (command === 'apply' && !args.includes('--dry-run') ? { ...data, stateRunId: NEW_RUN } : data),
+    alter: (command, args, data) => {
+      if (command !== 'apply' || args.includes('--dry-run')) return data;
+      status = 'present';
+      return { ...data, stateRunId: NEW_RUN };
+    },
   });
   const session = sessionOf();
   renderWithProviders(<App />);
@@ -90,7 +98,9 @@ it('goes through a setup, from the save to the undo', async () => {
   const before = await screens.readList(session, 'In this setup');
   expect(groupProblems(before)).toEqual([]);
   expect(rowsOf(before.groups).map(({ name, group }: { name: string; group: string }) => `${name}: ${group}`).sort())
-    .toEqual(['Clock: Already here', 'Reader: Ready', 'Service Tool: Stay behind', 'Writer: Need a replacement']);
+    .toEqual(['Clock: Already here', 'Reader: Ready', 'Service Tool: Stay behind', 'Terminal: Get these yourself', 'Writer: Need a replacement']);
+  const terminal = [{ winget: 'terminal', name: '^Terminal$', says: ['administrator password', 'sudo dnf install terminal'] }];
+  expect(wordProblems(rowsOf(before.groups), terminal, 'says')).toEqual([]);
   expect(await screens.isOn(session, 'Bring the settings')).toBe(false);
 
   const writer = { winget: 'writer', name: '^Writer$', choose: '^Cog$', optionSays: ['It writes text too'] };
@@ -104,9 +114,13 @@ it('goes through a setup, from the save to the undo', async () => {
   expect(resultProblems(await screens.titleOf(session))).toEqual([]);
   expect(groupProblems(result)).toEqual([]);
   expect(rowsOf(result.groups).filter(({ group }: { group: string }) => group === 'Installed')).toHaveLength(2);
+  expect(wordProblems(rowsOf(result.groups), terminal, 'says')).toEqual([]);
+  expect(result.groups.find(({ title }: { title: string }) => title.startsWith('Get these yourself'))?.rows.map(({ name }: { name: string }) => name)).toEqual(['Terminal']);
 
   await screens.press(session, 'Done');
   expect(await screens.openSave(session, card)).toBe(card);
+  // The list keeps an app with an answered question at its question, also when the app is here now.
+  expect(againProblems(rowsOf(result.groups), rowsOf((await screens.readList(session, 'In this setup')).groups))).toEqual([]);
   await screens.pressTestId(session, 'setup-flow-back');
   expect(await screens.undo(session, 'Undo changes')).toBe('Undo finished');
 }, TIME);

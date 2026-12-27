@@ -200,7 +200,7 @@ export function failedProblems(rows) {
 export function againProblems(first, again) {
   const installed = first.filter(({ group }) => group === 'Installed');
   if (installed.length === 0) return ['the first run installed nothing, so the second one shows nothing'];
-  return installed.filter(({ key }) => !again.some((row) => row.key === key && row.group === 'Already here')).map(({ name }) => `${name} was installed, and the app does not find it`);
+  return installed.filter(({ key }) => !again.some((row) => row.key === key && /, already here\b/.test(row.spoken))).map(({ name }) => `${name} was installed, and the app does not find it`);
 }
 
 // After a second run.
