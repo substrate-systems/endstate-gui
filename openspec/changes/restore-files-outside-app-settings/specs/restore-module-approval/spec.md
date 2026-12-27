@@ -160,12 +160,18 @@ The GUI SHALL list each `revert` result with status `kept` or `pending`, with it
 
 ### Requirement: Per-module restore selection during Apply
 
-When the user selects "Install apps and restore settings" and modules are available, the GUI SHALL display per-module checkboxes and pass selection as --restore-filter. Every module SHALL remain unchecked until the user explicitly selects it. When a selected module has an engine-reported `legacy_unverified` resolution, that same unchecked module selection SHALL be the explicit consent to use the legacy restore lane, and the GUI SHALL display the engine-authored compatibility warning before execution. The GUI SHALL NOT require an additional expert flag or silently exclude legacy modules.
+When the person turns the settings on, the GUI SHALL display per-module checkboxes and pass the selection as `--restore-filter`. The settings of the setup's apps SHALL start ticked, also those with a `legacy_unverified` resolution: turning the settings on is the yes to them. Settings that belong to no app, and the files that the setup writes itself, SHALL start without a tick. What the person unticked SHALL stay unticked. The GUI SHALL show the engine's compatibility warning before the run.
+
+#### Scenario: The settings of apps start ticked
+
+- **GIVEN** the setup has settings of two apps and one Windows settings module
+- **WHEN** the person turns the settings on
+- **THEN** the settings of both apps are ticked, and the Windows settings are not
 
 #### Scenario: Module selector appears with all unchecked
 
-- **GIVEN** preview result contains restoreModulesAvailable with entries
-- **WHEN** user selects "Install apps and restore settings"
+- **GIVEN** the setup has only settings that belong to no app
+- **WHEN** the person turns the settings on
 - **THEN** ConfigModuleSelector renders with all modules unchecked
 
 #### Scenario: Selected modules passed as --restore-filter
@@ -193,13 +199,18 @@ When the user selects "Install apps and restore settings" and modules are availa
 - **WHEN** ConfigModuleSelector renders
 - **THEN** human-readable display names are shown
 
+#### Scenario: Settings that the engine cannot compare start ticked too
+
+- **GIVEN** the engine reports the settings of an app as `legacy_unverified`
+- **WHEN** the person turns the settings on
+- **THEN** the settings are ticked, and the GUI shows the engine's compatibility warning for them
+
 #### Scenario: Legacy module remains available but unchecked
 
-- **GIVEN** preview reports a module resolution as `legacy_unverified`
-- **WHEN** user selects "Install apps and restore settings"
-- **THEN** the GUI displays the engine-authored compatibility warning for that module
-- **AND** leaves the module unchecked
-- **AND** permits the user to select it explicitly
+- **GIVEN** the person took the tick away from settings with a `legacy_unverified` resolution
+- **WHEN** the engine looks again
+- **THEN** the GUI leaves the module unchecked
+- **AND** permits the person to select it again
 
 #### Scenario: Unselected legacy module remains install-only
 

@@ -13,11 +13,11 @@ The setup preview list and the setup results list (a real run or a dry run) SHAL
 #### Scenario: Install failure and manual install
 - **WHEN** one app fails with the engine message "Installer exited with code 1603" and another needs a manual install
 - **THEN** both rows show under "Needs attention"
-- **AND** the failed row reads "Couldn't install this app", and the engine message is in its hover title, not in the row text
+- **AND** the failed row reads "Installer exited with code 1603", and "Couldn't install this app" when the engine sends no message
 
 #### Scenario: Failure in a dry run
 - **WHEN** an app fails in a dry run
-- **THEN** its row reads "Couldn't check this app", never "Couldn't install this app"
+- **THEN** its row has the engine message, or "Couldn't check this app" without one, and never "Couldn't install this app"
 
 #### Scenario: No failures
 - **WHEN** no row failed
