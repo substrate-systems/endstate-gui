@@ -10,7 +10,7 @@ import { causeSaid, personSentences } from './engine-sentence';
 import { knowsWarning, warningWords } from './engine-warnings';
 import { folderInWords } from './save-name';
 import { moduleName } from './module-names';
-import { isAbout, labelsOf, unreadBy, type Look, type Reason, type SaveRowKind } from './save-model';
+import { captureSourceName, isAbout, labelsOf, unreadBy, type Look, type Reason, type SaveRowKind } from './save-model';
 import { countSettingsPhrase, joinPhrases, NON_APP_SETTINGS_KINDS, SETTINGS_GROUP_COPY, settingsKind } from './settings-kind';
 import { asLine, withoutCommands } from './setup-text';
 import { packageCountPhrases, type SourceInventoryCounts } from './source-inventory';
@@ -123,7 +123,8 @@ const SAME_APP = 'excluded_same_app_left_out';
 const isNoted = (warning: CaptureWarning): boolean => unreadBy(warning) === null && knowsWarning(warning.code);
 
 /** Something that was there is not in the file, and no list of the receipt has it. */
-const NOT_WHOLE = new Set(['historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', 'capture_app_unreadable', 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP]);
+const UNREAD_APP = 'capture_app_unreadable';
+const NOT_WHOLE = new Set(['historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', UNREAD_APP, 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP]);
 
 /** A warning that this version does not know can mean that something is missing. */
 const unknownIn = (look: Look): CaptureWarning[] => look.warnings.filter((warning) => unreadBy(warning) === null && !knowsWarning(warning.code));
@@ -354,6 +355,18 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     leftOut: rows.filter((row) => row.state === 'out').length,
   };
   const system = counts.windows + counts.desktop + counts.other;
+  // The capture warning gives one identifiable entry per unread app. A failed source alone gives no app count.
+  const appWarnings = file?.warnings.filter(({ code }) => code === UNREAD_APP) ?? [];
+  const unreadApps = new Set(appWarnings.flatMap(({ driver, source, ref }) => ref ? JSON.stringify([source ?? driver, ref]) : [])).size;
+  const appSources = appWarnings.map(({ source, driver }) => captureSourceName(source ?? driver ?? ''));
+  const from = appSources.every((name): name is string => !!name) ? joinPhrases([...new Set(appSources)]) : '';
+  const appsNotRead = appWarnings.some(({ ref }) => !ref) ? 'some apps' : countOf(unreadApps, 'app', 'apps')[0];
+  const groups = file?.unreadSettingsGroups ?? 0;
+  const unread = [
+    ...answer.unread,
+    ...(appsNotRead ? [from ? `${appsNotRead} from ${from}` : appsNotRead] : []),
+    ...(groups > 0 ? [`all the settings in ${groups} ${groups === 1 ? 'group' : 'groups'}`] : []),
+  ];
   const ownersOf = (module: string | undefined) => {
     const those = rows.filter((row) => row.modules.includes(module ?? ''));
     const out = those.filter((row) => row.state === 'out' || !wants(row, module ?? ''));
@@ -362,7 +375,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
   const notes: Note[] = [
     // No row names a loss for it, and still something failed.
     ...(answer.problems.length > 0 && missing.length === 0 && gone.length === 0 ? [{ text: 'Endstate had a problem with some settings' }] : []),
-    ...answer.warnings.filter((warning) => isNoted(warning) && !(warning.code === 'excluded_settings_kept' && said.has(warning.moduleId ?? '')) && !(warning.code === SAME_APP && gone.length > 0 && table.lost.some(({ row, module }) => !module && isAbout(warning, row)))).map((warning) => ({
+    ...answer.warnings.filter((warning) => isNoted(warning) && !(file && warning.code === UNREAD_APP) && !(warning.code === 'excluded_settings_kept' && said.has(warning.moduleId ?? '')) && !(warning.code === SAME_APP && gone.length > 0 && table.lost.some(({ row, module }) => !module && isAbout(warning, row)))).map((warning) => ({
       text: textOf(warning, joinPhrases(ownersOf(warning.moduleId)) || rows.find((row) => isAbout(warning, row))?.name || (warning.code.startsWith('earlier_settings_') && warning.moduleId ? moduleName(warning.moduleId) : undefined), rows.some((row) => !row.on && isAbout(warning, row))), warning,
     })),
     // On the receipt no card says them.
@@ -379,11 +392,11 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
       ...(counts.apps > 0 && system > 0 ? [`${system} system ${system === 1 ? 'setting' : 'settings'}`] : []),
     ],
     missing, missingWords: wordsFor(missing, rows), stays, gone, lost, leftOut: leftOutNames, stillIn,
-    unreadWords: answer.unread.length > 0 ? `Endstate couldn't read ${joinPhrases([...answer.unread])}` : null,
+    unreadWords: unread.length > 0 ? `Endstate couldn't read ${joinPhrases(unread)}` : null,
     unsure, notes, problems: answer.problems,
     holdsFiles: [...answer.modules.values()].some(({ id, held, files }) => held === 'yes' && files > 0 && settingsKind(id) !== 'windows'),
-    title: gone.length > 0 || answer.unread.length > 0 ? 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved',
-    whole: [gone, missing, stays, stillIn, answer.unread, unsure, answer.problems].every((list) => list.length === 0) && !notes.some((note) => NOT_WHOLE.has(note.warning?.code ?? '')),
+    title: gone.length > 0 || answer.unread.length > 0 || appWarnings.length > 0 ? 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved',
+    whole: [gone, missing, stays, stillIn, unread, unsure, answer.problems].every((list) => list.length === 0) && !notes.some((note) => NOT_WHOLE.has(note.warning?.code ?? '')),
     where: to ? whereIs(to) : null,
   };
 }

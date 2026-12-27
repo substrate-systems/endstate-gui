@@ -2,7 +2,7 @@
  * A look at a setup, and the screen that it makes. The engine answers with every row of the setup, whatever the lists
  * are, so the screen needs one answer and the choices of the person, and nothing from an earlier answer.
  */
-import type { CommandWarning, ConfigResolution, EndstateApplyData, PortableSettingResult, RestoreEntryRow, RunScope, StayingItem } from '@/types';
+import type { CommandWarning, ConfigResolution, EndstateApplyData, PortableSettingResult, ProfileInspectionApp, RestoreEntryRow, RunScope, StayingItem } from '@/types';
 import { readBackendSetup, withoutBackendSetup } from './backend-setup';
 import { EngineEnvelopeError } from './engine-envelope-error';
 import { allEntries, joinAppActions, networkPlaceOf, waitsForYes } from './join-apps';
@@ -30,6 +30,8 @@ export interface SetupFile {
   staying?: readonly StayingItem[];
   /** The names of the settings in the file, by module key. */
   moduleNames?: Readonly<Record<string, string>>;
+  /** Names in the save, before the engine substitutes another app. */
+  savedApps?: readonly ProfileInspectionApp[];
   configModuleMap?: Record<string, string>;
   packageModuleMap?: Record<string, string[]>;
   /** What the engine said last of the one-time setup of a package manager. It says it only while the lists have an app that needs it. */
@@ -40,8 +42,8 @@ export interface SetupFile {
   runningOnUnix: boolean;
 }
 
-const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, moduleNames, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
-  ({ manifestHash, networkPaths, cannotCome, staying, moduleNames, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix });
+const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
+  ({ manifestHash, networkPaths, cannotCome, staying, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix });
 
 /** The engine's answer to a look, with one row in `actions` for each app. */
 export type SetupAnswer = SetupFile
@@ -274,6 +276,8 @@ const saidOf = ({ boxes, settings, own, undo, backendSetup, scope }: SetupScreen
   listsOf(scope),
   boxes.filter(({ ticked }) => ticked).flatMap(({ rows }) => allEntries(rows)!).map((entry) => [
     entry.id, entry.name, entry.ref, entry.driver, entry.source, entry.otherSource, networkPlaceOf(entry), entry.version, entry.status, entry.reason, entry.message,
+    entry.mapping?.outcome, entry.mapping?.sourceId, entry.mapping?.alternative, entry.mapping?.facts?.lose, entry.mapping?.note,
+    entry.mapping?.suggestions?.find(({ id }) => id === entry.mapping?.alternative)?.facts?.lose,
   ]),
   settings.filter(({ id }) => scope.selectedModules.includes(id)).map(({ id, note, partly, asked = [], captures, preferences }) => [
     id, note, partly, asked.map(({ folder, chosen, options }) => [folder, chosen, options.map((option) => option.id)]), captures.map((item) => [item.captureId, item.resolution, stateOf(item)]), preferences.map((item) => [item.id, stateOf(item)]),

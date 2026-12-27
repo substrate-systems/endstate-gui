@@ -3,7 +3,7 @@ import { Pill } from '@/components/ui/pill';
 import { Legend, StepHeading, Tools, type View } from '../board/parts';
 import { useRoom } from '../board/room';
 import { AppIcons } from '../board/tray';
-import { boardItem, GROUP_IDS, groupTitle, legendOf, listOrder, placeOf, trayOrder, type SetupGroup, type SetupRow } from './rows';
+import { appDifferences, boardItem, GROUP_IDS, groupTitle, legendOf, listOrder, placeOf, trayOrder, type SetupGroup, type SetupRow } from './rows';
 import { SetupCard } from './setup-card';
 import { SetupList, type SetupListGroup } from './setup-list';
 
@@ -60,12 +60,18 @@ export function useAppsView(rows: SetupRow[]): AppsView {
 }
 
 /** The heading, with one line about what is in view. In the list it is small, because the list needs the room. */
-export function AppsHeading({ apps, sub, system, step, crowded, children }: { apps: AppsView; sub: ReactNode; system: string; step: string; /** More than usual stands above the buttons. */ crowded?: boolean; children: ReactNode }) {
+export function AppsHeading({ apps, rows, sub, system, step, crowded, children }: { apps: AppsView; rows: readonly SetupRow[]; sub: ReactNode; system: string; step: string; /** More than usual stands above the buttons. */ crowded?: boolean; children: ReactNode }) {
   const { small } = useRoom();
+  const differences = appDifferences(rows);
   let line = sub;
   if (apps.search.trim() && apps.found.size === 0) line = 'No app has this name';
   else if (apps.filter && ABOUT[apps.filter]) line = ABOUT[apps.filter]!.text(system);
-  return <StepHeading step={step} sub={line} small={apps.view === 'list' || (crowded && small)}>{children}</StepHeading>;
+  return (
+    <StepHeading step={step} sub={line} small={apps.view === 'list' || (crowded && small)}>
+      {children}
+      {differences && <span className="block pt-1.5 text-[14px] font-medium tracking-normal text-muted-foreground">{' '}{differences}</span>}
+    </StepHeading>
+  );
 }
 
 interface SetupAppsProps {

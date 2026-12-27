@@ -77,6 +77,8 @@ export interface Look {
   /** The places that were read, and the names of those that could not be. */
   read: ReadonlySet<string>;
   unread: readonly string[];
+  /** Settings groups whose capture warnings say that something could not be read. */
+  unreadSettingsGroups: number;
   /** Apps that the engine saw and does not know: they are not known to be in the file. */
   unplaced: readonly string[];
   /** Each name of an app that is here and not in the list, in small letters. */
@@ -169,6 +171,7 @@ function readModule(id: string, module: CaptureConfigModule | undefined, name: s
 /** What the sources of the discovery look at. */
 const LOOKED_AT: Record<string, string> = {
   'arch-explicit': 'pacman', 'debian-explicit': 'apt', 'rpm-explicit': 'dnf', 'zypper-explicit': 'zypper', 'flatpak-applications': 'Flatpak',
+  apt: 'apt', dnf: 'dnf', pacman: 'pacman', zypper: 'zypper',
   'snap-applications': 'Snap', 'snap-applications-experimental': 'Snap', 'nix-user-profile': 'Nix', 'endstate-profile': 'the apps that Endstate installed',
   'xdg-desktop-applications': 'the menu of apps', 'catalog-executables': 'the folders with programs',
   'catalog-config-paths': 'the folders with settings', 'home-manager-live-settings': 'the folders with settings', uninstall_list: 'the list of installed programs',
@@ -184,12 +187,16 @@ const UNREAD: Record<string, string> = {
   desktop_settings_not_read: 'the settings of your desktop', snap_command_evidence_unavailable: 'a part of Snap',
 };
 
+/** A source name a person can read. A new source's ID is not a label. */
+export function captureSourceName(source: string): string | undefined {
+  const name = sourceName(source);
+  return ownEntry(LOOKED_AT, source) ?? (name !== source ? name : undefined);
+}
+
 /** The place that a warning says could not be read, or null for another warning. */
 export function unreadBy(warning: Pick<CaptureWarning, 'code' | 'source' | 'driver'>): string | null {
   if (warning.code === 'source_failed' || warning.code === 'capture_source_unavailable') {
-    const place = warning.source ?? warning.driver ?? '';
-    const name = ownEntry(LOOKED_AT, place) ?? sourceName(place);
-    return (name === place ? oneLine(place.replace(/-/g, ' ')) : name) || 'one of the places with apps';
+    return captureSourceName(warning.source ?? warning.driver ?? '') ?? 'one of the places with apps';
   }
   return ownEntry(UNREAD, warning.code) ?? null;
 }
@@ -265,6 +272,7 @@ export function readAnswer(answer: SaveAnswer): Look {
   const unresolved = answer.discovery?.unresolved ?? [];
   const sources = answer.discovery?.sources ?? [];
   const failed = sources.filter((source) => source.state === 'failed').map((source) => unreadBy({ code: 'source_failed', source: source.id }));
+  const unreadSettings = warnings.filter(({ code }) => code === 'settings_not_saved' || code === 'setting_unreadable');
   return {
     rows, modules, here,
     leftAlong: new Set(others.filter((warning) => warning.code === 'excluded_preferences_left_out').map((warning) => warning.moduleId ?? '')),
@@ -274,6 +282,7 @@ export function readAnswer(answer: SaveAnswer): Look {
     read: new Set(sources.filter((source) => source.state === 'succeeded').map((source) => source.id)),
     // The warning says the same as the state. An answer that has only one of them is as clear.
     unread: [...new Set([...failed, ...others.map(unreadBy)].filter((name): name is string => name !== null))],
+    unreadSettingsGroups: new Set(unreadSettings.flatMap(({ moduleId }) => moduleId ? qualifiedModuleId(moduleId) : [])).size,
     unplaced: [...new Set(unresolved.filter((item) => item.package === undefined).map((item) => oneLine(item.displayName) || oneLine(item.id)))],
     namesElsewhere: new Set(unresolved.flatMap((item) => [item.displayName, item.id, item.package, ...(item.evidence ?? []).map((fact) => fact.ref)]).flatMap((name) => name?.toLowerCase() || [])),
   };

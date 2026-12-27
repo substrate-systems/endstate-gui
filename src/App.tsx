@@ -2261,8 +2261,10 @@ function AppContent() {
     const previewSuccess = applyResult.envelope?.success === true;
     const previewError = applyResult.envelope?.error;
     const hasConfigTerminalData = (envelopeData?.configResolutions?.length ?? 0) > 0;
-    // Without the names the preview still stands, so a failed look into the file only leaves them out.
-    const inspection = !knownFile && envelopeData && state.capabilities?.data?.features?.profileInspection === true && needsModuleNames(envelopeData)
+    // Applying a choice replaces the action's name. Keep the saved names before someone picks a replacement.
+    const hasReplacements = envelopeData?.actions?.some(({ mapping }) =>
+      mapping?.outcome === 'stand_in' || mapping?.suggestions?.some(({ sameApp }) => !sameApp));
+    const inspection = !knownFile && envelopeData && state.capabilities?.data?.features?.profileInspection === true && (hasReplacements || needsModuleNames(envelopeData))
       ? await inspectProfileContents(settings, profilePath).catch(() => undefined)
       : undefined;
     // A preview that failed can have settings to show, and no apps.
@@ -2271,6 +2273,7 @@ function AppContent() {
       ...setupPlan,
       ownWord,
       moduleNames: moduleNamesOf(envelopeData ?? {}, inspection),
+      savedApps: inspection?.apps,
       configModuleMap: envelopeData?.configModuleMap,
       packageModuleMap: envelopeData?.packageModuleMap,
       runningOnUnix: isUnixHost(hostOs),

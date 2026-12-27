@@ -6,7 +6,7 @@ import { quotedName } from '@/lib/setup-text';
 import { cn } from '@/lib/utils';
 import { Picture } from '../board/picture';
 import { CommandToCopy } from './command-to-copy';
-import { boardItem, TAKE_BACK, tickLabel, type SetupRow } from './rows';
+import { boardItem, replacementText, TAKE_BACK, tickLabel, type SetupRow } from './rows';
 import { optionTitle, SetupOptions } from './setup-option';
 import { WithCommands } from './with-commands';
 
@@ -33,6 +33,8 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, anchor, onC
         </div>
       </div>
       <DialogDescription className="sr-only">{item.spoken}</DialogDescription>
+      {row.replacement && <p className="mt-3.5 text-[14px] [overflow-wrap:anywhere]">{replacementText(row)}</p>}
+      {row.less?.reason && <p className="mt-3.5 whitespace-pre-line text-[14px] [overflow-wrap:anywhere]">{row.less.reason}</p>}
       {row.what && <p className="mt-3.5 text-[14px] leading-snug text-muted-foreground">{row.what}</p>}
       {row.word && <p className="mt-3.5 break-words text-[14px]">{row.word}</p>}
       {row.note && <p className="mt-3.5 whitespace-pre-line break-words rounded-xl bg-foreground/[0.06] px-3.5 py-2.5 text-[14px] leading-snug"><WithCommands text={row.note} /></p>}

@@ -64,7 +64,7 @@ export function SetupBoard(props: SetupBoardProps) {
 
   return (
     <Column onKeyDown={apps.onKeyDown} aria-busy={busy} tight={crowded && apps.view === 'icons'}>
-      <AppsHeading apps={apps} sub={sub} system={system} step="ready" crowded={crowded}>{headingOf(rows, other, !!obstacle)}</AppsHeading>
+      <AppsHeading apps={apps} rows={rows} sub={sub} system={system} step="ready" crowded={crowded}>{headingOf(rows, other, !!obstacle)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="In this setup" busy={busy} onTick={whenIdle(onTick)} onChoose={whenIdle(onChoose)} onOpenLink={onOpenLink} />
       <SetupParts parts={busy ? parts.map((part) => ({ ...part, busy })) : parts} />
       <StepButtons

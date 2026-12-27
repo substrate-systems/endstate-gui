@@ -7,7 +7,7 @@ import { useRoom } from '../board/room';
 import { AppArea, FOCUS } from '../board/tray';
 import { CommandToCopy } from './command-to-copy';
 import { once } from './press';
-import { boardItem, LEAVE_OUT, type SetupRow } from './rows';
+import { boardItem, LEAVE_OUT, replacementText, type SetupRow } from './rows';
 import { WithCommands } from './with-commands';
 
 /** What the person chose for an app, or how much there is to choose. */
@@ -63,6 +63,8 @@ const Row = memo(function Row({ row, stop, busy, onOpen, onTick }: RowProps) {
         >
           {row.name}
         </button>
+        {row.replacement && <span className="block [overflow-wrap:anywhere]">{replacementText(row)}</span>}
+        {row.less && <span className="block">{row.less.text}</span>}
         {row.word && <span className="block break-words">{row.word}</span>}
         <span id={id} className="block">
           {row.lines.map((line) => (
@@ -75,7 +77,7 @@ const Row = memo(function Row({ row, stop, busy, onOpen, onTick }: RowProps) {
         {/* Above the button that covers the row. */}
         {row.command && <CommandToCopy command={row.command} tabIndex={tab} className="relative z-10" />}
       </span>
-      {answer && <span className="max-w-[40%] shrink-0 break-words pt-2 text-right text-[13px] text-muted-foreground">{answer}</span>}
+      {answer && !row.replacement && <span className="max-w-[40%] shrink-0 break-words pt-2 text-right text-[13px] text-muted-foreground">{answer}</span>}
     </li>
   );
 });

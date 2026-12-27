@@ -25,7 +25,7 @@ import { cameBack, cameBackText, hasPlainEnd, sameTogether } from './came-back';
 import { isLost, isToldAsLoss, lostSettings, MANY, OWN_FILES, settingsNews, stayedAfter, type NewsLine, type StayedOut, type VersionNews } from './run-rows';
 import { countRows, LEFT } from './rows';
 import { useSetupCheck } from './setup-check';
-import { SetupParts, type SetupPartInfo } from './setup-part';
+import { BRING_SETTINGS_LABEL, SetupParts, type SetupPartInfo } from './setup-part';
 import { SetupResult } from './setup-result';
 import { SetupSteps } from './setup-steps';
 import { wayBack } from './way-back';
@@ -122,7 +122,7 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
     const words = isLossTold ? '' : formatRestoreCounts(counts, { preview: dryRun });
     counted.push({
       id: 'settings', label: 'Settings',
-      text: isLossTold ? 'What happened to the other settings' : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : ranModules.length > 0 ? 'What happened to the settings' : 'The settings stayed off'),
+      text: isLossTold ? 'What happened to the other settings' : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : ranModules.length > 0 || result.settingsStayedOff ? 'What happened to the settings' : 'The settings stayed off'),
       details: {
         title: 'Settings after this setup',
         content: (
@@ -244,6 +244,10 @@ export function SetupFinished(props: SetupFinishedProps) {
       extra={onVerify && check.button}
       crowded={setup.state !== 'none' || declinedSetup}
       above={<>
+        <div className="mx-auto max-w-[680px] space-y-1 break-words text-center text-[13px] text-muted-foreground">
+          <p>A save of your apps does not include documents, photos, mail, browser bookmarks, browser passwords or app licences. Keep the old computer until you have checked the new one.</p>
+          {result.settingsStayedOff && !result.dryRun && <p>The settings stayed off. Turn on “{BRING_SETTINGS_LABEL}” before you set up again.</p>}
+        </div>
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
         {setup.state !== 'none' && (
           <BackendSetupNotice setup={setup} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>

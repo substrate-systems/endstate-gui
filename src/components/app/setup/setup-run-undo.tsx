@@ -4,7 +4,7 @@ import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, PortableSetti
 import { SetupSettingResults } from '../intent/destination-setup-details';
 import { UndoFacts } from '../intent/undo-facts';
 import {
-  asked, finishesRestore, previewRunFiles, revertChanges, rollbackCanRun, rollbackHasChanges, rollbackNotes, runChangedApps, undoRunFiles,
+  asked, finishesRestore, PACKAGE_LEFT, previewRunFiles, revertChanges, rollbackCanRun, rollbackHasChanges, rollbackNotes, runChangedApps, undoRunFiles,
   type FilesUndo, type RevertResult,
 } from '@/lib/run-undo';
 import { engineRefusal, refusalText } from '@/lib/undo-refusal';
@@ -29,7 +29,7 @@ interface SetupRunUndoProps {
   runId?: string;
   /** The run's own data shows that it restored settings or files. */
   restored?: boolean;
-  /** Called when a confirmed undo has reversed a part of the run, so that no screen describes that part as done. */
+  /** Called when a confirmed undo takes part of the run back or closes it with apps kept on purpose. */
   onUndone?: () => void;
   /** Called around a confirmed undo, so that the person stays until its result is here. */
   onUndoing?: (undoing: boolean) => void;
@@ -123,7 +123,8 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
       setAppsTried(nextTried);
       setFiles(nextFiles);
       const next = resultOf(nextRollback, nextTried, nextFiles, !dryRun);
-      const apps = next.apps === 'undone';
+      const apps = next.apps === 'undone' || (next.apps === 'closed' && appsReady
+        && nextRollback?.envelope?.data?.warnings?.some(({ code }) => code === PACKAGE_LEFT));
       const reverted = next.settings === 'undone';
       if (!dryRun && (apps || reverted)) onUndone?.();
     } finally {

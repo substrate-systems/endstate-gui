@@ -166,12 +166,15 @@ export function rollbackFoundNoRun(result: RollbackResult): boolean {
   return result.envelope?.error?.code === 'GENERATION_NOT_FOUND';
 }
 
+export const PACKAGE_LEFT = 'package_left';
+
 /** What the engine says about a rollback, once each: its error can repeat one warning or several. */
 export function rollbackNotes(result: RollbackResult | null | undefined): string[] {
   const message = result && !result.success ? engineRefusal(result).message : undefined;
   // The engine's own rollback result repeats the apply's note about the user bin folder (engines before 2.35.7).
   // An undo may have removed the commands that note advises about, so it is not shown as current.
-  return [...new Set(result?.envelope?.data?.warnings?.filter((warning) => warning.code !== 'user_bin_not_on_path' && !message?.includes(warning.message)).map((warning) => warningWords(warning)))];
+  return [...new Set(result?.envelope?.data?.warnings?.filter((warning) => warning.code !== 'user_bin_not_on_path' && !message?.includes(warning.message)).map((warning) =>
+    warning.code === PACKAGE_LEFT ? warning.message : warningWords(warning)))];
 }
 
 /** What the engine warns of in an answer of `revert`: an earlier restore that stopped before its end, and what can be unfinished. */

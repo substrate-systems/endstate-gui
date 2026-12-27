@@ -5,7 +5,7 @@
  * only the engine can know that.
  */
 import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
-import { revertChanges, revertNotes, rollbackNotes, type FilesUndo, type RollbackResult } from './run-undo';
+import { PACKAGE_LEFT, revertChanges, revertNotes, rollbackNotes, type FilesUndo, type RollbackResult } from './run-undo';
 import { EDITED, engineRefusal, entriesOf, needsRecovery, pendingUndoItems, settingName, undoNotes, type UndoRefusal } from './undo-refusal';
 
 export interface UndoFact {
@@ -131,14 +131,15 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
     const wentBack = switched || removed.length > 0 || preferences('reverted') > 0;
     const closed = answer.success && !!data && !data.partial;
     failed = !answer.success;
-    const stays = stayed.length > 0 || ['kept', 'skipped', 'failed'].some(preferences);
     const warns = (code: string) => !!data?.warnings?.some((warning) => warning.code === code);
+    const packagesStay = stayed.length > 0 || warns(PACKAGE_LEFT);
+    const stays = packagesStay || ['kept', 'skipped', 'failed'].some(preferences);
     changed = wentBack || warns('interrupted_restore_undone');
     // Only a warning names what the engine kept of an interrupted restore.
     partly = stays || !!data?.partial || warns('setting_conflict');
     appsPart = !closed ? 'open' : stays ? 'closed' : 'undone';
     say(
-      switched && `${stayed.length ? 'The other packages' : 'Packages'} returned to their state before this setup`,
+      switched && `${packagesStay ? 'The other packages' : 'Packages'} returned to their state before this setup`,
       ...removed.map(({ ref, id }) => `Removed · ${nameApp(ref, id)}`),
       ...stayed.map((ref) => `Failed to remove · ${nameApp(ref)}`),
       counted(preferences('reverted'), 'app preference', 'was put back.', 'were put back.'),

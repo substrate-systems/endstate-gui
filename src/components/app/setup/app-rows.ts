@@ -16,6 +16,7 @@ import type { AppLine } from '@/lib/setup-rows';
 import { asLine, oneLine, plainName, quotedName, withQuotedTexts } from '@/lib/setup-text';
 import { LEAVE_OUT, type SetupChoice, type SetupGroup, type SetupLine, type SetupOption, type SetupRow, TAKE_BACK } from './rows';
 import { ownEntry } from '@/lib/own-entry';
+import { splitPackageIdentity } from '@/lib/source-inventory';
 
 /** One app, with what a press on it changes. */
 export interface AppRow extends SetupRow {
@@ -46,6 +47,31 @@ const factsOf = (facts: MappingFacts | undefined): Partial<SetupOption> => ({
   what: oneLine(facts?.what) || undefined, lose: oneLine(facts?.lose) || undefined, need: oneLine(facts?.need) || undefined,
   todo: oneLine(facts?.do) || undefined, risk: oneLine(facts?.risk) || undefined,
 });
+
+/** The mapped action has the replacement's name. Inspection names the app that was saved. */
+function savedName(row: ApplyAction, savedApps: AppRowsInput['answer']['savedApps']): string | undefined {
+  const candidates = savedApps?.filter(({ manifestAppId }) => manifestAppId === row.id) ?? [];
+  const ref = splitPackageIdentity(row.mapping?.sourceId)?.name.toLowerCase();
+  const byRef = ref ? candidates.filter(({ packageRefs }) => packageRefs.some((name) => name.toLowerCase() === ref)) : [];
+  const names = new Set((byRef.length ? byRef : candidates).map(({ displayName }) => plainName(displayName)).filter(Boolean));
+  return names.size === 1 ? [...names][0] : undefined;
+}
+
+function differencesOf(row: ApplyAction, { answer, live }: Pick<AppRowsInput, 'answer' | 'live'>): Pick<SetupRow, 'replacement' | 'less'> {
+  const { mapping, status } = row;
+  if (!mapping || row.selected === false || !(status === 'present' || status === 'installed' || (!live && status === 'to_install'))) return {};
+  const { outcome, alternative, facts, suggestions, note } = mapping;
+  const replacement = outcome === 'stand_in' && !!alternative;
+  const chosen = alternative ? suggestions?.find(({ id }) => id === alternative) : undefined;
+  const loss = outcome === 'partial' || outcome === 'same_app' || replacement ? chosen?.facts?.lose?.trim() || facts?.lose?.trim() : undefined;
+  return {
+    ...(replacement && { replacement: { original: savedName(row, answer.savedApps) } }),
+    ...(outcome === 'partial' || loss ? { less: {
+      text: live ? status === 'present' ? 'comes with less' : 'came with less' : 'would come with less',
+      reason: loss || note?.trim() || undefined,
+    } } : {}),
+  };
+}
 
 /** What a person can choose for an app, and the question that it answers. */
 interface Question { group: 'replace' | 'licence' | 'self' | 'out'; choice: SetupChoice }
@@ -212,12 +238,14 @@ export interface AppRowsInput {
   screen: Pick<SetupScreen, 'blocks' | 'settings'>;
   /** What the one-time setup of a package manager does: this run asks for it, or it waits for the person. */
   setup: 'none' | 'asked' | 'waits';
-  answer: Pick<SetupAnswer, 'actions' | 'configModuleMap' | 'packageModuleMap'>;
+  answer: Pick<SetupAnswer, 'actions' | 'configModuleMap' | 'packageModuleMap' | 'savedApps'>;
   /** The saved choices, by source. Absent when this engine takes none, so there is nothing to choose. */
   matches?: DestinationChoices;
   /** The name of the system here. */
   system: string;
   restores: boolean;
+  /** The actions came from a live run. */
+  live?: boolean;
 }
 
 /** What the one-time setup means for a run that changes nothing, or that can ask for it. */
@@ -225,7 +253,7 @@ export const setupIn = ({ state }: SetupScreen['backendSetup'], canAsk = true): 
   (state === 'none' ? 'none' : state === 'can-set-up' && canAsk ? 'asked' : 'waits');
 
 /** Every app of the setup once. A row that the engine made for settings is no app. */
-export function appRows({ screen, setup, answer, matches, system, restores }: AppRowsInput): AppRow[] {
+export function appRows({ screen, setup, answer, matches, system, restores, live }: AppRowsInput): AppRow[] {
   const names = programNames(answer.actions);
   const seen = new Map<string, number>();
 
@@ -265,6 +293,7 @@ export function appRows({ screen, setup, answer, matches, system, restores }: Ap
     return {
       key: count === 1 ? row.id : `${row.id} ${count}`,
       action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId,
+      ...((group === 'ready' || group === 'here') && differencesOf(row, { answer, live })),
       what: oneLine(mapping?.facts?.what) || undefined,
       word: row.thisApp ? THIS_APP_TEXT.replace(/\.$/, '') : isBehindSetup && home === 'ready' ? 'Needs the one-time setup first'
         // The title of its group says that the look failed. Only a reason is news.
