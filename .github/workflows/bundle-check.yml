@@ -207,7 +207,8 @@ jobs:
       - name: Tauri bundle check (no signing, no publish)
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
-        run: npm run tauri build -- --bundles appimage,deb,rpm --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        # Without --verbose the log does not say why the tool that packs the AppImage failed.
+        run: npm run tauri build -- --verbose --bundles appimage,deb,rpm --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - uses: ./.github/actions/audit-linux-packages
         with:

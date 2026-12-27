@@ -163,8 +163,8 @@ async function inPart<T>(user: User, name: RegExp, act: InDialog<T>): Promise<T>
   await user.keyboard('{Escape}');
   return result;
 }
-/** Opens the settings of the setup, does something there, and closes them. */
-export const inSettings = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See them: (?!This setup |\d+ notes )/, act);
+/** Opens the settings of the setup, does something there, and closes them. The notice of the one-time setup has a list of its own. */
+export const inSettings = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See them: (?!This setup |\d+ notes |.* a setup that happens once )/, act);
 /** The same with the files that the setup writes itself. */
 export const inOwn = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See them: This setup (writes|checks) /, act);
 const settingsBox = (dialog: HTMLElement, name: string) => within(dialog).queryByRole('checkbox', { name: new RegExp(`^${name}`) });
