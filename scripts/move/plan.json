@@ -46,7 +46,7 @@
     },
     {
       "kind": "a program with a sentence and no package",
-      "winget": "NSSM.NSSM", "name": "^(NSSM|Non-Sucking)",
+      "winget": "WinFsp.WinFsp", "name": "^WinFsp\\b",
       "before": "Stay behind", "says": ["Stays on Windows"], "after": "Did not come"
     },
     {
