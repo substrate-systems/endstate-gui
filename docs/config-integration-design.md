@@ -167,7 +167,7 @@ When profile contains configs, show inline choice before running:
 ○ Install apps only (default — UX guardrail)
 ● Install apps and restore settings
 
-Settings are backed up first. You can revert at any time.
+Settings are backed up first, and Undo brings them back.
 ```
 
 Controls `--EnableRestore` flag. Sticky per session.

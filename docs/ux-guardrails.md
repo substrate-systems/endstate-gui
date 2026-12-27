@@ -80,6 +80,8 @@ Default (non-advanced) UI must never expose:
 
 If explanation requires jargon, it belongs in **Advanced Mode** or documentation.
 
+**Exception:** the group of what a setup writes or checks itself shows file paths, registry keys and network places. It appears only when a setup writes or checks something outside its known apps, and a person cannot agree to a file that they do not see.
+
 ---
 
 ### ❌ Treating Normal Outcomes as Errors

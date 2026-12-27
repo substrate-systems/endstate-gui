@@ -51,7 +51,7 @@ Once stored, add both as GitHub Actions secrets on the `endstate-gui` repo. The 
 2. Name: `TAURI_SIGNING_PRIVATE_KEY`. Value: the full contents of `endstate-updater.key` (including `untrusted comment:` header).
 3. Name: `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Value: the password from Step 1.
 
-The release workflow will consume these as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` env vars during `tauri build`.
+The release workflow will consume these as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` env vars in its signing step, which runs after `tauri build`. No other step receives them.
 
 ## Step 3 — Update `tauri.conf.json`
 
