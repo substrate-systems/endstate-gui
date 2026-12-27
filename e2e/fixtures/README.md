@@ -4,6 +4,12 @@
 
 The `tauri.ts` fixture provides context-level `__TAURI__` and `__ENDSTATE_MOCK_ENGINE__` mocks for E2E tests that require these APIs to be available **before** page creation.
 
+## The wide font
+
+`wide-font/` has DejaVu Sans, cut down to the characters that the tests show, with its licence. Many Linux systems use
+it when a page names no font that they have, and it is wider than the fonts of Windows and macOS.
+`helpers/wide-font.ts` shows the app in it, so a test about room measures the same on every machine.
+
 ## Profile inspection fixture
 
 `profile_inspect.fixture.json` is the deterministic long-profile response for

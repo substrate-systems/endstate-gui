@@ -38,7 +38,9 @@ export const test = base.extend<TauriFixtures>({
               }
             };
           }
-          return { exitCode: 0, envelope: { success: true, data: {} } };
+          // A capture on a computer without apps.
+          const data = command === 'capture' ? { appsIncluded: [], modulesWithoutApp: [] } : {};
+          return { exitCode: 0, envelope: { success: true, data } };
         }
       };
     });

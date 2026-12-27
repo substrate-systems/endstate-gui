@@ -1,8 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { installKit } from './helpers/mock-engine';
 import { installTauriMock } from './helpers/tauri-mock';
+import { openSetupOf, openSetupPart, runSetup } from './helpers/ui-mode';
 
 const previewMessage = 'Preview warning from the completed dry-run envelope.';
 const liveMessage = 'Live warning from the completed apply envelope.';
+/** A single sentence stands without its stop on every line. */
+const lineOf = (message: string) => message.replace(/\.$/, '');
 
 async function seedDryRunOff(page: Page) {
   await page.addInitScript(() => {
@@ -18,11 +22,12 @@ async function openSetup(page: Page, includeLiveWarning: boolean) {
   await installTauriMock(page, {
     initialProfileFiles: ['C:\\test\\profiles\\warning-profile.jsonc'],
   });
+  await installKit(page);
   await seedDryRunOff(page);
 
   await page.addInitScript(({ includeLiveWarning, previewMessage, liveMessage }) => {
     (window as any).__LIVE_APPLY_ARGS__ = null;
-    (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+    (window as any).__ENDSTATE_MOCK_ENGINE__ = (window as any).__E2E_MOCK_KIT__.engine({
       runEndstateStreaming: async (
         _settings: unknown,
         command: string,
@@ -71,7 +76,7 @@ async function openSetup(page: Page, includeLiveWarning: boolean) {
             ? {
                 warnings: [
                   {
-                    code: 'possible_duplicate',
+                    code: 'two_copies_installed',
                     message: previewMessage,
                     driver: 'chocolatey',
                     ref: 'git.install',
@@ -82,7 +87,7 @@ async function openSetup(page: Page, includeLiveWarning: boolean) {
               ? {
                   warnings: [
                     {
-                      code: 'optional_driver_unavailable',
+                      code: 'other_copy_installed',
                       message: liveMessage,
                       driver: 'winget',
                       ref: 'Git.Git',
@@ -100,39 +105,34 @@ async function openSetup(page: Page, includeLiveWarning: boolean) {
           ndjsonEvents: [item],
         };
       },
-    };
+    });
   }, { includeLiveWarning, previewMessage, liveMessage });
 
   await page.goto('/');
   await page.waitForLoadState('networkidle');
-  await page.getByTestId('intent-setup').click();
-  await page.getByTestId('profile-card-warning-profile').click();
-  await expect(page.getByText('Preview complete')).toBeVisible({ timeout: 10_000 });
+  await openSetupOf(page, 'warning-profile');
 }
 
 test.describe('Command warnings', () => {
   test('shows preview warnings and replaces them with warnings from a real apply', async ({ page }) => {
     await openSetup(page, true);
 
-    const previewRegion = page.getByRole('region', { name: 'Command warnings' });
-    await expect(previewRegion.getByText(previewMessage, { exact: true })).toBeVisible();
+    const note = (text: string) => page.getByRole('button', { name: `See them: ${lineOf(text)}` });
+    await expect(note(previewMessage)).toBeVisible();
+    await expect((await openSetupPart(page, /Preview warning/)).getByRole('region', { name: 'Command warnings' })).toContainText(lineOf(previewMessage));
+    await page.keyboard.press('Escape');
 
-    await page.getByTestId('setup-flow-apply').click();
-
-    const liveRegion = page.getByRole('region', { name: 'Command warnings' });
-    await expect(liveRegion.getByText(liveMessage, { exact: true })).toBeVisible();
-    await expect(page.getByText(previewMessage, { exact: true })).toHaveCount(0);
+    await runSetup(page);
+    await expect(note(liveMessage)).toBeVisible();
+    await expect(page.getByText(lineOf(previewMessage))).toHaveCount(0);
     expect(await page.evaluate(() => (window as any).__LIVE_APPLY_ARGS__)).not.toContain('--dry-run');
   });
 
   test('clears stale preview warnings when the live envelope omits warnings', async ({ page }) => {
     await openSetup(page, false);
 
-    await expect(page.getByText(previewMessage, { exact: true })).toBeVisible();
-    await page.getByTestId('setup-flow-apply').click();
-
-    await expect(page.getByText('Setup complete')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByRole('region', { name: 'Command warnings' })).toHaveCount(0);
-    await expect(page.getByText(previewMessage, { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `See them: ${lineOf(previewMessage)}` })).toBeVisible();
+    await runSetup(page);
+    await expect(page.getByRole('button', { name: /^See them: / })).toHaveCount(0);
   });
 });

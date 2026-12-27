@@ -31,7 +31,7 @@ test.describe('Error Retry Flow - UX Contracts', () => {
       (window as any).__ENDSTATE_MOCK_ENGINE__ = {
         runEndstateStreaming: async (settings: any, command: string, args: string[], onEvent: Function) => {
           if (command === 'capabilities') {
-            return { exitCode: 0, envelope: { success: true, data: { commands: ['capture', 'apply', 'verify', 'report'] } } };
+            return { exitCode: 0, envelope: { success: true, data: { commands: ['capture', 'apply', 'verify', 'report'], features: { captureNames: true } } } };
           }
           if (command === 'report') {
             return { exitCode: 0, envelope: { success: true, data: { hasState: false } } };
@@ -93,7 +93,8 @@ test.describe('Error Retry Flow - UX Contracts', () => {
                   success: true,
                   data: {
                     counts: { totalFound: 1, included: 1, skipped: 0, filteredRuntimes: 0, filteredStoreApps: 0, sensitiveExcludedCount: 0 },
-                    appsIncluded: [{ id: 'App1', source: 'winget' }],
+                    appsIncluded: [{ id: 'App1', source: 'winget', excludeId: 'winget:App1', names: ['winget:App1'], moduleIds: [] }],
+                    modulesWithoutApp: [],
                     outputPath: 'C:\\test\\profiles\\captured.jsonc'
                   }
                 }
@@ -117,14 +118,12 @@ test.describe('Error Retry Flow - UX Contracts', () => {
     await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible();
   });
 
-  test('Capture page loads with button enabled', async ({ page }) => {
+  test('Save looks for the apps by itself and offers a way on', async ({ page }) => {
     // Navigate to Save/Capture flow
     await goToCapturePage(page);
 
-    // In the intent-based design, the save flow has a "Start scan" button
-    const scanButton = page.locator('[data-testid="save-flow-start-scan"]');
-    await expect(scanButton).toBeVisible();
-    await expect(scanButton).toBeEnabled();
+    // The mock computer has no apps, or its look fails: the screen has one button for either.
+    await expect(page.getByRole('button', { name: /^(Look again|Try again|Save)$/ })).toBeEnabled({ timeout: 15000 });
   });
 
   test('Apply page shows profile selector', async ({ page }) => {

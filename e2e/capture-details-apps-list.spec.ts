@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { forceAdvancedMode } from './helpers/ui-mode';
+import { forceAdvancedMode, openSaveScreen, saveButton } from './helpers/ui-mode';
 import { installTauriMock } from './helpers/tauri-mock';
 
 /**
@@ -8,13 +8,7 @@ import { installTauriMock } from './helpers/tauri-mock';
  * Prevents regression where capture results show no apps even when
  * appsIncluded exists in the envelope.
  *
- * Updated for ADR-001 intent-based UI:
- * 1. Navigate to Save flow via intent-save card
- * 2. Start scan via save-flow-start-scan
- * 3. After scan completes, verify apps are shown inline in the save flow
- *
- * The old ActionDetailsModal path (overview-card-capture -> capture-details-button)
- * has been replaced by inline app rendering in the SaveFlow component.
+ * Save looks for the apps when it opens, and shows each as an icon with its name.
  */
 test.describe('Capture Details Apps List - Regression Prevention', () => {
   // Fixture apps matching real engine schema
@@ -36,7 +30,7 @@ test.describe('Capture Details Apps List - Regression Prevention', () => {
       (window as any).__ENDSTATE_MOCK_ENGINE__ = {
         runEndstateStreaming: async (settings: any, command: string, args: string[], onEvent: Function, options?: any) => {
           if (command === 'capabilities') {
-            return { exitCode: 0, envelope: { success: true, data: { commands: ['capture', 'apply', 'verify', 'report'] } }, ndjsonEvents: [] };
+            return { exitCode: 0, envelope: { success: true, data: { commands: ['capture', 'apply', 'verify', 'report'], features: { captureNames: true } } }, ndjsonEvents: [] };
           }
           if (command === 'report') {
             return { exitCode: 0, envelope: { success: true, data: { hasState: false } }, ndjsonEvents: [] };
@@ -48,7 +42,8 @@ test.describe('Capture Details Apps List - Regression Prevention', () => {
               data: {
                 outputPath: 'C:\\test\\profiles\\captured.jsonc',
                 counts: { totalFound: fixtureApps.length, included: fixtureApps.length, skipped: 0 },
-                appsIncluded: fixtureApps.map((a: any) => ({ id: a.id, source: a.source })),
+                appsIncluded: fixtureApps.map((a: any) => ({ id: a.id, source: a.source, excludeId: `winget:${a.id}`, names: [`winget:${a.id}`], moduleIds: [] })),
+                modulesWithoutApp: [],
               },
             };
             return { exitCode: 0, envelope, ndjsonEvents: [] };
@@ -62,51 +57,20 @@ test.describe('Capture Details Apps List - Regression Prevention', () => {
     await page.waitForLoadState('networkidle');
   });
 
-  test('REGRESSION: Capture results show apps list when appsIncluded exists (not empty state)', async ({ page }) => {
-    // Navigate to Save flow via intent landing
-    await page.click('[data-testid="intent-save"]');
-
-    // Wait for Save flow to appear
-    await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
-
-    // Start scan
-    await page.click('[data-testid="save-flow-start-scan"]');
-
-    // Wait for scan to complete - "Scan complete" text appears
-    await expect(page.locator('text=Scan complete')).toBeVisible({ timeout: 15000 });
-
-    // CRITICAL ASSERTION: Apps should be visible in the results
-    // The save flow shows "Found N apps" text
-    await expect(page.locator(`text=Found ${FIXTURE_APPS.length} apps`)).toBeVisible();
-
-    // Verify at least one fixture app ID is visible in the list
-    // The SaveFlow uses formatAppIdentity which renders the app ID
-    await expect(page.locator('text=7zip.7zip')).toBeVisible();
-
-    // CRITICAL ASSERTION: The filter pill (button) showing app count should be visible
-    await expect(page.locator(`button:has-text("${FIXTURE_APPS.length} apps")`)).toBeVisible();
+  test('REGRESSION: Save shows every app of appsIncluded (not an empty state)', async ({ page }) => {
+    await openSaveScreen(page);
+    await expect(page.getByRole('heading', { name: `Save ${FIXTURE_APPS.length} apps` })).toBeVisible();
+    await expect(page.locator('[data-app]')).toHaveCount(FIXTURE_APPS.length);
   });
 
-  test('Capture results show correct app count after scan', async ({ page }) => {
-    // Navigate to Save flow via intent landing
-    await page.click('[data-testid="intent-save"]');
-
-    // Wait for Save flow to appear
-    await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
-
-    // Start scan
-    await page.click('[data-testid="save-flow-start-scan"]');
-
-    // Wait for scan to complete
-    await expect(page.locator('text=Scan complete')).toBeVisible({ timeout: 15000 });
-
-    // Verify the summary shows correct count (5 apps)
-    await expect(page.locator(`text=Found ${FIXTURE_APPS.length} apps`)).toBeVisible();
-
-    // Verify the filter pill shows correct count
-    await expect(page.locator(`button:has-text("${FIXTURE_APPS.length} apps")`)).toBeVisible();
-
-    // Verify the Save file button is available
-    await expect(page.locator('[data-testid="save-flow-save-file"]')).toBeVisible();
+  test('Save says how many apps it holds, and which package each one is', async ({ page }) => {
+    await openSaveScreen(page);
+    await expect(page.getByRole('button', { name: `${FIXTURE_APPS.length} to save` })).toBeVisible();
+    await page.locator('[data-app]').first().click();
+    await expect(page.getByRole('dialog')).toContainText('7zip.7zip');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[data-app]').first()).toBeFocused();
+    await expect(saveButton(page)).toBeEnabled();
   });
 });

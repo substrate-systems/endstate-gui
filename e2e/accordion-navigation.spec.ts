@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { installKit } from './helpers/mock-engine';
 import { installTauriMock } from './helpers/tauri-mock';
 
 /**
@@ -29,13 +30,14 @@ test.describe('Flow Navigation', () => {
         read_text_file: '{}',
       }
     });
+    await installKit(page);
 
     await page.addInitScript(() => {
       // Mock engine with capture and apply support
-      (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+      (window as any).__ENDSTATE_MOCK_ENGINE__ = (window as any).__E2E_MOCK_KIT__.engine({
         runEndstateStreaming: async (settings: any, command: string, args: string[], onEvent: Function) => {
           if (command === 'capabilities') {
-            return { exitCode: 0, envelope: { success: true, data: { commands: ['capture', 'apply', 'report'] } } };
+            return { exitCode: 0, envelope: { success: true, data: { commands: ['capture', 'apply', 'report'], features: { captureNames: true } } } };
           }
           if (command === 'report') {
             return { exitCode: 0, envelope: { success: true, data: { hasState: false } } };
@@ -49,7 +51,8 @@ test.describe('Flow Navigation', () => {
                 data: {
                   outputPath: 'C:\\test\\setup.jsonc',
                   counts: { totalFound: 1, included: 1, skipped: 0 },
-                  appsIncluded: [{ id: 'Discord.Discord', name: 'Discord', driver: 'winget' }],
+                  appsIncluded: [{ id: 'Discord.Discord', name: 'Discord', source: 'winget', excludeId: 'winget:Discord.Discord', names: ['winget:Discord.Discord'], moduleIds: [] }],
+                  modulesWithoutApp: [],
                 }
               }
             };
@@ -74,7 +77,7 @@ test.describe('Flow Navigation', () => {
           }
           return { exitCode: 0, envelope: { success: true, data: {} } };
         }
-      };
+      });
     });
 
     await page.goto(baseURL || '/');

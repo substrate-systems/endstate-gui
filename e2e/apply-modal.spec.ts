@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { installMockEngine } from './helpers/mock-engine';
-import { openApp, previewTestProfile } from './helpers/ui-mode';
+import { installButton, openApp, openSetupOf, setupCounts } from './helpers/ui-mode';
 
 /**
  * Setup Flow Tests -- verifies the intent-based setup flow:
- * Landing -> "Set up this computer" -> profile selection -> auto-preview -> results
+ * Landing -> "Set up this computer" -> a save -> the look at this computer -> the board
  *
  * Key mock patterns:
  * - Use initialProfileFiles (serializable) for profile discovery
@@ -31,17 +31,16 @@ test.describe('Setup Flow - All Already Installed', () => {
     await expect(page.locator('[data-testid="setup-flow-back"]')).toBeVisible();
   });
 
-  test('selecting a profile auto-starts preview and shows results', async ({ page }) => {
-    await previewTestProfile(page);
-    await expect(page.locator('text=Preview complete')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^\d+ present$/ })).toBeVisible();
+  test('opening a save starts the look and shows what is here', async ({ page }) => {
+    await openSetupOf(page);
+    await expect(setupCounts(page)).toContainText('2 already here');
   });
 
-  test('shows "all apps already present" when nothing to install', async ({ page }) => {
-    await previewTestProfile(page);
-    await expect(page.getByRole('button', { name: /^\d+ present$/ })).toBeVisible();
-    // No "Apply changes" button when nothing to install
-    await expect(page.locator('[data-testid="setup-flow-apply"]')).not.toBeVisible();
+  test('has nothing to press but Done when every app is here', async ({ page }) => {
+    await openSetupOf(page);
+    await expect(setupCounts(page)).toContainText('2 already here');
+    await expect(installButton(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
   });
 });
 
@@ -57,9 +56,9 @@ test.describe('Setup Flow - With Failures', () => {
     await openApp(page, baseURL);
   });
 
-  test('preview shows results even when some items would fail', async ({ page }) => {
-    await previewTestProfile(page);
-    await expect(page.locator('text=/to install/i').first()).toBeVisible();
+  test('shows what can come even when one app would fail', async ({ page }) => {
+    await openSetupOf(page);
+    await expect(setupCounts(page)).toContainText('1 ready');
   });
 });
 
@@ -74,9 +73,9 @@ test.describe('Setup Flow - Pending Installs (Preview)', () => {
     await openApp(page, baseURL);
   });
 
-  test('shows Apply changes button when preview finds apps to install', async ({ page }) => {
-    await previewTestProfile(page);
-    await expect(page.locator('text=/to install/i').first()).toBeVisible();
-    await expect(page.locator('[data-testid="setup-flow-apply"]')).toBeVisible();
+  test('has one button that says how much comes', async ({ page }) => {
+    await openSetupOf(page);
+    await expect(setupCounts(page)).toContainText('1 ready');
+    await expect(installButton(page)).toHaveText('Install 1 app');
   });
 });

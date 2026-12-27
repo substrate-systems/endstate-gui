@@ -1,4 +1,5 @@
 import { Page } from '@playwright/test';
+import { brokenRules } from '../../src/test/answer-rules';
 import { installTauriMock } from './tauri-mock';
 
 /**
@@ -25,23 +26,82 @@ const DEFAULT_CAPABILITIES = ['capture', 'apply', 'verify', 'report'];
 export interface MockEngineKit {
   /** Response for the startup `capabilities`/`report` calls, or null for any other command. */
   startup(command: string, capabilities?: string[]): unknown | null;
+  /**
+   * The engine that Set up needs, around a scripted one: its capabilities have the flags of a look, `plan` knows the
+   * file, and a look has every row of the setup and says of each that the run has it. The files that the list of modules
+   * counts get their rows. An answer that no engine gives (`answer-rules.ts`) makes the spec fail.
+   * Without one-shot calls of its own it answers `capabilities` and `plan`, and takes every save file that it is asked about.
+   */
+  engine<T extends { runEndstateStreaming: (...args: any[]) => Promise<any>; runEndstateOnce?: (...args: any[]) => Promise<any> }>(scripted: T): T;
   /** Streams one NDJSON event to the app, then waits `delayMs` when it is above 0. */
   emitter(onEvent: Function | undefined, options: any, delayMs?: number): (evt: unknown) => Promise<void>;
   /** A completed run with this envelope `data`. */
   result(data: unknown, outcome?: { exitCode: number; success: boolean }): unknown;
 }
 
-function installKit(page: Page, defaultCapabilities: string[]): Promise<void> {
-  return page.addInitScript((defaultCapabilities) => {
+/** Exposes the kit. `installEngineMocks` does it too, with the Tauri mock. */
+export function installKit(page: Page, defaultCapabilities: string[] = DEFAULT_CAPABILITIES): Promise<void> {
+  return page.addInitScript(({ defaultCapabilities, rules }) => {
+    const brokenRules = new Function(`return (${rules})`)() as (answer: unknown, about: { isLook: boolean }) => string[];
     const kit: MockEngineKit = {
       startup(command: string, capabilities?: string[]) {
         if (command === 'capabilities') {
-          return { exitCode: 0, envelope: { success: true, data: { commands: capabilities ?? defaultCapabilities } }, ndjsonEvents: [] };
+          return { exitCode: 0, envelope: { success: true, data: { commands: capabilities ?? defaultCapabilities, features: { captureNames: true } } }, ndjsonEvents: [] };
         }
         if (command === 'report') {
           return { exitCode: 0, envelope: { success: true, data: { hasState: false } }, ndjsonEvents: [] };
         }
         return null;
+      },
+      engine(scripted) {
+        const answer = (command: string, data: unknown) => {
+          const envelope = { schemaVersion: '1.0', cliVersion: 'mock-1.0.0', command, runId: 'mock-run', timestampUtc: '2025-01-01T00:00:00.000Z', success: true, data, error: null };
+          return { success: true, envelope, stdout: JSON.stringify(envelope), stderr: '', exitCode: 0 };
+        };
+        const once = async (_settings: unknown, command: string, args: string[] = []) => {
+          if (command === 'plan') return answer(command, {});
+          if (command === 'profile' && args[0] === 'validate') return answer(command, { valid: true, errors: [] });
+          if (command === 'profile' && args[0] === 'inspect' && /\.(endstate|zip)$/i.test(args[1] ?? '')) return answer(command, {});
+          if (command === 'capabilities') return answer(command, { supportedSchemaVersions: { min: '1.0', max: '1.0' }, commands: { capture: {}, verify: {}, report: {}, revert: { flags: ['--dry-run'] } } });
+          return { success: false, error: { kind: 'engine_unavailable_web', message: `The mock engine does not answer ${command}.`, command } };
+        };
+        const lists = ['--choices', '--only', '--restore-filter', '--show-left-out'];
+        return {
+          ...scripted,
+          runEndstateOnce: async (settings: unknown, command: string, args: string[] = []) => {
+            const result = await (scripted.runEndstateOnce ?? once)(settings, command, args) as any;
+            const data = result.envelope?.data;
+            if (command === 'plan' && data) data.manifest = { hash: 'mock-hash' };
+            if (command === 'capabilities' && data) {
+              const flagsOf = (name: string) => data.commands?.[name]?.flags ?? [];
+              data.commands = {
+                ...(Array.isArray(data.commands) ? {} : data.commands),
+                plan: { supported: true, flags: [...lists, ...flagsOf('plan')] },
+                apply: { supported: true, flags: [...lists, '--dry-run', '--enable-restore', '--expect-manifest-hash', ...flagsOf('apply')] },
+              };
+              data.features = { restoreFilter: { manifestEntries: '_manifest' }, captureNames: true, profileArchives: true, ...data.features };
+            }
+            return result;
+          },
+          runEndstateStreaming: async (settings: unknown, command: string, args: string[] = [], ...rest: unknown[]) => {
+            const result = await scripted.runEndstateStreaming(settings, command, args, ...rest);
+            const data = result?.envelope?.data;
+            if (command !== 'apply' || !args.includes('--show-left-out') || !data) return result;
+            const restores = args.includes('--enable-restore');
+            const say = (rows: any[] = [], selected = restores) => rows.map((row) => ({ selected, ...row }));
+            const given: any[] = data.restoreEntries ?? [];
+            const files = (data.restoreModulesAvailable ?? []).filter(({ id }: any) => !given.some((row) => (row.module ?? row.claimedModule) === id))
+              .flatMap(({ id, entryCount }: any) => Array.from({ length: entryCount }, (_, at) => (
+                { type: 'copy', module: id, source: `./configs/${id}/${at}.json`, target: `C:\\test\\settings\\${id}\\${at}.json` })));
+            const answered = {
+              ...data, actions: say(data.actions, true), settings: data.settings && say(data.settings),
+              restoreEntries: say([...given, ...files]), configResolutions: data.configResolutions && say(data.configResolutions),
+            };
+            const broken = brokenRules(answered, { isLook: true });
+            if (broken.length > 0) throw new Error(`No engine gives this answer: ${broken.join('; ')}`);
+            return { ...result, envelope: { ...result.envelope, data: answered } };
+          },
+        };
       },
       emitter(onEvent: Function | undefined, options: any, delayMs = 0) {
         return async (evt: unknown) => {
@@ -55,7 +115,7 @@ function installKit(page: Page, defaultCapabilities: string[]): Promise<void> {
       },
     };
     (window as any).__E2E_MOCK_KIT__ = kit;
-  }, defaultCapabilities);
+  }, { defaultCapabilities, rules: String(brokenRules) });
 }
 
 /**
@@ -64,7 +124,7 @@ function installKit(page: Page, defaultCapabilities: string[]): Promise<void> {
  */
 export async function installEngineMocks(page: Page, opts: { settings?: Record<string, unknown> } = {}): Promise<void> {
   await installTauriMock(page, { initialProfileFiles: [TEST_PROFILE_FILE] });
-  await installKit(page, DEFAULT_CAPABILITIES);
+  await installKit(page);
   if (opts.settings) {
     await page.addInitScript((settings) => {
       localStorage.setItem('test:endstate-gui-settings', JSON.stringify(settings));
@@ -122,7 +182,7 @@ export async function installMockEngine(page: Page, opts: MockEngineOptions): Pr
       w.__APPLY_RESOLVER__ = null;
     }
 
-    w.__ENDSTATE_MOCK_ENGINE__ = {
+    w.__ENDSTATE_MOCK_ENGINE__ = kit.engine({
       runEndstateStreaming: async (_settings: any, command: string, args: string[], onEvent: Function, options?: any) => {
         const startup = kit.startup(command, opts.capabilities);
         if (startup) return startup;
@@ -186,6 +246,6 @@ export async function installMockEngine(page: Page, opts: MockEngineOptions): Pr
           ndjsonEvents: items,
         };
       },
-    };
+    });
   }, opts);
 }

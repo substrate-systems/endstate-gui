@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { installKit } from './helpers/mock-engine';
 import { installTauriMock } from './helpers/tauri-mock';
+import { openSetupOf, setupCounts } from './helpers/ui-mode';
 
 /**
  * Flow Results Display Tests (replaces Collapsed Status Strip tests)
@@ -9,8 +11,8 @@ import { installTauriMock } from './helpers/tauri-mock';
  *
  * There are no collapsed cards, status strips, or card dividers.
  * These tests verify the equivalent behavior:
- *   1) Setup flow shows results after preview completes
- *   2) Navigating back to profiles resets the result state
+ *   1) Set up shows what the look found
+ *   2) The way back forgets it
  *   3) Layout is consistent across flows
  *
  * NOTE: Uses initialProfileFiles (serializable) instead of function-based
@@ -22,9 +24,10 @@ test.describe('Flow Results Display', () => {
     await installTauriMock(page, {
       initialProfileFiles: ['C:\\test\\profiles\\test-profile.jsonc'],
     });
+    await installKit(page);
 
     await page.addInitScript(() => {
-      (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+      (window as any).__ENDSTATE_MOCK_ENGINE__ = (window as any).__E2E_MOCK_KIT__.engine({
         runEndstateStreaming: async (settings: any, command: string, args: string[], onEvent: Function, options?: any) => {
           if (command === 'capabilities') {
             return { exitCode: 0, envelope: { success: true, data: { commands: ['capture', 'apply', 'verify', 'report'] } }, ndjsonEvents: [] };
@@ -71,74 +74,31 @@ test.describe('Flow Results Display', () => {
           }
           return { exitCode: 0, envelope: { success: true, data: {} }, ndjsonEvents: [] };
         }
-      };
+      });
     });
 
     await page.goto(baseURL || '/');
     await page.waitForLoadState('networkidle');
   });
 
-  test('setup flow shows preview results after completion', async ({ page }) => {
-    // Navigate to setup flow
-    await expect(page.locator('[data-testid="intent-setup"]')).toBeVisible({ timeout: 10000 });
-    await page.locator('[data-testid="intent-setup"]').click();
-    await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible({ timeout: 5000 });
-
-    // Wait for profile discovery then select the profile card to start preview
-    await expect(page.locator('[data-testid="profile-card-test-profile"]')).toBeVisible({ timeout: 10000 });
-    await page.locator('[data-testid="profile-card-test-profile"]').click();
-
-    // Wait for preview to complete - shows "Preview complete"
-    await expect(page.locator('text=Preview complete')).toBeVisible({ timeout: 10000 });
-
-    // Verify result summary shows counts
-    await expect(page.locator('text=/to install.*already present|already present/i')).toBeVisible({ timeout: 3000 });
+  test('shows what the look found', async ({ page }) => {
+    await openSetupOf(page);
+    // The counts are also about an app that has no event.
+    await expect(setupCounts(page)).toContainText('1 ready');
+    await expect(setupCounts(page)).toContainText('1 already here');
   });
 
-  test('navigating back to profiles resets result state', async ({ page }) => {
-    // Navigate to setup flow
-    await expect(page.locator('[data-testid="intent-setup"]')).toBeVisible({ timeout: 10000 });
-    await page.locator('[data-testid="intent-setup"]').click();
-    await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible({ timeout: 5000 });
+  test('forgets the setup on the way back to the saves and to the start', async ({ page }) => {
+    await openSetupOf(page);
+    await page.getByTestId('setup-flow-back').click();
+    await expect(setupCounts(page)).toHaveCount(0);
+    await expect(page.getByTestId('profile-card-test-profile')).toBeVisible();
 
-    // Wait for profile discovery then select profile and wait for preview
-    await expect(page.locator('[data-testid="profile-card-test-profile"]')).toBeVisible({ timeout: 10000 });
-    await page.locator('[data-testid="profile-card-test-profile"]').click();
-    await expect(page.locator('text=Preview complete')).toBeVisible({ timeout: 10000 });
-
-    // Click "Back to profiles" button to return to profile list
-    await page.click('button:has-text("Back to profiles")');
-
-    // Verify we're back to the profile list (result is gone)
-    await expect(page.locator('text=Preview complete')).not.toBeVisible({ timeout: 3000 });
-    await expect(page.locator('[data-testid="profile-card-test-profile"]')).toBeVisible({ timeout: 3000 });
-  });
-
-  test('re-entering setup flow after back-to-landing shows fresh state', async ({ page }) => {
-    // Navigate to setup flow
-    await expect(page.locator('[data-testid="intent-setup"]')).toBeVisible({ timeout: 10000 });
-    await page.locator('[data-testid="intent-setup"]').click();
-    await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible({ timeout: 5000 });
-
-    // Wait for profile discovery then select profile and wait for preview
-    await expect(page.locator('[data-testid="profile-card-test-profile"]')).toBeVisible({ timeout: 10000 });
-    await page.locator('[data-testid="profile-card-test-profile"]').click();
-    await expect(page.locator('text=Preview complete')).toBeVisible({ timeout: 10000 });
-
-    // Navigate all the way back to landing
-    // First back to profiles
-    await page.click('button:has-text("Back to profiles")');
-    await expect(page.locator('[data-testid="profile-card-test-profile"]')).toBeVisible({ timeout: 3000 });
-
-    // Then back to landing
-    await page.locator('[data-testid="setup-flow-back"]').click();
-    await expect(page.locator('h1:has-text("Endstate")')).toBeVisible({ timeout: 5000 });
-
-    // Re-enter setup flow - should show profile list, not old results
-    await page.locator('[data-testid="intent-setup"]').click();
-    await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('[data-testid="profile-card-test-profile"]')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('text=Preview complete')).not.toBeVisible();
+    await page.getByTestId('setup-flow-back').click();
+    await expect(page.getByTestId('intent-setup')).toBeVisible();
+    await page.getByTestId('intent-setup').click();
+    await expect(page.getByTestId('profile-card-test-profile')).toBeVisible({ timeout: 10000 });
+    await expect(setupCounts(page)).toHaveCount(0);
   });
 });
 
@@ -171,9 +131,9 @@ test.describe('Flow layout consistency', () => {
     await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
 
     // Verify layout elements
-    await expect(page.locator('h2:has-text("Save this computer")')).toBeVisible();
+    await expect(page.locator('header:has-text("Save this computer")')).toBeVisible();
     await expect(page.locator('[data-testid="save-flow-back"]')).toBeVisible();
-    await expect(page.locator('[data-testid="save-flow-start-scan"]')).toBeVisible();
+    await expect(page.locator('[data-testid="save-flow"] h1')).toBeVisible();
   });
 
   test('setup flow has consistent layout structure', async ({ page, baseURL }) => {

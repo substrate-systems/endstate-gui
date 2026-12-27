@@ -1,11 +1,14 @@
 import { test, expect } from '@playwright/test';
+import { installKit } from './helpers/mock-engine';
 import { installTauriMock } from './helpers/tauri-mock';
+import { bringSettings, installButton, openSetupOf, openSetupPart, runSetup, setupResult } from './helpers/ui-mode';
 
 test.describe('configuration generations', () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await installTauriMock(page, {
       initialProfileFiles: ['C:\\test\\profiles\\generation-profile.jsonc'],
     });
+    await installKit(page);
 
     await page.addInitScript(() => {
       localStorage.setItem('test:endstate-gui-settings', JSON.stringify({
@@ -30,62 +33,54 @@ test.describe('configuration generations', () => {
         ...overrides,
       });
 
-      const previewResolutions = [
+      // The save has two versions of one set, and this computer has two folders for them.
+      const saved = [
+        { captureId: 'ambiguous-1', rawVersion: '25.0', sourceGeneration: 'photoshop-gen-25', message: 'Engine first ambiguity message' },
+        { captureId: 'ambiguous-2', rawVersion: '24.0', sourceGeneration: 'photoshop-gen-24', message: 'Engine second ambiguity message' },
+      ];
+      const folders = [{ id: 'photoshop-2025', version: '26.0' }, { id: 'photoshop-beta', version: '27.0-beta' }];
+      const evidence = { type: 'registry' };
+      const savedFrom = (rawVersion: string) => ({ id: `saved-${rawVersion}`, detectorId: 'photoshop-install', rawVersion, normalizedVersion: rawVersion, evidence });
+
+      /** The engine follows the pairs that the person chose. */
+      const previewResolutions = (args: string[]) => [
         resolution({
           captureId: 'legacy-capture',
+          configSetId: 'legacy',
           resolution: 'legacy_unverified',
+          status: 'planned',
           label: 'Compatibility unknown',
           message: 'Engine legacy consent warning',
           remediation: 'Engine legacy remediation',
         }),
-        resolution({
-          captureId: 'ambiguous-1',
-          sourceGeneration: 'photoshop-gen-25',
-          sourceGenerationFingerprint: 'sha256:source-one',
-          resolution: 'unknown',
-          reason: 'ambiguous_target_instance',
-          label: 'Choose the first target',
-          message: 'Engine first ambiguity message',
-          targetCandidates: [
-            {
-              id: 'photoshop-2025', moduleId: 'apps.photoshop', detectorId: 'photoshop-install',
-              rawVersion: '26.0', normalizedVersion: '26.0.0', evidence: { type: 'registry' },
-              targetGenerationFingerprint: 'sha256:photoshop-26',
-              restoreModuleRevision: 'revision-restore',
-            },
-            {
-              id: 'photoshop-2024', moduleId: 'apps.photoshop', detectorId: 'photoshop-install',
-              rawVersion: '25.0', normalizedVersion: '25.0.0', evidence: { type: 'registry' },
-              targetGenerationFingerprint: 'sha256:photoshop-25',
-              restoreModuleRevision: 'revision-restore',
-            },
-          ],
-        }),
-        resolution({
-          captureId: 'ambiguous-2',
-          sourceGeneration: 'photoshop-gen-beta',
-          resolution: 'unknown',
-          reason: 'ambiguous_target_instance',
-          label: 'Choose the second target',
-          message: 'Engine second ambiguity message',
-          targetCandidates: [
-            {
-              id: 'photoshop-beta', moduleId: 'apps.photoshop', detectorId: 'photoshop-install',
-              rawVersion: '27.0-beta', normalizedVersion: '27.0.0-beta', evidence: { type: 'registry' },
-              targetGenerationFingerprint: 'sha256:photoshop-beta',
-              restoreModuleRevision: 'revision-restore',
-            },
-            {
-              id: 'photoshop-stable', moduleId: 'apps.photoshop', detectorId: 'photoshop-install',
-              rawVersion: '26.1', normalizedVersion: '26.1.0', evidence: { type: 'registry' },
-              targetGenerationFingerprint: 'sha256:photoshop-stable',
-              restoreModuleRevision: 'revision-restore',
-            },
-          ],
+        ...saved.map(({ captureId, rawVersion, sourceGeneration, message }) => {
+          const chosen = folders.find(({ id }) => args.includes(`${captureId}=${id}`));
+          return resolution({
+            captureId,
+            sourceGeneration,
+            sourceInstance: savedFrom(rawVersion),
+            savedVersions: saved.map((one) => one.rawVersion),
+            targetCandidates: folders.map(({ id, version }) => ({
+              id, moduleId: 'apps.photoshop', detectorId: 'photoshop-install', rawVersion: version, normalizedVersion: version, evidence,
+              targetGenerationFingerprint: `sha256:${id}`, restoreModuleRevision: 'revision-restore',
+            })),
+            folderChoices: folders.filter((folder) => folder !== chosen).map(({ id, version }) => ({ targetInstanceId: id, version, restoreTarget: `${captureId}=${id}` })),
+            ...(chosen
+              ? { resolution: 'direct', status: 'planned', targetInstanceId: chosen.id, folderVersion: chosen.version, label: 'Other version', message: 'Engine message for a chosen folder' }
+              : { resolution: 'unknown', reason: 'ambiguous_target_instance', label: 'Choose a target', message }),
+          });
         }),
       ];
 
-      (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+      // The file that carries no version, and the two sets. The engine names a module and counts its files only for the first.
+      const restoreEntries = [
+        { type: 'copy', module: 'apps.photoshop', source: './configs/photoshop/older.json', target: 'C:\\test\\photoshop\\older.json' },
+        ...['ambiguous-1', 'ambiguous-2'].map((captureId) => (
+          { type: 'config-set', captureId, configSetId: 'preferences', module: 'apps.photoshop', source: `./configs/photoshop/${captureId}` }
+        )),
+      ];
+
+      (window as any).__ENDSTATE_MOCK_ENGINE__ = (window as any).__E2E_MOCK_KIT__.engine({
         runEndstateOnce: async (_settings: unknown, command: string) => {
           const envelope = command === 'capabilities'
             ? {
@@ -94,11 +89,19 @@ test.describe('configuration generations', () => {
                   commands: {
                     apply: { flags: ['--restore-target'] },
                   },
+                  features: { restoreFilter: { manifestEntries: '_manifest' } },
                 },
               }
             : command === 'report'
               ? { success: true, data: { hasState: false } }
-              : { success: true, data: {} };
+              : command === 'plan'
+                ? {
+                    success: true,
+                    data: {
+                      restoreEntries,
+                    },
+                  }
+                : { success: true, data: {} };
           return {
             success: true,
             envelope,
@@ -123,6 +126,7 @@ test.describe('configuration generations', () => {
                   commands: {
                     apply: { flags: ['--restore-target'] },
                   },
+                  features: { restoreFilter: { manifestEntries: '_manifest' } },
                 },
               },
               stdout: '',
@@ -182,10 +186,11 @@ test.describe('configuration generations', () => {
             }
 
             const finalResolutions = isPreview
-              ? previewResolutions
+              ? previewResolutions(args)
               : [
                   resolution({
                     captureId: 'legacy-capture',
+                    configSetId: 'legacy',
                     resolution: 'legacy_unverified',
                     status: 'restored',
                     label: 'Legacy settings restored',
@@ -241,11 +246,9 @@ test.describe('configuration generations', () => {
                     skippedFiltered: 0,
                   },
                   items: [],
-                  actions: [{ id: 'photoshop', ref: 'Adobe.Photoshop', name: 'Adobe Photoshop', status: isPreview ? 'to_install' : 'installed' }],
-                  // The engine names a captured set in its rows only, not in `restoreModulesAvailable`.
-                  restoreEntries: finalResolutions.map(({ captureId, configSetId, moduleId }) => ({
-                    type: 'config-set', source: `./configs/${captureId}`, captureId, configSetId, module: moduleId, selected: true,
-                  })),
+                  actions: [{ id: 'photoshop', ref: 'Adobe.Photoshop', status: isPreview ? 'to_install' : 'installed' }],
+                  restoreModulesAvailable: [{ id: 'apps.photoshop', displayName: 'Adobe Photoshop', entryCount: 1 }],
+                  restoreEntries,
                   configModuleMap: { 'Adobe.Photoshop': 'apps.photoshop' },
                   warnings: commandFailed
                     ? [{ code: 'config_warning', message: 'Engine warning retained on failure' }]
@@ -278,7 +281,7 @@ test.describe('configuration generations', () => {
             stderr: '',
           };
         },
-      };
+      });
     });
 
     await page.goto(baseURL || '/');
@@ -286,13 +289,12 @@ test.describe('configuration generations', () => {
   });
 
   test('requires legacy consent, forwards explicit targets, and trusts the final envelope', async ({ page }) => {
-    await page.locator('[data-testid="intent-setup"]').click();
-    await page.locator('[data-testid="profile-card-generation-profile"]').click();
-    await expect(page.getByText('Preview complete')).toBeVisible({ timeout: 10_000 });
+    await openSetupOf(page, 'generation-profile');
 
-    await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-    const legacyConsent = page.getByRole('checkbox', { name: 'Photoshop', exact: true });
-    await expect(legacyConsent).not.toBeChecked();
+    await bringSettings(page);
+    await openSetupPart(page, /ettings/);
+    const legacyConsent = page.getByRole('checkbox', { name: 'Adobe Photoshop' });
+    await expect(legacyConsent).toBeChecked();
     // The legacy settings fold into one quiet line, visible without opening
     // any disclosure; the engine's own warning sits behind the details.
     const folded = page.locator('[data-testid="config-resolution-folded"]');
@@ -302,75 +304,71 @@ test.describe('configuration generations', () => {
     await folded.getByRole('button', { name: 'Configuration details' }).click();
     await expect(folded.getByText('Engine legacy consent warning')).toBeVisible();
 
-    // Ambiguous target rows stay individual decision cards; their provenance is
-    // on the card itself, not behind a group disclosure.
-    const firstResolution = page.locator('[data-testid="config-resolution-ambiguous-1"]');
-    await firstResolution.getByRole('button', { name: 'Configuration details' }).click();
-    await expect(firstResolution.getByText('photoshop-gen-25')).toBeVisible();
-    await expect(firstResolution.getByText('sha256:source-one')).toBeVisible();
+    // Each folder asks once which saved version goes into it, on the row of the app.
+    for (const [folder, version] of [['26.0', '25.0'], ['27.0-beta', '24.0']]) {
+      const field = page.getByRole('combobox', { name: `Adobe Photoshop: Which saved version goes to version ${folder} here?` });
+      await expect(field).toHaveText('Choose a version');
+      await field.click();
+      await page.getByRole('option', { name: `Version ${version}`, exact: true }).click();
+      await expect(field).toHaveText(`Version ${version}`);
+    }
+    // What the engine says of a row that the person can choose for stands nowhere else.
+    await expect(page.getByText('Engine first ambiguity message')).toHaveCount(0);
 
-    await legacyConsent.click();
-    const firstTarget = page.getByRole('combobox', { name: 'Target for ambiguous-1' });
-    await expect(firstTarget).toHaveAttribute('data-placeholder');
-    await firstTarget.click();
-    await page.getByRole('option', { name: 'photoshop-2025 · 26.0' }).click();
-    const secondTarget = page.getByRole('combobox', { name: 'Target for ambiguous-2' });
-    await expect(secondTarget).toHaveAttribute('data-placeholder');
-    await secondTarget.click();
-    await page.getByRole('option', { name: 'photoshop-beta · 27.0-beta' }).click();
-
-    const applyPromise = page.locator('[data-testid="setup-flow-apply"]').click();
+    await page.keyboard.press('Escape');
+    await installButton(page).click();
+    await page.getByRole('button', { name: 'Show the steps' }).click();
     await expect(page.getByText('Transient rollback completed')).toBeVisible();
-    await applyPromise;
-    await expect(page.getByText('Engine final rollback result')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText('rolled_back')).toBeVisible();
+    await expect(setupResult(page)).toBeVisible({ timeout: 15_000 });
+    // What did not come back stands in the first line alone, in the words of the app.
+    await expect(page.getByText(/^Some settings of Adobe Photoshop did not come back\. Endstate put back what was there before\. Set up again to try once more\.$/)).toBeVisible();
+    await openSetupPart(page, /ettings/);
+    await expect(page.getByText('Engine final rollback result')).toHaveCount(0);
     await expect(page.getByText('Transient rollback completed')).not.toBeVisible();
 
-    // The completed migrate resolution collapses into a group card; its per-set
-    // provenance stays addressable by the preserved member testid, behind the
-    // one group disclosure.
-    const migrateGroup = page.locator('[data-testid="config-resolution-group-migrate"]');
-    await expect(migrateGroup).toBeVisible();
-    await migrateGroup.getByRole('button', { name: 'Configuration details' }).click();
-    await expect(
-      migrateGroup
-        .locator('[data-testid="config-resolution-ambiguous-1"]')
-        .getByText('photoshop-gen-26', { exact: true }),
-    ).toBeVisible();
+    // The line above has the set that went back. Where it came from and went to stands with the details, behind one button.
+    await expect(page.locator('[data-testid="config-resolution-group-migrate"]')).toHaveCount(0);
+    await page.getByRole('dialog').getByRole('button', { name: 'Configuration details' }).click();
+    await expect(page.locator('[data-testid="config-resolution-ambiguous-1"]').getByText('photoshop-gen-26', { exact: true })).toBeVisible();
 
     const applyArgs = await page.evaluate(() => (window as any).__CONFIG_GENERATION_APPLY_ARGS__);
     expect(applyArgs).toEqual([
       '--profile',
       'C:\\test\\profiles\\generation-profile.jsonc',
+      '--expect-manifest-hash',
+      'mock-hash',
       '--enable-restore',
-      '--restore-filter',
-      'apps.photoshop',
       '--restore-target',
       'ambiguous-1=photoshop-2025',
       '--restore-target',
       'ambiguous-2=photoshop-beta',
+      '--restore-filter',
+      'apps.photoshop',
+      '--only',
+      'photoshop,apps.photoshop',
     ]);
   });
 
-  test('does not enable restore or invent target mappings while legacy consent is unchecked', async ({ page }) => {
-    await page.locator('[data-testid="intent-setup"]').click();
-    await page.locator('[data-testid="profile-card-generation-profile"]').click();
-    await expect(page.getByText('Preview complete')).toBeVisible({ timeout: 10_000 });
-    await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
+  test('does not enable restore or ask for targets while no settings are checked', async ({ page }) => {
+    await openSetupOf(page, 'generation-profile');
+    await bringSettings(page);
+    await openSetupPart(page, /ettings/);
 
-    await expect(page.getByRole('checkbox', { name: 'Photoshop', exact: true })).not.toBeChecked();
-    await expect(page.getByRole('combobox', { name: 'Target for ambiguous-1' }))
-      .toHaveAttribute('data-placeholder');
-    await expect(page.getByRole('combobox', { name: 'Target for ambiguous-2' }))
-      .toHaveAttribute('data-placeholder');
+    await page.getByRole('checkbox', { name: 'Adobe Photoshop' }).click();
+    // Settings that the run leaves out ask for no place.
+    await expect(page.getByRole('combobox')).toHaveCount(0);
 
-    await page.locator('[data-testid="setup-flow-apply"]').click();
-    await expect(page.getByText('Engine final rollback result')).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.press('Escape');
+    await runSetup(page);
 
     const applyArgs = await page.evaluate(() => (window as any).__CONFIG_GENERATION_APPLY_ARGS__);
     expect(applyArgs).toEqual([
       '--profile',
       'C:\\test\\profiles\\generation-profile.jsonc',
+      '--expect-manifest-hash',
+      'mock-hash',
+      '--only',
+      'photoshop',
     ]);
   });
 
@@ -378,36 +376,41 @@ test.describe('configuration generations', () => {
     await page.evaluate(() => {
       (window as any).__CONFIG_GENERATION_FAIL_WITH_DATA__ = true;
     });
-    await page.locator('[data-testid="intent-setup"]').click();
-    await page.locator('[data-testid="profile-card-generation-profile"]').click();
-    await expect(page.getByText('Preview complete')).toBeVisible({ timeout: 10_000 });
+    await openSetupOf(page, 'generation-profile');
 
-    await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-    await page.getByRole('checkbox', { name: 'Photoshop', exact: true }).click();
-    await page.locator('[data-testid="setup-flow-apply"]').click();
+    await bringSettings(page);
+    await openSetupPart(page, /ettings/);
+    await expect(page.getByRole('checkbox', { name: 'Adobe Photoshop' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await installButton(page).click();
 
     await expect(page.getByText('Engine terminal migration failure')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('Engine terminal failure remediation')).toBeVisible();
+    await expect(page.getByText(/ did not come back\. Endstate could not put back what was there before, so look at them in the app\.$/)).toBeVisible();
+    // More than two things to say stand behind one line.
+    await openSetupPart(page, /more things to know/);
     await expect(page.getByText('Engine warning retained on failure')).toBeVisible();
-    await expect(page.getByText('Engine final rollback failure result')).toBeVisible();
-    await expect(page.getByText('rollback_failed')).toBeVisible();
+    await expect(page.getByText('Engine final rollback failure result')).toHaveCount(0);
   });
 
   test('keeps authoritative preview rows when a failed preview envelope has structured data', async ({ page }) => {
     await page.evaluate(() => {
       (window as any).__CONFIG_GENERATION_PREVIEW_FAIL_WITH_DATA__ = true;
     });
-    await page.locator('[data-testid="intent-setup"]').click();
-    await page.locator('[data-testid="profile-card-generation-profile"]').click();
+    await page.getByTestId('intent-setup').click();
+    await page.getByRole('button', { name: /^generation-profile/ }).click();
 
-    await expect(page.getByText('Preview completed with errors')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText('Engine preview terminal failure')).toBeVisible();
+    await expect(page.getByText('Engine preview terminal failure')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('Engine preview failure remediation')).toBeVisible();
     await expect(page.locator('[data-testid="config-resolution-folded"]')).toHaveCount(0);
 
-    await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
+    await bringSettings(page);
+    await openSetupPart(page, /ettings/);
     await expect(page.locator('[data-testid="config-resolution-folded"]')).toBeVisible();
     await expect(page.getByText('Engine warning retained on failure')).toBeVisible();
-    await expect(page.locator('[data-testid="setup-flow-apply"]')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    // Only another look can say what a run would do.
+    await expect(installButton(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Look again' })).toBeEnabled();
   });
 });

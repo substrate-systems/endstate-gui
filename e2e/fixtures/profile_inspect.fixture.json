@@ -7,10 +7,10 @@
   "success": true,
   "data": {
     "profile": {
-      "name": "hugo-desktop",
+      "name": "example-desktop",
       "capturedAt": "2026-02-28T16:55:07Z",
       "manifestVersion": 2,
-      "manifestPath": "C:\\test\\profiles\\hugo-desktop.jsonc"
+      "manifestPath": "C:\\test\\profiles\\example-desktop.jsonc"
     },
     "apps": [
       {
