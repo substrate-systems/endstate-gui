@@ -1773,9 +1773,9 @@ mod profile_validation_tests {
     use super::{
         copy_file, discard_staged_save, ensure_dir, import_profile, import_profile_text,
         keep_staged_save, list_manifest_files, prepare_storage_folder, remove_old_staged_saves,
-        remove_staged_saves_older_than, require_full_folder_path, stage_save_bytes, stage_save_file,
-        validate_config_payload_root, validate_profile, validate_profile_object, write_file_base64,
-        NEWER_VERSION_LINE, UNSUPPORTED_VERSION_LINE,
+        remove_staged_saves_older_than, require_full_folder_path, stage_save_bytes,
+        stage_save_file, validate_config_payload_root, validate_profile, validate_profile_object,
+        write_file_base64, NEWER_VERSION_LINE, UNSUPPORTED_VERSION_LINE,
     };
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use serde_json::json;
