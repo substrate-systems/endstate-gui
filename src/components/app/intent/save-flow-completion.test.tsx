@@ -1,259 +1,92 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, renderWithProviders, screen, waitFor } from '../../../test/test-utils';
-import { SaveFlow, type SaveFlowProps } from './save-flow';
-import { HostOsContext, type HostOs } from '@/lib/host-os';
+import { fireEvent, screen, waitFor } from '../../../test/test-utils';
+import { answerOf, module } from '../../../test/save-answer';
+import { capture, closeCard, openApp, openSave, saveButton, saveNow } from '../../../test/save-flow';
 
-const captureResult = {
-  count: 1,
-  draftText: '{"version":2,"apps":[]}',
-  apps: [{ id: 'VideoLAN.VLC', name: 'VLC media player' }],
-  outputPath: 'C:\\cache\\capture.zip',
-  outputFormat: 'zip' as const,
-};
-
-const captureResultWithSettings = {
-  count: 1,
-  draftText: '{"version":2,"apps":[]}',
-  apps: [{ id: 'Microsoft.VisualStudioCode', name: 'Visual Studio Code' }],
-  outputPath: 'C:\\cache\\capture.zip',
-  outputFormat: 'zip' as const,
-  configsIncluded: ['apps.vscode', 'apps.cursor'],
-  configModules: [
-    {
-      id: 'apps.vscode',
-      appId: 'vscode',
-      displayName: 'Visual Studio Code',
-      status: 'captured' as const,
-      filesCaptured: 3,
-      wingetRefs: ['Microsoft.VisualStudioCode'],
-    },
-    {
-      id: 'apps.cursor',
-      appId: 'cursor',
-      displayName: 'Cursor',
-      status: 'captured' as const,
-      filesCaptured: 2,
-      wingetRefs: [],
-    },
-  ],
-};
-
-const captureResultMixedCoverage = {
-  count: 2,
-  draftText: '{"version":2,"apps":[]}',
-  apps: [
-    { id: 'Microsoft.VisualStudioCode', name: 'Visual Studio Code' },
-    { id: 'VideoLAN.VLC', name: 'VLC media player' },
-  ],
-  outputPath: 'C:\\cache\\capture.zip',
-  outputFormat: 'zip' as const,
-  configsIncluded: ['apps.vscode'],
-  configModules: [
-    {
-      id: 'apps.vscode',
-      appId: 'vscode',
-      displayName: 'Visual Studio Code',
-      status: 'captured' as const,
-      filesCaptured: 3,
-      wingetRefs: ['Microsoft.VisualStudioCode'],
-    },
-  ],
-};
-
-async function scanCapture(result: unknown = captureResultWithSettings, hostOs: HostOs | null = null) {
-  renderWithProviders(
-    <HostOsContext.Provider value={hostOs}><SaveFlow
-      onBack={vi.fn()}
-      engineConnected={true}
-      isRunning={false}
-      captureStage={null}
-      liveAppEvents={[]}
-      onStartCapture={vi.fn().mockResolvedValue(result)}
-      onSaveToFile={vi.fn()}
-    /></HostOsContext.Provider>,
-  );
-
-  fireEvent.click(screen.getByRole('button', { name: /start scan/i }));
-  await screen.findByText('Scan complete');
-}
-
-it('requests a portable transfer and shows the settings that the engine actually captured', async () => {
-  const capture = vi.fn().mockResolvedValue({
-    ...captureResult,
-    apps: [{ id: 'editor', name: 'Editor', settingIds: ['editor.fontSize'] }],
-  });
-  renderWithProviders(
-    <SaveFlow onBack={vi.fn()} engineConnected isRunning={false} captureStage={null} liveAppEvents={[]}
-      portableSupported onStartCapture={capture} onSaveToFile={vi.fn()} />,
-  );
-  fireEvent.click(screen.getByRole('checkbox', { name: /move to another operating system/i }));
-  fireEvent.click(screen.getByRole('button', { name: /start scan/i }));
-  await screen.findByText('Scan complete');
-  expect(capture).toHaveBeenCalledWith(true);
-  expect(screen.getByText('editor.fontSize')).toBeVisible();
-  expect(screen.queryByText('App install only')).toBeNull();
+it('counts an app with settings once, whatever module or preference brings them', async () => {
+  const result = capture();
+  const [notes, paint, mail] = result.appsIncluded!;
+  result.appsIncluded = [
+    { ...notes, settingIdsByModule: { 'apps.notes': ['editor.fontSize', 'editor.tabSize', 'editor.theme'] } },
+    { ...paint, settingIdsByModule: { 'apps.paint': ['paint.grid'] } },
+    mail,
+  ];
+  await openSave({ onStartCapture: vi.fn().mockResolvedValue(result) });
+  expect(screen.getByRole('button', { name: /3\s*with settings/ })).toBeVisible();
+  const card = openApp('Notes');
+  expect(card.getByText('3 files, 3 preferences')).toBeVisible();
+  closeCard();
+  expect(screen.queryByText('editor.fontSize')).toBeNull();
 });
 
-it('counts the captured settings of a module, not the module, and counts a portable preference once', async () => {
-  const capture = {
-    ...captureResultWithSettings,
-    count: 2,
-    apps: [
-      { id: 'Microsoft.VisualStudioCode', name: 'Visual Studio Code', settingIds: ['editor.fontSize', 'editor.tabSize', 'editor.theme'] },
-      { id: 'VideoLAN.VLC', name: 'VLC media player', settingIds: ['audio.volume'] },
-    ],
-  };
-  await scanCapture(capture);
-
-  // vscode lists 3 settings and cursor lists none (it counts once); VLC has no module, so its preference stands alone.
-  expect(screen.getByText('Found 2 apps · 1 portable preference · 4 settings captured')).toBeInTheDocument();
+it('says that the engine names no app for some settings, and not that an app is missing', async () => {
+  const result = capture(answerOf([], [module('Studio')]));
+  await openSave({ onStartCapture: vi.fn().mockResolvedValue(result) });
+  expect(screen.getByRole('button', { name: /1\s*group of settings/ })).toBeVisible();
+  const card = openApp('Settings of Studio');
+  expect(card.getByText('Not known. Endstate names no app of this list.')).toBeVisible();
+  expect(card.getByText('2 files')).toBeVisible();
 });
-
-async function saveCapture(onSaveToFile: SaveFlowProps['onSaveToFile'], onBack = vi.fn()) {
-  renderWithProviders(
-    <SaveFlow
-      onBack={onBack}
-      engineConnected={true}
-      isRunning={false}
-      captureStage={null}
-      liveAppEvents={[]}
-      onStartCapture={vi.fn().mockResolvedValue(captureResult)}
-      onSaveToFile={onSaveToFile}
-    />,
-  );
-
-  fireEvent.click(screen.getByRole('button', { name: /start scan/i }));
-  await screen.findByRole('button', { name: /save file/i });
-  fireEvent.click(screen.getByRole('button', { name: /save file/i }));
-  await screen.findByText('Backup saved');
-}
 
 describe('SaveFlow completion', () => {
-  it('labels installable inventory and explains that it is included for setup', async () => {
-    await scanCapture();
-
-    expect(screen.getByText('Apps found on this PC')).toBeInTheDocument();
-    expect(screen.getByText(/included for setup/i)).toBeInTheDocument();
-  });
-
-  it('names the computer the scan ran on without saying PC on Linux', async () => {
-    await scanCapture(captureResultWithSettings, 'linux');
-
-    expect(screen.getByText('Apps found on this computer')).toBeInTheDocument();
-    expect(screen.queryByText(/this PC/)).toBeNull();
-  });
-
-  it('labels captured settings without implying installer ownership', async () => {
-    await scanCapture();
-
-    expect(screen.getByText('Settings captured')).toBeInTheDocument();
-  });
-
-  it('gives an installable app settings icon accessible meaning', async () => {
-    await scanCapture();
-
-    expect(screen.getByLabelText('Settings captured for this app')).toBeInTheDocument();
-  });
-
-  it('marks each app row as settings-included or app-install-only', async () => {
-    await scanCapture(captureResultMixedCoverage);
-
-    // App with a captured settings module → settings included
-    expect(screen.getByText('Settings included')).toBeInTheDocument();
-    // App with no settings module → app install only (no fabricated coverage)
-    expect(screen.getByText('App install only')).toBeInTheDocument();
-  });
-
-  it('separates settings-only entries with explicit installer ownership', async () => {
-    await scanCapture();
-
-    expect(screen.getByText('Settings only — app installation not included')).toBeInTheDocument();
-    expect(
-      screen.getByText((content) =>
-        /Endstate.*captured.*settings/i.test(content)
-        && /backup.*does not include.*app installer/i.test(content),
-      ),
-    ).toBeInTheDocument();
-  });
-
   it('keeps a clear completion state with a primary path back home', async () => {
-    const onBack = vi.fn();
-    await saveCapture(
-      vi.fn().mockResolvedValue({
-        saved: true,
-        path: 'C:\\Users\\test\\Downloads\\capture.zip',
-      }),
-      onBack,
-    );
-
-    expect(screen.getByText('C:\\Users\\test\\Downloads\\capture.zip')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /start scan/i })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /back to home/i }));
-    expect(onBack).toHaveBeenCalledTimes(1);
+    const { props } = await openSave();
+    await saveNow();
+    expect(props.onBack).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(props.onBack).toHaveBeenCalledTimes(1);
   });
 
   it('can reveal the saved file location and save another copy', async () => {
-    const savedPath = 'C:\\Users\\test\\Downloads\\capture.zip';
-    const onSaveToFile = vi.fn().mockResolvedValue({ saved: true, path: savedPath });
-    const onOpenSavedFolder = vi.fn();
+    const { props } = await openSave();
+    await saveNow();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the file' }));
+    expect(props.onOpenSavedFolder).toHaveBeenCalledWith('C:\\Users\\example\\Documents\\Endstate\\Profiles\\my-computer.endstate');
 
-    renderWithProviders(
-      <SaveFlow
-        onBack={vi.fn()}
-        engineConnected={true}
-        isRunning={false}
-        captureStage={null}
-        liveAppEvents={[]}
-        onStartCapture={vi.fn().mockResolvedValue(captureResult)}
-        onSaveToFile={onSaveToFile}
-        onOpenSavedFolder={onOpenSavedFolder}
-      />,
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
+    await saveNow();
+    expect(props.onSaveToFile).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(props.onSaveToFile).mock.calls[1][0]).toBe(vi.mocked(props.onSaveToFile).mock.calls[0][0]);
+    expect(props.onStartCapture).toHaveBeenCalledTimes(1);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: /start scan/i }));
-    await screen.findByRole('button', { name: /save file/i });
-    fireEvent.click(screen.getByRole('button', { name: /save file/i }));
-    await screen.findByText('Backup saved');
-
-    fireEvent.click(screen.getByRole('button', { name: /open folder/i }));
-    expect(onOpenSavedFolder).toHaveBeenCalledWith(savedPath);
-
-    fireEvent.click(screen.getByRole('button', { name: /save another copy/i }));
-    await waitFor(() => expect(onSaveToFile).toHaveBeenCalledTimes(2));
+  it('omits the way to the file when its place is not known', async () => {
+    await openSave({ onSaveToFile: vi.fn().mockResolvedValue({ saved: true }) });
+    await saveNow();
+    expect(screen.queryByRole('button', { name: 'Show the file' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeVisible();
   });
 
   it('keeps the saved completion state when a second save is cancelled', async () => {
-    const onSaveToFile = vi
-      .fn()
-      .mockResolvedValueOnce({ saved: true, path: 'C:\\Users\\test\\Downloads\\capture.zip' })
-      .mockResolvedValueOnce({ saved: false });
-
-    await saveCapture(onSaveToFile);
-    fireEvent.click(screen.getByRole('button', { name: /save another copy/i }));
-
-    await waitFor(() => expect(onSaveToFile).toHaveBeenCalledTimes(2));
-    expect(screen.getByText('Backup saved')).toBeInTheDocument();
-    expect(screen.queryByText('Scan complete')).not.toBeInTheDocument();
+    const onSaveToFile = vi.fn().mockResolvedValueOnce({ saved: true, path: 'C:\\saves\\first.endstate' }).mockResolvedValueOnce({ saved: false });
+    await openSave({ onSaveToFile });
+    await saveNow();
+    fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
+    await saveNow();
+    expect(onSaveToFile).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('first.endstate');
   });
 
   it('returns to the saved completion after a failed second save is retried and cancelled', async () => {
-    const firstSavedPath = 'C:\\Users\\test\\Downloads\\capture.zip';
-    const onSaveToFile = vi
-      .fn()
-      .mockResolvedValueOnce({ saved: true, path: firstSavedPath })
-      .mockRejectedValueOnce(new Error('The destination is unavailable'))
+    const onSaveToFile = vi.fn()
+      .mockResolvedValueOnce({ saved: true, path: 'C:\\saves\\first.endstate' })
+      .mockRejectedValueOnce(new Error('disk full'))
       .mockResolvedValueOnce({ saved: false });
+    await openSave({ onSaveToFile });
+    await saveNow();
+    fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
+    fireEvent.click(saveButton());
+    expect(await screen.findByText('disk full', { exact: false })).toBeVisible();
+    await saveNow();
+    expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('first.endstate');
+  });
 
-    await saveCapture(onSaveToFile);
-    fireEvent.click(screen.getByRole('button', { name: /save another copy/i }));
-
-    await screen.findByText('Save failed');
-    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
-
-    await waitFor(() => expect(onSaveToFile).toHaveBeenCalledTimes(3));
-    expect(screen.getByText('Backup saved')).toBeInTheDocument();
-    expect(screen.getByText(firstSavedPath)).toBeInTheDocument();
-    expect(screen.queryByText('Scan complete')).not.toBeInTheDocument();
+  it('goes back to the receipt from another copy', async () => {
+    const { props } = await openSave();
+    await saveNow();
+    fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
+    fireEvent.click(screen.getByTestId('save-flow-back'));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Saved' })).toBeVisible());
+    expect(props.onBack).not.toHaveBeenCalled();
   });
 });

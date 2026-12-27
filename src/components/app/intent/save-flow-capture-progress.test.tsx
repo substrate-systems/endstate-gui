@@ -1,38 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, renderWithProviders, screen } from '../../../test/test-utils';
+import { expect, it, vi } from 'vitest';
+import { screen } from '../../../test/test-utils';
+import { renderSave } from '../../../test/save-flow';
 import { SaveFlow } from './save-flow';
 
-describe('SaveFlow capture progress', () => {
-  it('renders fallback feedback immediately and preserves an engine stage when items arrive', () => {
-    const onStartCapture = vi.fn(() => new Promise<never>(() => {}));
-    const { rerender } = renderWithProviders(
-      <SaveFlow
-        onBack={vi.fn()}
-        engineConnected
-        isRunning={false}
-        captureStage={null}
-        liveAppEvents={[]}
-        onStartCapture={onStartCapture}
-        onSaveToFile={vi.fn()}
-      />,
-    );
+it('renders fallback feedback immediately and preserves an engine stage when items arrive', () => {
+  const { props, rerender } = renderSave({ onStartCapture: vi.fn(() => new Promise<never>(() => {})) });
+  expect(screen.getByText('Starting capture…')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start scan' }));
-    expect(screen.getByText('Starting capture…')).toBeInTheDocument();
+  rerender(
+    <SaveFlow {...props} isRunning captureStage="settings" liveAppEvents={[{ app: 'Example.Notes', name: 'Notes', action: 'present', statusKey: 'present', reason: 'detected' }]} />,
+  );
 
-    rerender(
-      <SaveFlow
-        onBack={vi.fn()}
-        engineConnected
-        isRunning
-        captureStage="settings"
-        liveAppEvents={[{ app: 'Mozilla.Firefox', action: 'present', statusKey: 'present', reason: 'detected' }]}
-        onStartCapture={onStartCapture}
-        onSaveToFile={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText('Collecting settings…')).toBeInTheDocument();
-    expect(screen.getByText('Mozilla.Firefox')).toBeInTheDocument();
-  });
+  expect(screen.getByText('Collecting settings…')).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'In this save' })).toHaveTextContent('1 found');
 });

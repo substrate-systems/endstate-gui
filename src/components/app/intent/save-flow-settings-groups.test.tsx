@@ -1,53 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, renderWithProviders, screen, waitFor, within } from '../../../test/test-utils';
-import { SaveFlow } from './save-flow';
+import { expect, it, vi } from 'vitest';
+import { fireEvent, screen, within } from '../../../test/test-utils';
+import { answerOf, app, module } from '../../../test/save-answer';
+import { capture, openSave } from '../../../test/save-flow';
 
-describe('SaveFlow captured settings groups', () => {
-  it('lists captured Windows settings under their own heading, not as settings without an app installer', async () => {
-    renderWithProviders(
-      <SaveFlow
-        onBack={vi.fn()}
-        engineConnected
-        isRunning={false}
-        captureStage={null}
-        liveAppEvents={[]}
-        onStartCapture={vi.fn().mockResolvedValue({
-          count: 1,
-          draftText: '{}',
-          apps: [{ id: 'Vendor.Editor', name: 'Editor', source: 'winget' }],
-          warnings: [],
-          configModules: [
-            {
-              id: 'apps.dotfiles',
-              appId: 'dotfiles',
-              displayName: 'Shell dotfiles',
-              status: 'captured',
-              filesCaptured: 2,
-              wingetRefs: [],
-            },
-            {
-              id: 'windows-settings.taskbar',
-              appId: 'windows-settings.taskbar',
-              displayName: 'Windows taskbar: alignment',
-              status: 'captured',
-              filesCaptured: 1,
-              wingetRefs: [],
-            },
-          ],
-        })}
-        onSaveToFile={vi.fn()}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Start scan' }));
-    await waitFor(() => expect(screen.getByText('Scan complete')).toBeInTheDocument());
-
-    const settingsOnly = screen.getByTestId('config-only-section');
-    expect(within(settingsOnly).getByText('Shell dotfiles')).toBeInTheDocument();
-    expect(within(settingsOnly).queryByText('Windows taskbar: alignment')).not.toBeInTheDocument();
-
-    const windowsSection = screen.getByTestId('captured-settings-windows');
-    expect(within(windowsSection).getByText('Windows settings')).toBeInTheDocument();
-    expect(within(windowsSection).getByText('Windows taskbar: alignment')).toBeInTheDocument();
+it('lists captured Windows settings under their own heading, not as settings without an app installer', async () => {
+  await openSave({
+    onStartCapture: vi.fn().mockResolvedValue(capture(answerOf([app('Editor')], [
+      module('Shell dotfiles'), module('Windows taskbar: alignment', { id: 'windows-settings.taskbar' }),
+    ]))),
   });
+  fireEvent.click(screen.getByRole('button', { name: 'List' }));
+  const settingsOnly = within(screen.getByRole('region', { name: 'Settings on their own, 1' }));
+  expect(settingsOnly.getByText('Settings of Shell dotfiles')).toBeVisible();
+  expect(settingsOnly.queryByText('Windows taskbar: alignment')).toBeNull();
+  expect(within(screen.getByRole('region', { name: 'Windows settings, 1' })).getByText('Windows taskbar: alignment')).toBeVisible();
 });
