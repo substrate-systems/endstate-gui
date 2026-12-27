@@ -21,6 +21,7 @@ import {
   ScheduleStatusData,
 } from '../types';
 import { isBundlePath } from './profile-extensions';
+import { adviceText, oneLine } from './setup-text';
 
 /**
  * Structured error from a schedule command.
@@ -55,8 +56,8 @@ export class ScheduleCommandError extends Error {
  */
 export function scheduleErrorText(err: unknown): string {
   if (!(err instanceof ScheduleCommandError)) return err instanceof Error ? err.message : String(err);
-  const remedy = err.remediation && !err.message.includes(err.remediation) ? err.remediation : '';
-  return [err.message, remedy].filter(Boolean).join(' ');
+  const remedy = adviceText(err.remediation);
+  return [err.message, remedy && !oneLine(err.message).includes(remedy) && remedy].filter(Boolean).join(' ');
 }
 
 /** Run a one-shot `schedule` subcommand and return typed `data`. */
@@ -147,6 +148,11 @@ export async function scheduleDisable(
   settings: AppSettings,
 ): Promise<ScheduleDisableData> {
   return runScheduleOnce<ScheduleDisableData>(settings, ['disable']);
+}
+
+/** Turns the automatic save on or off. The daily check and its upload stay as they are. */
+export async function scheduleSetSaveChanges(settings: AppSettings, on: boolean): Promise<Pick<ScheduleStatusData, 'saveChanges' | 'daily'>> {
+  return runScheduleOnce(settings, ['set', '--save-changes', on ? 'on' : 'off']);
 }
 
 /** Report the persisted schedule config + last-run outcome. */
@@ -258,7 +264,7 @@ export function scheduleRegistrationBlock(
 ): ScheduleRegistrationBlock | null {
   const registration = caps?.features?.schedule?.registration;
   if (registration?.supported !== false) return null;
-  return { reason: registration.reason ?? 'UNKNOWN', remedy: registration.remedy ?? registration.detail };
+  return { reason: registration.reason ?? 'UNKNOWN', remedy: adviceText(registration.remedy) ?? adviceText(registration.detail) };
 }
 
 /**

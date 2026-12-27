@@ -49,6 +49,8 @@ export const KNOWN_KEYS = [
   'endstate-show-technical-logs',
   'endstate-lifecycle-state',
   'endstate-ui-mode',
+  'endstate-last-update-check',
+  'endstate-hidden-interrupted-update',
 ] as const;
 
 /**

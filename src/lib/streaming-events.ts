@@ -27,9 +27,13 @@ export type EnginePhase =
   | 'apply'
   | 'verify'
   | 'capture'
+  | 'config'           // Activation of the setup's Home Manager configuration
   | 'restore'
   | 'backup-push'
-  | 'backup-pull';
+  | 'backup-pull'
+  | 'scan'
+  | 'updates'
+  | 'install-updates';
 
 /**
  * Item status values from the engine
@@ -42,7 +46,23 @@ export type EngineItemStatus =
   | 'present'      // Already on system
   | 'captured'     // Legacy engine capture success (tolerated for compatibility)
   | 'skipped'      // Skipped by filter/policy
-  | 'failed';      // Failed
+  | 'failed'       // Failed
+  | 'to_update'    // Preview of `install-updates`: will be updated
+  | 'updating'     // In progress
+  | 'updated'      // Successfully updated
+  | 'not_started'; // The run was stopped before this app
+
+const ENGINE_ITEM_STATUSES: readonly unknown[] = [
+  'to_install', 'installing', 'installed', 'present', 'skipped', 'failed', 'captured',
+  'to_update', 'updating', 'updated', 'not_started',
+] satisfies EngineItemStatus[];
+
+export function isEngineItemStatus(status: unknown): status is EngineItemStatus {
+  return ENGINE_ITEM_STATUSES.includes(status);
+}
+
+/** The name of the item that stands for the Home Manager configuration of a setup. It has statuses of its own. */
+export const HOME_MANAGER_ITEM = 'home-manager';
 
 export type CaptureStage = 'inventory' | 'settings' | 'packaging';
 
@@ -59,6 +79,12 @@ export type EngineItemReason =
   | 'install_failed'
   | 'missing'
   | 'manual_required'
+  | 'backend_unavailable'
+  | 'build_failed'
+  | 'file_conflict'
+  | 'recovery_required'
+  | 'revert_pending'
+  | 'setting_conflict'
   | null;
 
 /**
@@ -97,6 +123,10 @@ export interface ItemEvent extends BaseStreamingEvent {
   message?: string;
   /** Friendly display name from engine (e.g., "Visual Studio Code") */
   name?: string;
+  /** With `updated`: the new version works after a restart of the computer. */
+  rebootRequired?: boolean;
+  /** With any other status: a new version is there all the same. */
+  newVersionPresent?: boolean;
 }
 
 /**
@@ -267,6 +297,19 @@ export interface ConfigMigrationEvent extends BaseStreamingEvent {
 export type ConfigProgressEvent = ConfigResolutionEvent | ConfigMigrationEvent;
 
 /**
+ * The run waits. `for` says for what:
+ * - `permission`: the work that starts now can open a window of the system about `items`
+ * - `installer`: the installer of `items` has run for a long time, `since` then
+ * - `package-managers`: another run of Endstate uses them. The next event, or the answer, ends the wait
+ */
+export interface WaitingEvent extends BaseStreamingEvent {
+  event: 'waiting';
+  for: string;
+  since?: string;
+  items?: Array<{ id: string; driver: string }>;
+}
+
+/**
  * Union type for all streaming events
  */
 export type StreamingEvent =
@@ -279,7 +322,8 @@ export type StreamingEvent =
   | RestoreItemEvent
   | ConfigResolutionEvent
   | ConfigMigrationEvent
-  | BackupChunkEvent;
+  | BackupChunkEvent
+  | WaitingEvent;
 
 /**
  * Type guards for event types
@@ -302,6 +346,10 @@ export function isSummaryEvent(event: StreamingEvent): event is SummaryEvent {
 
 export function isErrorEvent(event: StreamingEvent): event is ErrorEvent {
   return event.event === 'error';
+}
+
+export function isWaitingEvent(event: StreamingEvent): event is WaitingEvent {
+  return event.event === 'waiting';
 }
 
 export function isArtifactEvent(event: StreamingEvent): event is ArtifactEvent {
@@ -355,11 +403,19 @@ export function isBackupChunkEvent(event: StreamingEvent): event is BackupChunkE
 }
 
 /**
+ * What a reader of events accepts beyond the known words.
+ */
+export interface ParseOptions {
+  /** Also an item event whose status this app does not know. The reader then says that it does not know it. */
+  anyItemStatus?: boolean;
+}
+
+/**
  * Parse a single NDJSON line into a StreamingEvent.
  * Returns null if the line is invalid JSON or doesn't match the schema.
  * Invalid lines are silently ignored per contract.
  */
-export function parseStreamingEvent(line: string): StreamingEvent | null {
+export function parseStreamingEvent(line: string, options: ParseOptions = {}): StreamingEvent | null {
   if (!line || typeof line !== 'string') {
     return null;
   }
@@ -395,6 +451,7 @@ export function parseStreamingEvent(line: string): StreamingEvent | null {
       'config-resolution',
       'config-migration',
       'backup-chunk',
+      'waiting',
     ];
     if (!validEventTypes.includes(parsed.event)) {
       return null;
@@ -407,6 +464,9 @@ export function parseStreamingEvent(line: string): StreamingEvent | null {
       return null;
     }
     if (parsed.event === 'config-migration' && !isConfigMigrationEvent(parsed)) {
+      return null;
+    }
+    if (parsed.event === 'waiting' && !isValidWaitingShape(parsed)) {
       return null;
     }
     // The summary event is the parse layer's only "phase completed" signal, so a
@@ -427,20 +487,11 @@ export function parseStreamingEvent(line: string): StreamingEvent | null {
 
     // Reject item statuses outside the canonical set plus the deprecated
     // `captured` compatibility value so malformed statuses never render as
-    // deliberate exclusions.
-    if (parsed.event === 'item') {
-      const validStatuses: EngineItemStatus[] = [
-        'to_install',
-        'installing',
-        'installed',
-        'present',
-        'skipped',
-        'failed',
-        'captured',
-      ];
-      if (!validStatuses.includes(parsed.status)) {
-        return null;
-      }
+    // deliberate exclusions. The Home Manager configuration has statuses of its
+    // own, and its row says when it does not know one (home-manager-item.ts).
+    if (parsed.event === 'item' && parsed.name !== HOME_MANAGER_ITEM && !isEngineItemStatus(parsed.status)
+      && !(options.anyItemStatus && typeof parsed.status === 'string')) {
+      return null;
     }
 
     return parsed as StreamingEvent;
@@ -474,6 +525,14 @@ const CONFIG_MIGRATION_STATUSES = new Set<ConfigMigrationStatus>([
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Every kind but a wait for the package managers names its apps. Without them nobody knows what it is about. */
+function isValidWaitingShape(event: Record<string, unknown>): boolean {
+  if (typeof event.for !== 'string') return false;
+  if (event.for !== 'permission' && event.for !== 'installer' && event.items === undefined) return true;
+  return Array.isArray(event.items) && event.items.length > 0
+    && event.items.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.driver === 'string');
 }
 
 /** Every count must be present and numeric for a summary to count as terminal. */
@@ -571,6 +630,8 @@ export function parseStreamingEvents(data: string): StreamingEvent[] {
 export class StreamingEventBuffer {
   private buffer: string = '';
 
+  constructor(private readonly options: ParseOptions = {}) {}
+
   /**
    * Append data to the buffer and return complete events.
    */
@@ -585,7 +646,7 @@ export class StreamingEventBuffer {
       
       // Trim carriage return if present (Windows line endings)
       const cleanLine = line.replace(/\r$/, '');
-      const event = parseStreamingEvent(cleanLine);
+      const event = parseStreamingEvent(cleanLine, this.options);
       if (event) {
         events.push(event);
       }
@@ -613,7 +674,7 @@ export class StreamingEventBuffer {
    */
   flush(): StreamingEvent | null {
     if (this.buffer.trim()) {
-      const event = parseStreamingEvent(this.buffer);
+      const event = parseStreamingEvent(this.buffer, this.options);
       this.buffer = '';
       return event;
     }

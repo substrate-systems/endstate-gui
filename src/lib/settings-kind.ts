@@ -9,14 +9,18 @@
  * every module belonged to an app.
  */
 
-export type SettingsKind = 'app' | 'windows' | 'other';
+export type SettingsKind = 'app' | 'windows' | 'desktop' | 'other';
 
 // The engine's own name for its app tier (`modules.AppsTier`).
 const APP_TIER = 'apps';
-// The one non-app tier the engine catalog ships (`modules/windows-settings/`).
-// The engine has no display label for a tier, so the GUI names this one; a
-// tier the GUI does not know still shows, as "Other settings".
-const WINDOWS_TIER = 'windows-settings';
+// The non-app tiers the engine catalog ships: `modules/windows-settings/`, and
+// `modules/desktop/` for GNOME and KDE Plasma. The engine has no display label
+// for a tier, so the GUI names these; a tier the GUI does not know still shows,
+// as "Other settings".
+const NON_APP_TIERS: ReadonlyMap<string, Exclude<SettingsKind, 'app'>> = new Map([
+  ['windows-settings', 'windows'],
+  ['desktop', 'desktop'],
+]);
 
 function moduleTier(moduleId: string): string | null {
   const dot = moduleId.indexOf('.');
@@ -35,7 +39,7 @@ export function isModuleId(id: unknown): id is string {
 export function settingsKind(moduleId: string): SettingsKind {
   const tier = moduleTier(moduleId.trim());
   if (tier === null || tier === APP_TIER) return 'app';
-  return tier === WINDOWS_TIER ? 'windows' : 'other';
+  return NON_APP_TIERS.get(tier) ?? 'other';
 }
 
 /**
@@ -48,10 +52,13 @@ export function appModuleKey(moduleId: string): string {
   return moduleId.startsWith(prefix) ? moduleId.slice(prefix.length) : moduleId;
 }
 
+/** The ID as the engine writes it in a sentence: an app module has its tier there. */
+export const qualifiedModuleId = (moduleId: string): string => (moduleTier(moduleId) === null ? `${APP_TIER}.${moduleId}` : moduleId);
+
 /**
  * User-facing names for the settings groups that belong to no app. `entry`
- * names one restore entry of such a module: a Windows settings module restores
- * single values, not files.
+ * names one restore entry of such a module: a Windows or desktop settings module
+ * restores single values, not files.
  */
 export const SETTINGS_GROUP_COPY: Record<Exclude<SettingsKind, 'app'>, {
   heading: string;
@@ -65,6 +72,12 @@ export const SETTINGS_GROUP_COPY: Record<Exclude<SettingsKind, 'app'>, {
     plural: 'Windows settings',
     entry: { singular: 'value', plural: 'values' },
   },
+  desktop: {
+    heading: 'Desktop settings',
+    singular: 'desktop setting',
+    plural: 'desktop settings',
+    entry: { singular: 'value', plural: 'values' },
+  },
   other: {
     heading: 'Other settings',
     singular: 'other setting',
@@ -74,7 +87,7 @@ export const SETTINGS_GROUP_COPY: Record<Exclude<SettingsKind, 'app'>, {
 };
 
 /** The non-app groups in the order every screen lists them. */
-export const NON_APP_SETTINGS_KINDS = ['windows', 'other'] as const;
+export const NON_APP_SETTINGS_KINDS = ['windows', 'desktop', 'other'] as const;
 
 export function countSettingsPhrase(kind: Exclude<SettingsKind, 'app'>, count: number): string {
   const copy = SETTINGS_GROUP_COPY[kind];
