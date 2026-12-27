@@ -245,7 +245,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       crowded={setup.state !== 'none' || declinedSetup}
       above={<>
         <div className="mx-auto max-w-[680px] space-y-1 break-words text-center text-[13px] text-muted-foreground">
-          <p>A save of your apps does not include documents, photos, mail, browser bookmarks, browser passwords or app licences. Keep the old computer until you have checked the new one.</p>
+          <p>Documents, photos, mail, browser bookmarks, browser passwords and app licences are not part of an app setup. Keep the old computer until you have checked the new one.</p>
           {result.settingsStayedOff && !result.dryRun && <p>The settings stayed off. Turn on “{BRING_SETTINGS_LABEL}” before you set up again.</p>}
         </div>
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}

@@ -12,7 +12,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, screen } from '../../../test/test-utils';
 import { looks } from '../../../test/fake-look';
-import { counts, install, openSetup } from '../../../test/setup-flow';
+import { bringSettings, counts, install, openSetup, settingsSwitch } from '../../../test/setup-flow';
 import { SetupFlow } from './setup-flow';
 
 const mockProfile = {
@@ -99,6 +99,23 @@ describe('SetupFlow dry-run disclosure', () => {
 
     expect(await screen.findByText('2 apps are ready to use')).toBeInTheDocument();
     expect(screen.queryByText(/nothing was installed/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Documents, photos, mail, browser bookmarks, browser passwords and app licences are not part of an app setup. Keep the old computer until you have checked the new one.')).toBeVisible();
+    expect(screen.queryByText(/The settings stayed off. Turn on/)).toBeNull();
+  });
+
+  it.each([false, true])('names the settings switch after a real setup only when it was offered and left off (on: %s)', async (on) => {
+    const result = applyResult({ dryRun: false });
+    const preview = { ...previewResult, restoreEntries: [{ type: 'copy', module: 'apps.vlc', target: 'C:\\Example\\vlc.ini' }] };
+    renderWithProviders(<SetupFlow {...baseProps} onPreview={looks(() => preview)} onApply={vi.fn().mockResolvedValue(result)} />);
+
+    await openSetup(mockProfile.name);
+    expect(await settingsSwitch()).not.toBeChecked();
+    if (on) await bringSettings();
+    await install();
+    await screen.findByText(/Keep the old computer until you have checked the new one/);
+    const prompt = screen.queryByText('The settings stayed off. Turn on “Bring the settings” before you set up again.');
+    if (on) expect(prompt).toBeNull();
+    else expect(prompt).toBeVisible();
   });
 
   it('treats a missing dryRun flag as a real apply', async () => {
