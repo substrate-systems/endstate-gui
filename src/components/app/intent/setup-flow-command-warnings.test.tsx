@@ -1,3 +1,4 @@
+import { looks } from '@/test/fake-look';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import {
@@ -6,6 +7,7 @@ import {
   waitFor,
   within,
 } from '../../../test/test-utils';
+import { bringSettings, closeDialog, counts, install, openPart, openSetup, showList, tick, tickOf } from '../../../test/setup-flow';
 import { SetupFlow } from './setup-flow';
 
 const mockProfile = {
@@ -15,14 +17,16 @@ const mockProfile = {
 };
 
 const previewWarning = {
-  code: 'possible_duplicate',
+  code: 'two_copies_installed',
   message: 'winget and Chocolatey entries may refer to the same product.',
   driver: 'choco',
   ref: 'git.install',
 };
 
+/** The line on the screen: a single sentence stands without its stop. */
+const lineOf = ({ message }: { message: string }) => message.replace(/\.$/, '');
 const liveWarning = {
-  code: 'package_advisory',
+  code: 'other_copy_installed',
   message: 'Live apply warning from the final envelope.',
   driver: 'winget',
   ref: 'Git.Git',
@@ -70,19 +74,22 @@ function successfulApply(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function warningMessages(): string[] {
-  const region = screen.getByRole('region', { name: /warnings/i });
-  return within(region).getAllByRole('listitem').map((item) => item.textContent ?? '');
+/** Every note, with what is behind its line. */
+async function warningMessages(line: string): Promise<string[]> {
+  await openPart(new RegExp(line));
+  const texts = within(screen.getByRole('region', { name: 'Command warnings' })).getAllByRole('listitem').map((item) => item.textContent ?? '');
+  await closeDialog();
+  return texts;
 }
 
 async function renderPreview(overrides: Record<string, unknown> = {}) {
   const onPreview = vi.fn().mockResolvedValue(previewResult);
   const onApply = vi.fn().mockResolvedValue(successfulApply());
   const view = renderWithProviders(
-    <SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} {...overrides} />,
+    <SetupFlow {...baseProps} onPreview={looks(onPreview)} onApply={onApply} {...overrides} />,
   );
 
-  await userEvent.click(screen.getByTestId(`profile-card-${mockProfile.name}`));
+  await openSetup(mockProfile.name);
   await screen.findByTestId('setup-flow-apply');
   return { ...view, onPreview, onApply };
 }
@@ -92,33 +99,23 @@ describe('SetupFlow command warnings', () => {
     vi.clearAllMocks();
   });
 
-  it('keeps preview warnings advisory while preserving items, statuses, counts, actions, and subset behavior', async () => {
-    const onApply = vi.fn().mockResolvedValue(successfulApply());
-    await renderPreview({ onApply, applyOnlySupported: true });
+  it('shows the notes of a look, and changes no app, count or tick for them', async () => {
+    const { onApply } = await renderPreview();
 
-    expect(warningMessages()).toEqual([
-      expect.stringContaining(previewWarning.message),
-    ]);
-    expect(screen.getByRole('button', { name: '2 to install' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '1 present' })).toBeInTheDocument();
-    expect(screen.getByText('Git (winget)')).toBeInTheDocument();
-    expect(screen.getByText('Git (Chocolatey)')).toBeInTheDocument();
-    expect(screen.getAllByText('TO INSTALL')).toHaveLength(2);
-    expect(screen.getByTestId('app-picker-count')).toHaveTextContent('3 of 3 selected');
-    expect(screen.getByTestId('setup-flow-apply')).toBeEnabled();
+    expect(screen.getByText(lineOf(previewWarning))).toBeVisible();
+    expect(await warningMessages(lineOf(previewWarning))).toEqual([expect.stringContaining(lineOf(previewWarning))]);
+    expect(counts()).toEqual(['2 ready', '1 already here']);
+    await showList();
+    expect(tickOf('Git (winget)')).toBeChecked();
+    expect(tickOf('Git (Chocolatey)')).toBeChecked();
 
-    const warningsBeforeSubsetChange = warningMessages();
-    await userEvent.click(screen.getByTestId('app-picker-checkbox-git-choco'));
+    await tick('Git (Chocolatey)');
+    expect(screen.getByText(lineOf(previewWarning))).toBeVisible();
+    expect(counts()).toEqual(['1 ready', '1 already here', '1 left out']);
 
-    expect(warningMessages()).toEqual(warningsBeforeSubsetChange);
-    expect(screen.getByRole('button', { name: '1 to install' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '1 present' })).toBeInTheDocument();
-    expect(screen.getByText('Git (Chocolatey)')).toBeInTheDocument();
-    expect(screen.getByTestId('app-picker-count')).toHaveTextContent('2 of 3 selected');
-
-    await userEvent.click(screen.getByTestId('setup-flow-apply'));
+    await install();
     expect(onApply).toHaveBeenCalledWith(mockProfile, {
-      onlyAppIds: ['git-winget', 'firefox'],
+      onlyAppIds: ['git-winget', 'firefox'], everyApp: false, manifestHash: 'the-file', selectedModules: [],
     });
   });
 
@@ -126,12 +123,12 @@ describe('SetupFlow command warnings', () => {
     const onApply = vi.fn().mockResolvedValue(successfulApply({ warnings: [liveWarning] }));
     await renderPreview({ onApply });
 
-    expect(screen.getByText(previewWarning.message, { exact: true })).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('setup-flow-apply'));
+    expect(screen.getByText(lineOf(previewWarning), { exact: true })).toBeInTheDocument();
+    await install();
 
-    expect(await screen.findByText(liveWarning.message, { exact: true })).toBeInTheDocument();
-    expect(screen.queryByText(previewWarning.message, { exact: true })).not.toBeInTheDocument();
-    expect(warningMessages()).toHaveLength(1);
+    expect(await screen.findByText(lineOf(liveWarning), { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText(lineOf(previewWarning), { exact: true })).not.toBeInTheDocument();
+    expect(await warningMessages(lineOf(liveWarning))).toHaveLength(1);
   });
 
   it.each([
@@ -141,29 +138,52 @@ describe('SetupFlow command warnings', () => {
     const onApply = vi.fn().mockResolvedValue(successfulApply(warningShape));
     await renderPreview({ onApply });
 
-    expect(screen.getByRole('region', { name: /warnings/i })).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('setup-flow-apply'));
+    expect(screen.getByText(lineOf(previewWarning))).toBeVisible();
+    await install();
 
-    await screen.findByText('Setup complete');
-    expect(screen.queryByRole('region', { name: /warnings/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(previewWarning.message, { exact: true })).not.toBeInTheDocument();
+    await screen.findByRole('group', { name: 'The result' });
+    expect(screen.queryByText(lineOf(previewWarning), { exact: true })).not.toBeInTheDocument();
+  });
+
+  it('shows before and after the run what it leaves alone, also in a setup with files of its own', async () => {
+    const leftAlone = { code: 'restore_entries_not_selected', moduleId: 'apps.demo', message: 'This run does not restore these settings of Demo. /home/user/.demo/accounts: They would replace the accounts of this computer.' };
+    const ownFiles = { code: 'restore_entries_not_selected', message: 'This run does not restore 1 of the settings in the setup.' };
+    const warnings = [leftAlone, ownFiles];
+    const onPreview = vi.fn().mockResolvedValue({
+      ...previewResult, warnings, configModuleMap: { 'Git.Git': 'apps.demo' }, restoreModulesAvailable: [{ id: 'apps.demo', displayName: 'Demo' }],
+      restoreEntries: [{ type: 'copy', target: '/home/user/.demo/theme', source: './configs/demo/theme', module: 'apps.demo' }, { type: 'copy', target: '/home/user/.notes', source: './notes' }],
+    });
+    await renderPreview({ onPreview: looks(onPreview), onApply: vi.fn().mockResolvedValue(successfulApply({ warnings })) });
+
+    // Neither the files of the setup nor the settings of the app have a tick.
+    await bringSettings();
+    await openPart(/settings of 1 app/);
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Demo/ }));
+    await closeDialog();
+    expect(screen.getByRole('switch', { name: 'Write the files of the setup' })).not.toBeChecked();
+    expect(screen.getByText(leftAlone.message)).toBeVisible();
+    expect(screen.queryByText(/does not restore 1 of the settings/)).toBeNull();
+    await install();
+    await screen.findByRole('group', { name: 'The result' });
+    expect(screen.getByText(leftAlone.message)).toBeVisible();
+    expect(screen.queryByText(/does not restore 1 of the settings/)).toBeNull();
   });
 
   it('clears the current warning list when the parent resets the flow', async () => {
     const { rerender } = await renderPreview({ resetKey: 0 });
 
-    expect(screen.getByRole('region', { name: /warnings/i })).toBeInTheDocument();
+    expect(screen.getByText(lineOf(previewWarning))).toBeVisible();
     rerender(<SetupFlow {...baseProps} onPreview={vi.fn()} onApply={vi.fn()} resetKey={1} />);
 
     await waitFor(() => {
-      expect(screen.queryByRole('region', { name: /warnings/i })).not.toBeInTheDocument();
+      expect(screen.queryByText(lineOf(previewWarning))).not.toBeInTheDocument();
     });
     expect(screen.getByTestId(`profile-card-${mockProfile.name}`)).toBeInTheDocument();
   });
 
   it('clears preview A while preview B is still pending', async () => {
     const previewBWarning = {
-      code: 'package_advisory',
+      code: 'other_copy_installed',
       message: 'Warning from preview B.',
     };
     const previewB = {
@@ -180,28 +200,27 @@ describe('SetupFlow command warnings', () => {
     renderWithProviders(
       <SetupFlow
         {...baseProps}
-        onPreview={onPreview}
+        onPreview={looks(onPreview)}
         onApply={vi.fn().mockResolvedValue(successfulApply())}
       />,
     );
 
-    await userEvent.click(screen.getByTestId(`profile-card-${mockProfile.name}`));
-    await screen.findByText(previewWarning.message, { exact: true });
+    await openSetup(mockProfile.name);
+    await screen.findByText(lineOf(previewWarning), { exact: true });
     await userEvent.click(screen.getByTestId('setup-flow-back'));
-    await userEvent.click(screen.getByTestId(`profile-card-${mockProfile.name}`));
+    await openSetup(mockProfile.name);
 
     expect(onPreview).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('Previewing changes...')).toBeInTheDocument();
-    expect(screen.queryByText(previewWarning.message, { exact: true })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: /warnings/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Looking at this computer' })).toBeVisible();
+    expect(screen.queryByText(lineOf(previewWarning), { exact: true })).not.toBeInTheDocument();
 
     resolvePreviewB(previewB);
-    expect(await screen.findByText(previewBWarning.message, { exact: true })).toBeInTheDocument();
+    expect(await screen.findByText(lineOf(previewBWarning), { exact: true })).toBeInTheDocument();
   });
 
   it('does not change partial-failure status, counts, item copy, or controls', async () => {
     const partialWarning = {
-      code: 'driver_advisory',
+      code: 'other_copy_installed',
       message: 'One package failed; this advisory is not the failure state.',
     };
     const onApply = vi.fn().mockResolvedValue(successfulApply({
@@ -211,20 +230,18 @@ describe('SetupFlow command warnings', () => {
       appEvents: [
         { app: 'git.install', action: 'Failed', name: 'Git (Chocolatey)', timestamp: 4, statusKey: 'failed' },
       ],
+      actions: previewResult.actions.map((row, index) => ({ ...row, status: ['installed', 'failed', 'present'][index] })),
       warnings: [partialWarning],
     }));
     await renderPreview({ onApply });
 
-    await userEvent.click(screen.getByTestId('setup-flow-apply'));
+    await install();
 
-    expect(await screen.findByText('Setup completed with errors')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '1 installed' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '1 present' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '1 failed' })).toBeInTheDocument();
-    expect(screen.getByText('Git (Chocolatey)')).toBeInTheDocument();
-    expect(screen.getByText('FAILED')).toBeInTheDocument();
-    expect(screen.getByText(partialWarning.message, { exact: true })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Back to profiles' })[0]).toBeEnabled();
+    expect(await screen.findByText('1 didn’t install')).toBeVisible();
+    expect(counts()).toEqual(['1 didn’t install', '1 installed', '1 already here']);
+    expect(screen.getByRole('list', { name: 'Left for you' })).toHaveTextContent('Git (Chocolatey)');
+    expect(screen.getByText(lineOf(partialWarning), { exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

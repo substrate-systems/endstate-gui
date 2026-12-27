@@ -1,100 +1,164 @@
-/**
- * Every row that the engine names has a place on the screen: a tick, the list of other files, or a sentence.
- * The answers are those of the published engine 2.39.0 for one invented setup of each kind, cut to what the
- * screen reads. Take new ones from a real engine; do not write them by hand.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import userEvent from '@testing-library/user-event';
-import answers from '../../../../tests/fixtures/setup-answers.engine-2.39.json';
-import results from '../../../../tests/fixtures/setup-results.engine-2.39.json';
-import { offeredModules, rowsOutsideAppSettings, unknownSetNames } from '../../../lib/restore-entries';
-import { renderWithProviders, screen } from '../../../test/test-utils';
-import type { ApplyRestoreOptions, EndstateApplyData } from '../../../types';
+import { cleanup, renderWithProviders, screen, userEvent } from '@/test/test-utils';
+import { bringSettings, inSettings, install, openPart, openSetup, settingTicks, SETTINGS_LINE } from '@/test/setup-flow';
+import { brokenRules } from '@/test/answer-rules';
+import { looks } from '@/test/fake-look';
+import { moduleName } from '@/lib/module-names';
+import { entryText, ownEntries } from '@/lib/restore-entries';
+import { NO_CHOICES } from '@/lib/setup-choices';
+import { answerOf, setupScreen, type SetupAnswer } from '@/lib/setup-look';
+import { moduleNamesOf } from '@/lib/setup-settings';
+import { appModuleKey } from '@/lib/settings-kind';
+import { asLine } from '@/lib/setup-text';
+import type { ApplyAction, ConfigResolution, EndstateApplyData, RestoreEntryRow } from '@/types';
+import recordedLists from '@/test/engine-answers/lists.json';
+import savedSets from '@/test/engine-answers/linux-settings-by-version/answers.json';
+import plainFiles from '@/test/engine-answers/linux-settings/answers.json';
+import olderSave from '@/test/engine-answers/windows-settings-older/answers.json';
+import kinds from '../../../../tests/fixtures/setup-answers.engine-2.39.json';
+import finishedRuns from '../../../../tests/fixtures/setup-results.engine-2.39.json';
 import { SetupFlow } from './setup-flow';
 
-type Kind = keyof typeof answers;
-const answer = (kind: Kind) => answers[kind] as unknown as EndstateApplyData;
-const profile = { name: 'save', path: 'C:\\profiles\\save.zip', displayName: 'save', extension: '.zip' as const, isBundle: true };
-const props = {
-  profiles: [profile], onBack: vi.fn(), onOpenProfilesFolder: vi.fn(), onRefreshProfiles: vi.fn().mockResolvedValue(undefined),
-  onFileDrop: vi.fn(), onUnsupportedFiles: vi.fn(), onDeleteProfile: vi.fn(), isRunning: false, setupProgress: null, liveAppEvents: [],
-  onPreview: vi.fn(), onApply: vi.fn(), manifestEntriesWord: '_manifest',
-};
+vi.mock('@/lib/engine-exec', () => ({ runEndstateOnce: vi.fn() }));
 
-async function open(kind: Kind) {
-  const data = answer(kind);
-  props.onPreview.mockResolvedValue({
-    ...data, installed: 1, alreadyPresent: 0, appEvents: [{ app: 'vscode', action: 'To install', name: 'Demo', timestamp: 1 }], restoreModulesAvailable: offeredModules(data),
-  });
-  renderWithProviders(<SetupFlow {...props} />);
-  await userEvent.click(screen.getByText('save'));
-  await screen.findByText('Preview complete');
+type Answer = Pick<EndstateApplyData, 'actions' | 'restoreEntries' | 'configResolutions' | 'restoreModulesAvailable' | 'settings'>;
+
+/**
+ * A dry run without settings, as the look at the same setup says it. That look marks what the command acts on, which is
+ * the apps alone. Instead of "restore_not_enabled" it says what a run would make of the settings: it finds no app for
+ * those that it could not compare, as the look of `unknown-set` and the finished runs have it.
+ */
+const asLook = (answer: Answer): Answer => ({
+  ...answer,
+  actions: answer.actions?.map((row): ApplyAction => ({ ...row, selected: true })),
+  restoreEntries: answer.restoreEntries?.map((row): RestoreEntryRow => ({ ...row, selected: false })),
+  configResolutions: answer.configResolutions?.map((row): ConfigResolution => ({ ...row, selected: false, ...(row.reason !== 'restore_not_enabled' ? {} : row.resolution === 'unknown' ? { reason: 'target_not_detected' } : { status: 'planned', reason: null }) })),
+});
+
+/** Every look at a whole setup that a real engine gave, and eight kinds of setup from a dry run of it. */
+const LOOKS: Array<[string, Answer]> = [
+  ...Object.entries(kinds as unknown as Record<string, Answer>).map(([kind, answer]): [string, Answer] => [kind, asLook(answer)]),
+  ...Object.entries(recordedLists as unknown as Record<string, Array<{ look: Answer }>>).map(([name, [{ look }]]): [string, Answer] => [`recorded, ${name}`, look]),
+  ...Object.entries({ savedSets, plainFiles, olderSave }).map(([name, { look }]): [string, Answer] => [`recorded, ${name}`, look.data as unknown as Answer]),
+];
+
+const readLook = (answer: Answer): SetupAnswer => answerOf(answer as EndstateApplyData, {
+  manifestHash: 'the-file', networkPaths: [], ownWord: '_manifest', moduleNames: moduleNamesOf(answer), runningOnUnix: false,
+});
+
+/** Where the screen has a row of the setup: beside a tick, beside a sentence that says why there is none, or in the list of its own files. */
+function placesOf(row: RestoreEntryRow, answer: SetupAnswer): string[] {
+  const { settings } = setupScreen({ answer }, { ...NO_CHOICES, restores: true });
+  const id = row.module ?? row.claimedModule;
+  return [
+    ...settings.filter((one) => !!id && appModuleKey(one.id) === appModuleKey(id)).filter(() => !ownEntries([row]).length).map(({ why }) => (why ? 'sentence' : 'tick')),
+    ...ownEntries(answer.restoreEntries ?? []).filter((one) => one === row).map(() => 'own files'),
+  ];
 }
-const chooseSettings = () => userEvent.click(screen.getByRole('radio', { name: /restore settings/i }));
-const apply = () => userEvent.click(screen.getByRole('button', { name: 'Apply changes' }));
-const sent = () => props.onApply.mock.calls[0][1] as ApplyRestoreOptions;
 
-describe('SetupFlow — real answers of the engine', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    props.onApply.mockResolvedValue({ success: true, outcome: 'complete', dryRun: false, installed: 1, alreadyPresent: 0, skipped: 0, failed: 0, appEvents: [] });
+describe('what a real engine says of a setup', () => {
+  it('follows the rules that the stand-ins are held to', () => {
+    for (const [name, answer] of LOOKS) expect(brokenRules(answer, { isLook: true, isWhole: true }), name).toEqual([]);
+    for (const [name, answer] of Object.entries({ ...kinds, ...finishedRuns })) expect(brokenRules(answer, { isWhole: true }), name).toEqual([]);
   });
 
-  it.each(Object.keys(answers) as Kind[])('gives every row of "%s" one place', (kind) => {
-    const data = answer(kind);
-    const offered = new Set(offeredModules(data)?.map(({ id }) => id));
-    const other = new Set(rowsOutsideAppSettings(data.restoreEntries));
-    for (const row of data.restoreEntries ?? []) {
-      const places = [!!row.module && offered.has(row.module), other.has(row), unknownSetNames([row], {}).length > 0];
-      expect(places.filter(Boolean), JSON.stringify(row)).toHaveLength(1);
+  it.each(LOOKS)('has one place on the screen for each row: %s', (_, look) => {
+    const answer = readLook(look);
+    for (const row of answer.restoreEntries ?? []) expect([row, placesOf(row, answer)]).toEqual([row, [expect.stringMatching(/^(tick|sentence|own files)$/)]]);
+    const { own } = setupScreen({ answer }, NO_CHOICES);
+    expect(own?.rows ?? []).toHaveLength(ownEntries(answer.restoreEntries ?? []).length);
+  });
+
+  it('puts the kinds of row where they belong', () => {
+    const placeIn = (kind: string) => {
+      const answer = readLook(LOOKS.find(([name]) => name === kind)![1]);
+      return [...new Set((answer.restoreEntries ?? []).map((row) => `${row.type} ${row.module ?? (row.claimedModule ? `claims ${row.claimedModule}` : 'of nobody')}: ${placesOf(row, answer).join()}`))];
+    };
+    expect(Object.fromEntries(Object.keys(kinds).map((kind) => [kind, placeIn(kind)]))).toEqual({
+      // No app of these settings is here, and the setup brings none. A run would leave them out, as the finished ones did.
+      'plain-only': ['copy apps.vscode: sentence'],
+      'sets-only': ['config-set apps.fixture-stable: sentence'],
+      'sets-and-plain': ['copy apps.vscode: sentence', 'config-set apps.fixture-stable: sentence'],
+      'own-only': ['copy of nobody: own files'],
+      'own-and-plain': ['copy of nobody: own files', 'copy apps.vscode: sentence'],
+      // The catalogue does not confirm that this file is a file of that app, so it is the setup's own.
+      'claimed-only': ['copy claims apps.not-there: own files'],
+      // Nobody knows the app of this set. It is no file of the setup either, so the screen says why it cannot come.
+      'claimed-set-only': ['config-set claims apps.fixture-stable: sentence'],
+      nothing: [],
+    });
+    expect(placeIn('recorded, unknown-set')).toEqual(['config-set claims apps.fixture-stable: sentence']);
+    // Their apps come with the setup. The engine has not looked at the version of one of them yet.
+    expect(placeIn('recorded, saved-sets')).toEqual(['config-set apps.ripgrep: tick', 'config-set apps.poetry: tick']);
+    expect(placeIn('recorded, settings-of-apps')).toEqual(['copy apps.tmux: tick', 'copy apps.wezterm: tick']);
+    expect(placeIn('recorded, claimed-files')).toEqual(['copy apps.tmux: tick', 'copy claims apps.wezterm: own files']);
+  });
+});
+
+const profile = { name: 'setup', path: 'C:\\saves\\setup.jsonc', displayName: 'setup', extension: '.jsonc' as const, isBundle: false };
+const onApply = vi.fn();
+const openWith = async (answer: Answer) => {
+  renderWithProviders(
+    <SetupFlow
+      profiles={[profile]} onBack={vi.fn()} onOpenProfilesFolder={vi.fn()} onRefreshProfiles={vi.fn(async () => undefined)} onFileDrop={vi.fn()} onUnsupportedFiles={vi.fn()}
+      onDeleteProfile={vi.fn()} isRunning={false} setupProgress={null} liveAppEvents={[]} onPreview={looks(async () => answer)} onApply={onApply}
+    />,
+  );
+  await openSetup('setup');
+};
+beforeEach(() => { onApply.mockReset(); });
+
+describe('the page of a setup', () => {
+  it.each(LOOKS.filter(([, { restoreEntries }]) => restoreEntries?.length))('shows each row of the answer: %s', async (_, look) => {
+    const answer = readLook(look);
+    const rows = (look.restoreEntries ?? []).map((row) => ({ row, place: placesOf(row, { ...answer, restoreEntries: [row] })[0] }));
+    const own = rows.filter(({ place }) => place === 'own files').map(({ row }) => row);
+    const at = (place: string) => [...new Set(rows.filter((one) => one.place === place).map(({ row }) => moduleName((row.module ?? row.claimedModule)!)))];
+    await openWith(look);
+    await screen.findByTestId('step-buttons');
+    // The files of the setup have a line of their own, and the list behind it has each of them.
+    expect(!!screen.queryByRole('button', { name: /^See them: This setup writes / }), 'a line for the files of the setup').toBe(own.length > 0);
+    if (own.length > 0) {
+      await openPart(/This setup writes/);
+      for (const row of own) expect(screen.getByRole('dialog').textContent).toContain(entryText(row).place);
+      await userEvent.keyboard('{Escape}');
     }
+    if (at('tick').length > 0) {
+      await bringSettings();
+      const ticks = Object.keys(await settingTicks());
+      const named = setupScreen({ answer }, { ...NO_CHOICES, restores: true }).settings.filter(({ why }) => !why).map(({ displayName }) => displayName);
+      expect(named).toHaveLength(at('tick').length);
+      for (const name of named) expect(ticks.filter((text) => text.startsWith(name)), `${name} of ${ticks}`).toHaveLength(1);
+    }
+    if (at('sentence').length > 0) {
+      const text = await inSettings(() => screen.getByRole('dialog').textContent);
+      const without = setupScreen({ answer }, NO_CHOICES).settings.filter(({ why }) => why);
+      expect(without).toHaveLength(at('sentence').length);
+      for (const { displayName, why } of without) expect(text).toContain(`${displayName}${asLine(why!)}`);
+    }
+    expect(at('tick').length + at('sentence').length > 0).toBe(!!screen.queryByRole('button', { name: SETTINGS_LINE }));
   });
+});
 
-  it.each([['sets-only', ['apps.fixture-stable']], ['sets-and-plain', ['apps.vscode', 'apps.fixture-stable']], ['plain-only', ['apps.vscode']]] as const)(
-    'offers and sends the settings of "%s"', async (kind, modules) => {
-      await open(kind);
-      await chooseSettings();
-      const selector = await screen.findByTestId('config-module-selector');
-      for (const box of selector.querySelectorAll<HTMLElement>('[role="checkbox"]')) if (box.getAttribute('aria-checked') !== 'true') await userEvent.click(box);
-      await apply();
-      expect([...sent().selectedModules!].sort()).toEqual([...modules].sort());
-    },
-  );
-
-  it.each([['sets-only', 'Fixture Stable'], ['sets-and-plain', 'Visual Studio Code and Fixture Stable'], ['plain-only', 'Visual Studio Code']] as const)(
-    'says after the run of "%s" that settings without their app stayed out', async (kind, names) => {
-      const data = results[kind] as unknown as EndstateApplyData;
-      props.onApply.mockResolvedValue({ ...data, success: true, installed: 0, alreadyPresent: 0, skipped: 0, failed: 0, appEvents: [], restoreModulesAvailable: offeredModules(data) });
-      await open(kind);
-      await chooseSettings();
-      const selector = await screen.findByTestId('config-module-selector');
-      for (const box of selector.querySelectorAll<HTMLElement>('[role="checkbox"]')) if (box.getAttribute('aria-checked') !== 'true') await userEvent.click(box);
-      await apply();
-      const several = names.includes(' and ');
-      expect(await screen.findByText(`The settings of ${names} were not restored, because Endstate did not find ${several ? 'these apps' : 'this app'} on this computer. Install ${several ? 'them, start them' : 'it, start it'} once, and set up again.`)).toBeInTheDocument();
-    },
-  );
-
-  it('offers the files of a setup without settings of an app', async () => {
-    await open('own-only');
-    expect(screen.getByText('This profile includes files that belong to no app settings')).toBeInTheDocument();
-    await chooseSettings();
-    expect(screen.getByTestId('no-settings-selected-notice')).toBeInTheDocument();
-    expect(screen.queryByText(/The settings above/)).toBeNull();
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Restore these too' }));
-    await apply();
-    expect(sent()).toMatchObject({ restoreIntent: 'apps-and-settings', selectedModules: [], manifestEntries: '_manifest' });
-  });
-
-  it('names the settings that this engine does not know', async () => {
-    await open('claimed-set-only');
-    expect(screen.getByTestId('unknown-settings-notice')).toHaveTextContent('does not know the settings of fixture-stable in this setup');
-    expect(screen.queryByRole('radio')).toBeNull();
-  });
-
-  it('shows no choice when there is nothing to restore', async () => {
-    await open('nothing');
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByTestId('unknown-settings-notice')).toBeNull();
+describe('a real run whose settings found no app', () => {
+  it.each(Object.entries(finishedRuns as unknown as Record<string, EndstateApplyData>))('says for %s which did not come back, why, and what to do', async (kind, run) => {
+    const answer = LOOKS.find(([name]) => name === kind)![1];
+    onApply.mockResolvedValue({ success: true, installed: 0, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [], ...run, stateRunId: 'run-1' });
+    // The look found the app, and it was gone when the run came to its settings. What is in a run depends on the ticks.
+    await openWith({
+      ...answer, restoreEntries: answer.restoreEntries?.map(({ selected: _, ...row }) => row),
+      configResolutions: answer.configResolutions?.map(({ selected: _, ...row }) => ({ ...row, status: 'planned' as const, reason: null })),
+    });
+    await bringSettings();
+    await install();
+    const names = setupScreen({ answer: readLook(answer) }, NO_CHOICES).settings.map(({ displayName }) => displayName);
+    expect(names.length).toBeGreaterThan(0);
+    const those = names.length > 1 ? ['those apps', 'them'] : ['that app', 'it'];
+    const sentence = (await screen.findByText(/did not come back, because/)).textContent!;
+    for (const name of names) expect(sentence).toContain(name);
+    expect(sentence).toContain(`because Endstate did not find ${those[0]} here. Install ${those[1]}, start ${those[1]} once, then set up again.`);
+    expect(screen.getByText(/^Some settings did not come back/)).toBeVisible();
+    expect(screen.queryByText(/did all that you asked/)).toBeNull();
+    cleanup();
   });
 });
