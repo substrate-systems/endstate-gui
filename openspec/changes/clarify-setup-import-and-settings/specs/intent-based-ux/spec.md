@@ -2,18 +2,18 @@
 
 ### Requirement: Set up flow presents import and profile management
 
-The Set up flow SHALL present a drop zone for ZIP/manifest import alongside a list of existing profiles. Profiles SHALL persist on disk. A successful import SHALL end with the exact imported profile visibly available in that list and SHALL NOT start setup preview until the user explicitly activates **Review setup**.
+The Set up flow SHALL present a drop zone for ZIP/manifest import alongside a list of existing profiles. Profiles SHALL persist on disk. A successful import SHALL end with the exact imported profile visibly available in that list and SHALL NOT start setup preview until the user explicitly opens the imported profile.
 
 #### Scenario: Drop zone accepts ZIP bundles
 - **WHEN** the user drops a valid ZIP bundle on the drop zone
 - **THEN** the ZIP is transactionally unpacked and committed under Documents/Endstate/Profiles/
-- **AND** the exact imported profile appears in the profile list with an **Imported** indicator and a **Review setup** action
+- **AND** the exact imported profile appears in the profile list with a **Just opened** mark and a button that opens it
 - **AND** no setup preview command has run
 
 #### Scenario: Drop zone accepts bare manifest files
 - **WHEN** the user drops a valid `.jsonc`, `.json`, or `.json5` manifest file on the drop zone
 - **THEN** the manifest is transactionally validated and committed under Documents/Endstate/Profiles/
-- **AND** the exact imported profile appears in the profile list with an **Imported** indicator and a **Review setup** action
+- **AND** the exact imported profile appears in the profile list with a **Just opened** mark and a button that opens it
 - **AND** no setup preview command has run
 
 #### Scenario: Import success is independent of preview
@@ -23,17 +23,17 @@ The Set up flow SHALL present a drop zone for ZIP/manifest import alongside a li
 
 #### Scenario: Imported profile review is explicit
 - **GIVEN** a newly imported profile is visible in the profile list
-- **WHEN** the user activates **Review setup**
+- **WHEN** the user opens the imported profile
 - **THEN** the GUI selects that exact profile and starts exactly one install-only setup preview
-- **AND** the one-shot **Imported** emphasis is cleared after review begins
+- **AND** the one-shot **Just opened** emphasis is cleared after review begins
 
 #### Scenario: A later import replaces recent emphasis
-- **GIVEN** a profile has the one-shot **Imported** emphasis
+- **GIVEN** a profile has the one-shot **Just opened** emphasis
 - **WHEN** another valid profile finishes importing
-- **THEN** only the most recently committed profile retains the emphasis and **Review setup** action
+- **THEN** only the most recently committed profile retains the emphasis and the mark
 
 #### Scenario: Recent import is deleted or flow is reset
-- **GIVEN** a profile has the one-shot **Imported** emphasis
+- **GIVEN** a profile has the one-shot **Just opened** emphasis
 - **WHEN** that profile is deleted or the Setup flow is reset
 - **THEN** the recent-import state is cleared
 - **AND** no later preview is started from the cleared state

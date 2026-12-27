@@ -41,5 +41,5 @@
 - [x] 6.2 Unit tests: auto-backup `--name`/`--backup-id` behavior (`auto-backup.test.ts`, unchanged)
 - [x] 6.3 Updated `setup-flow` + badge tests for id/path-based resolution; added a regression guard that a name-only match no longer flips the badge
 - [x] 6.4 `npx tsc --noEmit`, `npm run lint`, `npx vitest run` green
-- [x] 6.5 Live verification (livewire, real engine 2.18.0): hosted a local-only profile (`hugo-desktop`) → row flipped to "Backed up" with no reload; the engine created a **distinct** backup (`This computer` untouched at 5 versions — the exact bug, fixed); CLI confirmed `--name` creates a distinct backup and `--backup-id` versions it; deleting the backup in the cloud reverted the row to "Local only" (stale-id fallback). Console clean throughout.
+- [x] 6.5 Live verification (livewire, real engine 2.18.0): hosted a local-only profile (`example-desktop`) → row flipped to "Backed up" with no reload; the engine created a **distinct** backup (`This computer` untouched at 5 versions — the exact bug, fixed); CLI confirmed `--name` creates a distinct backup and `--backup-id` versions it; deleting the backup in the cloud reverted the row to "Local only" (stale-id fallback). Console clean throughout.
 - [x] 6.6 `openspec validate unified-per-profile-backups --strict`

@@ -220,14 +220,14 @@ and import boundaries SHALL create it when needed.
 - **AND** `C:\Users\me\OneDrive` exists but `Endstate` inside it does not
 - **WHEN** the setup list loads
 - **THEN** the list is empty and says Endstate creates the folder on the first save
-- **AND** no "Couldn't read your profiles folder" error is shown
+- **AND** no "Couldn’t read the folder with your saves" error is shown
 
 #### Scenario: Destination parent missing
 
 - **GIVEN** the selected destination's parent folder or drive does not exist, or
   the destination cannot be read
 - **WHEN** the setup list loads
-- **THEN** the list shows the "Couldn't read your profiles folder" error
+- **THEN** the list shows the "Couldn’t read the folder with your saves" error
 
 ### Requirement: Discovery does not download online-only setups
 
