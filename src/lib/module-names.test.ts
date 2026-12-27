@@ -20,11 +20,17 @@ describe('nameModulesInText', () => {
 
   it('replaces the module ids of the run with the app names', () => {
     expect(nameModulesInText('Settings of apps.notepad-plus-plus have no restore entries for linux.', names))
-      .toBe('Settings of Notepad++ have no restore entries for linux.');
+      .toBe('Settings of “Notepad++” have no restore entries for linux.');
+  });
+
+  it('marks where a name starts and ends inside the engine sentence', () => {
+    const odd = moduleNamesFromActions([action('editor', 'apps.editor', 'Photo\n\u202Eeditor')]);
+    expect(odd.get('apps.editor')).toBe('Photo editor');
+    expect(nameModulesInText('Settings of apps.editor are skipped', odd)).toBe('Settings of “Photo editor” are skipped');
   });
 
   it('never cuts a longer id short', () => {
-    expect(nameModulesInText('apps.git-lfs and apps.git are skipped', names)).toBe('Git LFS and Git are skipped');
+    expect(nameModulesInText('apps.git-lfs and apps.git are skipped', names)).toBe('“Git LFS” and “Git” are skipped');
     expect(nameModulesInText('apps.github is skipped', names)).toBe('apps.github is skipped');
   });
 

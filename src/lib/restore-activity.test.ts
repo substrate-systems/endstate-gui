@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   restoreEventToAppEvent,
   deriveRestoreModuleId,
+  restoreRowTitle,
   restoreTargetBasename,
   artifactEventToAppEvent,
 } from './restore-activity';
@@ -93,6 +94,11 @@ describe('restore-activity row mapping', () => {
     );
   });
 
+  it('gives a row without a target an empty hover title', () => {
+    const event = { ...legacyRestored, source: undefined, target: undefined } as unknown as RestoreItemEvent;
+    expect(restoreRowTitle(event)).toBe('');
+  });
+
   it('carries the raw source→target detail only in the hover title', () => {
     const row = restoreEventToAppEvent(legacyRestored, ctx);
     expect(row.title).toContain('./configs/notepad-plus-plus/contextMenu.xml');
@@ -121,10 +127,12 @@ describe('restore-activity row mapping', () => {
     };
     const row = restoreEventToAppEvent(failed, { restoreModulesAvailable: [{ id: 'apps.7zip', displayName: '7-Zip' }] });
     expect(row.name).toBe('7-Zip');
-    expect(row.secondary).toBe("Couldn't restore this setting");
+    expect(row.secondary).toBe('reg import exited with code 1');
+    expect(restoreEventToAppEvent({ ...failed, message: 'HKCU\\Software\\7-Zip\\Options could not be written' }, {}).secondary).toBe('Options could not be written');
     expect(row.title).toContain('HKCU\\Software\\7-Zip\\Options');
     // A dry run restores nothing, so its failure never claims a restore attempt.
-    const previewRow = restoreEventToAppEvent(failed, { restoreModulesAvailable: [{ id: 'apps.7zip', displayName: '7-Zip' }] }, { preview: true });
+    expect(restoreEventToAppEvent({ ...failed, message: undefined }, {}).secondary).toBe("Couldn't restore this setting");
+    const previewRow = restoreEventToAppEvent({ ...failed, message: undefined }, { restoreModulesAvailable: [{ id: 'apps.7zip', displayName: '7-Zip' }] }, { preview: true });
     expect(previewRow.secondary).toBe("Couldn't check this setting");
   });
 
@@ -153,5 +161,54 @@ describe('artifact row mapping', () => {
     // The old bug rendered this as a DETECTED app row.
     expect(row.statusKey).not.toBe('detected');
     expect(row.title).toContain('captured.jsonc');
+  });
+});
+
+describe('a restore failure that the engine words with its code first', () => {
+  const failed = (message: string): RestoreItemEvent => ({ ...legacyRestored, status: 'failed', message });
+
+  it('shows the cause and the next step without the code', () => {
+    const row = restoreEventToAppEvent(
+      failed('recovery_required: An earlier restore was interrupted. Run a restore again to finish it.'),
+      ctx,
+    );
+    expect(row.secondary).toBe('An earlier restore was interrupted. Run a restore again to finish it.');
+  });
+
+  it('shows the plain failure when the message is only a code', () => {
+    expect(restoreEventToAppEvent(failed('staging_validation_failed'), ctx).secondary).toBe("Couldn't restore this file");
+    expect(restoreEventToAppEvent(failed('recovery_required'), ctx).secondary).toBe("Couldn't restore this file");
+  });
+
+  it('shows the error of a program with its place, and keeps all of it for the hover title', () => {
+    for (const [message, shown] of [
+      ['open /home/user/.config/x: permission denied', 'open /home/user/.config/x: permission denied'], ['rename "~/a" b: no such file', 'rename "~/a" b: no such file'], ['mkdir (/etc/x): read-only', 'mkdir (/etc/x): read-only'],
+    ]) {
+      const row = restoreEventToAppEvent(failed(message), ctx);
+      expect(row.secondary).toBe(shown);
+      expect(row.title).toContain(message);
+    }
+    expect(restoreEventToAppEvent(failed('The file is in use and/or locked'), ctx).secondary).toBe('The file is in use and/or locked');
+  });
+
+  it('never says that it tried a file that the engine held back for another part of the setup', () => {
+    for (const preview of [false, true]) {
+      const row = restoreEventToAppEvent({ ...failed('target_collision'), reason: 'target_collision' }, ctx, { preview });
+      expect(row).toMatchObject({ cause: 'target_collision', secondary: 'Another part of this setup writes to the same place', said: undefined });
+      expect(row.target).toBe(failed('').target);
+    }
+  });
+
+  it('says whose file it is and why it failed, for the sentences of the result', () => {
+    expect(restoreEventToAppEvent({ ...failed('target_collision: Two places are the same.'), module: 'apps.notes', configSetId: 'legacy' }, ctx)).toMatchObject({ module: 'apps.notes', configSet: 'legacy', said: 'Two places are the same.' });
+    expect(restoreEventToAppEvent({ ...failed('It is not there.'), reason: 'source_missing' }, ctx)).toMatchObject({ cause: 'source_missing', said: 'It is not there.' });
+    // The words of the engine are for the details, and no cause comes from them.
+    for (const message of ['target_collision: Two places are the same.', 'The saved setup does not include this required file.', 'target_collision']) expect(restoreEventToAppEvent({ ...failed(message), reason: 'restore_failed' }, ctx).cause, message).toBeUndefined();
+    expect(restoreEventToAppEvent({ ...failed('open /home/user/x: permission denied'), reason: 'restore_failed' }, ctx).said).toBe('open /home/user/x: permission denied');
+    expect(restoreEventToAppEvent({ ...failed('x'), module: '' }, ctx).module).toBeUndefined();
+  });
+
+  it('keeps a sentence that starts with a word and a colon', () => {
+    expect(restoreEventToAppEvent(failed('Note: the file is in use'), ctx).secondary).toBe('Note: the file is in use');
   });
 });

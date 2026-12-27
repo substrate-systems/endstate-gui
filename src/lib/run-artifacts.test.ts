@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { loadRunSummaries, runCountLabel, runKindLabel } from './run-artifacts';
+import { loadRunSummaries, runCountLabel, runKindLabel, writeDiagnostics, writeLog, type RunBundle } from './run-artifacts';
 
 vi.mock('./tauri-bridge', () => ({
   invoke: vi.fn(),
@@ -97,5 +97,28 @@ describe('runKindLabel', () => {
     expect(runKindLabel('capture')).toBe('Capture');
     expect(runKindLabel('preview')).toBe('Preview');
     expect(runKindLabel('apply')).toBe('Setup');
+  });
+});
+
+describe('the files of a run', () => {
+  const bundle = { runId: 'r', directory: '/runs/r', summaryPath: '/runs/r/summary.json', logPath: '/runs/r/engine.log', diagnosticsPath: '/runs/r/diagnostics.txt' } as RunBundle;
+  const written = () => mockInvoke.mock.calls.map(([, args]) => (args as { content: string }).content);
+  const answer = (apps: number) => JSON.stringify({ data: { appsIncluded: Array.from({ length: apps }, (_, i) => ({ id: `app-${i}`, icon: `data:image/png;base64,${'A'.repeat(20_000)}` })) } });
+
+  beforeEach(() => {
+    mockInvoke.mockReset();
+    mockInvoke.mockResolvedValue(undefined);
+    // A test above can leave a prepared answer behind.
+    mockIsTauriRuntime.mockReset().mockReturnValue(true);
+  });
+
+  it('never hold an icon, and the log keeps what comes after the icons', async () => {
+    await writeLog(bundle, `${answer(50)}\n=== STDERR ===\nthe last line`);
+    await writeDiagnostics(bundle, answer(2));
+    expect(written().join('')).not.toContain('base64');
+    // The icons went before the log is cut to its largest size.
+    expect(written()[0]).toContain('app-49');
+    expect(written()[0]).toContain('the last line');
+    expect(written()[0]).not.toContain('truncated');
   });
 });
