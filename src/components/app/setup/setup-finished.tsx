@@ -1,0 +1,272 @@
+import { Button } from '@/components/ui/button';
+import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
+import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
+import type { EngineExecResult } from '@/lib/engine-exec';
+import type { CommandWarning, ConfigResolution, EndstateEnvelope, EndstateVerifyData, RestoreEntryRow, StayingItem } from '@/types';
+import { type AppEvent, formatRestoreCounts, isUnknownApplyOutcome } from '@/lib/apply-utils';
+import { isAppEvent } from '@/lib/app-event-kind';
+import { readBackendSetup, withoutBackendSetup, type BackendSetupState } from '@/lib/backend-setup';
+import { DetailsDisclosure } from '@/components/ui/details-disclosure';
+import { homeManagerOutcome } from '@/lib/home-manager-item';
+import { allEntries } from '@/lib/join-apps';
+import { countRestoreOutcomes } from '@/lib/restore-activity';
+import { claimedApps, claimedPhrase, countOfEntries, entryText } from '@/lib/restore-entries';
+import { STAYS_SAVED } from '@/lib/saved-versions';
+import { isLeftToDo, staysList } from '@/lib/settings-staying';
+import { openExternal } from '@/lib/tauri-bridge';
+import { asLine } from '@/lib/setup-text';
+import { useShowDetails } from '@/lib/use-show-details';
+import { ConfigResolutionList } from '../intent/config-resolution-list';
+import { SetupSettingResults } from '../intent/destination-setup-details';
+import { SetupOwnFiles } from '../intent/setup-own-files';
+import type { ApplyResult } from '../intent/setup-flow';
+import type { AppRow } from './app-rows';
+import { cameBack, cameBackText, hasPlainEnd, sameTogether } from './came-back';
+import { isLost, isToldAsLoss, lostSettings, MANY, OWN_FILES, settingsNews, stayedAfter, type NewsLine, type StayedOut, type VersionNews } from './run-rows';
+import { countRows, LEFT } from './rows';
+import { useSetupCheck } from './setup-check';
+import { SetupParts, type SetupPartInfo } from './setup-part';
+import { SetupResult } from './setup-result';
+import { SetupSteps } from './setup-steps';
+import { wayBack } from './way-back';
+
+/** The outcomes of a one-time setup after which the same consent can simply be given again. */
+const CAN_RETRY: ReadonlySet<BackendSetupState | 'none'> = new Set(['cancelled', 'not-authorized', 'failed']);
+
+/** The warnings with which the engine calls a run done in part. An engine with `staying` says there what is left to do, and never with `config_not_carried`. */
+const IN_PART: ReadonlySet<string> = new Set(['config_not_carried', 'source_inventory_unmapped', 'profile_path_unavailable', 'profile_path_conflict', 'recovery_required', 'restore_entry_beside_module']);
+const isInPart = ({ code }: CommandWarning, hasStaying: boolean): boolean => IN_PART.has(code) && !(hasStaying && code === 'config_not_carried');
+
+/**
+ * The engine passed only apps that came with another one, or that stay behind or are not known yet, or saved versions
+ * of settings beside the one that came, as the screen says. That is why it calls the run done in part.
+ */
+function isTold(rows: AppRow[], { actions, warnings = [], staying: all }: ApplyResult, hasVersions: boolean, staying: readonly StayingItem[]): boolean {
+  const behind = new Set(rows.filter(({ group }) => group === 'behind' || group === 'unknown').map(({ action }) => action.id));
+  const passed = (allEntries(actions) ?? []).filter(({ status, reason }) => status === 'skipped' && reason !== 'excluded_by_profile');
+  const hasStaying = all !== undefined;
+  return (hasVersions || passed.length > 0) && passed.every(({ id, reason }) => reason === 'duplicate_package' || behind.has(id)) && !warnings.some((warning) => isInPart(warning, hasStaying)) && !staying.some(isLeftToDo);
+}
+
+/** What a run says at the top when the count of apps does not say it. */
+function verdictOf(rows: AppRow[], result: ApplyResult, ranModules: readonly string[], left: readonly StayedOut[] = [], versions: readonly VersionNews[] = []): { heading?: string; trouble?: string } {
+  const { outcome, dryRun, error, success, appEvents } = result;
+  const { installed, restart, flawed, failed, noyes, unclear, unchecked } = countRows(rows);
+  const settingsFailed = left.length > 0 || countRestoreOutcomes(appEvents).failed > 0 || lostSettings(result, ranModules);
+  const stopped = success === false || !!error || outcome === 'failed';
+  if (isUnknownApplyOutcome(outcome)) return { heading: 'Endstate did not say how this ended', trouble: 'A part of it may be done' };
+  if (dryRun) return { heading: stopped || settingsFailed || failed + unchecked > 0 ? 'This was only a try, and it found problems' : 'This was only a try, so nothing was installed', trouble: '' };
+  // The apps below say themselves what is left of a setup that is done in part.
+  const untold = outcome === 'partial' && !rows.some(({ group }) => LEFT.has(group)) && !isTold(rows, result, versions.some(({ left: others }) => others.length > 0), stayedAfter(result, ranModules));
+  const trouble = settingsFailed ? left.length > 0 && left.every(({ isUnsure }) => isUnsure) ? 'Endstate did not say how some settings ended' : 'Some settings did not come back' : stopped || untold ? 'Not all of it is done' : undefined;
+  return { heading: installed + restart + flawed + failed + noyes + unclear === 0 && stopped ? 'The setup did not finish' : undefined, trouble };
+}
+
+const NewsList = ({ list }: { list: NonNullable<NewsLine['list']> }) => (
+  <ul className="space-y-2 text-[13.5px]">
+    {list.map(({ name, says }, index) => (
+      <li key={index} className="[overflow-wrap:anywhere]">
+        {name}
+        {says.map((line, at) => <span key={at} className="block text-[13px] text-muted-foreground">{line}</span>)}
+      </li>
+    ))}
+  </ul>
+);
+
+const newsPart = ({ id, title, text, note, list }: NewsLine): SetupPartInfo => ({ id, label: title, text, note, details: list && { title, content: <NewsList list={list} /> } });
+
+/** Everything after the most important line in one line, with all of it in its list. */
+function theRest(parts: readonly SetupPartInfo[]): SetupPartInfo {
+  const names = parts.map(({ label }, at) => (at === 0 || label === 'Home Manager' ? label : `${label.charAt(0).toLowerCase()}${label.slice(1)}`)).join(', ');
+  return {
+    id: 'rest', label: 'More to know', text: `${parts.length} more things to know`, note: names,
+    details: {
+      title: 'More about this setup',
+      content: (
+        <div className="space-y-5">
+          {parts.map(({ id, label, text, note, details }) => (
+            <section key={id} aria-label={label} className="space-y-1.5">
+              {/* The list of the notes says each of them in full. */}
+              <h3 className="text-[14px] font-medium [overflow-wrap:anywhere]">{id === 'notes' ? label : text}</h3>
+              {note && <p className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{note}</p>}
+              {details?.content}
+            </section>
+          ))}
+        </div>
+      ),
+    },
+  };
+}
+
+/** What happened to the settings, and to what Home Manager placed. A person reads two lines of it at once. */
+function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleNames, fileModuleNames, isNews, left = [], versions = [] }: Pick<SetupFinishedProps, 'result' | 'ranModules' | 'ownModules' | 'ownLeft' | 'moduleNames' | 'fileModuleNames' | 'isNews' | 'left' | 'versions'>, showDetails: boolean): SetupPartInfo[] {
+  const { appEvents, dryRun, configResolutions = [], warnings, actions } = result;
+  /** What did not work as asked, and what there is to know besides. */
+  const [troubles, facts, counted]: SetupPartInfo[][] = [[], [], []];
+  const events = appEvents.filter((event) => !isAppEvent(event) && event.kind === 'restore');
+  const counts = countRestoreOutcomes(appEvents);
+  // What the lists of the run left out is no result of it.
+  const wasAsked = ({ reason }: { reason?: string | null }) => reason !== 'restore_filtered';
+  const resolutions = ranModules.length + ownModules.length > 0 ? configResolutions.filter(wasAsked) : [];
+  // The name of an app that only the setup names never stands without saying so.
+  const names = new Map([...ownModules.map((id) => [id, `Files for ${claimedPhrase(claimedApps([{ type: 'copy', claimedModule: id }]))}`] as const), ...moduleNames]);
+  // What did not come back stands in the first line, with its reason, and nowhere else.
+  const isLossTold = left.length > 0;
+  const settings = (result.settings ?? []).filter((row) => wasAsked(row) && !(isLossTold && isLost(row, dryRun)));
+  const list = cameBack({ events, sets: resolutions, names, isTry: !!dryRun, isLossTold });
+  const isTold = (row: ConfigResolution) => hasPlainEnd(row, !!dryRun) || (isLossTold && isLost(row, dryRun)) || (STAYS_SAVED.has(row.reason) && versions.length > 0);
+  if (list.length + settings.length > 0 || resolutions.some((row) => !isTold(row)) || (showDetails && events.length + resolutions.length > 0)) {
+    // The names of apps say more than a count, as long as the list has nothing but these.
+    const isAll = ownModules.length === 0 && settings.length === 0 && events.every(({ module }) => module) && resolutions.every(isTold);
+    const words = isLossTold ? '' : formatRestoreCounts(counts, { preview: dryRun });
+    counted.push({
+      id: 'settings', label: 'Settings',
+      text: isLossTold ? 'What happened to the other settings' : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : ranModules.length > 0 ? 'What happened to the settings' : 'The settings stayed off'),
+      details: {
+        title: 'Settings after this setup',
+        content: (
+          <div className="space-y-3 text-[13.5px]">
+            {list.length > 0 && <NewsList list={sameTogether(list)} />}
+            <SetupSettingResults isLook={dryRun} items={settings} actions={actions} />
+            <ConfigResolutionList isLook={dryRun} resolutions={resolutions} moduleDisplayNames={names} isTold={isTold} />
+            {events.length > 0 && <DetailsDisclosure title="Every file"><SetupSteps events={sortFailedFirst(events)} /></DetailsDisclosure>}
+          </div>
+        ),
+      },
+    });
+  }
+  const staying = stayedAfter(result, ranModules);
+  if (staying.length > 0) {
+    const stays = staysList(staying, names);
+    (staying.some(isLeftToDo) ? troubles : facts).push({
+      id: 'stays', label: 'What stays in the save',
+      text: stays.length > 1 ? 'Some settings stay in the save' : staying[0].moduleId ? `Some settings of ${stays[0].name} stay in the save` : 'A part of this setup stays in the save',
+      details: { title: 'What stays in the save', content: <NewsList list={stays} /> },
+    });
+  }
+  if (ownLeft.length > 0 && !dryRun) {
+    const [apps, them] = [claimedApps(ownLeft), ownLeft.length === 1 ? 'it' : 'them'];
+    facts.push({
+      id: 'own-left', label: OWN_FILES,
+      text: `${countOfEntries(ownLeft)} of this setup ${ownLeft.length === 1 ? 'was' : 'were'} left out`,
+      note: asLine(`${apps.length > 0 ? `${ownLeft.some(({ claimedModule }) => !claimedModule) ? 'Some are' : ownLeft.length === 1 ? 'It is' : 'They are'} for ${claimedPhrase(apps)}. ` : ''}To get ${them}, set up again and choose ${them}`),
+      details: { title: OWN_FILES, content: <SetupOwnFiles rows={ownLeft.map(entryText)} networkPaths={[]} /> },
+    });
+  }
+  for (const event of appEvents.filter(({ kind }) => kind === 'home-manager')) {
+    const text = event.name ?? 'Home Manager configuration';
+    // What the engine says itself, for example which file the person has to import.
+    const said = event.configStatus === 'configured' ? [] : (event.title ?? '').split('\n').slice(1);
+    (event.configStatus === 'configured' ? facts : troubles).push({
+      id: `home-${event.app}`, label: 'Home Manager', text,
+      note: asLine([...new Set([homeManagerOutcome(event.configStatus).text, event.secondary])].filter(Boolean).map((text) => text!.replace(/\.$/, '')).join('. ')),
+      details: said.length > 0 ? { title: text, content: <div className="space-y-2 text-[13.5px]">{said.map((line) => <p key={line} className="[overflow-wrap:anywhere]">{line}</p>)}</div> } : undefined,
+    });
+  }
+  // The line about these settings has the words of the engine already.
+  const notes = withoutBackendSetup(warnings).filter((warning) => isNews(warning) && !isToldAsLoss(warning, left, [...ranModules, ...ownModules]));
+  if (notes.length > 0) {
+    const [first, ...more] = warningTexts({ warnings: notes, actions, moduleNames: fileModuleNames });
+    (notes.some((warning) => isInPart(warning, result.staying !== undefined)) ? troubles : facts).push({
+      id: 'notes', label: 'Notes', text: more.length > 0 ? `${notes.length} notes about this setup` : first,
+      details: { title: 'Notes about this setup', content: <CommandWarningList warnings={notes} actions={actions} moduleNames={fileModuleNames} /> },
+    });
+  }
+  const others = troubles.length + facts.length + counted.length;
+  const news = settingsNews(left, versions, !!dryRun, others);
+  const isLoss = ({ id }: NewsLine) => id.startsWith('left-');
+  const parts = [...news.filter(isLoss).map(newsPart), ...troubles, ...news.filter((line) => !isLoss(line)).map(newsPart), ...facts, ...counted];
+  return parts.length > MANY ? [parts[0], theRest(parts.slice(1))] : parts;
+}
+
+const sortFailedFirst = (events: AppEvent[]) => [...events].sort((a, b) => Number(b.restoreStatus === 'failed') - Number(a.restoreStatus === 'failed'));
+
+interface SetupFinishedProps {
+  rows: AppRow[];
+  system: string;
+  result: ApplyResult;
+  /** The settings that the run was about. */
+  ranModules: string[];
+  /** The apps that the setup names for the files that it writes itself, when the run was about those. */
+  ownModules?: readonly string[];
+  /** The files that the setup writes itself, when the run wrote settings and the person left the box of these without a tick. */
+  ownLeft?: readonly RestoreEntryRow[];
+  /** Those of them that did not come back, and why. */
+  left?: readonly StayedOut[];
+  /** What there is to say of the versions of settings that came. */
+  versions?: readonly VersionNews[];
+  moduleNames: ReadonlyMap<string, string>;
+  fileModuleNames?: Readonly<Record<string, string>>;
+  /** Whether a warning of the run says something that the screen does not say in its own place. */
+  isNews: (warning: CommandWarning) => boolean;
+  /** The person said no to the one-time setup, and something waits for it. */
+  declinedSetup: boolean;
+  /** The person said yes to it, and an app waited for it. */
+  askedSetup?: boolean;
+  blocked: boolean;
+  /** Endstate still ends a look that nobody waits for any more. */
+  finishing?: boolean;
+  onVerify?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateVerifyData>>>;
+  onApply: (setup: 'consent') => void;
+  /** What the setup would do now. */
+  onLookAgain: () => void;
+  /** Undoes the run. `undoes` says what of it. */
+  onUndo?: () => void;
+  undoes: 'run' | 'settings' | null;
+  onWindows: boolean;
+  /** The engine here can take apps back, when it knows their run. */
+  canRemoveApps: boolean;
+  onDone: () => void;
+}
+
+/** What a run did, app by app, with what the engine says besides. */
+export function SetupFinished(props: SetupFinishedProps) {
+  const { rows, system, result, declinedSetup, blocked, onVerify, onApply, onLookAgain, onUndo, undoes, onWindows, canRemoveApps, onDone } = props;
+  const showDetails = useShowDetails();
+  const setup = readBackendSetup(result.warnings);
+  const check = useSetupCheck({ onVerify: onVerify ?? (async () => { throw new Error(); }), actions: result.actions, settings: result.settings, disabled: blocked });
+  return (
+    <SetupResult
+      rows={rows}
+      system={system}
+      {...verdictOf(rows, result, props.ranModules, props.left, props.versions)}
+      onRetry={onLookAgain}
+      onCheckAgain={onLookAgain}
+      onChooseMore={onLookAgain}
+      onUndo={onUndo}
+      wayBack={wayBack({
+        rows, dryRun: result.dryRun, oneTime: !props.askedSetup ? undefined : setup.state === 'none' ? 'done' : setup.state === 'failed' ? 'unknown' : undefined, isUnclear: isUnknownApplyOutcome(result.outcome), onWindows, canRemoveApps, undoesRun: undoes === 'run', undoesSettings: undoes === 'settings',
+      })}
+      onOpenLink={(link) => void openExternal(link)}
+      onDone={onDone}
+      blocked={blocked}
+      extra={onVerify && check.button}
+      crowded={setup.state !== 'none' || declinedSetup}
+      above={<>
+        {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
+        {setup.state !== 'none' && (
+          <BackendSetupNotice setup={setup} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
+            {CAN_RETRY.has(setup.state) && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Try again</Button>}
+            {(setup.state === 'needs-terminal' || setup.state === 'blocked') && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={onLookAgain}>Check again</Button>}
+          </BackendSetupNotice>
+        )}
+        {declinedSetup && (
+          <div className="mx-auto flex max-w-[680px] flex-wrap items-center justify-center gap-3 text-[14px]">
+            <p>The one-time setup was not run. Everything that needs it was left out.</p>
+            {/* The same choices again with a yes: what this run installed is then here. */}
+            <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Set up and install</Button>
+          </div>
+        )}
+      </>}
+    >
+      {result.error && (
+        <div role="alert" className="mx-auto mt-2 max-w-[680px] break-words text-center text-[14px] text-status-danger">
+          <p>{result.error.message}</p>
+          {result.error.remediation && <p className="text-muted-foreground">{result.error.remediation}</p>}
+        </div>
+      )}
+      <SetupParts parts={partsOf(props, showDetails)} />
+      {check.result}
+    </SetupResult>
+  );
+}
