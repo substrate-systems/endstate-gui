@@ -66,7 +66,6 @@ describe('the settings of an app', () => {
     ['too_large', 'One of their files is too large for Endstate'],
     ['version_not_supported', 'Endstate does not know this version of the app'],
     ['not_supported', "Endstate can't save this kind yet"],
-    ['withheld', 'Left out, because they can hold private data'],
     ['failed', 'Something went wrong with them'],
     ['something_new', 'Not saved. Endstate gave no reason.'],
   ])('are missing for the reason %s, in plain words', (reason, word) => {
@@ -99,6 +98,7 @@ describe('the settings of an app', () => {
     ['not_found', 'None found on this computer', []],
     ['no_restore', 'Endstate could not put them back', ['Notes']],
     ['account_bound', 'They belong to your account', ['Notes']],
+    ['withheld', 'Left out, because they can hold private data', ['Notes']],
   ])('are no failure for the reason %s', (reason, word, stays) => {
     expect(of(lost(reason))).toEqual({ settings: 'none', word, note: '', missing: [], stays });
   });
@@ -112,7 +112,7 @@ describe('the settings of an app', () => {
     const of = (...modules: ReturnType<typeof module>[]) => known(answerOf([app('Notes', { moduleIds: modules.map((one) => one.id) })], modules));
     const word = (...modules: ReturnType<typeof module>[]) => rowOf(of(...modules), 'Notes').word;
     expect(word(more('One', 'not_readable'), more('Two', 'account_bound'), more('Three', 'not_readable'))).toBe('They are there, but could not be read. They belong to your account.');
-    expect(word(module('Notes'), more('One', 'failed'), more('Two', 'withheld'))).toBe('Saved in part. Something went wrong with them. Left out, because they can hold private data.');
+    expect(word(module('Notes'), more('One', 'failed'), more('Two', 'too_large'))).toBe('Saved in part. Something went wrong with them. One of their files is too large for Endstate.');
     const save = of(module('Notes'), more('One', 'account_bound'));
     expect(rowOf(save, 'Notes').word).toBe('Saved. A part stays here: They belong to your account.');
     expect([names(save.stays), save.missing]).toEqual([['Notes'], []]);
@@ -362,8 +362,8 @@ describe('a warning', () => {
     }
   });
 
-  it('about settings that belong to an account does not change the title, and no tick says that all is in the file', () => {
-    const look = answerOf([app('Notes')], [module('Notes', lost('account_bound'))]);
+  it.each(['account_bound', 'withheld'])('about settings that stay by rule (%s) does not change the title, and no tick says that all is in the file', (reason) => {
+    const look = answerOf([app('Notes')], [module('Notes', lost(reason))]);
     const save = written(look, look);
     expect(save.stays).toHaveLength(1);
     expect(save).toMatchObject({ title: 'Saved', whole: false, missing: [], gone: [] });

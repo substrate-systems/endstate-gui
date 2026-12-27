@@ -75,7 +75,7 @@ import { engineHasCommand, engineTakes } from './lib/manage-capabilities';
 import { noteSave } from './lib/use-saves';
 import { SAVE_CHANGES_SWITCH } from './lib/manage-names';
 import { scheduleNotices } from './lib/schedule-notices';
-import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
+import { getProfilesDirectory, ensureDirectory, isLinuxRuntime, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
 import { moduleNamesOf, needsModuleNames } from './lib/setup-settings';
@@ -4198,7 +4198,7 @@ function AppContent() {
                 <CardDescription className="flex flex-wrap items-center gap-2">
                   Choose how to run the endstate engine
                   <span className="text-xs font-mono text-muted-foreground/70">
-                    Endstate v{__APP_VERSION__}
+                    Endstate v{__APP_VERSION__}{isLinuxRuntime() && ' · preview for Linux'}
                     {state.capabilities?.cliVersion && ` · engine v${state.capabilities.cliVersion}`}
                   </span>
                   <LicencesLink />

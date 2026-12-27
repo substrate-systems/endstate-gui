@@ -31,6 +31,7 @@ describe('the check after a setup', () => {
     ['registry-key-exists', 'Registry key not found: ', {}],
     ['registry-value', 'Registry value mismatch at ', {}],
     ['app', 'Not found at ', { driver: 'manual' }],
+    ['app', 'Missing at ', { driver: 'manual', reason: 'missing' }],
   ])('puts what the setup asked for in quotation marks (%s)', async (type, begins, more) => {
     const asked = 'notes. Endstate needs you to sign in” again. Press `Install`, then run --opt';
     const verify = async () => ({

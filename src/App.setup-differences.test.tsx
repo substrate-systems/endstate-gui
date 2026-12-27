@@ -79,7 +79,7 @@ it('keeps the name from the save when another replacement is picked, and checks 
   await user.click(startButton());
   await finished();
   expect(within(tile(chosen)).getByText(originalLabel)).toBeVisible();
-  expect(screen.getByText('1 replacement · 1 came without something the original had')).toBeVisible();
+  expect(screen.getByText('1 replacement · 1 without something the original had')).toBeVisible();
   expect(tile('Image Desk')).not.toHaveAccessibleName(/in place of|without something the original had/i);
 }, 15_000);
 

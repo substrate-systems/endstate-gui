@@ -110,7 +110,7 @@ export const REASONS: Record<string, Reason> = {
   too_large: { word: 'One of their files is too large for Endstate', is: 'missing' },
   version_not_supported: { word: 'Endstate does not know this version of the app', is: 'missing' },
   not_supported: { word: "Endstate can't save this kind yet", is: 'missing' },
-  withheld: { word: 'Left out, because they can hold private data', is: 'missing' },
+  withheld: { word: 'Left out, because they can hold private data', is: 'stays' },
   failed: { word: 'Something went wrong with them', is: 'missing', broke: true },
   settings_not_saved: { word: 'Not all of them could be saved', is: 'missing', broke: true },
   settings_file_missing: { word: 'None found on this computer', is: 'none' },

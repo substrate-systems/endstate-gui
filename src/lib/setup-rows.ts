@@ -7,7 +7,7 @@ import {
   entriesOf, joinAppEvents, namesakeSources, networkPlaceOf, otherSourcesOf, packagesOf, rowsOfEvents, sourcesOf, unusualManagersOf, versionsOf,
 } from './join-apps';
 import { placeText } from './restore-entries';
-import { hasBox, type AppBox } from './setup-choices';
+import { hasBox, waitsForSetup, type AppBox } from './setup-choices';
 import type { SetupAnswer } from './setup-look';
 import { programIdentity, skippedReason } from './setup-reasons';
 import type { SettingsRow } from './setup-settings';
@@ -40,7 +40,9 @@ function savedName(row: ApplyAction, savedApps: SetupAnswer['savedApps']): strin
 export function appDifference(row: ApplyAction, savedApps?: SetupAnswer['savedApps'], live = false) {
   const { mapping, status } = row;
   const isHere = status === 'present' || status === 'installed' || (live && row.addedOnFailure);
-  if (!mapping || row.selected === false || !(isHere || (!live && status === 'to_install'))) return {};
+  // An app that waits for the one-time setup comes in the same run.
+  const willCome = !live && (status === 'to_install' || waitsForSetup(row));
+  if (!mapping || row.selected === false || !(isHere || willCome)) return {};
   const { outcome, alternative, facts, suggestions, note } = mapping;
   const chosen = alternative ? suggestions?.find(({ id }) => id === alternative) : undefined;
   // The chosen suggestion has its own facts. The row can still have facts about the old app.

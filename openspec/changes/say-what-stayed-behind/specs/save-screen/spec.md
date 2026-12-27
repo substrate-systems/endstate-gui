@@ -15,9 +15,9 @@ The Save receipt SHALL use the capture answer that wrote the file. It SHALL titl
 - **WHEN** capture reports `settings_not_saved` and a more specific reason for the same settings
 - **THEN** the receipt gives the specific reason where it names the missing settings
 
-#### Scenario: Only settings that belong to an account stay behind
+#### Scenario: Only settings that Endstate leaves out by rule stay behind
 
-- **WHEN** capture leaves out settings with the reason `account_bound` and reports nothing else
+- **WHEN** capture leaves out settings with the reason `account_bound` or `withheld` and reports nothing else
 - **THEN** the title says “Saved”, and the receipt lists whose settings stay on this computer
 
 #### Scenario: Setup has no capture record

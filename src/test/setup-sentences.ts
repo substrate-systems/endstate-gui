@@ -294,9 +294,7 @@ const isFolded = (w: World): boolean => isBefore(w) && factsOf(w).length > 2;
 
 export const SENTENCES: Sentence[] = [
   { says: '{n} {replacement|replacements}', where: 'differences', when: 'So many apps come in place of another app', holds: (w, { n }) => n > 0 && n === countDifferences(w, 'replacement'), must: (w) => (isBefore(w) || isAfter(w)) && countDifferences(w, 'replacement') > 0 },
-  { says: '1 comes without something the original had', where: 'differences', when: 'Before the run, one app comes with a known loss', holds: (w) => isBefore(w) && countDifferences(w, 'less') === 1, must: (w) => isBefore(w) && countDifferences(w, 'less') === 1 },
-  { says: '{n} come without something the original had', where: 'differences', when: 'Before the run, several apps come with a known loss', holds: (w, { n }) => isBefore(w) && n > 1 && n === countDifferences(w, 'less'), must: (w) => isBefore(w) && countDifferences(w, 'less') > 1 },
-  { says: '{n} came without something the original had', where: 'differences', when: 'After the run, so many apps came with a known loss', holds: (w, { n }) => isAfter(w) && n > 0 && n === countDifferences(w, 'less'), must: (w) => isAfter(w) && countDifferences(w, 'less') > 0 },
+  { says: '{n} without something the original had', where: 'differences', when: 'So many apps come or came with a known loss', holds: (w, { n }) => n > 0 && n === countDifferences(w, 'less'), must: (w) => (isBefore(w) || isAfter(w)) && countDifferences(w, 'less') > 0 },
   { says: 'In place of “{name}”', where: 'app', when: 'The app replaces the named app in the save', holds: (_w, { name }, app) => app?.replacement?.original === name },
   { says: 'Replacement app', where: 'app', when: 'The app replaces an app whose saved name is unavailable', holds: (_w, _said, app) => !!app?.replacement && !app.replacement.original },
   { says: 'Would come without something the original had', where: 'app', when: 'The app has a known loss and is waiting to be installed', holds: (w, _said, app) => isBefore(w) && !!app?.less && stateOf(w, app) === 'ready' },

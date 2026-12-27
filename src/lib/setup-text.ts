@@ -61,8 +61,9 @@ export const managerName = (name: string | null | undefined): string => {
 export type SetupTexts = Partial<Pick<ApplyAction, 'id' | 'ref' | 'name' | 'source' | 'otherSource' | 'version' | 'manual' | 'mapping' | 'reason' | 'message'>>;
 const textsIn = ({ id, ref, name, source, otherSource, version, manual, mapping, reason, message }: SetupTexts): string[] => [
   id, ref, ref?.split('#')[0], name, source, otherSource, version, mapping?.sourceId, mapping?.carriedBy, manual?.verifyPath,
-  // The engine filled in the variables of this place, so its sentence does not have it as the setup wrote it.
+  // The engine filled in the variables of these places, so its sentence does not have them as the setup wrote them.
   reason === 'network_path_not_checked' ? message?.slice(message.indexOf(': ') + 2) : undefined,
+  /^Missing at (.+)$/s.exec(message ?? '')?.[1],
 ].flatMap((text) => (text ? [text, text.trim()] : []));
 
 /**

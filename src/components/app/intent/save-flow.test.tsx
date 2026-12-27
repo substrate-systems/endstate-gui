@@ -180,7 +180,7 @@ describe('settings that are missing', () => {
   });
 
   it('says it of a part as well', async () => {
-    await openSave({ onStartCapture: vi.fn().mockResolvedValue(capture(answerOf([app('Paint')], [module('Paint', { reason: 'withheld' })]))) });
+    await openSave({ onStartCapture: vi.fn().mockResolvedValue(capture(answerOf([app('Paint')], [module('Paint', { reason: 'too_large' })]))) });
     expect(legend(/1\s*without some settings/)).toBeVisible();
     await saveNow();
     expect(screen.getByText('Some settings of 1 app are missing')).toBeVisible();

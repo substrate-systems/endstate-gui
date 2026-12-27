@@ -235,7 +235,6 @@ export function SetupFinished(props: SetupFinishedProps) {
     <SetupResult
       rows={rows}
       system={system}
-      dryRun={result.dryRun}
       {...verdictOf(rows, result, props.ranModules, props.left, props.versions)}
       onRetry={onLookAgain}
       onCheckAgain={onLookAgain}

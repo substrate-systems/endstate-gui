@@ -166,12 +166,12 @@ export const appCount = (count: number): string => `${count} ${count === 1 ? 'ap
 export const replacementText = ({ replacement }: SetupRow): string | undefined =>
   replacement && (replacement.original ? `in place of ${quotedName(replacement.original)}` : 'replacement app');
 
-export function appDifferences(rows: readonly SetupRow[], ran: boolean): string {
+export function appDifferences(rows: readonly SetupRow[]): string {
   const replacements = rows.filter(({ replacement }) => replacement).length;
   const less = rows.filter((row) => row.less).length;
   return [
     replacements > 0 && `${replacements} ${replacements === 1 ? 'replacement' : 'replacements'}`,
-    less > 0 && `${less} ${ran ? 'came' : less === 1 ? 'comes' : 'come'} without something the original had`,
+    less > 0 && `${less} without something the original had`,
   ].filter(Boolean).join(' · ');
 }
 

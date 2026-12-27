@@ -506,7 +506,7 @@ export function itemEventToAppEvent(event: ItemEvent, phase?: EnginePhase): AppE
     reason: event.reason,
     ...row.label,
     driver: event.driver,
-    ...(statusKey === 'failed' ? failureText(row.shown, event.message, failureKind, row, event.reason, { ref: event.id, name: event.name }) : {}),
+    ...(statusKey === 'failed' ? failureText(row.shown, event.message, failureKind, row, event.reason, { ref: event.id, name: event.name, reason: event.reason, message: event.message }) : {}),
   };
 }
 

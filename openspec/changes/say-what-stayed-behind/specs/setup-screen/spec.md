@@ -8,7 +8,7 @@ The setup preview and result SHALL show which apps are replacements and which co
 
 - **WHEN** the action the setup will install or has installed has a chosen alternative with outcome `stand_in`
 - **THEN** its row says “in place of” and the original app's name when the engine can name it
-- **AND** the icon tile shows that label when there is no more urgent label
+- **AND** an icon with a name shows that label under it when there is no more urgent label, and an icon without a name has it in its tip
 - **AND** the row and icon use “replacement app” when the name is unavailable
 
 #### Scenario: Some of an app is missing or different
@@ -16,7 +16,8 @@ The setup preview and result SHALL show which apps are replacements and which co
 - **WHEN** an app will come or came and the engine reports outcome `partial` or gives `facts.lose` for what comes
 - **THEN** its row says that it comes without something the original had, using hypothetical words for an install that has not run
 - **AND** its card shows the engine's reason when supplied, using the facts of the chosen suggestion and formatting any commands
-- **AND** the count says “come without something the original had” before a run and “came without something the original had” after a run, with “comes” for one app before a run
+- **AND** the count says how many come or came “without something the original had”
+- **AND** an app that waits for the one-time setup counts, because the same run brings it
 
 #### Scenario: The run did not bring the app
 
@@ -25,7 +26,7 @@ The setup preview and result SHALL show which apps are replacements and which co
 
 ### Requirement: The result says what a person needs to move separately
 
-After every real setup of more than one app, wherever its save came from, the result SHALL ask whether the person moves from another computer. It SHALL say in one sentence above the list of what is left that Endstate does not bring documents, photos, mail, browser bookmarks, browser passwords and app licences, and that they are to be copied before the old computer is erased.
+After every real setup of more than one app, wherever its save came from, the result SHALL ask whether the person moves from another computer. It SHALL say above the list of what is left that Endstate does not bring documents, photos, mail, browser bookmarks, browser passwords and app licences, and that they are to be copied before the old computer is erased, and that apps need a new sign-in.
 
 #### Scenario: A save from another computer
 

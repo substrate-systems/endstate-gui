@@ -60,9 +60,9 @@ export function useAppsView(rows: SetupRow[]): AppsView {
 }
 
 /** The heading, with one line about what is in view. In the list it is small, because the list needs the room. */
-export function AppsHeading({ apps, rows, sub, system, step, dryRun, crowded, children }: { apps: AppsView; rows: readonly SetupRow[]; sub: ReactNode; system: string; step: 'ready' | 'result'; dryRun?: boolean; /** More than usual stands above the buttons. */ crowded?: boolean; children: ReactNode }) {
+export function AppsHeading({ apps, rows, sub, system, step, crowded, children }: { apps: AppsView; rows: readonly SetupRow[]; sub: ReactNode; system: string; step: string; /** More than usual stands above the buttons. */ crowded?: boolean; children: ReactNode }) {
   const { small } = useRoom();
-  const differences = appDifferences(rows, step === 'result' && !dryRun);
+  const differences = appDifferences(rows);
   let line = sub;
   if (apps.search.trim() && apps.found.size === 0) line = 'No app has this name';
   else if (apps.filter && ABOUT[apps.filter]) line = ABOUT[apps.filter]!.text(system);
