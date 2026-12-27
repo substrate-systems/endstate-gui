@@ -218,5 +218,5 @@ export async function openSetupPart(page: Page, line: RegExp): Promise<Locator> 
 }
 
 /** The tick of an app in the list. */
-export const appTick = (page: Page, name: string) => page.getByRole('checkbox', { name: `Install ${name}`, exact: true });
+export const appTick = (page: Page, name: string) => page.getByRole('checkbox', { name: `Install “${name}”`, exact: true });
 export const showAppList = (page: Page) => page.getByRole('button', { name: 'List', exact: true }).click();
