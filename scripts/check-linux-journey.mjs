@@ -99,6 +99,10 @@ try {
   session = await AppSession.launch(driver, { binary });
   await waitUntil('the "Set up this computer" entry', () => session.testId('intent-setup'), { timeoutMs: 2 * MINUTE });
 
+  // An installed package opens the links with its own desktop entry. An AppImage has to make one.
+  const linkEntry = join(env.XDG_DATA_HOME, 'applications', 'endstate-gui-handler.desktop');
+  if (existsSync(linkEntry) !== (kind === 'appimage')) fail(`the ${kind} ${kind === 'appimage' ? 'made no' : 'made a needless'} link handler at ${linkEntry}`);
+
   step('import the stand-in profile');
   const profilesDir = await session.invoke('get_default_profiles_directory');
   if (!profilesDir.startsWith(home)) fail(`the profiles folder ${profilesDir} is outside the throwaway home`);

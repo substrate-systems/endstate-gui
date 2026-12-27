@@ -118,6 +118,12 @@ describe('friendlyBackupError', () => {
     expect(f.cta?.action).toBe<FriendlyBackupErrorCtaAction>('retry');
   });
 
+  it('names the files when none of them can come to this computer, and offers no other try', () => {
+    const f = friendlyBackupError({ code: 'INTERNAL_ERROR', message: 'no file could be written', detail: { leftOut: ['work:home.jsonc'] } });
+    expect(f.headline).toContain('could not take “work:home.jsonc” from the save');
+    expect(f.cta).toBeUndefined();
+  });
+
   it('maps SCHEMA_INCOMPATIBLE to an update-app message with no CTA', () => {
     const f = friendlyBackupError({
       code: 'SCHEMA_INCOMPATIBLE',

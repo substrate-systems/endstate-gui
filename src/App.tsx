@@ -853,15 +853,18 @@ function AppContent() {
         const folder = cloudSaveFolder(item, directory);
         const inFolder = async () => (await loadDiscoveredProfiles(directory)).find((profile) => isBelow(profile.path, folder)) ?? null;
         got = await inFolder();
+        let isWhole = false;
         if (!got) {
           const missing = leftOutText((await backupPull(settings, { backupId, to: folder })).leftOut);
-          if (missing) showToast(missing, 'warning', { duration: 15000 });
+          isWhole = !missing;
+          if (missing) showToast(missing, 'warning', { stays: true });
           got = await inFolder();
           if (!got) throw new Error('This save holds nothing that Endstate can open.');
         }
         const { path } = got;
-        // The save here and the one online are the same, so a later push makes a version of it.
-        updateSettings((current) => ({ profileBackupIds: { ...current.profileBackupIds, [profileKeyFor({ path })]: backupId } }));
+        // Only a whole save is the same as the one online, and a later push makes a version of it. One that lacks files
+        // is pushed as a save of its own, so the files stay in the newest version online.
+        if (isWhole) updateSettings((current) => ({ profileBackupIds: { ...current.profileBackupIds, [profileKeyFor({ path })]: backupId } }));
         await refreshProfiles();
       } catch (err) {
         got = null;
@@ -3703,7 +3706,7 @@ function AppContent() {
               providerKind={backupProviderKind}
               defaultDestination={profilesDirectory}
               onDismiss={() => setRestoreWizardOpen(false)}
-              onComplete={(writtenTo, backupId) => {
+              onComplete={(writtenTo, backupId, isWhole) => {
                 setRestoreWizardOpen(false);
                 // Link the restored profile to the backup it came from, so it
                 // reads as "Backed up" (not "Local only") and future hosts /
@@ -3712,8 +3715,9 @@ function AppContent() {
                 // default destination is the profiles dir, so it matches a
                 // discovered profile); harmless if the user saved elsewhere.
                 // The robust cross-machine identity (move/share-proof) is the
-                // deferred manifest-embedded profile id.
-                if (writtenTo && backupId) {
+                // deferred manifest-embedded profile id. A save that lacks files is
+                // not the same backup, so a push makes one of its own.
+                if (writtenTo && backupId && isWhole) {
                   updateSettings((current) => ({
                     profileBackupIds: {
                       ...current.profileBackupIds,

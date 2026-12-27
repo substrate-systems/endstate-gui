@@ -320,7 +320,7 @@ export function BackupPane({
         });
         state.setPullOpen(false);
         const missing = leftOutText(result.leftOut);
-        if (missing) showToast(`Profile restored to ${result.writtenTo}. ${missing}`, 'warning', { duration: 15000 });
+        if (missing) showToast(`Profile restored to ${result.writtenTo}. ${missing}`, 'warning', { stays: true });
         else showToast(`Profile restored to ${result.writtenTo}`, 'success');
       } catch (err) {
         state.setPullOpen(false);

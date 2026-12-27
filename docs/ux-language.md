@@ -1075,6 +1075,16 @@ Artifact visibility is required (the produced artifact is always surfaced).
 
 ---
 
+## A Save from Online Without Some of Its Files
+
+A computer cannot take a file whose name its system does not allow. The words are in `leftOutText()` in
+`src/lib/cloud-save.ts`: “This computer could not take {names} from the save, because of {its name|their names}.
+{It is|They are} still in the save online.” It names five files at most, then “and 2 more”. The message is a warning
+and stays until the person closes it. The restore wizard says “Restored in part.” above it, never “Restore
+complete.”. When none of the files can come, the same words stand in place of the error.
+
+---
+
 ## Start Screen: the Daily Check and the Uploads
 
 The start screen reports the last daily check below the doors, from the engine's `schedule status` document

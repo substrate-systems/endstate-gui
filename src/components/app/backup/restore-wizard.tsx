@@ -61,8 +61,9 @@ export interface RestoreWizardProps {
   onDismiss: () => void;
   /** Called when the user finishes the wizard. `backupId` is the backup the
    *  profile was restored from, so the caller can record the local→cloud link
-   *  (so the restored profile reads as "Backed up", not "Local only"). */
-  onComplete: (writtenTo: string, backupId: string) => void;
+   *  (so the restored profile reads as "Backed up", not "Local only").
+   *  `isWhole` is false when this computer could not take a file of it. */
+  onComplete: (writtenTo: string, backupId: string, isWhole: boolean) => void;
 }
 
 type Step = 'choose' | 'progress' | 'done';
@@ -378,14 +379,14 @@ export function RestoreWizard({
             </>
           ) : (
             <>
-              <div className="rounded-md border border-success/30 bg-success/10 p-3 text-sm">
-                <p className="font-medium">Restore complete.</p>
+              <div className={`rounded-md border p-3 text-sm ${missing ? 'border-warning/30 bg-warning/10' : 'border-success/30 bg-success/10'}`}>
+                <p className="font-medium">{missing ? 'Restored in part.' : 'Restore complete.'}</p>
                 <p className="text-xs text-muted-foreground">
                   Profile written to{' '}
                   <code className="font-mono">{completionPath}</code>
                 </p>
               </div>
-              {missing && <p role="status" className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">{missing}</p>}
+              {missing && <p role="status" className="text-sm">{missing}</p>}
               <div className="flex justify-end gap-2">
                 <Button
                   type="button"
@@ -409,7 +410,7 @@ export function RestoreWizard({
                   variant="primary"
                   onClick={() => {
                     if (completionPath && selectedBackupId) {
-                      onComplete(completionPath, selectedBackupId);
+                      onComplete(completionPath, selectedBackupId, !missing);
                     }
                     onDismiss();
                   }}

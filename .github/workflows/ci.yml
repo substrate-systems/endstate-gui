@@ -449,12 +449,6 @@ jobs:
       - name: Run shared-core Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p endstate-engine-core --features bridge
 
-      # The file uses only the standard library outside a release build, so its tests need no window library.
-      - name: Run the tests of the Linux link handler
-        run: |
-          rustc --edition 2021 --test src-tauri/src/linux_open.rs -o "$RUNNER_TEMP/linux-open"
-          "$RUNNER_TEMP/linux-open"
-
       - name: Run private bridge storage tests
         run: node --test scripts/bridge-session.test.cjs
 

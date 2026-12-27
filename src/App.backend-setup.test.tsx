@@ -1,7 +1,7 @@
 /** The arguments that the app gives the engine for the answer to the one-time setup. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashOf } from './test/fake-setup-engine';
-import { PROFILE, engine, finished, installSetup, openSetup, removeSetup, showList, switchSettingsOn, tick, ticks } from './test/setup-app';
+import { PROFILE, engine, finished, installSetup, openSetup, removeSetup, showList, switchSettingsOn, tick, tickSettings, ticks } from './test/setup-app';
 import { cleanup, screen, within } from './test/test-utils';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
@@ -177,6 +177,15 @@ describe('An app that waits for the one-time setup', () => {
     expect(screen.queryByRole('button', { name: 'Go on without it' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Set up and install 1 app' })).toBeEnabled();
     expect(screen.getByText('Choose “Set up and install” to continue.')).toBeVisible();
+  });
+
+  it('offers to go on without the setup once a setting that needs no app is ticked', async () => {
+    installSetup({ apps: [apps[1]], oneTime: 'works', modules: [{ id: 'desktop.clock', name: 'Clock' }] });
+    const user = await openSetup(App);
+    await switchSettingsOn(user);
+    await tickSettings(user, 'Clock');
+    expect(await screen.findByRole('button', { name: 'Go on without it' })).toBeEnabled();
+    expect(screen.queryByText('Choose “Set up and install” to continue.')).toBeNull();
   });
 
   it('does not say that nothing was installed when the setup was, and no app came', async () => {

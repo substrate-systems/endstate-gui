@@ -786,9 +786,6 @@ async fn run_endstate_streaming(
     Ok(result)
 }
 
-#[cfg(all(target_os = "linux", any(not(debug_assertions), test)))]
-mod linux_open;
-
 /// Event carrying the file arguments of a *warm* launch to the frontend.
 ///
 /// Emitted from the single-instance callback when the user opens a bundle while
@@ -823,34 +820,6 @@ fn take_opened_file_args(pending: State<'_, PendingOpenArgs>) -> Vec<String> {
     }
 }
 
-/// Strip `argv[0]` (our own executable path) from a launch argument vector.
-fn launch_file_args<I: IntoIterator<Item = String>>(arguments: I) -> Vec<String> {
-    let arguments = arguments.into_iter().skip(1);
-    // Linux desktop launchers may expand %u to a file URI or a local path.
-    #[cfg(target_os = "linux")]
-    let arguments = arguments.map(|argument| {
-        tauri::Url::parse(&argument)
-            .ok()
-            .filter(|url| url.scheme() == "file")
-            .and_then(|url| url.to_file_path().ok())
-            .and_then(|path| path.into_os_string().into_string().ok())
-            .unwrap_or(argument)
-    });
-    arguments.collect()
-}
-
-#[cfg(all(test, target_os = "linux"))]
-#[test]
-fn linux_launch_keeps_each_operand_intact_and_decodes_file_uris() {
-    let link = "endstate://claim?token=example";
-    let path = "/saves/Café notes #1.endstate";
-    let uri = "file:///saves/Caf%C3%A9%20notes%20%231.endstate";
-    assert_eq!(
-        launch_file_args(["endstate-gui", link, path, uri].map(String::from)),
-        vec![link.to_owned(), path.to_owned(), path.to_owned()]
-    );
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
@@ -868,7 +837,7 @@ pub fn run() {
                 // Warm start: the running instance already has a listener, so
                 // hand the arguments straight to it. Emitting unconditionally
                 // is safe — the frontend ignores argv that names no profile.
-                let opened = launch_file_args(arguments);
+                let opened = endstate_engine_core::launch_args::launch_file_args(arguments);
                 if !opened.is_empty() {
                     let _ = app.emit(OPENED_FILES_EVENT, opened);
                 }
@@ -885,9 +854,9 @@ pub fn run() {
         .manage(EventBroadcaster::new())
         // Cold start: park argv now, before the window exists, so a bundle
         // double-clicked from Explorer survives until the frontend can drain it.
-        .manage(PendingOpenArgs(std::sync::Mutex::new(launch_file_args(
-            std::env::args(),
-        ))))
+        .manage(PendingOpenArgs(std::sync::Mutex::new(
+            endstate_engine_core::launch_args::launch_file_args(std::env::args()),
+        )))
         .setup(|app| {
             #[cfg(all(not(debug_assertions), windows))]
             {
@@ -901,8 +870,14 @@ pub fn run() {
                 let _ = app.deep_link().register("endstate");
             }
 
+            // The desktop entry of a deb or rpm opens the links. An AppImage has no installed entry, and it can
+            // move, so it makes one of its own at each start.
             #[cfg(all(not(debug_assertions), target_os = "linux"))]
-            linux_open::register(app);
+            if app.env().appimage.is_some() {
+                use tauri_plugin_deep_link::DeepLinkExt;
+
+                let _ = app.deep_link().register("endstate");
+            }
 
             // The host window is created programmatically (tauri.conf.json's
             // `app.windows` is empty). This restores the simple always-create

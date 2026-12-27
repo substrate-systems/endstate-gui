@@ -36,7 +36,8 @@ describe('the files that this computer cannot have', () => {
     [undefined, null],
     [[], null],
     [['work:home.jsonc'], 'This computer could not take “work:home.jsonc” from the save, because of its name. It is still in the save online.'],
-    [['a:b.txt', 'c?.txt', 'd|e'], 'This computer could not take “a:b.txt” and 2 more from the save, because of their names. They are still in the save online.'],
+    [['a:b.txt', 'c?.txt', 'd|e'], 'This computer could not take “a:b.txt”, “c?.txt” and “d|e” from the save, because of their names. They are still in the save online.'],
+    [['1:', '2:', '3:', '4:', '5:', '6:', '7:'], 'This computer could not take “1:”, “2:”, “3:”, “4:”, “5:” and 2 more from the save, because of their names. They are still in the save online.'],
   ])('are named: %j', (leftOut, says) => {
     expect(leftOutText(leftOut)).toBe(says);
   });

@@ -7,15 +7,16 @@ type ToastType = "info" | "success" | "warning" | "error"
 /**
  * `id` makes repeat reports of one problem update a single toast instead of
  * stacking copies (Sonner replaces a toast that has the same id). `duration` is
- * for a message that takes longer to read, in milliseconds.
+ * for a message that takes longer to read, in milliseconds. One that `stays` waits until the person closes it.
  */
-export function showToast(message: string, type: ToastType = "info", options: { id?: string; duration?: number } = {}) {
-  const duration = options.duration ?? (type === "warning" || type === "error" ? 5000 : 3000)
+export function showToast(message: string, type: ToastType = "info", options: { id?: string; duration?: number; stays?: boolean } = {}) {
+  const duration = options.stays ? Infinity : options.duration ?? (type === "warning" || type === "error" ? 5000 : 3000)
   
   // Use Sonner's dismissible pattern: pass a function that receives the toast ID
   const toastOptions = {
     duration,
     dismissible: true,
+    ...(options.stays ? { closeButton: true } : {}),
     ...(options.id ? { id: options.id } : {}),
   }
 

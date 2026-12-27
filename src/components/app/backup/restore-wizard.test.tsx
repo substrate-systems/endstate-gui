@@ -161,11 +161,14 @@ describe('RestoreWizard', () => {
   it('names the files that this computer cannot have', async () => {
     saveDialogMock.mockResolvedValueOnce('/saves/restored.jsonc');
     backupPullMock.mockResolvedValueOnce({ backupId: 'b-1', versionId: 'v-1', writtenTo: '/saves/restored.jsonc', leftOut: ['a:b.txt'] });
-    renderWizard();
+    const { onComplete } = renderWizard();
     const restore = await screen.findByRole('button', { name: /^restore$/i });
     await waitFor(() => expect(restore).toBeEnabled());
     await userEvent.click(restore);
     expect(await screen.findByRole('status')).toHaveTextContent('could not take “a:b.txt” from the save');
+    expect(screen.queryByText('Restore complete.')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onComplete).toHaveBeenCalledWith('/saves/restored.jsonc', 'b-1', false);
   });
 
   it('does not show a stale count when the list emptied between opens', async () => {

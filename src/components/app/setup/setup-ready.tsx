@@ -337,7 +337,8 @@ export function SetupReady(props: SetupReadyProps) {
   const hasOther = rows.some((row) => (isInRun(row) && !needsSetup(row)) || isLookedFor(row)) || doesOwn
     || chosen.some(({ entries, owners, captures, preferences }) => {
       const independent = !owners || owners.some((id) => !waitingIds.has(id));
-      return [...captures, ...preferences].some((row) => row.selected !== false && row.status === 'planned' && (independent || isPlainSet(row)))
+      // `selected` is of the last look, and a tick starts no new one. So it only speaks of files whose app waits.
+      return [...captures, ...preferences].some((row) => row.status === 'planned' && (independent || (row.selected !== false && isPlainSet(row))))
         || (entries > 0 && !captures.some(isPlainSet));
     });
   const wantsSetup = waiting.length === 0 || waiting.some(({ ticked }) => ticked);

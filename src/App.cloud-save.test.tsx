@@ -71,6 +71,8 @@ it('says which file of the save this computer cannot have', async () => {
   await user.click(save);
   await looked();
   await waitFor(() => expect(document.querySelector('[data-sonner-toast]')).toHaveTextContent('could not take “notes/a:b.txt” from the save'));
+  // It is not the same as the save online, so a later push must not become its newest version.
+  expect(Object.values({ ...localStorage }).join('\n')).not.toMatch(/"profileBackupIds":\{[^}]*b-1/);
 });
 
 it('does not get it again while the same state is here', async () => {

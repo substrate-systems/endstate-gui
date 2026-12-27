@@ -40,7 +40,7 @@ To be confirmed once the engine prompt is implemented. Expected surface:
 - `endstate backup logout` — clear stored refresh token
 - `endstate backup status` — current account state, subscription, last backup
 - `endstate backup push <profile>` — upload a backup
-- `endstate backup pull <profile> [--version <id>]` — download and restore
+- `endstate backup pull <profile> [--version <id>]` — download and restore. `data.leftOut`, from engine 2.40.1, names the files that this computer cannot have because of their names; when none can come, the error has them in `detail.leftOut`
 - `endstate backup list` — list backups + versions
 - `endstate backup delete <backupId>` — delete a backup
 - `endstate backup recover --email <email>` — recovery key flow
