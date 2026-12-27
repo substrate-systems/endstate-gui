@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
 
 import engineTargets from './engine-target.cjs';
-import { validateEngineResources } from './engine-resources.mjs';
+import { pinnedEngineVersion, requiredLicences, validateEngineResources } from './engine-resources.mjs';
 import {
-  isMainModule, parseAuditArguments, parseSuccessfulEnvelope, reportAuditResult, run, runCatalogSmokeApply, validateCatalogMappingEnvelope,
+  isMainModule, parseAuditArguments, parseSuccessfulEnvelope, reportAuditResult, run, runCatalogSmokeApply,
+  validateCatalogMappingEnvelope, validateScheduleRegistration,
 } from './packaged-engine-checks.mjs';
 
 // The engine release excludes these from the package (engine-bundling spec).
@@ -39,9 +40,47 @@ function desktopEntryBinary(applicationsDirectory) {
   return command ? { name: basename(command.replaceAll('"', '')) } : { error: `${entries[0]} has no Exec= command` };
 }
 
+function missingLicences(resourceRoot, licences = requiredLicences(pinnedEngineVersion())) {
+  return licences
+    .filter(path => !statSync(join(resourceRoot, path), { throwIfNoEntry: false })?.size)
+    .map(path => `package is missing ${path}: ${join(resourceRoot, path)}`);
+}
+
+// The libraries that the app's window needs from the system, and the Debian package that owns each. An rpm
+// requires the library by its own name.
+const SYSTEM_LIBRARIES = { 'libwebkit2gtk-4.1.so.0': 'libwebkit2gtk-4.1-0', 'libgtk-3.so.0': 'libgtk-3-0' };
+
+// Every compiled program or library in the tree other than the app and its engine, relative to the root.
+export function packedLibraries(root, programs) {
+  return readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => join(entry.parentPath ?? entry.path, entry.name))
+    .filter(path => !programs.includes(path) && isElf(path))
+    .map(path => path.slice(root.length + 1).replaceAll('\\', '/'));
+}
+
+// A deb and an rpm must use the libraries of the system they are installed on: a packed copy would oblige the
+// release to bring its licence text and its source. `dynamic` is what `readelf -d` prints for the app binary,
+// `declared` what the package says it depends on.
+export function systemLibraryProblems({ packed, dynamic, declared }) {
+  const errors = packed.map(path => `package packs a library or program of its own: ${path}`);
+  if (/\((?:RPATH|RUNPATH)\)/.test(dynamic)) errors.push('app binary names a library folder of its own (RPATH or RUNPATH)');
+  for (const [library, debianPackage] of Object.entries(SYSTEM_LIBRARIES)) {
+    if (!dynamic.includes(`[${library}]`)) errors.push(`app binary does not load ${library} from the system`);
+    if (!declared.includes(library) && !declared.includes(debianPackage)) errors.push(`package does not depend on the system's ${library}`);
+  }
+  return errors;
+}
+
+function declaredDependencies(artifact) {
+  return extname(artifact).toLowerCase() === '.deb'
+    ? run('dpkg-deb', ['-f', resolve(artifact), 'Depends'], { stage: "read the deb's dependencies" }).stdout
+    : run('rpm', ['-qpR', resolve(artifact)], { stage: "read the rpm's dependencies" }).stdout;
+}
+
 // Inspect an extracted deb, rpm or AppImage tree the way the installed app resolves it:
 // the sidecar sits beside the app binary and the resources under ../lib/<productName>.
-function inspectPackageTree(root, { productName, sidecarName, expectedModuleCount }) {
+export function inspectPackageTree(root, { productName, sidecarName, expectedModuleCount }) {
   const errors = [];
   const binDirectory = join(root, 'usr', 'bin');
   const facts = { mainBinary: null, sidecar: null, engineRoot: null, moduleCount: 0 };
@@ -63,6 +102,8 @@ function inspectPackageTree(root, { productName, sidecarName, expectedModuleCoun
   if (existsSync(join(binDirectory, 'endstate'))) {
     errors.push('package installs usr/bin/endstate, which shadows a CLI install of the engine');
   }
+
+  errors.push(...missingLicences(join(root, 'usr', 'lib', productName)));
 
   const engineRoot = join(root, 'usr', 'lib', productName, 'engine');
   try {
@@ -86,7 +127,8 @@ function inspectPackageTree(root, { productName, sidecarName, expectedModuleCoun
 }
 
 // Run the packaged sidecar against the packaged catalogue with a throwaway home.
-async function smokePackagedSidecar({ sidecar, engineRoot, workDirectory }) {
+// `appDirectory` is the AppImage mount root that the AppImage runtime exports as APPDIR.
+async function smokePackagedSidecar({ sidecar, engineRoot, workDirectory, appDirectory }) {
   const home = join(workDirectory, 'home');
   await mkdir(home, { recursive: true });
   const env = {
@@ -97,12 +139,14 @@ async function smokePackagedSidecar({ sidecar, engineRoot, workDirectory }) {
     XDG_STATE_HOME: join(home, '.local', 'state'),
     XDG_CACHE_HOME: join(home, '.cache'),
     ENDSTATE_ROOT: engineRoot,
+    ...(appDirectory ? { APPDIR: appDirectory } : {}),
   };
 
   const capabilities = parseSuccessfulEnvelope(
     run(sidecar, ['capabilities', '--json'], { env, cwd: workDirectory, timeout: 120_000, stage: 'run the packaged sidecar' }),
     'capabilities',
   );
+  validateScheduleRegistration(capabilities, { insideAppImage: Boolean(appDirectory) });
 
   const apply = parseSuccessfulEnvelope(
     await runCatalogSmokeApply(sidecar, join(workDirectory, 'catalog-smoke.jsonc'), { env, cwd: workDirectory, timeout: 120_000, stage: 'map the catalogue with the packaged sidecar' }),
@@ -154,10 +198,18 @@ async function auditArtifact(artifact, { productName, stageRoot, target }) {
     if (sha256(inspection.facts.sidecar) !== sha256(pinned)) {
       return { artifact: resolve(artifact), errors: [`packaged sidecar differs from the pinned engine at ${pinned}`] };
     }
+    const isAppImage = extname(artifact).toLowerCase() === '.appimage';
+    const packed = packedLibraries(root, [inspection.facts.mainBinary, inspection.facts.sidecar]);
+    if (!isAppImage) {
+      const dynamic = run('readelf', ['-d', '--wide', inspection.facts.mainBinary], { stage: 'read the libraries of the app binary' }).stdout;
+      const errors = systemLibraryProblems({ packed, dynamic, declared: declaredDependencies(artifact) });
+      if (errors.length > 0) return { artifact: resolve(artifact), errors };
+    }
     const smoke = await smokePackagedSidecar({
       sidecar: inspection.facts.sidecar,
       engineRoot: inspection.facts.engineRoot,
       workDirectory,
+      appDirectory: isAppImage ? root : undefined,
     });
     const relativePath = path => path.slice(root.length + 1);
     return {
@@ -165,7 +217,30 @@ async function auditArtifact(artifact, { productName, stageRoot, target }) {
       errors: [],
       summary: `app ${relativePath(inspection.facts.mainBinary)}, sidecar ${relativePath(inspection.facts.sidecar)} `
         + `(engine ${smoke.cliVersion}, identical to the pinned binary), engine resources ${relativePath(inspection.facts.engineRoot)} `
-        + `with ${inspection.facts.moduleCount} modules; sidecar mapped git to apps.git from the packaged catalogue`,
+        + `with ${inspection.facts.moduleCount} modules; sidecar mapped git to apps.git from the packaged catalogue`
+        + (isAppImage ? `; schedule registration refused inside the AppImage mount; packs ${packed.length} libraries and programs of the build system, so it is not for a release`
+          : '; schedule registration not refused; packs no library and uses those of the system'),
+    };
+  } finally {
+    await rm(workDirectory, { recursive: true, force: true });
+  }
+}
+
+// The installed package, as the app resolves it: the sidecar in /usr/bin and the resources in /usr/lib/<productName>.
+async function auditInstalled({ productName, target }) {
+  const workDirectory = await mkdtemp(join(tmpdir(), 'endstate-installed-audit-'));
+  try {
+    const sidecar = join('/usr', 'bin', target.installed);
+    const engineRoot = join('/usr', 'lib', productName, 'engine');
+    const catalogue = validateEngineResources(engineRoot);
+    const missing = missingLicences(join('/usr', 'lib', productName));
+    if (missing.length > 0) return { artifact: sidecar, errors: missing };
+    const smoke = await smokePackagedSidecar({ sidecar, engineRoot, workDirectory });
+    return {
+      artifact: sidecar,
+      errors: [],
+      summary: `installed sidecar ran from its installed path (engine ${smoke.cliVersion}), engine resources ${engineRoot} `
+        + `with ${catalogue.moduleCount} modules; sidecar mapped git to apps.git from the installed catalogue; schedule registration not refused`,
     };
   } finally {
     await rm(workDirectory, { recursive: true, force: true });
@@ -173,8 +248,19 @@ async function auditArtifact(artifact, { productName, stageRoot, target }) {
 }
 
 async function main() {
+  if (process.argv[2] === '--installed') {
+    const { productName } = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
+    // The machine that holds an installed package needs no Rust toolchain, so its target comes from its own CPU.
+    const architecture = { x64: 'x86_64', arm64: 'aarch64' }[process.arch];
+    const target = engineTargets.describeEngineTarget(`${architecture}-unknown-linux-gnu`);
+    reportAuditResult(await auditInstalled({ productName, target }).catch(error => ({
+      artifact: 'installed package',
+      errors: [error instanceof Error ? error.message : String(error)],
+    })));
+    return;
+  }
   const { stageRoot, packages: artifacts } = parseAuditArguments(process.argv);
-  if (artifacts.length === 0) throw new Error('usage: node scripts/audit-linux-package.mjs <package.deb|package.rpm|package.AppImage> [...]');
+  if (artifacts.length === 0) throw new Error('usage: node scripts/audit-linux-package.mjs <package.deb|package.rpm|package.AppImage> [...] | --installed');
   const { productName } = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
   const target = engineTargets.engineTarget();
   if (target.goos !== 'linux') throw new Error(`the Linux package audit needs a Linux target, got ${target.goos}`);

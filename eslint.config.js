@@ -12,9 +12,8 @@
 //
 // Forbidden native elements: select, input, textarea, and button — each has
 // a shadcn primitive or a dedicated one in `src/components/ui/` (Button,
-// NavButton, FilterChip, Pill, DisclosureButton). The primitives themselves
-// wrap native elements by design, so `src/components/ui/**` is exempted, as
-// is `src/screenshots-harness.tsx` (a temporary marketing-screenshot file).
+// FilterChip, Pill, DisclosureButton). The primitives themselves
+// wrap native elements by design, so `src/components/ui/**` is exempted.
 // Genuine one-off exceptions (e.g. a hidden <input type="file"> — no shadcn
 // file-picker primitive; or a few bespoke single-use interactive widgets like
 // the cmdk command rows / animated sidebar nav) use an inline
@@ -35,8 +34,6 @@ export default [
       'dist/**',
       'src-tauri/**',
       'src/components/ui/**',
-      // Temporary marketing-screenshot harness (native buttons, not shipped UI).
-      'src/screenshots-harness.tsx',
     ],
   },
   {
@@ -95,7 +92,7 @@ export default [
               element: 'button',
               message:
                 'Use the shadcn <Button> or a dedicated primitive ' +
-                '(<NavButton>/<FilterChip>/<Pill>/<DisclosureButton>) from ' +
+                '(<FilterChip>/<Pill>/<DisclosureButton>) from ' +
                 `@/components/ui/*. ${NATIVE_CONTROL_HINT}`,
             },
           ],

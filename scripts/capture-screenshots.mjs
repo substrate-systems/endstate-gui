@@ -1,12 +1,12 @@
 /**
- * Capture high-quality marketing screenshots using the real UI with mock data.
+ * The three pictures of the app for its web page: the real screens, with an invented computer.
  * Run: node scripts/capture-screenshots.mjs
- * Requires: dev server running at http://127.0.0.1:1420
+ * Requires: a dev server at http://127.0.0.1:1420, or the one that ENDSTATE_DEV_URL names.
  *
  * Screenshots:
- *   01-landing.png       — Main landing screen (Tauri mock suppresses errors)
- *   02-save-results.png  — Save flow done state (harness)
- *   03-setup-results.png — Setup flow preview-done state (real UI + mock engine)
+ *   01-landing.png       — the start screen
+ *   02-save-results.png  — what a save of this computer holds
+ *   03-setup-results.png — what a setup does here, before it does anything
  */
 import { chromium } from 'playwright';
 import { join, dirname } from 'path';
@@ -17,12 +17,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const outDir = join(__dirname, '..', 'screenshots');
 mkdirSync(outDir, { recursive: true });
 
-const BASE = 'http://127.0.0.1:1420';
+const BASE = process.env.ENDSTATE_DEV_URL ?? 'http://127.0.0.1:1420';
 const SCALE = 2; // 2x retina
 
 // ── Mock Data ─────────────────────────────────────────────────────
-// 72 realistic Windows apps: 3 to_install, 69 present
-// Matches the original screenshot's counts exactly.
+// Windows apps: 3 to install, the others are here already.
 
 const MOCK_APPS = [
   // 3 apps to install
@@ -103,36 +102,22 @@ const MOCK_APPS = [
   { id: 'tailscale.tailscale', name: 'Tailscale', status: 'present', reason: 'already_installed', driver: 'winget' },
 ];
 
-// 8 apps with settings (config modules)
-const MOCK_RESTORE_MODULES = [
-  { id: 'vscode', displayName: 'Visual Studio Code' },
-  { id: 'git', displayName: 'Git' },
-  { id: 'windows-terminal', displayName: 'Windows Terminal' },
-  { id: 'powershell', displayName: 'PowerShell' },
-  { id: 'powertoys', displayName: 'PowerToys' },
-  { id: 'starship', displayName: 'Starship' },
-  { id: 'windsurf', displayName: 'Windsurf' },
-  { id: 'obs-studio', displayName: 'OBS Studio' },
-];
-
-const MOCK_CONFIG_MAP = {
-  'Microsoft.VisualStudioCode': 'Visual Studio Code',
-  'Git.Git': 'Git',
-  'Microsoft.WindowsTerminal': 'Windows Terminal',
-  'Microsoft.PowerShell': 'PowerShell',
-  'Microsoft.PowerToys': 'PowerToys',
-  'Starship.Starship': 'Starship',
-  'Codeium.Windsurf': 'Windsurf',
-  'OBSProject.OBSStudio': 'OBS Studio',
+/** The apps with settings, by their package. */
+const MOCK_SETTINGS = {
+  'Microsoft.VisualStudioCode': 'vscode',
+  'Git.Git': 'git',
+  'Microsoft.WindowsTerminal': 'windows-terminal',
+  'Microsoft.PowerShell': 'powershell',
+  'Microsoft.PowerToys': 'powertoys',
+  'Starship.Starship': 'starship',
+  'Codeium.Windsurf': 'windsurf',
+  'OBSProject.OBSStudio': 'obs-studio',
 };
 
 // ── Helpers ───────────────────────────────────────────────────────
 
-/**
- * Install Tauri bridge mock + custom mock engine on a Playwright context.
- * This gives us: profile discovery, file operations, and a realistic preview.
- */
-async function installMarketingMocks(context, { apps, restoreModules, configModuleMap }) {
+/** The native side with one save, and an engine that knows the invented computer. */
+async function installMocks(context) {
   const profilePath = 'C:\\test\\profiles\\work-laptop.jsonc';
   const metaPath = 'C:\\test\\profiles\\work-laptop.meta.json';
 
@@ -197,152 +182,72 @@ async function installMarketingMocks(context, { apps, restoreModules, configModu
     };
   }, { profilePath, metaPath });
 
-  // 3. Custom mock engine (realistic preview data)
-  await context.addInitScript(({ apps, restoreModules, configModuleMap }) => {
-    const toInstallCount = apps.filter(a => a.status === 'to_install').length;
-    const presentCount = apps.filter(a => a.status === 'present').length;
-
-    const mockEngine = {
-      // runEngineStreaming shape: { envelope, exitCode, stdout, stderr, ndjsonEvents }
-      runEndstateStreaming: async (_settings, command, args, onEvent, options) => {
-        // Capabilities
-        if (command === 'capabilities') {
-          const envelope = { schemaVersion: '1.0', cliVersion: '1.5.2', command: 'capabilities', success: true, data: { version: '1.5.2', drivers: ['winget'], features: ['restore'], commands: ['capture', 'apply', 'verify'] }, error: null };
-          return { exitCode: 0, stdout: JSON.stringify(envelope), stderr: '', envelope, ndjsonEvents: [] };
-        }
-
-        // Preview (apply --dry-run)
-        if (command === 'apply') {
-          // Emit streaming events for live activity
-          if (options?.onNdjsonEvent) {
-            options.onNdjsonEvent({ event: 'phase', phase: 'start', command: 'apply', timestamp: new Date().toISOString() });
-            for (const app of apps) {
-              options.onNdjsonEvent({
-                event: 'item', id: app.id, name: app.name,
-                driver: app.driver, status: app.status,
-                reason: app.reason,
-              });
-              await new Promise(r => setTimeout(r, 5));
-            }
-            options.onNdjsonEvent({ event: 'phase', phase: 'end', command: 'apply', timestamp: new Date().toISOString() });
-          }
-
-          const envelope = {
-            schemaVersion: '1.0', cliVersion: '1.5.2', command: 'apply', success: true,
-            data: {
-              counts: { installed: toInstallCount, alreadyInstalled: presentCount, failed: 0, skipped: 0 },
-              actions: apps.map(a => ({ id: a.id, name: a.name, driver: a.driver, status: a.status, reason: a.reason })),
-              restoreModulesAvailable: restoreModules,
-              configModuleMap: configModuleMap,
-            },
-            error: null,
-          };
-
-          return { exitCode: 0, stdout: JSON.stringify(envelope), stderr: '', envelope, ndjsonEvents: [] };
-        }
-
-        // Report (fallback)
-        const reportEnvelope = { schemaVersion: '1.0', cliVersion: '1.5.2', command: 'report', success: true, data: { hasState: false }, error: null };
-        return { exitCode: 0, stdout: JSON.stringify(reportEnvelope), stderr: '', envelope: reportEnvelope, ndjsonEvents: [] };
-      },
-      // runEndstateOnce shape: { success, envelope, stdout, stderr, exitCode }
-      runEndstateOnce: async (_settings, command, args) => {
-        if (command === 'capabilities') {
-          const envelope = { schemaVersion: '1.0', cliVersion: '1.5.2', command: 'capabilities', success: true, data: { version: '1.5.2', drivers: ['winget'], features: ['restore'], commands: ['capture', 'apply', 'verify'] }, error: null };
-          return { success: true, envelope, stdout: JSON.stringify(envelope), stderr: '', exitCode: 0 };
-        }
-        if (command === 'report') {
-          const envelope = { schemaVersion: '1.0', cliVersion: '1.5.2', command: 'report', success: true, data: { hasState: false }, error: null };
-          return { success: true, envelope, stdout: JSON.stringify(envelope), stderr: '', exitCode: 0 };
-        }
-        // Fallback to streaming for other commands
-        const result = await mockEngine.runEndstateStreaming(_settings, command, args);
-        return { success: true, envelope: result.envelope, stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode };
-      },
+  // 3. The engine. Set up gets its answers from the stand-in engine of the tests, so they have the shape of real ones.
+  await context.addInitScript(({ apps, settings }) => {
+    const nameOf = (ref) => apps.find((app) => app.id === ref).name;
+    const setup = {
+      apps: apps.map((app) => ({ ...app, ref: app.id })),
+      modules: Object.entries(settings).map(([ref, id]) => ({ id: `apps.${id}`, name: nameOf(ref), owners: [ref] })),
     };
-
-    (window).__ENDSTATE_MOCK_ENGINE__ = mockEngine;
-  }, { apps, restoreModules, configModuleMap });
+    const capture = {
+      outputPath: 'C:\\test\\cache\\capture.endstate', outputFormat: 'zip',
+      appsIncluded: apps.map(({ id, name }) => ({ id, name, manifestId: id, source: 'winget' })),
+      configModules: Object.entries(settings).map(([ref, id]) => ({ id: `apps.${id}`, appId: id, displayName: nameOf(ref), wingetRefs: [ref], status: 'captured', filesCaptured: 1, paths: [`configs/${id}`] })),
+    };
+    const answer = async (command, args) => {
+      const { answerOf, capabilitiesOf } = await import('/src/test/fake-setup-engine.ts');
+      if (command === 'capabilities') {
+        const said = capabilitiesOf({ os: 'windows' });
+        return { data: { ...said, commands: { ...said.commands, capture: { supported: true, flags: ['--exclude'] } } } };
+      }
+      if (command === 'capture') return { data: capture };
+      if (['plan', 'apply', 'verify'].includes(command)) return answerOf(setup, command, args);
+      return { data: command === 'report' ? { hasState: false } : {} };
+    };
+    const run = async (command, args, onEvent) => {
+      const { data, error = null, events = [] } = await answer(command, args);
+      for (const event of events) onEvent?.({ version: 1, runId: 'run', timestamp: '2026-01-01T00:00:00Z', ...event });
+      const envelope = { schemaVersion: '1.0', cliVersion: '1.0.0', command, success: !error, data, error };
+      return { success: !error, exitCode: error ? 1 : 0, stdout: JSON.stringify(envelope), stderr: '', envelope, ndjsonEvents: events };
+    };
+    window.__ENDSTATE_MOCK_ENGINE__ = {
+      runEndstateOnce: (_settings, command, args) => run(command, args),
+      runEndstateStreaming: (_settings, command, args, _onEvent, options) => run(command, args, options?.onNdjsonEvent),
+    };
+  }, { apps: MOCK_APPS, settings: MOCK_SETTINGS });
 }
 
 // ── Main ──────────────────────────────────────────────────────────
 
+/** One picture of the window at this height. `go` leads to the screen from the start. */
+async function capture(browser, file, height, go) {
+  const context = await browser.newContext({ viewport: { width: 840, height }, deviceScaleFactor: SCALE, colorScheme: 'dark' });
+  await installMocks(context);
+  const page = await context.newPage();
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.getByTestId('intent-save').waitFor();
+  await go?.(page);
+  // No app has its name out because the pointer rests on it.
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: join(outDir, file) });
+  console.log(`screenshots/${file}`);
+  await context.close();
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
-
-  // --- 1. Landing Page ---
-  console.log('1/3  Capturing landing page...');
-  const landingCtx = await browser.newContext({
-    viewport: { width: 840, height: 620 },
-    deviceScaleFactor: SCALE,
-    colorScheme: 'dark',
+  await capture(browser, '01-landing.png', 620);
+  await capture(browser, '02-save-results.png', 740, async (page) => {
+    await page.getByTestId('intent-save').click();
+    await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
   });
-  await installMarketingMocks(landingCtx, { apps: MOCK_APPS, restoreModules: MOCK_RESTORE_MODULES, configModuleMap: MOCK_CONFIG_MAP });
-  const landingPage = await landingCtx.newPage();
-  await landingPage.goto(BASE, { waitUntil: 'networkidle' });
-  await landingPage.waitForSelector('[data-testid="intent-save"]', { timeout: 10000 });
-  await landingPage.waitForTimeout(600);
-  await landingPage.screenshot({ path: join(outDir, '01-landing.png') });
-  console.log('     -> screenshots/01-landing.png');
-  await landingCtx.close();
-
-  // --- 2. Save Flow Results (via screenshot harness — harness is good for this one) ---
-  console.log('2/3  Capturing Save flow results...');
-  const saveCtx = await browser.newContext({
-    viewport: { width: 840, height: 740 },
-    deviceScaleFactor: SCALE,
-    colorScheme: 'dark',
+  await capture(browser, '03-setup-results.png', 820, async (page) => {
+    await page.getByTestId('intent-setup').click();
+    await page.getByTestId('profile-card-work-laptop').getByRole('button', { name: /^Work Laptop/ }).click();
+    await page.getByTestId('setup-flow-apply').waitFor();
   });
-  const savePage = await saveCtx.newPage();
-  await savePage.goto(`${BASE}/?screenshots=1`, { waitUntil: 'networkidle' });
-  // Hide the harness switcher bar
-  await savePage.evaluate(() => {
-    const bar = document.querySelector('.fixed.top-0');
-    if (bar) bar.style.display = 'none';
-    const content = document.querySelector('.pt-14');
-    if (content) content.classList.replace('pt-14', 'pt-8');
-  });
-  await savePage.waitForTimeout(300);
-  await savePage.screenshot({ path: join(outDir, '02-save-results.png') });
-  console.log('     -> screenshots/02-save-results.png');
-  await saveCtx.close();
-
-  // --- 3. Setup Flow Preview Results (real UI + mock engine) ---
-  console.log('3/3  Capturing Setup flow preview results...');
-  const setupCtx = await browser.newContext({
-    viewport: { width: 840, height: 820 },
-    deviceScaleFactor: SCALE,
-    colorScheme: 'dark',
-  });
-  await installMarketingMocks(setupCtx, { apps: MOCK_APPS, restoreModules: MOCK_RESTORE_MODULES, configModuleMap: MOCK_CONFIG_MAP });
-  const setupPage = await setupCtx.newPage();
-  await setupPage.goto(BASE, { waitUntil: 'networkidle' });
-
-  // Click "Set up this computer"
-  await setupPage.waitForSelector('[data-testid="intent-setup"]', { timeout: 10000 });
-  await setupPage.click('[data-testid="intent-setup"]');
-
-  // Wait for the setup flow and the profile card to appear
-  await setupPage.waitForSelector('[data-testid="setup-flow"]', { timeout: 5000 });
-  await setupPage.waitForTimeout(300);
-
-  // Click "Select" on the Work Laptop profile
-  const selectBtn = setupPage.locator('[data-testid="setup-flow"] button', { hasText: 'Select' }).first();
-  await selectBtn.waitFor({ timeout: 10000 });
-  await selectBtn.click();
-
-  // Wait for preview to complete
-  const previewDone = setupPage.locator('[data-testid="setup-flow"]').locator('text=Preview complete');
-  await previewDone.waitFor({ timeout: 30000 });
-  await setupPage.waitForTimeout(600);
-
-  await setupPage.screenshot({ path: join(outDir, '03-setup-results-new.png') });
-  console.log('     -> screenshots/03-setup-results-new.png (compare before replacing)');
-  await setupCtx.close();
-
   await browser.close();
-  console.log('\nDone! Screenshots saved to screenshots/');
-  console.log('NOTE: 03 saved as -new.png for comparison. Replace manually when satisfied.');
 }
 
 main().catch((err) => {
