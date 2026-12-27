@@ -116,7 +116,7 @@ function whereChangesAre({ rows, counts, keeping }: Known): string {
 /** Whether "Save them" can put something into the save. */
 const canSave = ({ keeping }: Known) => !!keeping && keeping.toSave.size + keeping.unsure.size > 0;
 
-export const canBeUpdated = (count: number): string => `${formatCount(count, 'app')} can be updated`;
+const canBeUpdated = (count: number): string => `${formatCount(count, 'app')} can be updated`;
 const cannotBeUpdated = (count: number) => `${formatCount(count, 'app')} cannot be updated now`;
 export const needRestart = (count: number): string => `Restart the computer to finish ${formatCount(count, 'update')}`;
 
@@ -270,6 +270,7 @@ export function notReadLine({ saveError, unread, unasked, updates, updatesError,
 }
 
 /** The sources of Windows. Only they can wait for a person, in a window of the system or of an installer. */
+// nosemgrep: ep-word-set-hint-js -- sources that the engine names, not free text
 const CAN_ASK = ['winget', 'msstore', 'chocolatey'];
 
 /**

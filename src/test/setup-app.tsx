@@ -47,6 +47,7 @@ const START = {
 /** What the engine knows, and what the app did: each command with its arguments, what each save left out, and the choices that it saved. */
 export const engine = { ...START, runs: [] as string[][], captures: [] as string[][], saved: [] as Array<Record<string, unknown>> };
 
+// nosemgrep: ep-word-set-hint-js -- commands of the engine in a test
 const LISTED = new Set(['plan', 'apply', 'verify']);
 
 function answer(command: string, args: string[]) {

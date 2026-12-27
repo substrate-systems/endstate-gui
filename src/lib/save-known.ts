@@ -420,7 +420,7 @@ export const namesOf = (things: readonly Thing[], labels: KnownSave['labels']): 
 const groupsOf = (count: number) => `${count} ${count === 1 ? 'group' : 'groups'} of settings`;
 
 /** What Save writes, in a few words, or null when there is nothing. */
-export function contentsOf(counts: SaveCounts, packages: SourceInventoryCounts | undefined): string | null {
+function contentsOf(counts: SaveCounts, packages: SourceInventoryCounts | undefined): string | null {
   if (counts.apps > 0) return `${counts.apps} ${counts.apps === 1 ? 'app' : 'apps'}`;
   const phrases = [
     ...packageCountPhrases(packages),

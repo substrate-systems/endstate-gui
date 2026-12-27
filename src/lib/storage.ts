@@ -43,6 +43,7 @@ function getNamespacedKey(key: string): string {
 /**
  * Known storage keys for migration and cleanup
  */
+// nosemgrep: ep-word-set-hint-js -- keys of the storage of this app
 export const KNOWN_KEYS = [
   'endstate-gui-settings',
   'endstate-last-run',

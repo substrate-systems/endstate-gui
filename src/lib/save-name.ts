@@ -9,6 +9,7 @@ export function cleanName(text: string): string {
 
 // eslint-disable-next-line no-control-regex -- control characters are refused in a file name on Windows
 const REFUSED = /[\\/:*?"<>|\u0000-\u001f]/;
+// nosemgrep: ep-word-search-js -- the names that Windows reserves for devices
 const KEPT_BY_WINDOWS = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 /** File systems allow 255 bytes. The rest is for the ending and a number. */
 const MOST_BYTES = 240;

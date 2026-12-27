@@ -440,6 +440,7 @@ export function parseStreamingEvent(line: string, options: ParseOptions = {}): S
     }
 
     // Validate event type
+    // nosemgrep: ep-word-set-hint-js -- the event types of the contract
     const validEventTypes = [
       'phase',
       'progress',

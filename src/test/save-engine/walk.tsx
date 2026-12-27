@@ -16,7 +16,7 @@ const requestOf = (computer: Computer, exclude: readonly string[]) => inOrder([c
 const byRequest = new Map(RECORDED.map((one) => [requestOf(one.computer, one.exclude), one]));
 
 /** Gives what the real engine answered. A request that was not recorded fails the test. */
-export const recorded: Engine = (computer, exclude) => {
+const recorded: Engine = (computer, exclude) => {
   const one = byRequest.get(requestOf(computer, exclude));
   if (!one) throw new Error(`No recorded answer for --exclude ${exclude.join(',') || '(nothing)'} on ${JSON.stringify(computer)}`);
   if (one.error !== undefined) throw new Refusal(one.error as Refusal['code']);

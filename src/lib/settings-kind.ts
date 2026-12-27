@@ -87,6 +87,7 @@ export const SETTINGS_GROUP_COPY: Record<Exclude<SettingsKind, 'app'>, {
 };
 
 /** The non-app groups in the order every screen lists them. */
+// nosemgrep: ep-word-set-hint-js -- the groups of this app, not free text
 export const NON_APP_SETTINGS_KINDS = ['windows', 'desktop', 'other'] as const;
 
 export function countSettingsPhrase(kind: Exclude<SettingsKind, 'app'>, count: number): string {

@@ -43,6 +43,7 @@ type RunAnswer = Pick<EndstateApplyData, 'actions' | 'settings' | 'configResolut
 
 /** What to call files that belong to no app. */
 export const OWN_FILES = 'Files this setup writes itself';
+// nosemgrep: ep-word-set-hint-js -- statuses that the engine reports, not free text
 const CAME = new Set(['restored', 'applied', 'present']);
 /** A file that is in its place, now or since before the run. */
 const FILE_HERE: ReadonlySet<string> = new Set(['restored', 'skipped_up_to_date']);
@@ -94,7 +95,7 @@ function withoutOthers<R extends SettingRow>(rows: readonly R[]): R[] {
 }
 
 /** The engine leaves settings of a chosen module alone, because they would do harm here. */
-export const isHeldBack = ({ code, moduleId }: CommandWarning, ranModules: readonly string[]): boolean =>
+const isHeldBack = ({ code, moduleId }: CommandWarning, ranModules: readonly string[]): boolean =>
   code === 'restore_entries_not_selected' && ranModules.some((module) => isOf(module)({ moduleId }));
 
 /** The engine does not write a file of the setup itself where an app of the run has its settings. */
@@ -300,6 +301,7 @@ export const shownNames = (names: readonly string[]): string => (names.length > 
 const keyOf = ({ isPart, needs, misses, why, files, isFiles, isOwn, isUnsure }: Omit<StayedOut, 'names'>): string =>
   JSON.stringify([isPart, needs, misses, why, files?.map(({ missing, unwritten }) => [missing.length > 0, unwritten.length > 0])[0], isFiles, isOwn, isUnsure]);
 /** The app is on this computer after the run. */
+// nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
 const IS_HERE: ReadonlySet<AppRow['group']> = new Set(['installed', 'here', 'restart', 'flawed']);
 
 /** The files of one app that did not come. They have a smaller line of their own, after the app and what to do. */

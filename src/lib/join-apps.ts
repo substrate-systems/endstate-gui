@@ -96,6 +96,7 @@ interface Source {
 
 /** The winget source takes these as Microsoft Store products (engine `packagesource`). */
 const STORE_ID = /^(9|XP)[A-Z0-9]{10,}$/;
+// nosemgrep: ep-word-set-hint-js -- names of systems in an answer of the engine
 const SOURCE_SYSTEMS = new Set(['linux', 'darwin', 'windows']);
 const SOURCE_LABELS: Record<string, string> = {
   winget: 'winget', msstore: 'Microsoft Store', chocolatey: 'Chocolatey', nix: 'Nix', brew: 'Homebrew', flatpak: 'Flatpak',

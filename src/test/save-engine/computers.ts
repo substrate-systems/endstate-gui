@@ -17,6 +17,7 @@ export class Dice {
 // Labels are shared: two packages of one manager, a Flatpak and a distribution package, a package and an entry
 // of the list of installed programs. What an app is called moves when one of them goes.
 const FLATPAK: Listed[] = [['org.example.Editor', 'Example Editor'], ['org.example.Suite', 'Example Suite'], ['org.example.Notes', 'Example Notes'], ['org.example.Paint', 'Example Paint'], ['com.example.studio', 'Example Studio'], ['org.example.Mail', 'Example Mail'], ['org.sample.Mail', 'Example Mail']];
+// nosemgrep: ep-word-set-hint-js -- invented packages of a test
 const APT = ['example-editor', 'example-paint', 'example-studio', 'example-mail'];
 const WINGET: Listed[] = [['Example.Editor', 'Example Editor'], ['Example.Suite', 'Example Suite', 'Suite_is1', 'Suite2_is1'], ['Example.Calendar', 'Example Calendar'], ['Example.Notes', 'Example Notes', 'Notes_is1', 'Notes2_is1'], ['Example.Paint', 'Example Paint'], ['Example.Mail', 'Example Mail', 'Mail_is1'], ['Sample.Mail', 'Example Mail'], ['Example.Browser', 'Example Browser']];
 const MSSTORE: Listed[] = [['9EXAMPLEMAIL', 'Example Mail']];
@@ -26,6 +27,7 @@ const LIST: Listed[] = [['Mail_is1', 'Example Mail'], ['Notes_is1', 'Example Not
 const NOTES_ENTRY: Listed = ['Notes2_is1', 'Example Notes 3'];
 
 /** One app as its package with two entries, as both entries, as one of them, or not at all. */
+// nosemgrep: ep-word-set-hint-js -- the cases of a test
 export const SHAPES = ['package', 'both', 'first', 'second', 'none'] as const;
 export type Shape = typeof SHAPES[number];
 export function shapedAs(about: 'notes' | 'suite', shape: Shape, now: Settings, isSure: boolean): Computer {

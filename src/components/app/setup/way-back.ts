@@ -7,9 +7,10 @@ import { countRows, type SetupGroup } from './rows';
 export interface WayBack { button?: string; text?: string }
 
 /** The page with the saves has an undo that looks at every setup, also at one that ended without an answer. */
-export const UNDO_CHANGES = `“${UNDO_LABEL}”, on the page with your saves, shows what can go back`;
+const UNDO_CHANGES = `“${UNDO_LABEL}”, on the page with your saves, shows what can go back`;
 const REMOVE_APPS = 'you can remove them in the Windows settings';
 
+// nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
 const LEAVES_APP: ReadonlySet<SetupGroup> = new Set(['installed', 'restart', 'flawed', 'unclear']);
 /** The run brought this app, or may have. One that was here already can wait for a restart too. */
 export const isLeftByRun = ({ group, action }: AppRow): boolean =>

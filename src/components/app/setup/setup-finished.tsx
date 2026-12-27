@@ -31,6 +31,7 @@ import { SetupSteps } from './setup-steps';
 import { wayBack } from './way-back';
 
 /** The outcomes of a one-time setup after which the same consent can simply be given again. */
+// nosemgrep: ep-word-set-hint-js -- states of the one-time setup, not free text
 const CAN_RETRY: ReadonlySet<BackendSetupState | 'none'> = new Set(['cancelled', 'not-authorized', 'failed']);
 
 /** The warnings with which the engine calls a run done in part. An engine with `staying` says there what is left to do, and never with `config_not_carried`. */

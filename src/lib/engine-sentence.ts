@@ -30,7 +30,7 @@ const isInner = (place: string): boolean => OF_ENDSTATE.test(place) || /^HK(?:CU
 const shownPlace = (place: string): string => (isInner(place) ? place.replace(/[\\/.]+$/, '').split(/[\\/]/).pop() || place : place);
 
 /** Without the places that only Endstate knows. A command to copy stays whole. */
-export const withoutPlaces = (text: string): string => text.split(/(`[^`]*`)/).map((part) => (part.startsWith('`') ? part : part
+const withoutPlaces = (text: string): string => text.split(/(`[^`]*`)/).map((part) => (part.startsWith('`') ? part : part
   .replace(IN_QUOTES, (_match, open: string, place: string, close: string) => `${open}${shownPlace(place)}${close}`)
   .replace(BARE, (place) => {
     const [, bare, stop] = place.match(/^(.*?)([.!?]*)$/)!;
@@ -48,6 +48,7 @@ export const notSetUp = (manager: string): string => `${manager} is not set up o
 /** Settings by the name of their app, and not by the ID of their module. */
 const withoutModules = (text: string): string => text
   .replace(/ \(module [\w.-]+\)/g, '')
+  // nosemgrep: ep-word-search-js -- the prefixes of module IDs, not words of a text
   .replace(/(^|[^\w.\\/-])((?:apps|desktop|windows-settings)\.[a-z0-9][\w-]*)(?![\w-]|\.\w)/g, (_match, lead: string, id: string) => `${lead}${quotedName(moduleName(id))}`);
 
 const cleaned = (message: string | null | undefined): string => withoutTheRun(withoutDrivers(withoutPlaces(withoutModules(forScreen(withoutCode(message))))));

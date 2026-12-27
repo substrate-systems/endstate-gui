@@ -28,6 +28,7 @@ export interface EndedCommand {
   how: 'done' | 'part' | 'failed' | 'unsaid';
 }
 
+// nosemgrep: ep-word-set-hint-js -- commands of the engine, not free text
 const CHANGING_APPS = new Set(['apply', 'restore', 'revert', 'rollback', 'bootstrap', 'install-updates']);
 const CHANGING = new Set(['capture', ...CHANGING_APPS]);
 

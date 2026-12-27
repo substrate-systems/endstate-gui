@@ -71,9 +71,11 @@ export async function readSetupPlan(settings: AppSettings, profilePath: string, 
 }
 
 /** The types that write a file. The place of such a row says it all, and a row of a type that is not here names its type. */
+// nosemgrep: ep-word-set-hint-js -- the types of a restore entry in the contract
 const FILE_WRITES = new Set(['copy', 'append', 'merge-json', 'merge-ini', 'home-manager-file']);
 
 /** The types that write something else, for which `entryText` has words. */
+// nosemgrep: ep-word-set-hint-js -- the types of a restore entry in the contract
 const OTHER_WRITES = new Set(['home-manager', 'config-set', 'delete-glob', 'registry-set', 'registry-import']);
 
 /** Two slashes start the name of a computer. Of the longer Windows forms only one with a drive names this one. The engine counts the same way. */

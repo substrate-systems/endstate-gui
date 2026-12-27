@@ -263,6 +263,7 @@ const placeOf = (world: World, app: ModelApp): State => (!isBefore(world) ? stat
 const below = (world: World, state: State): ModelApp[] => world.apps.filter((app) => placeOf(world, app) === state);
 
 /** A tick or an answer can move an app out of these before a run, and it keeps its place below them. */
+// nosemgrep: ep-word-set-hint-js -- states of a row in a test
 const MOVES: ReadonlySet<State> = new Set(['ready', 'unchecked', 'look', 'replace', 'licence', 'setup', 'self']);
 
 const one = (state: State) => (world: World, _said: Said, app?: ModelApp): boolean => stateOf(world, app!) === state;

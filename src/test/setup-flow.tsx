@@ -22,7 +22,7 @@ export const closeDialog = () => userEvent.keyboard('{Escape}');
 /** Every app on its own row, with its packages and sources. */
 export const showList = () => press('List');
 /** The names of the groups that the list has, with their counts. */
-export const groups = () => screen.getAllByRole('region').map((group) => group.getAttribute('aria-label'));
+const groups = () => screen.getAllByRole('region').map((group) => group.getAttribute('aria-label'));
 export const rowOf = (name: string) => screen.getAllByRole('button', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, `) })[0].closest('li')!;
 /** The name of the tick of an app, also of one that the person gets themselves, and of one that a run only looks for. */
 export const isTickOf = (name: string) => (label: string) => [`Install “${name}”`, `Keep “${name}” in this setup`, `Look for “${name}”`].includes(label);

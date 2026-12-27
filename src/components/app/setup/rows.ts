@@ -214,8 +214,10 @@ export function openEndsOf(rows: readonly SetupRow[], trouble?: string): string[
 }
 
 /** What the person can still do something about. What stays behind asks nothing. */
+// nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
 export const LEFT: ReadonlySet<SetupGroup> = new Set(['failed', 'noyes', 'unclear', 'restart', 'flawed', 'unchecked', 'look', 'replace', 'licence', 'setup', 'self']);
 /** Of these, what the run was to bring and did not, or not in full. The rest was never in it. */
+// nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
 export const OPEN_ENDS: ReadonlySet<SetupGroup> = new Set(['failed', 'noyes', 'unclear', 'restart', 'flawed']);
 
 /** What is not here after a run, and nothing on the screen can bring. The person did not leave it out. */

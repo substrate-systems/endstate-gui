@@ -18,7 +18,7 @@ const WHAT_CAN_HOLD_A_LOGIN = 'https://github.com/substrate-systems/endstate/blo
 const PICTURES = 108;
 
 /** A line that opens a list. Built on `details`, so it works with a keyboard and a screen reader as it is. */
-export function More({ label, children, open }: { label: string; children: ReactNode; open?: boolean }) {
+function More({ label, children, open }: { label: string; children: ReactNode; open?: boolean }) {
   return (
     <details open={open} className="group border-t border-border first:border-t-0">
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">

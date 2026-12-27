@@ -26,7 +26,7 @@ export interface RunGroup {
 }
 
 /** What asks for permission: "Windows", or "Your computer" elsewhere. */
-export const asker = (windows: boolean) => (windows ? 'Windows' : 'Your computer');
+const asker = (windows: boolean) => (windows ? 'Windows' : 'Your computer');
 
 /**
  * "Windows asks for your yes 2 times", as the engine counted its windows. Null when nothing asks.

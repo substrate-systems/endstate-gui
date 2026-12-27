@@ -42,7 +42,7 @@ export const START_PENDING = 'app_migration_pending';
 /** The person starts the app, and then they come. */
 export const START_REASONS: ReadonlySet<string | null | undefined> = new Set([FIRST_START, START_PENDING]);
 /** What a person does then. */
-export const START_ONCE = 'Start it once, then set up again.';
+const START_ONCE = 'Start it once, then set up again.';
 export const FIRST_START_SAYS = `${knownReason(FIRST_START)} ${START_ONCE}`;
 /** Why the engine does not follow a choice of the person. */
 const BAD_CHOICE: ReadonlySet<string | null | undefined> = new Set(['mapped_target_not_detected', 'mapped_target_incompatible']);

@@ -63,12 +63,12 @@ export function setupRows(
 }
 
 /** Where an app comes from, when that is not what this computer uses anyway, or when another row has the same name. */
-export function sourceNotes(row: ApplyAction, rows: readonly ApplyAction[], runningOnUnix: boolean): string[] {
+function sourceNotes(row: ApplyAction, rows: readonly ApplyAction[], runningOnUnix: boolean): string[] {
   const tells = otherSourcesOf(row).length > 0 || unusualManagersOf(row, runningOnUnix).length > 0;
   return (tells ? sourcesOf(row) : namesakeSources(row, rows)).map((source) => labelled('Source', source));
 }
 
-export const versionNotes = (row: ApplyAction): string[] => versionsOf(row).map((version) => labelled('Version', version));
+const versionNotes = (row: ApplyAction): string[] => versionsOf(row).map((version) => labelled('Version', version));
 
 /** One row of the app list. */
 export interface AppLine {
