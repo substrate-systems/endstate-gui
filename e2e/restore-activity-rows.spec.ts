@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installEngineMocks } from './helpers/mock-engine';
-import { openApp, previewTestProfile } from './helpers/ui-mode';
+import { bringSettings, openApp, openSetupOf, openSetupPart, runSetup } from './helpers/ui-mode';
 
 /**
  * E2E for the Setup-flow activity feed restore/app row presentation.
@@ -31,9 +31,9 @@ async function installRestoreMock(page: Page, options: { dryRunSetting: boolean 
     const RESTORE_SPEC =
       'copy:./configs/notepad-plus-plus/contextMenu.xml->%APPDATA%/Notepad++/contextMenu.xml';
     const restoreModules = [
-      { id: 'notepad-plus-plus', displayName: 'Notepad++', entryCount: 1 },
-      { id: 'vscode', displayName: 'Visual Studio Code', entryCount: 2 },
-      { id: 'windows-terminal', displayName: 'Windows Terminal', entryCount: 1 },
+      { id: 'apps.notepad-plus-plus', displayName: 'Notepad++', entryCount: 1 },
+      { id: 'apps.vscode', displayName: 'Visual Studio Code', entryCount: 2 },
+      { id: 'apps.windows-terminal', displayName: 'Windows Terminal', entryCount: 1 },
     ];
     const moduleItems = [
       { module: 'vscode', file: 'settings.json', status: 'skipped_up_to_date', reason: 'already_up_to_date', message: 'target settings are already current' },
@@ -41,7 +41,7 @@ async function installRestoreMock(page: Page, options: { dryRunSetting: boolean 
       { module: 'windows-terminal', file: 'settings.json', status: 'failed', reason: 'restore_failed', message: 'The file is in use by another program' },
     ];
 
-    (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+    (window as any).__ENDSTATE_MOCK_ENGINE__ = kit.engine({
       runEndstateStreaming: async (
         _settings: any,
         command: string,
@@ -53,8 +53,8 @@ async function installRestoreMock(page: Page, options: { dryRunSetting: boolean 
         if (startup) return startup;
 
         const isDryRun = args.includes('--dry-run');
-        // The setup flow's own previews never pass a restore filter; an Apply
-        // under the dry-run setting does.
+        // The first look at a setup restores nothing, so it has no filter. The
+        // preview of the chosen settings and a dry-run Apply have one.
         const isPreview = isDryRun && !args.includes('--restore-filter');
         const emit = kit.emitter(onEvent, options, 10);
 
@@ -110,67 +110,52 @@ async function installRestoreMock(page: Page, options: { dryRunSetting: boolean 
           configModuleMap: {},
         });
       },
-    };
+    });
   });
 
   await openApp(page);
 }
 
 async function applyWithSettings(page: Page) {
-  await previewTestProfile(page);
-  await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-  await page.getByRole('button', { name: 'Select all' }).click();
-  await page.locator('[data-testid="setup-flow-apply"]').click();
+  await openSetupOf(page);
+  await bringSettings(page);
+  await runSetup(page);
 }
+/** What came of the settings, app by app, behind their line. */
+const settingRows = (page: Page) => openSetupPart(page, /the other settings/);
 
 test.describe('Setup activity feed — restore & app row presentation', () => {
   test('restore rows are friendly and single, app rows do not duplicate across phases', async ({ page }) => {
     await installRestoreMock(page, { dryRunSetting: false });
-    await previewTestProfile(page);
+    await openSetupOf(page);
 
-    await page.locator('[data-testid="setup-flow-apply"]').click();
-    await expect(page.getByText('Setup completed with errors')).toBeVisible({ timeout: 15000 });
+    await runSetup(page);
+    // The app streamed under its package in two phases, and the last answer names it by its id in the setup.
+    await expect(page.getByRole('button', { name: /^WinDirStat, / })).toHaveCount(1);
 
-    // Defect 1: the raw copy-spec must never be visible anywhere.
+    // One line for a file, below the name of its app, and never the instruction to copy it.
+    const rows = await settingRows(page);
     await expect(page.locator('text=/\\/copy:/')).toHaveCount(0);
     await expect(page.locator('text=/->%APPDATA%/')).toHaveCount(0);
-
-    // Defect 1 (friendly name) + defect 2 (single row): exactly one restore row,
-    // engine display name + file basename, labelled RESTORED. (The preview
-    // carries the restore module, so its display name threads into the apply.)
-    await expect(page.getByText('Notepad++ · contextMenu.xml')).toHaveCount(1);
-    await expect(page.getByText('RESTORED', { exact: true })).toHaveCount(1);
-
-    // Defect 3: never the app INSTALLING verb on a restore row (the whole feed
-    // has settled to terminal states here).
-    await expect(page.getByText('RESTORING', { exact: true })).toHaveCount(0);
-
-    // App-row cross-phase dedup: the app streamed under its ref across apply and
-    // verify, envelope keyed by manifest id — it must render exactly one row.
-    await expect(page.getByText('WinDirStat', { exact: true })).toHaveCount(1);
+    await expect(rows.getByRole('listitem').filter({ hasText: 'Notepad++' })).toHaveText('Notepad++“contextMenu.xml” came back');
   });
 
   // The header used to fold "not in saved setup" into a skipped count it never
   // showed, while the row itself read a warning MISSING.
-  test('a mixed restore run shows each outcome, and the settings chip counts equal the rows', async ({ page }) => {
+  test('a mixed restore run says a loss in its first line, and each other outcome by app', async ({ page }) => {
     await installRestoreMock(page, { dryRunSetting: false });
     await applyWithSettings(page);
 
-    await expect(page.getByText('Setup completed with errors')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole('button', { name: '4 settings (1 failed)' })).toBeVisible();
+    await expect(page.getByText('Some settings did not come back')).toBeVisible();
+    await expect(page.getByText(/^Settings of Windows Terminal did not come back\. Set up again to try once more\./)).toBeVisible();
+    await expect(page.getByText('Endstate could not write “settings.json”. The list says why.', { exact: true })).toBeVisible();
+    // A run that brought a setting back offers to undo it (the dry-run case below relies on this).
+    await expect(page.getByRole('button', { name: 'Undo the settings' })).toBeVisible();
+    const rows = (await settingRows(page)).getByRole('listitem');
 
-    await expect(page.getByText('RESTORED', { exact: true })).toHaveCount(1);
-    await expect(page.getByText('UP TO DATE', { exact: true })).toHaveCount(1);
-    await expect(page.getByText('NOT IN SETUP', { exact: true })).toHaveCount(1);
-    await expect(page.getByText('MISSING', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('FAILED', { exact: true })).toHaveCount(1);
-
-    // A missing optional file is neutral; a real failure stays an error.
-    await expect(page.getByText('NOT IN SETUP', { exact: true })).toHaveClass(/text-muted-foreground/);
-    await expect(page.getByText('FAILED', { exact: true })).toHaveClass(/text-status-danger/);
-
-    // A run that restored a setting offers to undo it (the dry-run case below relies on this).
-    await expect(page.getByRole('button', { name: 'Undo settings' })).toBeVisible();
+    // The loss stands in its own line, so the list has only the others.
+    await expect(rows).toHaveText(['Notepad++“contextMenu.xml” came back', 'Visual Studio Code“settings.json” was already here“keybindings.json” is not in the save']);
+    await expect(page.getByText(/^(RESTORED|UP TO DATE|NOT IN SETUP|MISSING|FAILED)$/)).toHaveCount(0);
   });
 
   // The engine reports `restored` per item in a dry run, so a row labelled from
@@ -179,14 +164,12 @@ test.describe('Setup activity feed — restore & app row presentation', () => {
     await installRestoreMock(page, { dryRunSetting: true });
     await applyWithSettings(page);
 
-    // A preview with a failed row keeps preview wording; it never claims a setup.
-    await expect(page.getByText('Preview completed with errors — nothing was installed')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('Setup completed with errors')).toHaveCount(0);
-    await expect(page.getByText('TO RESTORE', { exact: true })).toHaveCount(1);
-    await expect(page.getByText('RESTORED', { exact: true })).toHaveCount(0);
+    // A try with a failed row is still a try; it never claims a setup, and there is nothing to undo.
+    await expect(page.getByRole('heading', { name: 'This was only a try, and it found problems' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Undo the settings' })).toHaveCount(0);
+    const rows = await settingRows(page);
+    await expect(rows.getByText('“contextMenu.xml” would come back')).toHaveCount(1);
+    await expect(rows.getByText(/ came back$/)).toHaveCount(0);
     await expect(page.getByText(/\b\d+ restored\b/)).toHaveCount(0);
-
-    // A preview changed nothing, so there is nothing to undo.
-    await expect(page.getByRole('button', { name: 'Undo settings' })).toHaveCount(0);
   });
 });

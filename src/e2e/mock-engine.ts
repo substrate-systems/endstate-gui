@@ -14,6 +14,7 @@ import type { EngineExecResult } from '../lib/engine-exec';
 import { parseEventsFile, replayEvents } from '../lib/event-replay';
 import fixtureContent from '../../e2e/fixtures/capture_ok_realistic.events.jsonl?raw';
 import profileInspectionFixture from '../../e2e/fixtures/profile_inspect.fixture.json';
+import { manageCommand } from './mock-manage';
 
 // Scenario types
 export type E2EScenario =
@@ -25,6 +26,7 @@ export type E2EScenario =
   | 'capture_ok_minimal'
   | 'capture_ok_replay'
   | 'capabilities_ok'
+  | 'plan_ok'
   | 'profile_inspect_ok'
   // Fault-injection scenarios (unhappy paths). These fire only on the real
   // (non-dry-run) apply invocation — init and preview stay healthy so the app
@@ -101,15 +103,10 @@ function restoreModulesAvailable(): Array<Record<string, unknown>> {
   }));
 }
 
-/** What a run writes, one row for each entry. The engine lists it also when restore is off. */
+/** One row for each file that the list above counts. */
 function restoreEntries(): Array<Record<string, unknown>> {
-  return MOCK_RESTORE_MODULES.flatMap(({ id, entries }) => entries.map((file) => ({
-    type: 'copy',
-    target: `C:\\Users\\user\\AppData\\Roaming\\TestApp1\\${file}`,
-    source: `./configs/${id.replace(/^apps\./, '')}/${file}`,
-    module: id,
-    selected: true,
-  })));
+  return MOCK_RESTORE_MODULES.flatMap(({ id, entries }) => entries.map((file) => (
+    { type: 'copy', module: id, source: `./configs/${id}/${file}`, target: `C:\\Users\\test\\AppData\\Roaming\\TestApp1\\${file}` })));
 }
 
 function applyEnvelope(input: {
@@ -238,11 +235,11 @@ const SCENARIOS: Record<E2EScenario, {
     envelope: {
       success: true,
       data: {
-        present: 1,
-        missing: 1,
-        items: [
-          { id: 'app-1', driver: 'winget', status: 'ok', reason: 'present', name: 'Present App' },
-          { id: 'app-2', driver: 'winget', status: 'missing', reason: 'not_installed', name: 'Missing App' },
+        manifest: { path: '', name: '', hash: 'mock-hash' },
+        summary: { total: 2, pass: 1, fail: 1 },
+        results: [
+          { type: 'app', id: 'app-1', ref: 'Test.App1', driver: 'winget', status: 'pass', name: 'Present App' },
+          { type: 'app', id: 'app-2', ref: 'Test.App2', driver: 'winget', status: 'fail', reason: 'missing', name: 'Missing App' },
         ],
       },
     },
@@ -253,9 +250,7 @@ const SCENARIOS: Record<E2EScenario, {
     events: [],
     envelope: {
       success: true,
-      data: {
-        hasState: false,
-      },
+      data: { reports: [] },
     },
     exitCode: 0,
   },
@@ -286,9 +281,10 @@ const SCENARIOS: Record<E2EScenario, {
           sensitiveExcludedCount: 0,
         },
         appsIncluded: [
-          { id: 'app-1', source: 'winget' },
-          { id: 'app-2', source: 'winget' },
+          { id: 'app-1', source: 'winget', excludeId: 'winget:app-1', names: ['winget:app-1'], moduleIds: [] },
+          { id: 'app-2', source: 'winget', excludeId: 'winget:app-2', names: ['winget:app-2'], moduleIds: [] },
         ],
+        modulesWithoutApp: [],
       },
       error: null,
     },
@@ -300,12 +296,24 @@ const SCENARIOS: Record<E2EScenario, {
     envelope: {
       success: true,
       data: {
-        version: '1.0.0',
-        drivers: ['winget', 'scoop'],
-        features: { profileInspection: true, restoreFilter: { manifestEntries: '_manifest' } },
-        commands: ['capture', 'apply', 'verify', 'report'],
+        supportedSchemaVersions: { min: '1.0', max: '1.0' },
+        platform: { os: 'windows', drivers: ['winget', 'chocolatey'] },
+        features: { profileInspection: true, captureNames: true, restoreFilter: { manifestEntries: '_manifest' } },
+        commands: {
+          capture: { supported: true },
+          verify: { supported: true },
+          report: { supported: true },
+          plan: { supported: true, flags: ['--only', '--restore-filter', '--show-left-out'] },
+          apply: { supported: true, flags: ['--dry-run', '--enable-restore', '--only', '--restore-filter', '--show-left-out', '--expect-manifest-hash'] },
+        },
       },
     },
+    exitCode: 0,
+  },
+
+  plan_ok: {
+    events: [],
+    envelope: { success: true, data: { manifest: { path: '', name: '', hash: 'mock-hash' }, actions: [] } },
     exitCode: 0,
   },
 
@@ -381,6 +389,7 @@ function getScenarioForCommand(command: string, args: string[]): E2EScenario {
   // on the real (non-dry-run) apply invocation.
   if (FAULT_SCENARIOS.has(explicitScenario)) {
     if (command === 'capabilities') return 'capabilities_ok';
+    if (command === 'plan') return 'plan_ok';
     if (command === 'report') return 'report_empty';
     if (command === 'apply' && args.includes('--dry-run')) return 'preview_ok_minimal';
     return explicitScenario;
@@ -388,6 +397,7 @@ function getScenarioForCommand(command: string, args: string[]): E2EScenario {
 
   if (explicitScenario === 'profile_inspect_ok') {
     if (command === 'capabilities') return 'capabilities_ok';
+    if (command === 'plan') return 'plan_ok';
     if (command === 'report') return 'report_empty';
     if (command === 'profile' && args.length === 2 && args[0] === 'inspect') {
       return 'profile_inspect_ok';
@@ -403,6 +413,8 @@ function getScenarioForCommand(command: string, args: string[]): E2EScenario {
   switch (command) {
     case 'capabilities':
       return 'capabilities_ok';
+    case 'plan':
+      return 'plan_ok';
     case 'apply':
       // Check for dry-run flag
       if (args.includes('--dry-run')) {
@@ -434,6 +446,11 @@ export async function runEndstateStreaming<T>(
   if (typeof window !== 'undefined') {
     const commands = (window as any).__ENDSTATE_E2E_COMMANDS__;
     if (Array.isArray(commands)) commands.push({ command, args: [...args] });
+  }
+  const manage = await manageCommand(command, args, _options?.onNdjsonEvent);
+  if (manage === null) return { exitCode: 1, stdout: '', stderr: '', envelope: null as any, ndjsonEvents: [] };
+  if (manage) {
+    return { exitCode: manage.success ? 0 : 1, stdout: JSON.stringify(manage), stderr: '', envelope: manage as any, ndjsonEvents: [] };
   }
   const scenario = getScenarioForCommand(command, args);
   const scenarioData = SCENARIOS[scenario];
@@ -486,7 +503,11 @@ export async function runEndstateStreaming<T>(
         appsIncluded: itemEvents.map(item => ({
           id: item.id,
           source: item.driver,
+          excludeId: `${item.driver}:${item.id}`,
+          names: [`${item.driver}:${item.id}`],
+          moduleIds: [],
         })),
+        modulesWithoutApp: [],
       },
       error: null,
     };
@@ -524,14 +545,23 @@ export async function runEndstateStreaming<T>(
     await new Promise(resolve => setTimeout(resolve, 10));
   }
 
+  // A look that asks for every row says for each one whether the run brings it.
+  const envelope = !args.includes('--show-left-out') ? scenarioData.envelope : {
+    ...scenarioData.envelope,
+    data: {
+      ...scenarioData.envelope.data, actions: scenarioData.envelope.data.actions.map((row: object) => ({ ...row, selected: true })),
+      restoreEntries: scenarioData.envelope.data.restoreEntries.map((row: object) => ({ ...row, selected: args.includes('--enable-restore') })),
+    },
+  };
+
   // Build stdout from envelope
-  const stdout = JSON.stringify(scenarioData.envelope);
+  const stdout = JSON.stringify(envelope);
 
   return {
     exitCode: scenarioData.exitCode,
     stdout,
     stderr: '',
-    envelope: scenarioData.envelope as any,
+    envelope: envelope as any,
     ndjsonEvents: scenarioData.events.map(e => e.data),
   };
 }

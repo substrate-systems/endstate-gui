@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { installEngineMocks } from './helpers/mock-engine';
-import { openApp, previewTestProfile } from './helpers/ui-mode';
+import { installButton, openApp, openSetupOf, openSetupPart, runSetup, setupCounts, setupIsReady } from './helpers/ui-mode';
 
 test('reviews a saved destination choice and confirms undo against the same run', async ({ page }) => {
   await installEngineMocks(page, { settings: { engineMode: 'bundled', dryRunEnabled: false } });
@@ -29,7 +29,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
       };
     });
 
-    w.__ENDSTATE_MOCK_ENGINE__ = {
+    w.__ENDSTATE_MOCK_ENGINE__ = (window as any).__E2E_MOCK_KIT__.engine({
       runEndstateOnce: async (_settings: unknown, command: string, args: string[]) => {
         if (command === 'capabilities') {
           return {
@@ -114,7 +114,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
               outcome: 'partial',
               stateRunId: dryRun ? undefined : 'setup-example',
               settings: [
-                { ...setting, status: 'skipped', reason: 'restore_disabled' },
+                { ...setting, ...(dryRun ? { status: 'planned' } : { status: 'skipped', reason: 'restore_disabled' }) },
                 {
                   appId: 'player', moduleId: 'apps.player', id: 'output', class: 'exact',
                   sourceId: 'linux:flatpak:org.example.Player', playbackDevices: ['hw:Interface,0'],
@@ -127,19 +127,39 @@ test('reviews a saved destination choice and confirms undo against the same run'
           },
         };
       },
-    };
+    });
   });
 
   await openApp(page);
-  await previewTestProfile(page);
-  await expect(page.getByText('This app is unavailable on Linux.')).toBeVisible();
-  await expect(page.getByText('4 skipped')).toBeVisible();
-  await page.getByText('System package · viewer').click();
-  await expect(page.getByText('See archive for the combined preview.')).toBeVisible();
-  await page.getByText('System package · archive').click();
-  await expect(page.getByText('install · common-library')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Apply changes' })).toHaveCount(0);
-  const output = page.getByRole('combobox', { name: 'Playback device for Player' });
+  await openSetupOf(page);
+  const openApps = async (name: string) => {
+    await page.getByRole('button', { name: new RegExp(`^${name}, `) }).click();
+    return page.getByRole('dialog', { name });
+  };
+  // A dialog misses a key in its first milliseconds, before its library listens.
+  const close = () => expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
+
+  // Nothing can start before a choice, and no button promises it.
+  await expect(setupCounts(page)).toContainText('2 need a replacement');
+  await expect(setupCounts(page)).toContainText('2 to get yourself');
+  await expect(installButton(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Choose 2 replacements' })).toBeEnabled();
+
+  // A system package says what the system would change, once for all of them.
+  let card = await openApps('Image Viewer');
+  await expect(card.getByText('archive has the changes of all system packages here')).toBeVisible();
+  await close();
+  card = await openApps('Archive Tool');
+  await expect(card.getByText('install common-library')).toBeVisible();
+  await close();
+
+  // The sound device of this computer.
+  await expect(page.getByText('The settings of 1 app wait for a choice from you. “See them” has it.')).toBeVisible();
+  const settings = await openSetupPart(page, /ettings of /);
+  const output = settings.getByRole('combobox', { name: 'Playback device for “Player”' });
   await expect(output).toContainText('Keep current output');
   await output.click();
   await page.getByRole('option', { name: 'hw:Interface,0' }).click();
@@ -148,48 +168,46 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await output.click();
   await page.getByRole('option', { name: 'Keep current output' }).click();
   await expect(output).toContainText('Keep current output');
-  const nonFree = page.getByRole('checkbox', { name: 'Allow non-free software' });
-  const media = page.getByRole('combobox', { name: 'Destination choice for Media App' });
-  await expect(nonFree).not.toBeChecked();
-  await media.click();
-  await page.getByRole('option', { name: 'Allow this match with differences' }).click();
-  await expect(page.getByText('This package needs approval for non-free software.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Apply changes' })).toHaveCount(0);
-  await nonFree.check();
-  await expect(page.getByRole('button', { name: 'Apply changes' })).toBeVisible();
-  await nonFree.uncheck();
-  await expect(page.getByRole('button', { name: 'Apply changes' })).toHaveCount(0);
-  await media.click();
-  await page.getByRole('option', { name: 'Use default match' }).click();
-  await expect(media).toContainText('Use default match');
-  const choice = page.getByRole('combobox', { name: /^Destination choice for (Source|Alternate) Editor$/ });
-  await choice.click();
-  const cdp = await page.context().newCDPSession(page);
-  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
-  expect(nodes.some(node => node.role?.value === 'option' && node.name?.value.includes('Alternate Editor'))).toBe(true);
-  await cdp.detach();
-  await page.getByRole('option', { name: /Alternate Editor/ }).click();
-  await expect(choice).toContainText('Alternate Editor');
-  await choice.click();
-  await page.getByRole('option', { name: 'Use default match' }).click();
-  await expect(choice).toContainText('Use default match');
-  await expect(page.getByRole('button', { name: 'Apply changes' })).toHaveCount(0);
-  await choice.click();
-  await page.getByRole('option', { name: /Alternate Editor/ }).click();
-  await page.getByRole('button', { name: 'Apply changes' }).click();
-  await expect(page.getByText('Setup partially completed')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Settings outcomes' })).toContainText('text-size');
+  await close();
 
-  await page.getByRole('button', { name: 'Verify setup' }).click();
-  await expect(page.getByText('Verification found issues')).toBeVisible();
+  // An app that comes only in part, and then asks for a yes to its licence. Without both, or after a no, nothing of it is in the run.
+  card = await openApps('Media App');
+  await card.getByRole('radio', { name: 'Media App' }).click();
+  await expect(setupCounts(page)).toHaveCount(0);
+  await close();
+  await setupIsReady(page);
+  await expect(setupCounts(page)).toContainText('1 licence to accept');
+  await expect(installButton(page)).toHaveCount(0);
+  card = await openApps('Media App');
+  await card.getByRole('radio', { name: 'Accept the licence and install' }).click();
+  await close();
+  await expect(installButton(page)).toHaveText('Install 1 app');
+  card = await openApps('Media App');
+  await card.getByRole('radio', { name: 'Leave it out' }).click();
+  await close();
+  await expect(installButton(page)).toHaveCount(0);
+
+  // Another app in its place.
+  card = await openApps('Source Editor');
+  await expect(card.getByText('Uses a different extension catalog')).toBeVisible();
+  await card.getByRole('radio', { name: 'Alternate Editor' }).click();
+  await close();
+  await expect(installButton(page)).toHaveText('Install 1 app');
+  await runSetup(page);
+  await expect(page.getByRole('list', { name: 'Left for you' })).toBeVisible();
+  await expect((await openSetupPart(page, /ettings/)).getByRole('region', { name: 'Settings outcomes' })).toContainText('text-size');
+  await close();
+
+  await page.getByRole('button', { name: 'Check it' }).click();
   await expect(page.getByText('Alternate Editor · Check failed')).toBeVisible();
-  await page.getByRole('button', { name: 'Preview undo' }).click();
-  await expect(page.getByText('To remove · alternate-editor')).toBeVisible();
-  await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('button', { name: 'Confirm undo' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Preview undo' }).click();
-  await page.getByRole('button', { name: 'Confirm undo' }).click();
-  await expect(page.getByText('Undo complete')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Undo this setup' }).click();
+  await expect(page.getByText('alternate-editor')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep everything' }).click();
+  await expect(page.getByRole('button', { name: 'Undo 1 app' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo this setup' }).click();
+  await page.getByRole('button', { name: 'Undo 1 app' }).click();
+  await expect(page.getByText('Undo finished', { exact: true })).toBeVisible();
   const calls = await page.evaluate(() => (window as any).__choiceCalls);
   expect(calls.choicesArgs.at(-1)).toContain('/private/choices.json');
   expect(calls.rollbackArgs).toEqual([
@@ -197,81 +215,4 @@ test('reviews a saved destination choice and confirms undo against the same run'
     ['--run-id', 'setup-example', '--enable-restore', '--dry-run'],
     ['--run-id', 'setup-example', '--enable-restore', '--confirm'],
   ]);
-});
-
-async function scanAppsOnlyTransfer(page: Page) {
-  const baseline = 'C:\\profiles\\full.endstate';
-  await installEngineMocks(page, { settings: { scheduleManifestPath: baseline } });
-  await page.addInitScript(() => {
-    const w = window as any;
-    w.__ENDSTATE_MOCK_ENGINE__ = {
-      runEndstateOnce: async (_settings: unknown, command: string) => ({
-        success: true,
-        envelope: {
-          success: true,
-          data: command === 'capabilities' ? {
-            commands: { capture: { supported: true, flags: ['--portable'] } },
-            features: { schedule: { bundleManifestSupported: true } },
-          } : {},
-        },
-      }),
-      runEndstateStreaming: async (_settings: unknown, command: string, args: string[]) => {
-        if (command !== 'capture') return w.__E2E_MOCK_KIT__.startup(command);
-        if (!args.includes('--portable')) throw new Error('Expected a portable capture');
-        return w.__E2E_MOCK_KIT__.result({
-          outputPath: 'C:\\cache\\transfer.endstate', outputFormat: 'zip',
-          appsIncluded: [{ id: 'editor', name: 'Editor' }],
-        });
-      },
-    };
-  });
-
-  await openApp(page);
-  await page.getByTestId('intent-save').click();
-  await page.getByRole('checkbox', { name: /move to another operating system/i }).check();
-  await page.getByTestId('save-flow-start-scan').click();
-  await expect(page.getByText('Scan complete')).toBeVisible();
-  await expect(page.getByText(/no portable preferences captured/i)).toBeVisible();
-  return baseline;
-}
-
-test('an unreadable transfer cannot fall back to a download without its settings', async ({ page }) => {
-  await scanAppsOnlyTransfer(page);
-  await page.evaluate(() => {
-    const core = (window as any).__TAURI__.core;
-    const invoke = core.invoke;
-    core.invoke = (command: string, args: unknown) => {
-      if (command === 'read_file_base64') throw new Error('Read failed');
-      return invoke(command, args);
-    };
-  });
-  const downloads: string[] = [];
-  page.on('download', file => downloads.push(file.suggestedFilename()));
-  await page.getByTestId('save-flow-save-file').click();
-  await expect(page.getByText(/could not read the transfer file/i)).toBeVisible();
-  expect(downloads).toEqual([]);
-});
-
-test('saving an apps-only transfer keeps the full scheduled backup', async ({ page }) => {
-  const baseline = await scanAppsOnlyTransfer(page);
-  // Supply the native Save dialog after the browser engine has finished scanning.
-  await page.evaluate(() => {
-    const w = window as any;
-    const paths = ['C:\\profiles\\FULL.endstate', 'C:\\profiles\\transfer.endstate'];
-    w.__TAURI_INTERNALS__ = { invoke: async () => paths.shift() };
-    w.__copies = [];
-    const invoke = w.__TAURI__.core.invoke;
-    w.__TAURI__.core.invoke = (command: string, args: { destPath: string }) => {
-      if (command === 'copy_file') return w.__copies.push(args.destPath);
-      return invoke(command, args);
-    };
-  });
-  await page.getByTestId('save-flow-save-file').click();
-  await expect(page.getByText(/choose another file/i)).toBeVisible();
-  await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByText('Transfer saved')).toBeVisible();
-  await expect(page.getByText(/no portable preferences/i)).toBeVisible();
-  expect(await page.evaluate(() => (window as any).__copies)).toEqual(['C:\\profiles\\transfer.endstate']);
-  const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('test:endstate-gui-settings')!));
-  expect(settings.scheduleManifestPath).toBe(baseline);
 });

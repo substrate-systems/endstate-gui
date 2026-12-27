@@ -6,6 +6,7 @@ import { test, expect } from './fixtures/tauri';
  * The app now uses IntentLanding as the entry point with two flows:
  *   - "Save this computer" → SaveFlow (data-testid="save-flow")
  *   - "Set up this computer" → SetupFlow (data-testid="setup-flow")
+ * A third door, "Manage this computer", needs an engine with `scan`: see manage-this-computer.spec.ts.
  *
  * There is no sidebar Advanced mode navigation for flows.
  * Settings is accessible via a settings button on intent pages.
@@ -147,9 +148,9 @@ test.describe('Navigation Smoke', () => {
   test('setup flow shows empty state when no profiles', async ({ page }) => {
     await expect(page.locator('h1:has-text("Endstate")')).toBeVisible({ timeout: 10000 });
 
-    // Enter setup flow - should show "No profiles found" since list_manifest_files returns []
+    // The folder of the saves is there and empty.
     await page.locator('[data-testid="intent-setup"]').click();
     await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('text=No profiles found')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('region', { name: 'This computer' })).toContainText('No saves here yet', { timeout: 5000 });
   });
 });

@@ -25,6 +25,7 @@ import golden from '../../tests/fixtures/apply-envelope.golden.json';
 import restoreGolden from '../../tests/fixtures/restore-envelope.golden.json';
 import inspectionGolden from '../../tests/fixtures/profile-inspect-envelope.golden.json';
 import inspectionFixture from '../../e2e/fixtures/profile_inspect.fixture.json';
+import { brokenRules } from '@/test/answer-rules';
 import { scenarioEnvelope } from './mock-engine';
 
 describe('mock engine conforms to the real profile inspection envelope', () => {
@@ -230,6 +231,10 @@ describe('mock engine conforms to the real restore envelope', () => {
           `or non-integer entryCount ${JSON.stringify(module.entryCount)}`
       ).toBe(true);
     }
+  });
+
+  it('gives answers that the engine can give', () => {
+    expect(brokenRules(data, { isWhole: true })).toEqual([]);
   });
 
   it('emits every data field the real restore envelope emits', () => {

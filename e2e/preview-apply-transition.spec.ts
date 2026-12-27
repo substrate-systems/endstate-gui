@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { installMockEngine } from './helpers/mock-engine';
-import { openApp, previewTestProfile } from './helpers/ui-mode';
+import { installButton, openApp, openSetupOf, setupResult } from './helpers/ui-mode';
 
 /**
  * Preview to Apply Transition Tests
- * Verifies the core flow: Select profile -> Auto-preview -> Apply changes -> Result
+ * Verifies the core flow: open a save -> look -> install -> result
  */
 test.describe('Preview to Apply Transition', () => {
   test.beforeEach(async ({ page, baseURL }) => {
@@ -17,32 +17,24 @@ test.describe('Preview to Apply Transition', () => {
   });
 
   test('Selecting profile triggers exactly ONE preview call', async ({ page }) => {
-    await previewTestProfile(page);
+    await openSetupOf(page);
 
     const previewCount = await page.evaluate(() => (window as any).__APPLY_CALL_COUNT__);
     expect(previewCount).toBe(1);
-    await expect(page.locator('[data-testid="setup-flow-apply"]')).toBeVisible();
+    await expect(installButton(page)).toBeVisible();
   });
 
   test('Preview then Apply executes two separate calls', async ({ page }) => {
-    await previewTestProfile(page);
+    await openSetupOf(page);
     expect(await page.evaluate(() => (window as any).__APPLY_CALL_COUNT__)).toBe(1);
 
-    await page.locator('[data-testid="setup-flow-apply"]').click();
-    await expect(page.locator('text=Setup complete')).toBeVisible({ timeout: 10000 });
+    await installButton(page).click();
+    await expect(setupResult(page)).toContainText('1 installed', { timeout: 10000 });
     expect(await page.evaluate(() => (window as any).__APPLY_CALL_COUNT__)).toBe(2);
   });
 
-  test('Real-time progress shows during preview', async ({ page }) => {
-    await previewTestProfile(page);
-    await expect(page.locator('text=Preview complete')).toBeVisible();
-    await expect(page.locator('text=Notepad++')).toBeVisible();
-  });
-
-  test('Apply completes with correct final state', async ({ page }) => {
-    await previewTestProfile(page);
-
-    await page.locator('[data-testid="setup-flow-apply"]').click();
-    await expect(page.locator('text=Setup complete')).toBeVisible({ timeout: 10000 });
+  test('the look names the app', async ({ page }) => {
+    await openSetupOf(page);
+    await expect(page.getByRole('button', { name: /^Notepad\+\+, / })).toBeVisible();
   });
 });

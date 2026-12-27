@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures/tauri';
-import { goToApplyPage } from './helpers/ui-mode';
+import { goToApplyPage, installButton } from './helpers/ui-mode';
 
-const PROFILE_PATH = 'C:\\test\\profiles\\hugo-desktop.jsonc';
+const PROFILE_PATH = 'C:\\test\\profiles\\example-desktop.jsonc';
 
 test.describe("profile contents inspection", () => {
   test.use({
@@ -24,11 +24,13 @@ test.describe("profile contents inspection", () => {
   });
 
   test('inspects a discovered profile without selecting or previewing it', async ({ page }) => {
-    const card = page.getByTestId('profile-card-hugo-desktop');
+    const card = page.getByTestId('profile-card-example-desktop');
     await expect(card).toBeVisible();
-    await expect(card.getByRole('button', { name: 'Select' })).toBeVisible();
-
-    await card.getByRole('button', { name: "What's inside hugo-desktop" }).click();
+    const lookInside = async () => {
+      await card.getByRole('button', { name: 'More about example-desktop' }).click();
+      await page.getByRole('button', { name: 'See what is inside' }).click();
+    };
+    await lookInside();
 
     const dialog = page.getByRole('dialog', { name: "What's inside" });
     await expect(dialog).toBeVisible();
@@ -74,7 +76,7 @@ test.describe("profile contents inspection", () => {
     await expect(dialog.getByText('1 captured entry', { exact: true })).toHaveCount(0);
     await expect(dialog.getByText('apps.hidden-module-id', { exact: true })).toHaveCount(0);
     await expect(dialog.getByText(PROFILE_PATH, { exact: true })).toHaveCount(0);
-    await expect(dialog.getByText('Some settings inventory could not be verified.', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Endstate could not read everything in this file, so something can be missing here.', { exact: true })).toBeVisible();
 
     // Both queries are deliberately still populated when the dialog closes;
     // reopening must start a fresh inspection session for both tabs.
@@ -82,7 +84,7 @@ test.describe("profile contents inspection", () => {
     await expect(settingsPanel.getByRole('listitem')).toHaveCount(1);
 
     await dialog.getByRole('button', { name: 'Close', exact: true }).first().click();
-    await card.getByRole('button', { name: "What's inside hugo-desktop" }).click();
+    await lookInside();
     await expect(dialog.getByRole('searchbox', { name: 'Search apps' })).toHaveValue('');
     await settingsTab.click();
     await expect(dialog.getByRole('searchbox', { name: 'Search app settings' })).toHaveValue('');
@@ -92,6 +94,6 @@ test.describe("profile contents inspection", () => {
     expect(commands.some((entry: { command: string }) =>
       ['apply', 'preview', 'detect'].includes(entry.command),
     )).toBe(false);
-    await expect(page.getByText('Preview complete', { exact: true })).toHaveCount(0);
+    await expect(installButton(page)).toHaveCount(0);
   });
 });
