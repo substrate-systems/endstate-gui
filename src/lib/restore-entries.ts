@@ -1,112 +1,183 @@
-/** The files of a setup that belong to no app's settings. A restore leaves them out unless the person ticks them. */
-import type { CommandWarning, EndstateApplyData, RestoreEntryRow, RestoreModuleRef } from '@/types';
-import { appModuleKey, isModuleId, joinPhrases } from './settings-kind';
+/** What a setup does besides the settings of an app: the rows of the engine's list that belong to no module, and its checks on a network. */
+import { runEndstateOnce } from './engine-exec';
+import { EngineEnvelopeError } from './engine-envelope-error';
+import type { AppSettings } from '@/settings';
+import type { ApplyAction, CommandWarning, EndstateApplyData, EndstateEnvelope, EndstatePlanData, RestoreEntryRow, StayingItem } from '@/types';
+import { appModuleKey } from './settings-kind';
+import { labelled, oneLine, quotedName } from './setup-text';
 
-/** The rows that a filter of modules leaves out. A `config-set` row always goes with its settings. */
-export function rowsOutsideAppSettings(rows: readonly RestoreEntryRow[] | undefined): RestoreEntryRow[] {
-  return (rows ?? []).filter(row => !row.module && row.type !== 'config-set');
+const SECRETS_NOT_PLACED = 'home_manager_secrets_not_placed';
+
+/** What only `plan` says of a setup. */
+export interface SetupPlan {
+  /** The places on a network that the engine's check after the setup looks at. */
+  networkPaths: string[];
+  /** Tells whether the engine reads the same setup file later. */
+  manifestHash: string;
+  /** What no run of the setup can bring. The answer to a look has it only for the lists that name it. */
+  cannotCome: CommandWarning[];
+  /** What of the settings no run writes on this computer. The answer to a look has it only for the lists that name it. Absent from an engine that does not say it. */
+  staying?: StayingItem[];
 }
 
-/**
- * The name beside the tick, from the module's id alone: "apps.demo-console" is "Demo Console". The setup can give an
- * app any name, and a tick writes the files of the module, so no text of the setup stands here.
- */
-const moduleName = (id: string): string => id
-  .slice(id.indexOf('.') + 1)
-  .replace(/[-_.]+/g, ' ')
-  .replace(/(^| )[a-z]/g, letter => letter.toUpperCase());
+const isText = (value: unknown): boolean => value === undefined || typeof value === 'string';
 
-/**
- * The modules whose settings the person can choose. The engine's own list counts only plain restore entries, so a
- * module of which the setup holds only captured sets is not in it. Its `config-set` rows name it.
- */
-export function offeredModules(
-  data: Pick<EndstateApplyData, 'restoreModulesAvailable' | 'restoreEntries'> | undefined,
-): RestoreModuleRef[] | undefined {
-  const listed = data?.restoreModulesAvailable;
-  const known = new Set((listed ?? []).map(({ id }) => appModuleKey(id)));
-  const sets: RestoreModuleRef[] = [];
-  for (const { type, module: id } of data?.restoreEntries ?? []) {
-    if (type !== 'config-set' || !isModuleId(id) || known.has(appModuleKey(id))) continue;
-    known.add(appModuleKey(id));
-    sets.push({ id, displayName: moduleName(id) });
+/** The engine's row has a type, and every place in it is a text. */
+function isRow(value: unknown): value is RestoreEntryRow {
+  const row = value as Partial<RestoreEntryRow> | null | undefined;
+  return !!row && typeof row.type === 'string'
+    && [row.target, row.otherTarget, row.source, row.sourceLeadsTo, row.pattern, row.data, row.module, row.claimedModule].every(isText);
+}
+
+const isAction = (value: unknown): boolean => typeof (value as Partial<ApplyAction> | null)?.id === 'string';
+
+/** An answer in a shape that the app cannot read is an error: its rows would not be on screen, and still run. */
+function check(isReadable: () => boolean): void {
+  if (!isReadable()) throw new Error('The engine gave an answer that this app cannot read. Update the app, then try again.');
+}
+
+const isStaying = (value: unknown): boolean => {
+  const { moduleId, path, reason, message } = (value ?? {}) as Partial<StayingItem>;
+  return isText(moduleId) && [path, reason, message].every(text => typeof text === 'string');
+};
+
+/** What the engine says of a setup. */
+function planOf(data: EndstatePlanData): SetupPlan {
+  const { networkPaths = [], manifest, staying, warnings = [] } = data;
+  check(() => typeof manifest?.hash === 'string' && Array.isArray(networkPaths) && networkPaths.every(path => typeof path === 'string') && isListOf(staying, isStaying));
+  return { networkPaths, manifestHash: manifest!.hash!, cannotCome: warnings.filter(({ code }) => code === SECRETS_NOT_PLACED), ...(staying && { staying }) };
+}
+
+const isListOf = (rows: unknown, isRight: (row: unknown) => boolean): boolean => rows === undefined || (Array.isArray(rows) && rows.every(isRight));
+const isAnswered = (row: unknown): boolean => typeof (row as { selected?: unknown } | null)?.selected === 'boolean';
+
+/** The answer of a look, which has every row of the setup and says of each whether the run has it. A setup without apps has an empty list. */
+export function checkPreview(data: EndstateApplyData | undefined): asserts data is EndstateApplyData & { actions: ApplyAction[] } {
+  check(() => !!data && Array.isArray(data.actions) && data.actions.every(isAction)
+    && [data.actions, data.restoreEntries, data.configResolutions, data.settings].every(rows => isListOf(rows, isAnswered)) && isListOf(data.restoreEntries, isRow));
+}
+
+/** Asks the engine what a setup does. It runs nothing of the setup. */
+export async function readSetupPlan(settings: AppSettings, profilePath: string, choicesPath?: string | null): Promise<SetupPlan> {
+  const result = await runEndstateOnce<EndstateEnvelope<EndstatePlanData>>(settings, 'plan', [
+    '--profile', profilePath, ...(choicesPath ? ['--choices', choicesPath] : []),
+  ]);
+  const envelope = result.envelope;
+  if (envelope?.success && envelope.data) {
+    return planOf(envelope.data);
   }
-  return sets.length > 0 ? [...(listed ?? []), ...sets] : listed;
+  if (envelope?.error) throw new EngineEnvelopeError(envelope.error);
+  throw new Error(result.success ? 'Preview result unavailable' : result.error.message);
 }
 
-/** The apps of captured sets that this engine has no definition for. No choice brings these, so the screen says so. */
-export function unknownSetNames(
-  rows: readonly RestoreEntryRow[] | undefined,
-  displayNames: Readonly<Record<string, string>>,
-): string[] {
-  return claimedAppNames((rows ?? []).filter(row => row.type === 'config-set' && !row.module), displayNames);
+/** The types that write a file. The place of such a row says it all, and a row of a type that is not here names its type. */
+// nosemgrep: ep-word-set-hint-js -- the types of a restore entry in the contract
+const FILE_WRITES = new Set(['copy', 'append', 'merge-json', 'merge-ini', 'home-manager-file']);
+
+/** The types that write something else, for which `entryText` has words. */
+// nosemgrep: ep-word-set-hint-js -- the types of a restore entry in the contract
+const OTHER_WRITES = new Set(['home-manager', 'config-set', 'delete-glob', 'registry-set', 'registry-import']);
+
+/** Two slashes start the name of a computer. Of the longer Windows forms only one with a drive names this one. The engine counts the same way. */
+function isShare(place = ''): boolean {
+  const path = place.replace(/\//g, '\\').replace(/^\\\?\?\\/, '\\\\?\\');
+  return path.startsWith('\\\\') && !/^\\\\[?.]\\.:/.test(path);
 }
 
-export const unknownSetsSentence = (names: string[]): string =>
-  `This version of Endstate does not know the settings of ${joinPhrases(names)} in this setup. They stay in the setup.`;
-
-/** The names of the apps that the rows say they come from, each once. */
-export function claimedAppNames(
-  rows: readonly RestoreEntryRow[],
-  displayNames: Readonly<Record<string, string>>,
-): string[] {
-  const names = rows.flatMap(({ claimedModule: id }) => (id ? [oneLine(displayNames[id] ?? appModuleKey(id))] : []));
-  return [...new Set(names)].sort((a, b) => a.localeCompare(b));
-}
-
-/** The setup wrote this text: control characters and line breaks must not change how the screen reads. */
-export const oneLine = (text: string): string => text.replace(/[\p{C}\s]+/gu, ' ').trim();
-
-const FILE_TYPES = new Set(['copy', 'append', 'merge-json', 'merge-ini', 'home-manager-file']);
-
-/** A path that starts at a disk, a home folder or a variable, or that climbs out of the setup's own folder. */
-const isOutsideSetup = (path: string): boolean => /^[\\/~%$]|^[a-z]:|(^|[\\/])\.\.([\\/]|$)/i.test(path);
-
-/** Where a row writes, and what else to know before a person ticks it. */
-export function describeEntry(row: RestoreEntryRow): { place: string; notes: string[] } {
-  const notes: string[] = [];
-  const source = oneLine(row.sourceLeadsTo ?? row.source ?? '');
-  if (row.type === 'home-manager') {
-    notes.push('Home Manager configuration. It replaces the one you use now, and Undo does not bring it back');
-  } else if (row.type === 'delete-glob') {
-    notes.push(`Deletes files: ${oneLine(row.pattern ?? '') || 'unknown'}`);
-  } else if (row.type === 'registry-set') {
-    notes.push(`Windows setting. New value: ${oneLine(row.data ?? '') || 'empty'}`);
-  } else if (row.type === 'registry-import') {
-    notes.push('Windows settings from a file. This list does not name them');
-  } else if (!FILE_TYPES.has(row.type)) {
-    notes.push(`Type: ${oneLine(row.type)}`);
-  } else if (row.folder) {
-    notes.push('The whole folder');
-  }
-  if (row.type !== 'home-manager' && isOutsideSetup(source)) notes.push(`Copies from outside this setup: ${source}`);
-  if (row.type === 'home-manager-file') notes.push('Undo does not bring back the file that was there');
-  if (row.otherTarget) notes.push(`Or: ${oneLine(row.otherTarget)}`);
-  return { place: oneLine(row.target ?? '') || source || 'Unknown place', notes };
-}
-
-/**
- * The engine's advice for this warning is a command-line option. The screen says it in words that fit the box.
- * A warning about one module gives the engine's reason for holding its files back, so it stays as it is.
- */
-export function plainRestoreWarnings(
-  warnings: CommandWarning[] | undefined,
-  rows: readonly RestoreEntryRow[] | undefined,
-  displayNames: Readonly<Record<string, string>>,
-): CommandWarning[] | undefined {
-  const leftOut = warnings?.filter(warning => warning.code === 'restore_entries_not_selected');
-  const held = new Set(leftOut?.map(warning => warning.moduleId));
-  return warnings?.map(warning => {
-    // Its advice is a command-line option, which would not bring a set that this engine does not know.
-    if (warning.code === 'only_settings_left_out') {
-      const unknown = unknownSetNames(rows?.filter(row => !!warning.moduleId && row.claimedModule === warning.moduleId), displayNames);
-      return unknown.length > 0 ? { ...warning, message: unknownSetsSentence(unknown) } : warning;
-    }
-    if (!leftOut?.includes(warning) || warning.moduleId) return warning;
-    const names = claimedAppNames(rowsOutsideAppSettings(rows).filter(row => !held.has(row.claimedModule ?? '')), displayNames);
-    return {
-      ...warning,
-      message: `Some files of this setup were not restored${names.length ? ` (${names.join(', ')})` : ''}, because the box “Restore these too” was not ticked. To restore them, set up again and tick it.`,
-    };
+/** Following the path leaves the folder that it starts in. */
+function climbsOut(path: string): boolean {
+  let depth = 0;
+  return path.split(/[\\/]/).some(part => {
+    if (part === '..') depth -= 1;
+    else if (part && part !== '.') depth += 1;
+    return depth < 0;
   });
+}
+
+/** The path starts at a disk, in the home folder or at a variable, or it leaves the setup's folder. */
+const isOutside = (path: string): boolean => /^[\\/~]|^[a-z]:|%[^%\\/]+%|\$\{?\w/i.test(path) || climbsOut(path);
+
+/** Where a file of the setup is copied from, when that is not the setup itself. A row without files has none. */
+function copiesFrom({ type, source: written, sourceLeadsTo }: RestoreEntryRow): string | undefined {
+  const source = sourceLeadsTo ?? written;
+  return type !== 'home-manager' && source && isOutside(source) ? source : undefined;
+}
+
+/**
+ * What a Home Manager row says of the code behind it. With a source, the setup names program code, wherever that lies,
+ * and that code runs when the part is set up: a run can leave the part out. Without one, Home Manager works from what
+ * else the setup holds, and Endstate looks for no commands in that.
+ */
+function homeManagerNote(source = ''): string {
+  return source
+    ? 'Setting this part up runs program code that this setup names'
+    : 'This part is for Home Manager. Endstate does not check whether it runs commands as you.';
+}
+
+/** What the row says when Undo does not bring back what was there. Home Manager moves a file away itself, and no undo knows of it. */
+function undoNote({ type }: RestoreEntryRow): string | undefined {
+  if (type === 'home-manager') return 'Replaces your current Home Manager setup, and Undo does not bring it back';
+  if (type === 'home-manager-file') return 'Undo does not bring back the file that was there';
+  return FILE_WRITES.has(type) || OTHER_WRITES.has(type) ? undefined : 'Undo may not bring back what was there';
+}
+
+/** The row says that Undo does not bring back what was there, so no sentence beside it can promise that. */
+export const staysAfterUndo = (row: RestoreEntryRow): boolean => !!undoNote(row);
+
+/** The rows that belong to no module, also those of a type that this app does not know. First those that Undo does not bring back. A saved set always belongs to its settings. */
+export function ownEntries(rows: readonly RestoreEntryRow[] | undefined): RestoreEntryRow[] {
+  const own = (rows ?? []).filter(row => !row.module && row.type !== 'config-set');
+  return [...own.filter(staysAfterUndo), ...own.filter(row => !staysAfterUndo(row))];
+}
+
+/** The apps that the setup names for these files, as it calls them. Endstate does not know that they are theirs. */
+export function claimedApps(rows: readonly RestoreEntryRow[]): string[] {
+  return [...new Set(rows.flatMap(({ claimedModule }) => quotedName(appModuleKey(claimedModule ?? '')) || []))].sort((a, b) => a.localeCompare(b));
+}
+
+/** "the app that the setup calls “notes”". */
+export const claimedPhrase = (names: readonly string[]): string =>
+  `the ${names.length === 1 ? 'app' : 'apps'} that the setup calls ${names.length > 2 ? `${names[0]} and ${names.length - 1} others` : names.join(' and ')}`;
+
+/** How many rows there are, counted as the settings of an app are. A folder, a Windows setting or a file from elsewhere is no file of the setup. */
+export function countOfEntries(rows: readonly RestoreEntryRow[]): string {
+  const noun = rows.every(row => FILE_WRITES.has(row.type) && !row.folder && !copiesFrom(row)) ? 'file' : 'item';
+  return `${rows.length} ${noun}${rows.length === 1 ? '' : 's'}`;
+}
+
+/** A place for the screen, in full: the folder of a long one says where it is. The setup wrote it. */
+export const placeText = (text: string | null | undefined): string => oneLine(text) || 'Unknown place';
+
+export interface EntryText {
+  place: string;
+  notes: string[];
+}
+
+/** A row for the screen: where it writes, and what else to know. The setup wrote the names in it. */
+export function entryText(row: RestoreEntryRow): EntryText {
+  const notes: string[] = [];
+  const source = row.sourceLeadsTo ?? row.source;
+  let where = row.target;
+  const app = claimedApps([row]);
+  if (app.length > 0) notes.push(`For ${claimedPhrase(app)}`);
+  if (row.folder && row.target) notes.push('The whole folder');
+  if (row.type === 'home-manager') {
+    where = source ? `Home Manager: ${source}` : 'Home Manager';
+    notes.push(homeManagerNote(source));
+  } else if (row.type === 'delete-glob') {
+    notes.push(labelled('Deletes files', row.pattern, 'unknown'));
+  } else if (row.type === 'registry-set') {
+    notes.push(labelled('Windows setting, new value', row.data, 'empty'));
+  } else if (row.type === 'registry-import') {
+    notes.push('Windows settings from a file. This list does not name them.');
+  } else if (!FILE_WRITES.has(row.type)) {
+    notes.push(labelled('Type', row.type, 'unknown'));
+  }
+  const from = copiesFrom(row);
+  if (from) notes.push(labelled('Copies from outside this setup', from));
+  if ([source, row.target, row.otherTarget].some(isShare)) notes.push('Contacts another computer');
+  const undo = undoNote(row);
+  if (undo) notes.push(undo);
+  if (row.otherTarget) notes.push(labelled('Or', row.otherTarget));
+  return { place: placeText(where || source), notes };
 }

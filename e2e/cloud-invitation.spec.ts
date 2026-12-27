@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installTauriMock } from './helpers/tauri-mock';
+import { openSaveScreen, saveCapture } from './helpers/ui-mode';
 
 /**
  * Post-capture Endstate Cloud invitation — appears once, never again.
@@ -41,6 +42,7 @@ async function installCaptureMock(page: Page, options: CaptureMockOptions = {}) 
                 commands: ['capture', 'apply', 'verify', 'report'],
                 features: {
                   hostedBackup: mockHostedBackup,
+                  captureNames: true,
                 },
               },
             },
@@ -69,7 +71,8 @@ async function installCaptureMock(page: Page, options: CaptureMockOptions = {}) 
                 outputPath: 'C:\\test\\cache\\capture-v2.zip',
                 outputFormat: 'zip',
                 counts: { totalFound: 1, included: 1, skipped: 0 },
-                appsIncluded: [{ id: 'VideoLAN.VLC', name: 'VLC media player', source: 'winget' }],
+                appsIncluded: [{ id: 'VideoLAN.VLC', name: 'VLC media player', source: 'winget', excludeId: 'winget:VideoLAN.VLC', names: ['winget:VideoLAN.VLC'], moduleIds: ['apps.vlc'] }],
+                modulesWithoutApp: [],
                 configsIncluded: ['apps.vlc'],
                 configModules: [{
                   id: 'apps.vlc',
@@ -103,15 +106,12 @@ async function installCaptureMock(page: Page, options: CaptureMockOptions = {}) 
 
 /** Capture, then save to file, landing on the saved completion card. */
 async function captureAndSave(page: Page) {
-  await page.getByTestId('intent-save').click();
-  await page.getByTestId('save-flow-start-scan').click();
-  await expect(page.getByTestId('save-flow-save-file')).toBeVisible();
+  await openSaveScreen(page);
 
   // The web/browser save path triggers a download rather than an OS dialog.
   const downloadPromise = page.waitForEvent('download');
-  await page.getByTestId('save-flow-save-file').click();
+  await saveCapture(page);
   await downloadPromise;
-  await expect(page.getByText('Backup saved')).toBeVisible();
 }
 
 test.describe('post-capture cloud invitation', () => {
@@ -138,7 +138,7 @@ test.describe('post-capture cloud invitation', () => {
 
     // The local outcome is complete without answering: the completion actions
     // remain available alongside the invitation, which blocks nothing.
-    await expect(page.getByRole('button', { name: 'Back to home' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
 
     await page.getByTestId('save-flow-cloud-invitation-dismiss').click();
     await expect(invitation).not.toBeVisible();

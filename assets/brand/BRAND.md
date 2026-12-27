@@ -66,7 +66,8 @@ These files are referenced in code and map to specific icon kit variants:
 |------|---------|---------|
 | `icon-source.svg` | `icons/dark-full/dark-sw4.svg` | Favicon source |
 | `icon-source-1024.png` | `icons/taskbar/taskbar-sw5-1024.png` | `npm run tauri icon` input |
-| `mark-sidebar.svg` | `icons/transparent/transparent-sw5.svg` | `app-shell.tsx` sidebar |
+| `mark-sidebar.svg` | `icons/transparent/transparent-sw5.svg` | Start screen and sidebar on dark colours (`brand-mark.tsx`) |
+| `mark-sidebar-dark.svg` | The same shape as the dark mark, with the pupil of `wordmark-dark.svg` | Start screen and sidebar on light colours (`brand-mark.tsx`) |
 
 ## Other Assets
 

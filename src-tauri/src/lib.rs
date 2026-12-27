@@ -9,6 +9,8 @@
 pub(crate) mod cmd_impl;
 mod engine_adapter;
 mod event_broadcast;
+#[cfg(debug_assertions)]
+mod log_text;
 
 use engine_adapter::{create_run_state, SharedRunState};
 use event_broadcast::EventBroadcaster;
@@ -47,10 +49,9 @@ impl From<std::io::Error> for ExecError {
     }
 }
 
-/// Execute the Endstate CLI with the given arguments.
+/// Runs the Endstate CLI once, and waits until it ends.
 ///
-/// This command invokes the specified executable with the provided arguments,
-/// captures stdout, stderr, and exit code, and returns them to the frontend.
+/// Only a worker thread may call this, because the window stands still while its own thread waits.
 ///
 /// # Arguments
 /// * `exe` - Executable to run (e.g., "endstate" or "__bundled__")
@@ -59,8 +60,7 @@ impl From<std::io::Error> for ExecError {
 /// # Returns
 /// * `Ok(ExecResult)` - Execution completed (check exit_code for success)
 /// * `Err(ExecError)` - Execution failed to start (e.g., CLI not found)
-#[tauri::command]
-fn endstate_exec(
+fn run_engine_once(
     app: AppHandle,
     exe: String,
     args: Vec<String>,
@@ -101,6 +101,24 @@ fn endstate_exec(
         stderr,
         exit_code,
     })
+}
+
+/// Execute the Endstate CLI once with the given arguments, and give its output and exit code to the frontend.
+///
+/// The engine works on a worker thread, so the window stays free. Two calls can run at the same time.
+#[tauri::command]
+async fn endstate_exec(
+    app: AppHandle,
+    exe: String,
+    args: Vec<String>,
+    stdin_input: Option<String>,
+) -> Result<ExecResult, ExecError> {
+    tauri::async_runtime::spawn_blocking(move || run_engine_once(app, exe, args, stdin_input))
+        .await
+        .map_err(|e| ExecError {
+            code: "EXEC_FAILED".to_string(),
+            message: format!("Task join error: {}", e),
+        })?
 }
 
 /// Check if an engine run is currently active.
@@ -233,20 +251,44 @@ fn prepare_storage_folder(path: String) -> Option<String> {
     cmd_impl::prepare_storage_folder(&path)
 }
 
-/// Validate, stage, and commit a ZIP profile through the shared core importer.
-#[tauri::command]
-fn extract_zip_profile(zip_path: String, profiles_dir: String) -> Result<String, String> {
-    endstate_engine_core::cmd::extract_zip_profile(&zip_path, &profiles_dir)
+/// Copy a save file into the setups folder under a name that no listing shows.
+///
+/// `async` here runs the copy on a worker thread: a large save must not hold the window.
+#[tauri::command(async)]
+fn stage_save_file(source_path: String, profiles_dir: String) -> Result<String, String> {
+    endstate_engine_core::cmd::stage_save_file(&source_path, &profiles_dir)
 }
 
-/// Decode and import a browser-provided ZIP through the shared core importer.
-#[tauri::command]
-fn import_zip_from_base64(
+/// The same for the bytes of a save file that arrives without a path.
+#[tauri::command(async)]
+fn stage_save_bytes(
     data: String,
     file_name: String,
     profiles_dir: String,
 ) -> Result<String, String> {
-    endstate_engine_core::cmd::import_zip_from_base64(&data, &file_name, &profiles_dir)
+    endstate_engine_core::cmd::stage_save_bytes(&data, &file_name, &profiles_dir)
+}
+
+/// Give the copy the name of the file, without replacing a file that has it.
+#[tauri::command]
+fn keep_staged_save(
+    staged_path: String,
+    file_name: String,
+    profiles_dir: String,
+) -> Result<String, String> {
+    endstate_engine_core::cmd::keep_staged_save(&staged_path, &file_name, &profiles_dir)
+}
+
+/// Remove the copy of a save file that the engine did not take.
+#[tauri::command]
+fn discard_staged_save(staged_path: String, profiles_dir: String) -> Result<(), String> {
+    endstate_engine_core::cmd::discard_staged_save(&staged_path, &profiles_dir)
+}
+
+/// Remove the copies that stopped imports left behind more than a day ago.
+#[tauri::command]
+fn remove_old_staged_saves(profiles_dir: String) -> Result<(), String> {
+    endstate_engine_core::cmd::remove_old_staged_saves(&profiles_dir)
 }
 
 /// Validate, stage, and commit a bare manifest through the shared core importer.
@@ -448,6 +490,23 @@ fn open_external(target: String) -> Result<(), String> {
     cmd_impl::open_external(&target)
 }
 
+/// Whether the running AppImage can be updated where it lies. False on every other system and for a
+/// build that is not a running AppImage: the updater would rewrite the running binary instead.
+#[tauri::command]
+fn can_replace_appimage(app: tauri::AppHandle) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        app.env().appimage.is_some_and(|appimage| {
+            endstate_engine_core::update_target::can_replace_in_place(appimage.as_ref())
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        false
+    }
+}
+
 /// Run endstate with streaming output.
 ///
 /// Spawns the process and emits events to the specified channel:
@@ -550,7 +609,10 @@ async fn run_endstate_streaming(
         } else {
             crate::cmd_impl::build_engine_command(&exe, &args)
         };
-        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        // No input: from a terminal's, the engine would ask for a password there, out of the person's sight.
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
 
         let mut child = cmd
             .spawn()
@@ -596,7 +658,12 @@ async fn run_endstate_streaming(
                     {
                         if let Ok(mut guard) = stdout_log_clone.lock() {
                             if let Some(ref mut file) = *guard {
-                                let _ = writeln!(file, "LEN={} | {}", line.len(), &line);
+                                let _ = writeln!(
+                                    file,
+                                    "LEN={} | {}",
+                                    line.len(),
+                                    log_text::without_icons(&line)
+                                );
                             }
                         }
                         stdout_bytes_clone
@@ -839,8 +906,11 @@ pub fn run() {
             prepare_storage_folder,
             import_profile,
             import_profile_text,
-            extract_zip_profile,
-            import_zip_from_base64,
+            stage_save_file,
+            stage_save_bytes,
+            keep_staged_save,
+            discard_staged_save,
+            remove_old_staged_saves,
             open_folder,
             open_external,
             read_text_file,
@@ -853,7 +923,8 @@ pub fn run() {
             copy_file,
             cleanup_capture_cache,
             validate_profile,
-            take_opened_file_args
+            take_opened_file_args,
+            can_replace_appimage
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

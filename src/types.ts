@@ -68,6 +68,15 @@ export interface ConfigTargetCandidate {
   restoreModuleRevision: string;
 }
 
+/** A settings folder of an app on this computer. */
+export interface ConfigFolder {
+  targetInstanceId: string;
+  /** Absent when its name has none. */
+  version?: string;
+  /** The finished value of `--restore-target`. Absent when no saved version fits the folder. */
+  restoreTarget?: string;
+}
+
 /** Final engine result for one captured configuration set. */
 export interface ConfigResolution {
   captureId: string;
@@ -90,6 +99,23 @@ export interface ConfigResolution {
   label: string;
   message: string;
   remediation: string | null;
+  /** See `ApplyAction`. */
+  selected?: boolean;
+  // The versions of the settings and of the folders ("Versions and Folders of a Row"). Without a field the engine does
+  // not say it, and so does the app.
+  /** The version of the folder that they go into, when it is another one than their own. */
+  folderVersion?: string;
+  installedVersion?: string;
+  /** No folder belongs to `installedVersion` yet. */
+  installedWithoutFolder?: boolean;
+  /** The versions of all saved copies of this set, when there are several. */
+  savedVersions?: string[];
+  /** Folders that get nothing although a person can expect it. */
+  unfilledFolders?: ConfigFolder[];
+  /** Each folder that a person can choose for them, besides the one that they go into anyway. */
+  folderChoices?: ConfigFolder[];
+  /** Set by this app and never by the engine: the events of the files say that some came and some did not. See `withFileEnds`. */
+  cameInPart?: boolean;
 }
 
 /** Engine-owned aggregate counts for configuration resolutions. */
@@ -109,17 +135,29 @@ export interface ConfigResolutionSummary {
 export interface RestoreTargetMapping {
   captureId: string;
   targetInstanceId: string;
+  /** The value of the option as the engine wrote it. Absent for the folder that they go into anyway. */
+  restoreTarget?: string;
+}
+
+/** The part of a setup that a command is about, from `runScope`. */
+export interface RunScope {
+  /** What `--only` names: the ids of the apps, and the chosen modules. Absent when it can name nothing, or not every app. */
+  onlyAppIds?: string[];
+  /** The person left no app of the setup out. */
+  everyApp: boolean;
+  /** The modules that the person chose, for `--restore-filter`. */
+  selectedModules: string[];
+  /** The engine's word for what the setup does itself, for the same list. Only when the person chose that part. */
+  ownWord?: string;
+  /** Which saved version goes to which version of an app, for `--restore-target`. Only what the person chose. */
+  restoreTargets?: RestoreTargetMapping[];
 }
 
 /** Explicit GUI choices supplied to `apply`; omitted fields keep engine defaults. */
-export interface ApplyRestoreOptions {
-  restoreIntent?: RestoreIntent;
+export interface ApplyRestoreOptions extends RunScope {
+  /** The setup file that the person saw. The engine refuses the run when the file is another one now. */
+  manifestHash: string;
   destinationChoicesPath?: string;
-  selectedModules?: string[];
-  /** The engine's own word for the files that belong to no app's settings, when the person ticked them. */
-  manifestEntries?: string;
-  onlyAppIds?: string[];
-  restoreTargets?: RestoreTargetMapping[];
   /**
    * Engine display-name context from the preview envelope, threaded so live
    * restore rows resolve `<module> · <file>` (e.g. "Notepad++ · contextMenu.xml")
@@ -127,10 +165,15 @@ export interface ApplyRestoreOptions {
    */
   configModuleMap?: Record<string, string>;
   restoreModulesAvailable?: RestoreModuleRef[];
+  /**
+   * The answer to the one-time setup that the preview's `backend_setup_required` warning asked
+   * about. Omitted when the engine asked nothing.
+   */
+  backendSetup?: 'consent' | 'decline';
 }
 
 /** Engine-authored advisory attached to a completed command result. */
-/** An engine warning (`data.warnings`) from capture, plan, apply or verify. */
+/** An engine warning (`data.warnings`) from capture, plan, apply, restore, rollback or verify. */
 export interface CommandWarning {
   code: string;
   message: string;
@@ -140,6 +183,14 @@ export interface CommandWarning {
   ref?: string;
   /** Config module the warning concerns, e.g. for `config_secret_scope_conflict`. */
   moduleId?: string;
+  /** The `target` of the restore item that the warning is about, as the event of the item has it. */
+  target?: string;
+  /** The file of the setup that the warning is about, the first of `files`, and the line in it. */
+  path?: string;
+  line?: number;
+  files?: number;
+  /** The option that changes the outcome, for a person at a terminal. No screen shows it. */
+  terminalHint?: string;
 }
 
 export interface EndstateHostedBackupCapability {
@@ -181,10 +232,22 @@ export interface EndstateCapabilitiesData {
     configModules?: boolean;
     /** Additive read-only `profile inspect` capability (engine v2.30+). */
     profileInspection?: boolean;
+    /** The commands that take a setup also take a save file (`.endstate` or `.zip`) and read it as its archive. */
+    profileArchives?: boolean;
+    /**
+     * `--restore-filter` limits everything that a restore writes, and `manifestEntries` is the word that
+     * selects in it what belongs to no module. Absent on engines without that limit.
+     */
+    restoreFilter?: { manifestEntries: string };
+    /** The answer of `capture` says what Save needs: `excludeId`, `names` and `moduleIds` at each app. */
+    captureNames?: boolean;
     jsonOutput?: boolean;
     manualApps?: boolean;
-    /** Present when `--restore-filter` limits everything that a restore writes (engine v2.38+). */
-    restoreFilter?: { manifestEntries: string };
+    /**
+     * GNOME and KDE Plasma settings. Describes the engine build, not the running
+     * session. Absent on engines without them, which means unsupported.
+     */
+    desktopSettings?: { supported: boolean; backends: string[] };
     hostedBackup?: EndstateHostedBackupCapability;
     /**
      * Scheduled setup-check capability. Additive in
@@ -286,6 +349,8 @@ export interface ProfileInspectionData {
   apps: ProfileInspectionApp[];
   settingsApps: ProfileInspectionSettingsApp[];
   warnings: ProfileInspectionWarning[];
+  /** The package names of the setup by package manager. Absent when the setup has none, and on an older engine. */
+  sourceInventory?: unknown;
 }
 
 // -----------------------------------------------------------------------------
@@ -350,6 +415,17 @@ export interface ScheduleLastRun {
   verify?: ScheduleLastRunVerify | null;
   autoBackup?: ScheduleLastRunBackup | null;
   error?: ScheduleLastRunError | null;
+  /** What became of the automatic save. Only from an engine that keeps saves. */
+  save?: { status: string; reason?: string; id?: string } | null;
+}
+
+/** The daily run of Endstate, also one that another copy of Endstate registered. */
+export interface ScheduleDailyRun {
+  /** Absent when the system did not answer in time (`NOT_KNOWN`). */
+  registered?: boolean;
+  interval?: string;
+  reason?: string;
+  remedy?: string;
 }
 
 /** Response shape for `endstate schedule status --json`. */
@@ -366,6 +442,9 @@ export interface ScheduleStatusData {
   pendingUpload?: SchedulePendingUpload;
   /** Null/absent when the schedule has never run. */
   lastRun?: ScheduleLastRun | null;
+  /** The switch for the automatic save. Absent until somebody has chosen, and from an older engine. */
+  saveChanges?: boolean;
+  daily?: ScheduleDailyRun;
 }
 
 /** Response shape for `endstate schedule enable --json`. */
@@ -584,7 +663,7 @@ export interface VerifyItem {
 
 export interface EndstateVerifyData {
   summary?: { total: number; pass: number; fail: number; skipped?: number };
-  results?: Array<{ type: string; id: string; name?: string; status: string; reason?: string; message?: string }>;
+  results?: Array<{ type: string; id: string; ref?: string; driver?: string; name?: string; status: string; reason?: string; message?: string }>;
   manifestPath?: string;
   okCount?: number;
   missingCount?: number;
@@ -666,46 +745,87 @@ export interface EndstateApplyData {
   logFile?: string;
   eventsFile?: string;
   configModuleMap?: Record<string, string>;
+  /** The modules that claim a package, keyed `winget:<ref>` or `chocolatey:<lower-case id>`. */
+  packageModuleMap?: Record<string, string[]>;
   restoreItems?: RestoreResult[];
   restoreJournalFile?: string;
   restoreFilter?: string[];
   restoreModulesAvailable?: RestoreModuleRef[];
-  /** Everything that the setup file writes itself; also there in a preview (engine v2.38+). */
   restoreEntries?: RestoreEntryRow[];
   /**
    * The Home Manager configuration stage, present only when it ran (Nix realizer, apply with
    * restore on). `activated` is false on a dry run. A rollback of a run never reverts it: a
    * run-selected rollback is package-only for Home Manager (cli-json-contract.md, "rollback").
    */
-  homeManager?: { flake?: string; generated?: boolean; activated?: boolean };
+  homeManager?: {
+    flake?: string;
+    generated?: boolean;
+    activated?: boolean;
+    /** Set when the person has a Home Manager configuration of their own: they import `modulePath` into it. */
+    ownershipAction?: { modulePath?: string; message?: string };
+    /** `home_manager_not_evaluated`: this look did not check the configuration that the setup brings. */
+    reason?: string;
+    message?: string;
+  };
   /** Generation-aware configuration results; omitted for config-free input. */
   configResolutions?: ConfigResolution[];
   /** Engine-owned counts for configResolutions; omitted for config-free input. */
   configResolutionSummary?: ConfigResolutionSummary;
+  /** What the run does not write here, of the settings that it was about. Absent from an engine that does not say it. */
+  staying?: StayingItem[];
   warnings?: CommandWarning[];
 }
 
-/** One thing that a restore writes. `module` is set only when the catalogue confirms the entry. */
+/** A saved file, folder, registry setting or config set that a run does not write on this computer. */
+export interface StayingItem {
+  /** Absent for an entry of the setup's own. */
+  moduleId?: string;
+  /** Its name in the save. */
+  path: string;
+  /** `no_place_on_this_system`, `not_saved`, `save_again`, `not_compared`, `for_another_system`, `in_earlier_save`. A newer engine can send others. */
+  reason: string;
+  /** One sentence for the person. */
+  message: string;
+}
+
+/** One thing that a restore can write, as the engine lists it before anything runs (cli-json-contract.md, `plan`). */
 export interface RestoreEntryRow {
+  /** `copy`, `append`, `delete-glob`, `config-set`, `home-manager` and more. A newer engine can send others. */
   type: string;
   target?: string;
-  /** The place when the app is installed another way. */
+  /** Linux: the place that it writes instead of `target` when another package provides the app. */
   otherTarget?: string;
   source?: string;
-  /** The place outside the setup that `source` leads to through a link. */
+  /** The place outside the setup that a link takes the source to. */
   sourceLeadsTo?: string;
+  /** Everything in the source folder is written below the target. */
   folder?: boolean;
-  /** `delete-glob`: the files that go. */
+  /** `delete-glob`: the files that it deletes inside `target`. */
   pattern?: string;
-  /** `registry-set`: the new value. */
+  /** `registry-set`: the value that it writes; `target` names the place. */
   data?: string;
+  /** The module that it belongs to. A row without one belongs to no module, whatever `claimedModule` says. */
   module?: string;
-  /** The module that the setup names and the catalogue does not confirm. */
+  /** The name of `module` in the engine's catalogue. Absent without `module`, and from an older engine. */
+  displayName?: string;
+  /** The module that the setup names and the engine's catalogue does not confirm. */
   claimedModule?: string;
-  /** `config-set`: the id that its `configResolutions` row has too. */
+  /** `config-set`: the id that its row in `configResolutions` has too. */
   captureId?: string;
-  /** Whether the filter of this run selects the row. */
+  configSetId?: string;
+  /** See `ApplyAction`. */
   selected?: boolean;
+}
+
+/** `plan`: the part that the app reads. `restoreEntries` is absent when the setup writes nothing. */
+export interface EndstatePlanData {
+  restoreEntries?: RestoreEntryRow[];
+  /** Places on a network that a check of this setup looks at. Absent when there are none. */
+  networkPaths?: string[];
+  manifest?: { hash?: string };
+  /** What an apply does not write here, of the whole setup. Empty when everything comes, and absent from an engine that does not say it. */
+  staying?: StayingItem[];
+  warnings?: CommandWarning[];
 }
 
 /** Enriched module reference from engine (v1.5+), or plain string ID from older CLIs. */
@@ -727,9 +847,25 @@ export interface RestoreModuleRef {
 export interface CapturedApp {
   settingIds?: string[];
   id: string;
+  /** Every exact name that the app has on this computer, written like `excludeId`. Two apps never have the same one. */
+  names?: string[];
+  /** By module, the preferences of another app that stay in the save with this app when the other one leaves. */
+  keepsSettingIds?: Record<string, string[]>;
+  /** The app's id in the written manifest: what `--only` takes. */
+  manifestId?: string;
+  /** What `--exclude` takes for this package, exactly as it is. An older engine does not send it. */
+  excludeId?: string;
+  /** The settings modules of the app. An older engine does not send them. */
+  moduleIds?: string[];
+  /** The module of each preference in `settingIds`. */
+  settingIdsByModule?: Record<string, string[]>;
   source?: string;
   /** Friendly display name from engine (e.g., "Visual Studio Code") */
   name?: string;
+  /** What newer engines read of the installed app. The icon is a PNG data address. */
+  maker?: string;
+  version?: string;
+  icon?: string;
 }
 
 /** Capture warnings share the engine's one warning shape. */
@@ -769,6 +905,29 @@ export interface EndstateCaptureData {
    * (e.g. `{ "apt": 12 }`). Absent when the manifest records none: absent is not zero.
    */
   sourceInventoryCounts?: Record<string, number>;
+  /** Config module IDs per package, as `driver:ref`. */
+  packageModuleMap?: Record<string, string[]>;
+  /** The settings modules that belong to no app of the answer. An older engine does not send them. */
+  modulesWithoutApp?: Array<{ id: string; displayName?: string; settingIds?: string[] }>;
+  /** What the engine looked at, and what it found there. Only on Linux. */
+  discovery?: CaptureDiscovery;
+}
+
+/** One thing that the engine saw of an app: a package, a program, an entry of a menu or a settings file. */
+export interface DiscoveryEvidence {
+  source: string;
+  kind?: string;
+  ref: string;
+  displayName?: string;
+}
+
+export interface CaptureDiscovery {
+  sources?: Array<{ id: string; state: string; reason?: string; message?: string }>;
+  resolved?: Array<{ id: string; displayName?: string; evidence?: DiscoveryEvidence[] }>;
+  settings?: Array<{ id: string; moduleId?: string; displayName?: string; packageId?: string }>;
+  /** Seen, and not in the list of apps. `package`: the engine knows the package. An older engine does not say it. */
+  unresolved?: Array<{ id: string; displayName?: string; reason?: string; evidence?: DiscoveryEvidence[]; package?: string; inSave?: boolean }>;
+  warnings?: Array<{ code: string; source?: string; itemId?: string; message?: string }>;
 }
 
 /** Manual app metadata from the engine for apps that can't be auto-installed. */
@@ -803,6 +962,8 @@ export interface ApplyAction {
   ref?: string | null;
   driver?: string;
   source?: string;
+  /** Where the package comes from, when that is not the standard source of its driver. */
+  otherSource?: string;
   /** Engine-supplied display name. Absent until the engine resolves the package. */
   name?: string;
   status: 'to_install' | 'installed' | 'present' | 'failed' | string;
@@ -811,6 +972,20 @@ export interface ApplyAction {
   version?: string;
   manual?: ManualAppInfo | null;
   mapping?: DestinationMapping;
+  /** The app is here, and works in full only after a restart of the computer. */
+  rebootRequired?: boolean;
+  /** The install failed and the package is there all the same. */
+  addedOnFailure?: boolean;
+  /** The engine made this row for the settings of this module. No app of the file stands behind it. */
+  standsFor?: string;
+  /** With `--show-left-out`: the command acts on this row. */
+  selected?: boolean;
+  /** GUI only, set by `lib/join-apps`: the manifest entries of this app when a run lists more than one. */
+  entries?: ApplyAction[];
+  /** GUI only, set by `lib/join-apps`: other apps of the setup that lead to the package of this one, so they come with it. */
+  carried?: ApplyAction[];
+  /** GUI only, set by `lib/join-apps`: this entry is the running Endstate app. */
+  thisApp?: boolean;
 }
 
 export type DestinationChoice = { alternative: string } | { skip: true }
@@ -818,7 +993,19 @@ export type DestinationChoice = { alternative: string } | { skip: true }
   | { allowLossy: true; allowUnfree?: true; playbackDevice?: string } | { allowUnfree: true; allowLossy?: true; playbackDevice?: string };
 export type DestinationChoices = Record<string, DestinationChoice>;
 
+/** Short texts about an app, or about a suggestion for it. The engine leaves out each that it does not know. */
+export interface MappingFacts {
+  what?: string;
+  lose?: string;
+  need?: string;
+  do?: string;
+  risk?: string;
+}
+
 export interface DestinationMapping {
+  /** What a person gets for the app, in one code. A code that this app does not know counts as absent. */
+  outcome?: 'same_app' | 'stand_in' | 'partial' | 'elsewhere' | 'not_needed' | 'no_match' | 'unknown' | (string & {});
+  facts?: MappingFacts;
   native?: {
     ref: string;
     package: string;
@@ -837,10 +1024,23 @@ export interface DestinationMapping {
   class: string;
   moduleId?: string;
   note?: string;
+  /** With the reason `duplicate_package`: the id of the row that has the package. */
+  carriedBy?: string;
   reason?: string;
   alternative?: string;
   requiresUnfree?: boolean;
-  suggestions?: Array<{ id: string; name: string; note: string }>;
+  suggestions?: Array<{
+    id: string;
+    name: string;
+    note: string;
+    /** How the suggestion installs. `packagekit` is the package manager of the system, which needs the administrator password. */
+    install?: { driver?: string; ref?: string };
+    facts?: MappingFacts;
+    /** It is the same app under another package, and not another app. */
+    sameApp?: boolean;
+    /** This computer has it already. Never `false`: the engine did not find it, or could not look. */
+    installed?: boolean;
+  }>;
 }
 
 export interface PortableSettingResult {
@@ -852,6 +1052,10 @@ export interface PortableSettingResult {
   class: string;
   status: string;
   reason?: string;
+  /** Set by this app and never by the engine: the sentence of the warning with this code. See `withSentences`. */
+  message?: string;
+  /** See `ApplyAction`. */
+  selected?: boolean;
 }
 
 export interface EndstateRollbackData {
@@ -865,6 +1069,8 @@ export interface EndstateRollbackData {
   removedPackages?: Array<{ id?: string; ref: string }>;
   failedRefs?: string[];
   partial?: boolean;
+  /** The record of a live rollback. Absent when it removed nothing. */
+  newGeneration?: number;
   warning?: string;
 }
 
@@ -922,11 +1128,12 @@ export interface RevertResultItem {
   id: string;
   targetPath: string;
   type: string;
-  /** `kept` and `pending` rows stay as they are. */
-  status: string; // 'skip' | 'dry-run' | 'reverted' | 'failed' | 'kept' | 'pending'
+  status: string; // 'skip' | 'dry-run' | 'reverted' | 'failed' | 'pending' | 'kept'
   reason: string | null;
-  /** What the person can do about a row that stays. */
+  /** Pending items: what the person does so that a later undo finishes this one. Kept items: where the earlier content is. */
   remediation?: string;
+  /** Pending items only: the restore run that still holds this one. */
+  restoreRunId?: string;
 }
 
 /** Revert command data from CLI envelope */
@@ -936,20 +1143,35 @@ export interface EndstateRevertData {
   revertCount: number;
   skipCount: number;
   failCount: number;
-  /** Rows that this undo leaves for good, and rows that a later undo finishes (engine v2.38+). */
-  keptCount?: number;
+  /** Desktop settings that only their own desktop can change back, so they wait. Absent on older engines. */
   pendingCount?: number;
+  /** Files and desktop settings that the undo leaves as they are, for example because they changed after the restore. Absent on older engines. */
+  keptCount?: number;
+  outcome?: 'preview' | 'complete' | 'partial';
   backupLocation: string | null;
   results: RevertResultItem[];
   warnings?: CommandWarning[];
 }
 
-/** Config module metadata from capture envelope */
-export interface ConfigModuleInfo {
-  id: string;
-  displayName: string;
-  entries: number;
-  files: string[];
+/** The recorded package and preference changes of `generations`, newest first; one run can have several. */
+export interface EndstateGenerationsData {
+  generations: Array<{
+    runId?: string;
+    number?: number;
+    backend?: string;
+    /** This record is an undo. `revertsRunId` names the run that it undid, when it undid a run. */
+    rollback?: boolean;
+    revertsRunId?: string;
+    /** The undo took the package profile back to this record, so it undid the profile changes of every later one. */
+    revertedNativeAfter?: number;
+    /** Packages that the undo removed one by one. */
+    removedRefs?: string[] | null;
+    /** What the run changed: packages that it added, a state of the package profile, a Home Manager activation. */
+    addedRefs?: string[] | null;
+    native?: string;
+    /** `activationFailed`: the engine does not know what the activation left behind. */
+    homeManager?: { activationFailed?: boolean };
+  }>;
 }
 
 /** Structured config module metadata from capture envelope (when --WithConfig used) */
@@ -961,13 +1183,15 @@ export interface CaptureConfigModule {
   filesCaptured: number;
   /** Winget package IDs for exact matching against app events (e.g., ["Microsoft.VisualStudioCode"]) */
   wingetRefs?: string[];
+  chocolateyRefs?: string[];
+  /** Why settings were not saved, or not all of them. A stable code; a new one can come. */
+  reason?: string;
   /** Collected config paths reported by the engine. */
   paths?: string[];
+  /** Those of `paths` that the person puts back by hand. Absent when Endstate restores all. */
+  byHand?: string[];
   /** Non-fatal module-level capture warnings authored by the engine. */
   warnings?: string[];
   /** Module-level capture errors authored by the engine. */
   errors?: string[];
 }
-
-/** Restore intent — controls --EnableRestore flag */
-export type RestoreIntent = 'apps-only' | 'apps-and-settings';

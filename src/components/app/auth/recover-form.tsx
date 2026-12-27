@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { backupRecover, BackupCommandError } from '@/lib/backup-bridge';
+import { adviceText } from '@/lib/setup-text';
 import type { BackupRecoverData } from '@/types';
 import type { AppSettings } from '@/settings';
 import { Loader2 } from 'lucide-react';
@@ -82,7 +83,7 @@ export function RecoverForm({ settings, onRecovered, onSwitchTab }: RecoverFormP
     } catch (err) {
       if (err instanceof BackupCommandError) {
         setErrorMessage(err.message);
-        setErrorRemediation(err.remediation ?? null);
+        setErrorRemediation(adviceText(err.remediation) ?? null);
       } else {
         setErrorMessage(err instanceof Error ? err.message : String(err));
       }

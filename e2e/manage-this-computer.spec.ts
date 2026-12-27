@@ -1,0 +1,102 @@
+import { test, expect, type Page } from '@playwright/test';
+import { openSaveScreen } from './helpers/ui-mode';
+
+/**
+ * "Manage this computer" from the door to an app's card, with the fake engine of `src/e2e/mock-manage.ts`.
+ * The words and the states have their own unit tests; this one joins the parts in a real browser.
+ */
+
+async function start(page: Page, scene: string | null, save = 'C:/saves/example.zip') {
+  await page.addInitScript(({ scene, save }) => {
+    if (scene) (window as any).__ENDSTATE_E2E_MANAGE__ = scene;
+    localStorage.setItem('test:endstate-gui-settings', JSON.stringify({ scheduleManifestPath: save || null }));
+  }, { scene, save });
+  await page.goto('/');
+  await expect(page.getByTestId('intent-save')).toBeVisible();
+}
+
+const title = (page: Page) => page.getByTestId('manage-screen').getByRole('heading', { level: 1 });
+
+test('leaves the door out when the engine has no scan', async ({ page }) => {
+  await start(page, null);
+  await expect(page.getByTestId('intent-setup')).toBeEnabled();
+  await expect(page.getByTestId('intent-manage')).toHaveCount(0);
+});
+
+test('works with the keyboard alone, and brings the number to the door', async ({ page }) => {
+  await start(page, 'usual');
+  await expect(page.getByTestId('intent-manage')).toBeEnabled();
+  await expect(page.getByTestId('manage-update-count')).toHaveCount(0);
+  await page.getByTestId('intent-manage').press('Enter');
+
+  await expect(title(page)).toHaveText('7 apps can be updated');
+  await expect(title(page)).toBeFocused();
+  for (const name of ['See them', 'Find an app', 'Icons', 'List', 'Cedar Notes, can be updated']) {
+    await page.keyboard.press('Tab');
+    await expect(page.locator(':focus')).toHaveAccessibleName(name);
+  }
+
+  // Down and up again, past the rows of the icons.
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator(':focus')).not.toHaveAccessibleName('Cedar Notes, can be updated');
+  const app = await page.locator(':focus').getAttribute('aria-label');
+  await page.keyboard.press('Enter');
+  const card = page.getByRole('dialog');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button')).toHaveText(['Close']);
+  await expect(card.getByRole('button')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await expect(page.locator(':focus')).toHaveAccessibleName(app!);
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('intent-manage')).toBeFocused();
+  await expect(page.getByTestId('manage-update-count')).toContainText('7 apps can be updated');
+  await page.reload();
+  await expect(page.getByTestId('manage-update-count')).toContainText('7 apps can be updated');
+});
+
+for (const [width, height] of [[800, 600], [1152, 752]] as const) {
+  test(`shows all of the screen at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, 'many');
+    await page.getByTestId('intent-manage').click();
+    await expect(title(page)).toHaveText('31 apps can be updated');
+    await expect(page.getByTestId('manage-not-looked-at')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('switch', { name: 'Check once a day' })).toBeInViewport({ ratio: 1 });
+
+    const more = page.getByRole('button', { name: 'More below' });
+    await expect(more).toBeInViewport({ ratio: 1 });
+    await page.getByRole('group', { name: 'Apps' }).evaluate((area) => { area.scrollTop = area.scrollHeight; });
+    await expect(more).toHaveCount(0);
+  });
+}
+
+test('offers a save before the first one', async ({ page }) => {
+  await start(page, 'few', '');
+  await page.getByTestId('intent-manage').click();
+  await page.getByTestId('manage-screen').getByRole('button', { name: 'Save this computer' }).click();
+  await expect(page.getByTestId('save-flow')).toBeVisible();
+});
+
+test('leads from the changes of the daily check to the apps', async ({ page }) => {
+  await start(page, 'check_found');
+  const lines = page.getByTestId('schedule-notices').getByRole('listitem');
+  await expect(lines).toHaveText([/The daily check found 3 changes/, /Sign in required to upload/]);
+  await lines.first().getByRole('button', { name: 'See them' }).click();
+  await expect(title(page)).toHaveText('7 apps can be updated');
+});
+
+test('looks again after a save, and shows nothing of the old look meanwhile', async ({ page }) => {
+  await start(page, 'scanning');
+  await page.getByTestId('intent-manage').click();
+  await page.evaluate(() => (window as any).__endstate_e2e_release());
+  await expect(title(page)).toHaveText('7 apps can be updated');
+  await page.keyboard.press('Escape');
+  // Save reads the computer now, so the look from before is old.
+  await openSaveScreen(page);
+  await page.getByRole('button', { name: /back/i }).first().click();
+  await page.getByTestId('intent-manage').click();
+  await expect(title(page)).toHaveText('Finding your apps');
+  await expect(page.locator('[data-app]')).toHaveCount(0);
+});

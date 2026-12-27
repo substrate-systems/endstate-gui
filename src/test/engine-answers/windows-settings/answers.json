@@ -1,0 +1,1163 @@
+{
+ "inspect": {
+  "profile": {
+   "name": "example",
+   "capturedAt": "2026-03-14T09:00:00Z",
+   "manifestVersion": 1,
+   "manifestPath": "/mnt/profile/manifest.jsonc"
+  },
+  "apps": [
+   {
+    "id": "app:aria2-aria2:1",
+    "manifestAppId": "aria2-aria2",
+    "displayName": "aria2",
+    "packageRefs": [
+     "aria2.aria2"
+    ],
+    "hasSettings": true
+   },
+   {
+    "id": "app:sharkdp-bat:1",
+    "manifestAppId": "sharkdp-bat",
+    "displayName": "bat",
+    "packageRefs": [
+     "sharkdp.bat"
+    ],
+    "hasSettings": true
+   },
+   {
+    "id": "app:notepad-plus-plus-notepad-plus-plus:1",
+    "manifestAppId": "notepad-plus-plus-notepad-plus-plus",
+    "displayName": "Notepad++",
+    "packageRefs": [
+     "Notepad++.Notepad++"
+    ],
+    "hasSettings": true
+   },
+   {
+    "id": "app:vscodium-vscodium:1",
+    "manifestAppId": "vscodium-vscodium",
+    "displayName": "VSCodium",
+    "packageRefs": [
+     "VSCodium.VSCodium"
+    ],
+    "hasSettings": true
+   }
+  ],
+  "settingsApps": [
+   {
+    "id": "settings:app:aria2-aria2:1",
+    "displayName": "aria2",
+    "associationStatus": "included",
+    "ownerId": "app:aria2-aria2:1",
+    "appId": "app:aria2-aria2:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "aria2.aria2"
+    ],
+    "moduleIds": [
+     "apps.aria2",
+     "aria2"
+    ],
+    "candidateAppIds": [
+     "app:aria2-aria2:1"
+    ],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:app:sharkdp-bat:1",
+    "displayName": "bat",
+    "associationStatus": "included",
+    "ownerId": "app:sharkdp-bat:1",
+    "appId": "app:sharkdp-bat:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "sharkdp.bat"
+    ],
+    "moduleIds": [
+     "apps.bat",
+     "bat"
+    ],
+    "candidateAppIds": [
+     "app:sharkdp-bat:1"
+    ],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:app:notepad-plus-plus-notepad-plus-plus:1",
+    "displayName": "Notepad++",
+    "associationStatus": "included",
+    "ownerId": "app:notepad-plus-plus-notepad-plus-plus:1",
+    "appId": "app:notepad-plus-plus-notepad-plus-plus:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "Notepad++.Notepad++"
+    ],
+    "moduleIds": [
+     "apps.notepad-plus-plus",
+     "notepad-plus-plus"
+    ],
+    "candidateAppIds": [
+     "app:notepad-plus-plus-notepad-plus-plus:1"
+    ],
+    "capturedEntryCount": 1,
+    "settingIds": []
+   },
+   {
+    "id": "settings:app:vscodium-vscodium:1",
+    "displayName": "VSCodium",
+    "associationStatus": "included",
+    "ownerId": "app:vscodium-vscodium:1",
+    "appId": "app:vscodium-vscodium:1",
+    "appIncluded": true,
+    "packageRefs": [
+     "VSCodium.VSCodium"
+    ],
+    "moduleIds": [
+     "apps.vscodium",
+     "vscodium"
+    ],
+    "candidateAppIds": [
+     "app:vscodium-vscodium:1"
+    ],
+    "capturedEntryCount": 2,
+    "settingIds": [
+     "editor.tabSize"
+    ]
+   }
+  ],
+  "warnings": [],
+  "summary": {
+   "appCount": 4,
+   "settingsRowCount": 4,
+   "verifiedSettingsAppCount": 4,
+   "unidentifiedSettingsRowCount": 0
+  }
+ },
+ "plan": {
+  "staying": [
+   {
+    "moduleId": "apps.notepad-plus-plus",
+    "path": "configs/notepad-plus-plus/config.xml",
+    "reason": "no_place_on_this_system",
+    "message": "Endstate knows no place on Linux for this setting of Notepad++."
+   },
+   {
+    "moduleId": "apps.aria2",
+    "path": "configs/aria2/aria2.conf",
+    "reason": "no_place_on_this_system",
+    "message": "Endstate knows no place on Linux for this setting of aria2."
+   }
+  ]
+ },
+ "look": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "d67b92dcb88de16a"
+   },
+   "summary": {
+    "total": 4,
+    "success": 0,
+    "skipped": 1,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "notepad-plus-plus-notepad-plus-plus",
+     "ref": null,
+     "driver": "catalog",
+     "name": "Notepad++",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Notepad++.Notepad++",
+      "reason": "unsupported_on_linux",
+      "suggestions": [
+       {
+        "id": "bottles",
+        "name": "Bottles",
+        "note": "Installs a Wine environment manager. Install the Windows app separately inside a bottle. Compatibility varies.",
+        "platform": "linux",
+        "from": [
+         "winget:Notepad++.Notepad++",
+         "winget:IrfanSkiljan.IrfanView",
+         "winget:PeterPawlowski.foobar2000"
+        ],
+        "install": {
+         "ref": "com.usebottles.bottles",
+         "driver": "flatpak"
+        },
+        "facts": {
+         "what": "Runs Windows apps",
+         "do": "Install the Windows app yourself, inside Bottles.",
+         "risk": "Not every Windows app works in it."
+        }
+       },
+       {
+        "id": "kate",
+        "name": "Kate",
+        "note": "The original editor's plugins and settings stay behind.",
+        "platform": "linux",
+        "from": [
+         "winget:Notepad++.Notepad++"
+        ],
+        "install": {
+         "ref": "org.kde.kate",
+         "driver": "flatpak"
+        },
+        "facts": {
+         "what": "Text editor",
+         "lose": "Notepad++ plugins do not work in it."
+        }
+       }
+      ],
+      "class": "unsupported",
+      "outcome": "stand_in",
+      "moduleId": "apps.notepad-plus-plus",
+      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
+      "facts": {
+       "what": "Text editor"
+      }
+     },
+     "selected": true
+    },
+    {
+     "id": "sharkdp-bat",
+     "ref": "bat",
+     "driver": "nix",
+     "name": "bat",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:sharkdp.bat",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.bat",
+      "note": "After a restore, run `bat cache --build` once. On Debian and Ubuntu the command is `batcat cache --build`. Before it, bat does not use the restored themes and syntaxes."
+     },
+     "selected": true
+    },
+    {
+     "id": "vscodium-vscodium",
+     "ref": "com.vscodium.codium",
+     "driver": "flatpak",
+     "name": "VSCodium",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:VSCodium.VSCodium",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.vscodium",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled"
+     },
+     "selected": true
+    },
+    {
+     "id": "aria2-aria2",
+     "ref": "aria2",
+     "driver": "nix",
+     "name": "aria2",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:aria2.aria2",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.aria2"
+     },
+     "selected": true
+    }
+   ],
+   "warnings": [
+    {
+     "code": "config_not_carried",
+     "message": "Endstate cannot bring the settings files of aria2, Notepad++ to Linux, so they stay in the save."
+    }
+   ],
+   "restoreModulesAvailable": [
+    {
+     "id": "apps.bat",
+     "displayName": "bat",
+     "entryCount": 1
+    },
+    {
+     "id": "apps.vscodium",
+     "displayName": "VSCodium",
+     "entryCount": 1
+    }
+   ],
+   "restoreEntries": [
+    {
+     "type": "copy",
+     "target": "/mnt/home/person/.config/bat/config",
+     "source": "./configs/bat/config",
+     "module": "apps.bat",
+     "displayName": "bat",
+     "selected": false
+    },
+    {
+     "type": "copy",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "otherTarget": "/mnt/home/person/.config/VSCodium/User/settings.json",
+     "source": "./configs/vscodium/settings.json",
+     "module": "apps.vscodium",
+     "displayName": "VSCodium",
+     "selected": false
+    }
+   ],
+   "staying": [
+    {
+     "moduleId": "apps.notepad-plus-plus",
+     "path": "configs/notepad-plus-plus/config.xml",
+     "reason": "no_place_on_this_system",
+     "message": "Endstate knows no place on Linux for this setting of Notepad++."
+    },
+    {
+     "moduleId": "apps.aria2",
+     "path": "configs/aria2/aria2.conf",
+     "reason": "no_place_on_this_system",
+     "message": "Endstate knows no place on Linux for this setting of aria2."
+    }
+   ],
+   "configResolutions": [
+    {
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "planned",
+     "label": "Compatibility unknown",
+     "message": "The compatibility of these settings could not be verified.",
+     "remediation": "Review these settings and enable restore only if you trust this backup.",
+     "selected": false
+    },
+    {
+     "captureId": "legacy-f6f6dc40f8c848a3aa7197033363f6df7960569e9699e3ae390c1788dca3ae00",
+     "moduleId": "apps.bat",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "planned",
+     "label": "Compatibility unknown",
+     "message": "The compatibility of these settings could not be verified.",
+     "remediation": "Review these settings and enable restore only if you trust this backup.",
+     "selected": false
+    }
+   ],
+   "configResolutionSummary": {
+    "total": 2,
+    "direct": 0,
+    "migrate": 0,
+    "incompatible": 0,
+    "unknown": 0,
+    "legacyUnverified": 2,
+    "selected": 0,
+    "skipped": 2,
+    "failed": 0
+   },
+   "restoreItems": []
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "notepad-plus-plus-notepad-plus-plus",
+    "driver": "catalog",
+    "name": "Notepad++",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+   },
+   {
+    "event": "item",
+    "id": "bat",
+    "driver": "nix",
+    "name": "bat",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "aria2",
+    "driver": "nix",
+    "name": "aria2",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "com.vscodium.codium",
+    "driver": "flatpak",
+    "name": "VSCodium",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 4,
+    "success": 3,
+    "skipped": 1,
+    "failed": 0
+   },
+   {
+    "event": "phase",
+    "phase": "restore"
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "moduleId": "apps.vscodium",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": "restore_not_enabled",
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "Settings restore is not enabled for this invocation.",
+    "remediation": "Enable settings restore and retry."
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-f6f6dc40f8c848a3aa7197033363f6df7960569e9699e3ae390c1788dca3ae00",
+    "moduleId": "apps.bat",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": "restore_not_enabled",
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "Settings restore is not enabled for this invocation.",
+    "remediation": "Enable settings restore and retry."
+   },
+   {
+    "event": "summary",
+    "phase": "restore",
+    "total": 0,
+    "success": 0,
+    "skipped": 0,
+    "failed": 0
+   }
+  ]
+ },
+ "apply": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "d67b92dcb88de16a"
+   },
+   "summary": {
+    "total": 4,
+    "success": 0,
+    "skipped": 1,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "sharkdp-bat",
+     "ref": "bat",
+     "driver": "nix",
+     "name": "bat",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:sharkdp.bat",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.bat",
+      "note": "After a restore, run `bat cache --build` once. On Debian and Ubuntu the command is `batcat cache --build`. Before it, bat does not use the restored themes and syntaxes."
+     }
+    },
+    {
+     "id": "aria2-aria2",
+     "ref": "aria2",
+     "driver": "nix",
+     "name": "aria2",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:aria2.aria2",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.aria2"
+     }
+    },
+    {
+     "id": "vscodium-vscodium",
+     "ref": "com.vscodium.codium",
+     "driver": "flatpak",
+     "name": "VSCodium",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:VSCodium.VSCodium",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.vscodium",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled"
+     }
+    },
+    {
+     "id": "notepad-plus-plus-notepad-plus-plus",
+     "ref": null,
+     "driver": "catalog",
+     "name": "Notepad++",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Notepad++.Notepad++",
+      "reason": "unsupported_on_linux",
+      "suggestions": [
+       {
+        "id": "bottles",
+        "name": "Bottles",
+        "note": "Installs a Wine environment manager. Install the Windows app separately inside a bottle. Compatibility varies.",
+        "platform": "linux",
+        "from": [
+         "winget:Notepad++.Notepad++",
+         "winget:IrfanSkiljan.IrfanView",
+         "winget:PeterPawlowski.foobar2000"
+        ],
+        "install": {
+         "ref": "com.usebottles.bottles",
+         "driver": "flatpak"
+        },
+        "facts": {
+         "what": "Runs Windows apps",
+         "do": "Install the Windows app yourself, inside Bottles.",
+         "risk": "Not every Windows app works in it."
+        }
+       },
+       {
+        "id": "kate",
+        "name": "Kate",
+        "note": "The original editor's plugins and settings stay behind.",
+        "platform": "linux",
+        "from": [
+         "winget:Notepad++.Notepad++"
+        ],
+        "install": {
+         "ref": "org.kde.kate",
+         "driver": "flatpak"
+        },
+        "facts": {
+         "what": "Text editor",
+         "lose": "Notepad++ plugins do not work in it."
+        }
+       }
+      ],
+      "class": "unsupported",
+      "outcome": "stand_in",
+      "moduleId": "apps.notepad-plus-plus",
+      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
+      "facts": {
+       "what": "Text editor"
+      }
+     }
+    }
+   ],
+   "warnings": [
+    {
+     "code": "config_not_carried",
+     "message": "Endstate cannot bring the settings files of aria2, Notepad++ to Linux, so they stay in the save."
+    }
+   ],
+   "restoreModulesAvailable": [
+    {
+     "id": "apps.bat",
+     "displayName": "bat",
+     "entryCount": 1
+    },
+    {
+     "id": "apps.vscodium",
+     "displayName": "VSCodium",
+     "entryCount": 1
+    }
+   ],
+   "restoreEntries": [
+    {
+     "type": "copy",
+     "target": "/mnt/home/person/.config/bat/config",
+     "source": "./configs/bat/config",
+     "module": "apps.bat",
+     "displayName": "bat",
+     "selected": true
+    },
+    {
+     "type": "copy",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "otherTarget": "/mnt/home/person/.config/VSCodium/User/settings.json",
+     "source": "./configs/vscodium/settings.json",
+     "module": "apps.vscodium",
+     "displayName": "VSCodium",
+     "selected": true
+    }
+   ],
+   "staying": [
+    {
+     "moduleId": "apps.notepad-plus-plus",
+     "path": "configs/notepad-plus-plus/config.xml",
+     "reason": "no_place_on_this_system",
+     "message": "Endstate knows no place on Linux for this setting of Notepad++."
+    },
+    {
+     "moduleId": "apps.aria2",
+     "path": "configs/aria2/aria2.conf",
+     "reason": "no_place_on_this_system",
+     "message": "Endstate knows no place on Linux for this setting of aria2."
+    }
+   ],
+   "configResolutions": [
+    {
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "skipped",
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    },
+    {
+     "captureId": "legacy-f6f6dc40f8c848a3aa7197033363f6df7960569e9699e3ae390c1788dca3ae00",
+     "moduleId": "apps.bat",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": "restore_not_enabled",
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "skipped",
+     "label": "Compatibility unknown",
+     "message": "Settings restore is not enabled for this invocation.",
+     "remediation": "Enable settings restore and retry."
+    }
+   ],
+   "configResolutionSummary": {
+    "total": 2,
+    "direct": 0,
+    "migrate": 0,
+    "incompatible": 0,
+    "unknown": 0,
+    "legacyUnverified": 2,
+    "selected": 0,
+    "skipped": 2,
+    "failed": 0
+   },
+   "restoreItems": []
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "notepad-plus-plus-notepad-plus-plus",
+    "driver": "catalog",
+    "name": "Notepad++",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+   },
+   {
+    "event": "item",
+    "id": "bat",
+    "driver": "nix",
+    "name": "bat",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "aria2",
+    "driver": "nix",
+    "name": "aria2",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "com.vscodium.codium",
+    "driver": "flatpak",
+    "name": "VSCodium",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 4,
+    "success": 3,
+    "skipped": 1,
+    "failed": 0
+   },
+   {
+    "event": "phase",
+    "phase": "restore"
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "moduleId": "apps.vscodium",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": "restore_not_enabled",
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "Settings restore is not enabled for this invocation.",
+    "remediation": "Enable settings restore and retry."
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-f6f6dc40f8c848a3aa7197033363f6df7960569e9699e3ae390c1788dca3ae00",
+    "moduleId": "apps.bat",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": "restore_not_enabled",
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "Settings restore is not enabled for this invocation.",
+    "remediation": "Enable settings restore and retry."
+   },
+   {
+    "event": "summary",
+    "phase": "restore",
+    "total": 0,
+    "success": 0,
+    "skipped": 0,
+    "failed": 0
+   }
+  ]
+ },
+ "restore": {
+  "data": {
+   "outcome": "partial",
+   "dryRun": true,
+   "manifest": {
+    "path": "/mnt/profile/manifest.jsonc",
+    "name": "example",
+    "hash": "d67b92dcb88de16a"
+   },
+   "summary": {
+    "total": 4,
+    "success": 0,
+    "skipped": 1,
+    "failed": 0
+   },
+   "actions": [
+    {
+     "id": "sharkdp-bat",
+     "ref": "bat",
+     "driver": "nix",
+     "name": "bat",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:sharkdp.bat",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.bat",
+      "note": "After a restore, run `bat cache --build` once. On Debian and Ubuntu the command is `batcat cache --build`. Before it, bat does not use the restored themes and syntaxes."
+     }
+    },
+    {
+     "id": "aria2-aria2",
+     "ref": "aria2",
+     "driver": "nix",
+     "name": "aria2",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:aria2.aria2",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.aria2"
+     }
+    },
+    {
+     "id": "vscodium-vscodium",
+     "ref": "com.vscodium.codium",
+     "driver": "flatpak",
+     "name": "VSCodium",
+     "status": "to_install",
+     "reason": "missing",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:VSCodium.VSCodium",
+      "class": "exact",
+      "outcome": "same_app",
+      "moduleId": "apps.vscodium",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled"
+     }
+    },
+    {
+     "id": "notepad-plus-plus-notepad-plus-plus",
+     "ref": null,
+     "driver": "catalog",
+     "name": "Notepad++",
+     "status": "skipped",
+     "reason": "unsupported_on_linux",
+     "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
+     "manual": null,
+     "mapping": {
+      "sourceId": "winget:Notepad++.Notepad++",
+      "reason": "unsupported_on_linux",
+      "suggestions": [
+       {
+        "id": "bottles",
+        "name": "Bottles",
+        "note": "Installs a Wine environment manager. Install the Windows app separately inside a bottle. Compatibility varies.",
+        "platform": "linux",
+        "from": [
+         "winget:Notepad++.Notepad++",
+         "winget:IrfanSkiljan.IrfanView",
+         "winget:PeterPawlowski.foobar2000"
+        ],
+        "install": {
+         "ref": "com.usebottles.bottles",
+         "driver": "flatpak"
+        },
+        "facts": {
+         "what": "Runs Windows apps",
+         "do": "Install the Windows app yourself, inside Bottles.",
+         "risk": "Not every Windows app works in it."
+        }
+       },
+       {
+        "id": "kate",
+        "name": "Kate",
+        "note": "The original editor's plugins and settings stay behind.",
+        "platform": "linux",
+        "from": [
+         "winget:Notepad++.Notepad++"
+        ],
+        "install": {
+         "ref": "org.kde.kate",
+         "driver": "flatpak"
+        },
+        "facts": {
+         "what": "Text editor",
+         "lose": "Notepad++ plugins do not work in it."
+        }
+       }
+      ],
+      "class": "unsupported",
+      "outcome": "stand_in",
+      "moduleId": "apps.notepad-plus-plus",
+      "note": "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out.",
+      "facts": {
+       "what": "Text editor"
+      }
+     }
+    }
+   ],
+   "warnings": [
+    {
+     "code": "config_not_carried",
+     "message": "Endstate cannot bring the settings files of aria2, Notepad++ to Linux, so they stay in the save."
+    }
+   ],
+   "restoreModulesAvailable": [
+    {
+     "id": "apps.bat",
+     "displayName": "bat",
+     "entryCount": 1
+    },
+    {
+     "id": "apps.vscodium",
+     "displayName": "VSCodium",
+     "entryCount": 1
+    }
+   ],
+   "restoreEntries": [
+    {
+     "type": "copy",
+     "target": "/mnt/home/person/.config/bat/config",
+     "source": "./configs/bat/config",
+     "module": "apps.bat",
+     "displayName": "bat",
+     "selected": true
+    },
+    {
+     "type": "copy",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "otherTarget": "/mnt/home/person/.config/VSCodium/User/settings.json",
+     "source": "./configs/vscodium/settings.json",
+     "module": "apps.vscodium",
+     "displayName": "VSCodium",
+     "selected": true
+    }
+   ],
+   "staying": [
+    {
+     "moduleId": "apps.notepad-plus-plus",
+     "path": "configs/notepad-plus-plus/config.xml",
+     "reason": "no_place_on_this_system",
+     "message": "Endstate knows no place on Linux for this setting of Notepad++."
+    },
+    {
+     "moduleId": "apps.aria2",
+     "path": "configs/aria2/aria2.conf",
+     "reason": "no_place_on_this_system",
+     "message": "Endstate knows no place on Linux for this setting of aria2."
+    }
+   ],
+   "configResolutions": [
+    {
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "moduleId": "apps.vscodium",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "planned",
+     "label": "Compatibility unknown",
+     "message": "The compatibility of these settings could not be verified.",
+     "remediation": "Review these settings and enable restore only if you trust this backup."
+    },
+    {
+     "captureId": "legacy-f6f6dc40f8c848a3aa7197033363f6df7960569e9699e3ae390c1788dca3ae00",
+     "moduleId": "apps.bat",
+     "configSetId": "legacy",
+     "targetCandidates": [],
+     "resolution": "legacy_unverified",
+     "reason": null,
+     "migrationPath": [],
+     "resolvedTargets": [],
+     "status": "planned",
+     "label": "Compatibility unknown",
+     "message": "The compatibility of these settings could not be verified.",
+     "remediation": "Review these settings and enable restore only if you trust this backup."
+    }
+   ],
+   "configResolutionSummary": {
+    "total": 2,
+    "direct": 0,
+    "migrate": 0,
+    "incompatible": 0,
+    "unknown": 0,
+    "legacyUnverified": 2,
+    "selected": 2,
+    "skipped": 0,
+    "failed": 0
+   },
+   "restoreItems": [
+    {
+     "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "source": "/mnt/profile/configs/vscodium/settings.json",
+     "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+     "status": "restored",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+     "configSetId": "legacy"
+    },
+    {
+     "id": "copy:./configs/bat/config->/mnt/home/person/.config/bat/config",
+     "source": "/mnt/profile/configs/bat/config",
+     "target": "/mnt/home/person/.config/bat/config",
+     "status": "restored",
+     "backupCreated": false,
+     "targetExistedBefore": false,
+     "captureId": "legacy-f6f6dc40f8c848a3aa7197033363f6df7960569e9699e3ae390c1788dca3ae00",
+     "configSetId": "legacy"
+    }
+   ]
+  },
+  "events": [
+   {
+    "event": "phase",
+    "phase": "plan"
+   },
+   {
+    "event": "item",
+    "id": "notepad-plus-plus-notepad-plus-plus",
+    "driver": "catalog",
+    "name": "Notepad++",
+    "status": "skipped",
+    "reason": "unsupported_on_linux",
+    "message": "No linux install in the catalogue (module apps.notepad-plus-plus): Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+   },
+   {
+    "event": "item",
+    "id": "bat",
+    "driver": "nix",
+    "name": "bat",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "aria2",
+    "driver": "nix",
+    "name": "aria2",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "item",
+    "id": "com.vscodium.codium",
+    "driver": "flatpak",
+    "name": "VSCodium",
+    "status": "to_install",
+    "reason": "missing",
+    "message": "Will be installed"
+   },
+   {
+    "event": "summary",
+    "phase": "plan",
+    "total": 4,
+    "success": 3,
+    "skipped": 1,
+    "failed": 0
+   },
+   {
+    "event": "phase",
+    "phase": "restore"
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "moduleId": "apps.vscodium",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": null,
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "The compatibility of these settings could not be verified.",
+    "remediation": "Review these settings and enable restore only if you trust this backup."
+   },
+   {
+    "event": "config-resolution",
+    "captureId": "legacy-f6f6dc40f8c848a3aa7197033363f6df7960569e9699e3ae390c1788dca3ae00",
+    "moduleId": "apps.bat",
+    "configSetId": "legacy",
+    "targetCandidates": [],
+    "resolution": "legacy_unverified",
+    "reason": null,
+    "migrationPath": [],
+    "label": "Compatibility unknown",
+    "message": "The compatibility of these settings could not be verified.",
+    "remediation": "Review these settings and enable restore only if you trust this backup."
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/bat/config->/mnt/home/person/.config/bat/config",
+    "module": "apps.bat",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/bat/config",
+    "target": "/mnt/home/person/.config/bat/config",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-f6f6dc40f8c848a3aa7197033363f6df7960569e9699e3ae390c1788dca3ae00",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/bat/config->/mnt/home/person/.config/bat/config",
+    "module": "apps.bat",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/bat/config",
+    "target": "/mnt/home/person/.config/bat/config",
+    "status": "restored",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Would restore settings",
+    "captureId": "legacy-f6f6dc40f8c848a3aa7197033363f6df7960569e9699e3ae390c1788dca3ae00",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/settings.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "status": "restoring",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Checking settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "restore-item",
+    "id": "copy:./configs/vscodium/settings.json->~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "module": "apps.vscodium",
+    "restorer": "copy",
+    "source": "/mnt/profile/configs/vscodium/settings.json",
+    "target": "/mnt/home/person/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+    "status": "restored",
+    "reason": null,
+    "backupPath": null,
+    "targetExisted": false,
+    "message": "Would restore settings",
+    "captureId": "legacy-5160de469057a4c7dc8384d7c55991b2da40629b55a643e9dc2390ad2182b64d",
+    "configSetId": "legacy"
+   },
+   {
+    "event": "summary",
+    "phase": "restore",
+    "total": 2,
+    "success": 2,
+    "skipped": 0,
+    "failed": 0
+   }
+  ]
+ }
+}

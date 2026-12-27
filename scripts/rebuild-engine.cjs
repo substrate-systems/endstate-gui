@@ -13,7 +13,7 @@ const strict = process.env.STRICT_ENGINE_BUILD === '1';
 
 async function main() {
   const target = engineTarget();
-  const { resolveEngineSourceRoot, stageEngineResources } = await import('./engine-resources.mjs');
+  const { resolveEngineSourceRoot, stageEngineResources, stageLicences } = await import('./engine-resources.mjs');
   const explicitEngineDir = process.env.ENDSTATE_ENGINE_DIR;
   const sourceRoot = resolveEngineSourceRoot({
     guiRoot,
@@ -60,6 +60,7 @@ async function main() {
   }
   if (target.goos !== 'windows') fs.chmodSync(sidecar, 0o755);
   await stageEngineResources({ sourceRoot, destinationRoot: resources });
+  await stageLicences({ sourceRoot, guiRoot });
 
   if (target.native) {
     const targetDir = path.resolve(guiRoot, process.env.CARGO_TARGET_DIR || path.join(tauriRoot, 'target'));

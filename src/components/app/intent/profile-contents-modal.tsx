@@ -18,6 +18,8 @@ import type {
   ProfileInspectionData,
   ProfileInspectionSettingsApp,
 } from "@/types";
+import { inventoryOf } from "@/lib/profile-packages";
+import { oneLine, plainName } from "@/lib/setup-text";
 import { packageCountPhrases, type SourceInventory } from "@/lib/source-inventory";
 import {
   NON_APP_SETTINGS_KINDS,
@@ -35,6 +37,7 @@ const EMPTY_QUERIES: Record<ProfileContentsTab, string> = {
   settings: "",
   packages: "",
   windows: "",
+  desktop: "",
   other: "",
 };
 
@@ -46,7 +49,8 @@ const EMPTY_QUERIES: Record<ProfileContentsTab, string> = {
 function settingsRowKind(row: ProfileInspectionSettingsApp): SettingsKind {
   const kinds = new Set(row.moduleIds.map(settingsKind));
   if (kinds.size === 0 || kinds.has("app")) return "app";
-  return kinds.has("other") ? "other" : "windows";
+  const [kind] = kinds;
+  return kinds.size === 1 ? kind : "other";
 }
 
 interface ProfileContentsModalProps {
@@ -61,8 +65,8 @@ interface ProfileContentsModalProps {
   /** One-shot read-only engine inspection supplied by App. */
   onInspectProfile?: (manifestPath: string) => Promise<ProfileInspectionData>;
   /**
-   * The native packages the manifest lists, which `profile inspect` does not report. Null means
-   * they could not be read: unknown, never none.
+   * The native packages that the app read in a plain setup file. Null means that it read none: a
+   * save file is not opened, and for it the packages are the ones that `profile inspect` names.
    */
   onReadPackages?: (manifestPath: string) => Promise<SourceInventory | null>;
 }
@@ -87,7 +91,7 @@ function defaultTab(contents: ProfileInspectionData, hasPackages: boolean): Prof
 
 /** One row per listed package, in the manifest's order. */
 function flattenPackages(inventory: SourceInventory | null): Array<{ manager: string; name: string }> {
-  return Object.entries(inventory ?? {}).flatMap(([manager, names]) => names.map((name) => ({ manager, name })));
+  return Object.entries(inventory ?? {}).flatMap(([manager, names]) => names.map((name) => ({ manager, name: plainName(name) })));
 }
 
 function rowMatches(query: string, values: string[]): boolean {
@@ -106,7 +110,7 @@ function settingsAssociationCopy(
     row.associationStatus === "ambiguous" ||
     row.associationStatus === "unresolved"
   ) {
-    return "Association could not be identified.";
+    return "Association could not be identified";
   }
   return null;
 }
@@ -160,8 +164,10 @@ export function ProfileContentsModal({
     // A package list that cannot be read is unknown, and shows nothing: it never fails the inspection.
     const packagesRead = readPackagesRef.current?.(profilePath).catch(() => null) ?? Promise.resolve(null);
     void Promise.all([inspectRef.current(profilePath), packagesRead])
-      .then(([result, packages]) => {
+      .then(([result, read]) => {
         if (requestId.current !== currentRequest) return;
+        // What the app read in a plain setup file comes first. A save file is not opened, so the engine names its packages.
+        const packages = read ?? inventoryOf(result.sourceInventory);
         setContents({ profilePath, data: result, packages });
         setActiveTab(defaultTab(result, flattenPackages(packages).length > 0));
       })
@@ -197,6 +203,7 @@ export function ProfileContentsModal({
   const settingsRowsByKind: Record<SettingsKind, ProfileInspectionSettingsApp[]> = {
     app: [],
     windows: [],
+    desktop: [],
     other: [],
   };
   for (const row of loadedContents?.settingsApps ?? []) {
@@ -258,7 +265,7 @@ export function ProfileContentsModal({
         <DialogHeader className="flex-shrink-0 pr-8">
           <DialogTitle>What&apos;s inside</DialogTitle>
           <DialogDescription>
-            {profileDisplayName || loadedContents?.profile.name || "This profile"}
+            {plainName(profileDisplayName, loadedContents?.profile.name) || "This save"}
             {loadedContents?.profile.capturedAt
               ? ` · captured ${formatCaptured(loadedContents.profile.capturedAt)}`
               : ""}
@@ -267,7 +274,7 @@ export function ProfileContentsModal({
 
         {!loading && !loadedError && !loadedContents && !profileInspectionSupported && (
           <p className="text-sm text-muted-foreground">
-            Update Endstate to inspect app settings accurately.
+            Update Endstate to inspect app settings accurately
           </p>
         )}
 
@@ -277,7 +284,7 @@ export function ProfileContentsModal({
             role="status"
           >
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            Reading this profile…
+            Reading this save…
           </p>
         )}
 
@@ -287,7 +294,7 @@ export function ProfileContentsModal({
             role="alert"
           >
             <p className="text-sm text-foreground">
-              This profile could not be read.
+              This save could not be read
             </p>
             <p className="mt-1 text-xs text-muted-foreground">{loadedError}</p>
           </div>
@@ -336,38 +343,35 @@ export function ProfileContentsModal({
               )}
             </div>
 
-            {loadedContents.warnings
-              .filter((warning) => warning.impact === "inventory_incomplete")
-              .map((warning) => (
-                <p
-                  key={warning.code}
-                  className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-muted-foreground"
-                  role="status"
-                >
-                  {warning.message}
-                </p>
-              ))}
+            {loadedContents.warnings.some((warning) => warning.impact === "inventory_incomplete") && (
+              <p
+                className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-muted-foreground"
+                role="status"
+              >
+                Endstate could not read everything in this file, so something can be missing here.
+              </p>
+            )}
 
             {appCount === 0 && settingsCount > 0 && (
               <p className="text-sm text-muted-foreground">
-                This profile carries app settings but includes no apps.
+                This save has app settings but no apps
               </p>
             )}
             {appCount > 0 && settingsCount === 0 && (
               <p className="text-sm text-muted-foreground">
-                This profile includes apps but no app settings.
+                This save has apps but no app settings
               </p>
             )}
             {appCount === 0 && settingsCount === 0 && packageRows.length === 0 && (
               <p className="text-sm text-muted-foreground">
-                This profile has no apps or app settings.
+                This save has no apps or app settings
               </p>
             )}
 
             <div
               className="flex flex-shrink-0 gap-1 border-b"
               role="tablist"
-              aria-label="Profile contents"
+              aria-label="What this save holds"
             >
               {tabs.map(({ tab, label }) => (
                 <Button
@@ -414,8 +418,8 @@ export function ProfileContentsModal({
                 {filteredApps.length === 0 ? (
                   <p className="py-4 text-sm text-muted-foreground">
                     {queries.apps.trim()
-                      ? `No apps match “${queries.apps.trim()}”.`
-                      : "This profile includes no apps."}
+                      ? `No apps match “${queries.apps.trim()}”`
+                      : "This save has no apps"}
                   </p>
                 ) : (
                   <ul className="space-y-1.5">
@@ -425,8 +429,7 @@ export function ProfileContentsModal({
                         className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted/40"
                       >
                         <span
-                          className="min-w-0 truncate"
-                          title={app.displayName}
+                          className="min-w-0 break-words"
                         >
                           {app.displayName}
                         </span>
@@ -449,8 +452,8 @@ export function ProfileContentsModal({
                 {filteredSettings.length === 0 ? (
                   <p className="py-4 text-sm text-muted-foreground">
                     {queries.settings.trim()
-                      ? `No app settings match “${queries.settings.trim()}”.`
-                      : "This profile includes no app settings."}
+                      ? `No app settings match “${queries.settings.trim()}”`
+                      : "This save has no app settings"}
                   </p>
                 ) : (
                   <ul className="space-y-1.5">
@@ -459,7 +462,7 @@ export function ProfileContentsModal({
                         key={row.id}
                         className="rounded-md px-2 py-1.5 text-sm hover:bg-muted/40"
                       >
-                        <p className="truncate" title={row.displayName}>
+                        <p className="break-words">
                           {row.displayName}
                         </p>
                         {settingsAssociationCopy(row) && (
@@ -489,7 +492,7 @@ export function ProfileContentsModal({
                         key={`${row.manager}:${row.name}:${index}`}
                         className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted/40"
                       >
-                        <span className="min-w-0 truncate" title={row.name}>
+                        <span className="min-w-0 break-words">
                           {row.name}
                         </span>
                         <span className="flex-shrink-0 text-xs text-muted-foreground">
@@ -515,7 +518,7 @@ export function ProfileContentsModal({
                   >
                     {matches.length === 0 ? (
                       <p className="py-4 text-sm text-muted-foreground">
-                        {`No ${SETTINGS_GROUP_COPY[kind].plural} match “${query}”.`}
+                        {`No ${SETTINGS_GROUP_COPY[kind].plural} match “${query}”`}
                       </p>
                     ) : (
                       <ul className="space-y-1.5">
@@ -524,7 +527,7 @@ export function ProfileContentsModal({
                             key={row.id}
                             className="rounded-md px-2 py-1.5 text-sm hover:bg-muted/40"
                           >
-                            <p className="truncate" title={row.displayName}>
+                            <p className="break-words">
                               {row.displayName}
                             </p>
                           </li>
@@ -553,7 +556,7 @@ export function ProfileContentsModal({
                   app.packageRefs.length > 0 ? (
                     <div key={app.id} className="border-t pt-2">
                       <dt className="font-medium text-foreground">{app.displayName}</dt>
-                      <dd className="mt-1 break-all font-mono">{app.packageRefs.join(", ")}</dd>
+                      <dd className="mt-1 break-all font-mono">{oneLine(app.packageRefs.join(", "))}</dd>
                     </div>
                   ) : null,
                 )}
@@ -566,16 +569,16 @@ export function ProfileContentsModal({
                       {row.displayName}
                     </dt>
                     <dd className="mt-1 break-all font-mono">
-                      {row.moduleIds.join(", ")}
+                      {oneLine(row.moduleIds.join(", "))}
                     </dd>
                     {row.packageRefs.length > 0 && (
                       <dd className="mt-1 break-all font-mono">
-                        {row.packageRefs.join(", ")}
+                        {oneLine(row.packageRefs.join(", "))}
                       </dd>
                     )}
                     {row.candidateAppIds.length > 0 && (
                       <dd className="mt-1 break-all font-mono">
-                        Candidates: {row.candidateAppIds.join(", ")}
+                        Candidates: {oneLine(row.candidateAppIds.join(", "))}
                       </dd>
                     )}
                     <dd className="mt-1">
@@ -588,13 +591,12 @@ export function ProfileContentsModal({
                   </div>
                 ))}
                 {loadedContents.warnings
-                  .filter((warning) => warning.impact === "diagnostic")
                   .map((warning) => (
                     <div key={warning.code} className="border-t pt-2">
                       <dt className="font-medium text-foreground">
-                        {warning.code}
+                        {oneLine(warning.code)}
                       </dt>
-                      <dd>{warning.message}</dd>
+                      <dd>{oneLine(warning.message)}</dd>
                     </div>
                   ))}
                 </dl>

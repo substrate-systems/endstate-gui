@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-import { MIN_MODULE_COUNT, validateEngineResources } from './engine-resources.mjs';
+import { MIN_MODULE_COUNT, pinnedEngineVersion, requiredLicences, validateEngineResources } from './engine-resources.mjs';
 import { isMainModule, parseAuditArguments, reportAuditResult } from './packaged-engine-checks.mjs';
 
 function portableName(value) {
@@ -11,7 +11,7 @@ function portableName(value) {
   return longName.trim().replace(/^\.\//, '').replace(/^\/+|\/+$/g, '');
 }
 
-export function auditInventory(entries, expectedModuleCount = MIN_MODULE_COUNT) {
+export function auditInventory(entries, expectedModuleCount = MIN_MODULE_COUNT, licences = requiredLicences(pinnedEngineVersion())) {
   const names = entries.map(portableName).filter(Boolean);
   const normalized = names.map(name => name.toLowerCase());
   const moduleCount = normalized.filter(name => /^engine\/modules\/.+\/module\.jsonc$/.test(name)).length;
@@ -21,6 +21,9 @@ export function auditInventory(entries, expectedModuleCount = MIN_MODULE_COUNT) 
   if (!normalized.some(name => name.startsWith('engine/catalog/'))) errors.push('installer is missing engine/catalog/');
   if (moduleCount !== expectedModuleCount) {
     errors.push(`installer has ${moduleCount} engine/modules/**/module.jsonc entries; expected exactly ${expectedModuleCount}`);
+  }
+  for (const path of licences) {
+    if (!normalized.includes(path.toLowerCase())) errors.push(`installer is missing ${path}`);
   }
   return { valid: errors.length === 0, errors, moduleCount, fileCount: names.length };
 }
@@ -141,7 +144,7 @@ function main() {
     const result = auditInstaller(artifact, expectedModuleCount);
     reportAuditResult({
       ...result,
-      summary: `${result.fileCount} files, exact ${result.moduleCount}-module staged catalog at engine/modules, endstate.exe and engine/SCHEMA_VERSION present`,
+      summary: `${result.fileCount} files, exact ${result.moduleCount}-module staged catalog at engine/modules, endstate.exe, engine/SCHEMA_VERSION and the licence files present`,
     });
   }
 }

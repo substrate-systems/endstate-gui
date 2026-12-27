@@ -11,6 +11,7 @@
 
 import { backupPush, BackupCommandError } from './backup-bridge';
 import type { AppSettings } from '../settings';
+import { ownEntry } from './own-entry';
 
 export type AutoBackupOutcome =
   | { kind: 'uploaded'; backupId: string; versionId: string }
@@ -37,7 +38,7 @@ export async function runAutoBackup(
   args: RunAutoBackupArgs,
 ): Promise<AutoBackupOutcome> {
   const { settings, profilePath, profileKey, name } = args;
-  const existingBackupId = settings.profileBackupIds?.[profileKey];
+  const existingBackupId = ownEntry(settings.profileBackupIds, profileKey);
 
   try {
     const data = await backupPush(settings, {

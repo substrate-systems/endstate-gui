@@ -19,6 +19,8 @@ import { getRestoreUiStatus, RESTORE_OUTCOME_ORDER } from './apply-utils';
 import type { ArtifactEvent, RestoreItemEvent } from './streaming-events';
 import type { RestoreModuleRef, RestoreResultStatus } from '../types';
 import { appModuleKey, settingsKind } from './settings-kind';
+import { personSentences } from './engine-sentence';
+import { oneLine, plainName, withoutCode } from './setup-text';
 
 /**
  * Resolution context sourced from the preview/apply envelope. Both fields are
@@ -72,7 +74,7 @@ export function resolveRestoreModuleDisplayName(
   const match = context.restoreModulesAvailable?.find(
     (m) => appModuleKey(m.id) === target,
   );
-  return match?.displayName;
+  return plainName(match?.displayName) || undefined;
 }
 
 /**
@@ -91,10 +93,10 @@ function isRegistryRestore(event: RestoreItemEvent): boolean {
  * name is never shown inline; the hover title keeps it.
  */
 function restoreRowDisambiguator(event: RestoreItemEvent): string | undefined {
-  const label = event.label?.trim();
+  const label = plainName(event.label);
   if (label) return label;
   if (isRegistryRestore(event)) return undefined;
-  return restoreTargetBasename(event.target || event.source || event.id);
+  return plainName(restoreTargetBasename(event.target || event.source || event.id)) || undefined;
 }
 
 /**
@@ -103,7 +105,7 @@ function restoreRowDisambiguator(event: RestoreItemEvent): string | undefined {
  */
 export function restoreRowPrimary(event: RestoreItemEvent, context: RestoreRowContext): string {
   const moduleId = deriveRestoreModuleId(event);
-  const moduleName = moduleId ? resolveRestoreModuleDisplayName(moduleId, context) ?? moduleId : undefined;
+  const moduleName = moduleId ? resolveRestoreModuleDisplayName(moduleId, context) ?? plainName(moduleId) : undefined;
   const parts = [moduleName, restoreRowDisambiguator(event)].filter((part): part is string => !!part);
   return parts.length > 0 ? parts.join(' · ') : 'Setting';
 }
@@ -113,7 +115,27 @@ export function restoreRowPrimary(event: RestoreItemEvent, context: RestoreRowCo
  * like "restored successfully" passes; anything path-shaped does not.
  */
 function isCleanRestoreText(text: string): boolean {
-  return !/\/copy:|->|\\|%|[A-Za-z]:[\\/]/.test(text);
+  return !/\/copy:|->|\\|%|[A-Za-z]:[\\/]|(?:^|[\s"'“(])[~.]{0,2}\/\S/.test(text);
+}
+
+/** Why the item failed, when the engine has a code for it. This one says only that it failed. */
+const causeOf = ({ status, reason }: RestoreItemEvent): string | undefined => (status === 'failed' && reason !== 'restore_failed' && reason) || undefined;
+
+/** The engine did not try to write the item, because another part of the setup writes to its place. */
+export const HELD_BACK = 'target_collision';
+/** That part can be the settings of an app, which come first, or another file, and then neither is written. */
+const BESIDE_ANOTHER = 'Another part of this setup writes to the same place';
+
+/** What the engine says of a failure, when a person can read it. */
+function saidOf(event: RestoreItemEvent): string | undefined {
+  const message = withoutCode(event.message);
+  // A registry restore's engine message names registry internals, so its row
+  // uses the canonical string and the hover title keeps the message.
+  if (event.status !== 'failed' || !message) return undefined;
+  if (!isRegistryRestore(event) && isCleanRestoreText(message)) return message;
+  // Only this sentence knows the cause, so it stands without the places that say nothing to a person.
+  const said = personSentences(message);
+  return !/\/copy:|->/.test(said) ? said || undefined : undefined;
 }
 
 /**
@@ -125,28 +147,25 @@ function isCleanRestoreText(text: string): boolean {
  */
 function restoreRowSecondary(event: RestoreItemEvent, preview = false): string | undefined {
   if (event.status !== 'failed') return undefined;
-  const message = event.message?.trim();
-  // A registry restore's engine message names registry internals, so its row
-  // uses the canonical string and the hover title keeps the message.
-  const cleanMessage = message && !isRegistryRestore(event) && isCleanRestoreText(message) ? message : undefined;
-  return cleanMessage ?? `Couldn't ${preview ? 'check' : 'restore'} this ${isRegistryRestore(event) ? 'setting' : 'file'}`;
+  return saidOf(event) ?? (event.reason === HELD_BACK ? BESIDE_ANOTHER : undefined) ?? `Couldn't ${preview ? 'check' : 'restore'} this ${isRegistryRestore(event) ? 'setting' : 'file'}`;
 }
 
 /** Full raw source→target detail, for a hover title / disclosure only. */
 export function restoreRowTitle(event: RestoreItemEvent): string {
   // A restore type with no source file (such as `registry-set`) has only a target.
-  const detail = event.source ? `${event.source} → ${event.target}` : event.target;
-  const message = event.message?.trim();
-  return isRegistryRestore(event) && message ? `${detail}\n${message}` : detail;
+  const detail = oneLine(event.source ? `${event.source} → ${event.target}` : event.target);
+  const message = withoutCode(event.message);
+  return (isRegistryRestore(event) || event.status === 'failed') && message ? `${detail}\n${message}` : detail;
 }
 
 /**
  * Stable reconciliation identity for a restore item, constant across its
  * `restoring` → terminal lifecycle. Keeps the ⚙ prefix so existing
- * settings-row detection (`app.startsWith('⚙')`) still recognises it.
+ * settings-row detection (`app.startsWith('⚙')`) still recognises it. A file of
+ * the setup itself can have the place of a file of an app, and each has a row.
  */
 export function restoreRowKey(event: RestoreItemEvent): string {
-  return `⚙ restore:${event.target || event.id}`;
+  return `⚙ restore:${[event.target || event.id, event.module?.trim()].filter(Boolean).join(' ')}`;
 }
 
 /** Map an engine restore status to the generic StatusKey used for counters. */
@@ -183,9 +202,15 @@ export function restoreEventToAppEvent(
     kind: 'restore',
     restoreStatus: event.status,
     settingsKind: moduleId ? settingsKind(moduleId) : 'app',
+    module: event.module?.trim() || undefined,
+    configSet: event.configSetId || undefined,
+    file: restoreRowDisambiguator(event),
+    target: event.target || undefined,
+    cause: causeOf(event),
+    said: saidOf(event),
     preview,
     name,
-    label: event.label?.trim() || undefined,
+    label: plainName(event.label) || undefined,
     secondary,
     // A long row truncates, so the hover title starts with its full text.
     title: `${[name, secondary].filter(Boolean).join(' · ')}\n${restoreRowTitle(event)}`,

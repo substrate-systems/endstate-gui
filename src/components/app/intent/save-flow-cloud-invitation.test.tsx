@@ -15,51 +15,16 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import userEvent from '@testing-library/user-event';
 import { fireEvent, renderWithProviders, screen, waitFor } from '../../../test/test-utils';
+import { looks } from '../../../test/fake-look';
+import { install, openSetup } from '../../../test/setup-flow';
+import { capture } from '../../../test/save-flow';
 import { SaveFlow, type SaveFlowProps } from './save-flow';
 import { SetupFlow } from './setup-flow';
 
 const INVITATION = 'save-flow-cloud-invitation';
 
-const captureResult = {
-  count: 3,
-  draftText: '{"version":2,"apps":[]}',
-  apps: [
-    { id: 'Microsoft.VisualStudioCode', name: 'Visual Studio Code' },
-    { id: 'VideoLAN.VLC', name: 'VLC media player' },
-    { id: 'Mozilla.Firefox', name: 'Firefox' },
-  ],
-  outputPath: 'C:\\cache\\capture.zip',
-  outputFormat: 'zip' as const,
-  configsIncluded: ['apps.vscode', 'apps.vlc', 'apps.stale'],
-  configModules: [
-    {
-      id: 'apps.vscode',
-      appId: 'vscode',
-      displayName: 'Visual Studio Code',
-      status: 'captured' as const,
-      filesCaptured: 3,
-      wingetRefs: ['Microsoft.VisualStudioCode'],
-    },
-    {
-      id: 'apps.vlc',
-      appId: 'vlc',
-      displayName: 'VLC media player',
-      status: 'captured' as const,
-      filesCaptured: 1,
-      wingetRefs: ['VideoLAN.VLC'],
-    },
-    {
-      id: 'apps.stale',
-      appId: 'stale',
-      displayName: 'Not captured',
-      status: 'skipped' as const,
-      filesCaptured: 0,
-      wingetRefs: [],
-    },
-  ],
-};
+const captureResult = capture();
 
 /** Baseline: every eligibility condition holds. */
 const eligibleProps: Partial<SaveFlowProps> = {
@@ -82,11 +47,13 @@ function renderSaveFlow(overrides: Partial<SaveFlowProps> = {}) {
   });
   renderWithProviders(
     <SaveFlow
+      open
       onBack={vi.fn()}
       engineConnected={true}
       isRunning={false}
       captureStage={null}
       liveAppEvents={[]}
+      onCaptureWithout={vi.fn()}
       onStartCapture={vi.fn().mockResolvedValue(captureResult)}
       {...eligibleProps}
       {...overrides}
@@ -97,15 +64,14 @@ function renderSaveFlow(overrides: Partial<SaveFlowProps> = {}) {
 
 /** Scan → done. The capture succeeded but nothing has been saved yet. */
 async function scan() {
-  fireEvent.click(screen.getByRole('button', { name: /start scan/i }));
-  await screen.findByRole('button', { name: /save file/i });
+  await screen.findByRole('button', { name: 'Save' });
 }
 
 /** Scan → save. Reaches the `saved` terminal card. */
 async function scanAndSave() {
   await scan();
-  fireEvent.click(screen.getByRole('button', { name: /save file/i }));
-  await screen.findByText('Backup saved');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('heading', { name: 'Saved' });
 }
 
 describe('SaveFlow — post-capture cloud invitation', () => {
@@ -121,7 +87,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       renderSaveFlow();
       await scan();
 
-      expect(screen.getByText('Scan complete')).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
     });
 
@@ -129,10 +95,10 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       const onSaveToFile = vi.fn().mockResolvedValue({ saved: false });
       renderSaveFlow({ onSaveToFile });
       await scan();
-      fireEvent.click(screen.getByRole('button', { name: /save file/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
       await waitFor(() => expect(onSaveToFile).toHaveBeenCalledTimes(1));
-      expect(screen.getByText('Scan complete')).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
     });
 
@@ -140,9 +106,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       renderSaveFlow({
         onStartCapture: vi.fn().mockRejectedValue(new Error('winget is unavailable')),
       });
-      fireEvent.click(screen.getByRole('button', { name: /start scan/i }));
-
-      await screen.findByText('Scan failed');
+      await screen.findByRole('heading', { name: /couldn't look for your apps/ });
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
     });
 
@@ -151,9 +115,9 @@ describe('SaveFlow — post-capture cloud invitation', () => {
         onSaveToFile: vi.fn().mockRejectedValue(new Error('The destination is unavailable')),
       });
       await scan();
-      fireEvent.click(screen.getByRole('button', { name: /save file/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-      await screen.findByText('Save failed');
+      await screen.findByText('Not saved.');
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
     });
 
@@ -228,12 +192,12 @@ describe('SaveFlow — post-capture cloud invitation', () => {
           isRunning={false}
           setupProgress={null}
           liveAppEvents={[]}
-          onPreview={vi.fn().mockResolvedValue({
+          onPreview={looks(vi.fn().mockResolvedValue({
             installed: 1,
             alreadyPresent: 0,
             appEvents: [],
             actions: [{ type: 'install', id: 'vlc', ref: 'VideoLAN.VLC', status: 'to_install', message: '' }],
-          })}
+          }))}
           onApply={vi.fn().mockResolvedValue({
             success: true,
             installed: 1,
@@ -247,11 +211,9 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       );
 
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
-      await userEvent.click(screen.getByTestId(`profile-card-${profile.name}`));
-      await screen.findByTestId('setup-flow-apply');
-      await userEvent.click(screen.getByTestId('setup-flow-apply'));
-
-      await screen.findByText('Setup complete');
+      await openSetup(profile.name);
+      await install();
+      await screen.findByRole('button', { name: 'Done' });
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
     });
   });
@@ -264,26 +226,30 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       }));
       const { rerender } = renderWithProviders(
         <SaveFlow
+          open
           onBack={vi.fn()}
           engineConnected={true}
           isRunning={false}
           captureStage={null}
           liveAppEvents={[]}
+          onCaptureWithout={vi.fn()}
           onStartCapture={vi.fn().mockResolvedValue(captureResult)}
           onSaveToFile={onSaveToFile}
           {...eligibleProps}
         />,
       );
       await scan();
-      fireEvent.click(screen.getByRole('button', { name: /save file/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
       rerender(
         <SaveFlow
+          open
           onBack={vi.fn()}
           engineConnected={true}
           isRunning={false}
           captureStage={null}
           liveAppEvents={[]}
+          onCaptureWithout={vi.fn()}
           onStartCapture={vi.fn().mockResolvedValue(captureResult)}
           onSaveToFile={onSaveToFile}
           {...eligibleProps}
@@ -292,7 +258,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       );
       resolveSave({ saved: true, path: 'C:\\out.endstate' });
 
-      await screen.findByText('Backup saved');
+      await screen.findByRole('heading', { name: 'Saved' });
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
     });
 
@@ -335,11 +301,13 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       // recorded. The session latch, not the persisted flag, keeps the card up.
       const { rerender } = renderWithProviders(
         <SaveFlow
+          open
           onBack={vi.fn()}
           engineConnected={true}
           isRunning={false}
           captureStage={null}
           liveAppEvents={[]}
+          onCaptureWithout={vi.fn()}
           onStartCapture={vi.fn().mockResolvedValue(captureResult)}
           onSaveToFile={vi.fn().mockResolvedValue({ saved: true, path: 'C:\\out.endstate' })}
           {...eligibleProps}
@@ -350,11 +318,13 @@ describe('SaveFlow — post-capture cloud invitation', () => {
 
       rerender(
         <SaveFlow
+          open
           onBack={vi.fn()}
           engineConnected={true}
           isRunning={false}
           captureStage={null}
           liveAppEvents={[]}
+          onCaptureWithout={vi.fn()}
           onStartCapture={vi.fn().mockResolvedValue(captureResult)}
           onSaveToFile={vi.fn().mockResolvedValue({ saved: true, path: 'C:\\out.endstate' })}
           {...eligibleProps}
@@ -419,9 +389,10 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Keep it local' }));
 
       fireEvent.click(screen.getByRole('button', { name: /save another copy/i }));
+      await scanAndSave();
 
-      await waitFor(() => expect(onSaveToFile).toHaveBeenCalledTimes(2));
-      expect(screen.getByText('Backup saved')).toBeInTheDocument();
+      expect(onSaveToFile).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('heading', { name: 'Saved' })).toBeInTheDocument();
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
     });
   });
@@ -435,7 +406,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       expect(card).toHaveAttribute('role', 'status');
       expect(card).toHaveAttribute('aria-live', 'polite');
       // The completion actions stay reachable — nothing is gated behind it.
-      expect(screen.getByRole('button', { name: /back to home/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
     });
 
     it('offers the cloud action without quoting a price', async () => {
@@ -448,33 +419,19 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       expect(screen.getByTestId(INVITATION).textContent).not.toMatch(/[€$£]|\/month|per month/i);
     });
 
-    it('uses the same settings count as the scan headline', async () => {
+    it('uses the same settings count as the scan and the receipt', async () => {
       // Guardrail: "must never compute counts differently across UI components".
-      // configsIncluded has 3 ids; only 2 modules actually captured.
+      // Three apps have a module; only 2 modules actually captured.
       renderSaveFlow();
       await scan();
-      expect(screen.getByText(/2 settings captured/)).toBeInTheDocument();
-      expect(screen.queryByText(/3 settings captured/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /2\s*with settings/ })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: /save file/i }));
-      await screen.findByText('Backup saved');
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await screen.findByRole('heading', { name: 'Saved' });
       expect(
-        screen.getByText('3 applications and 2 settings were captured.'),
+        screen.getByText('In the file: 3 apps, 2 with settings, 1 system setting'),
       ).toBeInTheDocument();
-    });
-
-    it('falls back to the engine config id list when structured modules are absent', async () => {
-      renderSaveFlow({
-        onStartCapture: vi.fn().mockResolvedValue({
-          ...captureResult,
-          configModules: undefined,
-        }),
-      });
-      await scanAndSave();
-
-      expect(
-        screen.getByText('3 applications and 3 settings were captured.'),
-      ).toBeInTheDocument();
+      expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent('3 apps, 2 with settings, 1 system setting');
     });
   });
 });

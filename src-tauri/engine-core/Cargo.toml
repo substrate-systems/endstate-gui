@@ -15,7 +15,6 @@ serde_json = "1"
 dirs = "5"
 parking_lot = "0.12"
 tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros", "net", "io-util", "time"] }
-zip = { version = "2", default-features = false, features = ["deflate"] }
 base64 = "0.22"
 tempfile = "3.27"
 # Opens a link or folder as the removed shell plugin did: ShellExecute on Windows, `open` on macOS,

@@ -22,8 +22,7 @@ test.describe('UX Contract Tests', () => {
     await goToCapturePage(page);
     await goToApplyPage(page);
     await goToCapturePage(page);
-    // In the intent-based design, the save flow has a "Start scan" button
-    await expect(page.locator('[data-testid="save-flow-start-scan"]')).toBeVisible();
+    await expect(page.locator('[data-testid="save-flow"] h1')).toBeVisible();
   });
 
   test('Last Run persists per-command', async ({ page }) => {

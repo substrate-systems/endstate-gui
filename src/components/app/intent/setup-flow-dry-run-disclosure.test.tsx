@@ -2,22 +2,23 @@
  * A run that changed nothing must never be presented as one that did.
  *
  * The GUI shipped with dryRunEnabled defaulting to true, so the primary action
- * appended --dry-run, installed nothing, and the results screen still read
- * "Setup complete". The engine reported `dryRun` on every apply envelope the
+ * appended --dry-run, installed nothing, and the results screen still said
+ * that the setup was complete. The engine reported `dryRun` on every apply envelope the
  * whole time; nothing read it. These tests pin the disclosure so the copy
  * cannot silently regress to claiming work that never happened.
  *
  * See docs/contracts/gui-integration-contract.md, "Dry-Run Disclosure".
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen } from '../../../test/test-utils';
+import { looks } from '../../../test/fake-look';
+import { counts, install, openSetup } from '../../../test/setup-flow';
 import { SetupFlow } from './setup-flow';
 
 const mockProfile = {
-  name: 'hugo-desktop',
-  path: 'C:\\profiles\\hugo-desktop.jsonc',
-  displayName: 'hugo-desktop',
+  name: 'fresh-pc',
+  path: 'C:\\profiles\\fresh-pc.jsonc',
+  displayName: 'fresh-pc',
 };
 
 const previewResult = {
@@ -56,6 +57,8 @@ function applyResult(overrides: Record<string, unknown> = {}) {
     failed: 0,
     skipped: 0,
     appEvents: [],
+    // A real run says that it installed the app.
+    actions: overrides.dryRun ? previewResult.actions : [{ ...previewResult.actions[0], status: 'installed' }, previewResult.actions[1]],
     ...overrides,
   };
 }
@@ -64,12 +67,11 @@ async function runApply(result: Record<string, unknown>) {
   const onPreview = vi.fn().mockResolvedValue(previewResult);
   const onApply = vi.fn().mockResolvedValue(result);
   renderWithProviders(
-    <SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />,
+    <SetupFlow {...baseProps} onPreview={looks(onPreview)} onApply={onApply} />,
   );
 
-  await userEvent.click(screen.getByTestId(`profile-card-${mockProfile.name}`));
-  await screen.findByTestId('setup-flow-apply');
-  await userEvent.click(screen.getByTestId('setup-flow-apply'));
+  await openSetup(mockProfile.name);
+  await install();
 }
 
 describe('SetupFlow dry-run disclosure', () => {
@@ -81,21 +83,21 @@ describe('SetupFlow dry-run disclosure', () => {
     await runApply(applyResult({ dryRun: true }));
 
     expect(await screen.findByText(/nothing was installed/i)).toBeInTheDocument();
-    expect(screen.queryByText('Setup complete')).not.toBeInTheDocument();
+    expect(screen.queryByText(/ready to use/)).not.toBeInTheDocument();
   });
 
   it('does not report installs for a dry run', async () => {
     await runApply(applyResult({ dryRun: true }));
 
     // "1 installed" would assert work that never happened.
-    expect(await screen.findByText(/would be installed/i)).toBeInTheDocument();
-    expect(screen.queryByText(/^1 installed,/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/nothing was installed/i)).toBeInTheDocument();
+    expect(counts()).toEqual(['1 ready', '1 already here']);
   });
 
   it('reports completed setup for a real apply', async () => {
     await runApply(applyResult({ dryRun: false }));
 
-    expect(await screen.findByText('Setup complete')).toBeInTheDocument();
+    expect(await screen.findByText('2 apps are ready to use')).toBeInTheDocument();
     expect(screen.queryByText(/nothing was installed/i)).not.toBeInTheDocument();
   });
 
@@ -104,16 +106,15 @@ describe('SetupFlow dry-run disclosure', () => {
     // run that genuinely installed things, which is the opposite failure.
     await runApply(applyResult());
 
-    expect(await screen.findByText('Setup complete')).toBeInTheDocument();
+    expect(await screen.findByText('2 apps are ready to use')).toBeInTheDocument();
   });
 
   it('still reports errors ahead of dry-run copy', async () => {
     await runApply(applyResult({ dryRun: true, failed: 1, success: false }));
 
-    // Errors win over the plain preview title, and a preview never claims a
+    // Problems win over the plain title of a try, and a try never claims a
     // completed setup.
-    expect(await screen.findByText('Preview completed with errors — nothing was installed')).toBeInTheDocument();
-    expect(screen.queryByText('Preview complete — nothing was installed')).not.toBeInTheDocument();
-    expect(screen.queryByText('Setup completed with errors')).not.toBeInTheDocument();
+    expect(await screen.findByText('This was only a try, and it found problems')).toBeInTheDocument();
+    expect(screen.queryByText(/nothing was installed|ready to use/i)).not.toBeInTheDocument();
   });
 });

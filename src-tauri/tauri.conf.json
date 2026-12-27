@@ -39,7 +39,8 @@
       }
     ],
     "resources": {
-      "engine/": "engine/"
+      "engine/": "engine/",
+      "licences/": "licences/"
     },
     "windows": {
       "nsis": {

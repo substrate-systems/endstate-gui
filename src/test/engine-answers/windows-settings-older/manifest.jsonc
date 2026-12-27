@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "name": "example",
+  "captured": "2026-03-14T09:00:00Z",
+  "apps": [
+    {
+      "id": "notepad-plus-plus-notepad-plus-plus",
+      "refs": {
+        "windows": "Notepad++.Notepad++"
+      },
+      "displayName": "Notepad++"
+    },
+    {
+      "id": "sharkdp-bat",
+      "refs": {
+        "windows": "sharkdp.bat"
+      },
+      "displayName": "bat"
+    },
+    {
+      "id": "vscodium-vscodium",
+      "refs": {
+        "windows": "VSCodium.VSCodium"
+      },
+      "displayName": "VSCodium"
+    },
+    {
+      "id": "aria2-aria2",
+      "refs": {
+        "windows": "aria2.aria2"
+      },
+      "displayName": "aria2"
+    },
+    {
+      "id": "python-poetry",
+      "refs": {
+        "windows": "Python.Poetry"
+      },
+      "displayName": "Poetry"
+    }
+  ],
+  "configModules": [
+    "apps.notepad-plus-plus",
+    "apps.bat",
+    "apps.vscodium",
+    "apps.aria2",
+    "apps.poetry"
+  ],
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./configs/notepad-plus-plus/config.xml",
+      "target": "%APPDATA%\\Notepad++\\config.xml",
+      "backup": true,
+      "optional": true,
+      "fromModule": "apps.notepad-plus-plus"
+    },
+    {
+      "type": "copy",
+      "source": "./configs/bat/config",
+      "target": "%APPDATA%\\bat\\config",
+      "backup": true,
+      "optional": true,
+      "fromModule": "apps.bat"
+    },
+    {
+      "type": "copy",
+      "source": "./configs/vscodium/settings.json",
+      "target": "%APPDATA%\\VSCodium\\User\\settings.json",
+      "backup": true,
+      "optional": true,
+      "fromModule": "apps.vscodium"
+    },
+    {
+      "type": "copy",
+      "source": "./configs/aria2/aria2.conf",
+      "target": "~/.aria2/aria2.conf",
+      "backup": true,
+      "optional": true,
+      "fromModule": "apps.aria2"
+    },
+    {
+      "type": "copy",
+      "source": "./configs/poetry/config.toml",
+      "target": "%APPDATA%\\pypoetry\\config.toml",
+      "backup": true,
+      "optional": true,
+      "fromModule": "apps.poetry"
+    }
+  ]
+}

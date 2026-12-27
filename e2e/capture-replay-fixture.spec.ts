@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { forceAdvancedMode } from './helpers/ui-mode';
+import { forceAdvancedMode, openSaveScreen, saveButton } from './helpers/ui-mode';
 import { installTauriMock } from './helpers/tauri-mock';
 
 /**
@@ -13,7 +13,7 @@ import { installTauriMock } from './helpers/tauri-mock';
  *
  * Updated for ADR-001 intent-based UI:
  * - Old path: button:has-text("Capture computer") -> overview-card-capture -> action-details-modal
- * - New path: intent-save -> save-flow-start-scan -> inline results in SaveFlow
+ * - New path: intent-save -> the look starts by itself -> icons in SaveFlow
  */
 test.describe('Capture Golden Replay Fixture', () => {
   const FIXTURE_APPS = [
@@ -37,7 +37,7 @@ test.describe('Capture Golden Replay Fixture', () => {
       (window as any).__ENDSTATE_MOCK_ENGINE__ = {
         runEndstateStreaming: async (settings: any, command: string, args: string[], onEvent: Function, options?: any) => {
           if (command === 'capabilities') {
-            return { exitCode: 0, envelope: { success: true, data: { commands: ['capture', 'apply', 'verify', 'report'] } }, ndjsonEvents: [] };
+            return { exitCode: 0, envelope: { success: true, data: { commands: ['capture', 'apply', 'verify', 'report'], features: { captureNames: true } } }, ndjsonEvents: [] };
           }
           if (command === 'report') {
             return { exitCode: 0, envelope: { success: true, data: { hasState: false } }, ndjsonEvents: [] };
@@ -83,7 +83,8 @@ test.describe('Capture Golden Replay Fixture', () => {
               data: {
                 outputPath: 'C:\\test\\profiles\\captured.jsonc',
                 counts: { totalFound: 5, included: 5, skipped: 0 },
-                appsIncluded: apps.map(a => ({ id: a.id, source: a.source })),
+                appsIncluded: apps.map(a => ({ id: a.id, source: a.source, excludeId: `${a.source}:${a.id}`, names: [`${a.source}:${a.id}`], moduleIds: [] })),
+                modulesWithoutApp: [],
                 warnings: [{
                   code: 'store_version_unpinned',
                   message: '1 Store app captured without a version pin',
@@ -105,49 +106,25 @@ test.describe('Capture Golden Replay Fixture', () => {
   });
 
   test('Replay fixture produces non-empty apps list in capture results', async ({ page }) => {
-    // Navigate to Save flow via intent landing
-    await page.click('[data-testid="intent-save"]');
-
-    // Wait for Save flow to appear
-    await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
-
-    // Start scan to trigger replay scenario
-    await page.click('[data-testid="save-flow-start-scan"]');
-
+    await page.getByTestId('intent-save').click();
     // Progress is visible before the deliberately delayed first item.
     await expect(page.getByText('Checking installed apps…')).toBeVisible();
 
-    // Wait for scan to complete - "Scan complete" text appears
-    await expect(page.locator('text=Scan complete')).toBeVisible({ timeout: 15000 });
-
-    // CRITICAL ASSERTION: Apps should be visible in the results
-    await expect(page.locator('text=Found 5 apps')).toBeVisible();
-
-    // Verify at least one fixture app ID is visible in the list
-    await expect(page.locator('text=Mozilla.Firefox')).toBeVisible();
-    await expect(page.getByLabel('Source: Microsoft Store')).toBeVisible();
-
-    // Verify the Save file button is available (scan succeeded)
-    await expect(page.locator('[data-testid="save-flow-save-file"]')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Save 5 apps' })).toBeVisible({ timeout: 15000 });
+    await page.getByRole('searchbox', { name: 'Find an app' }).fill('Mozilla.Firefox');
+    await expect(page.locator('[data-app]:not(:disabled)')).toHaveCount(1);
+    await expect(saveButton(page)).toBeEnabled();
   });
 
-  test('Replay fixture shows correct count in results', async ({ page }) => {
-    // Navigate to Save flow via intent landing
-    await page.click('[data-testid="intent-save"]');
-
-    // Wait for Save flow to appear
-    await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
-
-    // Start scan to trigger replay scenario
-    await page.click('[data-testid="save-flow-start-scan"]');
-
-    // Wait for scan to complete
-    await expect(page.locator('text=Scan complete')).toBeVisible({ timeout: 15000 });
-
-    // Verify the summary shows correct count (5 apps)
-    await expect(page.locator('text=Found 5 apps')).toBeVisible();
-
-    // Verify the filter pill shows correct count
-    await expect(page.locator('button:has-text("5 apps")')).toBeVisible();
+  test('Replay fixture names the store of an app', async ({ page }) => {
+    await openSaveScreen(page);
+    await expect(page.getByRole('button', { name: '5 to save' })).toBeVisible();
+    const sources: string[] = [];
+    for (const tile of await page.locator('[data-app]').all()) {
+      await tile.click();
+      sources.push(await page.getByRole('dialog').innerText());
+      await page.keyboard.press('Escape');
+    }
+    expect(sources.filter((text) => text.includes('Microsoft Store'))).toHaveLength(1);
   });
 });

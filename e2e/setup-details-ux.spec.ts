@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installMockEngine } from './helpers/mock-engine';
-import { openApp, previewTestProfile } from './helpers/ui-mode';
+import { installButton, openApp, openSetupOf, setupCounts } from './helpers/ui-mode';
 
 /**
  * E2E tests for Setup Details UX:
@@ -22,9 +22,9 @@ test.describe('Setup Flow UX - Already Installed Results', () => {
   });
 
   test('Preview results show inline with readable status labels', async ({ page }) => {
-    await previewTestProfile(page);
-    await expect(page.getByRole('button', { name: /^\d+ present$/ })).toBeVisible();
-    await expect(page.locator('text=App1').first()).toBeVisible();
+    await openSetupOf(page);
+    await expect(setupCounts(page)).toContainText('1 already here');
+    await expect(page.getByRole('button', { name: /^App1, already here/ })).toBeVisible();
   });
 });
 
@@ -37,12 +37,11 @@ test.describe('Setup Flow UX - Would Install Results', () => {
     await openApp(page, baseURL);
   });
 
-  test('preview shows "to install" text without truncation', async ({ page }) => {
-    await previewTestProfile(page);
-    await expect(page.locator('text=/to install/i').first()).toBeVisible();
-    // Should NOT show truncated status text
-    await expect(page.locator('text=WOULD I')).not.toBeVisible();
-    await expect(page.locator('[data-testid="setup-flow-apply"]')).toBeVisible();
+  test('says in whole words that the app is ready', async ({ page }) => {
+    await openSetupOf(page);
+    await expect(setupCounts(page)).toContainText('1 ready');
+    await expect(page.getByRole('button', { name: /^TestApp, ready/ })).toBeVisible();
+    await expect(installButton(page)).toBeVisible();
   });
 });
 
@@ -56,13 +55,8 @@ test.describe('Setup Flow UX - Failure Status', () => {
     await openApp(page, baseURL);
   });
 
-  test('Preview shows completion even when items fail', async ({ page }) => {
-    await page.locator('[data-testid="intent-setup"]').click();
-    await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible({ timeout: 5000 });
-    await page.locator('[data-testid="profile-card-test-profile"]').click();
-    // Should reach a terminal state without hanging
-    await expect(
-      page.locator('text=Preview complete').or(page.locator('text=/failed/i')).first()
-    ).toBeVisible({ timeout: 10000 });
+  test('shows the app also when the look failed for it', async ({ page }) => {
+    await openSetupOf(page);
+    await expect(page.getByRole('button', { name: /^Failing App, / })).toBeVisible();
   });
 });

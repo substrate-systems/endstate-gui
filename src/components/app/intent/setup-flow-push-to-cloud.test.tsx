@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { renderWithProviders, screen, fireEvent } from '../../../test/test-utils';
+import { renderWithProviders, screen, userEvent, within } from '../../../test/test-utils';
+import { aboutSave } from '../../../test/setup-flow';
+import { looks } from '../../../test/fake-look';
 import { SetupFlow } from './setup-flow';
 import type { BackupListItem } from '../../../types';
 import type { DiscoveredProfile } from '../../../file-discovery';
@@ -42,126 +44,50 @@ const cloudIndex: Map<string, BackupListItem> = new Map([
   }],
 ]);
 
-describe('SetupFlow — "Back up to cloud" action on local-only profile cards', () => {
-  it('does not render the action when the user is signed out', () => {
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        hostedBackupSignedIn={false}
-        hostedBackupSubscriptionStatus="active"
-        cloudBackupIndex={cloudIndex}
-        onPushProfileToCloud={vi.fn()}
-      />,
-    );
-    expect(screen.queryByTestId('profile-card-local-pc-push-to-cloud')).not.toBeInTheDocument();
+const signedIn = {
+  hostedBackupSignedIn: true, hostedBackupSubscriptionStatus: 'active' as const, cloudBackupIndex: cloudIndex, cloudStorageKnown: true, onOpenHostedBackup: vi.fn(),
+};
+/** What the person can do with this save, besides opening it. */
+async function offers(name: string): Promise<string[]> {
+  await userEvent.click(screen.getByTestId(`save-more-${name}`));
+  const labels = within(screen.getByRole('dialog')).getAllByRole('button').map((button) => button.textContent!);
+  await userEvent.keyboard('{Escape}');
+  return labels.filter((label) => label !== 'Close');
+}
+
+describe('SetupFlow: a copy of a save goes online', () => {
+  it.each([
+    ['signed out', { hostedBackupSignedIn: false }],
+    ['without a plan that is active', { hostedBackupSubscriptionStatus: 'grace' as const }],
+    ['without a way to push', { onPushProfileToCloud: undefined }],
+  ])('offers no copy %s', async (_when, more) => {
+    renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPushProfileToCloud={vi.fn()} {...more} />);
+    expect(await offers('local-pc')).toEqual(['See what is inside', 'Delete it']);
   });
 
-  it('does not render the action when the subscription is not active', () => {
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        hostedBackupSignedIn={true}
-        hostedBackupSubscriptionStatus="grace"
-        cloudBackupIndex={cloudIndex}
-        onPushProfileToCloud={vi.fn()}
-      />,
-    );
-    expect(screen.queryByTestId('profile-card-local-pc-push-to-cloud')).not.toBeInTheDocument();
+  it('offers it for a save that is only here, and says of the other one that it is online', async () => {
+    renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPushProfileToCloud={vi.fn()} />);
+    expect(await offers('local-pc')).toEqual(['See what is inside', 'Copy it to Endstate Cloud', 'Delete it']);
+    expect(await offers('cloud-pc')).toEqual(['See what is inside', 'Delete it']);
+    expect(screen.getByTestId('profile-card-cloud-pc-cloud-badge')).toBeVisible();
   });
 
-  it('does not render the action when the parent omits the handler', () => {
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        hostedBackupSignedIn={true}
-        hostedBackupSubscriptionStatus="active"
-        cloudBackupIndex={cloudIndex}
-      />,
-    );
-    expect(screen.queryByTestId('profile-card-local-pc-push-to-cloud')).not.toBeInTheDocument();
-  });
-
-  it('does not render the action on cloud-backed profile cards', () => {
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        hostedBackupSignedIn={true}
-        hostedBackupSubscriptionStatus="active"
-        cloudBackupIndex={cloudIndex}
-        onPushProfileToCloud={vi.fn()}
-      />,
-    );
-    // cloud-pc IS in the index — should not show the action
-    expect(screen.queryByTestId('profile-card-cloud-pc-push-to-cloud')).not.toBeInTheDocument();
-  });
-
-  it('renders the action on local-only profile cards when conditions are met', () => {
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        hostedBackupSignedIn={true}
-        hostedBackupSubscriptionStatus="active"
-        cloudBackupIndex={cloudIndex}
-        onPushProfileToCloud={vi.fn()}
-      />,
-    );
-    const action = screen.getByTestId('profile-card-local-pc-push-to-cloud');
-    expect(action).toBeInTheDocument();
-    expect(action).toHaveTextContent(/Back up to cloud/);
-  });
-
-  it('fires onPushProfileToCloud with the profile path and name on click', () => {
-    const onPushProfileToCloud = vi.fn();
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        hostedBackupSignedIn={true}
-        hostedBackupSubscriptionStatus="active"
-        cloudBackupIndex={cloudIndex}
-        onPushProfileToCloud={onPushProfileToCloud}
-      />,
-    );
-    fireEvent.click(screen.getByTestId('profile-card-local-pc-push-to-cloud'));
-    expect(onPushProfileToCloud).toHaveBeenCalledTimes(1);
-    expect(onPushProfileToCloud).toHaveBeenCalledWith(
-      'C:\\profiles\\local-pc.jsonc',
-      'local-pc',
-    );
-  });
-
-  it('hosts under the user-set displayName when the profile has one', () => {
-    const onPushProfileToCloud = vi.fn();
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        hostedBackupSignedIn={true}
-        hostedBackupSubscriptionStatus="active"
-        cloudBackupIndex={cloudIndex}
-        onPushProfileToCloud={onPushProfileToCloud}
-      />,
-    );
-    fireEvent.click(screen.getByTestId('profile-card-renamed-pc-push-to-cloud'));
-    expect(onPushProfileToCloud).toHaveBeenCalledWith(
-      'C:\\profiles\\renamed-pc.jsonc',
-      'Gaming Rig',
-    );
-  });
-
-  it('does not propagate the click to the parent card (select handler stays untriggered)', () => {
+  it.each([
+    ['local-pc', 'C:\\profiles\\local-pc.jsonc', 'local-pc'],
+    ['renamed-pc', 'C:\\profiles\\renamed-pc.jsonc', 'Gaming Rig'],
+  ])('sends %s with its path and the name that the person reads, and opens nothing', async (name, path, shown) => {
     const onPreview = vi.fn();
     const onPushProfileToCloud = vi.fn();
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        onPreview={onPreview}
-        hostedBackupSignedIn={true}
-        hostedBackupSubscriptionStatus="active"
-        cloudBackupIndex={cloudIndex}
-        onPushProfileToCloud={onPushProfileToCloud}
-      />,
-    );
-    fireEvent.click(screen.getByTestId('profile-card-local-pc-push-to-cloud'));
-    expect(onPushProfileToCloud).toHaveBeenCalledTimes(1);
+    renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPreview={looks(onPreview)} onPushProfileToCloud={onPushProfileToCloud} />);
+    await aboutSave(name, 'Copy it to Endstate Cloud');
+    expect(onPushProfileToCloud.mock.calls).toEqual([[path, shown]]);
     expect(onPreview).not.toHaveBeenCalled();
+  });
+
+  it('needs no plan for a service of your own, and names it so', async () => {
+    const onPushProfileToCloud = vi.fn();
+    renderWithProviders(<SetupFlow {...baseProps} {...signedIn} hostedBackupProviderKind="self-hosted" hostedBackupSubscriptionStatus="none" onPushProfileToCloud={onPushProfileToCloud} />);
+    await aboutSave('local-pc', 'Copy it to your own service');
+    expect(onPushProfileToCloud).toHaveBeenCalledWith('C:\\profiles\\local-pc.jsonc', 'local-pc');
   });
 });

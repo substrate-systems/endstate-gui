@@ -5,10 +5,14 @@ import {
   countCategorizedItems,
   isApplyReady,
   isAllAlreadyPresent,
+  buildExcludeFlagValue,
+  buildOnlyFlagValue,
+  buildRestoreFilterValue,
   isPreviewResult,
   parseApplyProgressLine,
   StreamingLineBuffer,
   reconcileLiveActivity,
+  itemEventToAppEvent,
   reasonToAction,
   reasonToStatusKey,
   getFailedItemMessage,
@@ -17,13 +21,11 @@ import {
   getRestoreUiStatus,
   getActivityRowLabel,
   deriveCountersFromEvents,
-  buildOnlyFlagValue,
-  buildRestoreFilterValue,
   UI_STATUS_MAP,
   type AppEvent,
   type RestoreStatusKey,
 } from './apply-utils';
-import type { ApplyItem } from '../types';
+import type { ApplyAction, ApplyItem } from '../types';
 
 describe('apply-utils', () => {
   describe('normalizeApplyStatus', () => {
@@ -479,9 +481,27 @@ describe('apply-utils', () => {
       const [preview] = reconcileLiveActivity(liveEvents, envelopeItems, true);
       const [real] = reconcileLiveActivity(liveEvents, envelopeItems, false);
 
-      expect(preview.secondary).toBe("Couldn't check this app");
-      expect(preview.title).toBe("Git · Couldn't check this app\nPackage not found");
-      expect(real.secondary).toBe("Couldn't install this app");
+      // The sentence of the engine has the cause, and says of neither what Endstate tried.
+      for (const row of [preview, real]) expect([row.secondary, row.title]).toEqual(['Package not found', 'Git · Package not found']);
+      const unsaid = [{ ...envelopeItems[0], message: undefined }];
+      expect(reconcileLiveActivity(liveEvents, unsaid, true)[0].secondary).toBe("Couldn't check this app");
+      expect(reconcileLiveActivity(liveEvents, unsaid, false)[0].secondary).toBe("Couldn't install this app");
+    });
+
+    it('keeps one row for each of two apps with one id', () => {
+      const liveEvents: AppEvent[] = [
+        { app: 'Example.Editor', action: 'Installed', statusKey: 'installed', driver: 'winget', name: 'Editor', timestamp: 1000 },
+        { app: 'editor', action: 'Skipped', statusKey: 'skipped', driver: 'chocolatey', name: 'Editor add-ons', timestamp: 2000 },
+      ];
+      const actions: ApplyAction[] = [
+        { id: 'editor', ref: 'Example.Editor', name: 'Editor', driver: 'winget', status: 'installed' },
+        { id: 'editor', ref: 'editor-addons', name: 'Editor add-ons', driver: 'chocolatey', status: 'skipped', reason: 'manual_required' },
+      ];
+
+      expect(reconcileLiveActivity(liveEvents, actions).map(({ name, ref, statusKey }) => [name, ref, statusKey])).toEqual([
+        ['Editor', 'Example.Editor', 'installed'],
+        ['Editor add-ons', 'editor-addons', 'manual'],
+      ]);
     });
 
     it('rebuilds a failed source package row in the words of a package, without its raw identity', () => {
@@ -493,8 +513,30 @@ describe('apply-utils', () => {
       const [row] = reconcileLiveActivity(liveEvents, envelopeItems);
 
       expect(row.name).toBe('example-tool');
-      expect(row.secondary).toBe("xbps · Couldn't install this package");
-      expect(row.title).toBe("example-tool · Couldn't install this package\nnot installed");
+      expect(row.secondary).toBe('xbps · not installed');
+      expect(row.title).toBe('example-tool · not installed');
+      expect(reconcileLiveActivity(liveEvents, [{ ...envelopeItems[0], message: undefined }])[0].secondary).toBe("xbps · Couldn't install this package");
+    });
+
+    it.each([
+      ['build_failed', "Couldn't download or build this app"],
+      ['file_conflict', 'Another app already provides one of its files'],
+    ] as const)('says why an app failed with %s, with what the engine knows of it', (reason, text) => {
+      const actions: ApplyAction[] = [
+        { id: 'editor', name: 'Editor', driver: 'nix', status: 'failed', reason, message: 'Not installed: engine sentence.' },
+      ];
+
+      const [row] = reconcileLiveActivity([{ app: 'editor', action: 'Processing', timestamp: 1000 }], actions);
+
+      expect(row.secondary).toBe('Not installed: engine sentence');
+      expect(row.title).toBe('Editor · Not installed: engine sentence');
+      expect(reconcileLiveActivity([], [{ ...actions[0], message: undefined }])[0].secondary).toBe(text);
+
+      const streamed = itemEventToAppEvent({
+        version: 1, runId: 'run', timestamp: '2026-01-01T00:00:00Z', event: 'item',
+        id: 'editor', name: 'Editor', driver: 'nix', status: 'failed', reason, message: 'Not installed: engine sentence.',
+      }, 'apply');
+      expect(streamed.secondary).toBe('Not installed: engine sentence');
     });
 
     it('updates Working entry to Failed when envelope shows failure', () => {
@@ -770,7 +812,7 @@ describe('apply-utils', () => {
 
         const result = reconcileLiveActivity(liveEvents, actions);
         const appRows = result.filter(
-          (e) => e.kind !== 'restore' && e.app !== '── APPLY ──' && e.app !== '── VERIFY ──',
+          (e) => e.kind !== 'restore',
         );
 
         expect(appRows).toHaveLength(1);
@@ -789,7 +831,7 @@ describe('apply-utils', () => {
 
         const result = reconcileLiveActivity(liveEvents, actions);
         const appRows = result.filter(
-          (e) => e.kind !== 'restore' && e.app !== '── APPLY ──' && e.app !== '── VERIFY ──',
+          (e) => e.kind !== 'restore',
         );
 
         expect(appRows.map((a) => a.app)).toEqual(['everything', 'windirstat']);
@@ -1045,18 +1087,6 @@ describe('apply-utils', () => {
       expect(counters.failed).toBe(1);
     });
 
-    it('skips phase header events', () => {
-      const events: AppEvent[] = [
-        { app: '── APPLY ──', action: '', phase: 'apply' },
-        { app: 'git', action: 'Installed', statusKey: 'installed' },
-        { app: '── VERIFY ──', action: '', phase: 'verify' },
-        { app: 'git', action: 'OK', statusKey: 'present' },
-      ];
-      const counters = deriveCountersFromEvents(events);
-      expect(counters.installed).toBe(1);
-      expect(counters.alreadyPresent).toBe(1);
-    });
-
     it('skips intermediate statuses (installing, to_install)', () => {
       const events: AppEvent[] = [
         { app: 'git', action: 'Installing', statusKey: 'installing' },
@@ -1068,12 +1098,12 @@ describe('apply-utils', () => {
       expect(counters.alreadyPresent).toBe(0);
     });
 
-    it('counts restore events separately via gear prefix', () => {
+    it('counts restore events separately by their kind', () => {
       const events: AppEvent[] = [
         { app: 'git', action: 'Installed', statusKey: 'installed' },
-        { app: '\u2699 vscode/settings', action: 'RESTORED', statusKey: 'installed', phase: 'apply' },
-        { app: '\u2699 git/config', action: 'UP TO DATE', statusKey: 'skipped', phase: 'apply' },
-        { app: '\u2699 terminal/config', action: 'FAILED', statusKey: 'failed', phase: 'apply' },
+        { kind: 'restore', app: '\u2699 vscode/settings', action: 'RESTORED', statusKey: 'installed', phase: 'apply' },
+        { kind: 'restore', app: '\u2699 git/config', action: 'UP TO DATE', statusKey: 'skipped', phase: 'apply' },
+        { kind: 'restore', app: '\u2699 terminal/config', action: 'FAILED', statusKey: 'failed', phase: 'apply' },
       ];
       const counters = deriveCountersFromEvents(events);
       expect(counters.installed).toBe(1);
@@ -1230,6 +1260,17 @@ describe('apply-utils', () => {
 
     it('refuses an id that would select other apps too', () => {
       expect(() => buildOnlyFlagValue(['demo', 'notes,other'])).toThrow(/comma/);
+    });
+  });
+
+  describe('buildExcludeFlagValue', () => {
+    it('joins the ids as the engine gave them, and is null when nothing stays out', () => {
+      expect(buildExcludeFlagValue(['winget:Example.Notes', 'nix:example%2Cplayer'])).toBe('winget:Example.Notes,nix:example%2Cplayer');
+      expect(buildExcludeFlagValue([])).toBe(null);
+    });
+
+    it.each(['notes,other', '', ' '])('refuses %j, because something that the person left out would be saved', (id) => {
+      expect(() => buildExcludeFlagValue(['demo', id])).toThrow('Nothing was saved.');
     });
   });
 

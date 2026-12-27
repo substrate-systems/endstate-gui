@@ -1,0 +1,1222 @@
+{
+ "engine": "2.40.0",
+ "codes": {
+  "account_bound": [],
+  "account_unknown": [],
+  "action_required": [],
+  "after_action": [],
+  "after_commit_mutation": [],
+  "after_entry_completed": [],
+  "after_intent_publish": [],
+  "after_registry_target_held": [],
+  "after_target_held": [],
+  "after_target_replaced": [],
+  "already_current": [],
+  "already_installed": [
+   "= \"Verified at \"+expanded",
+   "= result.Error",
+   "Already installed",
+   "Version drift: installed %s, want %s"
+  ],
+  "already_up_to_date": [
+   "The target already has the desired settings."
+  ],
+  "alternative_not_available": [
+   "The selected alternative is unavailable for this source"
+  ],
+  "ambiguous_generation": [
+   "The target version matches more than one configuration generation."
+  ],
+  "ambiguous_install": [
+   "= \"The catalogue lists several \" + p.goos + \" packages and names none to install\""
+  ],
+  "ambiguous_migration_route": [
+   "config set %q has more than one migration route from %q to %q"
+  ],
+  "ambiguous_target_instance": [
+   "More than one compatible target instance was detected."
+  ],
+  "app_closure_config": [],
+  "app_facts_unreadable": [
+   "= \"Endstate leaves out what it cannot read in catalog/app-facts.json. The plan and what installs stay the same: \" + strings.Join(prefs.FactsProblems, \"; \")"
+  ],
+  "app_identity_unavailable": [
+   "Windows lists %q, but Endstate found no package of %s that it knows, so the preferences of %[2]s were not read.%s %s"
+  ],
+  "app_migration_pending": [
+   "= firstStartMessage(m, hostOSFn(), by, again)",
+   "= olderFileMessage(m, \"are not written.\", again)",
+   "= olderFileMessage(m, \"were not read.\"+kept, \"capture again\")"
+  ],
+  "app_not_in_setup": [
+   "This setup does not install the application, and Endstate did not find it on this computer."
+  ],
+  "app_open": [],
+  "app_running": [
+   "= \"%s is running. Its preferences are not undone while it runs. Close it, then undo again.\"+stays",
+   "= \"%s is running. Its preferences are not written while it runs. Close it, then \"+again+\".\"",
+   "The application must be closed before these settings can be restored."
+  ],
+  "app_version_unsupported": [
+   "= versionMessage(m, by.copy, \"are not written.\", \", or install its Flatpak\", again)",
+   "= versionMessage(m, note.Copy, \"were not read.\"+kept, \", or install its Flatpak and set it up there\", \"capture again\")"
+  ],
+  "apps_not_read": [],
+  "apps_wait": [
+   "= strings.Join(append([]string{message}, pairs...), \" \")"
+  ],
+  "auth_login_endpoint": [],
+  "auth_logout_endpoint": [],
+  "auth_recover_endpoint": [],
+  "auth_refresh_endpoint": [],
+  "auth_required": [],
+  "auth_signup_endpoint": [],
+  "availability_check_failed": [
+   "= \"The pre-install availability check failed, so every package was sent to the install: \" + err.Error()"
+  ],
+  "backend_setup_blocked": [
+   "= \"A downloaded system update waits, so the one-time setup did not start and \" + skipped + \". Run `sudo dnf5 offline reboot` in a terminal to install the update, or `sudo dnf5 offline clean` to discard it, then try again.\"",
+   "= \"A system update waits for a restart, so the one-time setup did not start and \" + skipped + \". Restart to finish the update, then try again.\""
+  ],
+  "backend_setup_cancelled": [
+   "= \"The one-time setup was cancelled, so \" + skipped + \". To finish it, apply again and enter the administrator password.\""
+  ],
+  "backend_setup_failed": [
+   "= \"The one-time setup does not work with the SELinux of this system yet, so \" + skipped + \". Trying again does not help. Until then, install these programs from the packages of your system. The setup left an unfinished installation behind. This command takes it away: `\" + bootstrap.InstallerRemoval + \"`\"",
+   "= \"The system gives no name for your account, so the one-time setup did not start and \" + skipped + \". Sign in with an account that has a name on this system, then try again.\"",
+   "= \"The system's package repositories could not provide the one-time setup, so \" + skipped + \". Check the internet connection and that the standard Fedora repositories are enabled, then try again.\"",
+   "The one-time setup did not finish, so %s. Run this command in a terminal to see the cause, then try again: `%s`"
+  ],
+  "backend_setup_manual": [
+   "%s a setup that happens once on this computer and needs the administrator password.%s Run this command in a terminal, then try again: `%s`"
+  ],
+  "backend_setup_not_authorized": [
+   "The one-time setup did not get the administrator password, so %s. Apply again to enter it, or run this command in a terminal first: `%s`"
+  ],
+  "backend_setup_required": [
+   "= subject + \" a setup that happens once on this computer and needs the administrator password.\" + lastingRight(setup)"
+  ],
+  "backend_unavailable": [
+   "= message",
+   "= msg",
+   "The package backend is unavailable."
+  ],
+  "backup_api_base": [],
+  "backup_failed": [
+   "Required target backups could not be created."
+  ],
+  "before_aborted_marker": [],
+  "before_action": [],
+  "before_commit_action": [],
+  "before_committed_marker": [],
+  "before_final_verify": [],
+  "before_intent_publish": [],
+  "before_marker_publish": [],
+  "before_rollback_action": [],
+  "before_rolled_back_marker": [],
+  "before_snapshot_directory_sync": [],
+  "before_snapshot_file_sync": [],
+  "before_transaction_root_sync": [],
+  "before_validation": [],
+  "blocked_by_policy": [
+   "= \"A rule of your organisation does not allow the update of \" + a.title() + \".\" + stays"
+  ],
+  "broken": [],
+  "build": [],
+  "build_failed": [
+   "Not installed: its package could not be built on this system. Check for an Endstate update, or remove the program from your list.",
+   "Not installed: its package could not be downloaded or built. Check the internet connection, then try again."
+  ],
+  "by_hand": [
+   ", "
+  ],
+  "canceled": [],
+  "cancelled_by_user": [
+   "= cancelledMessage",
+   "= system + \" did not get your yes.\" + stays"
+  ],
+  "capture_app_unreadable": [
+   "= message"
+  ],
+  "capture_not_declared": [
+   "config set %q generation %q has no capture declaration"
+  ],
+  "capture_source_unavailable": [
+   "= message"
+  ],
+  "catalog_module_missing": [
+   "The current module catalog does not contain this application module."
+  ],
+  "check_failed": [
+   "= err.Error()"
+  ],
+  "choose_in_system_settings": [],
+  "choose_playback_device": [],
+  "closed_or_not_allowed": [],
+  "command_failed": [],
+  "commit_failed": [
+   "The settings transaction failed while writing the target configuration."
+  ],
+  "computer_unknown": [],
+  "config_content_unchecked": [
+   "No captured file requires a content check.",
+   "No supported captured content could be checked.",
+   "The captured settings value is empty, so no content is checked."
+  ],
+  "config_drift": [
+   "= \"Declared Home Manager settings differ from the captured value: \"+file.Target",
+   "= droppedMessage(catalog[r.ModuleID], r.ID, obs.Change)",
+   "= item.Message",
+   "Declared Home Manager file changed during verification: %s",
+   "Declared Home Manager file contents differ: %s",
+   "Target configuration differs from captured desired content.",
+   "The Home Manager profile matches, but its recorded settings activation failed",
+   "home-manager generation %d is active, want %d (recorded)"
+  ],
+  "config_not_carried": [
+   "= message",
+   "= message + \", `apply --enable-restore` and `rebuild` can stop with an error before they install anything.\"",
+   "Endstate cannot bring the settings files of %s to %s, so they stay in the save.",
+   "Entries of the setup that are for the old computer, belong to no app and do not come to %s: %d.",
+   "Entries of the setup that are only for Windows and do not come to %s: %d.",
+   "The earlier save has these files for Home Manager, and the new save does not: %s. Keep the earlier save if you need them.",
+   "The setup's own checks and Home Manager configuration are for the old computer and do not come to this system.",
+   "These files for Home Manager are left out, because the save does not hold them: %s. To have them, put each file into the folder of the setup, name it with a path such as ./files/a.conf, and save the setup again.",
+   "These files for Home Manager are left out, because this capture does not have them: %s. The setup that you applied has them.",
+   "restore does not look which apps are on this computer, so it does not write the settings files from Windows of %s. %s finds the app and brings them to %s."
+  ],
+  "config_only": [],
+  "config_path": [],
+  "config_read_failed": [
+   "= err.Error()"
+  ],
+  "config_secret_scope_conflict": [
+   "= bundle.RegistrySecretConflictWarning(mod)"
+  ],
+  "config_set_missing": [
+   "= set.CauseDetail",
+   "This version of Endstate does not know these settings, so it does not restore them."
+  ],
+  "conflicting_choices": [
+   "The destination profile gives different choices for this app's package identities"
+  ],
+  "conflicting_handlers": [],
+  "conflicting_install_claim": [
+   "= \"Catalogue modules disagree on the \" + p.goos + \" install\"",
+   "modules %q and %q both claim %s for platforms.%s with different install refs"
+  ],
+  "consent_required": [
+   "This mapping needs approval in the destination profile"
+  ],
+  "content_policy": [],
+  "copy_missing": [
+   "= \"This capture covers only the chosen apps, so the preferences of \" + name + \" were not read.\" + kept + \" To read them, capture again without --only.\""
+  ],
+  "copy_other": [
+   "= name + \" is installed from a source that Endstate does not know. Endstate does not read the preferences of that copy.\" + kept + \" Install the Flatpak of \" + name + \", set it up there and capture again.\""
+  ],
+  "copy_unknown": [
+   "= \"Endstate could not ask the distribution which packages are installed: \" + note.Copy.Name + \". It does not know which copy of \" + name + \" is in use, so its preferences were not read.\" + kept + \" Check the package manager, then capture again.\""
+  ],
+  "current_version": [],
+  "deprecation_reason": [],
+  "desktop_change_refused": [
+   "Endstate did not change this desktop setting, because it cannot make or undo the change safely, or the desktop would ignore it."
+  ],
+  "desktop_database_unavailable": [
+   "= \"cannot inspect \"+name",
+   "= \"this user cannot read \"+name",
+   "the dconf user database header is unreadable or short",
+   "the dconf writer would reject the user database header"
+  ],
+  "desktop_entry": [],
+  "desktop_profile_unsupported": [
+   "= \"DCONF_PROFILE is set for \"+ns.who",
+   "= \"KDE ignores the user value of \"+s.target.Identity()+\" because \"+file+\" locks or localizes it\"",
+   "= \"a custom dconf profile exists, and only the system profile \"+s.host.SystemProfile+\" is supported\"",
+   "= \"cannot read the dconf profile \"+name",
+   "= \"the dconf profile \"+name+\" has another form than user-db:user followed by system databases\"",
+   "= \"this is a Plasma \"+major+\" session, and Endstate supports Plasma 5 and 6\"",
+   "the Plasma %d session supports only top-level boolean KConfig targets outside kdeglobals, and %s is not one",
+   "the administrator locked %s %s with the dconf lock %s"
+  ],
+  "desktop_runtime_unavailable": [
+   "%s failed with exit code %d",
+   "= \"XDG_RUNTIME_DIR is unset or relative for \"+who",
+   "= \"cannot run \"+subcommand",
+   "= \"the \"+name+\" command is not installed\"",
+   "= \"the \"+s.tool+\" command is not installed\"",
+   "= \"the bus did not name the owner of \"+kwin.busName",
+   "= \"the bus did not name the owner of \"+s.reader",
+   "= \"the user session bus exists but does not work: \"+err.Error()",
+   "GNOME Shell did not report its version",
+   "cannot create a file in the user runtime directory",
+   "cannot write a file in the user runtime directory",
+   "the dconf writer has no owner on the session bus",
+   "the dconf writer is not available on the session bus"
+  ],
+  "desktop_schema_unavailable": [
+   "%s %s is not an installed boolean key",
+   "%s is not installed at %s",
+   "= \"Endstate knows no description of the settings in \"+s.target.File",
+   "= \"cannot read \"+label+\", which describes the settings of \"+s.target.File",
+   "= \"the file \"+label+\", which describes the settings of \"+s.target.File+\", is not installed\"",
+   "= \"the installed release has no setting \"+s.target.Identity()",
+   "= \"the installed release stores \"+s.target.Identity()+\" as \"+entry.Type+\", not as \"+s.target.Type"
+  ],
+  "desktop_scope_unproven": [
+   "= \"HOME is unset or relative for \"+who",
+   "= \"KWin \"+version+\" runs in a session that states Plasma \"+text",
+   "= \"XDG_CONFIG_DIRS holds an empty or relative entry for \"+s.reader",
+   "= \"XDG_CONFIG_HOME is relative for \"+s.reader",
+   "= \"XDG_CONFIG_HOME is relative for \"+who",
+   "= \"XDG_DATA_DIRS holds an empty or relative entry for \"+ns.who",
+   "= \"cannot read \"+filepath.Base(file.path)+\" in the KDE configuration cascade\"",
+   "= \"cannot read \"+s.label(layer)+\" to prove that no lower layer defines \"+s.target.Identity()",
+   "= \"cannot read the parent of \"+s.reader",
+   "= \"cannot read the process of \"+s.reader",
+   "= \"cannot resolve the configuration directory for \"+who",
+   "= \"cannot resolve the dconf user database for \"+who",
+   "= \"cannot tell whether the parent of \"+s.reader+\" is the systemd user manager\"",
+   "= \"the bus did not identify \"+s.reader",
+   "= \"the desktop reads another configuration directory than the writer tool does, so the lower layers of \"+s.target.File+\" cannot be proven\"",
+   "= \"the environment of \"+s.reader+\" and of its parent are both unreadable\"",
+   "= \"the environment of \"+s.reader+\" is incomplete\"",
+   "= \"the parent of \"+s.reader+\" changed while it was inspected\"",
+   "= \"the parent of \"+s.reader+\" is the systemd user manager, whose environment can be stale\"",
+   "= \"the process of \"+s.reader+\" belongs to another user than the bus reports\"",
+   "KWin did not state a release version",
+   "KWin did not state its version",
+   "cannot read the dconf writer's process",
+   "cannot rule out a custom dconf profile",
+   "dconf did not open the user database on its own",
+   "the bus did not identify the dconf writer",
+   "the bus did not identify the systemd user manager",
+   "the dconf command is not the distribution's own, so it cannot report the locks of the system databases",
+   "the dconf writer and this process use different configuration directories",
+   "the dconf writer changed while it was inspected",
+   "the dconf writer runs as another user",
+   "the dconf writer's environment is incomplete or belongs to another process",
+   "the desktop and this process use different configuration directories"
+  ],
+  "desktop_settings_not_read": [
+   "The desktop settings of this computer were not read, because this capture runs outside a graphical session. To include the settings of GNOME or Plasma, run the capture from that desktop."
+  ],
+  "desktop_value_unsupported": [
+   "%s %s holds a value that is not a boolean"
+  ],
+  "destination_exists": [
+   "directory destination already exists"
+  ],
+  "detected": [
+   "Detected %s",
+   "catalog module resolved"
+  ],
+  "developer_name": [],
+  "disable_reason": [],
+  "disk_full": [
+   "= \"The disk has too little space for the update of \" + a.title() + \".\" + stays"
+  ],
+  "downgrade_unsupported": [
+   "Settings cannot be restored to an older configuration generation."
+  ],
+  "dry_run": [
+   "= \"Would delete created target\"+keptFolderNote(result.KeptParent, true)",
+   "Would activate home-manager configuration",
+   "Would restore from backup"
+  ],
+  "duplicate_capture_id": [],
+  "duplicate_id": [
+   "config set %q contains duplicate generation id %q",
+   "duplicate config set id %q",
+   "duplicate instance detector id %q"
+  ],
+  "duplicate_membership": [],
+  "duplicate_migration_edge": [
+   "config set %q has duplicate migration edge %q -> %q"
+  ],
+  "duplicate_module_id": [
+   "duplicate config module id %q found at %s, skipping"
+  ],
+  "duplicate_package": [
+   "= \"same package as \"+owner",
+   "Shares one package with another app"
+  ],
+  "duplicate_settings": [],
+  "earlier_settings_kept": [
+   "The save keeps %s that Endstate does not save any more, for example because they can hold a login: %s."
+  ],
+  "earlier_settings_left_out": [
+   "The new save does not have %s any more. Endstate does not save them now, for example because they can hold a login: %s. An earlier save that you kept still has them.",
+   "The new save does not have these %s any more: %s. This run read the settings on this computer instead. An earlier save that you kept still has them.",
+   "The new save does not have these earlier settings of %s any more, because this run read its settings anew and did not find them on this computer, or could not read them: %s. An earlier save that you kept still has them."
+  ],
+  "earlier_settings_not_found": [
+   "This run got no settings of %s from this computer, so the save keeps the earlier ones."
+  ],
+  "earlier_settings_unchecked": [
+   "The save keeps earlier settings of %s that no module of Endstate reads any more, so nobody checked them for passwords and logins: %s.",
+   "The save keeps files and values that no module of Endstate describes, so nobody checked them for passwords and logins: %s.",
+   "The save keeps its earlier settings of %s, and this Endstate has no rules for them, so nobody checked them for passwords and logins.",
+   "The save still has files or values under entries that name no app, and they can hold a login: %s."
+  ],
+  "edge_operation": [],
+  "edge_validation": [],
+  "empty_capture_id": [],
+  "empty_list": [],
+  "empty_target_instance_id": [],
+  "endstate_extensions": [],
+  "endstate_itself": [],
+  "eval_failed": [],
+  "excluded_by_profile": [
+   "Excluded by the destination profile"
+  ],
+  "excluded_preferences_left_out": [
+   "The preferences of %s left the save with %s, because Endstate cannot bring them back for %s."
+  ],
+  "excluded_same_app_left_out": [
+   "%s left the save too, because it is the same app as %s."
+  ],
+  "excluded_settings_kept": [
+   "The save keeps the settings of %s, because this stays and uses them too: %s. To leave them out, add %s to --exclude."
+  ],
+  "export_version": [],
+  "external_home_manager": [],
+  "fail": [],
+  "failed": [
+   "= err.Error()",
+   "= gerr.Error()",
+   "decrypt failed",
+   "sha256 mismatch"
+  ],
+  "file_conflict": [
+   "Not installed: %s already provides one of its files. Keep only one of the two."
+  ],
+  "file_expectations_unavailable": [
+   "Declared file contents are unverified because the activation has no recorded file expectations"
+  ],
+  "file_names_other_system": [],
+  "filtered": [
+   "= action.PlannedAction",
+   "= item.Message",
+   "= l.spec.unavailable",
+   "= lane.err.Error()",
+   "= message",
+   "= route.err.Error()",
+   "= spec.unavailable",
+   "No linux/darwin package ref"
+  ],
+  "first_start_needed": [
+   "= set.CauseDetail",
+   "This application makes its settings folder at the first start, and the folder is not there yet."
+  ],
+  "fish_variables": [],
+  "for_another_system": [
+   "This entry of the setup can run only on Windows. Change it for %s, or take it out."
+  ],
+  "generation_history_accepted_fingerprint_duplicate": [],
+  "generation_history_accepted_fingerprint_invalid": [],
+  "generation_history_accepted_fingerprint_not_recorded": [],
+  "generation_history_current_fingerprint_accepted": [],
+  "generation_history_current_fingerprint_invalid": [],
+  "generation_history_current_fingerprint_missing": [],
+  "generation_history_current_identity_missing": [],
+  "generation_history_duplicate_fingerprint": [],
+  "generation_history_duplicate_identity": [],
+  "generation_history_historical_fingerprint_not_accepted": [],
+  "generation_history_invalid_fingerprint": [],
+  "generation_history_invalid_identity": [],
+  "generation_history_invalid_json": [],
+  "generation_history_missing_fingerprint": [],
+  "generation_history_missing_generations": [],
+  "generation_history_read_failed": [],
+  "generation_history_unsorted_fingerprint": [],
+  "generation_history_unsorted_identity": [],
+  "generation_history_unsupported_schema": [],
+  "generation_selection_failed": [],
+  "guard_budget": [],
+  "guard_changed": [],
+  "handler_overridden": [],
+  "handler_unavailable": [],
+  "held_by_package_manager": [],
+  "held_in_save": [],
+  "historical_settings_omitted": [
+   "Some previously recorded settings were omitted because they could not be scoped or bundled for this capture.",
+   "The recorded settings of the chosen apps could not be brought up to date, so the earlier save's stay."
+  ],
+  "history_order_unknown": [],
+  "home_files_would_be_removed": [
+   "= set.CauseDetail",
+   "Activating only the selected settings would remove files of the active Home Manager configuration."
+  ],
+  "home_manager_collision_check_incomplete": [
+   "Preview checked only some Home Manager targets. Run apply for the complete collision check."
+  ],
+  "home_manager_import_required": [
+   "These captured settings require an import into the declared Home Manager configuration."
+  ],
+  "home_manager_not_evaluated": [
+   "= homeManagerNotEvaluatedMessage",
+   "This setup brings its own Home Manager configuration. The preview did not evaluate it, because that can run code and contact other computers. So it did not check the configuration, nor the captured settings that Home Manager places. Read the configuration before you run apply."
+  ],
+  "home_manager_ownership_preserved": [
+   "The previously recorded settings configuration was kept; independently detected settings were not added beside it."
+  ],
+  "home_manager_provenance_unavailable": [
+   "The active Home Manager declaration could not be recovered from matching source provenance."
+  ],
+  "home_manager_registry_unavailable": [
+   "The reviewed Linux settings registry is unavailable; installed settings cannot be captured through Home Manager."
+  ],
+  "home_manager_secrets_not_placed": [
+   "The setup names secrets for Home Manager, but this run has no configuration that would place them, so they do not come."
+  ],
+  "host_check_unavailable": [
+   "= \"Endstate could not ask Flatpak which apps are installed: \" + err.Error() + \". A Flatpak could not be ruled out. This run treats an app that Flatpak did not report as not installed.\"",
+   "= message"
+  ],
+  "host_provided": [
+   "= hostProvidedMessage(hp.via)",
+   "= message"
+  ],
+  "id_ecdsa": [],
+  "id_ed25519": [],
+  "id_rsa": [],
+  "id_token_signing_alg_values_supported": [],
+  "import_generated_module": [],
+  "in_earlier_save": [
+   "This setting of %s is from Windows, and this save was last made on %s. The earlier save from Windows has it. Open that save here to bring it back."
+  ],
+  "include_outside_setup": [
+   "= message"
+  ],
+  "incompatible_packages": [],
+  "ini_destination_exists": [],
+  "ini_key_missing": [
+   "INI key %q in section %q does not exist"
+  ],
+  "ini_source_missing": [],
+  "input_provenance_unavailable": [
+   "= \"Package \" + id + \" has no portable immutable source; its native runtime reference was omitted.\"",
+   "= \"Package \" + name + \" was left out, because its address can hold a password or a token. Add it again with an address without one.\"",
+   "= \"The Home Manager \" + what + \" left out, because an address there can hold a password or a token. Add it again without one.\"",
+   "The installed native runtime entry has no portable immutable source.",
+   "The native runtime entry has no portable immutable source."
+  ],
+  "insecure": [],
+  "install_failed": [
+   "= detectErr.Error()",
+   "= entry.detectErr.Error()",
+   "= err.Error()",
+   "= failedMessage(exitCode, version)",
+   "= installErr.Error()",
+   "= item.Message",
+   "= message",
+   "= msg",
+   "Home-manager configuration activation failed",
+   "brew did not exit normally: %v",
+   "winget did not exit normally: %v"
+  ],
+  "installed": [
+   "to install"
+  ],
+  "installed_versions": [],
+  "installer_busy": [
+   "= \"Windows was busy with another installation. Try again when it has ended.\" + stays"
+  ],
+  "installer_closed": [],
+  "installer_running": [],
+  "instance_discovery_failed": [],
+  "interrupted_restore_undone": [
+   "= message"
+  ],
+  "invalid_across": [],
+  "invalid_catalog": [],
+  "invalid_former_target": [
+   "= message"
+  ],
+  "invalid_generation_order": [
+   "generation %q in config set %q must have positive order",
+   "generations %q and %q in config set %q share order %d"
+  ],
+  "invalid_home_manager_adapter_binding": [
+   "homeManagerAdapter requires a Linux variant, stable ids, and a lowercase SHA-256 reviewFingerprint"
+  ],
+  "invalid_id": [
+   "%s id %q is not stable lowercase identifier syntax",
+   "a module name cannot start with '_': a restore filter reserves such words",
+   "a module with capture or restore work must match on winget, chocolatey or pathExists; exe and uninstallDisplayName do not participate in matching, so the module could never attach",
+   "matches must have at least one of: winget, chocolatey, exe, uninstallDisplayName, pathExists",
+   "missing or empty 'displayName' field",
+   "missing or empty 'id' field"
+  ],
+  "invalid_ini_address": [],
+  "invalid_ini_value": [
+   "ini-set value must be a string"
+  ],
+  "invalid_instance_detector": [
+   "config.instanceDetectors must contain at least one detector",
+   "desktop detector requires schema-v3 Linux endstate-restore target",
+   "desktop detector: %v",
+   "non-desktop detector has desktop target",
+   "package detector %q cannot declare glob or versionPattern",
+   "path detector %q requires glob"
+  ],
+  "invalid_json": [
+   "invalid JSON in %s: %v"
+  ],
+  "invalid_json_path": [],
+  "invalid_json_value": [],
+  "invalid_migration_edge": [
+   "config set %q migration %q -> %q is not forward by generation order",
+   "config set %q migration[%d] has same source and target %q"
+  ],
+  "invalid_migration_operation": [
+   "config set %q migration %q -> %q has no operations"
+  ],
+  "invalid_migration_path": [],
+  "invalid_placeholder": [
+   "path detector %q glob: %v"
+  ],
+  "invalid_platform": [
+   "Package catalogue unavailable for Linux identity resolution.",
+   "platforms.%s.equivalents: host package equivalents are read with Linux distribution tools only",
+   "platforms.%s.equivalents: unsupported package manager %q (apt, dnf, pacman or zypper)",
+   "platforms.%s.install: Nix ref %q must be a bare attribute name, without a flake reference",
+   "platforms.%s.install: ref %q must not start with \"-\"",
+   "platforms.%s.install: ref %q names every package in Chocolatey",
+   "platforms.%s.install: ref is required",
+   "platforms.%s.install: unsupported driver %q",
+   "platforms.%s.otherCopies: name a snap, a Nix program or a folder below HOME, on Linux only",
+   "platforms.%s.restore: %q is Windows-only (a registry type or a %%VAR%% path)",
+   "platforms.%s.restore: Flatpak target %q must sit under %s",
+   "platforms.%s.verify: %q is Windows-only (a registry type or a %%VAR%% path)",
+   "platforms.%s.verify: %q verifies an optional restore target",
+   "platforms.%s: class %q requires a note",
+   "platforms.%s: class is required (exact, lossy or unsupported)",
+   "platforms.%s: unknown class %q (exact, lossy or unsupported)",
+   "platforms.%s: unsupported target OS (supported: %s)",
+   "platforms.windows: restore and verify belong in the module's own restore and verify",
+   "portableSettings: %s",
+   "requiresUnfree needs a Nix target"
+  ],
+  "invalid_platform_mapping": [
+   "platform %q mapping %q: %s"
+  ],
+  "invalid_realization": [
+   "platform %q must declare realization home-manager or endstate-restore"
+  ],
+  "invalid_registry_target": [],
+  "invalid_registry_value": [],
+  "invalid_request": [],
+  "invalid_setting": [],
+  "invalid_stage_request": [],
+  "invalid_validation": [
+   "desktop capture requires an authored generation",
+   "desktop generation: %v",
+   "desktop restore requires an authored generation",
+   "settings-codec validation must identify one reviewed copy target with matching optionality"
+  ],
+  "invalid_version_pattern": [
+   "generation %q: %v",
+   "path detector %q: %v"
+  ],
+  "invalid_version_range": [
+   "generation %q has invalid versionRange %q: %v"
+  ],
+  "invalid_version_selector": [
+   "generation %q selector %d must declare exactly one of versionRange or versionPattern"
+  ],
+  "invalid_xcu_value": [],
+  "inventory_incomplete": [],
+  "inventory_union_skipped": [
+   "= message",
+   "The installed-software list was not added, because without an answer from Winget nobody can say which of its entries belong to a package."
+  ],
+  "io_error": [],
+  "journal_completion_failed": [
+   "The restore journal could not record transaction completion."
+  ],
+  "journal_intent_failed": [
+   "The restore journal could not be written before target changes began."
+  ],
+  "json_destination_exists": [],
+  "json_parent_missing": [],
+  "json_path_missing": [
+   "JSON path %q does not exist"
+  ],
+  "json_source_missing": [],
+  "jwks_uri": [],
+  "kept": [],
+  "left_out": [],
+  "left_out_joined": [
+   "Endstate found that these two are one app: %s, which the save has, and %s, which the save left out. The app stays in the save."
+  ],
+  "legacy_journal_registration_failed": [],
+  "legacy_unverified": [
+   "Compatibility unknown",
+   "The compatibility of these settings could not be verified."
+  ],
+  "link_unsupported": [],
+  "lock_unavailable": [],
+  "malformed_ini": [
+   "line %d"
+  ],
+  "malformed_json": [],
+  "malformed_mapping": [],
+  "malformed_xcu": [],
+  "manual_required": [
+   "= \"Not found at \"+expanded"
+  ],
+  "mapped_target_incompatible": [
+   "= set.CauseDetail",
+   "The selected target instance is not compatible with these settings."
+  ],
+  "mapped_target_not_detected": [
+   "The selected target instance is no longer detected."
+  ],
+  "mapping_missing": [
+   "No reviewed portable package mapping exists for this installed application."
+  ],
+  "materialization_failed": [],
+  "may_be_left_out": [],
+  "migration_cycle": [
+   "config set %q migration graph contains a cycle"
+  ],
+  "migration_path_missing": [
+   "No supported migration path exists between the source and target generations."
+  ],
+  "min_kdf_params": [],
+  "missing": [
+   "= item.Message",
+   "= result.Error",
+   "Captured configuration is missing from its target.",
+   "Declared Home Manager file is missing: %s",
+   "It was not found after the run.",
+   "Missing - not installed",
+   "Missing after apply",
+   "Missing at %s",
+   "Required source not in export",
+   "The native package is not installed.",
+   "Will be installed"
+  ],
+  "missing_config_set": [
+   "config set %q must contain at least one generation",
+   "config.sets must contain at least one config set"
+  ],
+  "missing_migration_validation": [
+   "config set %q migration %q -> %q requires validation"
+  ],
+  "missing_module": [],
+  "missing_platform": [
+   "platform %q is not supported",
+   "schema-v3 module must declare at least one platform variant"
+  ],
+  "missing_target": [
+   "= \"System path not found: \"+target"
+  ],
+  "missing_validation_sidecar": [],
+  "mixed_platform_declarations": [
+   "schema-v3 module cannot mix platforms with top-level matches, capture, restore, verify, secrets, or config"
+  ],
+  "module_catalog_unavailable": [
+   "No config module catalog resolved; this capture records installed apps but none of their settings. Re-run 'endstate bootstrap' to install the catalog, or set ENDSTATE_ROOT to a checkout.",
+   "the module catalog could not be loaded, so apps without a %s ref were not placed"
+  ],
+  "module_schema_version_required": [
+   "config generations require moduleSchemaVersion 2"
+  ],
+  "name_not_on_windows": [],
+  "name_too_long": [],
+  "native_ambiguous": [
+   "Several repository packages match this target"
+  ],
+  "native_approval_unavailable": [
+   "= \"Cannot commit the exact package preview; nothing changed. Preview again with native --ref \" + r.Ref + \" --dry-run\""
+  ],
+  "native_metadata_missing": [
+   "No matching native package for this distribution and architecture"
+  ],
+  "native_missing": [
+   "No matching package in the configured repositories"
+  ],
+  "native_preview_required": [
+   "= \"Use native --ref \" + r.Ref + \" --dry-run to check the separate administrator transaction\""
+  ],
+  "native_unknown": [
+   "PackageKit could not establish the package state"
+  ],
+  "needs_administrator": [
+   "= \"Your account may not update \" + a.title() + \".\" + stays"
+  ],
+  "needs_answer": [],
+  "needs_full_look": [],
+  "network": [],
+  "network_path_not_checked": [
+   "= \"Source on a network share, outside the export folder, not checked: \"+entry.Source",
+   "= networkPathNotCheckedMessage(expanded)",
+   "= networkPathNotCheckedMessage(path)",
+   "Verify checks paths on a network share: %s. It does not check them with --no-restore, or with --only or a restore filter unless the filter contains %s."
+  ],
+  "new_version_unknown": [],
+  "nix_user": [],
+  "no_match": [],
+  "no_package_identity": [
+   "= \"No package identity to map onto \" + p.goos"
+  ],
+  "no_place_on_this_system": [
+   "Another file of the save goes to the same place on %s, so this one of %s stays.",
+   "Endstate does not bring settings files of %s from %s to Windows yet."
+  ],
+  "no_restore": [],
+  "no_save": [],
+  "no_version": [],
+  "not_asked": [],
+  "not_attempted": [],
+  "not_authorized": [],
+  "not_available": [],
+  "not_checked": [
+   "= notAskedMessage(a.Source)",
+   "Endstate did not check these settings, because they are not chosen and the answer is not on this computer."
+  ],
+  "not_compared": [
+   "Endstate could not read its catalogue of apps, so it compared nothing. Install Endstate again, then repeat this step."
+  ],
+  "not_enough_space": [],
+  "not_found": [],
+  "not_held": [],
+  "not_in_profile": [],
+  "not_installed": [],
+  "not_needed": [],
+  "not_offered": [
+   "= \"The source no longer has this version of \" + a.title() + \". Look for updates again.\" + stays"
+  ],
+  "not_readable": [],
+  "not_required": [],
+  "not_restored": [
+   "%s was not restored in this run, so its captured value was not checked"
+  ],
+  "not_run": [],
+  "not_saved": [
+   "A new save leaves out this part of the settings of %s, so it does not come to %s."
+  ],
+  "not_started": [],
+  "not_supported": [],
+  "nothing_to_save": [],
+  "old_tokens": [],
+  "older_save": [],
+  "only_another_folder_fits": [
+   "= set.CauseDetail",
+   "These settings fit only a folder that they do not go into by themselves."
+  ],
+  "only_settings_left_out": [
+   "= message"
+  ],
+  "optional_driver_unavailable": [
+   "= message",
+   "Optional capture driver %s is unavailable: %v"
+  ],
+  "optional_missing": [
+   "Optional source not in export"
+  ],
+  "ordinary_discovery_failed": [
+   "Ordinary Linux application sources could not be read; the Endstate-managed profile was captured on its own."
+  ],
+  "other_computer": [],
+  "other_copy_installed": [
+   "%[1]s counts as installed because %[2]s is, so Endstate installs no other copy. It does not know where that package keeps its settings, so it writes no preferences of %[1]s. To use the Flatpak, run \"flatpak install flathub %[3]s\", then apply again."
+  ],
+  "other_source": [],
+  "other_system": [],
+  "other_version_chosen": [
+   "= set.CauseDetail",
+   "Endstate restored another saved version of these settings."
+  ],
+  "output_limit_exceeded": [],
+  "outside_export": [
+   "= \"Source is outside the export folder: \"+entry.Source",
+   "= message"
+  ],
+  "package_catalog_unavailable": [
+   "Linux package mapping catalogue unavailable; installed apps cannot be made portable. Run endstate bootstrap to install it."
+  ],
+  "package_manager_itself": [],
+  "package_path": [],
+  "packages_kept": [
+   "Endstate removes no apps of this run, because a preference of this run is kept. Uninstall them yourself if you no longer need them."
+  ],
+  "pass": [],
+  "path_not_found": [],
+  "path_validation": [],
+  "payload_integrity_failed": [
+   "Captured payload is unavailable.",
+   "The captured settings payload failed integrity verification."
+  ],
+  "pin_not_supported": [
+   "--pin holds no version here, because Nix, Homebrew and Flatpak cannot install an exact version. The save has the version of each app that it could read, as information only."
+  ],
+  "pinned_version_dropped": [
+   "The save has this package now, and no longer version %s from %s."
+  ],
+  "pinned_version_kept": [
+   "The save keeps its package from %s and version %s.",
+   "The save keeps version %s."
+  ],
+  "platform_mapping_missing": [
+   "No supported mapping exists between the source and target platforms."
+  ],
+  "playback_discovery_failed": [],
+  "playback_unavailable": [],
+  "possible_duplicate": [
+   "%s is listed twice in the manifest: once for %s and once for %s. Endstate kept both entries and handles each one with its own package manager. If they are the same app, remove one entry so it is managed only once.",
+   "%s was found twice: once through %s and once through %s. Endstate kept both entries in the capture. If they are the same app, remove one entry from the manifest so only one package manager installs it."
+  ],
+  "present": [],
+  "process_observation_failed": [
+   "= \"Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences are not written. Restart the computer, leave %[1]s closed, then \"+again+\" from a terminal that is not in a sandbox or container.\"",
+   "= \"Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences were not undone. Restart the computer, leave %[1]s closed, then undo again from a terminal that is not in a sandbox or container.\"+stays",
+   "Endstate could not read the list of running apps, so it cannot tell whether the application is closed."
+  ],
+  "profile_json": [],
+  "profile_path_conflict": [
+   "= \"Existing commands take precedence: \" + strings.Join(result.Conflicts, \", \")"
+  ],
+  "profile_path_pending": [
+   "Apply will update the command links in ~/.local/bin."
+  ],
+  "profile_path_unavailable": [
+   "Endstate could not check or update links to the managed tools."
+  ],
+  "profile_read": [],
+  "provenance_write_failed": [
+   "Endstate could not write the history of this run into %s, so it cannot undo its installs. Check that the disk has space and that you can write there."
+  ],
+  "raw_msg": [],
+  "reboot_required": [],
+  "recovery_failed": [
+   "Configuration restore recovery failed."
+  ],
+  "recovery_required": [
+   "= set.CauseDetail",
+   "A previous config restore requires recovery before new changes can begin.",
+   "Configuration restore recovery is required."
+  ],
+  "remote_failed": [],
+  "repo_id": [],
+  "request_validation": [],
+  "required_file_missing": [],
+  "restore_disabled": [],
+  "restore_entries_not_selected": [
+   "= message + whatStays(count, held)",
+   "This run does not restore these settings of %s: %s. This version of Endstate does not know them as settings of this app on this system. %s"
+  ],
+  "restore_entries_unattributed": [
+   "= \"This profile's saved settings could not be matched to any known app, \" +"
+  ],
+  "restore_entry_beside_module": [
+   "= target + \" is not restored, because an app of this setup has its settings at that place, in it or around it. It stays in the setup.\""
+  ],
+  "restore_failed": [
+   "= result.Error"
+  ],
+  "restore_filter_unknown_module": [
+   "= \"--restore-filter names \" + id + \", which is not a module in the catalog, so it scopes no check.\""
+  ],
+  "restore_filtered": [
+   "This config set was excluded by the restore filter."
+  ],
+  "restore_not_enabled": [
+   "= set.Resolution.Message",
+   "Settings restore is not enabled for this invocation."
+  ],
+  "restore_stopped_early": [
+   "= describeStoppedRestore(stopped, step, dryRun)"
+  ],
+  "restore_without_module": [
+   "%d restore entries name no settings module. With restore on, apply writes to: %s"
+  ],
+  "restored_before_first_start": [
+   "= \"Endstate found no sign that LibreOffice was started on this computer. Its first start can replace what this setup writes into its profile: \" +"
+  ],
+  "revert_pending": [],
+  "reverted": [],
+  "rollback_failed": [],
+  "rolled_back": [],
+  "run_stopped": [],
+  "same_app": [],
+  "save_again": [
+   "Make a new save on the old computer with the present version of Endstate. It has the settings files of %s in the form that comes to %s.",
+   "The name of this file of %s is too long for Linux, so a save with it cannot be set up there. Give the file a shorter name and make a new save."
+  ],
+  "saves_damaged": [],
+  "saves_newer": [],
+  "setting_conflict": [
+   "= set.CauseDetail",
+   "= target + \" \" + keptSettingReason + \".\"",
+   "A desktop setting of this config set changed after an interrupted restore, so this command leaves it as it is."
+  ],
+  "setting_owner_unavailable": [
+   "= \"Endstate could not ask the distribution which packages are installed: \" + note.Copy.Name + \". It does not know which copy of \" + name + \" is in use, so its preferences were not read.\" + kept + \" Check the package manager, then capture again.\"",
+   "= \"Flatpak apps could not be listed, so the preferences of \" + name + \" were not read.\" + kept + \" Check that \\\"flatpak list\\\" works, then capture again.\"",
+   "= \"This capture covers only the chosen apps, so the preferences of \" + name + \" were not read.\" + kept + \" To read them, capture again without --only.\"",
+   "= \"This capture did not list the Flatpak apps, so the preferences of \" + name + \" were not read.\" + kept + \" Add flatpak to --drivers, then capture again.\"",
+   "= name + \" is installed from a source that Endstate does not know. Endstate does not read the preferences of that copy.\" + kept + \" Install the Flatpak of \" + name + \", set it up there and capture again.\"",
+   "= name + \" was not found with the chosen --drivers, so its preferences were not read.\" + kept + \" To look everywhere, capture again without --drivers.\"",
+   "= name + \" was not found, so its preferences were not read.\" + kept + \" To leave them out, capture without --update.\""
+  ],
+  "setting_target_changed": [
+   "Endstate no longer writes %s of %s where the run wrote it, so this was not undone. Endstate left the value as it is."
+  ],
+  "setting_unavailable": [
+   "This version of Endstate does not carry %s of %s from this system, so the transfer leaves %s out. Set %s again on the new system."
+  ],
+  "setting_unreadable": [
+   "%s sets %s to %s that Endstate does not carry, so the transfer leaves %s out. Set %s again on the new system.",
+   "Could not read %s of %s.%s %s"
+  ],
+  "setting_value_not_carried": [],
+  "setting_write_failed": [],
+  "settings_adapter_excluded": [],
+  "settings_adapter_missing": [],
+  "settings_adapter_review_stale": [],
+  "settings_adapter_unbound": [],
+  "settings_catalog_unavailable": [
+   "= message"
+  ],
+  "settings_codec_unavailable": [],
+  "settings_content_policy_unavailable": [],
+  "settings_content_unsupported": [
+   "This settings file contains content outside its reviewed portable policy."
+  ],
+  "settings_file_missing": [
+   "= \"This computer has no settings file with the preferences of \" + name + \", so they were not read.\" + kept + \" To leave them out, capture without --update.\""
+  ],
+  "settings_file_moved": [],
+  "settings_generation_missing": [],
+  "settings_linux_variant_missing": [],
+  "settings_module_mismatch": [],
+  "settings_not_saved": [
+   "Not all settings of %s could be saved."
+  ],
+  "settings_package_mismatch": [],
+  "settings_path_unavailable": [
+   "A reviewed settings coordinate could not be resolved."
+  ],
+  "settings_path_unreadable": [
+   "A reviewed settings path exists but could not be inspected.",
+   "A reviewed settings path exists but could not be read consistently."
+  ],
+  "settings_path_unsafe": [
+   "A reviewed settings path was skipped because it is linked, non-regular, or too large."
+  ],
+  "settings_secret_boundary": [],
+  "settings_strategy_unavailable": [
+   "The declared settings writer is unavailable for this config set."
+  ],
+  "settings_target_excluded": [],
+  "settings_target_mismatch": [],
+  "setup_required": [],
+  "skip": [],
+  "skipped": [],
+  "skipped_missing_source": [
+   "Not included in the saved setup"
+  ],
+  "skipped_up_to_date": [
+   "Already up to date"
+  ],
+  "snap_command_evidence_unavailable": [
+   "Some Snap entries did not expose runnable application metadata and were left out."
+  ],
+  "source_changed": [],
+  "source_descendant": [
+   "target is the source or its descendant"
+  ],
+  "source_failed": [
+   "= status.Message",
+   "This application source could not be read."
+  ],
+  "source_generation_definition_changed": [
+   "The captured generation fingerprint is not accepted by the current module."
+  ],
+  "source_generation_unknown": [
+   "The current module does not recognize the captured configuration generation."
+  ],
+  "source_integrity": [],
+  "source_inventory_dependencies": [
+   "Endstate does not install %d %s of the source computer by name: libraries, fonts or debug files that other programs bring. Add a font yourself if you miss one: %s"
+  ],
+  "source_inventory_unmapped": [
+   "%d %s behind, because Endstate knows none for %s on %s: %s"
+  ],
+  "source_missing": [],
+  "source_not_available": [
+   "This application source is not installed or available on this machine."
+  ],
+  "source_unreadable": [
+   "The package source %s could not be read, so its apps were not installed. It did not answer, or it holds no usable flake: %s",
+   "The package source %s could not be read, so this app was not installed."
+  ],
+  "sources_unavailable": [],
+  "spawn": [],
+  "stage_copy": [],
+  "stage_create": [],
+  "staged_integrity": [],
+  "staging_validation_failed": [
+   "= err.Error()",
+   "The staged settings failed validation before target changes began."
+  ],
+  "stand_in": [],
+  "start_time_unknown": [],
+  "stopped": [],
+  "store_source_unavailable": [
+   "= \"Microsoft Store source is unavailable: \" + err.Error()"
+  ],
+  "store_version_unpinned": [
+   "%d Microsoft Store package(s) were captured without exact version pins"
+  ],
+  "subscription_required": [],
+  "supported_envelope_versions": [],
+  "supported_kdf_algorithms": [],
+  "switched_off": [],
+  "target_changed_since_restore": [],
+  "target_collision": [
+   "This config set overlaps another selected restore target."
+  ],
+  "target_detection_failed": [
+   "Target detection failed, so compatibility could not be determined.",
+   "The Home Manager activation could not be checked against other selected settings writers."
+  ],
+  "target_kept": [],
+  "target_not_detected": [
+   "No target instance was detected for these settings."
+  ],
+  "target_overlap": [],
+  "target_state_unsupported": [],
+  "target_validation": [],
+  "target_validation_failed": [
+   "The restored target configuration failed validation."
+  ],
+  "this_computer": [],
+  "timed_out": [],
+  "to_install": [],
+  "to_update": [],
+  "too_large": [],
+  "two_copies": [],
+  "two_copies_installed": [
+   "%s is installed as a Flatpak and as %s, and both have a settings file. The transfer carries the preferences of the Flatpak. To carry the other copy's, uninstall the Flatpak and capture again.",
+   "= fmt.Sprintf(message, app.module.DisplayName, app.beside)"
+  ],
+  "unavailable": [],
+  "uncertain_match": [
+   "%s is left out. This has a similar name and stays in the save, because nothing proves that it is the same app: %s.",
+   "%s is new in the save. It only shares its name with %s, %s there too, because nothing proves that they are one app.",
+   "%s on this computer can be %s of the save, and nothing proves it. The save stays as it was and does not get this app a second time.",
+   "%s stays in the save as it was. It could be %s, and nothing proves it."
+  ],
+  "uncertain_match_left_out": [
+   "%s on this computer can be %s, which you left out of the save, and nothing proves it. It stays out too."
+  ],
+  "unfree": [],
+  "unfree_consent_required": [
+   "This package needs separate nonfree software consent"
+  ],
+  "unfree_scope": [],
+  "uninstall_list": [
+   "document root cannot be moved",
+   "source does not exist"
+  ],
+  "unknown_capture_id": [],
+  "unknown_generation": [
+   "= set.CauseDetail",
+   "The target version does not match a known configuration generation.",
+   "config set %q migration[%d] references unknown generation %q -> %q"
+  ],
+  "unknown_instance_detector": [
+   "instance detector %q uses unsupported type %q"
+  ],
+  "unknown_migration_operation": [],
+  "unknown_validation": [],
+  "unreachable": [
+   "= \"The source of \" + a.title() + \" did not answer. Check the connection to the internet, then try again.\" + stays"
+  ],
+  "unreadable": [
+   "Declared Home Manager file cannot be read: %s",
+   "Recorded Home Manager file expectations are invalid"
+  ],
+  "unreadable_module": [
+   "cannot read %s: %v",
+   "cannot read the %s module directory %s: %v"
+  ],
+  "unsafe_location": [],
+  "unsafe_path": [
+   "config set %q generation %q capture.files[%d].source: %v",
+   "config set %q generation %q restore[%d].target: %v",
+   "path detector %q glob traverses a parent directory",
+   "platform %q: %v",
+   "resolved host path must be a clean local absolute path",
+   "resolved host path must not require portable-path normalization"
+  ],
+  "unsafe_registry": [],
+  "unsafe_root": [],
+  "unsupported_file_type": [
+   "INI target is not a regular file",
+   "JSON target is not a regular file",
+   "destination is not a regular file",
+   "source is not a regular file or directory",
+   "source tree contains a special file",
+   "validation target is not a regular file"
+  ],
+  "unsupported_module_schema": [
+   "The current engine cannot safely interpret this module schema.",
+   "moduleSchemaVersion %d is not supported"
+  ],
+  "unsupported_operation": [],
+  "unsupported_restore": [],
+  "unsupported_validation": [
+   "codec and optional require settings-codec validation",
+   "settings-codec validation requires a rejecting codec and no foreign fields",
+   "unsupported validation %q"
+  ],
+  "update_by_hand": [],
+  "update_failed": [
+   "%q is not the name of one package",
+   "= \"The update of \" + a.title() + \" did not work.\" + stays",
+   "the version after the update cannot be read: %w"
+  ],
+  "update_stored": [],
+  "updates_itself": [],
+  "upload_uncertain": [],
+  "user_bin_not_on_path": [
+   "= message"
+  ],
+  "user_denied": [],
+  "validation_failed": [],
+  "validation_mapping": [],
+  "version_changed": [],
+  "version_drift": [
+   "= item.Message",
+   "= message",
+   "Version drift: installed %s, want %s",
+   "installed %s, want %s"
+  ],
+  "version_not_read": [],
+  "version_not_supported": [],
+  "version_unchanged": [
+   "= \"The update of \" + a.title() + \" ended without an error, and there is no new version.\" + stays",
+   "= \"The update of \" + a.title() + \" ended without an error, but Endstate could not read which version is installed now.\""
+  ],
+  "winget_details_unavailable": [
+   "Winget gave its list of apps, and not the details of each one. Without them, nobody can say which entries of the installed-software list belong to its packages."
+  ],
+  "winget_source_unavailable": [
+   "= \"WinGet community source is unavailable: \" + err.Error()"
+  ],
+  "with_endstate": [],
+  "withheld": [],
+  "would_configure": [],
+  "would_export": [],
+  "would_revert": [],
+  "write_failed": [],
+  "x86_64": []
+ }
+}

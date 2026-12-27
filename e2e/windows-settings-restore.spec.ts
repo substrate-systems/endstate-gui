@@ -1,17 +1,17 @@
 import { test, expect } from '@playwright/test';
 import { installEngineMocks } from './helpers/mock-engine';
-import { openApp } from './helpers/ui-mode';
+import { bringSettings, installButton, openApp, openSetupOf, openSetupPart, runSetup } from './helpers/ui-mode';
 
 /**
  * A Windows setting belongs to no app. Choosing one for restore must reach the
- * engine as its full module ID, and its results must list under their own
- * "Windows settings" heading with counts equal to the rows.
+ * engine as its full module ID, and its results must stand behind the
+ * line with counts equal to the rows.
  *
  * Events follow the engine's registry-set shape: a `windows-settings.<name>`
  * module, no source file, and a target that names one registry value. Engine
  * 2.32.0 adds a human `label`; the failed item has none, as from an older engine.
  */
-test('a chosen Windows setting reaches the engine by full ID and its results list under Windows settings', async ({ page }) => {
+test('a chosen Windows setting reaches the engine by full ID and its results have their counts', async ({ page }) => {
   await installEngineMocks(page, {
     settings: { dryRunEnabled: false, dryRunDefaultCorrected: true },
   });
@@ -31,7 +31,7 @@ test('a chosen Windows setting reaches the engine by full ID and its results lis
     ];
     (window as any).__restoreFilters = [];
 
-    (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+    (window as any).__ENDSTATE_MOCK_ENGINE__ = (window as any).__E2E_MOCK_KIT__.engine({
       runEndstateStreaming: async (
         _settings: any,
         command: string,
@@ -75,36 +75,38 @@ test('a chosen Windows setting reaches the engine by full ID and its results lis
           configModuleMap: {},
         });
       },
-    };
+    });
   });
 
   await openApp(page);
-  await page.locator('[data-testid="intent-setup"]').click();
-  await page.locator('[data-testid="profile-card-test-profile"]').click();
-  await expect(page.locator('text=Preview complete')).toBeVisible({ timeout: 10000 });
-  await expect(page.getByText('This profile includes settings for 1 app and 2 Windows settings')).toBeVisible();
+  // The smallest window: every button of the setup and of its result stays in sight.
+  await page.setViewportSize({ width: 800, height: 600 });
+  await openSetupOf(page);
+  await expect(page.getByText('The settings of 1 app and 2 Windows settings can come along')).toBeVisible();
 
-  await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
+  await bringSettings(page);
+  // The settings of an app come with the choice. Settings that change this computer itself wait for a tick.
+  await openSetupPart(page, /ettings of /);
+  await page.getByTestId('config-module-toggle-all').first().click();
   const windowsChoices = page.locator('[data-testid="config-module-selector-windows"]');
-  await windowsChoices.getByRole('button', { name: 'Select all' }).click();
-  await page.locator('[data-testid="setup-flow-apply"]').click();
+  await expect(windowsChoices.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await windowsChoices.getByRole('button', { name: /^Tick all/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(installButton(page)).toBeInViewport({ ratio: 1 });
+  await runSetup(page);
+  for (const name of ['Done', 'Undo the settings']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
 
-  await expect(page.getByText('Setup completed with errors')).toBeVisible({ timeout: 15000 });
+  // The preview has what was ticked when it ran. The ticks changed, so a second one comes before the setup.
   expect(await page.evaluate(() => (window as any).__restoreFilters)).toEqual([
+    'apps.notepad-plus-plus',
+    'windows-settings.keyboard,windows-settings.personalization',
     'windows-settings.keyboard,windows-settings.personalization',
   ]);
-  await expect(page.getByRole('button', { name: '3 settings (1 failed)' })).toBeVisible();
-
-  // The failure leads, with its reason, outside the list; the others stay
-  // under their heading by label alone.
-  const attention = page.getByRole('group', { name: 'Needs attention' });
-  await expect(attention.getByText('FAILED', { exact: true })).toHaveCount(1);
-  await expect(attention.getByText("Couldn't restore this setting")).toBeVisible();
-  const windowsResults = page.getByRole('group', { name: 'Windows settings' });
-  await expect(windowsResults.getByText('RESTORED', { exact: true })).toHaveCount(1);
-  await expect(windowsResults.getByText('UP TO DATE', { exact: true })).toHaveCount(1);
-  await expect(windowsResults.getByText('FAILED', { exact: true })).toHaveCount(0);
-  await expect(windowsResults.getByText('Delay before a held key starts repeating', { exact: true })).toBeVisible();
+  // The failure stands in the first line alone, with what to do. The list has the others, each with its label.
+  await expect(page.getByText(/^“Windows theme: light or dark mode” did not come back\. /)).toBeVisible();
+  const rows = await openSetupPart(page, /the other settings/);
+  await expect(rows.getByRole('listitem')).toHaveText([/^Windows keyboard: repeat delay and rate“Delay before a held key starts repeating” came back“How fast a held key repeats” was already here$/]);
+  await expect(rows.getByText(/light or dark mode|FAILED|RESTORED|UP TO DATE/)).toHaveCount(0);
   // Registry paths, value names and registry errors are hover-title detail only.
   await expect(page.getByText(/HKCU|KeyboardDelay|KeyboardSpeed|AppsUseLightTheme|DWORD/)).toHaveCount(0);
 });

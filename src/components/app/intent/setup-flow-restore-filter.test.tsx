@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderWithProviders, screen, waitFor, within } from '../../../test/test-utils';
+import { renderWithProviders, screen, within } from '../../../test/test-utils';
+import { bringSettings, closeDialog, factsOf, heading, inSettings, install, openPart, openSettings, openSetup, settingTicks, settingsSwitch, showList, startButton } from '../../../test/setup-flow';
+import { looks } from '../../../test/fake-look';
 import userEvent from '@testing-library/user-event';
 import { SetupFlow } from './setup-flow';
 import { reconcileLiveActivity } from '../../../lib/apply-utils';
@@ -38,255 +40,240 @@ function makePreviewWithModules() {
       { app: 'Git.Git', action: 'To install', name: 'Git', timestamp: 2 },
       { app: 'Mozilla.Firefox', action: 'To install', name: 'Firefox', timestamp: 3 },
     ],
+    actions: [
+      { id: 'code', ref: 'Microsoft.VisualStudioCode', name: 'Visual Studio Code', driver: 'winget', status: 'to_install' },
+      { id: 'git-git', ref: 'Git.Git', name: 'Git', driver: 'winget', status: 'to_install' },
+      { id: 'firefox', ref: 'Mozilla.Firefox', name: 'Firefox', driver: 'winget', status: 'to_install' },
+    ],
     restoreModulesAvailable: [
-      { id: 'vscode', displayName: 'Visual Studio Code' },
-      { id: 'git', displayName: 'Git' },
+      { id: 'apps.vscode', displayName: 'Visual Studio Code' },
+      { id: 'apps.git', displayName: 'Git' },
     ],
     configModuleMap: { 'Microsoft.VisualStudioCode': 'apps.vscode', 'Git.Git': 'apps.git' } as Record<string, string>,
   };
 }
 
-describe('SetupFlow — Restore module selection', () => {
+async function open(preview: object, apply?: unknown) {
+  const onPreview = vi.fn().mockResolvedValue(preview);
+  const onApply = vi.fn().mockResolvedValue(apply ?? { installed: 3, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [] });
+  renderWithProviders(<SetupFlow {...baseProps} onPreview={looks(onPreview)} onApply={onApply} />);
+  await openSetup('test-profile');
+  await screen.findByRole('group', { name: 'In this setup' });
+  return { onPreview, onApply };
+}
+const settingBox = (name: RegExp) => screen.getByRole('checkbox', { name });
+const KEYBOARD = { id: 'windows-settings.keyboard', displayName: 'Windows keyboard: repeat delay and rate', entryCount: 2 };
+/** The run installed all three apps. */
+const INSTALLED = [
+  { id: 'code', ref: 'Microsoft.VisualStudioCode', name: 'Visual Studio Code', status: 'installed' },
+  { id: 'git-git', ref: 'Git.Git', name: 'Git', status: 'installed' },
+  { id: 'firefox', ref: 'Mozilla.Firefox', name: 'Firefox', status: 'installed' },
+];
+
+describe('SetupFlow — which settings come', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('renders ConfigModuleSelector with display names matching the app list', async () => {
-    const onPreview = vi.fn().mockResolvedValue(makePreviewWithModules());
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} />
-    );
-
-    const profileButton = screen.getByText('test-profile');
-    await userEvent.click(profileButton);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-
-    const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
-    await userEvent.click(appsAndSettingsRadio);
-
-    const selector = await screen.findByTestId('config-module-selector');
-    expect(selector).toBeInTheDocument();
-    // Display names should match app event names, not raw module IDs
-    expect(within(selector).getByText('Visual Studio Code')).toBeInTheDocument();
-    expect(within(selector).getByText('Git')).toBeInTheDocument();
+  it('brings the settings of every app once they are on, by the names of the apps', async () => {
+    await open(makePreviewWithModules());
+    expect(screen.getByText('The settings of 2 apps can come along')).toBeVisible();
+    await bringSettings();
+    expect(screen.getByText(/^The settings of 2 apps come along/)).toBeVisible();
+    expect(await settingTicks()).toEqual({ 'Git1 file': true, 'Visual Studio Code1 file': true });
   });
 
-  // A portable-settings profile gets no module list from the engine: the toggle and the row
-  // are built from the preview's settings, and a person knows the app, not `apps.<id>`.
-  it('names the module toggle and the settings row by the app, not by its module id', async () => {
-    const onPreview = vi.fn().mockResolvedValue({
+  // A portable-settings profile gets no module list from the engine: the rows are built from the
+  // settings of the look, and a person knows the app, not `apps.<id>`.
+  it('names the settings in words, not by the module id and not with the name that the setup gives the app', async () => {
+    await open({
       installed: 1,
       alreadyPresent: 0,
-      appEvents: [{ app: 'com.vscodium.codium', action: 'To install', name: 'VSCodium', timestamp: 1 }],
-      actions: [{ id: 'vscodium-1', ref: 'com.vscodium.codium', name: 'VSCodium', status: 'to_install' }],
+      appEvents: [{ app: 'com.vscodium.codium', action: 'To install', name: 'Another name', timestamp: 1 }],
+      actions: [{ id: 'vscodium-1', ref: 'com.vscodium.codium', name: 'Another name', status: 'to_install' }],
       settings: [{
-        appId: 'vscodium-1', moduleId: 'apps.vscodium', id: 'editor.fontSize', class: 'exact',
-        status: 'skipped', reason: 'restore_disabled',
+        appId: 'vscodium-1', moduleId: 'apps.vscodium', id: 'editor.fontSize', class: 'exact', status: 'planned',
       }],
     });
-
-    renderWithProviders(<SetupFlow {...baseProps} onPreview={onPreview} />);
-
-    await userEvent.click(screen.getByText('test-profile'));
-    await waitFor(() => expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument());
-    await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
-
-    const selector = await screen.findByTestId('config-module-selector');
-    expect(within(selector).getByText('VSCodium')).toBeInTheDocument();
-    expect(screen.getByText(/VSCodium · editor\.fontSize/)).toBeInTheDocument();
+    await bringSettings();
+    await openSettings();
+    expect(within(screen.getByTestId('config-module-selector')).getByText('Vscodium')).toBeVisible();
+    expect(screen.getByText(/editor\.fontSize/)).toBeVisible();
     expect(screen.queryByText(/apps\.vscodium/)).toBeNull();
   });
 
-  it('all modules default to unchecked', async () => {
-    const onPreview = vi.fn().mockResolvedValue(makePreviewWithModules());
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} />
-    );
-
-    const profileButton = screen.getByText('test-profile');
-    await userEvent.click(profileButton);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-
-    const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
-    await userEvent.click(appsAndSettingsRadio);
-
-    await screen.findByTestId('config-module-selector');
-    const checkboxes = screen.getAllByRole('checkbox');
-    checkboxes.forEach(cb => {
-      expect(cb).not.toBeChecked();
-    });
-  });
-
-  it('does not render ConfigModuleSelector when restore intent is apps-only', async () => {
-    const onPreview = vi.fn().mockResolvedValue(makePreviewWithModules());
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} />
-    );
-
-    const profileButton = screen.getByText('test-profile');
-    await userEvent.click(profileButton);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-
-    expect(screen.queryByTestId('config-module-selector')).not.toBeInTheDocument();
-  });
-
-  it('does not render ConfigModuleSelector when no modules available', async () => {
-    const previewResult = {
-      installed: 3,
+  it('names them as the engine lists them when the app has no name', async () => {
+    await open({
+      installed: 1,
       alreadyPresent: 0,
-      appEvents: [],
+      appEvents: [{ app: 'Some.App', action: 'To install', timestamp: 1 }],
+      actions: [{ id: 'some-app', ref: 'Some.App', driver: 'winget', status: 'to_install' }],
+      restoreModulesAvailable: [{ id: 'apps.someapp', displayName: 'Some App' }],
+      configModuleMap: { 'Some.App': 'apps.someapp' },
+    });
+    await bringSettings();
+    expect(await settingTicks()).toEqual({ 'Some App1 file': true });
+  });
+
+  it('lists the settings without a tick while they are off', async () => {
+    await open(makePreviewWithModules());
+    await inSettings(() => {
+      expect(within(screen.getByRole('list', { name: 'Settings in this setup' })).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Git', 'Visual Studio Code']);
+      expect(screen.queryByRole('checkbox')).toBeNull();
+    });
+  });
+
+  it('says nothing of settings when the setup has none', async () => {
+    await open({ installed: 3, alreadyPresent: 0, appEvents: [], actions: makePreviewWithModules().actions });
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^See them/ })).toBeNull();
+  });
+
+  it('brings only the settings that the person leaves ticked', async () => {
+    const { onApply } = await open(makePreviewWithModules());
+    await bringSettings();
+    await inSettings(() => userEvent.click(settingBox(/^Git/)));
+    expect(screen.getByText(/^The settings of 1 app come along/)).toHaveTextContent('The settings of 1 app stay off until you choose them.');
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({ selectedModules: ['apps.vscode'] }));
+  });
+
+  it('leaves all out and ticks all with one press', async () => {
+    const { onApply } = await open(makePreviewWithModules());
+    await bringSettings();
+    await inSettings(() => userEvent.click(screen.getByRole('button', { name: /^Leave all out/ })));
+    expect(screen.getByText('No settings are chosen')).toBeVisible();
+    await inSettings(() => userEvent.click(screen.getByRole('button', { name: /^Tick all/ })));
+    expect(Object.values(await settingTicks())).toEqual([true, true]);
+    await inSettings(() => userEvent.click(screen.getByRole('button', { name: /^Leave all out/ })));
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({ selectedModules: [] }));
+  });
+
+  it('brings none after the person turned them off again', async () => {
+    const { onPreview, onApply } = await open(makePreviewWithModules());
+    await bringSettings();
+    await bringSettings();
+    expect(await settingsSwitch()).not.toBeChecked();
+    expect(onPreview).toHaveBeenCalledTimes(3);
+    await install();
+    expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({ selectedModules: [] }));
+  });
+
+  it('offers a Windows setting in its own group, off, and passes its full module ID to apply', async () => {
+    const preview = makePreviewWithModules();
+    const { onApply } = await open({ ...preview, restoreModulesAvailable: [...preview.restoreModulesAvailable, KEYBOARD] });
+    expect(screen.getByText('The settings of 2 apps and 1 Windows setting can come along')).toBeVisible();
+    await bringSettings();
+    expect(screen.getByText(/^The settings of 2 apps come along/)).toHaveTextContent('1 Windows setting stays off until you choose it.');
+
+    await openSettings();
+    const windowsGroup = screen.getByTestId('config-module-selector-windows');
+    expect(within(screen.getByTestId('config-module-selector')).queryByText(KEYBOARD.displayName)).not.toBeInTheDocument();
+    expect(within(windowsGroup).getByText('2 values')).toBeInTheDocument();
+    await userEvent.click(within(windowsGroup).getByRole('checkbox', { name: /windows keyboard: repeat delay and rate/i }));
+    await closeDialog();
+    expect(screen.getByText(/^The settings of 2 apps and 1 Windows setting come along/)).toBeVisible();
+    await install();
+
+    expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({ selectedModules: ['apps.vscode', 'apps.git', 'windows-settings.keyboard'] }));
+  });
+
+  it('counts the Windows settings that the engine lists, not the modules that hold them', async () => {
+    const row = (id: string) => ({ appId: KEYBOARD.id, moduleId: KEYBOARD.id, id, class: 'app', status: 'planned' });
+    await open({ ...makePreviewWithModules(), settings: [row('delay'), row('rate'), row('layout')] });
+    expect(screen.getByText('The settings of 2 apps and 3 Windows settings can come along')).toBeVisible();
+  });
+
+  it('can bring settings when every app is here already', async () => {
+    const { onApply } = await open({
+      installed: 0,
+      alreadyPresent: 1,
+      appEvents: [{ app: 'Microsoft.VisualStudioCode', action: 'OK', name: 'Visual Studio Code', timestamp: 1 }],
+      restoreModulesAvailable: [{ id: 'apps.vscode', displayName: 'Visual Studio Code' }],
+      configModuleMap: { 'Microsoft.VisualStudioCode': 'apps.vscode' },
+    });
+    onApply.mockReturnValue(new Promise(() => {}));
+    expect(screen.queryByTestId('setup-flow-apply')).not.toBeInTheDocument();
+    await userEvent.click(await settingsSwitch());
+    expect(await startButton()).toHaveTextContent('Bring back the settings');
+
+    await inSettings(() => userEvent.click(settingBox(/^Visual Studio Code/)));
+    expect(screen.queryByTestId('setup-flow-apply')).not.toBeInTheDocument();
+    await inSettings(() => userEvent.click(settingBox(/^Visual Studio Code/)));
+    await install();
+
+    expect(heading()).toBe('Setting up this computer');
+    expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({ selectedModules: ['apps.vscode'] }));
+  });
+});
+
+describe('SetupFlow — what happened to the settings', () => {
+  const restoreItem = {
+    event: 'restore-item' as const, version: 1, runId: 'apply', timestamp: '2025-01-01T00:00:00.000Z',
+    reason: null, backupPath: null, targetExisted: true, source: '',
+  };
+
+  it('says what happened to the settings of an app whose id in the setup is not that of its package', async () => {
+    // The engine keys configModuleMap by the package ref, and the rows of a run have the ids of the setup.
+    const preview = makePreviewWithModules();
+    await open(preview, {
+      installed: 3, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: reconcileLiveActivity([], INSTALLED), actions: INSTALLED, configModuleMap: preview.configModuleMap,
+      configResolutions: [{ captureId: 'capture-1', moduleId: 'apps.vscode', configSetId: 'all', targetCandidates: [], resolution: 'direct', status: 'restored', reason: null, migrationPath: [], resolvedTargets: [], label: 'Label', message: 'Message', remediation: null }],
+    });
+    await bringSettings();
+    await install();
+    await screen.findByRole('group', { name: 'The result' });
+    const cardOf = async (name: RegExp) => {
+      await userEvent.click(screen.getByRole('button', { name }));
+      const text = screen.getByRole('dialog').textContent;
+      await closeDialog();
+      return text;
     };
-    const onPreview = vi.fn().mockResolvedValue(previewResult);
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} />
-    );
-
-    const profileButton = screen.getByText('test-profile');
-    await userEvent.click(profileButton);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-
-    expect(screen.queryByTestId('config-module-selector')).not.toBeInTheDocument();
+    expect(await cardOf(/^Visual Studio Code, /)).toContain('SettingsCame along');
+    expect(await cardOf(/^Firefox, /)).not.toContain('Settings');
   });
 
-  it('passes selected modules to onApply when user checks modules', async () => {
-    const onPreview = vi.fn().mockResolvedValue(makePreviewWithModules());
-    const onApply = vi.fn().mockResolvedValue({
-      installed: 3, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [],
+  it('gives a setting the reason that the engine sent as a warning', async () => {
+    const setting = { appId: 'code', moduleId: 'apps.vscode', id: 'editor.fontSize', class: 'exact' };
+    await open({ ...makePreviewWithModules(), settings: [{ ...setting, status: 'planned' }] }, {
+      installed: 3, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: reconcileLiveActivity([], INSTALLED), actions: INSTALLED,
+      settings: [{ ...setting, status: 'skipped', reason: 'a_code_of_tomorrow' }],
+      warnings: [{ code: 'a_code_of_tomorrow', moduleId: 'apps.vscode', message: 'The blue lamp of the tool is still warm.' }],
     });
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />
-    );
-
-    const profileButton = screen.getByText('test-profile');
-    await userEvent.click(profileButton);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-
-    const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
-    await userEvent.click(appsAndSettingsRadio);
-
-    // Check "Visual Studio Code" (display name from app event)
-    const vscodeCheckbox = await screen.findByRole('checkbox', { name: /visual studio code/i });
-    await userEvent.click(vscodeCheckbox);
-
-    const applyButton = screen.getByTestId('setup-flow-apply');
-    await userEvent.click(applyButton);
-
-    expect(onApply).toHaveBeenCalledWith(
-      mockProfile,
-      expect.objectContaining({
-        restoreIntent: 'apps-and-settings',
-        selectedModules: ['vscode'],
-      }),
-    );
+    await bringSettings();
+    await install();
+    await screen.findByRole('group', { name: 'The result' });
+    await userEvent.click(screen.getAllByRole('button', { name: /^See them: / })[0]);
+    expect(within(screen.getByRole('dialog')).getAllByText(/The blue lamp of the tool is still warm/)[0]).toBeVisible();
+    expect(document.body).not.toHaveTextContent('gave no reason');
   });
 
-  it('keeps settings on result rows whose manifest id differs from the package ref', async () => {
-    // The engine streams rows by package ref and keys configModuleMap by ref,
-    // but the results rows are rebuilt from the envelope actions' manifest ids.
+  it('counts the settings that came back, with each file behind the line', async () => {
     const preview = makePreviewWithModules();
-    const actions = [
-      { id: 'vscode', ref: 'Microsoft.VisualStudioCode', name: 'Visual Studio Code', status: 'installed' },
-      { id: 'git-git', ref: 'Git.Git', name: 'Git', status: 'installed' },
-      { id: 'firefox', ref: 'Mozilla.Firefox', name: 'Firefox', status: 'installed' },
-    ];
-    const liveRows = preview.appEvents.map((event) => ({ ...event, action: 'Installed', statusKey: 'installed' as const }));
-    const onPreview = vi.fn().mockResolvedValue(preview);
-    const onApply = vi.fn().mockResolvedValue({
-      installed: 3, alreadyPresent: 0, failed: 0, skipped: 0,
-      appEvents: reconcileLiveActivity(liveRows, actions),
-      actions,
-      configModuleMap: preview.configModuleMap,
-    });
-
-    renderWithProviders(<SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />);
-
-    await userEvent.click(screen.getByText('test-profile'));
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-    await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
-    await userEvent.click(await screen.findByRole('checkbox', { name: /^Git/ }));
-    await userEvent.click(screen.getByTestId('setup-flow-apply'));
-
-    expect(await screen.findByRole('button', { name: '1 setting' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '2 without settings' })).toBeInTheDocument();
-  });
-
-  it('shows only the restore rows under the results settings chip it counts', async () => {
-    const preview = makePreviewWithModules();
-    const actions = [
-      { id: 'vscode', ref: 'Microsoft.VisualStudioCode', name: 'Visual Studio Code', status: 'installed' },
-      { id: 'git-git', ref: 'Git.Git', name: 'Git', status: 'installed' },
-      { id: 'firefox', ref: 'Mozilla.Firefox', name: 'Firefox', status: 'installed' },
-    ];
-    const liveRows = preview.appEvents.map((event) => ({ ...event, action: 'Installed', statusKey: 'installed' as const }));
     const restoreRow = restoreEventToAppEvent({
-      event: 'restore-item', version: 1, runId: 'apply', timestamp: '2025-01-01T00:00:00.000Z',
-      id: 'copy:./configs/git/.gitconfig', module: 'apps.git', restorer: 'copy',
-      source: './configs/git/.gitconfig', target: '%USERPROFILE%/.gitconfig',
-      status: 'restored', reason: null, backupPath: null, targetExisted: true,
+      ...restoreItem, id: 'copy:./configs/git/.gitconfig', module: 'apps.git', restorer: 'copy',
+      source: './configs/git/.gitconfig', target: '%USERPROFILE%/.gitconfig', status: 'restored',
     }, { restoreModulesAvailable: preview.restoreModulesAvailable });
-    const onPreview = vi.fn().mockResolvedValue(preview);
-    const onApply = vi.fn().mockResolvedValue({
-      installed: 3, alreadyPresent: 0, failed: 0, skipped: 0,
-      appEvents: reconcileLiveActivity([...liveRows, restoreRow], actions),
-      actions,
-      configModuleMap: preview.configModuleMap,
+    await open(preview, {
+      installed: 3, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: reconcileLiveActivity([restoreRow], INSTALLED), actions: INSTALLED, configModuleMap: preview.configModuleMap,
     });
-
-    renderWithProviders(<SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />);
-
-    await userEvent.click(screen.getByText('test-profile'));
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-    await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
-    await userEvent.click(await screen.findByRole('checkbox', { name: /^Git/ }));
-    await userEvent.click(screen.getByTestId('setup-flow-apply'));
-
-    await userEvent.click(await screen.findByRole('button', { name: '1 setting restored' }));
-    expect(screen.getByText('Git · .gitconfig')).toBeInTheDocument();
-    expect(screen.queryByText('Git')).not.toBeInTheDocument();
+    await bringSettings();
+    await install();
+    expect(await screen.findByText('Settings came back: Git')).toBeVisible();
+    await openPart(/Settings came back: /);
+    expect(within(screen.getByRole('dialog')).getByRole('listitem')).toHaveTextContent(/^Git“.gitconfig” came back$/);
+    expect(within(screen.getByRole('dialog')).queryByText('Firefox')).toBeNull();
   });
 
-  it('lists failed and manual rows first under Needs attention, once each, and labels alone under their group', async () => {
-    // A long run buried its failures inside a small scroll box, below
-    // a hundred unchanged rows. Failures now lead, outside the list.
+  it('leads with what failed and what is left for the person, among the apps and among the settings', async () => {
     const preview = makePreviewWithModules();
-    const restoreModulesAvailable = [
-      ...preview.restoreModulesAvailable,
-      { id: 'windows-settings.keyboard', displayName: 'Windows keyboard: repeat delay and rate' },
-      { id: 'windows-settings.personalization', displayName: 'Windows theme: light or dark mode' },
-    ];
+    const restoreModulesAvailable = [...preview.restoreModulesAvailable, KEYBOARD, { id: 'windows-settings.personalization', displayName: 'Windows theme: light or dark mode' }];
     const actions = [
-      { id: 'vscode', ref: 'Microsoft.VisualStudioCode', name: 'Visual Studio Code', status: 'installed' },
-      { id: 'git-git', ref: 'Git.Git', name: 'Git', status: 'failed', message: 'Installer exited with code 1603' },
+      INSTALLED[0],
+      { id: 'git-git', ref: 'Git.Git', name: 'Git', status: 'failed', reason: 'install_failed', message: 'Installer exited with code 1603' },
       { id: 'firefox', ref: 'Mozilla.Firefox', name: 'Firefox', status: 'skipped', reason: 'manual_required' },
     ];
-    const restoreItem = {
-      event: 'restore-item' as const, version: 1, runId: 'apply', timestamp: '2025-01-01T00:00:00.000Z',
-      reason: null, backupPath: null, targetExisted: true, source: '',
-    };
     const restoreRows = [
       restoreEventToAppEvent({
         ...restoreItem, id: 'registry-set:delay', module: 'windows-settings.keyboard', restorer: 'registry-set',
@@ -297,314 +284,27 @@ describe('SetupFlow — Restore module selection', () => {
         target: 'HKCU\\Software\\Example\\AppsUseLightTheme', status: 'failed', message: 'cannot set DWORD value: Access is denied.',
       }, { restoreModulesAvailable }),
     ];
-    const onPreview = vi.fn().mockResolvedValue({ ...preview, restoreModulesAvailable });
-    const onApply = vi.fn().mockResolvedValue({
-      installed: 2, alreadyPresent: 0, failed: 1, skipped: 0,
-      appEvents: reconcileLiveActivity([...preview.appEvents, ...restoreRows], actions),
-      actions,
-      configModuleMap: preview.configModuleMap,
+    await open({ ...preview, restoreModulesAvailable }, {
+      installed: 1, alreadyPresent: 0, failed: 1, skipped: 1, appEvents: reconcileLiveActivity(restoreRows, actions), actions, configModuleMap: preview.configModuleMap,
     });
+    await bringSettings();
+    await inSettings(() => userEvent.click(within(screen.getByTestId('config-module-selector-windows')).getByRole('button', { name: /^Tick all/ })));
+    await install();
 
-    renderWithProviders(<SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />);
+    const left = await screen.findByRole('list', { name: 'Left for you' });
+    // A failed install has a plain reason. The words of the installer stand with the details of the app.
+    expect(within(left).getAllByRole('listitem')).toHaveLength(1);
+    expect(left).toHaveTextContent(/Git.*It could not be installed/);
+    expect(screen.queryByText(/Installer exited/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Show 1 more' }));
+    expect(within(left).getAllByRole('listitem')[1]).toHaveTextContent('Firefox');
 
-    await userEvent.click(screen.getByText('test-profile'));
-    await userEvent.click(await screen.findByRole('radio', { name: /settings/i }));
-    await userEvent.click(within(screen.getByTestId('config-module-selector-windows')).getByRole('button', { name: /^Select all/ }));
-    await userEvent.click(screen.getByTestId('setup-flow-apply'));
-
-    const attention = await screen.findByRole('group', { name: 'Needs attention' });
-    // An install failure reads a plain reason; the installer's own message
-    // stays in the hover title.
-    expect(within(attention).getByText('Git')).toBeInTheDocument();
-    expect(within(attention).getByText("· Couldn't install this app", { exact: false })).toBeInTheDocument();
-    expect(within(attention).getByText('Git').closest('[title]')).toHaveAttribute('title', expect.stringContaining('Installer exited with code 1603'));
-    expect(screen.queryByText(/Installer exited/)).not.toBeInTheDocument();
-    // A manual install needs the person too, so it leads as well.
-    expect(within(attention).getByText('MANUAL')).toBeInTheDocument();
-    expect(within(attention).getByText('Firefox')).toBeInTheDocument();
-
-    expect(within(attention).getByText("· Couldn't restore this setting", { exact: false })).toBeInTheDocument();
-    expect(screen.getAllByText('Git')).toHaveLength(1);
-    const windowsGroup = screen.getByTestId('restore-group-windows');
-    expect(within(windowsGroup).getByText('Keyboard repeat delay')).toBeInTheDocument();
-    expect(within(windowsGroup).queryByText('FAILED')).not.toBeInTheDocument();
-
-    // The settings chip counts both settings rows: one leads, one stays in its group.
-    await userEvent.click(screen.getByRole('button', { name: '2 settings (1 failed)' }));
-    expect(within(screen.getByRole('group', { name: 'Needs attention' })).queryByText('Git')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Needs attention' })).queryByText('Firefox')).not.toBeInTheDocument();
-    expect(screen.getAllByText(/^(RESTORED|FAILED)$/)).toHaveLength(2);
-
-    // The chip that counts the manual install shows it when clicked.
-    await userEvent.click(screen.getByRole('button', { name: '3 apps' }));
-    await userEvent.click(screen.getByRole('button', { name: '1 skipped' }));
-    expect(within(screen.getByRole('group', { name: 'Needs attention' })).getByText('Firefox')).toBeInTheDocument();
-    expect(screen.getAllByText(/^(INSTALLED|FAILED|MANUAL|RESTORED)$/)).toHaveLength(1);
-  });
-
-  it('offers a Windows setting in its own group and passes its full module ID to apply', async () => {
-    const preview = makePreviewWithModules();
-    const onPreview = vi.fn().mockResolvedValue({
-      ...preview,
-      restoreModulesAvailable: [
-        ...preview.restoreModulesAvailable,
-        { id: 'windows-settings.keyboard', displayName: 'Windows keyboard: repeat delay and rate', entryCount: 2 },
-      ],
-    });
-    const onApply = vi.fn().mockResolvedValue({
-      installed: 3, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [],
-    });
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />
-    );
-
-    await userEvent.click(screen.getByText('test-profile'));
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-    expect(screen.getByText('This profile includes settings for 2 apps and 1 Windows setting')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
-
-    const appGroup = await screen.findByTestId('config-module-selector');
-    const windowsGroup = screen.getByTestId('config-module-selector-windows');
-    expect(within(appGroup).queryByText('Windows keyboard: repeat delay and rate')).not.toBeInTheDocument();
-    expect(within(windowsGroup).getByText('2 values')).toBeInTheDocument();
-    await userEvent.click(
-      within(windowsGroup).getByRole('checkbox', { name: /windows keyboard: repeat delay and rate/i }),
-    );
-    await userEvent.click(screen.getByTestId('setup-flow-apply'));
-
-    expect(onApply).toHaveBeenCalledWith(
-      mockProfile,
-      expect.objectContaining({
-        restoreIntent: 'apps-and-settings',
-        selectedModules: ['windows-settings.keyboard'],
-      }),
-    );
-  });
-
-  it('counts the settings the engine lists, not the modules that hold them', async () => {
-    const row = (moduleId: string, id: string) => ({
-      appId: moduleId, moduleId, id, class: 'app', status: 'skipped', reason: 'restore_disabled',
-    });
-    const onPreview = vi.fn().mockResolvedValue({
-      ...makePreviewWithModules(),
-      settings: [row('vscode', 'editor.fontSize'), row('vscode', 'editor.tabSize'), row('vscode', 'workbench.theme'), row('git', 'user.name')],
-    });
-
-    renderWithProviders(<SetupFlow {...baseProps} onPreview={onPreview} />);
-
-    await userEvent.click(screen.getByText('test-profile'));
-    await screen.findByText('Preview complete');
-    expect(screen.getByText(/4 settings available/)).toBeInTheDocument();
-    expect(screen.getByTestId('settings-restore-off-summary')).toHaveTextContent(
-      "4 settings are available but won't be restored",
-    );
-  });
-
-  it('keeps Windows settings out of the preview settings chip and counts them apart', async () => {
-    const preview = makePreviewWithModules();
-    const onPreview = vi.fn().mockResolvedValue({
-      ...preview,
-      restoreModulesAvailable: [
-        ...preview.restoreModulesAvailable,
-        { id: 'windows-settings.keyboard', displayName: 'Windows keyboard: repeat delay and rate', entryCount: 2 },
-      ],
-    });
-
-    renderWithProviders(<SetupFlow {...baseProps} onPreview={onPreview} />);
-
-    await userEvent.click(screen.getByText('test-profile'));
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-    expect(screen.getByText(/2 app settings and 1 Windows setting available/)).toBeInTheDocument();
-    expect(screen.getByTestId('settings-restore-off-summary')).toHaveTextContent(
-      "2 app settings and 1 Windows setting are available but won't be restored",
-    );
-
-    // The chip promises the rows its filter shows: the two apps with settings.
-    await userEvent.click(screen.getByRole('button', { name: '2 settings' }));
-    expect(screen.getByText('Visual Studio Code')).toBeInTheDocument();
-    expect(screen.getByText('Git')).toBeInTheDocument();
-    expect(screen.queryByText('Firefox')).not.toBeInTheDocument();
-  });
-
-  it('can restore selected settings when every application is already present', async () => {
-    const previewResult = {
-      installed: 0,
-      alreadyPresent: 89,
-      appEvents: [
-        { app: 'Microsoft.VisualStudioCode', action: 'OK', name: 'Visual Studio Code', timestamp: 1 },
-      ],
-      restoreModulesAvailable: [{ id: 'vscode', displayName: 'Visual Studio Code' }],
-      configModuleMap: { 'Microsoft.VisualStudioCode': 'apps.vscode' } as Record<string, string>,
-    };
-    const onPreview = vi.fn().mockResolvedValue(previewResult);
-    const onApply = vi.fn().mockReturnValue(new Promise(() => {}));
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />
-    );
-
-    await userEvent.click(screen.getByText('test-profile'));
-    await screen.findByText('Preview complete');
-    expect(screen.queryByTestId('setup-flow-apply')).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('radio', { name: /settings/i }));
-    const vscodeCheckbox = await screen.findByRole('checkbox', { name: /visual studio code/i });
-    expect(screen.queryByTestId('setup-flow-apply')).not.toBeInTheDocument();
-
-    await userEvent.click(vscodeCheckbox);
-    const applyButton = screen.getByTestId('setup-flow-apply');
-    expect(applyButton).toBeEnabled();
-    await userEvent.click(applyButton);
-
-    expect(screen.getByText('Applying setup...')).toBeVisible();
-
-    expect(onApply).toHaveBeenCalledWith(
-      mockProfile,
-      expect.objectContaining({
-        restoreIntent: 'apps-and-settings',
-        selectedModules: ['vscode'],
-      }),
-    );
-  });
-
-  it('passes empty selectedModules when no modules checked', async () => {
-    const onPreview = vi.fn().mockResolvedValue(makePreviewWithModules());
-    const onApply = vi.fn().mockResolvedValue({
-      installed: 3, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [],
-    });
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />
-    );
-
-    const profileButton = screen.getByText('test-profile');
-    await userEvent.click(profileButton);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-
-    const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
-    await userEvent.click(appsAndSettingsRadio);
-
-    await screen.findByTestId('config-module-selector');
-    const applyButton = screen.getByTestId('setup-flow-apply');
-    await userEvent.click(applyButton);
-
-    expect(onApply).toHaveBeenCalledWith(
-      mockProfile,
-      expect.objectContaining({
-        restoreIntent: 'apps-and-settings',
-        selectedModules: [],
-      }),
-    );
-  });
-
-  it('clears selectedModules when switching back to apps-only', async () => {
-    const onPreview = vi.fn().mockResolvedValue(makePreviewWithModules());
-    const onApply = vi.fn().mockResolvedValue({
-      installed: 3, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [],
-    });
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />
-    );
-
-    const profileButton = screen.getByText('test-profile');
-    await userEvent.click(profileButton);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-
-    const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
-    await userEvent.click(appsAndSettingsRadio);
-
-    // Check a module
-    const vscodeCheckbox = await screen.findByRole('checkbox', { name: /visual studio code/i });
-    await userEvent.click(vscodeCheckbox);
-
-    // Switch back to apps-only
-    const appsOnlyRadio = screen.getByRole('radio', { name: /apps only/i });
-    await userEvent.click(appsOnlyRadio);
-
-    await waitFor(() => {
-      expect(onPreview).toHaveBeenCalledTimes(3);
-      expect(screen.getByRole('radio', { name: /apps only/i })).toBeChecked();
-    });
-    const applyButton = screen.getByTestId('setup-flow-apply');
-    await userEvent.click(applyButton);
-
-    expect(onApply).toHaveBeenCalledWith(
-      mockProfile,
-      expect.objectContaining({
-        restoreIntent: 'apps-only',
-        selectedModules: [],
-      }),
-    );
-  });
-
-  it('falls back to module ID when app event has no display name', async () => {
-    const previewResult = {
-      installed: 1,
-      alreadyPresent: 0,
-      appEvents: [
-        { app: 'Some.App', action: 'To install', timestamp: 1 }, // no name field
-      ],
-      restoreModulesAvailable: [{ id: 'someapp', displayName: 'Some App' }],
-      configModuleMap: { 'Some.App': 'apps.someapp' } as Record<string, string>,
-    };
-    const onPreview = vi.fn().mockResolvedValue(previewResult);
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} />
-    );
-
-    const profileButton = screen.getByText('test-profile');
-    await userEvent.click(profileButton);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-
-    const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
-    await userEvent.click(appsAndSettingsRadio);
-
-    // Uses engine-provided displayName
-    expect(await screen.findByText('Some App')).toBeInTheDocument();
-  });
-
-  it('select all button selects all modules', async () => {
-    const onPreview = vi.fn().mockResolvedValue(makePreviewWithModules());
-
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} />
-    );
-
-    const profileButton = screen.getByText('test-profile');
-    await userEvent.click(profileButton);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('setup-flow-apply')).toBeInTheDocument();
-    });
-
-    const appsAndSettingsRadio = screen.getByRole('radio', { name: /settings/i });
-    await userEvent.click(appsAndSettingsRadio);
-
-    // Click "Select all"
-    const toggleAll = await screen.findByTestId('config-module-toggle-all');
-    expect(toggleAll).toHaveTextContent('Select all');
-    await userEvent.click(toggleAll);
-
-    // All checkboxes should now be checked
-    const checkboxes = screen.getAllByRole('checkbox');
-    checkboxes.forEach(cb => {
-      expect(cb).toBeChecked();
-    });
+    // What did not come back stands in the line, and the list behind the other has what came.
+    expect(screen.getByText(/^“Windows theme: light or dark mode” did not come back\./)).toBeVisible();
+    await openPart(/the other settings/);
+    expect(within(screen.getByRole('dialog')).getAllByRole('listitem').map((line) => line.textContent)).toEqual([expect.stringMatching(/“Keyboard repeat delay” came back$/)]);
+    await closeDialog();
+    await showList();
+    expect(factsOf('Git')).toContain('Message: Installer exited with code 1603');
   });
 });

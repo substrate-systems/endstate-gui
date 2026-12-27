@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { installKit } from './helpers/mock-engine';
 import { installTauriMock } from './helpers/tauri-mock';
+import { bringSettings, openSaveScreen, openSetupPart, runSetup, saveCapture, setupCounts, setupIsReady } from './helpers/ui-mode';
 
 const bundleFixture = JSON.parse(readFileSync(
   fileURLToPath(new URL('./fixtures/capture_v2_bundle.fixture.json', import.meta.url)),
@@ -59,17 +61,19 @@ async function seedConnectedJourneySettings(page: Page) {
 async function installConnectedJourneyFixture(page: Page) {
   await page.evaluate(({
     bundleBase64,
-    manifestPath,
     appRef,
     appName,
     moduleId,
     configSetId,
+    captureId,
+    payloadRoot,
     settingsDisplayName,
     settingsFileName,
   }) => {
     const state = {
       captureBase64: bundleBase64,
       importedBase64: null as string | null,
+      keptPath: null as string | null,
       previewArgs: [] as string[][],
       applyArgs: null as string[] | null,
       revertArgs: [] as string[][],
@@ -86,16 +90,16 @@ async function installConnectedJourneyFixture(page: Page) {
         }
         return state.captureBase64;
       }
-      if (command === 'import_zip_from_base64') {
+      if (command === 'stage_save_bytes') {
         if (args?.data !== state.captureBase64) {
           throw new Error('Connected journey import did not receive the captured bundle bytes');
         }
         state.importedBase64 = String(args.data);
-        const importedPath = await originalInvoke(command, args);
-        if (importedPath !== manifestPath) {
-          throw new Error(`Connected journey imported an unexpected manifest: ${String(importedPath)}`);
-        }
-        return importedPath;
+        return originalInvoke(command, args);
+      }
+      if (command === 'keep_staged_save') {
+        state.keptPath = await originalInvoke(command, args);
+        return state.keptPath;
       }
       return originalInvoke(command, args);
     };
@@ -122,7 +126,7 @@ async function installConnectedJourneyFixture(page: Page) {
       name: appName,
     });
 
-    (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+    (window as any).__ENDSTATE_MOCK_ENGINE__ = (window as any).__E2E_MOCK_KIT__.engine({
       runEndstateStreaming: async (
         settings: unknown,
         command: string,
@@ -150,7 +154,8 @@ async function installConnectedJourneyFixture(page: Page) {
               outputPath: 'C:\\test\\cache\\capture-v2.zip',
               outputFormat: 'zip',
               counts: { totalFound: 1, included: 1, skipped: 0 },
-              appsIncluded: [{ id: appRef, name: appName, source: 'winget' }],
+              appsIncluded: [{ id: appRef, name: appName, source: 'winget', excludeId: `winget:${appRef}`, names: [`winget:${appRef}`], moduleIds: [moduleId] }],
+              modulesWithoutApp: [],
               configsIncluded: [moduleId],
               configModules: [{
                 id: moduleId,
@@ -168,8 +173,8 @@ async function installConnectedJourneyFixture(page: Page) {
         if (state.importedBase64 !== state.captureBase64) {
           throw new Error('Connected journey cannot apply before importing the captured bytes');
         }
-        if (args[0] !== '--profile' || args[1] !== manifestPath) {
-          throw new Error(`Connected journey apply used the wrong manifest: ${args.join(' ')}`);
+        if (args[0] !== '--profile' || args[1] !== state.keptPath) {
+          throw new Error(`Connected journey apply used the wrong save: ${args.join(' ')}`);
         }
 
         const isPreview = args.includes('--dry-run');
@@ -209,10 +214,15 @@ async function installConnectedJourneyFixture(page: Page) {
               skippedFiltered: 0,
             },
             items: [item],
-            actions: [{ id: appRef, ref: appRef, name: appName, status: isPreview ? 'to_install' : 'installed' }],
-            // The engine names a captured set in its rows only, not in `restoreModulesAvailable`.
-            restoreEntries: [{ type: 'config-set', source: './configs/capture-1', captureId: 'capture-1', configSetId, module: moduleId, selected: true }],
+            actions: [{ id: appRef, ref: appRef, status: isPreview ? 'to_install' : 'installed' }],
+            // The list of modules has files only, so the engine speaks of a saved set here alone.
+            restoreEntries: [{ type: 'config-set', module: moduleId, source: `./${payloadRoot}`, captureId, configSetId }],
+            configResolutions: [{
+              captureId, moduleId, configSetId, targetCandidates: [], resolution: 'direct', reason: null, migrationPath: [], resolvedTargets: [],
+              status: isPreview ? 'planned' : 'restored', label: '', message: '', remediation: null,
+            }],
             configModuleMap: { [appRef]: moduleId },
+            ...(isPreview ? {} : { stateRunId: state.restoreJournal }),
             restoreSummary: isPreview
               ? undefined
               : { total: 1, restored: 1, skipped: 0, failed: 0, backupLocation: 'C:\\test\\backups\\restore-run-connected' },
@@ -224,10 +234,9 @@ async function installConnectedJourneyFixture(page: Page) {
         command: string,
         args: string[],
       ) => {
+        // What the engine says of a save file is the answer of the engine below.
+        if (command === 'profile') return originalEngine.runEndstateOnce(settings, command, args);
         if (command !== 'revert') {
-          if (originalEngine.runEndstateOnce) {
-            return originalEngine.runEndstateOnce(settings, command, args);
-          }
           const streamed = await originalEngine.runEndstateStreaming(settings, command, args);
           return {
             ...streamed,
@@ -276,14 +285,15 @@ async function installConnectedJourneyFixture(page: Page) {
           stderr: '',
         };
       },
-    };
+    });
   }, {
     bundleBase64: connectedJourneyBundle.toString('base64'),
-    manifestPath: bundleFixture.manifestPath,
     appRef: connectedAppRef,
     appName: connectedAppName,
     moduleId: connectedModuleId,
     configSetId: connectedCapture.configSetId,
+    captureId: connectedCapture.captureId,
+    payloadRoot: connectedCapture.payloadRoot,
     settingsDisplayName: connectedSettingsDisplayName,
     settingsFileName: connectedSettingsFileName,
   });
@@ -291,22 +301,12 @@ async function installConnectedJourneyFixture(page: Page) {
 
 test.describe('capture artifact flow regression', () => {
   test.beforeEach(async ({ page, baseURL }, testInfo) => {
-    await installTauriMock(page, {
-      allowUnknownInvokes: true,
-      zipImport: {
-        manifestPath: bundleFixture.manifestPath,
-        manifestContent: JSON.stringify(bundleFixture.manifest),
-        summary: {
-          name: bundleFixture.manifest.name,
-          version: bundleFixture.manifest.version,
-          appCount: bundleFixture.manifest.apps.length,
-        },
-      },
-    });
+    await installTauriMock(page, { allowUnknownInvokes: true });
 
+    await installKit(page);
     await page.addInitScript((events) => {
       (window as any).__test_applyCalls = [];
-      (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+      (window as any).__ENDSTATE_MOCK_ENGINE__ = (window as any).__E2E_MOCK_KIT__.engine({
         runEndstateStreaming: async (
           _settings: unknown,
           command: string,
@@ -317,7 +317,7 @@ test.describe('capture artifact flow regression', () => {
           if (command === 'capabilities') {
             return {
               exitCode: 0,
-              envelope: { success: true, data: { commands: ['capture', 'apply', 'verify', 'report'] } },
+              envelope: { success: true, data: { commands: ['capture', 'apply', 'verify', 'report'], features: { captureNames: true } } },
               ndjsonEvents: [],
             };
           }
@@ -335,7 +335,8 @@ test.describe('capture artifact flow regression', () => {
                   outputPath: 'C:\\test\\cache\\capture-v2.zip',
                   outputFormat: 'zip',
                   counts: { totalFound: 1, included: 1, skipped: 0 },
-                  appsIncluded: [{ id: 'VideoLAN.VLC', name: 'VLC media player', source: 'winget' }],
+                  appsIncluded: [{ id: 'VideoLAN.VLC', name: 'VLC media player', source: 'winget', excludeId: 'winget:VideoLAN.VLC', names: ['winget:VideoLAN.VLC'], moduleIds: ['apps.vlc'] }],
+                  modulesWithoutApp: [],
                   configsIncluded: ['apps.vlc'],
                   configModules: [{
                     id: 'apps.vlc',
@@ -375,8 +376,9 @@ test.describe('capture artifact flow regression', () => {
               envelope: {
                 success: true,
                 data: {
-                  counts: { installed: 0, alreadyInstalled: 1, failed: 0 },
-                  items: [item],
+                  dryRun: true,
+                  summary: { total: 1, success: 1, skipped: 0, failed: 0 },
+                  actions: [{ id: 'vlc', ref: item.id, driver: item.driver, name: item.name, status: item.status, reason: item.reason }],
                 },
               },
               ndjsonEvents: [item],
@@ -384,7 +386,7 @@ test.describe('capture artifact flow regression', () => {
           }
           return { exitCode: 0, envelope: { success: true, data: {} }, ndjsonEvents: [] };
         },
-      };
+      });
     }, capturedEvents);
 
     if (testInfo.title === connectedJourneyTestName) {
@@ -400,26 +402,21 @@ test.describe('capture artifact flow regression', () => {
   });
 
   test('shows captured apps and settings, then a clear save completion', async ({ page }) => {
-    await page.getByTestId('intent-save').click();
-    await page.getByTestId('save-flow-start-scan').click();
+    await openSaveScreen(page);
+    await expect(page.locator('[data-app]')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: '1 with settings', exact: true })).toBeVisible();
 
-    await expect(page.getByText('DETECTED', { exact: true })).toBeVisible();
-    await expect(page.getByText('EXCLUDED')).toHaveCount(0);
-    await expect(page.getByText('1 setting captured')).toBeVisible();
-    await expect(page.getByRole('button', { name: '1 setting', exact: true })).toBeVisible();
-
-    await page.getByTestId('save-flow-save-file').click();
-    await expect(page.getByText('Backup saved')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Back to home' })).toBeVisible();
+    await saveCapture(page);
+    await expect(page.getByTestId('save-receipt-contents')).toHaveText('1 app, 1 with settings');
+    await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
   });
 
   test(connectedJourneyTestName, async ({ page }) => {
-    await page.getByTestId('intent-save').click();
-    await page.getByTestId('save-flow-start-scan').click();
-    await expect(page.getByText('1 setting captured')).toBeVisible();
+    await openSaveScreen(page);
+    await expect(page.getByRole('button', { name: '1 with settings', exact: true })).toBeVisible();
 
     const downloadPromise = page.waitForEvent('download');
-    await page.getByTestId('save-flow-save-file').click();
+    await saveCapture(page);
     const download = await downloadPromise;
     const downloadedPath = await download.path();
     expect(download.suggestedFilename()).toMatch(/\.endstate$/);
@@ -427,8 +424,7 @@ test.describe('capture artifact flow regression', () => {
     const downloadedBytes = readFileSync(downloadedPath!);
     expect(downloadedBytes).toEqual(connectedJourneyBundle);
 
-    await expect(page.getByText('Backup saved')).toBeVisible();
-    await page.getByRole('button', { name: 'Back to home' }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
     await page.getByTestId('intent-setup').click();
     await page.locator('[data-testid="drop-zone"] input[type="file"]').setInputFiles({
       name: download.suggestedFilename(),
@@ -436,38 +432,39 @@ test.describe('capture artifact flow regression', () => {
       buffer: downloadedBytes,
     });
 
-    await expect(page.getByText(`Imported ${download.suggestedFilename()} — setup review ready`)).toBeVisible();
-    const importedCard = page.getByTestId(`profile-card-${bundleFixture.manifest.name}`);
-    await expect(importedCard.getByText('Imported', { exact: true })).toBeVisible();
+    await expect(page.getByText(`Endstate added “${download.suggestedFilename()}”`)).toBeVisible();
+    const importedCard = page.getByTestId(`profile-card-${download.suggestedFilename()}`);
+    await expect(importedCard.getByText('Just opened', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => (window as any).__test_connectedJourney.previewArgs)).toEqual([]);
 
-    await importedCard.getByRole('button', { name: 'Review setup' }).click();
-    await expect(page.getByText('Preview complete')).toBeVisible();
-    await page.getByRole('radio', { name: 'Install apps and restore settings' }).click();
-    await expect(page.getByRole('checkbox', { name: connectedAppName })).toBeVisible();
-    await page.getByRole('checkbox', { name: connectedAppName }).click();
-    await page.getByTestId('setup-flow-apply').click();
+    await importedCard.getByRole('button', { name: /Just opened/ }).click();
+    await setupIsReady(page);
+    await bringSettings(page);
+    await openSetupPart(page, /ettings of /);
+    // No name comes with a saved set, so its ID has the words.
+    await expect(page.getByRole('checkbox', { name: 'Fixture Stable' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await runSetup(page);
 
-    await expect(page.getByText('Setup complete')).toBeVisible();
-    await expect(page.getByRole('button', { name: '1 setting restored', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Undo settings' }).click();
-    await expect(page.getByText('Undo settings changes')).toBeVisible();
+    await expect(page.getByText(/^Settings came back: /)).toBeVisible();
+    await page.getByRole('button', { name: 'Undo the settings' }).click();
     await expect(page.getByText(connectedSettingsFileName)).toBeVisible();
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await expect(page.getByText('Changes undone')).toBeVisible();
-    await expect(page.getByText('1 setting restored successfully')).toBeVisible();
+    await page.getByRole('button', { name: /^Undo( 1 setting)?$/ }).click();
+    // The setup also installed the app, which an undo of the settings leaves alone.
+    await expect(page.getByText('This undo does not cover apps or app preferences.')).toBeVisible();
+    await expect(page.getByText('1 setting was put back')).toBeVisible();
 
     const journey = await page.evaluate(() => (window as any).__test_connectedJourney);
     expect(journey.importedBase64).toBe(connectedJourneyBundle.toString('base64'));
-    expect(journey.previewArgs).toEqual([
-      ['--profile', bundleFixture.manifestPath, '--dry-run'],
-      ['--profile', bundleFixture.manifestPath, '--dry-run', '--enable-restore'],
-    ]);
-    expect(journey.applyArgs).toEqual([
-      '--profile', bundleFixture.manifestPath,
-      '--enable-restore', '--restore-filter', connectedModuleId,
-    ]);
-    expect(journey.revertArgs).toEqual([['--dry-run'], []]);
+    // Every command gets the save file itself, under the name that it has in the folder.
+    const savePath = `C:\\test\\profiles\\${download.suggestedFilename()}`;
+    expect(journey.keptPath).toBe(savePath);
+    const look = ['--profile', savePath, '--dry-run', '--show-left-out', '--expect-manifest-hash', 'mock-hash'];
+    const lists = ['--enable-restore', '--restore-filter', connectedModuleId, '--only', `Fixture.Stable,${connectedModuleId}`];
+    expect(journey.previewArgs).toEqual([look, [...look, ...lists]]);
+    expect(journey.applyArgs).toEqual(['--profile', savePath, '--expect-manifest-hash', 'mock-hash', ...lists]);
+    // The preview, the check right before the undo, and the undo.
+    expect(journey.revertArgs).toEqual([['--dry-run'], ['--dry-run'], []]);
   });
 
   test('imports a v2 capture bundle and waits for explicit setup review', async ({ page }) => {
@@ -483,24 +480,23 @@ test.describe('capture artifact flow regression', () => {
     await page.locator('[data-testid="drop-zone"] input[type="file"]').setInputFiles({
       name: bundleFixture.fileName,
       mimeType: 'application/zip',
-      buffer: Buffer.from('mocked capture bundle; extraction is supplied by the semantic bridge fixture'),
+      buffer: Buffer.from('mocked capture bundle; the app does not read it, and the stand-in engine takes it'),
     });
 
-    await expect(page.getByText(`Imported ${bundleFixture.fileName} — setup review ready`)).toBeVisible();
-    const importedCard = page.getByTestId(`profile-card-${bundleFixture.manifest.name}`);
-    await expect(importedCard.getByText('Imported', { exact: true })).toBeVisible();
-    await expect(importedCard.getByRole('button', { name: 'Review setup' })).toBeVisible();
-    await expect(page.getByText('Preview complete')).toHaveCount(0);
+    await expect(page.getByText(`Endstate added “${bundleFixture.fileName}”`)).toBeVisible();
+    const importedCard = page.getByTestId(`profile-card-${bundleFixture.fileName}`);
+    await expect(importedCard.getByText('Just opened', { exact: true })).toBeVisible();
+    await expect(setupCounts(page)).toHaveCount(0);
 
     expect(await page.evaluate(() => (window as any).__test_applyCalls as string[][])).toEqual([]);
 
-    await importedCard.getByRole('button', { name: 'Review setup' }).click();
-    await expect(page.getByText('Preview complete')).toBeVisible();
-    await expect(page.getByText(/Setting up from capture-v2/)).toBeVisible();
+    await importedCard.getByRole('button', { name: /Just opened/ }).click();
+    await setupIsReady(page);
+    await expect(page.getByTestId('setup-flow')).toContainText(/“capture-v2/);
 
     const applyCalls = await page.evaluate(() => (window as any).__test_applyCalls as string[][]);
     expect(applyCalls).toEqual([[
-      '--profile', bundleFixture.manifestPath, '--dry-run',
+      '--profile', `C:\\test\\profiles\\${bundleFixture.fileName}`, '--dry-run', '--show-left-out', '--expect-manifest-hash', 'mock-hash',
     ]]);
   });
 
@@ -513,15 +509,15 @@ test.describe('capture artifact flow regression', () => {
       buffer: Buffer.from('mocked rejected capture bundle'),
     });
 
-    await expect(page.getByText(`Imported ${bundleFixture.fileName} — setup review ready`)).toBeVisible();
-    const importedCard = page.getByTestId(`profile-card-${bundleFixture.manifest.name}`);
-    await expect(importedCard.getByText('Imported', { exact: true })).toBeVisible();
+    await expect(page.getByText(`Endstate added “${bundleFixture.fileName}”`)).toBeVisible();
+    const importedCard = page.getByTestId(`profile-card-${bundleFixture.fileName}`);
+    await expect(importedCard.getByText('Just opened', { exact: true })).toBeVisible();
     await expect(page.getByText(/Failed to import capture-v2\.zip/)).toHaveCount(0);
 
-    await importedCard.getByRole('button', { name: 'Review setup' }).click();
+    await importedCard.getByRole('button', { name: /Just opened/ }).click();
     await expect(page.getByText('Engine rejected capture provenance', { exact: true })).toBeVisible();
     await page.getByTestId('setup-flow-back').click();
-    await expect(page.getByTestId(`profile-card-${bundleFixture.manifest.name}`)).toBeVisible();
+    await expect(page.getByTestId(`profile-card-${bundleFixture.fileName}`)).toBeVisible();
     await expect(page.getByText(/Failed to import capture-v2\.zip/)).toHaveCount(0);
   });
 
@@ -533,10 +529,9 @@ test.describe('capture artifact flow regression', () => {
       buffer: Buffer.from('{"version":1,"name":"portable-profile","apps":[]}'),
     });
 
-    await expect(page.getByText('Imported portable-profile.jsonc — setup review ready')).toBeVisible();
+    await expect(page.getByText('Endstate added “portable-profile.jsonc”')).toBeVisible();
     const importedCard = page.getByTestId('profile-card-portable-profile');
-    await expect(importedCard.getByText('Imported', { exact: true })).toBeVisible();
-    await expect(importedCard.getByRole('button', { name: 'Review setup' })).toBeVisible();
+    await expect(importedCard.getByText('Just opened', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => (window as any).__test_applyCalls as string[][])).toEqual([]);
     const operations = await page.evaluate(() => (window as any).__test_operations as Array<{ type: string }>);
     expect(operations.filter((operation) => operation.type === 'import_profile_text')).toHaveLength(1);
@@ -563,17 +558,17 @@ test.describe('capture artifact flow regression', () => {
 
     await dropZone.dispatchEvent('dragenter', { dataTransfer });
     await dropZone.dispatchEvent('dragover', { dataTransfer });
-    await expect(dropZone.getByText('Drop to import', { exact: true })).toBeVisible();
+    await expect(dropZone.getByText('Drop to open it', { exact: true })).toBeVisible();
 
     await dropZone.dispatchEvent('dragleave', { dataTransfer });
-    await expect(dropZone.getByText('Click to browse or drop a file', { exact: true })).toBeVisible();
+    await expect(dropZone.getByText('Drop a saved file here', { exact: true })).toBeVisible();
 
     await dropZone.dispatchEvent('dragenter', { dataTransfer });
     await dropZone.dispatchEvent('dragover', { dataTransfer });
     await dropZone.dispatchEvent('drop', { dataTransfer });
 
-    await expect(page.getByText('Imported second-profile.jsonc — setup review ready')).toBeVisible();
-    await expect(dropZone.getByText('Click to browse or drop a file', { exact: true })).toBeVisible();
+    await expect(page.getByText('Endstate added “second-profile.jsonc”')).toBeVisible();
+    await expect(dropZone.getByText('Drop a saved file here', { exact: true })).toBeVisible();
     const importedPaths = await page.evaluate(() => (
       (window as any).__test_operations as Array<{ type: string; path?: string }>
     )
@@ -583,9 +578,7 @@ test.describe('capture artifact flow regression', () => {
       'C:\\test\\profiles\\first-profile.jsonc',
       'C:\\test\\profiles\\second-profile.jsonc',
     ]);
-    await expect(
-      page.getByTestId('profile-card-second-profile').getByText('Imported', { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByTestId('profile-card-second-profile').getByText('Just opened', { exact: true })).toBeVisible();
 
     await dataTransfer.dispose();
   });

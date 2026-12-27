@@ -32,3 +32,24 @@ describe('Profile Metadata - profilePathTaken', () => {
     expect(await profilePathTaken('C:\profiles\Other.jsonc')).toBe(false);
   });
 });
+
+describe('Profile Metadata - a save file', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('takes the name of a save file as taken only by a file of that name', async () => {
+    const { invoke } = await import('./tauri-bridge');
+    const { profilePathTaken } = await import('./profile-metadata');
+    (invoke as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    expect(await profilePathTaken('/home/test/Setups/work.endstate')).toBe(false);
+    expect((invoke as ReturnType<typeof vi.fn>).mock.calls).toEqual([['check_file_exists', { path: '/home/test/Setups/work.endstate' }]]);
+  });
+
+  it('reads no name for a save file from a file beside it', async () => {
+    const { invoke } = await import('./tauri-bridge');
+    const { readProfileMetadata } = await import('./profile-metadata');
+    expect(await readProfileMetadata('/home/test/Setups/work.zip')).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});

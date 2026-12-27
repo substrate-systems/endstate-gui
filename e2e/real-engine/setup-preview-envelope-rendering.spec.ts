@@ -60,26 +60,17 @@ test.describe('real-engine setup preview envelope rendering', () => {
     const flow = page.getByTestId('setup-flow');
     const card = page.getByTestId(`profile-card-${seeded.name}`);
     await expect(card).toBeVisible({ timeout: 15_000 });
-    await card.click();
+    await card.getByRole('button', { name: new RegExp(`^${seeded.name}`) }).click();
 
-    await expect(page.getByText('Preview complete', { exact: true })).toBeVisible({ timeout: 30_000 });
-
-    // Count comes from envelope.actions (length 1), rendered as the "1 app" chip.
-    await expect(flow.getByRole('button', { name: '1 app' })).toBeVisible();
-
-    // Plan status matches the engine's action status, not a hard-coded value.
-    if (isPresent) {
-      await expect(flow.getByRole('button', { name: '1 present' })).toBeVisible();
-      await expect(flow.getByText('PRESENT', { exact: true })).toBeVisible();
-    } else {
-      await expect(flow.getByRole('button', { name: '1 to install' })).toBeVisible();
-      await expect(flow.getByText('TO INSTALL', { exact: true })).toBeVisible();
-    }
+    // The count and the group come from envelope.actions (length 1), and not from a fixed value.
+    const counts = flow.getByRole('group', { name: 'In this setup' });
+    await expect(counts).toContainText(isPresent ? '1 already here' : '1 ready', { timeout: 30_000 });
+    await expect(counts.getByRole('button')).toHaveCount(1);
 
     // The row renders the engine's own reported name for this app, verbatim —
     // "jq" on a host where it is present, "jqlang.jq" on a clean host where the
     // engine has no friendly name yet. Assert exactly what the envelope carries.
-    await expect(flow.getByText(jqAction.name, { exact: true })).toBeVisible();
+    await expect(flow.getByRole('button', { name: `${jqAction.name}, ${isPresent ? 'already here' : 'ready'}` })).toBeVisible();
 
     // #163-class invariant: when the engine DID resolve a distinct friendly name,
     // the raw winget ref must not leak beside the distilled row. When name === ref

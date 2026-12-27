@@ -17,3 +17,6 @@ import type { AppEvent } from '@/lib/apply-utils';
 export function isConfigOnlyApp(event: AppEvent): boolean {
   return event.driver === 'manual';
 }
+
+/** The app sets `kind` on every row that is no app, so no text of the setup decides this. */
+export const isAppEvent = ({ kind }: AppEvent): boolean => !kind || kind === 'app' || kind === 'settings-only';

@@ -2,9 +2,7 @@
  * "This profile has cloud backups" inline badge.
  *
  * Renders next to a profile name when the profile is present in the
- * cloudBackupIndex (a Map keyed by profile name). Distinct from
- * `HostedBackupChip` (which shows *account* state) — this one is about
- * the specific profile row in front of the user.
+ * cloudBackupIndex (a Map keyed by profile name).
  *
  * Variants:
  *   - `compact` (default) — single Cloud icon + "Backed up" text. Used in

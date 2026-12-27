@@ -50,7 +50,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
 const SETTINGS = {} as AppSettings;
 const BACKUP = {
   id: 'b-1',
-  name: 'hugo-desktop',
+  name: 'example-desktop',
   versionCount: 1,
   totalSize: 15000,
   updatedAt: '2026-05-31T12:40:24.000Z',
@@ -101,7 +101,7 @@ describe('RestoreWizard', () => {
       await screen.findByText('Restore on this machine'),
     ).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText('hugo-desktop')).toBeInTheDocument();
+      expect(screen.getByText('example-desktop')).toBeInTheDocument();
     });
     expect(
       screen.getByRole('button', { name: /^restore$/i }),
@@ -125,7 +125,7 @@ describe('RestoreWizard', () => {
     );
 
     rerender(<RestoreWizard open {...props} />);
-    expect(await screen.findByText('hugo-desktop')).toBeInTheDocument();
+    expect(await screen.findByText('example-desktop')).toBeInTheDocument();
     expect(backupListMock).toHaveBeenCalledTimes(1);
 
     // Close, then reopen — the list must be fetched again, not reused.
@@ -169,7 +169,7 @@ describe('RestoreWizard', () => {
 
     // First open: one backup present.
     rerender(<RestoreWizard open {...props} />);
-    expect(await screen.findByText('hugo-desktop')).toBeInTheDocument();
+    expect(await screen.findByText('example-desktop')).toBeInTheDocument();
 
     // The account is emptied (e.g. the only backup was deleted), then reopen.
     rerender(<RestoreWizard open={false} {...props} />);

@@ -2,8 +2,8 @@
 // Record a smooth demo video of the "Set up this computer" flow against the
 // browser-bridge dev stack (npm run dev:bridge must already be running).
 //
-// The recording drives the REAL app with the REAL engine (dry-run preview) and
-// stops at the Apply button — it never applies, so the host machine is never
+// The recording drives the REAL app with the REAL engine (a look that changes nothing) and
+// stops at the Install button — it never presses it, so the host machine is never
 // mutated. Output: WebM (Playwright native) + MP4 (ffmpeg, if available).
 //
 //   node scripts/record-demo.mjs
@@ -81,14 +81,14 @@ if (process.env.DEMO_WITH_CAPTURE === '1') {
   // Prologue: the capture scan with live stage feedback. We show the scan
   // streaming real detections, then return — the setup flow is the main act.
   await page.getByRole('button', { name: /Save this computer/i }).click();
-  await hold(1200); // show the capture start view (button visible) before scanning
-  const startScan = page.getByRole('button', { name: /scan|start/i }).first();
-  try { await startScan.click({ timeout: 4_000 }); } catch { /* scan auto-starts */ }
-  await page.getByText(/Scanning|Detected/i).first().waitFor({ timeout: 30_000 });
+  // The scan starts by itself when the screen opens.
+  await page.getByText('Finding your apps').waitFor({ timeout: 30_000 });
   // Let the whole real scan play out, then dwell on the results and walk
-  // them — the found-apps list and settings-only section are the payoff.
-  await page.getByText(/Scan complete/i).waitFor({ timeout: 180_000 });
+  // them as a list — the found apps with their settings are the payoff.
+  await page.getByRole('button', { name: 'Save', exact: true }).waitFor({ timeout: 180_000 });
   await hold(1_200);
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await page.locator('[data-app]').first().hover();
   for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, 300); await hold(500); }
   await hold(900);
   await page.getByText(/^Back$/).first().click();
@@ -97,7 +97,7 @@ if (process.env.DEMO_WITH_CAPTURE === '1') {
 }
 
 await page.getByRole('button', { name: /Set up this computer/i }).click();
-await page.getByText(/browse or drop a file/i).waitFor({ timeout: 15_000 });
+await page.getByRole('heading', { name: 'Set up from what?' }).waitFor({ timeout: 15_000 });
 await hold(1000); // show the import surface
 
 // Import the demo bundle through the real file chooser — the same gesture a
@@ -120,35 +120,29 @@ try {
   throw err;
 }
 await hold(900);
-// A freshly imported bundle offers the green "Review setup" primary action;
-// pre-listed profiles offer "Select". Click whichever renders — the click
-// auto-waits, so a slow extraction of a large bundle cannot race us.
-await page.getByRole('button', { name: /Review setup/i })
-  .or(page.getByRole('button', { name: 'Select' }))
-  .first()
-  .click({ timeout: 45_000 });
-console.log('[record-demo] waiting for real dry-run preview…');
-await page.getByText('Preview complete').waitFor({ timeout: 90_000 });
+// The name of the save opens it. The click waits by itself, so a slow import of a large bundle cannot race us.
+await page.getByTestId('setup-flow').getByRole('button').filter({ hasText: PROFILE }).first().click({ timeout: 45_000 });
+console.log('[record-demo] waiting for the real look at this computer…');
+const isReady = () => page.getByRole('status').filter({ hasText: 'The setup is ready to look at' }).waitFor({ state: 'attached', timeout: 90_000 });
+await isReady();
 await hold(900); // let the summary land
 
-for (let i = 0; i < 2; i++) { await page.mouse.wheel(0, 220); await hold(420); } // pan the app list
+// The apps with their packages, as a list.
+await page.getByRole('button', { name: 'List', exact: true }).click();
+await page.locator('[data-app]').first().hover();
+for (let i = 0; i < 2; i++) { await page.mouse.wheel(0, 220); await hold(420); }
+await page.getByRole('button', { name: 'Icons', exact: true }).click();
 
-const restoreRadio = process.env.DEMO_APPS_ONLY === '1'
-  ? { count: async () => 0 }
-  : page.getByRole('radio', { name: /restore settings/i });
-if (await restoreRadio.count()) {
-  await restoreRadio.click();
-  // The intent switch triggers a second real dry-run; wait it out so the
-  // camera never holds on the dimmed re-previewing panel.
-  await page.getByText('Preview complete').waitFor({ timeout: 90_000 });
-  await hold(1200);
-  // Tick the settings module — the consent gesture is the storyboard's beat.
-  // Target the module row by its label; the row's checkbox toggles with it.
-  const moduleRow = page.getByText('Notepad++', { exact: true }).first();
-  if (await moduleRow.count()) { await moduleRow.click(); await hold(1200); }
+const settings = page.getByRole('switch', { name: 'Bring the settings' });
+if (process.env.DEMO_APPS_ONLY !== '1' && await settings.count()) {
+  await settings.click();
+  // The switch starts a second real look; wait it out so the camera never holds on a screen that still works.
+  await hold(300);
+  await isReady();
+  await hold(2400);
 }
 
-await page.getByRole('button', { name: /Apply changes/i }).hover(); // hover only — never apply
+await page.getByTestId('setup-flow-apply').hover(); // hover only — never press it
 await hold(1400);
 
 await ctx.close();

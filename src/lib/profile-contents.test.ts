@@ -128,11 +128,24 @@ describe("inspectProfileContents", () => {
     );
     const { runEndstateOnce } = await import("./engine-exec");
 
-    expect(runEndstateOnce).toHaveBeenCalledWith(SETTINGS, "profile", [
-      "inspect",
-      "C:\\Profiles\\example\\manifest.jsonc",
-    ]);
+    expect(runEndstateOnce).toHaveBeenCalledWith(
+      SETTINGS,
+      "profile",
+      ["inspect", "C:\\Profiles\\example\\manifest.jsonc"],
+    );
     expect(contents.apps.map((app) => app.displayName)).toEqual(["One", "Two"]);
+  });
+
+  it("names the apps of a setup in plain characters on one line", async () => {
+    const envelope = inspectionEnvelope();
+    envelope.data.apps[0].displayName = "Photo\n\u202Eeditor";
+    envelope.data.settingsApps[0].displayName = "P".repeat(300);
+    await mockInspection(envelope);
+
+    const contents = await inspectProfileContents(SETTINGS, "C:\\Profiles\\example\\manifest.jsonc");
+
+    expect(contents.apps[0].displayName).toBe("Photo editor");
+    expect(contents.settingsApps[0].displayName).toBe("P".repeat(300));
   });
 
   it("fails closed when the response describes a different manifest", async () => {

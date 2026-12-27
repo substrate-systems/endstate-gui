@@ -1,99 +1,61 @@
 /**
- * SaveFlow - Stateless guided capture flow (ADR-001)
+ * SaveFlow - look for the apps, let the person leave things out, save one file (ADR-001).
  *
- * Scan → curate → produce output → save dialog.
- * No in-GUI capture history. Session-scoped result display only.
+ * The scan writes the file; Save copies it. No in-GUI capture history: the result lives as long as the screen.
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, HardDrive, Loader2, CheckCircle2, X, XCircle, Save, Settings2, Cloud, FolderOpen, AlertTriangle } from 'lucide-react';
-import { Checkbox } from '@/components/ui/checkbox';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Cloud, HardDrive, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { FilterChip } from '@/components/ui/filter-chip';
-import { NavButton } from '@/components/ui/nav-button';
 import { Card, CardContent } from '@/components/ui/card';
-import { prefersReducedMotion, DURATIONS, EASING } from '@/lib/motion';
-import {
-  type AppEvent,
-  type StatusKey,
-  getColorClasses,
-  getPhaseAwareStatusForEvent,
-} from '@/lib/apply-utils';
-import { formatAppIdentity } from '@/lib/app-identity';
-import { computerNoun, thisComputer, useHostOs } from '@/lib/host-os';
-import type { CaptureConfigModule, CaptureWarning, SubscriptionStatus } from '@/types';
-import { packageCountPhrases, type SourceInventoryCounts } from '@/lib/source-inventory';
-import { DetailsDisclosure } from '@/components/ui/details-disclosure';
-import { CommandWarningDetails } from '@/components/app/command-warning-list';
-import {
-  NON_APP_SETTINGS_KINDS,
-  SETTINGS_GROUP_COPY,
-  joinPhrases,
-  settingIdsOfModules,
-  settingsKind,
-  settingsModulesParts,
-  settingsModulesPhrase,
-} from '@/lib/settings-kind';
-import { HostedBackupChip } from '@/components/app/backup/hosted-backup-chip';
-import { CaptureProgress } from './capture-progress';
+import type { AppEvent } from '@/lib/apply-utils';
+import { whileWorkChanges } from '@/lib/computer-state';
+import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
+import type { OtherSystem } from '@/lib/other-system';
+import { DEFAULT_BUNDLE_EXTENSION } from '@/lib/profile-extensions';
+import { accept, compare, forget, newest, nextLook, NOTHING_SEEN, put, tableOf, type LeftOut, type Seen, type Table } from '@/lib/save-choices';
+import { isSure, namesOf, whatIsKnown, type SavedTo } from '@/lib/save-known';
+import { lacksOf } from '@/lib/save-model';
+import { cleanName, firstName, freeName, nameProblem } from '@/lib/save-name';
+import { joinPhrases } from '@/lib/settings-kind';
+import { oneLine } from '@/lib/setup-text';
 import type { CaptureStage } from '@/lib/streaming-events';
 import { useOneRun } from '@/lib/use-one-run';
+import { cn } from '@/lib/utils';
+import type { EndstateCaptureData, SubscriptionStatus } from '@/types';
+import { FlowBar } from '../board/flow-bar';
+import type { BoardItem } from '../board/item';
+import { GoButton, Legend, StepHeading } from '../board/parts';
+import { Column } from '../board/room';
+import { AppsSoFar } from '../board/tray';
+import { SaveBoard } from '../save/save-board';
+import { linesOf, SaveLines } from '../save/save-lines';
+import { SavePlaceRow, type CloudPlace, type SavePlace } from '../save/save-place';
+import { SaveReceipt } from '../save/save-receipt';
+import { CaptureProgress } from './capture-progress';
 
-type CapturePhase = 'idle' | 'scanning' | 'done' | 'error' | 'saving' | 'saved';
-type ErrorOrigin = 'scan' | 'save' | null;
+type Phase = 'idle' | 'scanning' | 'scan-failed' | 'ready' | 'saving' | 'saved';
 
-interface CaptureAppEntry {
-  settingIds?: string[];
-  id: string;
-  name?: string;
-  source?: string;
-}
-
-interface CaptureResult {
-  portable?: boolean;
-  count: number;
+/** The whole answer of the engine. `outputPath` is the file that it wrote, and Save copies it. */
+export interface CaptureResult extends EndstateCaptureData {
+  /** The person left something out: this is not the whole computer. */
+  partial?: boolean;
   draftText: string;
-  apps: CaptureAppEntry[];
-  /** Engine output path (zip or jsonc) - used for file copy on save */
-  outputPath?: string;
-  /** Engine output format: 'zip' or 'jsonc' */
-  outputFormat?: 'zip' | 'jsonc';
-  /** Config module IDs successfully captured into the bundle */
-  configsIncluded?: string[];
-  /** Structured config module metadata */
-  configModules?: CaptureConfigModule[];
-  /** Engine-authored non-fatal warnings; success remains authoritative. */
-  warnings?: CaptureWarning[];
-  /** Native packages the capture recorded, per package manager. Absent when the engine reported none. */
-  sourceInventoryCounts?: SourceInventoryCounts;
 }
 
-// `code` is the engine's documented warning enum (cli-json-contract.md, "Command Warnings").
-function captureWarningText(warning: CaptureWarning, configModules: readonly CaptureConfigModule[]): string {
-  switch (warning.code) {
-    case 'store_source_unavailable':
-      return 'Microsoft Store apps could not be included in this capture.';
-    case 'winget_source_unavailable':
-      return 'Community-repository apps could not be included in this capture.';
-    case 'store_version_unpinned':
-      return 'Affected Microsoft Store apps will restore to the latest available version rather than the exact captured version.';
-    case 'config_secret_scope_conflict': {
-      // The engine message names a registry location, which the default UI
-      // never shows; Details keeps the code and the module ID.
-      const name = configModules.find((mod) => mod.id === warning.moduleId)?.displayName;
-      return name
-        ? `Some ${name} settings were not captured because they may hold private data. Its other settings were captured.`
-        : 'Some settings were not captured because they may hold private data. The other settings were captured.';
-    }
-    default:
-      return warning.message;
-  }
+export interface SaveTarget {
+  /** With its ending. */
+  fileName: string;
+  place: Exclude<SavePlace, 'cloud'>;
 }
 
 export interface SaveOutcome {
   saved: boolean;
   path?: string;
+  /** The app knows that this path is on the own disk of this computer. */
+  onThisDisk?: boolean;
+  /** The file is saved, and something after it failed. One sentence for the receipt. */
+  problem?: string;
 }
 
 interface CloudInvitationConditions {
@@ -134,29 +96,46 @@ function isCloudInvitationEligible(c: CloudInvitationConditions): boolean {
 }
 
 export interface SaveFlowProps {
+  /** The person is on this screen. The first look starts then. */
+  open: boolean;
+  /** Goes up each time the person asks for a new save elsewhere. What this screen still holds, a look or a receipt, is from before that. */
+  asked?: number;
   onBack: () => void;
+  /** Settings and the command palette, for the bar. */
+  tools?: ReactNode;
+  /** An error of the app itself, above the flow. */
+  banner?: ReactNode;
   engineConnected: boolean;
+  /** Why this engine cannot save, and what to update. No look starts while it is there. */
+  engineProblem?: string | null;
   isRunning: boolean;
   captureStage: CaptureStage | null;
+  /** What the engine waits for before it looks or saves. */
+  waitsFor?: string | null;
   liveAppEvents: AppEvent[];
-  portableSupported?: boolean;
-  onStartCapture: (portable?: boolean) => Promise<CaptureResult>;
-  onSaveToFile: (result: CaptureResult) => Promise<SaveOutcome>;
+  onStartCapture: () => Promise<CaptureResult>;
+  /** Runs the capture again without these ids. */
+  onCaptureWithout: (ids: readonly string[]) => Promise<CaptureResult>;
+  /** What the file does on another system. Absent when the engine cannot say it. */
+  onAskOtherSystems?: (file: string) => Promise<OtherSystem[]>;
+  /** The folder of Endstate in words. */
+  folder?: string | null;
+  /** False in a browser, which decides the folder itself. */
+  choosesFolder?: boolean;
+  /** Whether a file with this name is in the folder of Endstate. */
+  onIsTaken?: (fileName: string) => Promise<boolean>;
+  onSaveToFile: (result: CaptureResult, target: SaveTarget) => Promise<SaveOutcome>;
   onOpenSavedFolder?: (savedPath: string) => void | Promise<void>;
   /** Reports that the current capture has a durable saved copy. */
   onSaved?: (savedPath?: string) => void;
-  /** Increment to reset internal state (used when parent keeps component mounted) */
-  resetKey?: number;
-  /** Called when the flow returns to idle (save completed, scan again, etc.) */
+  /** Called when the flow lets go of its result (look again, leave). */
   onFlowReset?: () => void;
   /**
-   * When set, render a secondary "Push to Endstate Cloud" button in the done
-   * card that invokes this handler with the captured manifest path. Parent
-   * gates visibility via subscription state — if undefined, the button is
-   * hidden entirely (no soft upsell). See plan §1 decision 3.
+   * Sends the captured file to the online backup. False when the person stopped it. The parent gives it
+   * only to a person who is signed in and may use the service.
    */
-  onPushToHostedBackup?: (capturedPath: string) => void;
-  /** Hosted-backup capability gate. False → hide the toolbar chip. */
+  onPushToHostedBackup?: (capturedPath: string) => Promise<boolean>;
+  /** Hosted-backup capability gate. */
   hostedBackupSupported?: boolean;
   /** Engine-owned identity of the configured backup provider. */
   hostedBackupProviderKind?: 'endstate-cloud' | 'self-hosted' | 'unknown';
@@ -164,18 +143,11 @@ export interface SaveFlowProps {
   hostedBackupSignedIn?: boolean;
   /** Current subscription status, if known. */
   hostedBackupSubscriptionStatus?: SubscriptionStatus;
-  /** Routes to the Backup pane (sidebar). The chip click handler uses this. */
+  /** Routes to the Backup pane. */
   onOpenHostedBackup?: () => void;
-  /**
-   * Inline automatic-backup status shown in the capture-complete summary.
-   * 'idle' renders nothing. Capability-gated upstream — stays 'idle' until
-   * auto-backup is active.
-   */
+  /** Automatic-backup status for the receipt. 'idle' renders nothing. */
   autoBackupState?: 'idle' | 'backing-up' | 'backed-up' | 'paused';
-  /**
-   * Persisted ISO timestamp of the single post-capture Endstate Cloud
-   * invitation, or null when it has never been presented.
-   */
+  /** Persisted ISO timestamp of the single post-capture Endstate Cloud invitation, or null. */
   cloudInvitationShownAt?: string | null;
   /** Persisted: the user already answered the invitation — never offer again. */
   cloudInvitationDismissed?: boolean;
@@ -184,9 +156,8 @@ export interface SaveFlowProps {
   /** Durable evidence that this device has already used managed Endstate Cloud. */
   cloudInvitationManagedAccountSeen?: boolean;
   /**
-   * True while the one-time auto-backup consent dialog is open or still owed
-   * for this capture. Suppresses the invitation so one capture never produces
-   * two prompts.
+   * True while the one-time auto-backup consent dialog is open or still owed for this save.
+   * Suppresses the invitation so one save never produces two prompts.
    */
   autoBackupConsentPending?: boolean;
   /**
@@ -195,25 +166,54 @@ export interface SaveFlowProps {
    * presentation therefore cannot turn this into a recurring prompt.
    */
   onCloudInvitationShown?: () => boolean;
-  /**
-   * Called when the user answers the invitation in any way (protect, keep it
-   * local, dismiss). The parent persists `cloudInvitationDismissed`.
-   */
+  /** Called when the user answers the invitation in any way. The parent persists it. */
   onCloudInvitationDismissed?: () => boolean;
 }
 
+/** The package manager locks its database for a moment after a look. */
+const REST_AFTER_SCAN = 5_000;
+const NOTHING: LeftOut = new Set();
+const NO_FILE = 'Nothing was written.';
+const NOT_READY = 'Not ready';
+const BACKUP_WORDS = { idle: null, 'backing-up': 'Backing up…', 'backed-up': 'Backed up', paused: 'The automatic backup is paused' };
+
+const messageOf = (error: unknown, fallback: string) => oneLine(error instanceof Error ? error.message : null) || fallback;
+
+/** A bundle has the ending of Endstate. An answer without one is the list alone. */
+const endingOf = (result: CaptureResult | null) => (!result || (result.outputFormat === 'zip' && result.outputPath) ? DEFAULT_BUNDLE_EXTENSION : '.jsonc');
+
+/** The apps that the engine has named so far, once each. */
+function foundSoFar(events: AppEvent[]): BoardItem[] {
+  const found = new Map<string, BoardItem>();
+  for (const event of events) {
+    if ((event.kind && event.kind !== 'app') || found.has(event.app)) continue;
+    const name = oneLine(event.name) || oneLine(event.app);
+    found.set(event.app, { key: event.app, name, spoken: name, look: 'plain' });
+  }
+  return [...found.values()];
+}
+
 export function SaveFlow({
+  open,
+  asked = 0,
   onBack,
+  tools,
+  banner,
   engineConnected,
+  engineProblem = null,
   isRunning,
   captureStage,
+  waitsFor,
   liveAppEvents,
-  portableSupported = false,
   onStartCapture,
+  onCaptureWithout,
+  onAskOtherSystems,
+  folder = null,
+  choosesFolder = true,
+  onIsTaken,
   onSaveToFile,
   onOpenSavedFolder,
   onSaved,
-  resetKey,
   onFlowReset,
   onPushToHostedBackup,
   hostedBackupSupported = false,
@@ -230,16 +230,32 @@ export function SaveFlow({
   onCloudInvitationShown,
   onCloudInvitationDismissed,
 }: SaveFlowProps) {
-  const hostOs = useHostOs();
-  const [portable, setPortable] = useState(false);
-  const [phase, setPhase] = useState<CapturePhase>('idle');
-  const oneRun = useOneRun();
+  const [phase, setPhase] = useState<Phase>('idle');
   const [result, setResult] = useState<CaptureResult | null>(null);
-  const [savedPath, setSavedPath] = useState<string | null>(null);
-  const [hasSavedCopy, setHasSavedCopy] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [errorOrigin, setErrorOrigin] = useState<ErrorOrigin>(null);
-  const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
+  const [leftOut, setLeftOut] = useState<LeftOut>(NOTHING);
+  const [otherSystems, setOtherSystems] = useState<OtherSystem[]>([]);
+  const [name, setName] = useState('');
+  const [place, setPlace] = useState<SavePlace>('folder');
+  /** The name that the folder already has, while the person has not said what to do. */
+  const [takenName, setTaken] = useState<string | null>(null);
+  /** What the screen showed, and what became of the things that the person left out. It outlives a look that fails. */
+  const [seen, setSeen] = useState<Seen>(NOTHING_SEEN);
+  /** Endstate waits before it asks the package manager again. */
+  const [resting, setResting] = useState(false);
+  /** The save that a person can look at now: what they chose from, what was written, and where it went. */
+  const [receipt, setReceipt] = useState<{ table: Table; held: CaptureResult; to: SavedTo; problem?: string } | null>(null);
+  const [error, setError] = useState<{ message: string; changed: boolean } | null>(null);
+  const ending = endingOf(result);
+  const oneRun = useOneRun();
+  const restsUntil = useRef(0);
+  /** Which look an answer belongs to: an answer that comes after a new look is not about it. */
+  const look = useRef(0);
+  /** The look that was asked about another system. */
+  const askedFor = useRef(0);
+  /** The person typed the name of the file. */
+  const named = useRef(false);
+
+  // ── Invitation ─────────────────────────────────────────────────────────
   /**
    * Session latch for the cloud invitation. Eligibility is evaluated once, at
    * the moment a save succeeds; the persisted `cloudInvitationShownAt` is
@@ -254,17 +270,10 @@ export function SaveFlow({
    * effect once the parent has written and propagated them; this makes a second
    * presentation impossible in the meantime — including "Save another copy",
    * which re-enters the save path within the same capture. Deliberately not
-   * cleared by `resetKey` or "Scan again": once offered, it is offered.
+   * cleared by a new look: once offered, it is offered.
    */
   const cloudInvitationSpent = useRef(false);
-  const cloudInvitationConditionsRef = useRef<CloudInvitationConditions>({
-    cloudInvitationShownAt,
-    cloudInvitationDismissed,
-    endstateCloudAvailable,
-    cloudInvitationManagedAccountSeen,
-    hostedBackupSignedIn,
-    autoBackupConsentPending,
-  });
+  const cloudInvitationConditionsRef = useRef<CloudInvitationConditions>(null!);
   cloudInvitationConditionsRef.current = {
     cloudInvitationShownAt,
     cloudInvitationDismissed,
@@ -273,39 +282,6 @@ export function SaveFlow({
     hostedBackupSignedIn,
     autoBackupConsentPending,
   };
-  const [scanCooldown, setScanCooldown] = useState(false);
-  const cooldownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // 5-second cooldown after scan completes to prevent winget database lock contention
-  useEffect(() => {
-    if (phase === 'done') {
-      setScanCooldown(true);
-      cooldownTimer.current = setTimeout(() => setScanCooldown(false), 5000);
-    }
-    return () => {
-      if (cooldownTimer.current) clearTimeout(cooldownTimer.current);
-    };
-  }, [phase]);
-
-  // Reset internal state when resetKey changes (parent signals a fresh start)
-  useEffect(() => {
-    if (resetKey !== undefined && resetKey > 0) {
-      setPhase('idle');
-      setPortable(false);
-      setResult(null);
-      setSavedPath(null);
-      setHasSavedCopy(false);
-      setErrorMessage('');
-      setErrorOrigin(null);
-      setActiveFilters(new Set());
-      setCloudInvitationVisible(false);
-    }
-  }, [resetKey]);
-  const reduced = prefersReducedMotion();
-  const transition = reduced
-    ? { duration: 0.01 }
-    : { duration: DURATIONS.normal, ease: EASING.easeInOut };
-
   const dismissCloudInvitation = useCallback((): boolean => {
     if (onCloudInvitationDismissed?.() !== true) return false;
     setCloudInvitationVisible(false);
@@ -314,17 +290,11 @@ export function SaveFlow({
 
   useEffect(() => {
     if (!cloudInvitationVisible) return;
-
-    const dismiss = () => {
-      dismissCloudInvitation();
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dismiss();
-    };
+    const dismiss = () => { dismissCloudInvitation(); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
     const onPointerDown = (event: PointerEvent) => {
       if (!cloudInvitationRef.current?.contains(event.target as Node)) dismiss();
     };
-
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
     return () => {
@@ -333,739 +303,350 @@ export function SaveFlow({
     };
   }, [cloudInvitationVisible, dismissCloudInvitation]);
 
-  const toggleFilter = (key: string) => {
-    setActiveFilters(prev => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
-  const clearFilters = () => setActiveFilters(new Set());
-
-  /** Filter captured apps based on active filter set (OR logic). */
-  const filterApps = (apps: CaptureAppEntry[]) => {
-    if (activeFilters.size === 0) return apps;
-    return apps.filter(app => {
-      for (const f of activeFilters) {
-        if (f === 'settings' && settingsByApp.has(app.id)) return true;
-        if (f === 'detected') return true;
-      }
-      return false;
-    });
-  };
-
-  const handleStartScan = () => oneRun(async () => {
-    setPhase('scanning');
-    setResult(null);
-    setSavedPath(null);
-    setHasSavedCopy(false);
-    setErrorMessage('');
-    setErrorOrigin(null);
-    setActiveFilters(new Set());
-    setCloudInvitationVisible(false);
-    try {
-      const transfer = portableSupported && portable;
-      const captureResult = await onStartCapture(transfer);
-      setResult(transfer ? { ...captureResult, portable: true } : captureResult);
-      setPhase('done');
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Capture failed');
-      setErrorOrigin('scan');
-      setPhase('error');
-    }
-  });
-
-  const handleSave = async () => {
-    if (!result) return;
-    const cancelledPhase: CapturePhase = hasSavedCopy ? 'saved' : 'done';
-    setPhase('saving');
-    setErrorMessage('');
-    setErrorOrigin(null);
-    try {
-      const outcome = await onSaveToFile(result);
-      if (outcome.saved) {
-        // RECORD BEFORE PRESENT. The persisted flag is written synchronously,
-        // ahead of every state update that could render the card, so a crash
-        // mid-presentation leaves the invitation spent rather than pending.
-        if (
-          !result.portable &&
-          !cloudInvitationSpent.current &&
-          isCloudInvitationEligible(cloudInvitationConditionsRef.current)
-        ) {
-          // Rendering before this durable write succeeds would make a storage
-          // failure look like a permanently consumed invitation. Fail closed.
-          if (onCloudInvitationShown?.() === true) {
-            cloudInvitationSpent.current = true;
-            setCloudInvitationVisible(true);
-          }
-        }
-        setSavedPath(outcome.path ?? null);
-        setHasSavedCopy(true);
-        setPhase('saved');
-        onSaved?.(outcome.path);
-      } else {
-        // User cancelled save dialog
-        setPhase(cancelledPhase);
-      }
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Save failed');
-      setErrorOrigin('save');
-      setPhase('error');
-    }
-  };
-
-  const handleScanAgain = () => {
+  // ── Looking ────────────────────────────────────────────────────────────
+  /** Forgets the answer, and keeps what the person chose and typed. */
+  const forgetLook = () => {
+    look.current++;
     setPhase('idle');
     setResult(null);
-    setSavedPath(null);
-    setHasSavedCopy(false);
-    setErrorMessage('');
-    setErrorOrigin(null);
+    setOtherSystems([]);
+    setTaken(null);
+    setReceipt(null);
+    setError(null);
     setCloudInvitationVisible(false);
-    onFlowReset?.();
+  };
+  const letGo = () => {
+    forgetLook();
+    setLeftOut(NOTHING);
+    setSeen(NOTHING_SEEN);
+    setPlace('folder');
+    named.current = false;
   };
 
-  const handleAcceptCloudInvitation = () => {
-    if (dismissCloudInvitation()) onOpenHostedBackup?.();
+  /** The package manager locks its database for a moment after a look, so the next one waits. */
+  const capture = async (run: () => Promise<CaptureResult>) => {
+    const rest = restsUntil.current - Date.now();
+    if (rest > 0) {
+      setResting(true);
+      await new Promise((resolve) => setTimeout(resolve, rest));
+      setResting(false);
+    }
+    const rests = () => { restsUntil.current = Date.now() + REST_AFTER_SCAN; };
+    try {
+      const answer = await run();
+      rests();
+      const lacking = lacksOf(answer);
+      if (lacking) throw new Error(`The answer of this engine has no "${lacking}". Update the engine, then try again`);
+      return answer;
+    } catch (failure) {
+      // An answer of the engine means that it looked.
+      if (failure instanceof EngineEnvelopeError) rests();
+      throw failure;
+    }
   };
 
-  const handleRetry = () => {
-    if (errorOrigin === 'save' && result) {
-      void handleSave();
-      return;
+  const scan = () => oneRun(async () => {
+    forgetLook();
+    setPhase('scanning');
+    try {
+      const found = await capture(onStartCapture);
+      if (!named.current) {
+        const first = firstName(new Date());
+        // Only a suggestion: Save asks the folder again.
+        const free = onIsTaken ? await freeName(first, (candidate) => onIsTaken(candidate + endingOf(found))).catch(() => null) : null;
+        setName(free ?? first);
+      }
+      const kept = nextLook(seen, leftOut, found, isSure);
+      setLeftOut(kept.leftOut);
+      setSeen(kept.seen);
+      setResult(found);
+      setPhase('ready');
+    } catch (failure) {
+      setError({ message: messageOf(failure, 'Capture failed'), changed: false });
+      setPhase('scan-failed');
     }
-    handleScanAgain();
-  };
-
-  // Tail of live events for activity display (filter out phase separator headers)
-  const recentEvents = liveAppEvents
-    .filter((e) => e.app !== '── APPLY ──' && e.app !== '── VERIFY ──')
-    .slice(-8);
-
-  // Config modules with "captured" status (settings bundled into the zip).
-  // Fall back to configsIncluded IDs when structured configModules aren't available.
-  const capturedConfigs = (result?.configModules ?? []).filter(m => m.status === 'captured');
-  const settingsToShow: { id: string; displayName: string; filesCaptured?: number; wingetRefs?: string[] }[] =
-    capturedConfigs.length > 0
-      ? capturedConfigs
-      : (result?.configsIncluded ?? []).map(id => ({ id, displayName: id }));
-  // The settings the engine lists for a captured module are the portable
-  // settings of the apps it covers. Counted by setting, as setup counts them;
-  // a module it lists none for counts once.
-  const settingRows = new Map<string, number>();
-  const appsWithSettingRows = new Set<string>();
-  for (const mod of settingsToShow) {
-    const refs = new Set((mod.wingetRefs ?? []).map((ref) => ref.toLowerCase()));
-    for (const app of result?.apps ?? []) {
-      if (!refs.has(app.id.toLowerCase()) || !app.settingIds?.length) continue;
-      settingRows.set(mod.id, (settingRows.get(mod.id) ?? 0) + app.settingIds.length);
-      appsWithSettingRows.add(app.id);
-    }
-  }
-  const capturedSettingIds = settingIdsOfModules(settingsToShow.map((mod) => mod.id), settingRows);
-  const settingsCount = settingsToShow.length;
-  const capturedSettingsPhrase = settingsModulesPhrase(capturedSettingIds);
-
-  // Build lookup: winget ID → has captured settings (for inline icon on app row)
-  const preferences = (result?.apps ?? []).flatMap(app => app.settingIds ?? []);
-  // Preferences that a captured module already counts are not counted twice.
-  const otherPreferencesCount = (result?.apps ?? [])
-    .filter((app) => !appsWithSettingRows.has(app.id))
-    .reduce((total, app) => total + (app.settingIds?.length ?? 0), 0);
-  const appsOnlyTransfer = result?.portable && result.count > 0 && preferences.length === 0;
-  // A capture that holds packages and no app says the packages, not "0 apps". Packages are named
-  // only when the engine reported them: an absent count says nothing about packages.
-  const packagePhrases = packageCountPhrases(result?.sourceInventoryCounts);
-  const holdsApps = !!result && (result.count > 0 || packagePhrases.length === 0);
-  const foundPhrase = joinPhrases([
-    ...(holdsApps && result ? [`${result.count} ${result.count === 1 ? 'app' : 'apps'}`] : []),
-    ...packagePhrases,
-  ]);
-  const settingsByApp = new Set((result?.apps ?? []).filter(app => app.settingIds?.length).map(app => app.id));
-  for (const mod of settingsToShow) {
-    for (const ref of mod.wingetRefs ?? []) {
-      settingsByApp.add(ref);
-    }
-  }
-  // The settings chip counts the app rows its filter shows.
-  const appsWithSettingsCount = (result?.apps ?? []).filter((app) => settingsByApp.has(app.id)).length;
-
-  // Build name lookup: winget ID → friendly display name
-  // Sources: configModules (all, not just captured) provide displayName via wingetRefs
-  const nameByAppId = new Map<string, string>();
-  for (const mod of result?.configModules ?? []) {
-    for (const ref of mod.wingetRefs ?? []) {
-      nameByAppId.set(ref, mod.displayName);
-    }
-  }
-
-  // Config-only modules: captured app settings with no winget match in the app
-  // list. Settings that belong to no app (e.g. Windows settings) have their own
-  // section: they are not an app whose installer is missing.
-  const appIds = new Set((result?.apps ?? []).map(a => a.id.toLowerCase()));
-  const configOnlyModules = capturedConfigs.filter(mod => {
-    if (settingsKind(mod.id) !== 'app') return false;
-    const refs = mod.wingetRefs ?? [];
-    if (refs.length === 0) return true;
-    return !refs.some(ref => appIds.has(ref.toLowerCase()));
   });
-  const nonAppSettingsGroups = NON_APP_SETTINGS_KINDS
-    .map((kind) => ({ kind, modules: capturedConfigs.filter((mod) => settingsKind(mod.id) === kind) }))
-    .filter((group) => group.modules.length > 0);
-  const visibleWarnings = (result?.warnings ?? []).filter(
-    warning => warning.code !== 'optional_driver_unavailable',
-  );
+
+  // Nice to know. Save never waits for it, and it says nothing when it fails. The engine can say only
+  // after the look that it answers this question.
+  useEffect(() => {
+    const file = result?.outputPath;
+    const mine = look.current;
+    if (!file || !onAskOtherSystems || askedFor.current === mine) return;
+    askedFor.current = mine;
+    void onAskOtherSystems(file).then((systems) => { if (look.current === mine) setOtherSystems(systems); }, () => {});
+  }, [result, onAskOtherSystems]);
+
+  // A look that is under way when the person asks began before that too, so it is let go as soon as it ends.
+  const answered = useRef(asked);
+  useEffect(() => {
+    if (answered.current === asked || phase === 'scanning' || phase === 'saving') return;
+    answered.current = asked;
+    forgetLook();
+    // `forgetLook` is new on each render and reads nothing.
+  }, [asked, phase]);
+
+  // To open the screen is to ask for the look. The latch keeps a second one from starting.
+  useEffect(() => {
+    if (open && phase === 'idle' && engineConnected && !engineProblem && !isRunning) void scan();
+    // `scan` is new on each render and reads only what these say.
+  }, [open, phase, engineConnected, engineProblem, isRunning]);
+
+  // The screen stays mounted while the person is elsewhere, so its heading is asked again on return.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open && document.activeElement === document.body) root.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+  }, [open]);
+
+  // ── Saving ─────────────────────────────────────────────────────────────
+  const table = useMemo(() => tableOf(seen, leftOut), [seen, leftOut]);
+  const known = useMemo(() => (result ? whatIsKnown(table) : null), [result, table]);
+  const partial = table.ids.length > 0;
+  const heading = known?.contents ? `Save ${known.contents}` : null;
+  const cleaned = cleanName(name);
+  const cloudName = hostedBackupProviderKind === 'self-hosted' ? 'Your backup server' : hostedBackupProviderKind === 'unknown' ? 'Your backup service' : 'Endstate Cloud';
+  const cloud: CloudPlace | null = hostedBackupSupported && onOpenHostedBackup ? {
+    name: cloudName,
+    missing: onPushToHostedBackup ? null : !hostedBackupSignedIn ? 'Sign in first' : hostedBackupSubscriptionStatus === 'active' ? NOT_READY : 'Needs a subscription',
+    onOpen: onOpenHostedBackup,
+  } : null;
+  const problem = place !== 'cloud' ? nameProblem(cleaned)
+    // The place never changes by itself: the person would look for the file where it is not.
+    : !onPushToHostedBackup ? `${cloudName} is not ready${!cloud?.missing || cloud.missing === NOT_READY ? '' : `: ${cloud.missing.toLowerCase()}`}. You can choose another place.`
+      : partial ? `${cloudName} holds the whole computer. Choose another place, or bring back what you left out.` : null;
+  const taken = takenName !== null && takenName === cleaned && place === 'folder';
+
+  /** Where a stopped or failed save leads: to the receipt of an earlier save, else to the apps. */
+  const goBack = () => setPhase(receipt ? 'saved' : 'ready');
+
+  const notSaved = (message: string, changed = false) => {
+    setError({ message, changed });
+    setPhase('ready');
+  };
+
+  /** Writes the file. Only inside the latch of one run. */
+  const write = (as: string) => whileWorkChanges('capture', async () => {
+    if (!result || !known) return;
+    setTaken(null);
+    setError(null);
+    setPhase('saving');
+    try {
+      const held = partial ? { ...(await capture(() => onCaptureWithout(table.ids))), partial: true } : result;
+      const written = compare(table, seen, held);
+      const back = namesOf(written.back, known.labels);
+      if (back.length > 0) return notSaved(`${joinPhrases(back)} ${back.length === 1 ? 'is' : 'are'} here again, and you left ${back.length === 1 ? 'it' : 'them'} out. ${NO_FILE}`, true);
+      let outcome: SaveOutcome;
+      if (place === 'cloud') outcome = { saved: !!held.outputPath && await onPushToHostedBackup!(held.outputPath) };
+      else outcome = await onSaveToFile(held, { fileName: as + ending, place });
+      if (!outcome.saved) return goBack();
+      // RECORD BEFORE PRESENT. The persisted flag is written synchronously,
+      // ahead of every state update that could render the card, so a crash
+      // mid-presentation leaves the invitation spent rather than pending.
+      if (
+        !held.partial && place !== 'cloud' && !cloudInvitationSpent.current
+        && isCloudInvitationEligible(cloudInvitationConditionsRef.current)
+        // Rendering before this durable write succeeds would make a storage
+        // failure look like a permanently consumed invitation. Fail closed.
+        && onCloudInvitationShown?.() === true
+      ) {
+        cloudInvitationSpent.current = true;
+        setCloudInvitationVisible(true);
+      }
+      setName(as);
+      setReceipt({ table: written.table, held, to: { place, path: outcome.path, onThisDisk: outcome.onThisDisk }, problem: outcome.problem });
+      setPhase('saved');
+      onSaved?.(outcome.path);
+    } catch (failure) {
+      // The engine names an id that it no longer finds before it writes anything.
+      const changed = partial && failure instanceof EngineEnvelopeError && failure.code === 'MANIFEST_VALIDATION_ERROR';
+      notSaved(changed ? 'The apps on this computer have changed' : messageOf(failure, 'The file could not be saved'), changed);
+    }
+  });
+
+  // Each press starts one run, and its look into the folder is a part of that run.
+  const save = () => oneRun(async () => {
+    if (problem) return;
+    setError(null);
+    if (place === 'folder' && onIsTaken) {
+      try {
+        if (await onIsTaken(cleaned + ending)) return setTaken(cleaned);
+      } catch {
+        return notSaved(`Endstate couldn't look into the folder. ${NO_FILE}`);
+      }
+    }
+    await write(cleaned);
+  });
+  const replace = () => oneRun(() => write(cleaned));
+  const keepBoth = () => oneRun(async () => {
+    let free: string | null;
+    try {
+      free = await freeName(cleaned, async (candidate) => !!onIsTaken && onIsTaken(candidate + ending));
+    } catch {
+      return notSaved(`Endstate couldn't look into the folder. ${NO_FILE}`);
+    }
+    if (free === null) return notSaved(`Too many files have this name. Choose another one. ${NO_FILE}`);
+    await write(free);
+  });
+
+  const leave = () => {
+    // The engine has no command that stops a look, so it goes on and is here when the person comes back.
+    if (phase !== 'scanning') {
+      letGo();
+      onFlowReset?.();
+    }
+    onBack();
+  };
+  const back = phase === 'saving' ? undefined : () => {
+    if (taken) setTaken(null);
+    else if (phase === 'ready' && receipt) setPhase('saved');
+    else leave();
+  };
+  const lookAgain = () => { onFlowReset?.(); void scan(); };
+
+  const live = useMemo(() => (phase === 'scanning' ? foundSoFar(liveAppEvents) : []), [phase, liveAppEvents]);
+  const saved = receipt && phase === 'saved' ? receipt : null;
+  const inFile = useMemo(() => (saved ? whatIsKnown(saved.table, saved.to) : null), [saved]);
+  const said = phase === 'ready' ? heading ?? 'No apps found' : inFile?.title ?? '';
+  const choose = (next: LeftOut) => {
+    setLeftOut(newest(seen, leftOut, next));
+    setError(null);
+  };
+  const lines = known ? linesOf(known, table, {
+    onLookAgain: lookAgain,
+    onForget: () => choose(forget(table)),
+    onAccept: () => setSeen(accept(seen, leftOut)),
+    onChoose: (keys, on) => choose(keys.reduce((out, key) => put(out, key, on), leftOut)),
+  }) : [];
+  const nothing = !!known && known.rows.length === 0 && !known.contents;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -16 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -16 }}
-      transition={transition}
-      className="min-h-[calc(100vh-4rem)]"
-      data-testid="save-flow"
-    >
-      {/* Back navigation */}
-      <NavButton
-        onClick={onBack}
-        className="mb-6"
-        data-testid="save-flow-back"
-        disabled={phase === 'scanning'}
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        Back
-      </NavButton>
+    <div ref={root} className="tone-save flex h-full flex-col" data-testid="save-flow">
+      <FlowBar title="Save this computer" icon={HardDrive} onBack={back} backTestId="save-flow-back" tools={tools} />
+      {banner && <div className="px-6 pt-4">{banner}</div>}
+      <p role="status" className="sr-only">{said}</p>
 
-      {/* Flow header */}
-      <div className="flex items-center justify-between gap-3 mb-8">
-        <div className="flex items-center gap-3">
-          <div className="p-3 rounded-xl bg-blue-500/10">
-            <HardDrive className="h-6 w-6 text-blue-500" />
+      {(phase === 'idle' || phase === 'scanning') && (
+        <Column>
+          <StepHeading step="scan">{engineConnected && !engineProblem ? 'Finding your apps' : 'Endstate can’t look yet'}</StepHeading>
+          <div className="mt-1.5 min-h-[48px] text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">
+            {phase === 'scanning' ? <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} /> : engineConnected && (engineProblem ?? (isRunning && 'Another run has to finish first'))}
           </div>
-          <div>
-            <h2 className="text-2xl font-semibold">Save this computer</h2>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              Save your apps and settings to a file.
-            </p>
-          </div>
-        </div>
-        {phase === 'idle' && onOpenHostedBackup && (
-          <HostedBackupChip
-            hostedBackupSupported={hostedBackupSupported}
-            providerKind={hostedBackupProviderKind}
-            signedIn={hostedBackupSignedIn}
-            subscriptionStatus={hostedBackupSubscriptionStatus}
-            onOpen={onOpenHostedBackup}
+          <div data-tray className="mt-2.5"><AppsSoFar items={live} /></div>
+          <Legend
+            chosen={null}
+            onChoose={() => {}}
+            entries={[
+              { id: 'found', count: live.length || null, label: 'found', dot: 'solid', fixed: true },
+              { id: 'settings', count: null, label: 'with settings', dot: 'soft', fixed: true },
+            ]}
           />
-        )}
-      </div>
+        </Column>
+      )}
 
-      <AnimatePresence mode="wait">
-        {/* Idle: Start scan */}
-        {phase === 'idle' && (
-          <motion.div
-            key="idle"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={transition}
+      {phase === 'scan-failed' && (
+        <Column>
+          <StepHeading step="scan-failed" sub={error?.message}>Endstate couldn't look for your apps</StepHeading>
+          <div className="mt-7 flex justify-center"><GoButton onClick={lookAgain}>Try again</GoButton></div>
+        </Column>
+      )}
+
+      {phase === 'ready' && known && nothing && (
+        <Column>
+          <StepHeading step="empty" sub={known.unreadWords ?? known.unsure[0]?.text ?? 'There is nothing to save on this computer yet'}>No apps found</StepHeading>
+          {/* The words below the heading say already what could not be read. */}
+          <SaveLines lines={lines.filter((line) => line.press?.run !== lookAgain)} isAll />
+          <div className="mt-7 flex justify-center"><GoButton onClick={lookAgain}>Look again</GoButton></div>
+        </Column>
+      )}
+
+      {phase === 'ready' && known && !nothing && (
+        <SaveBoard
+          known={known}
+          leftOut={leftOut}
+          onLeftOut={choose}
+          otherSystems={otherSystems}
+          lines={lines}
+        >
+          {error && (
+            <div role="alert" className="mx-auto mt-2 flex max-w-[640px] flex-wrap items-center justify-center gap-x-3 text-center text-[14px] text-status-danger" data-testid="save-flow-error">
+              <span className="min-w-0 break-words"><b className="font-semibold">Not saved.</b> {error.message}</span>
+              {error.changed && <Button variant="secondary" size="sm" className="rounded-full" onClick={lookAgain}>Look again</Button>}
+            </div>
+          )}
+          <SavePlaceRow
+            name={name}
+            ending={ending}
+            onName={(next) => { named.current = true; setName(next); setTaken(null); }}
+            problem={problem}
+            place={place}
+            onPlace={(next) => { setPlace(next); setTaken(null); }}
+            choosesFolder={choosesFolder}
+            folder={folder}
+            cloud={cloud}
+            partial={partial}
+            taken={taken}
+            onReplace={() => void replace()}
+            onKeepBoth={() => void keepBoth()}
+            onSave={() => void save()}
+            disabled={!!problem || !heading || isRunning}
+          />
+        </SaveBoard>
+      )}
+
+      {phase === 'saving' && (
+        <Column>
+          <StepHeading step="saving">{heading?.replace(/^Save/, 'Saving') ?? 'Saving'}</StepHeading>
+          <div className="mt-1.5 min-h-[48px] lg:mt-3">{partial && <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} />}</div>
+          <div className={cn('mx-auto mt-4 flex max-w-[508px] items-center gap-3 rounded-[20px] border-2 border-dashed border-tone/60 px-4 py-6')}>
+            <HardDrive className="h-[18px] w-[18px] shrink-0 text-tone" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate font-semibold">{place === 'cloud' ? cloudName : `${cleaned}${ending}`}</span>
+          </div>
+        </Column>
+      )}
+
+      {saved && inFile && (
+        <Column>
+          <SaveReceipt
+            fileName={saved.to.place === 'cloud' ? cloudName : saved.to.path?.replace(/^.*[\\/]/, '') ?? `${cleaned}${ending}`}
+            known={inFile}
+            problem={saved.problem}
+            onLookAgain={lookAgain}
+            backup={BACKUP_WORDS[autoBackupState]}
+            onShowFile={saved.to.path && onOpenSavedFolder ? () => void onOpenSavedFolder(saved.to.path!) : undefined}
+            copyTo={saved.to.place !== 'cloud' && !saved.held.partial && saved.held.outputPath && onPushToHostedBackup && (autoBackupState === 'idle' || autoBackupState === 'paused')
+              ? { name: cloudName, onCopy: () => void onPushToHostedBackup(saved.held.outputPath!).catch(() => {}) } : undefined}
+            onSaveAnother={() => { setTaken(null); setPhase('ready'); }}
+            onDone={leave}
           >
-            <Card className="border-l-2 border-l-blue-500/50">
-              <CardContent className="py-12 px-6 text-center">
-                <p className="text-muted-foreground">
-                  Scan this computer to find installed apps and settings.
-                </p>
-                <p className="text-sm text-muted-foreground mt-2">
-                  You can save the result to a file.
-                </p>
-                {portableSupported && (
-                  <label
-                    className="mt-5 mx-auto flex max-w-sm items-start gap-3 text-left text-sm"
-                    title="Saves apps and supported preferences only. Full configuration files stay on this computer."
-                  >
-                    <Checkbox
-                      className="mt-1"
-                      checked={portable}
-                      onCheckedChange={checked => setPortable(checked === true)}
-                    />
-                    <span className="font-medium">Move to another operating system</span>
-                  </label>
-                )}
-                <Button
-                  className="mt-6 bg-blue-600 hover:bg-blue-700 text-white ring-blue-600/30 hover:ring-blue-600/50"
-                  onClick={handleStartScan}
-                  disabled={!engineConnected || isRunning}
-                  data-testid="save-flow-start-scan"
-                >
-                  Start scan
-                </Button>
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
-
-        {/* Scanning: Progress display */}
-        {phase === 'scanning' && (
-          <motion.div
-            key="scanning"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={transition}
-            className="space-y-4"
-          >
-            <Card className="border-l-2 border-l-blue-500/50">
-              <CardContent className="py-6 px-6">
-                <div className="mb-4">
-                  <CaptureProgress stage={captureStage} />
-                </div>
-
-                {/* Live activity tail */}
-                {recentEvents.length > 0 && (
-                  <div className="mt-3 space-y-1 border-t pt-3">
-                    {recentEvents.map((event, i) => {
-                      const statusKey: StatusKey = event.statusKey || 'detected';
-                      const uiStatus = getPhaseAwareStatusForEvent({ statusKey, phase: 'capture', reason: event.reason });
-                      const colors = getColorClasses(uiStatus.color);
-                      return (
-                        <div
-                          key={`${event.app}-${event.timestamp}-${i}`}
-                          className="flex items-center gap-2 text-xs pt-0.5"
-                        >
-                          <span className={`w-16 text-right font-medium ${colors.text}`}>
-                            {uiStatus.shortLabel}
-                          </span>
-                          <span className="truncate flex-1">
-                            {event.name || formatAppIdentity(event.app)}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
-
-        {/* Done: Result summary + Save */}
-        {(phase === 'done' || phase === 'saving') && result && (
-          <motion.div
-            key="done"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={transition}
-            className="space-y-4"
-          >
-            <Card className="border-l-2 border-l-blue-500/50">
-              <CardContent className="py-6 px-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <CheckCircle2 className="h-5 w-5 text-blue-500" />
-                  <div>
-                    <p className="text-sm font-medium">Scan complete</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Found {foundPhrase}
-                      {/* The headline and the cloud invitation count the same
-                          captured settings (`capturedSettingIds`), one number
-                          per settings group. `settingsToShow` falls back to
-                          `configsIncluded` when the engine omits structured
-                          `configModules`. The settings chip counts the app rows
-                          its filter shows. */}
-                      {appsOnlyTransfer && <> &middot; No portable preferences captured</>}
-                      {otherPreferencesCount > 0 && (
-                        <> &middot; {otherPreferencesCount} portable {otherPreferencesCount === 1 ? 'preference' : 'preferences'}</>
-                      )}
-                      {settingsCount > 0 && (
-                        <> &middot; {capturedSettingsPhrase} captured</>
-                      )}
-                    </p>
-                  </div>
-                  {autoBackupState !== 'idle' && (
-                    <span
-                      data-testid="auto-backup-chip"
-                      className="ml-auto flex items-center gap-1.5 text-xs font-medium"
-                    >
-                      {autoBackupState === 'backing-up' && (
-                        <>
-                          <Loader2 className="h-3 w-3 animate-spin text-blue-500" />
-                          <span className="text-muted-foreground">Backing up…</span>
-                        </>
-                      )}
-                      {autoBackupState === 'backed-up' && (
-                        <>
-                          <Cloud className="h-3 w-3 text-blue-500" />
-                          <span className="text-blue-600">Backed up</span>
-                        </>
-                      )}
-                      {autoBackupState === 'paused' && (
-                        <span className="text-warning/90">Backups paused</span>
-                      )}
-                    </span>
-                  )}
-                </div>
-
-                {visibleWarnings.length > 0 && (
-                  <div className="mt-3 border-t pt-3" aria-label="Capture warnings">
-                    <ul className="space-y-2">
-                      {visibleWarnings.map((warning, index) => (
-                        <li
-                          key={`${warning.code}-${warning.source}-${index}`}
-                          className="flex items-start gap-2 text-xs text-warning"
-                        >
-                          <AlertTriangle className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" aria-hidden="true" />
-                          <div className="min-w-0">
-                            <span>{captureWarningText(warning, result.configModules ?? [])}</span>
-                            <CommandWarningDetails warning={warning} />
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Unified app + settings list */}
-                {result.apps.length > 0 && (
-                  <div className="mt-3 border-t pt-3">
-                    <div className="mb-2">
-                      <p className="text-xs font-medium">Apps found on {thisComputer(hostOs)}</p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        These apps are included for setup on another computer.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 mb-2">
-                      <FilterChip
-                        onClick={clearFilters}
-                        pressed={activeFilters.size === 0}
-                        dimmed={activeFilters.size > 0}
-                        className={`${getColorClasses('detected').bg} ${getColorClasses('detected').text}`}
-                      >
-                        {result.apps.length} {result.apps.length === 1 ? 'app' : 'apps'}
-                      </FilterChip>
-                      {appsWithSettingsCount > 0 && (
-                        <>
-                          <FilterChip
-                            onClick={() => toggleFilter('settings')}
-                            pressed={activeFilters.has('settings')}
-                            dimmed={activeFilters.size > 0 && !activeFilters.has('settings')}
-                            className={`${getColorClasses('success').bg} ${getColorClasses('success').text}`}
-                          >
-                            {appsWithSettingsCount} {appsWithSettingsCount === 1 ? 'setting' : 'settings'}
-                          </FilterChip>
-                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                            <Settings2 className={`h-3 w-3 ${getColorClasses('success').text}`} aria-hidden="true" />
-                            Settings captured
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <div className="space-y-1 max-h-64 overflow-y-auto">
-                      {filterApps(result.apps).map((app) => {
-                        const colors = getColorClasses('detected');
-                        const hasSettings = settingsByApp.has(app.id);
-                        const displayLabel = app.name || nameByAppId.get(app.id) || formatAppIdentity(app.id);
-                        return (
-                          <div key={app.id} className="flex items-center gap-2 text-xs pt-0.5" data-capture-app>
-                            <span className={`w-16 flex-shrink-0 text-right font-medium ${colors.text}`}>DETECTED</span>
-                            <span className="w-4 flex-shrink-0 flex justify-center">
-                              {hasSettings && (
-                                <Settings2
-                                  className={`h-3 w-3 ${getColorClasses('success').text}`}
-                                  aria-label="Settings captured for this app"
-                                />
-                              )}
-                            </span>
-                            <span className="truncate">
-                              <span>{displayLabel}</span>
-                            </span>
-                            <span
-                              className={`ml-auto flex-shrink-0 text-[10px] ${
-                                hasSettings ? getColorClasses('success').text : 'text-muted-foreground'
-                              }`}
-                            >
-                              {app.settingIds?.length ? app.settingIds.join(', ') : hasSettings ? 'Settings included' : 'App install only'}
-                            </span>
-                            {app.source === 'msstore' && (
-                              <span
-                                aria-label="Source: Microsoft Store"
-                                className="flex-shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                              >
-                                Microsoft Store
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Config-only modules: detected via settings, not winget */}
-                {configOnlyModules.length > 0 && (
-                  <div className="mt-3 border-t pt-3" data-testid="config-only-section">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      Settings only — app installation not included
-                    </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5 mb-2">
-                      Endstate captured these settings, but this backup does not include an app installer.
-                    </p>
-                    <div className="space-y-1">
-                      {configOnlyModules.map(mod => (
-                        <div key={mod.id} className="flex items-center gap-2 text-xs">
-                          <Settings2 className={`h-3 w-3 flex-shrink-0 ${getColorClasses('success').text}`} />
-                          <span className="truncate">{mod.displayName}</span>
-                          {mod.filesCaptured > 0 && (
-                            <span className="text-muted-foreground flex-shrink-0">
-                              ({mod.filesCaptured} {mod.filesCaptured === 1 ? 'file' : 'files'})
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {nonAppSettingsGroups.map(({ kind, modules }) => {
-                  // Engine notes per module (e.g. a value not set on this PC)
-                  // name registry values, so they stay behind Details.
-                  const notes = modules.flatMap((mod) => mod.warnings ?? []);
-                  return (
-                    <div key={kind} className="mt-3 border-t pt-3" data-testid={`captured-settings-${kind}`}>
-                      <p className="text-xs font-medium text-muted-foreground">
-                        {SETTINGS_GROUP_COPY[kind].heading}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5 mb-2">
-                        Saved with this setup. On the new {computerNoun(hostOs)}, you choose whether to restore them.
-                      </p>
-                      <div className="space-y-1">
-                        {modules.map(mod => (
-                          <div key={mod.id} className="flex items-center gap-2 text-xs">
-                            <Settings2 className={`h-3 w-3 flex-shrink-0 ${getColorClasses('success').text}`} />
-                            <span className="truncate">{mod.displayName}</span>
-                          </div>
-                        ))}
+            {cloudInvitationVisible && (
+              <div ref={cloudInvitationRef} className="mx-auto mt-5 max-w-[640px]">
+                <Card role="status" aria-live="polite" data-testid="save-flow-cloud-invitation" className="border-primary/30 bg-primary/10">
+                  <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex items-start gap-3">
+                      <Cloud className="mt-0.5 h-5 w-5 text-primary" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">Your setup is saved locally</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          In the file: {[inFile.contents, ...inFile.besides].filter(Boolean).join(', ')}
+                        </p>
+                        <p className="mt-4 text-sm font-medium">Keep an encrypted version with Endstate Cloud</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">Store protected versions of this setup without managing the backup location yourself.</p>
                       </div>
-                      {notes.length > 0 && (
-                        <DetailsDisclosure className="mt-2">
-                          <ul className="space-y-1 text-xs text-muted-foreground">
-                            {notes.map((note, index) => (
-                              <li key={`${kind}-note-${index}`}>{note}</li>
-                            ))}
-                          </ul>
-                        </DetailsDisclosure>
-                      )}
                     </div>
-                  );
-                })}
-
-                <div className="flex items-center gap-3 mt-6">
-                  <Button
-                    onClick={handleSave}
-                    disabled={phase === 'saving'}
-                    className="bg-blue-600 hover:bg-blue-700 text-white ring-blue-600/30 hover:ring-blue-600/50"
-                    data-testid="save-flow-save-file"
-                  >
-                    {phase === 'saving' ? (
-                      <>
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        Saving...
-                      </>
-                    ) : (
-                      <>
-                        <Save className="h-4 w-4 mr-2" />
-                        Save file
-                      </>
-                    )}
-                  </Button>
-                  {/* Manual push is the fallback. Hide it once auto-backup has
-                      already handled this capture (the chip shows "Backing up…"
-                      / "Backed up") — showing both is contradictory. Stays
-                      visible on 'idle' (auto-backup off / not eligible / consent
-                      pending) and 'paused' (auth lost), where it's the recovery. */}
-                  {onPushToHostedBackup &&
-                    result.outputPath &&
-                    !result.portable &&
-                    autoBackupState !== 'backing-up' &&
-                    autoBackupState !== 'backed-up' && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => onPushToHostedBackup(result.outputPath!)}
-                      disabled={phase === 'saving'}
-                      data-testid="save-flow-push-to-backup"
-                    >
-                      <Cloud className="h-4 w-4 mr-2" />
-                      {hostedBackupProviderKind === 'self-hosted'
-                        ? 'Upload to self-hosted backup'
-                        : hostedBackupProviderKind === 'endstate-cloud' ? 'Push to Endstate Cloud' : 'Upload to backup service'}
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    onClick={handleScanAgain}
-                    disabled={phase === 'saving' || scanCooldown}
-                  >
-                    {scanCooldown ? 'Wait...' : 'Scan again'}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
-
-        {/* Saved: durable completion state with explicit next actions */}
-        {phase === 'saved' && result && (
-          <motion.div
-            key="saved"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={transition}
-          >
-            <Card className="border-l-2 border-l-green-500/50">
-              <CardContent className="py-8 px-6">
-                <div className="flex items-start gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-green-500 mt-0.5" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{result.portable ? 'Transfer saved' : 'Backup saved'}</p>
-                    {!result.portable && (
-                      <p className="text-xs text-muted-foreground mt-1">Review which apps and settings can be restored on another computer.</p>
-                    )}
-                    {appsOnlyTransfer && <p className="text-xs text-muted-foreground mt-1">No portable preferences captured</p>}
-                    {savedPath && (
-                      <p className="text-xs text-muted-foreground mt-3 break-all">{savedPath}</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 mt-6">
-                  <Button onClick={onBack}>Back to home</Button>
-                  {savedPath && onOpenSavedFolder && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => void onOpenSavedFolder(savedPath)}
-                    >
-                      <FolderOpen className="h-4 w-4 mr-2" />
-                      Open folder
-                    </Button>
-                  )}
-                  <Button variant="ghost" onClick={handleSave}>Save another copy</Button>
-                </div>
-
-                {/* One-time Endstate Cloud invitation. Non-blocking, offered at
-                    most once in the product's lifetime, and retired forever by
-                    any answer. Not a gate: the local backup above is already
-                    complete and fully usable without it. No price is shown —
-                    the GUI has no reliable price source, and quoting one here
-                    would turn an invitation into a sales surface.
-                    Visual shell follows subscription-banner.tsx's BannerShell
-                    tone pattern inline rather than extracting it; the codebase
-                    deliberately duplicates that shell (see quota-notice.tsx). */}
-                {cloudInvitationVisible && (
-                  <motion.div
-                    ref={cloudInvitationRef}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={transition}
-                    className="mt-6"
-                  >
-                    <Card
-                      role="status"
-                      aria-live="polite"
-                      data-testid="save-flow-cloud-invitation"
-                      className="border-primary/30 bg-primary/10"
-                    >
-                      <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="flex items-start gap-3">
-                          <Cloud className="h-5 w-5 mt-0.5 text-primary" aria-hidden="true" />
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium">Your setup is saved locally</p>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              {joinPhrases([
-                                ...(holdsApps ? [`${result.count} ${result.count === 1 ? 'application' : 'applications'}`] : []),
-                                ...packagePhrases,
-                                ...settingsModulesParts(capturedSettingIds),
-                              ])} were captured.
-                            </p>
-                            <p className="text-sm font-medium mt-4">
-                              Keep an encrypted version with Endstate Cloud
-                            </p>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              Store protected versions of this setup without managing the backup location yourself.
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="primary"
-                            onClick={handleAcceptCloudInvitation}
-                            data-testid="save-flow-cloud-invitation-accept"
-                          >
-                            Open Endstate Cloud
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            onClick={dismissCloudInvitation}
-                            data-testid="save-flow-cloud-invitation-dismiss"
-                          >
-                            Keep it local
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Dismiss Endstate Cloud invitation"
-                            onClick={dismissCloudInvitation}
-                          >
-                            <X className="h-4 w-4" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </motion.div>
-                )}
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
-
-        {/* Error state */}
-        {phase === 'error' && (
-          <motion.div
-            key="error"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={transition}
-          >
-            <Card className="border-l-2 border-l-red-500/50">
-              <CardContent className="py-6 px-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <XCircle className="h-5 w-5 text-red-500" />
-                  <div>
-                    <p className="text-sm font-medium">
-                      {errorOrigin === 'save' ? 'Save failed' : 'Scan failed'}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {errorMessage}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  variant="secondary"
-                  onClick={handleRetry}
-                  className="mt-2"
-                >
-                  Try again
-                </Button>
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+                    <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
+                      <Button type="button" variant="primary" onClick={() => { if (dismissCloudInvitation()) onOpenHostedBackup?.(); }} data-testid="save-flow-cloud-invitation-accept">Open Endstate Cloud</Button>
+                      <Button type="button" variant="ghost" onClick={dismissCloudInvitation} data-testid="save-flow-cloud-invitation-dismiss">Keep it local</Button>
+                      <Button type="button" variant="ghost" size="icon" aria-label="Dismiss Endstate Cloud invitation" onClick={dismissCloudInvitation}>
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+          </SaveReceipt>
+        </Column>
+      )}
+    </div>
   );
 }

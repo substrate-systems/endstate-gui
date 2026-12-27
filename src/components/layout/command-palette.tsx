@@ -13,6 +13,7 @@ import {
   Home,
   RotateCcw,
   HardDrive,
+  MonitorCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { UNDO_LABEL } from '@/lib/undo-copy';
@@ -28,9 +29,11 @@ interface Command {
 interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onNavigate: (page: 'landing' | 'report' | 'settings' | 'backup') => void;
+  onNavigate: (page: 'landing' | 'manage' | 'report' | 'settings' | 'backup') => void;
   /** When true, the Hosted Backup entry is included in the navigation list. */
   showBackupNav?: boolean;
+  /** When true, the entry for "Manage this computer" is included. */
+  showManageNav?: boolean;
   onOpenLogsFolder?: () => void;
   onOpenOutputFolder?: () => void;
   onUndoSettings?: () => void;
@@ -41,6 +44,7 @@ export function CommandPalette({
   onOpenChange,
   onNavigate,
   showBackupNav = false,
+  showManageNav = false,
   onOpenLogsFolder,
   onOpenOutputFolder,
   onUndoSettings,
@@ -90,6 +94,19 @@ export function CommandPalette({
       icon: HardDrive,
       action: () => {
         onNavigate('backup');
+        onOpenChange(false);
+      },
+      category: 'navigate',
+    });
+  }
+
+  if (showManageNav) {
+    commands.splice(1, 0, {
+      id: 'nav-manage',
+      label: 'Go to Manage this computer',
+      icon: MonitorCheck,
+      action: () => {
+        onNavigate('manage');
         onOpenChange(false);
       },
       category: 'navigate',

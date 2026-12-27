@@ -1,7 +1,13 @@
 import type { ApplyAction, ApplyItem, RestoreResultStatus } from '../types';
+import { causeSaid, engineSentence } from './engine-sentence';
+import { reasonText } from './setup-reasons';
+import { asLine, managerName, plainName, type SetupTexts, withoutCode, withQuotedTexts } from './setup-text';
+import { isAppEvent } from './app-event-kind';
+import { homeManagerOutcome, homeManagerRow, isHomeManagerItem } from './home-manager-item';
 import { packageRowIdentity } from './source-inventory';
 import type { EngineItemStatus, ItemEvent, EnginePhase } from './streaming-events';
 import { isModuleId, type SettingsKind } from './settings-kind';
+import { ownEntry, plainList } from './own-entry';
 
 /**
  * Canonical status keys used for filtering and internal logic.
@@ -149,6 +155,8 @@ export const PHASE_STATUS_MAP: Record<UiPhase, Partial<Record<StatusKey, PhaseAw
     failed: { shortLabel: 'FAILED', longLabel: 'Failed', color: 'error' },
     cancelled: { shortLabel: 'CANCELLED', longLabel: 'Cancelled', color: 'warn' },
     manual: { shortLabel: 'MANUAL', longLabel: 'Manual installation required', color: 'warn', needsAction: true },
+    // Only an app that the run leaves out: the engine asks no store about it.
+    unknown: { shortLabel: 'NOT CHECKED', longLabel: 'Not checked', color: 'muted' },
   },
   apply: {
     present: { shortLabel: 'PRESENT', longLabel: 'Already present', color: 'muted' },
@@ -180,10 +188,9 @@ export const PHASE_STATUS_MAP: Record<UiPhase, Partial<Record<StatusKey, PhaseAw
  * @returns UI status configuration with labels and color
  */
 export function getPhaseAwareStatus(statusKey: StatusKey, phase?: UiPhase): PhaseAwareStatusConfig {
-  if (phase && PHASE_STATUS_MAP[phase]?.[statusKey]) {
-    return PHASE_STATUS_MAP[phase][statusKey]!;
-  }
-  return UI_STATUS_MAP[statusKey] || UI_STATUS_MAP.unknown;
+  const ofPhase = phase && ownEntry(PHASE_STATUS_MAP[phase], statusKey);
+  if (ofPhase) return ofPhase;
+  return ownEntry(UI_STATUS_MAP, statusKey) || UI_STATUS_MAP.unknown;
 }
 
 /**
@@ -255,9 +262,8 @@ export function getPhaseAwareStatusForEvent(args: PhaseAwareStatusArgs): PhaseAw
       return { shortLabel: 'DETECTED', longLabel: 'Detected', color: 'detected' };
     }
     // Default capture phase handling
-    if (PHASE_STATUS_MAP.capture[statusKey]) {
-      return PHASE_STATUS_MAP.capture[statusKey]!;
-    }
+    const ofPhase = ownEntry(PHASE_STATUS_MAP.capture, statusKey);
+    if (ofPhase) return ofPhase;
   }
 
   // Apply phase: reason-aware discrimination
@@ -279,9 +285,8 @@ export function getPhaseAwareStatusForEvent(args: PhaseAwareStatusArgs): PhaseAw
       return PHASE_STATUS_MAP.apply.manual!;
     }
     // Default apply phase handling
-    if (PHASE_STATUS_MAP.apply[statusKey]) {
-      return PHASE_STATUS_MAP.apply[statusKey]!;
-    }
+    const ofPhase = ownEntry(PHASE_STATUS_MAP.apply, statusKey);
+    if (ofPhase) return ofPhase;
   }
 
   // Verify phase: reason-aware discrimination
@@ -295,9 +300,8 @@ export function getPhaseAwareStatusForEvent(args: PhaseAwareStatusArgs): PhaseAw
       return { shortLabel: 'MISSING', longLabel: 'Missing', color: 'warn' };
     }
     // Default verify phase handling
-    if (PHASE_STATUS_MAP.verify[statusKey]) {
-      return PHASE_STATUS_MAP.verify[statusKey]!;
-    }
+    const ofPhase = ownEntry(PHASE_STATUS_MAP.verify, statusKey);
+    if (ofPhase) return ofPhase;
   }
 
   // Fall back to phase-aware status without reason, then to default
@@ -333,7 +337,7 @@ export function getColorClasses(color: SemanticColor): { text: string; bg: strin
  * Get UI status config for a StatusKey.
  */
 export function getUiStatus(statusKey: StatusKey): UiStatusConfig {
-  return UI_STATUS_MAP[statusKey] || UI_STATUS_MAP.unknown;
+  return ownEntry(UI_STATUS_MAP, statusKey) || UI_STATUS_MAP.unknown;
 }
 
 /**
@@ -408,6 +412,14 @@ function failedText(kind: AppFailureKind, noun: RowNoun): string {
   return `Couldn't ${kind} this ${noun}`;
 }
 
+/** A failure reason that the row says in plain words; the hover title keeps the engine's message. */
+function failureReasonText(reason: string | null | undefined, noun: RowNoun): string | null {
+  if (reason === 'build_failed') return `Couldn't download or build this ${noun}`;
+  if (reason === 'file_conflict') return 'Another app already provides one of its files';
+  if (reason === 'recovery_required') return 'An interrupted restore has to be finished first';
+  return null;
+}
+
 function failureKindForPhase(phase: EnginePhase | undefined): AppFailureKind {
   return phase === 'plan' ? 'check' : phase === 'verify' ? 'verify' : phase === 'capture' ? 'capture' : 'install';
 }
@@ -421,12 +433,19 @@ function failureText(
   message: string | null | undefined,
   kind: AppFailureKind,
   row: { noun: RowNoun; manager?: string },
+  reason: string | null | undefined,
+  texts: SetupTexts,
 ): Pick<AppEvent, 'secondary' | 'title'> {
-  const text = failedText(kind, row.noun);
-  const detail = message?.trim();
+  const detail = withQuotedTexts(message, texts, withoutCode);
+  // The engine calls a package by its manager and its name, and the row has those already.
+  const said = row.manager ? message?.split(`${row.manager}:${name}`).join(name) : message;
+  const text = withQuotedTexts(said, texts, (own) => {
+    const why = causeSaid(reason, own) ?? failureReasonText(reason, row.noun) ?? (detail ? reasonText(reason, own) ?? engineSentence(own) : undefined);
+    return why ? asLine(why) : failedText(kind, row.noun);
+  });
   return {
     secondary: row.manager ? `${row.manager} · ${text}` : text,
-    title: detail ? `${name} · ${text}\n${detail}` : undefined,
+    title: detail ? [`${name} · ${text}`, asLine(detail) === text ? '' : detail].filter(Boolean).join('\n') : undefined,
   };
 }
 
@@ -443,9 +462,12 @@ function rowIdentity(name: string | undefined, id: string): {
   label: Pick<AppEvent, 'name' | 'secondary'>;
 } {
   const pkg = packageRowIdentity({ id, name });
-  return pkg
-    ? { noun: 'package', manager: pkg.manager, shown: pkg.name, label: { name: pkg.name, secondary: pkg.manager } }
-    : { noun: 'app', shown: name || id, label: name ? { name } : {} };
+  if (pkg) {
+    const [shown, manager] = [plainName(pkg.name), managerName(pkg.manager)];
+    return { noun: 'package', manager, shown, label: { name: shown, secondary: manager } };
+  }
+  const label = plainName(name);
+  return { noun: 'app', shown: label || plainName(id), label: label ? { name: label } : {} };
 }
 
 /**
@@ -454,6 +476,8 @@ function rowIdentity(name: string | undefined, id: string): {
  * Note: 'plan' phase maps to 'apply' for UI purposes (preview behaves like apply).
  */
 export function itemEventToAppEvent(event: ItemEvent, phase?: EnginePhase): AppEvent {
+  if (isHomeManagerItem(event, phase)) return homeManagerRow(event);
+
   // Map streaming phase to UI-relevant phase (apply | verify | capture)
   // 'plan' phase maps to 'apply' for UI purposes (preview behaves like apply)
   const uiPhase: UiPhase | undefined = 
@@ -482,7 +506,7 @@ export function itemEventToAppEvent(event: ItemEvent, phase?: EnginePhase): AppE
     reason: event.reason,
     ...row.label,
     driver: event.driver,
-    ...(statusKey === 'failed' ? failureText(row.shown, event.message, failureKind, row) : {}),
+    ...(statusKey === 'failed' ? failureText(row.shown, event.message, failureKind, row, event.reason, { ref: event.id, name: event.name }) : {}),
   };
 }
 
@@ -641,15 +665,32 @@ export interface AppEvent {
   /**
    * Row kind. Undefined/'app' is an installable app row (default). 'restore' is
    * a config-restore row (RESTORING/RESTORED verbs, engine-named); 'artifact' is
-   * a produced-artifact completion line (e.g. the saved profile bundle). These
-   * rows carry their friendly display via `name`/`secondary` and never surface
-   * raw engine copy-spec text.
+   * a produced-artifact completion line (e.g. the saved profile bundle);
+   * 'home-manager' is the setup's Home Manager configuration. These rows carry
+   * their friendly display via `name`/`secondary` and never surface raw engine
+   * copy-spec text. 'settings-only' is an app row that the engine added for
+   * settings whose app the setup does not have. The app sets the kind, never
+   * from a text of the setup.
    */
-  kind?: 'app' | 'restore' | 'artifact';
+  kind?: 'app' | 'settings-only' | 'restore' | 'artifact' | 'home-manager';
+  /** The engine's status of the Home Manager configuration, when kind === 'home-manager'. */
+  configStatus?: string;
   /** Terminal/transitional restore status, when kind === 'restore'. */
   restoreStatus?: RestoreStatusKey;
   /** Whether a restore row's setting belongs to an app or to no app (e.g. Windows). */
   settingsKind?: SettingsKind;
+  /** The module that the engine names for a restore row. Undefined for what the setup writes itself. */
+  module?: string;
+  /** The engine's ID of the set that a restore row belongs to. */
+  configSet?: string;
+  /** The name of what a restore row writes, without the name of its app. */
+  file?: string;
+  /** The place that a restore row writes, letter for letter as the engine has it. */
+  target?: string;
+  /** The code of why a restore row failed, when the engine has one. */
+  cause?: string;
+  /** What the engine says about the failure, for the details. No line builds on it. */
+  said?: string;
   /**
    * True when a restore row came from a dry run. Set from the run's dry-run
    * flag; the engine reports `restored` for an item a preview would restore.
@@ -760,21 +801,18 @@ export function normalizeApplyStatus(item: ApplyItem): ApplyCategory {
  */
 export function categorizeApplyItems(items: ApplyItem[]): CategorizedApplyGroups {
   const groups: CategorizedApplyGroups = {
-    willBeInstalled: {},
-    installedThisRun: {},
-    alreadyPresent: {},
-    needsAttention: {},
-    skipped: {},
+    willBeInstalled: plainList(),
+    installedThisRun: plainList(),
+    alreadyPresent: plainList(),
+    needsAttention: plainList(),
+    skipped: plainList(),
   };
 
   for (const item of items) {
     const category = normalizeApplyStatus(item);
     const driver = item.driver || 'unknown';
 
-    if (!groups[category][driver]) {
-      groups[category][driver] = [];
-    }
-    groups[category][driver].push(item);
+    (groups[category][driver] ??= []).push(item);
   }
 
   return groups;
@@ -849,6 +887,17 @@ export function isAllAlreadyPresent(
   const hasAlreadyPresent = itemCounts.alreadyPresent > 0;
 
   return noPending && noNewInstalls && noFailures && hasAlreadyPresent;
+}
+
+/**
+ * Build the value of `capture --exclude` from the ids that the engine gave for it, which have no comma. Null when
+ * nothing stays out. An id that the list cannot carry throws: without it the save would hold what the person left out.
+ */
+export function buildExcludeFlagValue(ids: readonly string[]): string | null {
+  if (ids.some((id) => !id.trim() || id.includes(','))) {
+    throw new Error('Endstate cannot leave out one of the things that you left out. Nothing was saved.');
+  }
+  return ids.join(',') || null;
 }
 
 /**
@@ -1164,12 +1213,21 @@ export function reconcileLiveActivity(
   // standing — the app rendered twice (once per identifier, and again per
   // apply/verify phase in a single spawn). Canonicalising every alias to its
   // action id collapses them into ONE envelope-authoritative row.
-  const idByAlias = new Map<string, string>();
+  // Several actions can have one id. Each keeps its own row, told apart by its
+  // driver and ref, and a live row under that id is one the engine skipped.
+  const actionsPerId = new Map<string, number>();
+  for (const { id } of envelopeActions) actionsPerId.set(id, (actionsPerId.get(id) ?? 0) + 1);
+  const keyOf = (action: ApplyAction): string =>
+    actionsPerId.get(action.id) === 1 ? action.id : JSON.stringify([action.id, action.driver, action.ref]);
+  const keyByAlias = new Map<string, string>();
   for (const action of envelopeActions) {
-    idByAlias.set(action.id, action.id);
-    if (action.ref) idByAlias.set(action.ref, action.id);
+    const key = keyOf(action);
+    if (key === action.id || action.status === 'skipped' || !keyByAlias.has(action.id)) keyByAlias.set(action.id, key);
+    if (action.ref) keyByAlias.set(action.ref, key);
   }
-  const canonicalKey = (event: AppEvent): string => idByAlias.get(event.app) ?? event.app;
+  // A row that is no app keeps a key of its own, whatever id an app of the setup has.
+  const canonicalKey = (event: AppEvent): string =>
+    isAppEvent(event) ? keyByAlias.get(event.app) ?? event.app : `${event.kind}\n${event.app}`;
 
   // Build the envelope-authoritative row for an action, preserving phase/context
   // from the matching live row. `name`/`driver` are carried forward — dropping
@@ -1193,10 +1251,12 @@ export function reconcileLiveActivity(
       ...(statusKey === 'failed'
         ? {
             ...failureText(
-              row.noun === 'package' ? row.shown : (action.name ?? existing?.name ?? action.id),
+              row.noun === 'package' ? row.shown : plainName(action.name, existing?.name, action.id),
               action.message,
               dryRun ? 'check' : 'install',
               row,
+              action.reason ?? existing?.reason,
+              action,
             ),
             ...(!action.message?.trim() && existing?.title ? { title: existing.title } : {}),
           }
@@ -1205,15 +1265,16 @@ export function reconcileLiveActivity(
   };
 
   const resultMap = new Map<string, AppEvent>();
-  // Live rows first, keyed by their canonical (action) identity. Restore /
-  // artifact / phase-header rows are not envelope actions, so their alias is
-  // absent and they pass through under their own key unchanged.
+  // Live rows first, keyed by their canonical (action) identity. Restore,
+  // artifact and Home Manager rows are not envelope actions, so they pass
+  // through unchanged.
   for (const event of liveEvents) {
     resultMap.set(canonicalKey(event), event);
   }
   // Envelope is source of truth for app-row status — overwrite matched rows.
   for (const action of envelopeActions) {
-    resultMap.set(action.id, buildRow(action, resultMap.get(action.id)));
+    const key = keyOf(action);
+    resultMap.set(key, buildRow(action, resultMap.get(key)));
   }
 
   const result: AppEvent[] = [];
@@ -1231,28 +1292,17 @@ export function reconcileLiveActivity(
   }
   // Then any envelope action that never appeared live (fast-resolved items).
   for (const action of envelopeActions) {
-    if (!seen.has(action.id)) {
-      const row = resultMap.get(action.id);
+    const key = keyOf(action);
+    if (!seen.has(key)) {
+      const row = resultMap.get(key);
       if (row) {
         result.push(row);
-        seen.add(action.id);
+        seen.add(key);
       }
     }
   }
 
   return result;
-}
-
-/**
- * Whether an app row carries settings in the engine's `configModuleMap`. The
- * engine keys the map by package ref (or by app id for a module with no
- * package), while a results row rebuilt from an envelope action is keyed by
- * the manifest id and carries the ref beside it. Every settings lookup for an
- * app row goes through here, so preview and results rows match the same way.
- */
-export function appRowHasSettings(event: AppEvent, configMap: Record<string, string>): boolean {
-  const has = (key: string | undefined) => key !== undefined && Object.prototype.hasOwnProperty.call(configMap, key);
-  return has(event.ref) || has(event.app);
 }
 
 /**
@@ -1356,9 +1406,9 @@ export function getRestoreUiStatus(
   status: RestoreStatusKey,
   options: { preview?: boolean } = {},
 ): RestoreUiStatusConfig {
-  const base = RESTORE_STATUS_MAP[status] ?? RESTORE_STATUS_MAP.failed;
+  const base = ownEntry(RESTORE_STATUS_MAP, status) ?? RESTORE_STATUS_MAP.failed;
   if (!options.preview) return base;
-  return RESTORE_PREVIEW_STATUS_MAP[status] ?? base;
+  return ownEntry(RESTORE_PREVIEW_STATUS_MAP, status) ?? base;
 }
 
 /**
@@ -1379,7 +1429,7 @@ export function formatRestoreCounts(
  * Resolve an AppEvent's statusKey, applying the legacy action-string fallback
  * used by live activity render sites when `statusKey` is absent.
  */
-function deriveStatusKey(event: AppEvent): StatusKey {
+export function deriveStatusKey(event: AppEvent): StatusKey {
   if (event.statusKey) return event.statusKey;
   switch (event.action) {
     case 'OK': return 'present';
@@ -1399,10 +1449,11 @@ function deriveStatusKey(event: AppEvent): StatusKey {
  * Restore rows use the restore vocabulary in RESTORE_STATUS_MAP, in preview
  * language when the row came from a dry run (never the app "INSTALLING" verb
  * and never RESTORED for a preview); artifact rows render a muted SAVED
- * completion marker; app rows fall through to the phase-aware app mapping. The
- * optional `phaseOverride` lets a render site pin the phase for app rows (e.g. a
- * results list that always reads as "apply") while restore/artifact rows ignore
- * it.
+ * completion marker; the Home Manager configuration has its own words
+ * (home-manager-item.ts); app rows fall through to the phase-aware app mapping.
+ * The optional `phaseOverride` lets a render site pin the phase for app rows
+ * (e.g. a results list that always reads as "apply") while the other rows
+ * ignore it.
  */
 export function getActivityRowLabel(
   event: AppEvent,
@@ -1415,6 +1466,7 @@ export function getActivityRowLabel(
   if (event.kind === 'artifact') {
     return { shortLabel: 'SAVED', color: 'muted' };
   }
+  if (event.kind === 'home-manager') return homeManagerOutcome(event.configStatus);
   const cfg = getPhaseAwareStatusForEvent({
     statusKey: deriveStatusKey(event),
     phase: phaseOverride ?? event.phase,
@@ -1440,13 +1492,10 @@ export function deriveCountersFromEvents(events: AppEvent[]): import('../compone
   };
 
   for (const event of events) {
-    // Skip phase header events
-    if (event.app === '── APPLY ──' || event.app === '── VERIFY ──') continue;
+    // Artifact completion lines and the Home Manager configuration carry no installable/restore count.
+    if (event.kind === 'artifact' || event.kind === 'home-manager') continue;
 
-    // Artifact completion lines carry no installable/restore count.
-    if (event.kind === 'artifact') continue;
-
-    const isRestore = event.kind === 'restore' || event.app.startsWith('\u2699');
+    const isRestore = event.kind === 'restore';
     const sk = event.statusKey;
 
     if (isRestore) {

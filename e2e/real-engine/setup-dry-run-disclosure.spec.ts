@@ -7,11 +7,11 @@ import {
 } from './helpers/bridge';
 
 /**
- * Real-engine coverage for the July "Setup complete" defect (#163).
+ * Real-engine coverage for the July defect of a false success (#163).
  *
  * The GUI shipped with dryRunEnabled defaulting to true. The primary Apply
  * action therefore ran `apply --dry-run`, installed nothing, and the results
- * screen still read "Setup complete". The engine had reported `dryRun: true`
+ * screen still said that the setup was complete. The engine had reported `dryRun: true`
  * on every apply envelope the whole time — nothing in the GUI read it.
  *
  * No mock stands in for the engine here: a real `endstate.exe` plans a real
@@ -47,27 +47,20 @@ test.describe('real-engine setup dry-run disclosure', () => {
   test('a dry-run apply is disclosed as a preview, never as a completed install', async ({ page }) => {
     const card = page.getByTestId(`profile-card-${seeded.name}`);
     await expect(card).toBeVisible({ timeout: 15_000 });
-    await card.click();
+    await card.getByRole('button', { name: new RegExp(`^${seeded.name}`) }).click();
 
-    // The auto-preview (a real `apply --dry-run`) resolves to preview-done.
-    await expect(page.getByText('Preview complete', { exact: true })).toBeVisible({ timeout: 30_000 });
-
-    // WinDirStat is absent → planned to_install → the Apply button is offered.
+    // The look (a real `apply --dry-run`) ends on the board. WinDirStat is absent, so it is ready to install.
     const apply = page.getByTestId('setup-flow-apply');
-    await expect(apply).toBeEnabled({ timeout: 15_000 });
+    await expect(apply).toBeEnabled({ timeout: 30_000 });
     await apply.click();
 
     // The primary apply ran with --dry-run (dryRunEnabled). It must disclose
     // that nothing was installed — the exact regression #163 fixed.
-    await expect(
-      page.getByText('Preview complete — nothing was installed'),
-    ).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('button', { name: /^\d+ to install$/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This was only a try, so nothing was installed' })).toBeVisible({ timeout: 30_000 });
 
     // The defect: presenting a dry run as a finished install. That claim must
     // not appear anywhere on the results screen.
-    await expect(page.getByText('Setup complete', { exact: true })).toHaveCount(0);
-    // And it must not have reported real installs (a "1 installed" chip).
-    await expect(page.getByRole('button', { name: /^\d+ installed$/ })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /ready to use/ })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'The result' })).not.toContainText('installed');
   });
 });

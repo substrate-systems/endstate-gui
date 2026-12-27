@@ -36,7 +36,8 @@ test.describe('real-engine profile contents inspection', () => {
 
     const card = page.getByTestId(`profile-card-${seeded.name}`);
     await expect(card).toBeVisible({ timeout: 15_000 });
-    await card.getByRole('button', { name: `What's inside ${seeded.name}` }).click();
+    await card.getByRole('button', { name: `More about ${seeded.name}` }).click();
+    await page.getByRole('button', { name: 'See what is inside' }).click();
 
     const dialog = page.getByRole('dialog', { name: "What's inside" });
     await expect(dialog).toBeVisible();
@@ -78,6 +79,6 @@ test.describe('real-engine profile contents inspection', () => {
     );
     expect(inspectionInvokes.some((entry) => entry.args?.args?.[1] === '--json' && entry.args.args[2] === 'inspect' && entry.args.args[3] === seeded.path)).toBe(true);
     expect(browserInvokes.some((entry) => entry.cmd === 'endstate_exec' && entry.args?.args?.[0] === 'apply')).toBe(false);
-    await expect(page.getByText('Preview complete', { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('setup-flow-apply')).toHaveCount(0);
   });
 });

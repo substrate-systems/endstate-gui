@@ -324,6 +324,21 @@ describe('streaming-events', () => {
     });
   });
 
+  describe('the item of the Home Manager configuration', () => {
+    const line = (fields: Record<string, unknown>) => JSON.stringify({
+      version: 1, runId: 'run-1', timestamp: '2026-12-20T00:00:00Z', event: 'item', id: '/home/example/dotfiles#example', driver: 'nix', ...fields,
+    });
+
+    it.each(['would_configure', 'configuring', 'configured', 'action_required', 'failed', 'a_later_status'])('comes through with the status %s', (status) => {
+      expect(parseStreamingEvent(line({ name: 'home-manager', status }))).toMatchObject({ name: 'home-manager', status });
+    });
+
+    it('is the only item with a status outside the list', () => {
+      expect(parseStreamingEvent(line({ name: 'Editor', status: 'configured' }))).toBeNull();
+      expect(parseStreamingEvent(line({ status: 'configured' }))).toBeNull();
+    });
+  });
+
   describe('parseStreamingEvents', () => {
     it('should parse multiple NDJSON lines', () => {
       const data = [
@@ -1052,5 +1067,19 @@ describe('streaming-events', () => {
       expect(isSummaryEvent(event!)).toBe(true);
       expect((event as SummaryEvent).failed).toBe(0);
     });
+  });
+});
+
+describe('waiting events', () => {
+  const waiting = {
+    version: STREAMING_EVENT_VERSION, runId: 'updates-1', timestamp: '2031-05-04T09:00:00Z', event: 'waiting', for: 'package-managers',
+  };
+
+  it('reads that a run waits for another one', () => {
+    expect(parseStreamingEvent(JSON.stringify(waiting))).toEqual(waiting);
+  });
+
+  it('refuses one that does not say for what it waits', () => {
+    expect(parseStreamingEvent(JSON.stringify({ ...waiting, for: undefined }))).toBeNull();
   });
 });

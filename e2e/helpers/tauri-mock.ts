@@ -8,12 +8,6 @@ export interface TauriMockOptions {
   allowUnknownInvokes?: boolean;
   /** Initial set of profile file paths for list_manifest_files */
   initialProfileFiles?: string[];
-  /** Serializable result of extracting a tiny mocked capture bundle. */
-  zipImport?: {
-    manifestPath: string;
-    manifestContent: string;
-    summary: { name: string; version: number; appCount: number };
-  };
 }
 
 export async function installTauriMock(page: Page, options: TauriMockOptions = {}) {
@@ -21,7 +15,6 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
   const enableEventListeners = options.enableEventListeners || false;
   const allowUnknownInvokes = options.allowUnknownInvokes || false;
   const initialProfileFiles = options.initialProfileFiles || [];
-  const zipImport = options.zipImport;
 
   // Enable E2E mode flag so app installs E2E hooks even when reusing dev server
   await page.addInitScript(() => {
@@ -29,7 +22,7 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
   });
 
   await page.addInitScript(
-    ({ customHandlers, enableEventListeners, allowUnknownInvokes, initialProfileFiles, zipImport }) => {
+    ({ customHandlers, enableEventListeners, allowUnknownInvokes, initialProfileFiles }) => {
       // Initialize test trackers for file operations
       // These MUST be initialized before any invoke handlers run
       (window as any).__test_operations = (window as any).__test_operations || [];
@@ -39,9 +32,6 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
       (window as any).__test_fileContents = (window as any).__test_fileContents || new Map<string, string>();
       // Targets the app asked the system to open (links and folders) through `open_external`.
       (window as any).__test_externalOpenCalls = (window as any).__test_externalOpenCalls || [];
-      if (zipImport) {
-        (window as any).__test_fileContents.set(zipImport.manifestPath, zipImport.manifestContent);
-      }
 
       // In-memory plugin-store implementation
       const pluginStoreData = new Map<string, any>();
@@ -52,6 +42,7 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
       const defaultHandlers: { [key: string]: (args?: any) => any } = {
         ensure_dir: () => null,
         prepare_storage_folder: () => null,
+        setup_destination_choices: () => ({ apps: {}, path: null }),
         open_external: (args?: any) => {
           (window as any).__test_externalOpenCalls.push(args?.target);
           return null;
@@ -75,16 +66,26 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
           const profileFiles = (window as any).__test_profileFiles;
           return profileFiles.has(args?.path);
         },
-        validate_profile: (args?: any) => {
-          if (zipImport && args?.path === zipImport.manifestPath) {
-            return { valid: true, errors: [], summary: zipImport.summary };
-          }
-          return { valid: true, summary: { name: 'test', version: 1, appCount: 0 } };
+        validate_profile: () => ({ valid: true, summary: { name: 'test', version: 1, appCount: 0 } }),
+        // A save file is first a copy under a name that no list shows, and gets its own name when the app keeps it.
+        stage_save_bytes: (args?: any) => {
+          const base = String(args?.profilesDir || 'C:\\test\\profiles').replace(/[\\/]+$/, '');
+          const ending = String(args?.fileName || '').split('.').pop();
+          const path = `${base}\\.endstate-import-1.${ending}`;
+          (window as any).__test_operations.push({ type: 'stage_save_bytes', path });
+          return path;
         },
-        import_zip_from_base64: () => {
-          if (!zipImport) throw new Error('TAURI mock: no zipImport fixture configured');
-          (window as any).__test_profileFiles.add(zipImport.manifestPath);
-          return zipImport.manifestPath;
+        keep_staged_save: (args?: any) => {
+          const base = String(args?.profilesDir || 'C:\\test\\profiles').replace(/[\\/]+$/, '');
+          const name = String(args?.fileName || 'save.endstate').split(/[\\/]/).pop();
+          const path = `${base}\\${name}`;
+          (window as any).__test_profileFiles.add(path);
+          (window as any).__test_operations.push({ type: 'keep_staged_save', path });
+          return path;
+        },
+        discard_staged_save: (args?: any) => {
+          (window as any).__test_operations.push({ type: 'discard_staged_save', path: args?.stagedPath });
+          return null;
         },
         import_profile_text: (args?: any) => {
           const operations = (window as any).__test_operations;
@@ -150,6 +151,7 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
         },
         copy_file: () => null,
         cleanup_capture_cache: () => null,
+        remove_old_staged_saves: () => null,
         // Plugin-store commands with in-memory implementation
         'plugin:store|load': () => {
           // Return all stored data as an object
@@ -254,7 +256,7 @@ export async function installTauriMock(page: Page, options: TauriMockOptions = {
         }
       };
     },
-    { customHandlers, enableEventListeners, allowUnknownInvokes, initialProfileFiles, zipImport }
+    { customHandlers, enableEventListeners, allowUnknownInvokes, initialProfileFiles }
   );
 }
 
@@ -297,6 +299,7 @@ export async function installTauriMockOnContext(context: BrowserContext, options
       const defaultHandlers: { [key: string]: (args?: any) => any } = {
         ensure_dir: () => null,
         prepare_storage_folder: () => null,
+        setup_destination_choices: () => ({ apps: {}, path: null }),
         open_external: (args?: any) => {
           (window as any).__test_externalOpenCalls.push(args?.target);
           return null;
@@ -373,6 +376,7 @@ export async function installTauriMockOnContext(context: BrowserContext, options
         },
         copy_file: () => null,
         cleanup_capture_cache: () => null,
+        remove_old_staged_saves: () => null,
         // Plugin-store commands with in-memory implementation
         'plugin:store|load': () => {
           // Return all stored data as an object

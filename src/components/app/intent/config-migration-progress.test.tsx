@@ -144,7 +144,7 @@ describe('ConfigMigrationProgress', () => {
     // One line for the 48 folded modules, counted from the events.
     const line = screen.getByTestId('config-progress-folded');
     expect(line).toHaveTextContent(
-      'Compatibility not checked for 40 app settings and 8 Windows settings. 47 of them were saved before Endstate checked versions.',
+      'Compatibility not checked for 40 app settings and 8 Windows settings. 47 of them carry no version, so Endstate cannot tell whether they fit here.',
     );
     // A screen reader hears the rows, not a count that changes with every event.
     expect(line.closest('[aria-live]')).toBeNull();
@@ -194,7 +194,7 @@ describe('ConfigMigrationProgress', () => {
       'Engine message for no-journal',
     ]);
     expect(screen.getByTestId('config-progress-folded')).toHaveTextContent(
-      'Compatibility not checked for 2 settings. They were saved before Endstate checked versions.',
+      'Compatibility not checked for 2 settings. They carry no version, so Endstate cannot tell whether they fit here.',
     );
     expect(screen.queryByTestId('config-progress-direct')).not.toBeInTheDocument();
   });

@@ -110,7 +110,7 @@ export function PullProgressDialog({
         </div>
         {retryLabel && (
           <div
-            className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+            className="rounded-md border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-xs text-status-warning"
             data-testid="pull-retry-tag"
             role="status"
             aria-live="polite"

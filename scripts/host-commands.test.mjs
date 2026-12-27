@@ -13,6 +13,7 @@ import ts from 'typescript';
 // Commands that read Tauri state the dev bridge does not have. Each entry must stay a host command
 // and stay absent from the bridge; the test fails when an entry goes stale.
 const HOST_ONLY = {
+  can_replace_appimage: 'asks Tauri which AppImage is running, and the dev bridge is not an installed app',
   setup_destination_choices: "stores choices under the app's own data folder, which only Tauri resolves",
   take_opened_file_args: 'drains the launch arguments that the Tauri host parks before the window exists',
 };
@@ -92,10 +93,10 @@ function hostCommands() {
   return list.split(',').map((name) => name.trim()).filter(Boolean);
 }
 
-/** The command names the dev bridge answers: the string literal that starts each arm of its dispatch. */
+/** The command names the dev bridge answers: the string literals that start each arm of its dispatch (`"a" | "b" =>`). */
 function bridgeCommands() {
   const source = readFileSync('src-tauri/engine-core/src/bridge.rs', 'utf8');
-  return [...source.matchAll(/^ {8}"([a-z0-9_]+)" =>/gm)].map((match) => match[1]);
+  return [...source.matchAll(/^ {8}("[a-z0-9_]+"(?: \| "[a-z0-9_]+")*) =>/gm)].flatMap((match) => match[1].split(' | ').map((name) => name.slice(1, -1)));
 }
 
 test('only the test-helper folder and test files are left out of the scan', () => {
@@ -113,6 +114,22 @@ test('the readers find the lists they read', () => {
   assert.ok(bridgeCommands().includes('endstate_exec'), 'the bridge arms were not read');
   assert.ok(webFallbackCommands().includes('ensure_dir'), 'the web fallback table was not read');
   assert.deepEqual(unreadable, [], 'a command name that is not a string literal cannot be checked');
+});
+
+/** Each host command with its signature and its body: from its attribute to the end of the function at the start of a line. */
+function hostCommandSources() {
+  const source = readFileSync('src-tauri/src/lib.rs', 'utf8');
+  return [...source.matchAll(/^#\[tauri::command(\(async\))?\]\n((?:pub )?(?:async )?fn (\w+)[\s\S]*?\n\})/gm)].map(([, isAsync, body, name]) => ({ name, body, isAsync: !!isAsync || /^(pub )?async fn/.test(body) }));
+}
+
+test('no host command waits for the engine on the thread of the window', () => {
+  const commands = hostCommandSources();
+  assert.deepEqual(commands.map(({ name }) => name).sort(), hostCommands().sort(), 'not every host command was read');
+  // A plain command runs on the thread that also draws the window. An async one that waits by itself holds a thread that the others share.
+  const waits = /run_engine_once\(|build_(bundled|engine)_command\(|Command::new\(|\.(output|status|wait|wait_with_output)\(\)/;
+  const starting = commands.filter(({ body }) => waits.test(body));
+  assert.ok(starting.some(({ name }) => name === 'endstate_exec') && starting.some(({ name }) => name === 'run_endstate_streaming'), 'the commands that start the engine were not found');
+  assert.deepEqual(starting.filter(({ body, isAsync }) => !isAsync || !body.includes('spawn_blocking(')).map(({ name }) => name), []);
 });
 
 test('every host command the frontend calls exists in the desktop host', () => {

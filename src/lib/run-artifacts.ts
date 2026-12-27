@@ -10,6 +10,7 @@
  */
 
 import { z } from 'zod';
+import { withoutIcons } from './png-icon';
 import { invoke, isEngineAvailable, isTauriRuntime } from './tauri-bridge';
 import { joinLocalPath } from './local-path';
 
@@ -19,6 +20,8 @@ const MAX_LOG_SIZE = 100 * 1024;
 /** Zod schema for run summary */
 export const RunSummarySchema = z.object({
   runId: z.string(),
+  /** The engine's id of the run, which its undo commands name. */
+  stateRunId: z.string().optional(),
   command: z.enum(['capture', 'apply', 'verify']),
   mode: z.enum(['capture', 'preview', 'apply', 'verify']),
   timestamp: z.string(),
@@ -136,7 +139,7 @@ export async function writeDiagnostics(
   if (!isTauriRuntime()) return false;
 
   try {
-    await invoke('write_text_file', { path: bundle.diagnosticsPath, content: diagnostics });
+    await invoke('write_text_file', { path: bundle.diagnosticsPath, content: withoutIcons(diagnostics) });
     return true;
   } catch (err) {
     console.error('[run-artifacts] Failed to write diagnostics:', err);
@@ -183,7 +186,7 @@ export async function writeLog(
 
   try {
     // Truncate if too large
-    let content = logContent;
+    let content = withoutIcons(logContent);
     if (content.length > MAX_LOG_SIZE) {
       content = content.slice(0, MAX_LOG_SIZE) + '\n\n(truncated - log exceeded 100KB)';
     }

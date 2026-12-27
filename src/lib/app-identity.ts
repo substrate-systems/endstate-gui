@@ -5,16 +5,18 @@
  * Prefers Winget ID (e.g., "Zoom.Zoom") over internal keys (e.g., "zoom-zoom").
  */
 
+import { plainName } from './setup-text';
+
 /**
  * Format app identity for display.
- * Returns the raw winget ID as-is. The Go engine provides proper display
+ * Shows the winget ID as a name on one line. The Go engine provides proper display
  * names via the `name` field; this is the safe fallback when name is absent.
  *
  * @param app - App identifier string
- * @returns The app identifier unchanged
+ * @returns The app identifier as a row shows it
  */
 export function formatAppIdentity(app: string): string {
-  return app;
+  return plainName(app);
 }
 
 /**

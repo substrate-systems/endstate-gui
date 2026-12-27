@@ -1,22 +1,32 @@
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { runUpdateCheck } from '@/components/UpdatePrompt';
-import { useHostOs } from '@/lib/host-os';
 import { isTauriRuntime } from '@/lib/tauri-bridge';
+import { UPDATES_UNAVAILABLE, updateSupport, type UpdateSupport } from '@/lib/update-support';
+
+/** `undefined` while the runtime has not answered. */
+function useUpdateSupport(enabled: boolean): UpdateSupport | undefined {
+  const [support, setSupport] = useState<UpdateSupport | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    void updateSupport().then((answer) => { if (!cancelled) setSupport(answer); });
+    return () => { cancelled = true; };
+  }, [enabled]);
+  return support;
+}
 
 export function UpdatesCard() {
   const desktop = isTauriRuntime();
-  const hostOs = useHostOs();
-  // No signed Linux updater entries are published yet, so the check would only fail
-  // with the updater's raw platform error. describe-cross-os-setup task 2.4
-  // (openspec/changes/describe-cross-os-setup) publishes them and removes this branch.
-  if (hostOs === 'linux') {
+  const support = useUpdateSupport(desktop);
+  if (support === 'none') {
     return <Card>
       <CardHeader>
         <CardTitle>Updates</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="text-sm text-muted-foreground">Updates for Linux are not published yet.</p>
+        <p className="text-sm text-muted-foreground">{UPDATES_UNAVAILABLE}</p>
       </CardContent>
     </Card>;
   }
@@ -28,7 +38,11 @@ export function UpdatesCard() {
       </CardDescription>
     </CardHeader>
     <CardContent>
-      <Button variant="secondary" onClick={() => { void runUpdateCheck({ manual: true }); }} disabled={!desktop}>
+      <Button
+        variant="secondary"
+        onClick={() => { void runUpdateCheck({ manual: true }); }}
+        disabled={!desktop || support === undefined}
+      >
         Check for updates
       </Button>
       {!desktop && (

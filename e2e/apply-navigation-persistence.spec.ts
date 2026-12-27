@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installMockEngine } from './helpers/mock-engine';
-import { openApp, previewTestProfile } from './helpers/ui-mode';
+import { installButton, openApp, openSetupOf, setupCounts, setupResult } from './helpers/ui-mode';
 
 /**
  * E2E Test: Apply -> Navigate Away -> Back -> UI Persistence
@@ -12,7 +12,7 @@ import { openApp, previewTestProfile } from './helpers/ui-mode';
 
 /**
  * `dryRunEnabled` defaults to true in settings.ts. Both describes below
- * exercise the real-apply path (UI assertions around "Installing…" and
+ * exercise the real run (assertions around "Installing" and
  * the partial-failure surface), so they must force the setting to false
  * — otherwise the GUI passes `--dry-run` (per the App.tsx fix) and the
  * mocks take their dry-run branch, which short-circuits these tests.
@@ -41,18 +41,18 @@ test.describe('Apply Navigation Persistence', () => {
     await openApp(page);
   });
 
-  test('Setup flow completes preview and shows apply button', async ({ page }) => {
-    await previewTestProfile(page);
-    await expect(page.locator('text=Preview complete')).toBeVisible();
-    await expect(page.locator('text=/to install/i').first()).toBeVisible();
-    await expect(page.locator('[data-testid="setup-flow-apply"]')).toBeVisible();
+  test('the board stands after the look', async ({ page }) => {
+    await openSetupOf(page);
+    await expect(setupCounts(page)).toContainText('1 ready');
+    await expect(installButton(page)).toBeVisible();
   });
 
   test('Apply runs and completes with success', async ({ page }) => {
-    await previewTestProfile(page);
+    await openSetupOf(page);
 
-    await page.locator('[data-testid="setup-flow-apply"]').click();
+    await installButton(page).click();
 
+    await expect(page.getByRole('heading', { name: 'Installing 1 app' })).toBeVisible();
     await expect.poll(async () => {
       return await page.evaluate(() => (window as any).__APPLY_STARTED__);
     }, { timeout: 5000 }).toBe(true);
@@ -64,7 +64,7 @@ test.describe('Apply Navigation Persistence', () => {
       }
     });
 
-    await expect(page.locator('text=Setup complete')).toBeVisible({ timeout: 10000 });
+    await expect(setupResult(page)).toContainText('1 installed', { timeout: 10000 });
   });
 });
 
@@ -76,10 +76,10 @@ test.describe('Apply Completion States', () => {
       apps: [{ id: 'Discord.Discord', name: 'Discord', installs: true }],
     });
     await openApp(page);
-    await previewTestProfile(page);
+    await openSetupOf(page);
 
-    await page.locator('[data-testid="setup-flow-apply"]').click();
-    await expect(page.locator('text=Setup complete')).toBeVisible({ timeout: 10000 });
+    await installButton(page).click();
+    await expect(setupResult(page)).toContainText('1 installed', { timeout: 10000 });
   });
 
   test('shows partial failure UI when some apps fail', async ({ page }) => {
@@ -95,9 +95,10 @@ test.describe('Apply Completion States', () => {
     // Force real-apply path; this test asserts on partial-failure surface.
     await seedDryRunOff(page);
     await openApp(page);
-    await previewTestProfile(page);
+    await openSetupOf(page);
 
-    await page.locator('[data-testid="setup-flow-apply"]').click();
-    await expect(page.locator('text=Setup completed with errors')).toBeVisible({ timeout: 10000 });
+    await installButton(page).click();
+    await expect(setupResult(page)).toContainText('1 didn’t install', { timeout: 10000 });
+    await expect(page.getByRole('list', { name: 'Left for you' })).toContainText('Broken App');
   });
 });

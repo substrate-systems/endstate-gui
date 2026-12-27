@@ -1,10 +1,13 @@
+import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen, waitFor } from '../../../test/test-utils';
-import { SaveFlow } from './save-flow';
+import { openSave, saveButton } from '../../../test/save-flow';
+import { install, openSetup, startButton } from '../../../test/setup-flow';
+import { UNDO } from '../../../test/undo-page';
+import { looks } from '../../../test/fake-look';
 import { SetupFlow } from './setup-flow';
-import { SetupRunControls } from './setup-run-controls';
 
 // A double-press delivers its second click before React has drawn the first one's result, so
 // both clicks reach the handlers that were drawn before the first press. `act` batches the
@@ -39,31 +42,31 @@ const preview = {
 };
 
 describe('one click starts one run', () => {
-  it('starts one capture when Start scan is pressed twice', async () => {
-    const onStartCapture = vi.fn(never);
-    renderWithProviders(<SaveFlow onBack={vi.fn()} engineConnected isRunning={false} captureStage={null} liveAppEvents={[]}
-      onStartCapture={onStartCapture} onSaveToFile={vi.fn()} />);
-    pressTwice(screen.getByRole('button', { name: /start scan/i }));
-    expect(onStartCapture).toHaveBeenCalledTimes(1);
+  it('starts one capture when Save opens, and one save when Save is pressed twice', async () => {
+    const { props } = await openSave({ onSaveToFile: vi.fn(never) });
+    expect(props.onStartCapture).toHaveBeenCalledTimes(1);
+    pressTwice(saveButton());
+    await waitFor(() => expect(props.onSaveToFile).toHaveBeenCalledTimes(1));
   });
 
-  it('starts one apply when Apply changes is pressed twice, and allows the next apply once the run ends', async () => {
+  it('starts one run when Install is pressed twice', async () => {
     const onApply = vi.fn(never);
-    renderWithProviders(<SetupFlow {...setupProps} onPreview={vi.fn().mockResolvedValue(preview)} onApply={onApply} />);
-    await userEvent.click(screen.getByTestId('profile-card-editor'));
-    pressTwice(await screen.findByTestId('setup-flow-apply'));
+    renderWithProviders(<SetupFlow {...setupProps} onPreview={looks(vi.fn().mockResolvedValue(preview))} onApply={onApply} />);
+    await openSetup('editor');
+    pressTwice(await startButton());
+    await waitFor(() => expect(onApply).toHaveBeenCalled());
     expect(onApply).toHaveBeenCalledTimes(1);
   });
 
   it('allows a second apply after the first run failed', async () => {
     const onApply = vi.fn().mockRejectedValueOnce(new Error('Engine stopped')).mockImplementation(never);
-    renderWithProviders(<SetupFlow {...setupProps} onPreview={vi.fn().mockResolvedValue(preview)} onApply={onApply} />);
-    await userEvent.click(screen.getByTestId('profile-card-editor'));
-    await userEvent.click(await screen.findByTestId('setup-flow-apply'));
+    renderWithProviders(<SetupFlow {...setupProps} onPreview={looks(vi.fn().mockResolvedValue(preview))} onApply={onApply} />);
+    await openSetup('editor');
+    await install();
     await screen.findByText('Engine stopped');
     await userEvent.click(screen.getByTestId('setup-flow-back'));
-    await userEvent.click(await screen.findByTestId('profile-card-editor'));
-    await userEvent.click(await screen.findByTestId('setup-flow-apply'));
+    await openSetup('editor');
+    await install();
     expect(onApply).toHaveBeenCalledTimes(2);
   });
 
@@ -78,29 +81,44 @@ describe('one click starts one run', () => {
     const onUndoExecute = vi.fn(never);
     const onUndoDryRun = vi.fn().mockResolvedValue({
       success: true,
-      envelope: { success: true, data: { dryRun: true, revertedRestoreRunId: 'run-1', revertCount: 1, skipCount: 0, failCount: 0, results: [] } },
+      envelope: { success: true, data: { dryRun: true, revertedRestoreRunId: 'run-1', revertCount: 1, skipCount: 0, failCount: 0, results: [{ id: 'a', targetPath: '/home/example/.editorrc', type: 'revert', status: 'dry-run' }] } },
     });
     renderWithProviders(<SetupFlow {...setupProps} onPreview={vi.fn()} onApply={vi.fn()} onUndoDryRun={onUndoDryRun} onUndoExecute={onUndoExecute} />);
     await userEvent.click(screen.getByRole('button', { name: /undo changes/i }));
-    pressTwice(await screen.findByRole('button', { name: /^undo$/i }));
-    expect(onUndoExecute).toHaveBeenCalledTimes(1);
+    pressTwice(await screen.findByRole('button', { name: UNDO }));
+    await waitFor(() => expect(onUndoExecute).toHaveBeenCalledTimes(1));
+    // One preview, and one check right before the undo.
+    expect(onUndoDryRun).toHaveBeenCalledTimes(2);
   });
 
-  it('starts one verify when Verify setup is pressed twice', () => {
-    const onVerify = vi.fn(never);
-    renderWithProviders(<SetupRunControls onVerify={onVerify} />);
-    pressTwice(screen.getByRole('button', { name: 'Verify setup' }));
-    expect(onVerify).toHaveBeenCalledTimes(1);
+  /** The result of a run that installed one app. */
+  async function openResult(props: Partial<ComponentProps<typeof SetupFlow>>) {
+    const done = { installed: 1, alreadyPresent: 0, failed: 0, skipped: 0, stateRunId: 'run-1', scope: { selectedModules: [] }, appEvents: [], actions: [{ id: 'editor', ref: 'org.example.Editor', name: 'Editor', status: 'installed' }] };
+    renderWithProviders(<SetupFlow {...setupProps} onPreview={looks(vi.fn().mockResolvedValue(preview))} onApply={vi.fn().mockResolvedValue(done)} {...props} />);
+    await openSetup('editor');
+    await install();
+    await screen.findByRole('group', { name: 'The result' });
+  }
+
+  it('starts one check when Check it is pressed twice', async () => {
+    const onVerifyRun = vi.fn(never);
+    await openResult({ onVerifyRun });
+    pressTwice(screen.getByRole('button', { name: 'Check it' }));
+    expect(onVerifyRun).toHaveBeenCalledTimes(1);
   });
 
-  it('starts one undo preview, and one confirmed undo, per press', async () => {
-    const onRollback = vi.fn(async (dryRun: boolean) => (dryRun
-      ? { success: true, envelope: { success: true, data: { dryRun: true } } }
+  it('starts one look at the undo of a run, and one undo, per press', async () => {
+    const onRollbackRun = vi.fn(async (_run: string, dryRun: boolean) => (dryRun
+      ? { success: true, envelope: { success: true, data: { dryRun: true, removedRefs: ['org.example.Editor'] } } }
       : never()) as never);
-    renderWithProviders(<SetupRunControls onRollback={onRollback} />);
-    pressTwice(screen.getByRole('button', { name: 'Preview undo' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm undo' })).toBeEnabled());
-    pressTwice(screen.getByRole('button', { name: 'Confirm undo' }));
-    expect(onRollback.mock.calls.map(([dryRun]) => dryRun)).toEqual([true, false]);
+    await openResult({ onRollbackRun });
+    pressTwice(screen.getByRole('button', { name: 'Undo this setup' }));
+    await screen.findByRole('list', { name: 'Apps that leave' });
+    pressTwice(await screen.findByRole('button', { name: UNDO }));
+    await waitFor(() => expect(onRollbackRun).toHaveBeenLastCalledWith('run-1', false));
+    const lives = onRollbackRun.mock.calls.map(([, dryRun]) => !dryRun);
+    expect(lives.filter(Boolean)).toHaveLength(1);
+    // One look to show it, and one right before the undo.
+    expect(lives.filter((live) => !live).length).toBeLessThanOrEqual(2);
   });
 });

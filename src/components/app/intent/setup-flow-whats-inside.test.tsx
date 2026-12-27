@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderWithProviders, screen, within } from "../../../test/test-utils";
+import { renderWithProviders, screen, waitFor, within } from "../../../test/test-utils";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
+import { aboutSave } from "../../../test/setup-flow";
 import { SetupFlow } from "./setup-flow";
 import type { DiscoveredProfile } from "../../../file-discovery";
 import type { ProfileInspectionData } from "@/types";
@@ -70,101 +71,69 @@ const baseProps = {
   onInspectProfile: vi.fn().mockResolvedValue(contents),
 };
 
-describe('SetupFlow — "What\'s inside"', () => {
+const INSIDE = "See what is inside";
+
+describe("SetupFlow: see what is inside a save", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('offers a "What\'s inside" affordance on each profile card', () => {
+  it("inspects the exact manifest without opening the setup", async () => {
     renderWithProviders(<SetupFlow {...baseProps} />);
-    expect(
-      screen.getByRole("button", { name: "What's inside Work Laptop" }),
-    ).toBeInTheDocument();
-  });
-
-  it("inspects the exact manifest without selecting, previewing, detecting, or applying", async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<SetupFlow {...baseProps} />);
-
-    await user.click(
-      screen.getByRole("button", { name: "What's inside Work Laptop" }),
-    );
-    const dialog = await screen.findByRole("dialog");
+    await aboutSave("work-laptop", INSIDE);
+    const dialog = await screen.findByRole("dialog", { name: "What's inside" });
     expect(within(within(dialog).getByRole("tabpanel")).getByText("VLC media player")).toBeVisible();
     expect(baseProps.onInspectProfile).toHaveBeenCalledWith(profiles[0].path);
     expect(baseProps.onPreview).not.toHaveBeenCalled();
     expect(baseProps.onApply).not.toHaveBeenCalled();
   });
 
-  it.each(["{Enter}", " "])(
-    "opens with %s without selecting the profile",
-    async (key) => {
-      const user = userEvent.setup();
-      renderWithProviders(<SetupFlow {...baseProps} />);
-
-      screen
-        .getByRole("button", { name: "What's inside Work Laptop" })
-        .focus();
-      await user.keyboard(key);
-
-      expect(await screen.findByRole("dialog")).toBeVisible();
-      expect(baseProps.onInspectProfile).toHaveBeenCalledWith(profiles[0].path);
-      expect(baseProps.onPreview).not.toHaveBeenCalled();
-      expect(baseProps.onApply).not.toHaveBeenCalled();
-    },
-  );
-
-  it("isolates only activation keys and lets shortcuts bubble normally", async () => {
+  it.each(["{Enter}", " "])("opens with the keyboard alone (%s)", async (key) => {
     const user = userEvent.setup();
-    const onBubbledKey = vi.fn();
-    renderWithProviders(
-      <div onKeyDown={(event) => onBubbledKey(event.key, event.ctrlKey)}>
-        <SetupFlow {...baseProps} />
-      </div>,
-    );
-
-    const inspect = screen.getByRole("button", { name: "What's inside Work Laptop" });
-    inspect.focus();
-    await user.keyboard("{Control>}k{/Control}");
-    expect(onBubbledKey).toHaveBeenCalledWith("k", true);
-    expect(baseProps.onPreview).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-
-    await user.keyboard("{Enter}");
-    expect(await screen.findByRole("dialog")).toBeVisible();
+    renderWithProviders(<SetupFlow {...baseProps} />);
+    screen.getByRole("button", { name: "More about Work Laptop" }).focus();
+    await user.keyboard(key);
+    const inside = await screen.findByRole("button", { name: INSIDE });
+    while (document.activeElement !== inside) await user.tab();
+    await user.keyboard(key);
+    expect(await screen.findByRole("dialog", { name: "What's inside" })).toBeVisible();
+    await waitFor(() => expect(baseProps.onInspectProfile).toHaveBeenCalledWith(profiles[0].path));
     expect(baseProps.onPreview).not.toHaveBeenCalled();
   });
 
-  it("shows the update-required state without invoking inspection on an older engine", async () => {
-    const user = userEvent.setup();
+  it("says that an older engine cannot look inside, and does not ask it", async () => {
     const onInspectProfile = vi.fn();
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        profileInspectionSupported={false}
-        onInspectProfile={onInspectProfile}
-      />,
-    );
-
-    await user.click(
-      screen.getByRole("button", { name: "What's inside Work Laptop" }),
-    );
-    expect(
-      await screen.findByText(
-        "Update Endstate to inspect app settings accurately.",
-      ),
-    ).toBeVisible();
+    renderWithProviders(<SetupFlow {...baseProps} profileInspectionSupported={false} onInspectProfile={onInspectProfile} />);
+    await aboutSave("work-laptop", INSIDE);
+    expect(await screen.findByText("Update Endstate to inspect app settings accurately")).toBeVisible();
     expect(onInspectProfile).not.toHaveBeenCalled();
   });
-});
 
-it('shows online-only profiles but prevents inspection, selection, or deletion', async () => {
-  const user = userEvent.setup();
-  renderWithProviders(<SetupFlow {...baseProps} profiles={[{ ...profiles[0], availability: 'online-only' }]} />);
-  expect(screen.getByText('Online-only')).toBeVisible();
-  expect(screen.getByText(/Make this setup available locally/)).toBeVisible();
-  const inspect = screen.getByRole('button', { name: "What's inside Work Laptop" });
-  expect(inspect).toBeDisabled();
-  await user.click(inspect);
-  expect(baseProps.onInspectProfile).not.toHaveBeenCalled();
-  expect(baseProps.onPreview).not.toHaveBeenCalled();
-  expect(baseProps.onDeleteProfile).not.toHaveBeenCalled();
+  it("shows a save whose file is only online, with what to do first and nothing to press", () => {
+    renderWithProviders(<SetupFlow {...baseProps} profiles={[{ ...profiles[0], availability: "online-only" }]} />);
+    const card = within(screen.getByTestId("profile-card-work-laptop"));
+    expect(card.getByText("Only online. Make it available on this computer in your sync app first.")).toBeVisible();
+    expect(card.queryByRole("button")).toBeNull();
+  });
+
+  it("shows a save file that the engine refuses, with the message below its name and only a way to delete it", async () => {
+    const refused: DiscoveredProfile = { name: "broken.endstate", path: "C:\\Setups\\broken.endstate", problem: "The stand-in engine does not take this file." };
+    renderWithProviders(<SetupFlow {...baseProps} profiles={[refused]} />);
+    const card = within(screen.getByTestId("profile-card-broken.endstate"));
+    expect(card.getByText("broken.endstate")).toBeVisible();
+    expect(card.getByText("The stand-in engine does not take this file.")).toBeVisible();
+    expect(card.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["More about broken.endstate"]);
+    expect(baseProps.onPreview).not.toHaveBeenCalled();
+
+    await userEvent.click(card.getByRole("button"));
+    expect(screen.queryByRole("button", { name: INSIDE })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Delete it" }));
+    expect(baseProps.onDeleteProfile).toHaveBeenCalledWith(refused.path, refused.name);
+  });
+
+  it.each([
+    "The engine of Endstate is too old for save files. Update Endstate.",
+    "The engine that you chose in Settings is too old for save files. Update it, or choose the bundled one in Settings.",
+  ])("shows on the row of a save file that the engine is too old for it: %s", (sentence) => {
+    renderWithProviders(<SetupFlow {...baseProps} profiles={[{ name: "work.zip", path: "C:\\Setups\\work.zip", problem: sentence }]} />);
+    expect(within(screen.getByTestId("profile-card-work.zip")).getByText(sentence)).toBeVisible();
+  });
 });

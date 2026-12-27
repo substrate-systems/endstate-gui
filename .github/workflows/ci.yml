@@ -34,6 +34,12 @@ jobs:
       - name: Test CI and release policies
         run: npm run test:ci-policy
 
+      # The list goes into every installer. A changed dependency can change it.
+      - name: Check that THIRD-PARTY-NOTICES is current
+        run: |
+          npm run notices:test
+          npm run notices:check
+
       - name: Type-check and build web assets
         run: |
           npx tsc --noEmit

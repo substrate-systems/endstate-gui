@@ -17,6 +17,8 @@ pub mod destination_choices;
 pub mod engine;
 pub mod saved_runs;
 pub mod storage;
+#[cfg(target_os = "linux")]
+pub mod update_target;
 
 #[cfg(feature = "bridge")]
 pub mod bridge;

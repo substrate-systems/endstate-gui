@@ -1,49 +1,26 @@
-/**
- * Capability gating for the per-app setup picker.
- *
- * The picker ships dark and only activates when the engine advertises
- * `apply --only` (app-subset selection; engine OpenSpec change
- * `apply-app-subset`). The predicate defaults to the safe/off answer when
- * inputs are missing, so against older engines the preview renders exactly
- * as before.
- */
+/** What the engine says that it can do. Without an answer it can do nothing of this. */
 
 import type { EndstateCapabilitiesData } from '../types';
 
 /**
- * Whether the engine advertises `apply --only` (per-app subset selection).
- *
- * Defaults to FALSE when unknown. Detection follows the same defensive shape
- * probing as `engineSupportsIfChanged`: the GUI's `commands` type is loose
- * (string[]); the real engine emits a map of `commands.<cmd>.flags`, so only
- * the map shape is trusted.
+ * The engine's word for what a setup writes itself, for `--restore-filter`. A setup needs an engine that says before a
+ * run what the run does, and that keeps to it.
  */
-export function engineSupportsApplyOnly(
-  caps: EndstateCapabilitiesData | null | undefined,
-): boolean {
-  return engineSupportsCommandFlag(caps, 'apply', '--only');
+export function manifestEntriesWord(caps: EndstateCapabilitiesData | null | undefined): string {
+  if (!caps) throw new Error('Endstate could not read what its engine can do. Restart the app, then try again.');
+  const word = caps.features?.restoreFilter?.manifestEntries;
+  const canKeepToLook = engineSupportsCommandFlag(caps, 'plan', '--show-left-out')
+    && ['--show-left-out', '--expect-manifest-hash'].every((flag) => engineSupportsCommandFlag(caps, 'apply', flag));
+  if (!word || !canKeepToLook) {
+    throw new Error('Setting up needs a newer engine. Update the app, then try again.');
+  }
+  return word;
 }
 
-/** Whether the engine accepts explicit per-capture restore targets on apply. */
-export function engineSupportsApplyRestoreTarget(
-  caps: EndstateCapabilitiesData | null | undefined,
-): boolean {
-  return engineSupportsCommandFlag(caps, 'apply', '--restore-target');
-}
-
-/**
- * The engine's word that adds the files of no app's settings to a restore
- * filter, or undefined for an engine that restores them whatever the filter is.
- */
-export function manifestEntriesWord(
-  caps: EndstateCapabilitiesData | null | undefined,
-): string | undefined {
-  return caps?.features?.restoreFilter?.manifestEntries || undefined;
-}
-
+/** The engine sends a map of commands with their flags. The type of `commands` is looser, so only the map counts. */
 export function engineSupportsCommandFlag(
   caps: EndstateCapabilitiesData | null | undefined,
-  command: 'apply' | 'verify' | 'capture' | 'revert',
+  command: 'plan' | 'apply' | 'verify' | 'capture' | 'revert',
   flag: string,
 ): boolean {
   if (!caps) return false;
@@ -73,4 +50,25 @@ export function undoPreviewBlock(caps: EndstateCapabilitiesData | null | undefin
     return 'This version of Endstate cannot preview an undo, so nothing was changed. Update Endstate and try again.';
   }
   return null;
+}
+
+/** Why this engine cannot save, and what to update, or null when it can. `isOwn`: the person chose an engine of their own. */
+export function saveBlock(caps: EndstateCapabilitiesData | null | undefined, isOwn: boolean): string | null {
+  if (!caps) return 'Endstate could not read what its engine can do. Restart Endstate and try again.';
+  if (caps.features?.captureNames) return null;
+  return isOwn
+    ? 'The engine that you chose in Settings is too old for this screen. Update it, or choose the bundled one in Settings.'
+    : 'The engine of Endstate is too old for this screen. Update Endstate.';
+}
+
+/**
+ * Why this engine cannot take a save file, and what to update, or null when it can. A save file is one with the ending
+ * `.endstate` or `.zip`: the engine reads it as its archive. `isOwn`: the person chose an engine of their own.
+ */
+export function saveFileBlock(caps: EndstateCapabilitiesData | null | undefined, isOwn: boolean): string | null {
+  if (!caps) return 'Endstate could not read what its engine can do. Restart Endstate and try again.';
+  if (caps.features?.profileArchives === true) return null;
+  return isOwn
+    ? 'The engine that you chose in Settings is too old for save files. Update it, or choose the bundled one in Settings.'
+    : 'The engine of Endstate is too old for save files. Update Endstate.';
 }

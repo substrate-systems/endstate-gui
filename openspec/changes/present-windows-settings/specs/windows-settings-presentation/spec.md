@@ -2,15 +2,20 @@
 
 ### Requirement: Settings that belong to no app are their own group
 
-The GUI SHALL read a settings module's tier from its module ID, which has the form `<tier>.<name>`. A module of the `apps` tier, or a module ID without a tier, SHALL be treated as an app's settings. A module of any other tier SHALL be treated as settings that belong to no app and SHALL NOT be shown or counted as an app or as an app's settings. Modules of the `windows-settings` tier SHALL be shown under the heading "Windows settings". Modules of a tier that the GUI does not know SHALL be shown under the heading "Other settings" and SHALL NOT be dropped.
+The GUI SHALL read a settings module's tier from its module ID, which has the form `<tier>.<name>`. A module of the `apps` tier, or a module ID without a tier, SHALL be treated as an app's settings. A module of any other tier SHALL be treated as settings that belong to no app and SHALL NOT be shown or counted as an app or as an app's settings. Modules of the `windows-settings` tier SHALL be shown under the heading "Windows settings", and modules of the `desktop` tier, which holds GNOME and KDE Plasma settings, under "Desktop settings". Modules of a tier that the GUI does not know SHALL be shown under the heading "Other settings" and SHALL NOT be dropped.
 
 #### Scenario: Windows settings module
 - **WHEN** the engine reports a settings module with the ID `windows-settings.keyboard`
 - **THEN** the GUI shows it under "Windows settings" with its engine display name
 - **AND** it does not appear among app settings
 
+#### Scenario: Desktop settings module
+- **WHEN** the engine reports a settings module with the ID `desktop.gnome-clock-show-date`
+- **THEN** the GUI shows it under "Desktop settings"
+- **AND** the settings selector says that restoring the group changes this computer's GNOME or KDE preferences
+
 #### Scenario: Unknown tier
-- **WHEN** the engine reports a settings module whose tier is neither `apps` nor `windows-settings`
+- **WHEN** the engine reports a settings module of a tier that the GUI does not know
 - **THEN** the GUI shows it under "Other settings"
 - **AND** it does not appear among app settings
 
@@ -26,11 +31,11 @@ The "What's inside" summary SHALL show settings that belong to no app in their o
 
 ### Requirement: Restoring Windows settings is a separate explicit choice
 
-The restore choice SHALL count app settings and settings that belong to no app separately. The settings selector SHALL list settings that belong to no app in their own group, with their own Select all control, and SHALL state that restoring them changes this PC's Windows preferences. No module in the group SHALL be selected by default. A module's entry count SHALL use the group's entry noun. When the user selects such a module, the GUI SHALL pass its full module ID to the engine's restore filter.
+The restore choice SHALL count app settings and settings that belong to no app separately. The settings selector SHALL list settings that belong to no app in their own group, with their own control to tick all, and SHALL state that restoring them changes this PC's Windows preferences. No module in the group SHALL be selected by default. A module's entry count SHALL use the group's entry noun. When the user selects such a module, the GUI SHALL pass its full module ID to the engine's restore filter.
 
 #### Scenario: Restore choice counts
 - **WHEN** a profile offers 40 app settings modules and 7 Windows settings modules
-- **THEN** the restore choice reads "This profile includes settings for 40 apps and 7 Windows settings"
+- **THEN** the row of the settings reads "The settings of 40 apps and 7 Windows settings can come along"
 
 #### Scenario: Selecting a Windows setting
 - **WHEN** the user selects "Windows keyboard: repeat delay and rate" in the Windows settings group and applies

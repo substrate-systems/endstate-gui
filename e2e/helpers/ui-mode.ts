@@ -1,4 +1,4 @@
-import { Page, expect } from '@playwright/test';
+import { Locator, Page, expect } from '@playwright/test';
 
 /**
  * E2E Helpers for UI mode and navigation
@@ -152,6 +152,21 @@ export async function goToCapturePage(page: Page): Promise<void> {
   await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
 }
 
+/** Open Save from the landing page and wait until the look at this computer is over. */
+export async function openSaveScreen(page: Page): Promise<void> {
+  await page.getByTestId('intent-save').click();
+  await expect(saveButton(page)).toBeVisible({ timeout: 15000 });
+}
+
+export const saveButton = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
+
+/** Press Save and wait for the receipt. */
+export async function saveCapture(page: Page): Promise<void> {
+  await saveButton(page).click();
+  // With something left out, the engine looks again, and the package manager has its rest before that.
+  await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible({ timeout: 20_000 });
+}
+
 /**
  * Navigate to Verify/Check flow.
  * In the intent-based design, verify is a sub-action within the setup flow.
@@ -168,13 +183,40 @@ export async function openApp(page: Page, url?: string): Promise<void> {
   await page.waitForLoadState('networkidle');
 }
 
-/**
- * From the landing page: enter the setup flow, pick the test profile and wait
- * for the automatic preview to finish.
- */
-export async function previewTestProfile(page: Page): Promise<void> {
-  await page.locator('[data-testid="intent-setup"]').click();
-  await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible({ timeout: 5000 });
-  await page.locator('[data-testid="profile-card-test-profile"]').click();
-  await expect(page.locator('text=Preview complete')).toBeVisible({ timeout: 10000 });
+/** Open a save in Set up, and wait until Endstate has looked at this computer. */
+export async function openSetupOf(page: Page, name = 'test-profile'): Promise<void> {
+  await page.getByTestId('intent-setup').click();
+  await page.getByTestId(`profile-card-${name}`).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+  await setupIsReady(page);
 }
+export const setupIsReady = (page: Page) => expect(page.getByRole('status').filter({ hasText: 'The setup is ready to look at' })).toBeAttached({ timeout: 15000 });
+
+export const installButton = (page: Page) => page.getByTestId('setup-flow-apply');
+
+/** The apps below the heading, counted by what happens to them, such as "2 ready". */
+export const setupCounts = (page: Page) => page.getByRole('group', { name: 'In this setup' });
+
+/** The same counts after the run. They are here only when it has ended. */
+export const setupResult = (page: Page) => page.getByRole('group', { name: 'The result' });
+
+/** Press the button of the setup, and wait for the result. */
+export async function runSetup(page: Page): Promise<void> {
+  await installButton(page).click();
+  await expect(setupResult(page)).toBeVisible({ timeout: 15000 });
+}
+
+/** Turn the settings of the setup on. */
+export async function bringSettings(page: Page): Promise<void> {
+  await page.getByRole('switch', { name: 'Bring the settings' }).click();
+  await setupIsReady(page);
+}
+
+/** Open what stands behind a line of the setup, such as its settings. */
+export async function openSetupPart(page: Page, line: RegExp): Promise<Locator> {
+  await page.getByRole('button', { name: new RegExp(`^See them: .*${line.source}`, line.flags) }).click();
+  return page.getByRole('dialog');
+}
+
+/** The tick of an app in the list. */
+export const appTick = (page: Page, name: string) => page.getByRole('checkbox', { name: `Install “${name}”`, exact: true });
+export const showAppList = (page: Page) => page.getByRole('button', { name: 'List', exact: true }).click();

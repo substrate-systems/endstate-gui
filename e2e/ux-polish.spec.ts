@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { seedProfileSettings, forceDefaultMode, forceAdvancedMode, goToApplyPage } from './helpers/ui-mode';
+import { installKit } from './helpers/mock-engine';
 import { installTauriMock } from './helpers/tauri-mock';
 
 test.describe('UX Hardening - Folder Modal', () => {
@@ -26,9 +27,10 @@ test.describe('UX Hardening - Folder Modal', () => {
         validate_profile: () => ({ valid: true, errors: [], summary: { name: 'test-profile', version: 1, appCount: 0 } }),
       }
     });
+    await installKit(page);
 
     await page.addInitScript(() => {
-      (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+      (window as any).__ENDSTATE_MOCK_ENGINE__ = (window as any).__E2E_MOCK_KIT__.engine({
         runEndstateStreaming: async (settings: any, command: string, args: string[], onEvent?: Function) => {
           if (command === 'capabilities') {
             return {
@@ -50,7 +52,7 @@ test.describe('UX Hardening - Folder Modal', () => {
           }
           return { exitCode: 0, stdout: '{}', stderr: '', envelope: { success: true, data: {} }, ndjsonEvents: [] };
         },
-      };
+      });
     });
   });
 
@@ -74,8 +76,7 @@ test.describe('UX Hardening - Folder Modal', () => {
     await intentSetup.click();
     await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible({ timeout: 5000 });
 
-    // Click "Open folder" button in the setup flow's browse phase
-    const openFolderButton = page.getByRole('button', { name: /Open folder/i });
+    const openFolderButton = page.getByRole('button', { name: 'Open the folder' });
     await expect(openFolderButton).toBeVisible({ timeout: 3000 });
     await openFolderButton.click();
 

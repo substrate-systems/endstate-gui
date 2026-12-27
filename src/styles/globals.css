@@ -51,6 +51,8 @@
     --phase-capture: 217 91% 60%; /* blue */
     --phase-setup: 142 71% 45%;   /* green (matches success) */
     --phase-verify: 38 92% 50%;   /* amber (matches warning) */
+    --phase-manage: 262 83% 74%;  /* purple: text, lines and icons */
+    --manage-solid: 262 83% 58%;  /* purple under white text, in both themes */
 
     /* "Action required" — stronger than info, not error */
     --action-required: 217 91% 60%;
@@ -115,6 +117,20 @@
     --status-info: 224 76% 48%;
     --status-action: 221 83% 45%;
     --status-detected: 175 77% 26%;
+
+    --phase-manage: 262 70% 50%;
+  }
+
+  .tone-save {
+    --tone: var(--phase-capture);
+    --tone-solid: 221 83% 53%;
+    --tone-deep: 224 76% 48%;
+  }
+
+  .tone-setup {
+    --tone: var(--phase-setup);
+    --tone-solid: 142 72% 29%;
+    --tone-deep: 143 64% 24%;
   }
 
   * {

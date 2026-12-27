@@ -2,11 +2,11 @@
 
 ### Requirement: ZIP import completes after visible discovery
 
-The GUI SHALL report a ZIP or bare-manifest import as successful only after safe staging, validation, atomic collision-free commit, exact-path discovery, and visible presentation of the imported profile in the Setup list. Import success SHALL NOT depend on profile selection or setup preview. The imported profile SHALL expose an explicit **Review setup** action, and no preview or Apply command SHALL start until the user requests the corresponding action.
+The GUI SHALL report a ZIP or bare-manifest import as successful only after safe staging, validation, atomic collision-free commit, exact-path discovery, and visible presentation of the imported profile in the Setup list. Import success SHALL NOT depend on profile selection or setup preview. The imported profile SHALL have a button that opens it, and no preview or Apply command SHALL start until the user requests the corresponding action.
 
 #### Scenario: Valid version 2 bundle import
 - **WHEN** the user imports a ZIP whose root manifest is a valid version 2 profile
-- **THEN** the extracted profile appears in the local profile list with an **Imported** indicator and **Review setup** action
+- **THEN** the extracted profile appears in the local profile list with a **Just opened** mark and a button that opens it
 - **AND** the success message is emitted after exact-path discovery and visible presentation
 - **AND** no preview command has run
 
@@ -27,7 +27,7 @@ The GUI SHALL report a ZIP or bare-manifest import as successful only after safe
 
 #### Scenario: Review starts preview explicitly
 - **GIVEN** a valid imported profile is visible
-- **WHEN** the user activates **Review setup**
+- **WHEN** the user opens the imported profile
 - **THEN** the GUI starts exactly one install-only preview for that exact profile
 - **AND** no Apply command starts until the user explicitly requests it
 
@@ -52,7 +52,7 @@ The GUI SHALL have a fast deterministic Playwright regression that exercises moc
 - **WHEN** the semantic Playwright suite runs in CI
 - **THEN** it verifies a successful capture event renders `DETECTED` and Save reaches the explicit completion state
 - **AND** a version 2 ZIP import becomes visible without issuing preview
-- **AND** **Review setup** issues one install-only dry run
+- **AND** opening it issues one install-only dry run
 - **AND** explicit restore intent issues a fresh dry run with `--enable-restore`
 - **AND** selecting a settings module issues live Apply with `--enable-restore --restore-filter`, produces a restore journal in the semantic fixture, and completes undo dry-run plus live revert
 - **AND** no winget command or real user-settings mutation is required
@@ -76,4 +76,4 @@ The GUI SHALL have a fast deterministic Playwright regression that exercises moc
 
 **Reason**: Product review established that importing a portable profile and previewing its machine changes are separate user decisions. Coupling import success to automatic preview made the Setup flow advance unexpectedly and misclassified later preview failures as import failures.
 
-**Migration**: Preserve safe staging, validation, atomic commit, exact discovery, and busy rejection, but end import on the visible profile list and use **ZIP import completes after visible discovery** plus explicit **Review setup**.
+**Migration**: Preserve safe staging, validation, atomic commit, exact discovery, and busy rejection, but end import on the visible profile list and use **ZIP import completes after visible discovery** plus the button that opens it.

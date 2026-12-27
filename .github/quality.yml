@@ -16,6 +16,8 @@ classes:
     # so those two ship in the production bundle and count as product.
     - "e2e/fixtures/capture_captured.events.jsonl"
     - "e2e/fixtures/capture_v2_bundle.fixture.json"
+    # The programs and the invented settings of the rehearsal of a move.
+    - "scripts/move/plan.json"
     # The contract test's golden envelopes and input profiles.
     - "tests/fixtures/*"
   tests:
@@ -44,6 +46,14 @@ classes:
     - ".github/FUNDING.yml"
     - ".github/workflows/ci.yml"
     - ".github/workflows/bundle-check.yml"
+    # Signs a throwaway draft and deletes it; publishes nothing.
+    - ".github/workflows/release-rehearsal.yml"
+    # The Linux pre-merge gates that bundle-check runs on throwaway builds.
+    - "scripts/check-linux-update.mjs"
+    - "scripts/check-linux-journey.mjs"
+    - "scripts/linux-webdriver.mjs"
+    # The rehearsal of a move, which bundle-check runs on hosted computers.
+    - "scripts/move/*"
     - ".github/workflows/verify-engine-pin.yml"
     - ".github/workflows/engine-drift-check.yml"
     # Agent commands and skills, lint, hooks and the local env template.
@@ -57,22 +67,20 @@ classes:
     - "scripts/bump-version.mjs"
     - "scripts/check-version-sync.mjs"
     - "scripts/ci-bundle-policy.mjs"
-    - "scripts/audit-linux-package.mjs" # run only by bundle-check, which ships nothing
     - "scripts/refresh-engine.mjs"
     - "scripts/run-dev-bridge.cjs"
     - "scripts/bridge-session.cjs"
     - "scripts/bridge-session-security.ps1"
     - "scripts/bridge-invoke.cjs"
     - "scripts/capture-screenshots.mjs"
-    - "scripts/capture-extras.mjs"
     - "scripts/record-demo.mjs"
     - "scripts/openspec_strict_gate.mjs"
     - "scripts/openspec_validate.ps1"
   specs: ["openspec/*"]
   docs: ["*.md", "docs/*", "screenshots/*", "LICENSE"]
   product:
-    # Includes src/e2e/ (the mock engine) and src/screenshots-harness.tsx:
-    # src/main.tsx imports both, so they ship in the production bundle.
+    # Includes src/e2e/ (the mock engine): src/main.tsx imports it, so it ships
+    # in the production bundle.
     - "src/*"
     - "e2e/fixtures/capture_ok_realistic.events.jsonl"
     - "e2e/fixtures/profile_inspect.fixture.json"
@@ -113,9 +121,14 @@ javascript:
     entry:
       # Screenshot and demo recorders, run by hand (`node scripts/<name>.mjs`).
       - "scripts/capture-screenshots.mjs"
-      - "scripts/capture-extras.mjs"
       - "scripts/record-demo.mjs"
       - "scripts/bridge-invoke.cjs"
+      # The Linux gates in bundle-check.yml run these inside a multi-line `run:` that
+      # knip's GitHub Actions plugin does not resolve.
+      - "scripts/check-linux-update.mjs"
+      - "scripts/check-linux-journey.mjs"
+      # scripts/move/fedora-vm.sh runs it in the virtual machine.
+      - "scripts/move/set-up-on-fedora.mjs"
     ignore:
       # Not dead, though nothing imports it: scripts/check-version-sync.mjs (the
       # version-sync pre-push hook) reads it, scripts/bump-version.mjs rewrites it,

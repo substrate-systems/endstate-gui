@@ -256,6 +256,16 @@ describe('engineStatusToStatusKey - Streaming Status Mapping', () => {
 });
 
 describe('itemEventToAppEvent - Streaming Event Conversion', () => {
+  it('names a row in plain characters on one line, and keeps the id that joins it', () => {
+    const event = { version: 1, runId: 'names', event: 'item', id: 'photo\neditor', driver: 'nix', status: 'failed', reason: 'install_failed' } as unknown as ItemEvent;
+
+    expect(itemEventToAppEvent({ ...event, name: 'Photo\n\u202Eeditor' } as ItemEvent, 'apply').name).toBe('Photo editor');
+    expect(itemEventToAppEvent({ ...event, name: 'P'.repeat(200) } as ItemEvent, 'apply').name).toBe('P'.repeat(200));
+    const nameless = itemEventToAppEvent({ ...event, message: 'No package found' } as ItemEvent, 'apply');
+    expect(nameless.app).toBe('photo\neditor');
+    expect(nameless.title).toMatch(/^photo editor · /);
+  });
+
   it('says a failure in the plan phase was a check, because a preview installs nothing', () => {
     const failed = {
       version: 1,
@@ -269,8 +279,10 @@ describe('itemEventToAppEvent - Streaming Event Conversion', () => {
       name: 'Git',
     } as unknown as ItemEvent;
 
-    expect(itemEventToAppEvent(failed, 'plan').secondary).toBe("Couldn't check this app");
-    expect(itemEventToAppEvent(failed, 'apply').secondary).toBe("Couldn't install this app");
+    expect(itemEventToAppEvent({ ...failed, message: '' }, 'plan').secondary).toBe("Couldn't check this app");
+    expect(itemEventToAppEvent({ ...failed, message: '' }, 'apply').secondary).toBe("Couldn't install this app");
+    // The engine names the cause, and that stands instead.
+    for (const phase of ['plan', 'apply'] as const) expect(itemEventToAppEvent(failed, phase).secondary).toBe('No package found');
   });
 
   it('says a failure with no engine message was a check in a preview and an install in a real run', () => {
@@ -309,8 +321,9 @@ describe('itemEventToAppEvent - Streaming Event Conversion', () => {
 
     const row = itemEventToAppEvent(failed, 'verify');
     expect(row.name).toBe('example-tool');
-    expect(row.secondary).toBe("xbps · Couldn't verify this package");
-    expect(row.title).toBe("example-tool · Couldn't verify this package\nxbps:example-tool is not installed");
+    expect(row.secondary).toBe('xbps · example-tool is not installed');
+    expect(row.title).toBe('example-tool · example-tool is not installed\n“xbps:example-tool” is not installed');
+    expect(itemEventToAppEvent({ ...failed, message: '' } as unknown as ItemEvent, 'verify').secondary).toBe("xbps · Couldn't verify this package");
     expect(itemEventToAppEvent({ ...failed, message: '' } as unknown as ItemEvent, 'verify').action)
       .toBe("Couldn't verify this package (no details provided)");
   });

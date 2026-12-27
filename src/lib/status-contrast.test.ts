@@ -110,3 +110,14 @@ describe('status text contrast', () => {
     expect(ratio).toBeGreaterThanOrEqual(DARK_BASELINE[color] - 0.01);
   });
 });
+
+describe('the purple of "Manage this computer"', () => {
+  it.each(['.light', ':root'] as const)('reads at AA as text, and under white text: %s', (theme) => {
+    const tokens = { ...themeTokens(':root'), ...themeTokens(theme) };
+    const purple = hslToRgb(tokens['phase-manage']);
+    for (const surface of ['background', 'panel', 'popover']) {
+      expect(contrast(purple, hslToRgb(tokens[surface])), surface).toBeGreaterThanOrEqual(AA);
+    }
+    expect(contrast([255, 255, 255], hslToRgb(tokens['manage-solid']))).toBeGreaterThanOrEqual(AA);
+  });
+});

@@ -37,6 +37,8 @@ NUL
 
 # Generated artifacts and run outputs (never committed)
 artifacts/
+# A save holds what a person has on a computer
+*.endstate
 coverage/
 test-results/
 
@@ -63,6 +65,8 @@ playwright-report/
 
 # Bundled engine (resolved at build time from sibling repo)
 src-tauri/engine/
+# The licence files of the app and the engine (staged by scripts/engine-resources.mjs)
+src-tauri/licences/
 
 # Downloaded engine sidecar binaries (placed by CI download step, never committed)
 src-tauri/binaries/endstate-*

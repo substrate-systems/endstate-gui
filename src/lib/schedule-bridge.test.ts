@@ -9,6 +9,7 @@ import {
   scheduleEnable,
   scheduleDisable,
   scheduleDiscardUpload,
+  scheduleSetSaveChanges,
   scheduleStatus,
   engineSupportsSchedule,
   engineSupportsScheduleAutoPush,
@@ -124,6 +125,12 @@ describe('scheduleEnable', () => {
 });
 
 describe('scheduleDisable / scheduleStatus', () => {
+  it.each([[true, 'on'], [false, 'off']])('turns the automatic save %s without touching the daily check', async (on, word) => {
+    execMock.mockResolvedValue(okResult({ saveChanges: on, daily: { registered: on } }));
+    expect(await scheduleSetSaveChanges(SETTINGS, on)).toEqual({ saveChanges: on, daily: { registered: on } });
+    expect(cliArgs()).toEqual(['set', '--save-changes', word]);
+  });
+
   it('scheduleDisable passes the disable subcommand', async () => {
     execMock.mockResolvedValue(okResult({ enabled: false }));
     await scheduleDisable(SETTINGS);
@@ -579,5 +586,12 @@ describe('scheduleErrorText', () => {
     const same = new ScheduleCommandError({ code: 'X', message: 'Save a capture first.', remediation: 'Save a capture first.' });
     expect(scheduleErrorText(same)).toBe('Save a capture first.');
     expect(scheduleErrorText(new Error('boom'))).toBe('boom');
+  });
+
+  it('leaves out a remedy that is a command to type', () => {
+    const typed = new ScheduleCommandError({ code: 'X', message: 'There is no schedule.', remediation: "Run 'endstate schedule --help'." });
+    expect(scheduleErrorText(typed)).toBe('There is no schedule.');
+    expect(scheduleRegistrationBlock({ features: { schedule: { supported: true, autoPush: false, registration: { supported: false, reason: 'OTHER', remedy: 'Run endstate bootstrap.', detail: 'There is no place for it.' } } } }))
+      .toEqual({ reason: 'OTHER', remedy: 'There is no place for it.' });
   });
 });

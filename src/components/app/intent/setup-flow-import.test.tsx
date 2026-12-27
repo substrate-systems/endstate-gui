@@ -3,6 +3,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { DiscoveredProfile } from '../../../file-discovery';
 import { renderWithProviders } from '../../../test/test-utils';
+import { looks } from '../../../test/fake-look';
+import { aboutSave, openSetup } from '../../../test/setup-flow';
 import { SetupFlow, type SetupFlowProps } from './setup-flow';
 
 const importedProfile: DiscoveredProfile = {
@@ -41,9 +43,9 @@ function makeProps(overrides: Partial<SetupFlowProps> = {}): SetupFlowProps {
     isRunning: false,
     setupProgress: null,
     liveAppEvents: [],
-    onPreview: vi.fn().mockResolvedValue(previewResult),
     onApply: vi.fn(),
     ...overrides,
+    onPreview: looks(overrides.onPreview ?? vi.fn().mockResolvedValue(previewResult)),
   };
 }
 
@@ -51,155 +53,102 @@ function setupFlow(props: SetupFlowProps) {
   return <SetupFlow {...props} />;
 }
 
-describe('SetupFlow imported profile handoff', () => {
-  it('keeps the exact imported profile in browse until Review setup starts one install-only preview', async () => {
-    const user = userEvent.setup();
+const card = (name: string) => within(screen.getByTestId(`profile-card-${name}`));
+
+describe('SetupFlow: a save that was just opened', () => {
+  it('stands first and says so, and Endstate looks only once the person opens it', async () => {
     const onPreview = vi.fn().mockResolvedValue(previewResult);
     const onRecentlyImportedConsumed = vi.fn();
-    const props = makeProps({
-      onPreview,
-      onRecentlyImportedConsumed,
-    });
+    const props = makeProps({ onPreview, onRecentlyImportedConsumed });
     const { rerender } = renderWithProviders(setupFlow(props));
 
+    expect(card('captured-bundle').getByText('Just opened')).toBeVisible();
+    expect(card('existing-profile').queryByText('Just opened')).toBeNull();
+    expect(screen.getAllByTestId(/^profile-card-/)[0]).toBe(screen.getByTestId('profile-card-captured-bundle'));
     expect(onPreview).not.toHaveBeenCalled();
 
-    const importedCard = screen.getByTestId('profile-card-captured-bundle');
-    const existingCard = screen.getByTestId('profile-card-existing-profile');
-    expect(within(importedCard).getByText('Imported')).toBeVisible();
-    expect(within(importedCard).getByRole('button', { name: 'Review setup' })).toBeVisible();
-    expect(within(importedCard).getByRole('button', { name: 'Delete captured-bundle' })).not.toHaveAttribute('tabindex', '-1');
-    expect(within(existingCard).queryByText('Imported')).not.toBeInTheDocument();
-    expect(within(existingCard).queryByRole('button', { name: 'Review setup' })).not.toBeInTheDocument();
-
-    await user.click(within(importedCard).getByRole('button', { name: 'Review setup' }));
-
+    await openSetup('captured-bundle');
     await waitFor(() => expect(onPreview).toHaveBeenCalledTimes(1));
-    expect(onPreview).toHaveBeenCalledWith(importedProfile, { restoreIntent: 'apps-only' });
+    expect(onPreview).toHaveBeenCalledWith(importedProfile, {});
     expect(onRecentlyImportedConsumed).toHaveBeenCalledTimes(1);
 
-    rerender(setupFlow({
-      ...props,
-      recentlyImportedProfile: null,
-    }));
-    await user.click(screen.getByTestId('setup-flow-back'));
-    expect(screen.queryByText('Imported')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Review setup' })).not.toBeInTheDocument();
+    rerender(setupFlow({ ...props, recentlyImportedProfile: null }));
+    await userEvent.click(screen.getByTestId('setup-flow-back'));
+    expect(screen.getByTestId('profile-card-captured-bundle')).toBeVisible();
+    expect(screen.queryByText('Just opened')).toBeNull();
   });
 
-  it('moves one-shot emphasis to the most recently imported profile without previewing either profile', () => {
+  it('gives its place to the one that was opened after it, without a look at either', () => {
     const onPreview = vi.fn().mockResolvedValue(previewResult);
     const props = makeProps({ onPreview });
     const { rerender } = renderWithProviders(setupFlow(props));
+    rerender(setupFlow({ ...props, profiles: [existingProfile, importedProfile, laterImportedProfile], recentlyImportedProfile: laterImportedProfile }));
 
-    expect(within(screen.getByTestId('profile-card-captured-bundle')).getByText('Imported')).toBeVisible();
-    expect(within(screen.getByTestId('profile-card-existing-profile')).queryByText('Imported')).not.toBeInTheDocument();
-    expect(onPreview).not.toHaveBeenCalled();
-
-    rerender(setupFlow({
-      ...props,
-      profiles: [existingProfile, importedProfile, laterImportedProfile],
-      recentlyImportedProfile: laterImportedProfile,
-    }));
-
-    expect(within(screen.getByTestId('profile-card-captured-bundle')).queryByText('Imported')).not.toBeInTheDocument();
-    expect(within(screen.getByTestId('profile-card-captured-bundle')).queryByRole('button', { name: 'Review setup' })).not.toBeInTheDocument();
-    expect(within(screen.getByTestId('profile-card-later-bundle')).getByText('Imported')).toBeVisible();
-    expect(within(screen.getByTestId('profile-card-later-bundle')).getByRole('button', { name: 'Review setup' })).toBeVisible();
+    expect(card('captured-bundle').queryByText('Just opened')).toBeNull();
+    expect(card('later-bundle').getByText('Just opened')).toBeVisible();
+    expect(screen.getAllByTestId(/^profile-card-/)[0]).toBe(screen.getByTestId('profile-card-later-bundle'));
     expect(onPreview).not.toHaveBeenCalled();
   });
 
-  it('clears recent-import emphasis when the imported profile is deleted without starting a latent preview', async () => {
-    const user = userEvent.setup();
-    const onDeleteProfile = vi.fn();
-    const onPreview = vi.fn().mockResolvedValue(previewResult);
-    const props = makeProps({ onDeleteProfile, onPreview });
-    const { rerender } = renderWithProviders(setupFlow(props));
-
-    const importedCard = screen.getByTestId('profile-card-captured-bundle');
-    await user.click(within(importedCard).getByRole('button', { name: 'Delete captured-bundle' }));
-    expect(onDeleteProfile).toHaveBeenCalledWith(importedProfile.path, importedProfile.name);
-
-    rerender(setupFlow({
-      ...props,
-      profiles: [existingProfile],
-      recentlyImportedProfile: null,
-    }));
-
-    expect(screen.queryByText('Imported')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Review setup' })).not.toBeInTheDocument();
-    expect(onPreview).not.toHaveBeenCalled();
-  });
-
-  it('clears recent-import emphasis on flow reset without starting a latent preview', () => {
+  it.each([
+    ['after it was deleted', { profiles: [existingProfile] }],
+    ['after the screen started again', { resetKey: 1 }],
+  ])('is no news any more %s, and nothing looks', (_when, next) => {
     const onPreview = vi.fn().mockResolvedValue(previewResult);
     const props = makeProps({ onPreview, resetKey: 0 });
     const { rerender } = renderWithProviders(setupFlow(props));
-
-    expect(screen.getByText('Imported')).toBeVisible();
-
-    rerender(setupFlow({
-      ...props,
-      recentlyImportedProfile: null,
-      resetKey: 1,
-    }));
-
-    expect(screen.queryByText('Imported')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Review setup' })).not.toBeInTheDocument();
+    rerender(setupFlow({ ...props, recentlyImportedProfile: null, ...next }));
+    expect(screen.queryByText('Just opened')).toBeNull();
     expect(onPreview).not.toHaveBeenCalled();
   });
 
-  it('reports an explicit preview failure without rewriting the completed import', async () => {
-    const user = userEvent.setup();
+  it('asks for its deletion with the path and the name that the person reads', async () => {
+    const onDeleteProfile = vi.fn();
+    renderWithProviders(setupFlow(makeProps({ onDeleteProfile })));
+    await aboutSave('captured-bundle', 'Delete it');
+    expect(onDeleteProfile).toHaveBeenCalledWith(importedProfile.path, importedProfile.name);
+  });
+
+  it('is still there when the look at it fails, and no import failed', async () => {
     const previewError = new Error('Engine rejected capture provenance');
     const onPreview = vi.fn().mockRejectedValue(previewError);
     const onRecentlyImportedConsumed = vi.fn();
     const props = makeProps({ onPreview, onRecentlyImportedConsumed });
     const { rerender } = renderWithProviders(setupFlow(props));
-
-    expect(onPreview).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Review setup' }));
+    await openSetup('captured-bundle');
 
     expect(await screen.findByText(previewError.message)).toBeVisible();
-    expect(screen.queryByText(/import failed/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/import failed/i)).toBeNull();
     expect(onPreview).toHaveBeenCalledTimes(1);
-    expect(onPreview).toHaveBeenCalledWith(importedProfile, { restoreIntent: 'apps-only' });
     expect(onRecentlyImportedConsumed).toHaveBeenCalledTimes(1);
 
-    rerender(setupFlow({
-      ...props,
-      recentlyImportedProfile: null,
-    }));
-    await user.click(screen.getByTestId('setup-flow-back'));
+    rerender(setupFlow({ ...props, recentlyImportedProfile: null }));
+    await userEvent.click(screen.getByTestId('setup-flow-back'));
     expect(screen.getByTestId('profile-card-captured-bundle')).toBeVisible();
-    expect(screen.queryByText('Imported')).not.toBeInTheDocument();
+    expect(screen.queryByText('Just opened')).toBeNull();
   });
 });
 
-describe('SetupFlow profile list', () => {
-  it('keeps saying why the list is empty when the profiles folder could not be read', () => {
+describe('SetupFlow: the saves on this computer', () => {
+  it('keeps saying why there are none when the folder could not be read', () => {
     // The read failure used to show only as a toast; once it faded the list
-    // claimed "No profiles found" about a folder it never read.
+    // claimed that there are no saves in a folder it never read.
     renderWithProviders(setupFlow(makeProps({
       profiles: [],
       recentlyImportedProfile: null,
-      profilesReadError: "Couldn't read your profiles folder: Access is denied.",
+      profilesReadError: "Couldn’t read the folder with your saves: Access is denied.",
     })));
-
-    expect(screen.getByRole('heading', { name: "Couldn't read your profiles folder" })).toBeInTheDocument();
-    expect(screen.getByText("Couldn't read your profiles folder: Access is denied.")).toBeInTheDocument();
-    expect(screen.queryByText('No profiles found')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn’t read the folder with your saves: Access is denied.");
+    expect(screen.queryByText('No saves here yet')).toBeNull();
   });
 
-  it('lists a storage folder that does not exist yet as empty, not unreadable', () => {
+  it('says that a folder which does not exist yet comes with the first save, not that it is unreadable', () => {
     renderWithProviders(setupFlow(makeProps({
       profiles: [],
       recentlyImportedProfile: null,
       profilesFolderMissing: true,
     })));
-
-    expect(screen.getByRole('heading', { name: 'No profiles found' })).toBeInTheDocument();
-    expect(screen.getByText(/Endstate creates it when you save your first setup/)).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('The folder for your saves is not there yet. Your first save makes it.')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

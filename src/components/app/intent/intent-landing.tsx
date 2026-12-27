@@ -1,80 +1,144 @@
 /**
- * IntentLanding - Full-viewport binary intent selector (ADR-001)
+ * IntentLanding - the start screen (ADR-001)
  *
- * The app's entry point. Two large interactive regions:
- *   - "Save this computer" → Capture flow
- *   - "Set up this computer" → Import + apply flow
+ * Three doors: "Save this computer", "Set up this computer" and "Manage this computer". Below them stand
+ * lines about the daily check and about uploads, when there is something to say.
  *
  * No sidebar, no navigation chrome. Full immersive viewport.
  */
 
+import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import { motion } from 'framer-motion';
-import markUrl from '../../../../assets/brand/mark-sidebar.svg?url';
-import { HardDrive, Download } from 'lucide-react';
+import { BrandMark } from '@/components/ui/brand-mark';
+import { HardDrive, Download, MonitorCheck, TriangleAlert, Info, type LucideIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { prefersReducedMotion, DURATIONS, EASING } from '@/lib/motion';
-import { pluralize } from '@/lib/pluralize';
-import { computerNoun, useHostOs } from '@/lib/host-os';
+import { formatCount } from '@/lib/pluralize';
+import type { LastUpdateCheck } from '@/lib/last-update-check';
+import { clock } from '@/lib/manage-model';
+import type { ScheduleNotice } from '@/lib/schedule-notices';
 
 interface IntentLandingProps {
   onSelectSave: () => void;
   onSelectSetup: () => void;
+  onSelectManage: () => void;
+  /** Whether the engine can scan. Without it, the door of Manage is left out. */
+  canManage: boolean;
+  /** The last look for updates, or null when nobody looked. */
+  lastUpdateCheck?: LastUpdateCheck | null;
+  /** How many apps are updated now. The run goes on while the person is here. */
+  updatingApps?: number;
+  /** What the last look at the apps knows about a restart of the computer, or null without one. */
+  restartLine?: string | null;
   engineConnected?: boolean;
   saveHasSession?: boolean;
   setupHasSession?: boolean;
-  /**
-   * Drifted-app count from the last scheduled drift check (engine `schedule
-   * status`). When > 0 the amber drift chip takes precedence over the
-   * "Scan complete" session chip. Absent/0 → no drift chip.
-   */
-  driftCount?: number;
-  /** ISO timestamp of the last scheduled drift check (tooltip only). */
-  driftCheckedAt?: string;
-  /** True when the last scheduled drift check failed to complete. */
-  driftCheckFailing?: boolean;
-  /** Upload truth from the engine; absent status is intentionally local-only. */
-  scheduleAttention?: 'capture-pending' | 'upload-pending' | 'sign-in-required' | 'subscription-required' | 'setup-required' | 'upload-uncertain' | 'upload-failed' | 'offline' | 'local-only';
-  /** Whether subscription language refers to managed Endstate Cloud. */
-  managedBackupService?: boolean;
-  backupProviderKind?: 'endstate-cloud' | 'self-hosted' | 'unknown';
-  /** Additive queue size from newer engines; absent remains compatible with one pending upload. */
-  pendingUploadCount?: number;
+  /** What the daily check and the upload of a saved version report. */
+  notices?: ScheduleNotice[];
+  onNoticeAct?: (act: NonNullable<ScheduleNotice['act']>) => void;
+  /** The door that the person comes back from. It gets the focus. */
+  cameFrom?: 'manage' | null;
+}
+
+const NOTICE_ACTIONS: Record<NonNullable<ScheduleNotice['act']>, string> = {
+  settings: 'Open Settings', 'sign-in': 'Sign in', backup: 'Open backup', manage: 'See them', save: 'Save this computer',
+};
+
+const onDay = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' });
+
+const DOORS = {
+  save: { Icon: HardDrive, frame: 'border-blue-500/30 hover:border-blue-500 hover:shadow-blue-500/10 focus-visible:ring-blue-500/50', tile: 'bg-blue-500/10 group-hover:bg-blue-500/20', icon: 'text-blue-500' },
+  setup: { Icon: Download, frame: 'border-green-500/30 hover:border-green-500 hover:shadow-green-500/10 focus-visible:ring-green-500/50', tile: 'bg-green-500/10 group-hover:bg-green-500/20', icon: 'text-green-500' },
+  manage: { Icon: MonitorCheck, frame: 'border-manage/30 hover:border-manage hover:shadow-manage/10 focus-visible:ring-manage/50', tile: 'bg-manage/[0.13] group-hover:bg-manage/25', icon: 'text-manage' },
+} satisfies Record<string, { Icon: LucideIcon; frame: string; tile: string; icon: string }>;
+
+function Door({ kind, place, title, text, notes = [], disabled, onSelect, focusRef, children }: {
+  kind: keyof typeof DOORS;
+  place: number;
+  title: string;
+  text: string;
+  /** Short lines about what is behind the door. */
+  notes?: string[];
+  disabled: boolean;
+  onSelect: () => void;
+  focusRef?: Ref<HTMLButtonElement>;
+  children?: ReactNode;
+}) {
+  const { Icon, frame, tile, icon } = DOORS[kind];
+  const reduced = prefersReducedMotion();
+  return (
+    <motion.button
+      ref={focusRef}
+      initial={{ opacity: 0, y: reduced ? 0 : 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={reduced ? { duration: 0.01 } : { duration: DURATIONS.normal, ease: EASING.easeInOut, delay: 0.1 * place }}
+      onClick={onSelect}
+      disabled={disabled}
+      aria-labelledby={`door-${kind}-title door-${kind}-chip`}
+      aria-describedby={`door-${kind}-text${notes.length ? ` door-${kind}-note` : ''}`}
+      className={`group relative flex flex-col items-center text-center gap-5 px-3 py-7 lg:gap-6 lg:px-5 lg:py-9 rounded-2xl border-2 transition-all duration-200 motion-reduce:transition-none outline-none ${
+        disabled
+          ? 'opacity-50 cursor-not-allowed border-border'
+          : `${frame} hover:shadow-xl hover:-translate-y-1 active:scale-[0.98] motion-reduce:hover:translate-y-0 motion-reduce:active:scale-100 focus-visible:ring-2 cursor-pointer`
+      }`}
+      data-testid={`intent-${kind}`}
+    >
+      <div className={`p-5 rounded-2xl transition-colors duration-200 ${disabled ? 'bg-muted' : tile}`}>
+        <Icon className={`h-10 w-10 ${disabled ? 'text-muted-foreground' : icon}`} aria-hidden="true" />
+      </div>
+      <div className="space-y-2">
+        <h2 id={`door-${kind}-title`} className="text-[17px] lg:text-xl font-semibold">{title}</h2>
+        <p id={`door-${kind}-text`} className="text-sm text-muted-foreground leading-relaxed max-w-[240px]">{text}</p>
+        {notes.length > 0 && <div id={`door-${kind}-note`} className="text-balance text-[13px] tabular-nums">{notes.map((note) => <p key={note}>{note}</p>)}</div>}
+      </div>
+      {children}
+    </motion.button>
+  );
+}
+
+/** Says on a door that work waits behind it. It stands on the edge, as the number of Manage does, so it never meets the icon. */
+function WorkChip({ kind, className, children }: { kind: 'save' | 'setup'; className: string; children: string }) {
+  return (
+    <span id={`door-${kind}-chip`} className={`absolute -top-2.5 right-3 inline-flex h-5 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-medium text-white ${className}`}>
+      {children}
+    </span>
+  );
 }
 
 export function IntentLanding({
   onSelectSave,
   onSelectSetup,
+  onSelectManage,
+  canManage,
+  lastUpdateCheck,
+  updatingApps = 0,
+  restartLine = null,
   engineConnected = true,
   saveHasSession,
   setupHasSession,
-  driftCount,
-  driftCheckedAt,
-  driftCheckFailing,
-  scheduleAttention,
-  pendingUploadCount,
-  managedBackupService = false,
-  backupProviderKind = 'unknown',
+  notices = [],
+  onNoticeAct,
+  cameFrom,
 }: IntentLandingProps) {
-  const hostOs = useHostOs();
   const reduced = prefersReducedMotion();
   const disabled = !engineConnected;
+  const manageDoor = useRef<HTMLButtonElement>(null);
 
-  const transition = reduced
-    ? { duration: 0.01 }
-    : { duration: DURATIONS.normal, ease: EASING.easeInOut };
-
-  const childDelay = reduced ? 0 : 0.1;
+  useEffect(() => {
+    if (cameFrom === 'manage') manageDoor.current?.focus({ preventScroll: true });
+  }, [cameFrom]);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[calc(100vh-4rem)] px-6">
+    <div className="flex flex-col items-center justify-center min-h-[calc(100vh-4rem)]">
       {/* Title */}
       <motion.div
-        initial={{ opacity: 0, y: -12 }}
+        initial={{ opacity: 0, y: reduced ? 0 : -12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ ...transition, delay: 0 }}
-        className="text-center mb-12"
+        transition={reduced ? { duration: 0.01 } : { duration: DURATIONS.normal, ease: EASING.easeInOut }}
+        className="text-center mb-8 lg:mb-12"
       >
-        <div className="flex justify-center mb-4">
-          <img src={markUrl} className="h-14 w-14" alt="" aria-hidden="true" />
+        <div className="hidden lg:flex justify-center mb-4">
+          <BrandMark className="h-14 w-14" />
         </div>
         <h1 className="text-4xl font-bold tracking-tight mb-3">Endstate</h1>
         <p className="text-base text-muted-foreground">
@@ -82,165 +146,77 @@ export function IntentLanding({
         </p>
       </motion.div>
 
-      {/* Intent Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-2xl">
-        {/* Save this computer */}
-        <motion.button
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ ...transition, delay: childDelay }}
-          onClick={onSelectSave}
+      <div className={`grid grid-cols-1 gap-4 lg:gap-6 w-full ${canManage ? 'sm:grid-cols-3 max-w-[980px]' : 'sm:grid-cols-2 max-w-2xl'}`}>
+        <Door
+          kind="save"
+          place={1}
+          title="Save this computer"
+          text="Put your apps and their settings in one file. You can set up another computer from it."
           disabled={disabled}
-          className={`group relative flex flex-col items-center text-center gap-6 p-10 rounded-2xl border-2 transition-all duration-200 outline-none ${
-            disabled
-              ? 'opacity-50 cursor-not-allowed border-border'
-              : 'border-blue-500/30 hover:border-blue-500 hover:shadow-xl hover:shadow-blue-500/10 hover:-translate-y-1 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-blue-500/50 cursor-pointer'
-          }`}
-          data-testid="intent-save"
+          onSelect={onSelectSave}
         >
-          <div className={`p-5 rounded-2xl transition-colors duration-200 ${
-            disabled ? 'bg-muted' : 'bg-blue-500/10 group-hover:bg-blue-500/20'
-          }`}>
-            <HardDrive className={`h-10 w-10 ${disabled ? 'text-muted-foreground' : 'text-blue-500'}`} />
-          </div>
-          <div className="space-y-2">
-            <h2 className="text-xl font-semibold">Save this computer</h2>
-            <p className="text-sm text-muted-foreground leading-relaxed max-w-[240px]">
-              On your old {computerNoun(hostOs)}: scan your apps and settings, then save everything as a portable file
-            </p>
-          </div>
-          {/* Chip slot — one chip at a time. Drift (engine-reported, amber)
-              takes precedence over a failing drift check (muted), which takes
-              precedence over the transient "Scan complete" session chip.
-              Clean / never-run scheduled states render nothing. */}
-          {driftCount != null && driftCount > 0 ? (
-            <motion.div
-              className="absolute top-3 right-3"
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.3, duration: 0.2 }}
-              data-testid="drift-chip"
-            >
-              <span
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/15 text-amber-500"
-                title={driftCheckedAt ? `Last checked ${driftCheckedAt}` : undefined}
-              >
-                {driftCount} {pluralize(driftCount, 'app')} drifted since your snapshot
-              </span>
-            </motion.div>
-          ) : driftCheckFailing ? (
-            <motion.div
-              className="absolute top-3 right-3"
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.3, duration: 0.2 }}
-              data-testid="drift-check-failing-chip"
-            >
-              <span
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-muted text-muted-foreground"
-                title={driftCheckedAt ? `Last checked ${driftCheckedAt}` : undefined}
-              >
-                Drift check failing
-              </span>
-            </motion.div>
-          ) : scheduleAttention ? (
-            <motion.div
-              className="absolute top-3 right-3"
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.2 }}
-              data-testid="schedule-attention-chip"
-            >
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-muted text-muted-foreground">
-                {pendingUploadCount != null && pendingUploadCount > 1 && scheduleAttention === 'upload-pending'
-                  ? `${pendingUploadCount} uploads pending`
-                  : scheduleAttention === 'capture-pending'
-                    ? 'Setup check in progress'
-                  : pendingUploadCount != null && pendingUploadCount > 1 && scheduleAttention === 'sign-in-required'
-                    ? `Sign in required to upload ${pendingUploadCount} versions`
-                    : scheduleAttention === 'subscription-required'
-                      ? managedBackupService
-                        ? 'Subscription required to upload'
-                        : backupProviderKind === 'self-hosted'
-                          ? 'Upload restricted by your self-hosted backup service'
-                          : 'Upload restricted by your backup service'
-                    : scheduleAttention === 'setup-required'
-                      ? managedBackupService
-                        ? 'Open Endstate Cloud and save your first Cloud version'
-                        : backupProviderKind === 'self-hosted'
-                          ? 'Your self-hosted backup service needs an initial saved version'
-                          : 'Your backup service needs an initial saved version'
-                    : scheduleAttention === 'upload-uncertain'
-                      ? managedBackupService
-                        ? 'Endstate Cloud may have saved this version — automatic retry is paused to avoid duplicates; check it, or save a new version manually'
-                        : 'Your backup service may have saved this version — automatic retry is paused to avoid duplicates; check it, or save a new version manually'
-                    : pendingUploadCount != null && pendingUploadCount > 1 && scheduleAttention === 'upload-failed'
-                      ? `${pendingUploadCount} uploads failed`
-                      : pendingUploadCount != null && pendingUploadCount > 1 && scheduleAttention === 'offline'
-                        ? `Offline — ${pendingUploadCount} local versions saved; uploads will retry`
-                    : {
-                        'upload-pending': 'Upload pending',
-                        'capture-pending': 'Setup check in progress',
-                        'sign-in-required': 'Sign in required to upload',
-                        'upload-failed': 'Upload failed',
-                        offline: 'Offline — local version saved; Cloud upload will retry',
-                        'local-only': 'Saved locally only',
-                      }[scheduleAttention]}
-              </span>
-            </motion.div>
-          ) : saveHasSession ? (
-            <motion.div
-              className="absolute top-3 right-3"
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.3, duration: 0.2 }}
-            >
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/15 text-blue-500">
-                Scan complete
-              </span>
-            </motion.div>
-          ) : null}
-        </motion.button>
+          {saveHasSession && <WorkChip kind="save" className="bg-blue-600">Ready to look at</WorkChip>}
+        </Door>
 
-        {/* Set up this computer */}
-        <motion.button
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ ...transition, delay: childDelay * 2 }}
-          onClick={onSelectSetup}
+        <Door
+          kind="setup"
+          place={2}
+          title="Set up this computer"
+          text="Choose a save, from this computer or another one, to get its apps and settings here."
           disabled={disabled}
-          className={`group relative flex flex-col items-center text-center gap-6 p-10 rounded-2xl border-2 transition-all duration-200 outline-none ${
-            disabled
-              ? 'opacity-50 cursor-not-allowed border-border'
-              : 'border-green-500/30 hover:border-green-500 hover:shadow-xl hover:shadow-green-500/10 hover:-translate-y-1 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-green-500/50 cursor-pointer'
-          }`}
-          data-testid="intent-setup"
+          onSelect={onSelectSetup}
         >
-          <div className={`p-5 rounded-2xl transition-colors duration-200 ${
-            disabled ? 'bg-muted' : 'bg-green-500/10 group-hover:bg-green-500/20'
-          }`}>
-            <Download className={`h-10 w-10 ${disabled ? 'text-muted-foreground' : 'text-green-500'}`} />
-          </div>
-          <div className="space-y-2">
-            <h2 className="text-xl font-semibold">Set up this computer</h2>
-            <p className="text-sm text-muted-foreground leading-relaxed max-w-[240px]">
-              On your new {computerNoun(hostOs)}: import the saved setup or choose an existing profile to install your apps
-            </p>
-          </div>
-          {setupHasSession && (
-            <motion.div
-              className="absolute top-3 right-3"
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.3, duration: 0.2 }}
-            >
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-green-500/15 text-green-500">
-                Results ready
+          {setupHasSession && <WorkChip kind="setup" className="bg-green-700">Results ready</WorkChip>}
+        </Door>
+
+        {canManage && (
+          <Door
+            kind="manage"
+            place={3}
+            title="Manage this computer"
+            text="See all your apps, which ones have an update, and what changed since your last save."
+            // Nobody should restart the computer while apps are updated.
+            notes={updatingApps ? [`Updating ${formatCount(updatingApps, 'app')}`] : [
+              ...(restartLine ? [restartLine] : []),
+              ...(lastUpdateCheck?.count ? [`Checked at ${clock(lastUpdateCheck.checkedAt, new Date())}`] : []),
+            ]}
+            disabled={disabled}
+            onSelect={onSelectManage}
+            focusRef={manageDoor}
+          >
+            {!!lastUpdateCheck?.count && (
+              <span
+                className="absolute -top-2.5 -right-2.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-manage-solid px-2 text-[15px] font-bold tabular-nums text-white"
+                data-testid="manage-update-count"
+              >
+                <span aria-hidden="true">{lastUpdateCheck.count}</span>
+                <span id="door-manage-chip" className="sr-only">{formatCount(lastUpdateCheck.count, 'app')} can be updated</span>
               </span>
-            </motion.div>
-          )}
-        </motion.button>
+            )}
+          </Door>
+        )}
       </div>
+
+      {notices.length > 0 && (
+        <ul className="mt-6 lg:mt-8 flex max-w-[720px] flex-col gap-2 text-sm" data-testid="schedule-notices">
+          {notices.map(({ id, tone, text, at, act }) => (
+            <li key={id} className="flex items-start gap-2.5" data-testid={`schedule-notice-${id}`} title={at && !Number.isNaN(Date.parse(at)) ? `Checked on ${onDay(at)}` : undefined}>
+              {tone === 'warn'
+                ? <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                : <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+              <span className={tone === 'warn' ? undefined : 'text-muted-foreground'}>
+                {text}
+                {act && onNoticeAct && (
+                  <>
+                    {'. '}
+                    <Button variant="link" size="inline" className="font-medium text-foreground underline" onClick={() => onNoticeAct(act)}>{NOTICE_ACTIONS[act]}</Button>
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

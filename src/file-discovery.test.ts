@@ -1,7 +1,8 @@
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { describeSkippedProfiles, describeUnreadableProfilesFolder, discoverProfiles, discoverProfileDescriptors, getMetaPath, validateProfile } from './file-discovery';
+import { askAboutSaves, describeSkippedProfiles, describeUnreadableProfilesFolder, discoverProfiles, discoverProfileDescriptors, forgetSaveFileAnswers, getMetaPath, validateProfile, type SaveFileList } from './file-discovery';
+import { AnswerShapeError } from './lib/answer-shape';
 import { invoke } from './lib/tauri-bridge';
 
 vi.mock('./lib/tauri-bridge', () => ({
@@ -139,7 +140,7 @@ describe('file-discovery', () => {
       const discovery = await discoverProfiles(folder);
       const message = describeUnreadableProfilesFolder(folder, discovery.error!);
 
-      expect(message).toBe("Couldn't read your profiles folder: Directory does not exist: the folder");
+      expect(message).toBe("Couldn’t read the folder with your saves: Directory does not exist: the folder");
       expect(message).not.toContain('Users');
     });
 
@@ -149,7 +150,7 @@ describe('file-discovery', () => {
 
       const message = describeSkippedProfiles([{ path: file, reason: `File does not exist: ${file}` }]);
 
-      expect(message).toBe("gone.jsonc in your profiles folder isn't a profile Endstate can use, so it isn't listed (File does not exist: gone.jsonc).");
+      expect(message).toBe("“gone.jsonc” in the folder with your saves is no save that Endstate can use, so it isn’t listed (File does not exist: gone.jsonc).");
     });
 
     it('handles empty result from invoke', async () => {
@@ -214,6 +215,21 @@ describe('file-discovery', () => {
       expect(discovery.descriptors.map((d) => d.id)).toEqual(['old-pc']);
       expect(discovery.skipped).toEqual([]);
       expect(describeSkippedProfiles(discovery.skipped)).toBeNull();
+    });
+
+    it('lists a setup by its name on one line, without control or direction characters', async () => {
+      vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+        if (cmd === 'list_manifest_files') return ['C:\\Setups\\old\u202E\u200Bpc.jsonc'];
+        if (cmd === 'validate_profile') return validResult('old-pc');
+        if (cmd === 'check_file_exists') return false;
+        return null;
+      });
+
+      const { profiles: [profile] } = await discoverProfiles('C:\\Setups');
+
+      expect(profile.displayName).toBe('oldpc');
+      // The name is also the key that selects the file, so it stays as it is.
+      expect(profile.name).toBe('old\u202E\u200Bpc');
     });
 
     // Deleting a bundle's manifest.jsonc beside a sync conflict copy leaves the copy, which still reads
@@ -450,6 +466,12 @@ describe('file-discovery', () => {
     it('handles Unix paths', () => {
       expect(getMetaPath('/home/user/profiles/setup.json')).toBe('/home/user/profiles/setup.meta.json');
     });
+
+    it('has none for a save file', () => {
+      for (const save of ['C:\\profiles\\setup.endstate', '/home/user/profiles/setup.zip', '/home/user/profiles/Setup.ENDSTATE']) {
+        expect(getMetaPath(save), save).toBeNull();
+      }
+    });
   });
 });
 
@@ -477,7 +499,7 @@ describe('sync folder availability', () => {
       throw new Error('Unexpected command');
     });
     const discovery = await discoverProfileDescriptors('C:/OneDrive/Endstate');
-    expect(discovery).toEqual({ descriptors: [], skipped: [], error: null, folderMissing: true });
+    expect(discovery).toEqual({ descriptors: [], skipped: [], saves: [], error: null, folderMissing: true });
   });
   it('reads entries from the native object response', async () => {
     vi.mocked(invoke).mockImplementation(async cmd => {
@@ -501,5 +523,242 @@ describe('sync folder availability', () => {
     expect(profiles.map(p => p.setupPath)).toHaveLength(2);
     expect(profiles[0].label).toBe('My setup (setup.jsonc)');
     expect(profiles[1].label).toBe('My setup (setup (conflicted copy).jsonc)');
+  });
+});
+
+describe('save files in the list', () => {
+  const save = (path: string, more: Record<string, unknown> = {}) => ({ path, availability: 'local', metadataAvailable: false, size: 10, modified: 1000, ...more });
+  const listing = (entries: unknown[]) => vi.mocked(invoke).mockImplementation(async cmd => {
+    if (cmd === 'list_manifest_files') return { entries, folderMissing: false };
+    if (cmd === 'validate_profile') return validResult();
+    throw new Error(`Unexpected ${cmd}`);
+  });
+  const accepting = (): SaveFileList => ({ block: null, validate: vi.fn(async () => ({ valid: true, errors: [] })) });
+
+  /** The list, and then what the engine says about its saves, as the app shows both. */
+  const listAndAsk = async (engine: SaveFileList | (() => Promise<SaveFileList>)) => {
+    const list = await discoverProfiles('/Setups');
+    const problems = new Map<string, string | undefined>();
+    await askAboutSaves(list.saves, typeof engine === 'function' ? engine : async () => engine, (path, problem) => { problems.set(path, problem); }, () => true);
+    return { ...list, profiles: list.profiles.map((row) => problems.has(row.path) ? { ...row, problem: problems.get(row.path) } : row) };
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    forgetSaveFileAnswers();
+  });
+
+  it('gives each save file a row and asks the engine about it, not the validator of the app', async () => {
+    listing([save('/Setups/work.endstate'), save('/Setups/old.zip'), save('/Setups/plain.jsonc')]);
+    const saveFiles = accepting();
+
+    const { profiles, skipped } = await listAndAsk(saveFiles);
+
+    expect(profiles.map(({ name, path, problem }) => ({ name, path, problem }))).toEqual([
+      { name: 'work.endstate', path: '/Setups/work.endstate', problem: undefined },
+      { name: 'old.zip', path: '/Setups/old.zip', problem: undefined },
+      { name: 'plain', path: '/Setups/plain.jsonc', problem: undefined },
+    ]);
+    expect(skipped).toEqual([]);
+    expect(vi.mocked(saveFiles.validate).mock.calls).toEqual([['/Setups/work.endstate'], ['/Setups/old.zip']]);
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'validate_profile')).toEqual([['validate_profile', { path: '/Setups/plain.jsonc' }]]);
+  });
+
+  it('opens no file for a save, also when a file with the name of a sidecar is there', async () => {
+    listing([save('/Setups/work.endstate', { metadataAvailable: true })]);
+    await listAndAsk(accepting());
+    expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toEqual(['list_manifest_files']);
+  });
+
+  it('keeps the row of a save that the engine refuses, with the message of the engine', async () => {
+    listing([save('/Setups/broken.endstate'), save('/Setups/work.endstate')]);
+    const saveFiles: SaveFileList = {
+      block: null,
+      validate: vi.fn(async (path: string) => path.includes('broken')
+        ? { valid: false, errors: [{ code: 'MANIFEST_PARSE_ERROR', message: 'The stand-in engine does not take this file.' }] }
+        : { valid: true, errors: [] }),
+    };
+
+    const { profiles, skipped } = await listAndAsk(saveFiles);
+
+    expect(profiles.map(({ name, problem }) => [name, problem])).toEqual([
+      ['broken.endstate', 'The stand-in engine does not take this file.'],
+      ['work.endstate', undefined],
+    ]);
+    expect(skipped).toEqual([]);
+  });
+
+  it('asks about one save at a time', async () => {
+    listing([save('/Setups/a.endstate'), save('/Setups/b.endstate'), save('/Setups/c.zip')]);
+    let asking = 0;
+    let most = 0;
+    const saveFiles: SaveFileList = {
+      block: null,
+      validate: vi.fn(async () => {
+        asking += 1;
+        most = Math.max(most, asking);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        asking -= 1;
+        return { valid: true, errors: [] };
+      }),
+    };
+
+    await Promise.all([listAndAsk(saveFiles), listAndAsk(saveFiles)]);
+
+    expect(most).toBe(1);
+  });
+
+  it('keeps an answer while the path, the size and the time of the file stay the same', async () => {
+    const saveFiles = accepting();
+    const asked = () => vi.mocked(saveFiles.validate).mock.calls.length;
+
+    listing([save('/Setups/work.endstate')]);
+    await listAndAsk(saveFiles);
+    await listAndAsk(saveFiles);
+    expect(asked()).toBe(1);
+
+    listing([save('/Setups/work.endstate', { size: 11 })]);
+    await listAndAsk(saveFiles);
+    expect(asked()).toBe(2);
+
+    listing([save('/Setups/work.endstate', { size: 11, modified: 2000 })]);
+    await listAndAsk(saveFiles);
+    expect(asked()).toBe(3);
+
+    listing([save('/Setups/other.endstate', { size: 11, modified: 2000 })]);
+    await listAndAsk(saveFiles);
+    expect(asked()).toBe(4);
+  });
+
+  it('keeps a refusal as it keeps a yes', async () => {
+    listing([save('/Setups/broken.endstate')]);
+    const saveFiles: SaveFileList = { block: null, validate: vi.fn(async () => ({ valid: false, errors: [{ code: 'X', message: 'The stand-in engine cannot read this file.' }] })) };
+    await listAndAsk(saveFiles);
+    const { profiles } = await listAndAsk(saveFiles);
+    expect(profiles[0].problem).toBe('The stand-in engine cannot read this file.');
+    expect(saveFiles.validate).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again each time when the list gives no size or no time', async () => {
+    listing(['/Setups/work.endstate']);
+    const saveFiles = accepting();
+    await listAndAsk(saveFiles);
+    await listAndAsk(saveFiles);
+    expect(saveFiles.validate).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not keep it when the engine gave no answer, and says so on the row', async () => {
+    listing([save('/Setups/work.endstate')]);
+    const saveFiles: SaveFileList = { block: null, validate: vi.fn(async () => { throw new Error('exit 3'); }) };
+    const first = await listAndAsk(saveFiles);
+    await listAndAsk(saveFiles);
+    expect(first.profiles.map(({ name, problem }) => [name, problem])).toEqual([['work.endstate', 'The engine gave no answer.']]);
+    expect(saveFiles.validate).toHaveBeenCalledTimes(2);
+  });
+
+  it('says on the row when the answer of the engine cannot be read', async () => {
+    listing([save('/Setups/work.endstate')]);
+    const saveFiles: SaveFileList = { block: null, validate: vi.fn(async () => { throw new AnswerShapeError('yes or no'); }) };
+    const { profiles } = await listAndAsk(saveFiles);
+    expect(profiles.map(({ problem }) => problem)).toEqual(['Endstate cannot read the answer of its engine.']);
+  });
+
+  it('does not open an online-only save and lists it by name', async () => {
+    listing([save('/Setups/away.endstate', { availability: 'online-only' })]);
+    const saveFiles = accepting();
+
+    const { descriptors } = await discoverProfileDescriptors('/Setups');
+    await listAndAsk(saveFiles);
+
+    expect(descriptors).toEqual([{ id: 'away.endstate', setupPath: '/Setups/away.endstate', metaPath: null, label: 'away.endstate', availability: 'online-only' }]);
+    expect(saveFiles.validate).not.toHaveBeenCalled();
+    expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toEqual(['list_manifest_files', 'list_manifest_files']);
+  });
+
+  it.each([
+    'The engine of Endstate is too old for save files. Update Endstate.',
+    'The engine that you chose in Settings is too old for save files. Update it, or choose the bundled one in Settings.',
+  ])('gives no save to an engine that is too old, and says so on each row: %s', async (block) => {
+    listing([save('/Setups/work.endstate'), save('/Setups/old.zip'), save('/Setups/plain.jsonc')]);
+    const saveFiles: SaveFileList = { block, validate: vi.fn(async () => ({ valid: true, errors: [] })) };
+
+    const { profiles } = await listAndAsk(saveFiles);
+
+    expect(profiles.map(({ name, problem }) => [name, problem])).toEqual([['work.endstate', block], ['old.zip', block], ['plain', undefined]]);
+    expect(saveFiles.validate).not.toHaveBeenCalled();
+  });
+
+  it('waits for the engine only when the folder holds a save file, and once for the whole list', async () => {
+    const saveFiles = accepting();
+    const whenKnown = vi.fn(async () => saveFiles);
+
+    listing([save('/Setups/plain.jsonc'), save('/Setups/away.endstate', { availability: 'online-only' })]);
+    const without = await listAndAsk(whenKnown);
+    expect(without.profiles.map(({ name }) => name)).toEqual(['plain', 'away.endstate']);
+    expect(whenKnown).not.toHaveBeenCalled();
+
+    listing([save('/Setups/work.endstate'), save('/Setups/old.zip'), save('/Setups/plain.jsonc')]);
+    const { profiles } = await listAndAsk(whenKnown);
+    expect(profiles.map(({ name, problem }) => [name, problem])).toEqual([['work.endstate', undefined], ['old.zip', undefined], ['plain', undefined]]);
+    expect(whenKnown).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(saveFiles.validate).mock.calls).toEqual([['/Setups/work.endstate'], ['/Setups/old.zip']]);
+  });
+
+  it('has every row before the engine answers', async () => {
+    listing([save('/Setups/work.endstate'), save('/Setups/plain.jsonc')]);
+    const { profiles, saves } = await discoverProfiles('/Setups');
+    expect(profiles.map(({ name, problem }) => [name, problem])).toEqual([['work.endstate', undefined], ['plain', undefined]]);
+    expect(saves.map(({ path }) => path)).toEqual(['/Setups/work.endstate']);
+  });
+
+  it('shows what the engine said before at once, while the file is the same', async () => {
+    listing([save('/Setups/broken.endstate')]);
+    await listAndAsk({ block: null, validate: async () => ({ valid: false, errors: [{ code: 'X', message: 'The stand-in engine cannot read this file.' }] }) });
+    expect((await discoverProfiles('/Setups')).profiles[0].problem).toBe('The stand-in engine cannot read this file.');
+    listing([save('/Setups/broken.endstate', { modified: 2000 })]);
+    expect((await discoverProfiles('/Setups')).profiles[0].problem).toBeUndefined();
+  });
+
+  it('asks the engine of now, and neither waits for the one before nor keeps its late answer', async () => {
+    listing([save('/Setups/work.endstate')]);
+    let answer!: () => void;
+    const before = listAndAsk({ block: null, validate: () => new Promise((resolve) => {
+      answer = () => resolve({ valid: false, errors: [{ code: 'X', message: 'The engine before does not take this file.' }] });
+    }) });
+    await vi.waitFor(() => expect(answer).toBeDefined());
+
+    forgetSaveFileAnswers();
+    const now = accepting();
+    expect((await listAndAsk(now)).profiles[0].problem).toBeUndefined();
+    expect(now.validate).toHaveBeenCalledTimes(1);
+
+    answer();
+    expect((await before).profiles[0].problem).toBeUndefined();
+    expect((await discoverProfiles('/Setups')).profiles[0].problem).toBeUndefined();
+  });
+
+  it('asks nothing more once a newer list took over', async () => {
+    listing([save('/Setups/a.endstate'), save('/Setups/b.endstate')]);
+    const { saves } = await discoverProfiles('/Setups');
+    let isCurrent = true;
+    const saveFiles: SaveFileList = { block: null, validate: vi.fn(async () => { isCurrent = false; return { valid: true, errors: [] }; }) };
+    const tell = vi.fn();
+    await askAboutSaves(saves, async () => saveFiles, tell, () => isCurrent);
+    expect(vi.mocked(saveFiles.validate).mock.calls).toEqual([['/Setups/a.endstate']]);
+    expect(tell).not.toHaveBeenCalled();
+  });
+
+  it('names a save by its file with the ending, so that it is not the name of a setup beside it', async () => {
+    listing([save('/Setups/work.endstate'), save('/Setups/work.zip'), save('/Setups/work.jsonc'), save('/Setups/work/manifest.jsonc')]);
+    const { descriptors } = await discoverProfileDescriptors('/Setups');
+    expect(descriptors.map(({ id, label }) => [id, label])).toEqual([
+      ['work.endstate', 'work.endstate'], ['work.zip', 'work.zip'], ['work', 'work (work.jsonc)'], ['work', 'work (work/manifest.jsonc)'],
+    ]);
+  });
+
+  it('tells two saves of one name apart by their folders', async () => {
+    listing([save('/Setups/work.endstate'), save('/Setups/kept/work.endstate')]);
+    const { descriptors } = await discoverProfileDescriptors('/Setups');
+    expect(descriptors.map(({ label }) => label)).toEqual(['work.endstate (work.endstate)', 'work.endstate (kept/work.endstate)']);
   });
 });

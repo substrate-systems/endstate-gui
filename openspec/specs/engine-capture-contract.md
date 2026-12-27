@@ -23,6 +23,8 @@ If engine output changes, this document MUST be updated to match.
 | Field | If Missing | GUI Behavior |
 |-------|------------|--------------|
 | `data.appsIncluded` | Use `counts.included` for summary | Show "N apps captured" text only |
+| `data.appsIncluded`, `data.modulesWithoutApp`, or `excludeId`, `names` or `moduleIds` at an app | The Save screen cannot say what a save has | Name the field, and offer no save. `features.captureNames` tells this before the first look |
+| `data.appsIncluded[].settingIdsByModule`, `keepsSettingIds` | The app brings no preference | No preference at the app |
 | `data.counts` | Derive from `appsIncluded.length` | Use list length as count |
 | `data.captureWarnings` | Treat as empty array | No warning toast |
 | `data.outputPath` | N/A (GUI reads draft from temp) | No impact |
@@ -59,9 +61,10 @@ If engine output changes, this document MUST be updated to match.
       "sensitiveExcludedCount": 0
     },
     "appsIncluded": [
-      { "id": "Git.Git", "source": "winget" },
-      { "id": "Docker.DockerDesktop", "source": "winget" }
+      { "id": "Git.Git", "source": "winget", "excludeId": "winget:Git.Git", "names": ["winget:Git.Git"], "moduleIds": [] },
+      { "id": "Docker.DockerDesktop", "source": "winget", "excludeId": "winget:Docker.DockerDesktop", "names": ["winget:Docker.DockerDesktop"], "moduleIds": [] }
     ],
+    "modulesWithoutApp": [],
     "configModules": [
       {
         "id": "apps.example-editor",

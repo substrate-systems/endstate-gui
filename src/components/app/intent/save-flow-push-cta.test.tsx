@@ -1,139 +1,51 @@
-import { describe, it, expect, vi } from 'vitest';
-import { renderWithProviders, screen, fireEvent, waitFor } from '../../../test/test-utils';
-import { SaveFlow } from './save-flow';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen } from '../../../test/test-utils';
+import { capture, closeCard, openApp, openSave, rested, saveNow } from '../../../test/save-flow';
+import type { SaveFlowProps } from './save-flow';
 
-const baseProps = {
-  onBack: vi.fn(),
-  engineConnected: true,
-  isRunning: false,
-  captureStage: null,
-  liveAppEvents: [],
-  onSaveToFile: vi.fn().mockResolvedValue({ saved: true }),
-};
-
-const captureResult = {
-  count: 2,
-  draftText: '{}',
-  apps: [
-    { id: 'Mozilla.Firefox', name: 'Firefox' },
-    { id: 'Microsoft.VisualStudioCode', name: 'VS Code' },
-  ],
-  outputPath: 'C:\\cache\\capture-123.jsonc',
-  outputFormat: 'jsonc' as const,
-};
-
-async function reachDoneState() {
-  // Start the capture and wait for the done card to render.
-  fireEvent.click(screen.getByRole('button', { name: /start scan/i }));
-  await waitFor(() =>
-    expect(screen.getByTestId('save-flow-save-file')).toBeInTheDocument(),
-  );
+const copyButton = () => screen.queryByRole('button', { name: 'Copy to Endstate Cloud' });
+async function saved(more: Partial<SaveFlowProps>) {
+  const view = await openSave(more);
+  await saveNow();
+  return view;
 }
 
-describe('SaveFlow — Push to hosted backup CTA', () => {
-  it('does not render the push button when onPushToHostedBackup is undefined', async () => {
-    renderWithProviders(
-      <SaveFlow
-        {...baseProps}
-        onStartCapture={vi.fn().mockResolvedValue(captureResult)}
-      />,
-    );
-
-    await reachDoneState();
-    expect(screen.queryByTestId('save-flow-push-to-backup')).not.toBeInTheDocument();
+describe('the copy to the online backup, from the receipt', () => {
+  it('is not there for a person who cannot use the service', async () => {
+    await saved({});
+    expect(copyButton()).toBeNull();
   });
 
-  it('renders the push button when onPushToHostedBackup is provided', async () => {
-    const onPush = vi.fn();
-    renderWithProviders(
-      <SaveFlow
-        {...baseProps}
-        onStartCapture={vi.fn().mockResolvedValue(captureResult)}
-        onPushToHostedBackup={onPush}
-      />,
-    );
-
-    await reachDoneState();
-    expect(screen.getByTestId('save-flow-push-to-backup')).toBeInTheDocument();
+  it('sends the captured file', async () => {
+    const onPushToHostedBackup = vi.fn().mockResolvedValue(true);
+    await saved({ onPushToHostedBackup });
+    fireEvent.click(copyButton()!);
+    expect(onPushToHostedBackup).toHaveBeenCalledWith('C:\\cache\\capture.endstate');
   });
 
-  it('invokes onPushToHostedBackup with the captured output path on click', async () => {
-    const onPush = vi.fn();
-    renderWithProviders(
-      <SaveFlow
-        {...baseProps}
-        onStartCapture={vi.fn().mockResolvedValue(captureResult)}
-        onPushToHostedBackup={onPush}
-      />,
-    );
-
-    await reachDoneState();
-    fireEvent.click(screen.getByTestId('save-flow-push-to-backup'));
-    expect(onPush).toHaveBeenCalledWith('C:\\cache\\capture-123.jsonc');
+  it('does not offer to send a save with something left out, which would replace the full backup', async () => {
+    await openSave({ onPushToHostedBackup: vi.fn(), onCaptureWithout: vi.fn().mockResolvedValue(capture()) });
+    fireEvent.click(openApp('Notes').getByRole('switch', { name: 'Save this app' }));
+    closeCard();
+    rested();
+    await saveNow();
+    expect(copyButton()).toBeNull();
   });
 
-  it('does not offer to push a transfer, which would replace the full backup with the reduced file', async () => {
-    renderWithProviders(
-      <SaveFlow
-        {...baseProps}
-        onStartCapture={vi.fn().mockResolvedValue({ ...captureResult, portable: true })}
-        onPushToHostedBackup={vi.fn()}
-      />,
-    );
-
-    await reachDoneState();
-    expect(screen.queryByTestId('save-flow-push-to-backup')).not.toBeInTheDocument();
+  it('is not there when the capture has no outputPath', async () => {
+    await saved({ onStartCapture: vi.fn().mockResolvedValue(capture({ outputPath: undefined })), onPushToHostedBackup: vi.fn() });
+    expect(copyButton()).toBeNull();
   });
 
-  it('does not render the push button when the capture has no outputPath', async () => {
-    const onPush = vi.fn();
-    renderWithProviders(
-      <SaveFlow
-        {...baseProps}
-        onStartCapture={vi.fn().mockResolvedValue({ ...captureResult, outputPath: undefined })}
-        onPushToHostedBackup={onPush}
-      />,
-    );
-
-    await reachDoneState();
-    expect(screen.queryByTestId('save-flow-push-to-backup')).not.toBeInTheDocument();
+  // The automatic backup already covers this save, and the receipt says so.
+  it.each([['backing-up', 'Backing up…'], ['backed-up', 'Backed up']] as const)('gives way to the automatic backup while it is "%s"', async (autoBackupState, words) => {
+    await saved({ onPushToHostedBackup: vi.fn(), autoBackupState });
+    expect(copyButton()).toBeNull();
+    expect(screen.getByText(words)).toBeVisible();
   });
 
-  // Auto-backup already covers this capture → the manual push is redundant and
-  // must hide (the done-card shows the "Backing up…"/"Backed up" chip instead).
-  it.each(['backing-up', 'backed-up'] as const)(
-    'hides the push button when autoBackupState is "%s"',
-    async (autoBackupState) => {
-      renderWithProviders(
-        <SaveFlow
-          {...baseProps}
-          onStartCapture={vi.fn().mockResolvedValue(captureResult)}
-          onPushToHostedBackup={vi.fn()}
-          autoBackupState={autoBackupState}
-        />,
-      );
-
-      await reachDoneState();
-      expect(screen.queryByTestId('save-flow-push-to-backup')).not.toBeInTheDocument();
-    },
-  );
-
-  // Auto-backup did NOT handle this capture (off / not eligible / consent
-  // pending → 'idle', or auth lost → 'paused') → manual push stays as fallback.
-  it.each(['idle', 'paused'] as const)(
-    'keeps the push button when autoBackupState is "%s"',
-    async (autoBackupState) => {
-      renderWithProviders(
-        <SaveFlow
-          {...baseProps}
-          onStartCapture={vi.fn().mockResolvedValue(captureResult)}
-          onPushToHostedBackup={vi.fn()}
-          autoBackupState={autoBackupState}
-        />,
-      );
-
-      await reachDoneState();
-      expect(screen.getByTestId('save-flow-push-to-backup')).toBeInTheDocument();
-    },
-  );
+  it.each(['idle', 'paused'] as const)('stays while the automatic backup is "%s"', async (autoBackupState) => {
+    await saved({ onPushToHostedBackup: vi.fn(), autoBackupState });
+    expect(copyButton()).toBeVisible();
+  });
 });

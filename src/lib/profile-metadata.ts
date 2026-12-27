@@ -12,7 +12,7 @@ export interface ProfileMetadata {
  */
 export async function profilePathTaken(path: string): Promise<boolean> {
   for (const candidate of [path, getMetaPath(path)]) {
-    if (await invoke<boolean>('check_file_exists', { path: candidate })) return true;
+    if (candidate && await invoke<boolean>('check_file_exists', { path: candidate })) return true;
   }
   return false;
 }
@@ -31,6 +31,7 @@ export async function saveNewProfile(path: string, content: string, displayName?
 export async function readProfileMetadata(setupPath: string): Promise<ProfileMetadata | null> {
   try {
     const metaPath = getMetaPath(setupPath);
+    if (!metaPath) return null;
     const exists = await invoke<boolean>('check_file_exists', { path: metaPath });
     if (!exists) return null;
     
@@ -47,14 +48,15 @@ export async function readProfileMetadata(setupPath: string): Promise<ProfileMet
  */
 export async function saveProfileMetadata(setupPath: string, metadata: ProfileMetadata): Promise<void> {
   const metaPath = getMetaPath(setupPath);
+  if (!metaPath) throw new Error('A save file has no metadata file');
   const content = JSON.stringify(metadata, null, 2);
   await invoke('save_profile', { path: metaPath, content, metadata: null, createNew: false });
 }
 
 /**
  * Delete a profile and what it owns inside the setups folder: its manifest and
- * sidecar, or an imported bundle's whole folder. The native command decides what
- * the profile owns and refuses anything outside the setups folder.
+ * sidecar, an imported bundle's whole folder, or a save file alone. The native
+ * command decides what the profile owns and refuses anything outside the setups folder.
  */
 export async function deleteProfileFiles(setupPath: string, profilesDirectory: string): Promise<void> {
   await invoke('delete_profile', { path: setupPath, profilesDir: profilesDirectory });

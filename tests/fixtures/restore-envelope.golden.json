@@ -18,6 +18,7 @@
     "restoreEntries",
     "restoreModulesAvailable",
     "stateRunId",
+    "staying",
     "summary"
   ],
   "restoreModuleKeys": [

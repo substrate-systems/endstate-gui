@@ -15,6 +15,7 @@
 import type { BackupListItem } from '../types';
 import type { AppSettings } from '../settings';
 import { profileKeyFor } from './profile-key';
+import { ownEntry } from './own-entry';
 
 /**
  * Build a profileKey → BackupListItem map from the local id-mapping, verified
@@ -53,7 +54,7 @@ export function buildProfilePushArgs(
   byId: Map<string, BackupListItem>,
 ): { profile: string; backupId?: string; name?: string } {
   const key = profileKeyFor({ path: profilePath });
-  const mappedId = settings.profileBackupIds?.[key];
+  const mappedId = ownEntry(settings.profileBackupIds, key);
   return mappedId && byId.has(mappedId)
     ? { profile: profilePath, backupId: mappedId }
     : { profile: profilePath, name: profileName };
@@ -68,9 +69,5 @@ export function pruneProfileBackupIds(
   profileBackupIds: Record<string, string>,
   deletedBackupId: string,
 ): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [key, id] of Object.entries(profileBackupIds ?? {})) {
-    if (id !== deletedBackupId) out[key] = id;
-  }
-  return out;
+  return Object.fromEntries(Object.entries(profileBackupIds ?? {}).filter(([, id]) => id !== deletedBackupId));
 }

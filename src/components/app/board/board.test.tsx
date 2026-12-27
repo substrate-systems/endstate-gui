@@ -1,0 +1,109 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, renderWithProviders, screen } from '../../../test/test-utils';
+import { Button } from '@/components/ui/button';
+import { fitIcons } from './fit';
+import type { BoardItem } from './item';
+import { nextApp } from './move-between-apps';
+import { StepHeading } from './parts';
+import { lettersOf } from './picture';
+import { Column } from './room';
+import { AppIcons, AppList } from './tray';
+
+const item = (n: number): BoardItem => ({ key: `app-${n}`, name: `App ${n}`, spoken: `App ${n}, with settings`, look: 'plain' });
+const items = [item(1), item(2), item(3)];
+
+describe('the letters of an app without an icon', () => {
+  it.each([['Amber Notes', 'AN'], ['notes', 'NO'], ['7-Zip', '7Z'], ['ソフト 管理', 'ソ管'], ['+++', '?'], ['', '?']])('makes %s into %s', (name, letters) => {
+    expect(lettersOf(name)).toBe(letters);
+  });
+});
+
+describe('the size of the icons', () => {
+  it('shows every app of an ordinary computer at both window sizes', () => {
+    expect(fitIcons(108, 892, 260, false).scrollHeight).toBeNull();
+    expect(fitIcons(108, 716, 160, true).scrollHeight).toBeNull();
+  });
+
+  it('scrolls when the icons would get too small, and shows a part of the next row', () => {
+    const { size, gap, scrollHeight } = fitIcons(420, 716, 160, true);
+    expect(size).toBeGreaterThanOrEqual(26);
+    expect((scrollHeight! / (size + gap)) % 1).toBeCloseTo(0.5, 1);
+  });
+
+  it('has a size for no app and for one', () => {
+    expect(fitIcons(0, 700, 200, true).scrollHeight).toBeNull();
+    expect(fitIcons(1, 700, 200, true).size).toBe(52);
+  });
+});
+
+describe('the arrow keys', () => {
+  // Three in the first row, two below them.
+  const spots = [[0, 0], [50, 0], [100, 0], [25, 50], [75, 50]].map(([left, top]) => ({ left, top }));
+  it.each([['ArrowRight', 0, 1], ['ArrowRight', 4, 4], ['ArrowLeft', 0, 0], ['ArrowDown', 2, 4], ['ArrowDown', 3, 3], ['ArrowUp', 4, 1], ['End', 0, 4], ['Home', 4, 0], ['a', 0, null]] as const)('%s from %i leads to %s', (key, from, to) => {
+    expect(nextApp(spots, from, key)).toBe(to);
+  });
+
+  it('makes the tray one stop of the Tab key, which stays where the person was', () => {
+    renderWithProviders(<AppIcons items={items} shown={null} openKey={null} onOpen={() => {}} />);
+    const tiles = items.map(({ spoken }) => screen.getByRole('button', { name: spoken }));
+    expect(tiles.map((tile) => tile.tabIndex)).toEqual([0, -1, -1]);
+    tiles[0].focus();
+    fireEvent.keyDown(tiles[0], { key: 'ArrowRight' });
+    expect(tiles[1]).toHaveFocus();
+    expect(tiles.map((tile) => tile.tabIndex)).toEqual([-1, 0, -1]);
+  });
+
+  it('puts the Tab stop on an app that the filter lets through', () => {
+    renderWithProviders(<AppIcons items={items} shown={new Set(['app-3'])} openKey={null} onOpen={() => {}} />);
+    expect(screen.getByRole('button', { name: 'App 3, with settings' }).tabIndex).toBe(0);
+    expect(screen.getByRole('button', { name: 'App 1, with settings' })).toBeDisabled();
+  });
+});
+
+it('gives the list a tick only to an app that has one', () => {
+  const onTick = vi.fn();
+  const groups = [{ id: 'apps', title: 'Apps, 2', items: [{ ...items[0], tick: { on: true, label: 'Save App 1' } }, items[1]] }];
+  renderWithProviders(<AppList groups={groups} openKey={null} onOpen={() => {}} onTick={onTick} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Save App 1' }));
+  expect(onTick).toHaveBeenCalledWith('app-1');
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+});
+
+it('gives the heading the focus after a step change took it from the button, and leaves it alone otherwise', () => {
+  const { rerender } = renderWithProviders(<><StepHeading step="a">First</StepHeading><Button>Stay</Button></>);
+  expect(screen.getByRole('heading')).toHaveFocus();
+  screen.getByRole('button').focus();
+  rerender(<><StepHeading step="b">Second</StepHeading><Button>Stay</Button></>);
+  expect(screen.getByRole('button')).toHaveFocus();
+});
+
+it('gives the heading the focus when a press takes its own button away', () => {
+  const page = (press: boolean) => <Column><StepHeading step="a">Page</StepHeading>{press && <Button>Leave these out</Button>}<Button>Other</Button></Column>;
+  const { rerender } = renderWithProviders(page(true));
+  screen.getByRole('button', { name: 'Leave these out' }).focus();
+  rerender(page(false));
+  expect(screen.getByRole('heading')).toHaveFocus();
+  screen.getByRole('button', { name: 'Other' }).focus();
+  rerender(page(false));
+  expect(screen.getByRole('button', { name: 'Other' })).toHaveFocus();
+});
+
+it('gives a control its focus back after it was off while Endstate worked', () => {
+  const page = (busy: boolean) => <Column><StepHeading step="a">Page</StepHeading><Button disabled={busy}>Bring the settings</Button><Button>Other</Button></Column>;
+  const { rerender } = renderWithProviders(page(false));
+  const button = screen.getByRole('button', { name: 'Bring the settings' });
+  button.focus();
+  rerender(page(true));
+  // A browser takes the focus from a control that is off.
+  button.blur();
+  rerender(page(false));
+  expect(button).toHaveFocus();
+  // The person who went on, or who left it by themselves, is not brought back.
+  rerender(page(true));
+  screen.getByRole('button', { name: 'Other' }).focus();
+  rerender(page(false));
+  expect(screen.getByRole('button', { name: 'Other' })).toHaveFocus();
+  screen.getByRole('button', { name: 'Other' }).blur();
+  rerender(page(false));
+  expect(document.body).toHaveFocus();
+});

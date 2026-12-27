@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderWithProviders, screen, waitFor } from '../../../test/test-utils';
-import userEvent from '@testing-library/user-event';
+import { renderWithProviders, screen, within } from '../../../test/test-utils';
+import { bringSettings, closeDialog, counts, factsOf, heading, install, openPart, openSetup, showList, startButton, tickOf } from '../../../test/setup-flow';
+import { looks } from '../../../test/fake-look';
 import { SetupFlow } from './setup-flow';
 
 const mockProfile = {
@@ -50,7 +51,15 @@ function makePreviewWithManualApps() {
       { id: 'apps.lightroom-classic', displayName: 'Adobe Lightroom Classic' },
       { id: 'apps.claude-code', displayName: 'Claude Code' },
     ],
-    synthesizedAppIds: ['lightroom-classic', 'claude-code'],
+    actions: [
+      { id: 'github-cli', ref: 'GitHub.cli', driver: 'winget', status: 'present' },
+      { id: 'inkscape', ref: 'Inkscape.Inkscape', driver: 'winget', status: 'present' },
+      { id: 'docker', ref: 'Docker.DockerDesktop', driver: 'winget', status: 'to_install' },
+      { id: 'notepad', ref: 'Notepad++.Notepad++', driver: 'winget', status: 'to_install' },
+      // The engine adds these for the settings, with the place where the app would be.
+      { id: 'lightroom-classic', ref: null, driver: 'manual', status: 'present', standsFor: 'apps.lightroom-classic', manual: { verifyPath: '%APPDATA%\\Lightroom' } },
+      { id: 'claude-code', ref: null, driver: 'manual', status: 'present', standsFor: 'apps.claude-code', manual: { verifyPath: '~/.claude' } },
+    ],
   };
 }
 
@@ -71,9 +80,10 @@ function makePreviewWithUserAuthoredManualApps() {
       { id: '7zip', ref: null, driver: 'manual', status: 'present' },
       { id: 'obsidian', ref: null, driver: 'manual', status: 'present' },
       { id: 'vlc', ref: null, driver: 'manual', status: 'present' },
-      { id: 'blender', ref: null, driver: 'manual', status: 'to_install', manual: { verifyPath: '%ProgramFiles%\\Blender\\blender.exe' } },
-      { id: 'handbrake', ref: null, driver: 'manual', status: 'to_install', manual: { verifyPath: '%ProgramFiles%\\HandBrake\\HandBrake.exe' } },
-      { id: 'keepassxc', ref: null, driver: 'manual', status: 'to_install', manual: { verifyPath: '%ProgramFiles%\\KeePassXC\\KeePassXC.exe' } },
+      // The engine plans what the person has to get themselves as to_install too.
+      { id: 'blender', ref: null, driver: 'manual', status: 'to_install', reason: 'manual_required', manual: { verifyPath: '%ProgramFiles%\\Blender\\blender.exe' } },
+      { id: 'handbrake', ref: null, driver: 'manual', status: 'to_install', reason: 'manual_required', manual: { verifyPath: '%ProgramFiles%\\HandBrake\\HandBrake.exe' } },
+      { id: 'keepassxc', ref: null, driver: 'manual', status: 'to_install', reason: 'manual_required', manual: { verifyPath: '%ProgramFiles%\\KeePassXC\\KeePassXC.exe' } },
     ],
     // Catalog metadata is not evidence that this profile carries settings.
     configModuleMap: {
@@ -102,13 +112,10 @@ function makePreviewWingetOnly() {
 async function navigateToPreview(previewResult: Record<string, unknown>) {
   const onPreview = vi.fn().mockResolvedValue(previewResult);
   renderWithProviders(
-    <SetupFlow {...baseProps} onPreview={onPreview} />
+    <SetupFlow {...baseProps} onPreview={looks(onPreview)} />
   );
-  const profileButton = screen.getByText('test-profile');
-  await userEvent.click(profileButton);
-  await waitFor(() => {
-    expect(screen.getByText('Preview complete')).toBeInTheDocument();
-  });
+  await openSetup('test-profile');
+  await screen.findByRole('group', { name: 'In this setup' });
 }
 
 /**
@@ -118,7 +125,7 @@ async function navigateToPreview(previewResult: Record<string, unknown>) {
  */
 function makeApplyWithSkippedManualApps() {
   return {
-    installed: 0,
+    installed: 2,
     alreadyPresent: 2,
     failed: 0,
     skipped: 2,
@@ -127,6 +134,14 @@ function makeApplyWithSkippedManualApps() {
       { app: 'Inkscape.Inkscape', action: 'OK', statusKey: 'present' as const, name: 'Inkscape', timestamp: 2 },
       { app: 'lightroom-classic', action: 'Skipped', statusKey: 'skipped' as const, name: 'Adobe Lightroom Classic', timestamp: 3, driver: 'manual' },
       { app: 'claude-code', action: 'Skipped', statusKey: 'skipped' as const, name: 'Claude Code', timestamp: 4, driver: 'manual' },
+    ],
+    actions: [
+      { id: 'github-cli', ref: 'GitHub.cli', driver: 'winget', status: 'present' },
+      { id: 'inkscape', ref: 'Inkscape.Inkscape', driver: 'winget', status: 'present' },
+      { id: 'docker', ref: 'Docker.DockerDesktop', driver: 'winget', name: 'Docker Desktop', status: 'installed' },
+      { id: 'notepad', ref: 'Notepad++.Notepad++', driver: 'winget', name: 'Notepad++', status: 'installed' },
+      { id: 'lightroom-classic', ref: null, driver: 'manual', status: 'skipped', standsFor: 'apps.lightroom-classic' },
+      { id: 'claude-code', ref: null, driver: 'manual', status: 'skipped', standsFor: 'apps.claude-code' },
     ],
     configModuleMap: {
       'GitHub.cli': 'apps.github-cli',
@@ -143,176 +158,102 @@ async function navigateToApply(
   const onPreview = vi.fn().mockResolvedValue(previewResult);
   const onApply = vi.fn().mockResolvedValue(applyResult);
   renderWithProviders(
-    <SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />,
+    <SetupFlow {...baseProps} onPreview={looks(onPreview)} onApply={onApply} />,
   );
-  await userEvent.click(screen.getByText('test-profile'));
-  await userEvent.click(await screen.findByTestId('setup-flow-apply'));
-  await waitFor(() => {
-    expect(screen.getByText('Setup complete')).toBeInTheDocument();
-  });
+  await openSetup('test-profile');
+  await install();
+  await screen.findByRole('group', { name: 'The result' });
 }
 
-describe('SetupFlow — Config-only (manual) app distinction', () => {
+/** The settings that the setup has, as the person reads them behind "See them". */
+async function settingsList() {
+  await openPart(/settings/i);
+  const rows = within(screen.getByRole('list', { name: 'Settings in this setup' })).getAllByRole('listitem').map((row) => row.textContent);
+  await closeDialog();
+  return rows;
+}
+const ONLY_SETTINGS = 'This save has only its settings, not the app';
+
+describe('SetupFlow — settings whose app is not in the setup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('keeps the results app counters consistent when config-only settings are skipped', async () => {
-    // Regression: the results screen carried three different adjustments at
-    // once — the app total subtracted every config-only app (including skipped
-    // ones absent from the sum), the status chips subtracted none, and the
-    // headline subtracted only the present ones. A real run showed
-    // "94 apps", "102 present" and "95 already present" side by side.
-    const onPreview = vi.fn().mockResolvedValue(makePreviewWithManualApps());
-    const onApply = vi.fn().mockResolvedValue(makeApplyWithSkippedManualApps());
-    renderWithProviders(
-      <SetupFlow {...baseProps} onPreview={onPreview} onApply={onApply} />,
-    );
+  it('stand with the settings and say that the app does not come, and are no app', async () => {
+    await navigateToPreview(makePreviewWithManualApps());
 
-    await userEvent.click(screen.getByText('test-profile'));
-    const applyButton = await screen.findByTestId('setup-flow-apply');
-    await userEvent.click(applyButton);
-    await waitFor(() => {
-      expect(screen.getByText('Setup complete')).toBeInTheDocument();
+    expect(counts()).toEqual(['2 ready', '2 already here']);
+    expect(await startButton()).toHaveTextContent('Install 2 apps');
+    expect(await settingsList()).toEqual([`Adobe Lightroom Classic${ONLY_SETTINGS}`, `Claude Code${ONLY_SETTINGS}`, 'GitHub CLI']);
+    await showList();
+    expect(screen.queryByText('Adobe Lightroom Classic')).toBeNull();
+  });
+
+  it('say so also once they are on', async () => {
+    await navigateToPreview(makePreviewWithManualApps());
+    await bringSettings();
+    await openPart(/settings/i);
+    expect(screen.getAllByText(ONLY_SETTINGS)).toHaveLength(2);
+    expect(screen.getByRole('checkbox', { name: /^Claude Code/ })).toBeChecked();
+  });
+
+  it('move no count when the run skips them', async () => {
+    await navigateToApply(makePreviewWithManualApps(), makeApplyWithSkippedManualApps());
+    expect(counts()).toEqual(['2 installed', '2 already here']);
+    expect(heading()).toBe('4 apps are ready to use');
+  });
+
+  it('move no count when their files are here already', async () => {
+    const preview = makePreviewWithManualApps();
+    await navigateToApply(preview, {
+      installed: 2, alreadyPresent: 4, skipped: 0, failed: 0, appEvents: preview.appEvents,
+      actions: preview.actions.map((action) => (action.status === 'to_install' ? { ...action, status: 'installed' } : action)),
     });
-
-    // Two winget apps, both present. The two skipped config-only entries belong
-    // to the "Settings only" section and must not move any app counter.
-    expect(screen.getByText('2 apps')).toBeInTheDocument();
-    expect(screen.getByText('2 present')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /installed$/ })).not.toBeInTheDocument();
+    expect(counts()).toEqual(['2 installed', '2 already here']);
   });
 
-  it('shows manual apps in a section that says app installation is not included', async () => {
-    await navigateToPreview(makePreviewWithManualApps());
-
-    expect(screen.getByText('Settings only — app installation not included')).toBeInTheDocument();
-    expect(screen.getByText(/can restore these settings.*cannot install/i)).toBeInTheDocument();
-    // Config-only apps should show their display names
-    expect(screen.getByText('Adobe Lightroom Classic')).toBeInTheDocument();
-    expect(screen.getByText('Claude Code')).toBeInTheDocument();
+  it('say why the engine cannot bring them back, and do not count as settings that can come', async () => {
+    const preview = makePreviewWithManualApps();
+    await navigateToPreview({
+      ...preview,
+      configResolutions: [{ captureId: 'capture-1', moduleId: 'apps.claude-code', configSetId: 'legacy', targetCandidates: [], resolution: 'legacy_unverified', status: 'skipped', reason: 'payload_integrity_failed', migrationPath: [], resolvedTargets: [], label: 'Label', message: 'The captured settings payload failed integrity verification.', remediation: null }],
+    });
+    expect(screen.getByText('The settings of 2 apps can come along')).toHaveTextContent(/The settings of 1 app can’t come along/);
+    expect(await settingsList()).toContainEqual(expect.stringMatching(/^Claude Code.*damaged/));
   });
 
-  it('does not show the settings-only section when no manual apps exist', async () => {
+  it('are not there in a setup without settings, whatever the catalogue of the engine has', async () => {
     await navigateToPreview(makePreviewWingetOnly());
-
-    expect(screen.queryByText('Settings only — app installation not included')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Bring the settings' })).toBeNull();
+    expect(screen.queryByText(/settings/i)).toBeNull();
   });
+});
 
-  it('manual apps do not count in the "X apps" badge', async () => {
-    await navigateToPreview(makePreviewWithManualApps());
-
-    // Total apps badge: 2 winget present + 2 to install = 4 (not 6 which would include manual)
-    expect(screen.getByText('4 apps')).toBeInTheDocument();
-  });
-
-  it('manual apps show status labels in the settings-only section', async () => {
-    await navigateToPreview(makePreviewWithManualApps());
-
-    // Winget apps should still have status labels
-    expect(screen.getByText('GitHub CLI')).toBeInTheDocument();
-    expect(screen.getByText('Docker Desktop')).toBeInTheDocument();
-
-    // Config-only section exists with status labels and gear icons
-    const section = screen.getByText('Settings only — app installation not included');
-    expect(section).toBeInTheDocument();
-  });
-
-  it('shows gear icon next to each config-only app', async () => {
-    await navigateToPreview(makePreviewWithManualApps());
-
-    // The Settings detected section should contain Settings2 icons (rendered as SVGs with lucide class)
-    // Check that the config-only entries are rendered
-    const lrEntry = screen.getByText('Adobe Lightroom Classic');
-    expect(lrEntry.closest('div')).toBeInTheDocument();
-    const ccEntry = screen.getByText('Claude Code');
-    expect(ccEntry.closest('div')).toBeInTheDocument();
-  });
-
-  it('adjusts "to install" and "present" badge counts to exclude manual apps', async () => {
-    await navigateToPreview(makePreviewWithManualApps());
-
-    // 2 winget apps to install (Docker, Notepad++)
-    expect(screen.getByText('2 to install')).toBeInTheDocument();
-    // 2 winget apps present (GitHub CLI, Inkscape) — not 4 (which would include manual)
-    expect(screen.getByText('2 present')).toBeInTheDocument();
-  });
-
-  it('counts user-authored manual install entries as apps rather than settings-only rows', async () => {
+/** An app of the setup that no package manager has. */
+describe('SetupFlow — apps that the person gets themselves', () => {
+  it('are apps, and no run promises to install them', async () => {
     await navigateToPreview(makePreviewWithUserAuthoredManualApps());
 
-    expect(screen.getByRole('button', { name: '3 to install' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '3 present' })).toBeInTheDocument();
-    expect(screen.getByText('6 apps')).toBeInTheDocument();
-    expect(screen.queryByText('Settings only — app installation not included')).not.toBeInTheDocument();
+    expect(counts()).toEqual(['3 already here', '3 to get yourself']);
+    expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+    await showList();
+    expect(screen.getByRole('checkbox', { name: 'Keep “Blender” in this setup' })).toBeChecked();
+    expect(tickOf('VLC media player')).toBeNull();
   });
 
-  it('does not infer profile-owned settings from the global config module map', async () => {
-    await navigateToPreview(makePreviewWingetOnly());
-
-    expect(screen.queryByText(/settings available/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: /restore settings/i })).not.toBeInTheDocument();
-  });
-
-  it('does not hide an authored manual app just because it shares a config mapping', async () => {
+  it('say how to get them, also when their settings are in the setup', async () => {
     const preview = makePreviewWithUserAuthoredManualApps();
     await navigateToPreview({
       ...preview,
-      restoreModulesAvailable: [{ id: 'apps.vlc', displayName: 'VLC media player' }],
-      configModuleMap: { vlc: 'apps.vlc' },
-      synthesizedAppIds: [],
+      actions: preview.actions.map((action) => (action.id === 'blender' ? { ...action, manual: { verifyPath: '/opt/blender', instructions: 'Get it from the shop.' } } : action)),
+      restoreModulesAvailable: [{ id: 'apps.blender', displayName: 'Blender' }],
+      configModuleMap: { blender: 'apps.blender' },
     });
 
-    expect(screen.getByText('6 apps')).toBeInTheDocument();
-    expect(screen.queryByText('Settings only — app installation not included')).not.toBeInTheDocument();
-  });
-
-  it('does not subtract a skipped synthesized row from the authored app total after apply', async () => {
-    const preview = {
-      installed: 1,
-      alreadyPresent: 1,
-      appEvents: [
-        { app: 'authored-app', action: 'OK', statusKey: 'present' as const, name: 'Authored app', timestamp: 1 },
-        { app: 'settings-only', action: 'To install', statusKey: 'to_install' as const, name: 'Settings only', timestamp: 2, driver: 'manual' },
-      ],
-      actions: [
-        { id: 'authored-app', ref: 'Vendor.Authored', status: 'present' },
-        { id: 'settings-only', ref: null, driver: 'manual', status: 'to_install' },
-      ],
-      synthesizedAppIds: ['settings-only'],
-      restoreModulesAvailable: [{ id: 'apps.settings-only', displayName: 'Settings only' }],
-    };
-    const apply = {
-      installed: 0,
-      alreadyPresent: 1,
-      skipped: 1,
-      failed: 0,
-      appEvents: [
-        { app: 'authored-app', action: 'Already present', statusKey: 'present' as const, name: 'Authored app', timestamp: 3 },
-        { app: 'settings-only', action: 'Manual action required', statusKey: 'skipped' as const, name: 'Settings only', timestamp: 4, driver: 'manual' },
-      ],
-    };
-
-    await navigateToApply(preview, apply);
-
-    expect(screen.getByText('1 app')).toBeInTheDocument();
-    expect(screen.getByText('1 present')).toBeInTheDocument();
-    expect(screen.queryByText('1 skipped')).not.toBeInTheDocument();
-  });
-
-  it('does not include a present synthesized row in the apply status chips', async () => {
-    const preview = makePreviewWithManualApps();
-    const apply = {
-      installed: 0,
-      alreadyPresent: 4,
-      skipped: 0,
-      failed: 0,
-      appEvents: preview.appEvents.filter((event) => event.statusKey === 'present'),
-    };
-
-    await navigateToApply(preview, apply);
-
-    expect(screen.getByText('2 present')).toBeInTheDocument();
-    expect(screen.queryByText('4 present')).not.toBeInTheDocument();
+    expect(counts()).toEqual(['3 already here', '3 to get yourself']);
+    expect(await settingsList()).toEqual(['Blender']);
+    await showList();
+    expect(factsOf('Blender')).toContain('The setup says: “Get it from the shop.”');
   });
 });

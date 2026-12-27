@@ -32,6 +32,7 @@ jobs:
       # check the token first and fail with the fix in the message.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           sparse-checkout: |
             scripts/check-winget-token.sh
             scripts/sync-winget-fork.sh
