@@ -16,7 +16,7 @@ For local development, the contract is located at:
 The profile contract defines:
 
 1. **Profile Signature** — What makes a valid profile manifest
-   - `version` field (supported integer `1` or `2`)
+   - `version` field (supported integer `1`, `2` or `3`; `3` is written for a save that leaves an app out or holds an app that waits)
    - `apps` field (array, may be empty)
    - version `2` capture bundles include generation-aware `configCaptures[]`
 
