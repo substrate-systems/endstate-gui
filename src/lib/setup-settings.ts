@@ -46,8 +46,9 @@ function whyNot(item: { status: string; reason?: string | null; resolution?: str
   if (item.status === 'planned' || item.status === 'present' || VERSION_REASONS.has(item.reason) || START_REASONS.has(item.reason)) return undefined;
   if (item.resolution !== 'incompatible') {
     if (!item.reason || NOT_FINAL.has(item.reason)) return undefined;
-    // The engine finds the app only after the run installed it. For unverified settings it has already counted that.
-    if (item.reason === 'target_not_detected' && item.resolution !== UNVERIFIED && owners.arrives) return undefined;
+    // The engine finds the app only after the run installed it. For unverified settings it has already counted that,
+    // except for an app that comes after the one-time setup.
+    if (item.reason === 'target_not_detected' && (item.resolution === UNVERIFIED ? owners.waits : owners.arrives)) return undefined;
     if (item.reason === 'handler_unavailable' && owners.arrives) return undefined;
     if (item.reason === 'target_detection_failed' && owners.waits) return undefined;
     if (owners.isBlocked && ['target_not_detected', 'handler_unavailable', 'target_detection_failed'].includes(item.reason)) return 'Its app needs the one-time setup first.';

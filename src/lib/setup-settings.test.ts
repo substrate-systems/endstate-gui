@@ -144,6 +144,8 @@ describe('settings that cannot come', () => {
     }
     // The engine has looked at the plan already for settings that it cannot compare.
     expect(whyOf('skipped', 'target_not_detected', arrives, { resolution: 'legacy_unverified' })).toBeTruthy();
+    // It does not count an app that comes after the one-time setup, as on a computer that has no package manager for it yet.
+    expect(whyOf('skipped', 'target_not_detected', waits, { resolution: 'legacy_unverified' })).toBeUndefined();
   });
 
   it('are those whose id a list cannot carry, or that have the name of another thing in it', () => {
