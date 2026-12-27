@@ -127,9 +127,7 @@ const settingRows = (page: Page) => openSetupPart(page, /the other settings/);
 test.describe('Setup activity feed — restore & app row presentation', () => {
   test('restore rows are friendly and single, app rows do not duplicate across phases', async ({ page }) => {
     await installRestoreMock(page, { dryRunSetting: false });
-    await openSetupOf(page);
-
-    await runSetup(page);
+    await applyWithSettings(page);
     // The app streamed under its package in two phases, and the last answer names it by its id in the setup.
     await expect(page.getByRole('button', { name: /^WinDirStat, / })).toHaveCount(1);
 

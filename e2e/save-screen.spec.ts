@@ -127,7 +127,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await page.setViewportSize(size);
     await openSave(page, lockedWith(30), { native: true });
     await leaveOut(page, 'Example App 2');
-    await saveCapture(page);
+    await saveCapture(page, 'Saved, but not everything');
     await expect(page.getByTestId('save-receipt-name')).toBeVisible();
     const line = page.locator('summary, button').filter({ hasText: 'You left out 1' });
     const buttons = page.getByTestId('step-buttons');
