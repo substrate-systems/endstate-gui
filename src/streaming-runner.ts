@@ -1,4 +1,5 @@
 import { invoke, listen } from './lib/tauri-bridge';
+import { withoutIcons } from './lib/png-icon';
 import { EndstateEnvelope } from './types';
 import { AppSettings } from './settings';
 import {
@@ -31,6 +32,9 @@ export interface RunResult<T> {
 let globalSpawnCounter = 0;
 const activeSpawns = new Map<string, { runId: string; command: string; startTime: number }>();
 
+/** A file of a development build. Its content never holds the icons of an answer. */
+const writeDebugFile = (filename: string, content: string) => invoke<string>('write_text_file_debug', { filename, content: withoutIcons(content) });
+
 /**
  * Options for streaming execution.
  */
@@ -39,6 +43,8 @@ export interface StreamingOptions {
   enableNdjsonEvents?: boolean;
   /** Callback for NDJSON events (only called if enableNdjsonEvents is true) */
   onNdjsonEvent?: NdjsonEventCallback;
+  /** Also pass on an item event whose status this app does not know. */
+  anyItemStatus?: boolean;
 }
 
 export async function runEndstateStreaming<T>(
@@ -87,13 +93,13 @@ export async function runEndstateStreaming<T>(
     }
   }
 
-  const eventChannel = `endstate-stream-${Date.now()}`;
+  const eventChannel = `endstate-stream-${Date.now()}-${++globalSpawnCounter}`;
   let stdoutBuffer = '';
   let stderrBuffer = '';
   let exitCode = -1;
   
   // NDJSON event parsing from stderr
-  const ndjsonBuffer = new StreamingEventBuffer();
+  const ndjsonBuffer = new StreamingEventBuffer({ anyItemStatus: options?.anyItemStatus });
   const ndjsonEvents: NdjsonEvent[] = [];
   const enableNdjson = options?.enableNdjsonEvents ?? false;
   const onNdjsonEvent = options?.onNdjsonEvent;
@@ -181,10 +187,7 @@ export async function runEndstateStreaming<T>(
     
     // Write full stdout to debug file
     const debugTimestamp = Date.now();
-    invoke<string>('write_text_file_debug', {
-      filename: `ts-stdout-${command}-${debugTimestamp}.txt`,
-      content: `=== TS STDOUT BUFFER (${stdout.length} chars) ===\n${stdout}`
-    }).catch(e => console.error('[DEBUG] Failed to write stdout debug file:', e));
+    writeDebugFile(`ts-stdout-${command}-${debugTimestamp}.txt`, `=== TS STDOUT BUFFER (${stdout.length} chars) ===\n${stdout}`).catch(e => console.error('[DEBUG] Failed to write stdout debug file:', e));
   }
 
   // Extract last JSON object from stdout (engine may output logs before JSON)
@@ -202,10 +205,7 @@ export async function runEndstateStreaming<T>(
             
             // Write JSON candidate to debug file BEFORE parsing
             const debugTimestamp = Date.now();
-            invoke<string>('write_text_file_debug', {
-              filename: `ts-json-candidate-${command}-${debugTimestamp}.txt`,
-              content: `=== JSON CANDIDATE (line ${i}, ${jsonCandidate.length} chars) ===\n${jsonCandidate}`
-            }).catch(e => console.error('[DEBUG] Failed to write json candidate debug file:', e));
+            writeDebugFile(`ts-json-candidate-${command}-${debugTimestamp}.txt`, `=== JSON CANDIDATE (line ${i}, ${jsonCandidate.length} chars) ===\n${jsonCandidate}`).catch(e => console.error('[DEBUG] Failed to write json candidate debug file:', e));
           }
           try {
             const parsed = JSON.parse(jsonCandidate);
@@ -220,10 +220,7 @@ export async function runEndstateStreaming<T>(
                 
                 // Write parsed envelope to debug file
                 const debugTimestamp = Date.now();
-                invoke<string>('write_text_file_debug', {
-                  filename: `ts-parsed-envelope-${command}-${debugTimestamp}.json`,
-                  content: JSON.stringify(envelope, null, 2)
-                }).catch(e => console.error('[DEBUG] Failed to write parsed envelope debug file:', e));
+                writeDebugFile(`ts-parsed-envelope-${command}-${debugTimestamp}.json`, JSON.stringify(envelope, null, 2)).catch(e => console.error('[DEBUG] Failed to write parsed envelope debug file:', e));
               }
               break; // Successfully parsed valid envelope, stop searching
             }
@@ -234,10 +231,7 @@ export async function runEndstateStreaming<T>(
               
               // Write parse error to debug file
               const debugTimestamp = Date.now();
-              invoke<string>('write_text_file_debug', {
-                filename: `ts-parse-error-${command}-${debugTimestamp}.txt`,
-                content: `=== PARSE ERROR at line ${i} ===\nError: ${parseErr}\n\nCandidate:\n${jsonCandidate}`
-              }).catch(e => console.error('[DEBUG] Failed to write parse error debug file:', e));
+              writeDebugFile(`ts-parse-error-${command}-${debugTimestamp}.txt`, `=== PARSE ERROR at line ${i} ===\nError: ${parseErr}\n\nCandidate:\n${jsonCandidate}`).catch(e => console.error('[DEBUG] Failed to write parse error debug file:', e));
             }
             continue;
           }
