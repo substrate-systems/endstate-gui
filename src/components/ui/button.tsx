@@ -10,7 +10,7 @@ const buttonVariants = cva(
       variant: {
         primary: 'bg-primary text-primary-foreground ring-1 ring-primary/30 hover:bg-primary/90 hover:ring-primary/50',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-accent/10 hover:text-accent-foreground',
+        ghost: 'hover:bg-accent/10 hover:text-foreground',
         danger: 'bg-danger text-danger-foreground hover:bg-danger/90',
         // Inline text link. font-normal neutralizes the base font-medium so it
         // reads as a link, not a button; callers that want a heavier link

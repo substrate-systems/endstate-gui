@@ -1,5 +1,4 @@
-import { ReactNode } from 'react';
-import markUrl from '../../../assets/brand/mark-sidebar.svg?url';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FileText,
@@ -9,8 +8,11 @@ import {
   HardDrive,
   PanelLeftOpen,
   PanelLeftClose,
-  ArrowLeft
+  ArrowLeft,
+  MonitorCheck,
+  History
 } from 'lucide-react';
+import { BrandMark } from '@/components/ui/brand-mark';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
@@ -19,7 +21,7 @@ interface NavIndicator {
   tooltip?: string;
 }
 
-type PageType = 'landing' | 'save' | 'setup' | 'report' | 'settings' | 'auth' | 'backup';
+type PageType = 'landing' | 'save' | 'setup' | 'manage' | 'report' | 'settings' | 'auth' | 'backup';
 
 interface AppShellProps {
   children: ReactNode;
@@ -34,6 +36,8 @@ interface AppShellProps {
   onToggleSidebar: () => void;
   previousPage?: PageType | null;
   onBack?: () => void;
+  /** The history of the page Manage. Absent when there is none to show. */
+  history?: { open: boolean; onOpenChange: (open: boolean) => void };
   /** When true, show the Backup entry in the sidebar (gated on
    *  `capabilities.features.hostedBackup.supported`). */
   showBackupNav?: boolean;
@@ -52,11 +56,24 @@ export function AppShell({
   onToggleSidebar,
   previousPage,
   onBack,
+  history,
   showBackupNav,
 }: AppShellProps) {
-  // ADR-001: Intent pages (landing, save, setup) use full viewport — no sidebar or navigation chrome
-  const isIntentPage = currentPage === 'landing' || currentPage === 'save' || currentPage === 'setup';
+  const historyButton = useRef<HTMLButtonElement>(null);
+  // The way back leads to the button that opened the history.
+  const historyOpen = history?.open ?? false;
+  const wasOpen = useRef(historyOpen);
+  useEffect(() => {
+    if (wasOpen.current && !historyOpen) historyButton.current?.focus();
+    wasOpen.current = historyOpen;
+  }, [historyOpen]);
+
+  // ADR-001: Intent pages (landing, save, setup, manage) use full viewport — no sidebar or navigation chrome
+  const isIntentPage = currentPage === 'landing' || currentPage === 'save' || currentPage === 'setup' || currentPage === 'manage';
   const showSidebar = sidebarVisible && !isIntentPage;
+  // These flows draw their own bar, because their way back depends on the step.
+  const ownBar = currentPage === 'save' || currentPage === 'setup';
+  const wholeArea = ownBar || currentPage === 'manage';
 
   const navItems = [
     { id: 'landing' as const, label: 'Home', icon: Home },
@@ -81,7 +98,7 @@ export function AppShell({
           >
             <div className="p-6 border-b border-border min-w-[256px]">
               <div className="flex items-center gap-3">
-                <img src={markUrl} className="h-6 w-6 flex-shrink-0" alt="" aria-hidden="true" />
+                <BrandMark className="h-6 w-6 flex-shrink-0" />
                 <span className="text-xl font-semibold tracking-tight leading-none text-primary">Endstate</span>
               </div>
             </div>
@@ -141,8 +158,8 @@ export function AppShell({
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Topbar - hidden on landing page (ADR-001: full viewport, no chrome) */}
-        {currentPage !== 'landing' && (
-          <header className="h-16 border-b border-border bg-panel px-6 flex items-center justify-between">
+        {currentPage !== 'landing' && !ownBar && (
+          <header className="relative h-16 shrink-0 border-b border-border bg-panel px-6 flex items-center justify-between">
             <div className="flex items-center gap-4">
               {/* Back button - shown when navigated from Overview */}
               {!showSidebar && !isIntentPage && previousPage && onBack && (
@@ -180,8 +197,21 @@ export function AppShell({
                   <PanelLeftClose className="h-4 w-4" />
                 </Button>
               )}
+              {/* Manage has its way back in the bar, and its name in the middle. */}
+              {currentPage === 'manage' && (
+                <>
+                  <Button variant="ghost" size="sm" onClick={() => (historyOpen ? history!.onOpenChange(false) : onNavigate('landing'))} className="-ml-3 gap-2" data-testid="manage-back">
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span className="text-sm">Back</span>
+                  </Button>
+                  <div className="pointer-events-none absolute inset-x-0 flex items-center justify-center gap-2.5 font-semibold">
+                    {historyOpen ? <History className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" /> : <MonitorCheck className="h-[18px] w-[18px] text-manage" aria-hidden="true" />}
+                    {historyOpen ? 'History' : pageTitle}
+                  </div>
+                </>
+              )}
               <div>
-                {pageTitle && (
+                {pageTitle && currentPage !== 'manage' && (
                   <h2 className="text-lg font-semibold">{pageTitle}</h2>
                 )}
                 {pageSubtitle && (
@@ -192,6 +222,12 @@ export function AppShell({
 
             <div className="flex items-center gap-2">
               {actions}
+              {currentPage === 'manage' && history && !historyOpen && (
+                <Button ref={historyButton} variant="ghost" size="sm" onClick={() => history.onOpenChange(true)} className="gap-2" data-testid="manage-history">
+                  <History className="h-4 w-4" aria-hidden="true" />
+                  <span className="text-sm">History</span>
+                </Button>
+              )}
               {/* Settings access on intent flow pages */}
               {isIntentPage && (
                 <Button
@@ -223,8 +259,12 @@ export function AppShell({
 
         {/* Content Area */}
         <main className="flex-1 overflow-auto">
-          <div className={isIntentPage ? 'max-w-4xl mx-auto p-6' : 'max-w-3xl mx-auto p-6'}>
-            <div>
+          <div className={
+            wholeArea ? 'h-full'
+              : currentPage === 'landing' ? 'max-w-5xl mx-auto p-6'
+              : isIntentPage ? 'max-w-4xl mx-auto p-6' : 'max-w-3xl mx-auto p-6'
+          }>
+            <div className={wholeArea ? 'h-full' : undefined}>
               {children}
             </div>
           </div>

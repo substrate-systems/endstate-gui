@@ -12,9 +12,9 @@ const iconMap = {
 };
 
 const colorMap = {
-  success: 'text-green-600 dark:text-green-400',
-  warn: 'text-yellow-600 dark:text-yellow-400',
-  error: 'text-red-600 dark:text-red-400',
+  success: 'text-status-success',
+  warn: 'text-status-warning',
+  error: 'text-status-danger',
 };
 
 export function InlineFeedbackPopover({ feedback }: InlineFeedbackPopoverProps) {
