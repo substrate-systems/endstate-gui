@@ -48,6 +48,18 @@ export default {
           DEFAULT: 'hsl(var(--danger))',
           foreground: 'hsl(var(--danger-foreground))',
         },
+        // The colour of the flow on the screen, from `.tone-save` or `.tone-setup` (globals.css).
+        // `solid` and `deep` go under white text.
+        tone: {
+          DEFAULT: 'hsl(var(--tone))',
+          solid: 'hsl(var(--tone-solid))',
+          deep: 'hsl(var(--tone-deep))',
+        },
+        // Purple of "Manage this computer". `solid` goes under white text.
+        manage: {
+          DEFAULT: 'hsl(var(--phase-manage))',
+          solid: 'hsl(var(--manage-solid))',
+        },
         // Status text and labels on result, preview and restore rows
         // (getColorClasses). Text only: fills keep the semantic tokens above.
         status: {
