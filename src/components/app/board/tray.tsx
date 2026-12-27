@@ -36,7 +36,7 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, onOpen }
       type="button"
       data-app={item.key}
       data-look={item.look}
-      data-tip={label ? undefined : item.name}
+      data-tip={label ? undefined : [item.name, item.iconNote].filter(Boolean).join(' · ')}
       aria-label={item.spoken}
       aria-haspopup="dialog"
       tabIndex={stop ? 0 : -1}
@@ -49,10 +49,11 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, onOpen }
         dim && !chosen && 'opacity-20',
         chosen && 'z-10',
       )}
-      style={label ? { width: label } : undefined}
+      style={label || item.iconNote ? { width: label ?? Math.max(size, 80) } : undefined}
     >
       <Picture item={item} size={size} chosen={chosen} />
       {label && <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', item.look === 'out' && 'text-muted-foreground')}>{item.name}</span>}
+      {item.iconNote && <span data-icon-note className="mt-1 w-full text-center text-[12px] leading-tight text-muted-foreground [overflow-wrap:anywhere]">{item.iconNote}</span>}
     </button>
   );
 });

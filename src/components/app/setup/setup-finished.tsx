@@ -116,14 +116,18 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   const settings = (result.settings ?? []).filter((row) => wasAsked(row) && !(isLossTold && isLost(row, dryRun)));
   const list = cameBack({ events, sets: resolutions, names, isTry: !!dryRun, isLossTold });
   const isTold = (row: ConfigResolution) => hasPlainEnd(row, !!dryRun) || (isLossTold && isLost(row, dryRun)) || (STAYS_SAVED.has(row.reason) && versions.length > 0);
-  if (list.length + settings.length > 0 || resolutions.some((row) => !isTold(row)) || (showDetails && events.length + resolutions.length > 0)) {
+  const hasSettingsDetails = list.length + settings.length > 0 || resolutions.some((row) => !isTold(row)) || (showDetails && events.length + resolutions.length > 0);
+  const settingsOff = result.settingsStayedOff && (dryRun ? 'The settings stayed off'
+    : `The settings stayed off. To bring them, set up again with “${BRING_SETTINGS_LABEL}” on.`);
+  if (hasSettingsDetails || settingsOff) {
     // The names of apps say more than a count, as long as the list has nothing but these.
     const isAll = ownModules.length === 0 && settings.length === 0 && events.every(({ module }) => module) && resolutions.every(isTold);
     const words = isLossTold ? '' : formatRestoreCounts(counts, { preview: dryRun });
     counted.push({
       id: 'settings', label: 'Settings',
-      text: isLossTold ? 'What happened to the other settings' : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : ranModules.length > 0 || result.settingsStayedOff ? 'What happened to the settings' : 'The settings stayed off'),
-      details: {
+      text: settingsOff || (isLossTold ? 'What happened to the other settings'
+        : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : ranModules.length > 0 ? 'What happened to the settings' : 'The settings stayed off')),
+      details: hasSettingsDetails ? {
         title: 'Settings after this setup',
         content: (
           <div className="space-y-3 text-[13.5px]">
@@ -133,7 +137,7 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
             {events.length > 0 && <DetailsDisclosure title="Every file"><SetupSteps events={sortFailedFirst(events)} /></DetailsDisclosure>}
           </div>
         ),
-      },
+      } : undefined,
     });
   }
   const staying = stayedAfter(result, ranModules);
@@ -230,6 +234,7 @@ export function SetupFinished(props: SetupFinishedProps) {
     <SetupResult
       rows={rows}
       system={system}
+      dryRun={result.dryRun}
       {...verdictOf(rows, result, props.ranModules, props.left, props.versions)}
       onRetry={onLookAgain}
       onCheckAgain={onLookAgain}
@@ -244,10 +249,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       extra={onVerify && check.button}
       crowded={setup.state !== 'none' || declinedSetup}
       above={<>
-        <div className="mx-auto max-w-[680px] space-y-1 break-words text-center text-[13px] text-muted-foreground">
-          <p>Documents, photos, mail, browser bookmarks, browser passwords and app licences are not part of an app setup. Keep the old computer until you have checked the new one.</p>
-          {result.settingsStayedOff && !result.dryRun && <p>The settings stayed off. Turn on “{BRING_SETTINGS_LABEL}” before you set up again.</p>}
-        </div>
+        {result.showMoveReminder && <p className="mx-auto max-w-[680px] break-words text-center text-[13px] text-muted-foreground">Move your documents, photos, mail, browser bookmarks, browser passwords and app licences yourself. Keep the old computer until you have checked the new one.</p>}
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
         {setup.state !== 'none' && (
           <BackendSetupNotice setup={setup} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>

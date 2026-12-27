@@ -12,7 +12,8 @@ import type { SetupAnswer } from './setup-look';
 import { programIdentity, skippedReason } from './setup-reasons';
 import type { SettingsRow } from './setup-settings';
 import { appModuleKey } from './settings-kind';
-import { labelled } from './setup-text';
+import { labelled, plainName } from './setup-text';
+import { splitPackageIdentity } from './source-inventory';
 
 export interface SetupRows {
   /** Every row in the order of the list. `kind` says what a row is. */
@@ -24,6 +25,33 @@ export interface SetupRows {
 interface RowContext {
   configModuleMap?: Record<string, string>;
   dryRun?: boolean;
+}
+
+/** The mapped action has the replacement's name. Inspection names the app that was saved. */
+function savedName(row: ApplyAction, savedApps: SetupAnswer['savedApps']): string | undefined {
+  const candidates = savedApps?.filter(({ manifestAppId }) => manifestAppId === row.id) ?? [];
+  const ref = splitPackageIdentity(row.mapping?.sourceId)?.name.toLowerCase();
+  const byRef = ref ? candidates.filter(({ packageRefs }) => packageRefs.some((name) => name.toLowerCase() === ref)) : [];
+  const names = new Set((byRef.length ? byRef : candidates).map(({ displayName }) => plainName(displayName)).filter(Boolean));
+  return names.size === 1 ? [...names][0] : undefined;
+}
+
+/** What came differently, in the same words for the screen and for comparing two looks. */
+export function appDifference(row: ApplyAction, savedApps?: SetupAnswer['savedApps'], live = false) {
+  const { mapping, status } = row;
+  const isHere = status === 'present' || status === 'installed' || (live && row.addedOnFailure);
+  if (!mapping || row.selected === false || !(isHere || (!live && status === 'to_install'))) return {};
+  const { outcome, alternative, facts, suggestions, note } = mapping;
+  const chosen = alternative ? suggestions?.find(({ id }) => id === alternative) : undefined;
+  // The chosen suggestion has its own facts. The row can still have facts about the old app.
+  const loss = (alternative ? chosen?.facts : facts)?.lose?.trim();
+  return {
+    ...(outcome === 'stand_in' && alternative && { replacement: { original: savedName(row, savedApps) } }),
+    ...(outcome === 'partial' || loss ? { less: {
+      text: status === 'present' ? 'comes with less' : live ? 'came with less' : 'would come with less',
+      reason: loss || note?.trim() || undefined,
+    } } : {}),
+  };
 }
 
 /** An older engine streams the settings that it copies as items, under this start of an id. */

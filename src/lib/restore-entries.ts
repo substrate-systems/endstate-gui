@@ -2,7 +2,7 @@
 import { runEndstateOnce } from './engine-exec';
 import { EngineEnvelopeError } from './engine-envelope-error';
 import type { AppSettings } from '@/settings';
-import type { ApplyAction, CommandWarning, EndstateApplyData, EndstateEnvelope, EndstatePlanData, RestoreEntryRow, StayingItem } from '@/types';
+import type { ApplyAction, CommandWarning, DestinationMapping, EndstateApplyData, EndstateEnvelope, EndstatePlanData, MappingFacts, RestoreEntryRow, StayingItem } from '@/types';
 import { appModuleKey } from './settings-kind';
 import { labelled, oneLine, quotedName } from './setup-text';
 
@@ -29,7 +29,20 @@ function isRow(value: unknown): value is RestoreEntryRow {
     && [row.target, row.otherTarget, row.source, row.sourceLeadsTo, row.pattern, row.data, row.module, row.claimedModule].every(isText);
 }
 
-const isAction = (value: unknown): boolean => typeof (value as Partial<ApplyAction> | null)?.id === 'string';
+const hasReadableLoss = (facts: MappingFacts | undefined): boolean => facts?.lose == null || typeof facts.lose === 'string';
+
+function isMapping(mapping: DestinationMapping | undefined): boolean {
+  return mapping == null || (typeof mapping === 'object'
+    && [mapping.sourceId, mapping.alternative, mapping.note].every(value => value === null || isText(value))
+    && hasReadableLoss(mapping.facts)
+    && (mapping.suggestions == null || (Array.isArray(mapping.suggestions) && mapping.suggestions.every(suggestion =>
+      typeof suggestion?.id === 'string' && hasReadableLoss(suggestion.facts)))));
+}
+
+const isAction = (value: unknown): boolean => {
+  const row = value as Partial<ApplyAction> | null | undefined;
+  return typeof row?.id === 'string' && isMapping(row.mapping);
+};
 
 /** An answer in a shape that the app cannot read is an error: its rows would not be on screen, and still run. */
 function check(isReadable: () => boolean): void {
@@ -54,7 +67,13 @@ const isAnswered = (row: unknown): boolean => typeof (row as { selected?: unknow
 /** The answer of a look, which has every row of the setup and says of each whether the run has it. A setup without apps has an empty list. */
 export function checkPreview(data: EndstateApplyData | undefined): asserts data is EndstateApplyData & { actions: ApplyAction[] } {
   check(() => !!data && Array.isArray(data.actions) && data.actions.every(isAction)
-    && [data.actions, data.restoreEntries, data.configResolutions, data.settings].every(rows => isListOf(rows, isAnswered)) && isListOf(data.restoreEntries, isRow));
+    && [data.actions, data.restoreEntries, data.configResolutions, data.settings].every(rows => isListOf(rows, isAnswered)) && isListOf(data.restoreEntries, isRow)
+    && isListOf(data.warnings ?? undefined, row => typeof (row as CommandWarning | null)?.code === 'string'));
+}
+
+/** Some terminal answers carry no actions, but any that do must have readable rows. */
+export function checkApplyActions(actions: readonly ApplyAction[]): void {
+  check(() => Array.isArray(actions) && actions.every(isAction));
 }
 
 /** Asks the engine what a setup does. It runs nothing of the setup. */

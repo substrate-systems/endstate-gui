@@ -24,6 +24,8 @@ export interface BoardItem {
   spoken: string;
   /** The second line in the list. */
   note?: string;
+  /** A difference that needs a label in the icon view too. */
+  iconNote?: string;
   look: Look;
   /** The tick in the list, when the person can change it there. */
   tick?: { on: boolean; label: string };

@@ -166,12 +166,12 @@ export const appCount = (count: number): string => `${count} ${count === 1 ? 'ap
 export const replacementText = ({ replacement }: SetupRow): string | undefined =>
   replacement && (replacement.original ? `in place of ${quotedName(replacement.original)}` : 'replacement app');
 
-export function appDifferences(rows: readonly SetupRow[]): string {
+export function appDifferences(rows: readonly SetupRow[], ran: boolean): string {
   const replacements = rows.filter(({ replacement }) => replacement).length;
   const less = rows.filter((row) => row.less).length;
   return [
     replacements > 0 && `${replacements} ${replacements === 1 ? 'replacement' : 'replacements'}`,
-    less > 0 && `${less} with less`,
+    less > 0 && `${less} ${ran ? 'came' : less === 1 ? 'comes' : 'come'} with less`,
   ].filter(Boolean).join(' · ');
 }
 
@@ -272,10 +272,12 @@ export function boardItem(row: SetupRow): BoardItem {
   const { one, look } = GROUPS[row.group];
   // The tile says what the person needs for it, and its card says how.
   const more = row.word ?? (row.checksAgain && row.group !== 'out' ? 'Needs the administrator password' : undefined);
+  const replacement = replacementText(row);
   return {
     key: row.key, name: row.name, icon: row.icon, look,
     note: more ?? one.charAt(0).toUpperCase() + one.slice(1),
-    spoken: [row.name, row.also?.length ? `with ${row.also.map(({ name }) => quotedName(name)).join(', ')}` : '', one, more && lowerFirst(more), replacementText(row), row.less?.text].filter(Boolean).join(', '),
+    iconNote: !more && replacement ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : undefined,
+    spoken: [row.name, row.also?.length ? `with ${row.also.map(({ name }) => quotedName(name)).join(', ')}` : '', one, more && lowerFirst(more), replacement, row.less?.text].filter(Boolean).join(', '),
     tick: row.ticked === undefined ? undefined : { on: row.ticked, label: tickLabel(row) },
   };
 }

@@ -61,7 +61,9 @@ describe('SaveFlow Store capture results', () => {
   });
 
   it('says in a note that a package manager is not on this computer, and still says "Saved"', async () => {
-    await scan({ warnings: [{ code: 'optional_driver_unavailable', message: 'Optional capture driver chocolatey is unavailable', driver: 'chocolatey' }] });
+    await scan(answerOf([app('Notes')], [], {
+      warnings: [{ code: 'optional_driver_unavailable', message: 'Optional capture driver chocolatey is unavailable', driver: 'chocolatey' }],
+    }));
     expect(screen.queryByTestId('save-unread')).toBeNull();
     expect(screen.getByRole('button', { name: '1 note' })).toBeVisible();
     await saveNow();

@@ -71,7 +71,7 @@ async function scan() {
 async function scanAndSave() {
   await scan();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await screen.findByRole('heading', { name: 'Saved' });
+  await screen.findByRole('heading', { name: 'Saved, but not everything' });
 }
 
 describe('SaveFlow — post-capture cloud invitation', () => {
@@ -258,7 +258,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       );
       resolveSave({ saved: true, path: 'C:\\out.endstate' });
 
-      await screen.findByRole('heading', { name: 'Saved' });
+      await screen.findByRole('heading', { name: 'Saved, but not everything' });
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
     });
 
@@ -392,7 +392,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       await scanAndSave();
 
       expect(onSaveToFile).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole('heading', { name: 'Saved' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Saved, but not everything' })).toBeInTheDocument();
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
     });
   });
@@ -427,7 +427,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       expect(screen.getByRole('button', { name: /2\s*with settings/ })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-      await screen.findByRole('heading', { name: 'Saved' });
+      await screen.findByRole('heading', { name: 'Saved, but not everything' });
       expect(
         screen.getByText('In the file: 3 apps, 2 with settings, 1 system setting'),
       ).toBeInTheDocument();

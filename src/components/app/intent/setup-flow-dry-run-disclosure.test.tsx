@@ -99,8 +99,7 @@ describe('SetupFlow dry-run disclosure', () => {
 
     expect(await screen.findByText('2 apps are ready to use')).toBeInTheDocument();
     expect(screen.queryByText(/nothing was installed/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Documents, photos, mail, browser bookmarks, browser passwords and app licences are not part of an app setup. Keep the old computer until you have checked the new one.')).toBeVisible();
-    expect(screen.queryByText(/The settings stayed off. Turn on/)).toBeNull();
+    expect(screen.queryByText(/The settings stayed off/)).toBeNull();
   });
 
   it.each([false, true])('names the settings switch after a real setup only when it was offered and left off (on: %s)', async (on) => {
@@ -112,10 +111,24 @@ describe('SetupFlow dry-run disclosure', () => {
     expect(await settingsSwitch()).not.toBeChecked();
     if (on) await bringSettings();
     await install();
-    await screen.findByText(/Keep the old computer until you have checked the new one/);
-    const prompt = screen.queryByText('The settings stayed off. Turn on “Bring the settings” before you set up again.');
+    await screen.findByRole('heading', { name: '2 apps are ready to use' });
+    const prompt = screen.queryByText('The settings stayed off. To bring them, set up again with “Bring the settings” on.');
     if (on) expect(prompt).toBeNull();
     else expect(prompt).toBeVisible();
+  });
+
+  it.each([true, false])('says once that the settings stayed off after a try (details: %s)', async (hasDetails) => {
+    const settings = [{ id: 'volume', appId: 'vlc', moduleId: 'apps.vlc', status: 'skipped', reason: 'restore_disabled' }];
+    const preview = { ...previewResult, restoreEntries: [{ type: 'copy', module: 'apps.vlc', target: 'C:\\Example\\vlc.ini' }] };
+    const result = applyResult({ dryRun: true, ...(hasDetails ? { settings } : {}) });
+    renderWithProviders(<SetupFlow {...baseProps} onPreview={looks(() => preview)} onApply={vi.fn().mockResolvedValue(result)} />);
+
+    await openSetup(mockProfile.name);
+    expect(await settingsSwitch()).not.toBeChecked();
+    await install();
+    expect(await screen.findAllByText('The settings stayed off')).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: 'See them: The settings stayed off' })).toHaveLength(hasDetails ? 1 : 0);
+    expect(screen.queryByText(/To bring them, set up again/)).toBeNull();
   });
 
   it('treats a missing dryRun flag as a real apply', async () => {

@@ -12,7 +12,7 @@ import { ownEntry } from './own-entry';
 import { FIRST_START_SAYS, START_PENDING, START_REASONS, askedVersions, badChoice, besidesTheRow, folderNotes, folderNoteText, twinsIn, waitsForVersion, type AskedVersion } from './saved-versions';
 import { appModuleKey } from './settings-kind';
 import { appBoxes, isOwnTicked, isTicked, lostTicks, waitsForSetup, type AppBox, type SetupChoices } from './setup-choices';
-import { appBlocks, type AppLine } from './setup-rows';
+import { appBlocks, appDifference, type AppLine } from './setup-rows';
 import { adviceText } from './setup-text';
 import { hasOwnPart, isEmptyScope, needsEveryApp, restoresAny, runScope } from './setup-scope';
 import { isUnverified, settingsRows, type SettingsRow } from './setup-settings';
@@ -272,12 +272,11 @@ const stateOf = ({ status, reason, message }: { status: string; reason?: string 
   (status === 'planned' || reason === 'not_checked' ? 'comes' : [status, reason, message]);
 
 /** Everything that the screen says of the run. What the person left out is no part of it. */
-const saidOf = ({ boxes, settings, own, undo, backendSetup, scope }: SetupScreen): string => JSON.stringify([
+const saidOf = ({ boxes, settings, own, undo, backendSetup, scope }: SetupScreen, savedApps: SetupFile['savedApps']): string => JSON.stringify([
   listsOf(scope),
   boxes.filter(({ ticked }) => ticked).flatMap(({ rows }) => allEntries(rows)!).map((entry) => [
     entry.id, entry.name, entry.ref, entry.driver, entry.source, entry.otherSource, networkPlaceOf(entry), entry.version, entry.status, entry.reason, entry.message,
-    entry.mapping?.outcome, entry.mapping?.sourceId, entry.mapping?.alternative, entry.mapping?.facts?.lose, entry.mapping?.note,
-    entry.mapping?.suggestions?.find(({ id }) => id === entry.mapping?.alternative)?.facts?.lose,
+    appDifference(entry, savedApps),
   ]),
   settings.filter(({ id }) => scope.selectedModules.includes(id)).map(({ id, note, partly, asked = [], captures, preferences }) => [
     id, note, partly, asked.map(({ folder, chosen, options }) => [folder, chosen, options.map((option) => option.id)]), captures.map((item) => [item.captureId, item.resolution, stateOf(item)]), preferences.map((item) => [item.id, stateOf(item)]),
@@ -288,7 +287,7 @@ const saidOf = ({ boxes, settings, own, undo, backendSetup, scope }: SetupScreen
 /** For the person, the screen of `next` is another one than that of `shown`. */
 export function saysOther(shown: Look, next: Look, choices: SetupChoices): boolean {
   const [before, after] = [shown, next].map((look) => setupScreen(look, choices));
-  return saidOf(before) !== saidOf(after)
+  return saidOf(before, shown.answer.savedApps) !== saidOf(after, next.answer.savedApps)
     || after.warnings.some(({ message }) => !before.warnings.some((warning) => warning.message === message));
 }
 

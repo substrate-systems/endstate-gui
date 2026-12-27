@@ -77,6 +77,8 @@ interface SetupResultProps {
   heading?: string;
   /** What did not go as asked, besides the apps. Empty when the heading says it. */
   trouble?: string;
+  /** A try still describes the app differences in preview words. */
+  dryRun?: boolean;
   /** What happened with the settings and the files of the setup itself, and what was left as it is. */
   children?: ReactNode;
   /** The same run again, for the apps that failed. */
@@ -102,7 +104,7 @@ interface SetupResultProps {
 }
 
 /** One state for each app after a run, what is left for the person, and the undo of the whole setup. */
-export function SetupResult({ rows: before, system, heading, trouble, children, onRetry, onCheckAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, blocked, extra, above, crowded }: SetupResultProps) {
+export function SetupResult({ rows: before, system, heading, trouble, dryRun, children, onRetry, onCheckAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, blocked, extra, above, crowded }: SetupResultProps) {
   const rows = useMemo(() => asResult(before), [before]);
   const apps = useAppsView(rows);
   const left = trayOrder(rows).filter((row) => LEFT.has(row.group));
@@ -120,7 +122,7 @@ export function SetupResult({ rows: before, system, heading, trouble, children, 
 
   return (
     <Column onKeyDown={apps.onKeyDown} data-testid="setup-result">
-      <AppsHeading apps={apps} rows={rows} sub={sub} system={system} step="result" crowded={crowded}>{heading ?? resultHeadingOf(rows)}</AppsHeading>
+      <AppsHeading apps={apps} rows={rows} sub={sub} system={system} step="result" dryRun={dryRun} crowded={crowded}>{heading ?? resultHeadingOf(rows)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="The result" onOpenLink={onOpenLink} />
       {children}
       {left.length + absent.length > 0 && <LeftForYou rows={[...left, ...absent]} blocked={blocked} onRetry={onRetry} onCheckAgain={onCheckAgain} onOpen={(key) => apps.set({ open: { key, at: 'left' } })} />}

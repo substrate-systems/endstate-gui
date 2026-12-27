@@ -70,7 +70,7 @@ describe('SetupFlow — per-app picker', () => {
   });
 
   it('names the replacement and what it leaves out before and after the install', async () => {
-    const loss = 'The macro recorder and the saved macros stay behind.';
+    const loss = 'Macros that use `record` stay behind.';
     const replacement: ApplyAction = {
       id: 'editor', name: 'Kate', ref: 'org.kde.kate', driver: 'flatpak', status: 'to_install',
       mapping: {
@@ -92,19 +92,22 @@ describe('SetupFlow — per-app picker', () => {
         actions: [{ ...replacement, status: 'installed' }, { ...partial, status: 'failed', reason: 'install_failed' }],
       }),
     });
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 replacement · 2 with less');
+    expect(screen.getByRole('heading', { level: 1, name: '2 apps are ready to install' })).toBeVisible();
+    expect(screen.getByText('1 replacement · 2 come with less')).toBeVisible();
     expect(within(rowOf('Kate')).getByText('in place of “Notepad++”')).toBeVisible();
     expect(within(rowOf('Paint')).getByText('would come with less')).toBeVisible();
 
     await install();
-    expect(await screen.findByText('1 replacement · 1 with less')).toBeVisible();
+    expect(await screen.findByText('1 replacement · 1 came with less')).toBeVisible();
     await showList();
     const kate = screen.getByRole('button', { name: /^Kate, .*in place of “Notepad\+\+”, came with less$/ });
     expect(within(rowOf('Kate')).getByText('came with less')).toBeVisible();
     expect(within(rowOf('Paint')).queryByText(/with less/)).toBeNull();
     act(() => kate.focus());
     await userEvent.keyboard('{Enter}');
-    expect(within(screen.getByRole('dialog')).getByText(loss)).toBeVisible();
+    const card = within(screen.getByRole('dialog'));
+    expect(card.getByText('record').tagName).toBe('CODE');
+    expect(card.queryByText(loss)).toBeNull();
     await userEvent.keyboard('{Escape}');
     expect(kate).toHaveFocus();
   });

@@ -4,7 +4,7 @@ import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, PortableSetti
 import { SetupSettingResults } from '../intent/destination-setup-details';
 import { UndoFacts } from '../intent/undo-facts';
 import {
-  asked, finishesRestore, PACKAGE_LEFT, previewRunFiles, revertChanges, rollbackCanRun, rollbackHasChanges, rollbackNotes, runChangedApps, undoRunFiles,
+  asked, finishesRestore, PACKAGE_LEFT, previewRunFiles, revertChanges, rollbackCanRun, rollbackHasChanges, rollbackNotes, rollbackWarnings, runChangedApps, undoRunFiles,
   type FilesUndo, type RevertResult,
 } from '@/lib/run-undo';
 import { engineRefusal, refusalText } from '@/lib/undo-refusal';
@@ -60,6 +60,7 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
   const [files, setFiles] = useState<FilesUndo | null>(() => initialRevert && runId ? previewRunFiles(initialRevert, runId, restored, initialRollback) : null);
   const beforePreview = useRef<{ rollback: typeof rollback; appsTried: boolean; files: FilesUndo | null; previewed: boolean } | null>(null);
   const data = rollback?.envelope?.data;
+  const warnings = rollbackWarnings(data);
   const appsReady = !appsTried && rollbackCanRun(rollback);
   // With `revert` at hand, a run with nothing for `rollback` is no failure: it only restored files.
   const appsNone = !!onRevert && !appsTried && rollback?.envelope?.error?.code === 'GENERATION_NOT_FOUND' && !runChangedApps(actions, settings);
@@ -124,7 +125,7 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
       setFiles(nextFiles);
       const next = resultOf(nextRollback, nextTried, nextFiles, !dryRun);
       const apps = next.apps === 'undone' || (next.apps === 'closed' && appsReady
-        && nextRollback?.envelope?.data?.warnings?.some(({ code }) => code === PACKAGE_LEFT));
+        && rollbackWarnings(nextRollback?.envelope?.data).some(({ code }) => code === PACKAGE_LEFT));
       const reverted = next.settings === 'undone';
       if (!dryRun && (apps || reverted)) onUndone?.();
     } finally {
@@ -173,13 +174,13 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
           )}
           {appsPreview && data?.warning && <p>{asLine(data.warning)}</p>}
           {/* Both looks can name the same interrupted restore. */}
-          {rollbackNotes(appsPreview).filter(note => !fileFacts.some(({ text }) => text === note)).map(note => <p key={note}>{asLine(note)}</p>)}
+          {rollbackNotes(appsPreview, packageName).filter(note => !fileFacts.some(({ text }) => text === note)).map(note => <p key={note}>{asLine(note)}</p>)}
           {/* The engine's native generation names (a number, "previous", "empty") mean nothing to a person; the apps above name each removal. */}
           {appsPreview && data?.toNative && !data.partial && (
-            <p>{data.warnings?.some(({ code }) => code === PACKAGE_LEFT) ? 'The other packages' : 'Packages'} return to their state before this setup</p>
+            <p>{warnings.some(({ code }) => code === PACKAGE_LEFT) ? 'The other packages' : 'Packages'} return to their state before this setup</p>
           )}
           {appsPreview && data?.failedRefs?.map(ref => <p key={ref}>Cannot remove · {packageName(ref)}</p>)}
-          <SetupSettingResults actions={actions} items={saidSettings(data?.settings, data?.warnings, true)} undo />
+          <SetupSettingResults actions={actions} items={saidSettings(data?.settings, warnings, true)} undo />
           {filesPreview && (
             <div className="space-y-1">
               {filesPreview.state === 'held' && <p>Restored settings and files are not part of this undo</p>}

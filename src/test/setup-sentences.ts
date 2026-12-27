@@ -23,6 +23,10 @@ export interface ModelApp {
   answer?: 'taken' | 'left';
   /** The engine names other apps for it, also after a no. */
   offers: boolean;
+  /** The answer shows a replacement. Its original name is optional. */
+  replacement?: { original?: string };
+  /** The answer says that some parts or features do not come. */
+  less?: boolean;
   /** Nobody could look at it, so nobody knows whether it can come. */
   unseen: boolean;
   /** No run installs it. A run can look at its place on a network. */
@@ -99,6 +103,7 @@ export type Place = keyof typeof PLACES;
 export const PLACES = {
   heading: 'Title',
   line: 'Line below the title',
+  differences: 'App differences below the title',
   count: 'Counts below the apps',
   group: 'Title of a group in the list',
   app: 'Below an app, on its card and for a screen reader',
@@ -130,7 +135,7 @@ const ENDS: Record<End, State> = { installed: 'installed', restart: 'restart', f
 /** The run gets it. */
 export const isAsked = (app: ModelApp): boolean => ['ready', 'unchecked'].includes(stateBefore(app));
 const isLookedFor = (app: ModelApp): boolean => app.network && stateBefore(app) === 'self';
-export function stateOf(world: World, app: ModelApp): State {
+export function stateOf(world: Pick<World, 'when'>, app: ModelApp): State {
   if (world.when !== 'after') return stateBefore(app);
   if (isAsked(app)) return ENDS[app.end];
   const before = stateBefore(app);
@@ -142,6 +147,9 @@ const count = (world: World, ...states: State[]): number => inState(world, ...st
 const isBefore = ({ when }: World): boolean => when === 'before';
 const isAfter = ({ when }: World): boolean => when === 'after';
 const isDuring = ({ when }: World): boolean => when === 'during';
+
+const countDifferences = (world: World, field: 'replacement' | 'less'): number =>
+  world.apps.filter(app => app[field]).length;
 
 const coming = ({ sets, restores }: World): ModelSet[] => (restores ? sets.filter(({ ticked, comes }) => ticked && comes !== 'none') : []);
 const usable = ({ sets }: World): ModelSet[] => sets.filter(({ works }) => works);
@@ -285,6 +293,15 @@ const factsOf = (w: World): ModelSet[][] => Object.values(FACTS).map((fact) => f
 const isFolded = (w: World): boolean => isBefore(w) && factsOf(w).length > 2;
 
 export const SENTENCES: Sentence[] = [
+  { says: '{n} {replacement|replacements}', where: 'differences', when: 'So many apps come in place of another app', holds: (w, { n }) => n > 0 && n === countDifferences(w, 'replacement'), must: (w) => (isBefore(w) || isAfter(w)) && countDifferences(w, 'replacement') > 0 },
+  { says: '1 comes with less', where: 'differences', when: 'Before the run, one app comes with a known loss', holds: (w) => isBefore(w) && countDifferences(w, 'less') === 1, must: (w) => isBefore(w) && countDifferences(w, 'less') === 1 },
+  { says: '{n} come with less', where: 'differences', when: 'Before the run, several apps come with a known loss', holds: (w, { n }) => isBefore(w) && n > 1 && n === countDifferences(w, 'less'), must: (w) => isBefore(w) && countDifferences(w, 'less') > 1 },
+  { says: '{n} came with less', where: 'differences', when: 'After the run, so many apps came with a known loss', holds: (w, { n }) => isAfter(w) && n > 0 && n === countDifferences(w, 'less'), must: (w) => isAfter(w) && countDifferences(w, 'less') > 0 },
+  { says: 'In place of “{name}”', where: 'app', when: 'The app replaces the named app in the save', holds: (_w, { name }, app) => app?.replacement?.original === name },
+  { says: 'Replacement app', where: 'app', when: 'The app replaces an app whose saved name is unavailable', holds: (_w, _said, app) => !!app?.replacement && !app.replacement.original },
+  { says: 'Would come with less', where: 'app', when: 'The app has a known loss and is waiting to be installed', holds: (w, _said, app) => isBefore(w) && !!app?.less && stateOf(w, app) === 'ready' },
+  { says: 'Came with less', where: 'app', when: 'The app is here after an install and has a known loss', holds: (w, _said, app) => isAfter(w) && !!app?.less && ['installed', 'restart', 'flawed'].includes(stateOf(w, app)) },
+  { says: 'Comes with less', where: 'app', when: 'The app was already here and has a known loss', holds: (w, _said, app) => !!app?.less && stateOf(w, app) === 'here' },
   // Before a run.
   { says: '{n} {app is|apps are} ready to install', where: 'heading', when: 'A run installs so many apps, and the look failed at none', holds: (w, { n }) => isBefore(w) && n === count(w, 'ready') && count(w, 'unchecked') === 0 },
   { says: '{n} {app is|apps are} ready to install, {m} could not be checked', where: 'heading', when: 'The same, and the look failed at `{m}` more', holds: (w, { n, m }) => isBefore(w) && n === count(w, 'ready') && m === count(w, 'unchecked') },
@@ -389,6 +406,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'What happened to the other settings', where: 'settings', when: 'A setting that the person ticked did not come back, and a line has it with its reason. The list has the others', holds: notAllBack },
   { says: '{n} more things to know', where: 'settings', when: 'The result has more than two of these lines, so this one stands for all after the first. Its list has each of them', holds: (w, { n }) => isAfter(w) && n > 1 },
   { says: 'The settings stayed off', where: 'settings', when: 'The run was about no settings', holds: (w) => isAfter(w) && !wantsSettings(w) },
+  { says: 'To bring them, set up again with “Bring the settings” on.', where: 'settings', when: 'The switch was available and stayed off for a real run', holds: (w) => isAfter(w) && !w.restores && usable(w).length > 0 },
   { says: 'Not everything came back: {names}', where: 'settings', when: 'There is more than a person reads at once, so one line has the names, and a list the sentences of this table', holds: (w, { names }) => countNamed(names) === allLost(w).length && names.every((name) => /^\d+ others$/.test(name) || allLost(w).includes(name)) },
   { says: 'The list says why, and what to do', where: 'settings', when: 'After this', holds: notAllBack },
   { says: 'Endstate did not say whether everything came back: {names}', where: 'settings', when: 'The same, when the answer has another word for each of them than the ends of a run', holds: () => false },

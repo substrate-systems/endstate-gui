@@ -338,7 +338,7 @@ describe('the file', () => {
     expect(await screen.findByText('laptop.endstate is already there')).toBeVisible();
     expect(props.onSaveToFile).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Keep both' }));
-    await screen.findByRole('heading', { name: 'Saved' });
+    await screen.findByRole('heading', { name: 'Saved, but not everything' });
     expect(props.onSaveToFile).toHaveBeenCalledWith(expect.anything(), { fileName: 'laptop-2.endstate', place: 'folder' });
   });
 
@@ -347,7 +347,7 @@ describe('the file', () => {
     fireEvent.change(nameField(), { target: { value: 'laptop' } });
     fireEvent.click(saveButton());
     fireEvent.click(await screen.findByRole('button', { name: 'Replace it' }));
-    await screen.findByRole('heading', { name: 'Saved' });
+    await screen.findByRole('heading', { name: 'Saved, but not everything' });
     expect(props.onSaveToFile).toHaveBeenCalledWith(expect.anything(), { fileName: 'laptop.endstate', place: 'folder' });
   });
 

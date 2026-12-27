@@ -12,11 +12,10 @@ import { appModuleKey } from '@/lib/settings-kind';
 import { waitsForSetup, type AppBox } from '@/lib/setup-choices';
 import type { SettingsLine, SetupAnswer, SetupScreen } from '@/lib/setup-look';
 import { cannotSeeWhether, engineNote, programIdentity, programNames, NEEDS_SETUP, skippedReason } from '@/lib/setup-reasons';
-import type { AppLine } from '@/lib/setup-rows';
+import { appDifference, type AppLine } from '@/lib/setup-rows';
 import { asLine, oneLine, plainName, quotedName, withQuotedTexts } from '@/lib/setup-text';
 import { LEAVE_OUT, type SetupChoice, type SetupGroup, type SetupLine, type SetupOption, type SetupRow, TAKE_BACK } from './rows';
 import { ownEntry } from '@/lib/own-entry';
-import { splitPackageIdentity } from '@/lib/source-inventory';
 
 /** One app, with what a press on it changes. */
 export interface AppRow extends SetupRow {
@@ -47,33 +46,6 @@ const factsOf = (facts: MappingFacts | undefined): Partial<SetupOption> => ({
   what: oneLine(facts?.what) || undefined, lose: oneLine(facts?.lose) || undefined, need: oneLine(facts?.need) || undefined,
   todo: oneLine(facts?.do) || undefined, risk: oneLine(facts?.risk) || undefined,
 });
-
-/** The mapped action has the replacement's name. Inspection names the app that was saved. */
-function savedName(row: ApplyAction, savedApps: AppRowsInput['answer']['savedApps']): string | undefined {
-  const candidates = savedApps?.filter(({ manifestAppId }) => manifestAppId === row.id) ?? [];
-  const ref = splitPackageIdentity(row.mapping?.sourceId)?.name.toLowerCase();
-  const byRef = ref ? candidates.filter(({ packageRefs }) => packageRefs.some((name) => name.toLowerCase() === ref)) : [];
-  const names = new Set((byRef.length ? byRef : candidates).map(({ displayName }) => plainName(displayName)).filter(Boolean));
-  return names.size === 1 ? [...names][0] : undefined;
-}
-
-function differencesOf(row: ApplyAction, { answer, live }: Pick<AppRowsInput, 'answer' | 'live'>): Pick<SetupRow, 'replacement' | 'less'> {
-  const { mapping, status } = row;
-  const isHere = status === 'present' || status === 'installed' || (live && row.addedOnFailure);
-  if (!mapping || row.selected === false || !(isHere || (!live && status === 'to_install'))) return {};
-  const { outcome, alternative, facts, suggestions, note } = mapping;
-  const replacement = outcome === 'stand_in' && !!alternative;
-  const chosen = alternative ? suggestions?.find(({ id }) => id === alternative) : undefined;
-  // The chosen suggestion has its own facts. The row can still have facts about the old app.
-  const loss = (alternative ? chosen?.facts : facts)?.lose?.trim();
-  return {
-    ...(replacement && { replacement: { original: savedName(row, answer.savedApps) } }),
-    ...(outcome === 'partial' || loss ? { less: {
-      text: status === 'present' ? 'comes with less' : live ? 'came with less' : 'would come with less',
-      reason: loss || note?.trim() || undefined,
-    } } : {}),
-  };
-}
 
 /** What a person can choose for an app, and the question that it answers. */
 interface Question { group: 'replace' | 'licence' | 'self' | 'out'; choice: SetupChoice }
@@ -295,7 +267,7 @@ export function appRows({ screen, setup, answer, matches, system, restores, live
     return {
       key: count === 1 ? row.id : `${row.id} ${count}`,
       action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId,
-      ...((group === 'ready' || group === 'here' || (live && row.addedOnFailure)) && differencesOf(row, { answer, live })),
+      ...((group === 'ready' || group === 'here' || (live && row.addedOnFailure)) && appDifference(row, answer.savedApps, live)),
       what: oneLine(mapping?.facts?.what) || undefined,
       word: row.thisApp ? THIS_APP_TEXT.replace(/\.$/, '') : isBehindSetup && home === 'ready' ? 'Needs the one-time setup first'
         // The title of its group says that the look failed. Only a reason is news.

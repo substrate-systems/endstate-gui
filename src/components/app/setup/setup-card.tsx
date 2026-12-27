@@ -39,7 +39,7 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, anchor, onC
       {row.replacement && <p className="mt-3.5 text-[14px] [overflow-wrap:anywhere]">{replacementText(row)}</p>}
       {row.less && (
         <p className="mt-3.5 whitespace-pre-line text-[14px] [overflow-wrap:anywhere]">
-          {row.less.text.charAt(0).toUpperCase() + row.less.text.slice(1)}{lossReason && <span className="block text-muted-foreground">{lossReason}</span>}
+          {row.less.text.charAt(0).toUpperCase() + row.less.text.slice(1)}{lossReason && <span className="block text-muted-foreground"><WithCommands text={lossReason} /></span>}
         </p>
       )}
       {row.what && <p className="mt-3.5 text-[14px] leading-snug text-muted-foreground">{row.what}</p>}

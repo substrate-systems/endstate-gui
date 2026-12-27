@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { moduleName } from './lib/module-names';
 import { asLine } from './lib/setup-text';
 import { answerOf, capabilitiesOf, type FakeEnd, type FakeModule, type FakeSetup, type FileEnd } from './test/fake-setup-engine';
-import { countNamed, hasNoTick, isAsked, leftOut, lostIn, read, SENTENCES, stateBefore, type Claim, type End, type Home, type ModelApp, type ModelSet, type Place, type PlainFile, type Sentence, type World } from './test/setup-sentences';
+import { countNamed, hasNoTick, isAsked, leftOut, lostIn, read, SENTENCES, stateBefore, stateOf, type Claim, type End, type Home, type ModelApp, type ModelSet, type Place, type PlainFile, type Sentence, type World } from './test/setup-sentences';
 import { engine, installSetup, isRun, removeSetup } from './test/setup-app';
 import { act, cleanup, fireEvent, renderWithProviders } from './test/test-utils';
 import type { ApplyAction, DestinationChoices, EndstateApplyData, MappingFacts, RestoreEntryRow } from './types';
@@ -242,11 +242,17 @@ class Computer {
       // After a no, and when the setup did not work, it still needs it.
       const isStill = when === 'after' && oneTime && (seen.setUp === 'no' || this.oneTime === 'fails');
       if (isStill || (oneTime && this.arrived.has(row.id))) return { name: row.name!, also, home: isStill ? 'setup' : 'here', ticked: seen.ticks.get(row.name!), offers: false, unseen: false, network: false, found: false, end: 'installed' };
-      return {
+      const app: ModelApp = {
         ...(oneTime ? { oneTime } : {}),
         name: nameOf(entry, answer), also, home: this.homeOf(entry, isSeen && this.arrived.has(row.id)), ticked: seen.ticks.get(nameOf(entry, answer)), ...(answer ? { answer: 'skip' in answer ? 'left' : 'taken' } : {}),
         offers: asks === 'other', unseen: !oneTime && this.isUnseen(row.id), network: row.reason === 'network_path_not_checked', found: this.onNetwork && isTold, end: this.ends[row.id]?.[0] === 'unsaid' ? 'unsaid' : this.isUnseen(row.id) ? 'failed' : this.ends[row.id]?.[0] ?? 'installed',
       };
+      const state = stateOf({ when }, app);
+      if (answer && (when === 'before' ? state === 'ready' : ['installed', 'restart', 'flawed'].includes(state))) {
+        if ('alternative' in answer) app.replacement = {};
+        app.less = !!app.replacement || 'allowLossy' in answer;
+      }
+      return app;
     });
     const modelOf = (id: string) => apps[this.entries.filter(({ carrier }) => !carrier || !this.has(carrier)).findIndex(({ row }) => row.id === id)];
     const isHere = (id: string) => stateBefore(modelOf(id)) === 'here';
@@ -319,7 +325,7 @@ async function until<T>(what: () => T | null | undefined | false): Promise<T> {
   throw new Error(`never there: ${what}\n${document.body.textContent}`);
 }
 
-const GAPS: Partial<Record<Place, RegExp>> = { line: /^\. /, app: /^, /, settings: /^\.? /, own: /^\.? /, way: /^\. / };
+const GAPS: Partial<Record<Place, RegExp>> = { line: /^\. /, differences: /^ · /, app: /^, /, settings: /^\.? /, own: /^\.? /, way: /^\. / };
 const readSentences = new Set<Sentence>();
 
 /** Whether a line is about the files that the setup writes itself. */
@@ -356,21 +362,24 @@ function claimsOf(world: World, why: (what: string) => string): Claim[] {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(dialog()).toBeNull();
   }
-  const states = all('[data-tray] [data-app], [data-tray] li[data-state]').map((tile): Claim => {
+  const states = all('[data-tray] [data-app], [data-tray] li[data-state]').flatMap((tile): Claim[] => {
     const spokenAs = tile.getAttribute('aria-label')!;
     const its = apps.find(({ name }) => spokenAs.startsWith(`${name}, `));
     if (!its) throw new Error(why(`not in the setup: "${spokenAs}"\n${JSON.stringify(world)}`));
     // While a run works, a tile has the name alone.
     const names = `${[its.name, ...(its.also.length > 0 && !tile.dataset.state ? [`with ${its.also.map((name) => `“${name}”`).join(', ')}`] : [])].join(', ')}, `;
     if (!spokenAs.startsWith(names)) throw new Error(why(`not all the apps of one tile: "${spokenAs}"\n${JSON.stringify(world)}\n${lastLook()}`));
-    return { where: 'app', app: its, text: spokenAs.slice(names.length) };
+    const note = tile.querySelector('[data-icon-note]')?.textContent;
+    return [{ where: 'app', app: its, text: spokenAs.slice(names.length) }, ...(note ? [{ where: 'app' as const, app: its, text: note }] : [])];
   });
   return [
     { where: 'heading', text: title.textContent! }, { where: 'line', text: title.nextElementSibling?.textContent ?? '' },
+    ...texts('differences', '[data-app-differences]'),
     ...texts('count', '[role=group][aria-label="In this setup"] button, [role=group][aria-label="The result"] button'),
     ...texts('group', '[data-tray] h2'), ...states,
     ...all('[data-tick]').map((tick): Claim => { const label = tick.getAttribute('aria-label')!; return { where: 'tick', text: label, app: apps.find(({ name }) => label.includes(name)) }; }),
-    ...parts, ...all('[data-part^=left-]:not([data-part=left-all]) > span').flatMap((part): Claim[] => [part.firstChild!.textContent!, part.querySelector('span')?.textContent ?? ''].map((text) => ({ where: 'settings', text }))), ...texts('button', '[data-testid=step-buttons] [data-row] button'),
+    ...parts, ...texts('settings', '[data-part=settings]:not(:has(button)) > span'),
+    ...all('[data-part^=left-]:not([data-part=left-all]) > span').flatMap((part): Claim[] => [part.firstChild!.textContent!, part.querySelector('span')?.textContent ?? ''].map((text) => ({ where: 'settings', text }))), ...texts('button', '[data-testid=step-buttons] [data-row] button'),
     ...all('section:has(#left-for-you) button').filter((one) => one.textContent !== 'Open').map((one): Claim => ({ where: 'left', text: one.textContent! })),
     ...texts('way', '[data-testid=way-back]'),
   ];
@@ -749,6 +758,8 @@ describe('a run does what the screen shows at the press', () => {
     // are in `App.setup-own-files.test.tsx` too, and those about a first start in `App.setup-versions.test.tsx`. That all
     // apps can be ticked at once when only the files of the setup are is rare by chance: walk 70049 has it.
     expect(SENTENCES.filter((sentence) => !readSentences.has(sentence)).map(({ where, says }) => `${where}: ${says}`)).toEqual([
+      'app: In place of “{name}”',
+      'app: Comes with less',
       'heading: Some settings of {name} are ready',
       'line: Endstate did not say how some settings ended',
       'settings: Some settings of {name} come along',

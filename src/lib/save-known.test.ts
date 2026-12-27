@@ -316,20 +316,21 @@ describe('places that could not be read', () => {
     expect(written(look('failed'), look('succeeded')).unreadWords).toBeNull();
   });
 
-  it('counts the unread apps by source and settings by group in one receipt warning', () => {
-    const before = answerOf([]);
-    const unreadApp = (driver: string, ref: string): CaptureWarning => ({ code: 'capture_app_unreadable', driver, ref, message: `Could not read ${ref}.` });
-    const file = answerOf([], [], { warnings: [
+  it('names each unread app and says once why settings are missing on the receipt', () => {
+    const before = answerOf([app('Notes'), app('Paint', { id: 'Paint', source: 'flatpak' })], [module('Notes')]);
+    const unreadApp: CaptureWarning = { code: 'capture_app_unreadable', driver: 'flatpak', ref: 'Paint', message: 'Could not read Paint.' };
+    const file = answerOf([app('Notes')], [module('Notes')], { warnings: [
       { code: 'winget_source_unavailable', driver: 'winget', source: 'winget', message: 'Winget did not answer.' },
-      unreadApp('flatpak', 'org.example.Notes'), unreadApp('flatpak', 'org.example.Paint'), unreadApp('flatpak', 'org.example.Notes'),
-      unreadApp('chocolatey', 'reader'),
+      unreadApp, unreadApp,
       { code: 'settings_not_saved', moduleId: 'apps.notes', message: 'Some settings of Notes could not be saved.' },
-      { code: 'setting_unreadable', moduleId: 'apps.notes', message: 'An option of Notes could not be read.' },
+      { code: 'settings_path_unsafe', moduleId: 'apps.notes', message: 'A settings file is too large.' },
     ] });
     const save = written(before, file);
     expect(save).toMatchObject({ title: 'Saved, but not everything', whole: false });
-    expect(save.unreadWords).toBe("Endstate couldn't read Winget, 2 apps from Flatpak, 1 app from Chocolatey and all the settings in 1 group");
-    expect(save.notes.some(({ warning }) => warning?.code === 'capture_app_unreadable')).toBe(false);
+    expect(save.unreadWords).toBe("Endstate couldn't read Winget");
+    expect(save.notes.map(({ text }) => text)).toEqual(['Endstate could not read “Paint”, so it is not in the save']);
+    expect(save.gone).toEqual([]);
+    expect(save.missing).toMatchObject([{ name: 'Notes', why: 'Saved in part. They are a link, not an ordinary file, or too large for Endstate.' }]);
     expect(written(before, before).unreadWords).toBeNull();
   });
 });
@@ -367,8 +368,7 @@ describe('a warning', () => {
       ['setting_owner_unavailable', 'Endstate could not tell which copy of the app they belong to'], ['config_secret_scope_conflict', 'A part is left out, because it can hold private data'],
     ]) {
       const look = answerOf([app('Notes')], [module('Notes')], { warnings: [{ code, message: '', moduleId: 'apps.notes' }] });
-      const unread = code === 'settings_not_saved' || code === 'setting_unreadable';
-      expect(written(look, look)).toMatchObject({ title: unread ? 'Saved, but not everything' : 'Saved', whole: false, missing: [{ name: 'Notes', why: `Saved in part. ${words}.` }], notes: [], unsure: [] });
+      expect(written(look, look)).toMatchObject({ title: 'Saved, but not everything', whole: false, missing: [{ name: 'Notes', why: `Saved in part. ${words}.` }], notes: [], unsure: [], unreadWords: null });
     }
     // On Linux the module can have no row of its own.
     const alone: SaveAnswer = { appsIncluded: [app('Notes', { moduleIds: ['apps.notes'] })], configModules: [], modulesWithoutApp: [{ id: 'apps.shell', displayName: 'Shell' }], warnings: [{ code: 'settings_not_saved', message: 'x', moduleId: 'apps.notes' }, { code: 'settings_not_saved', message: 'x', moduleId: 'apps.shell' }] };
@@ -376,9 +376,9 @@ describe('a warning', () => {
   });
 
   it('that settings of an earlier save are gone takes the tick away', () => {
-    expect(save({ code: 'historical_settings_omitted', message: 'The settings of an earlier Home Manager are not in the save.' })).toMatchObject({ title: 'Saved', whole: false, notes: [{ text: expect.stringContaining('Home Manager') }] });
-    expect(save({ code: 'earlier_settings_left_out', message: 'x', moduleId: 'apps.notes' })).toMatchObject({ title: 'Saved', whole: false, unsure: [] });
-    expect(save({ code: 'config_not_carried', message: 'The new save does not have the entry for ./a.conf.' })).toMatchObject({ title: 'Saved', whole: false, unsure: [], notes: [{ text: 'The new save does not have the entry for ./a.conf' }] });
+    expect(save({ code: 'historical_settings_omitted', message: 'The settings of an earlier Home Manager are not in the save.' })).toMatchObject({ title: 'Saved, but not everything', whole: false, notes: [{ text: expect.stringContaining('Home Manager') }] });
+    expect(save({ code: 'earlier_settings_left_out', message: 'x', moduleId: 'apps.notes' })).toMatchObject({ title: 'Saved, but not everything', whole: false, unsure: [] });
+    expect(save({ code: 'config_not_carried', message: 'The new save does not have the entry for ./a.conf.' })).toMatchObject({ title: 'Saved, but not everything', whole: false, unsure: [], notes: [{ text: 'The new save does not have the entry for ./a.conf' }] });
     for (const code of ['store_version_unpinned', 'earlier_settings_kept', 'earlier_settings_unchecked', 'earlier_settings_not_found', 'left_out_joined', 'uncertain_match', 'pinned_version_kept', 'pinned_version_dropped']) expect(save({ code, message: 'x' })).toMatchObject({ whole: true, unsure: [] });
   });
 

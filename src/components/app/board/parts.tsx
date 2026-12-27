@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
  * The heading of a step. It takes the focus when nothing else has it, which is so after a step change
  * took away the button that the person pressed. A screen reader then says where the person is.
  */
-export function StepHeading({ children, sub, step, small = false }: { children: ReactNode; sub?: ReactNode; step: string; /** Where the content below needs the room. */ small?: boolean }) {
+export function StepHeading({ children, sub, afterSub, step, small = false }: { children: ReactNode; sub?: ReactNode; afterSub?: ReactNode; step: string; /** Where the content below needs the room. */ small?: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!document.activeElement || document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
@@ -18,6 +18,7 @@ export function StepHeading({ children, sub, step, small = false }: { children: 
     <div className="text-center">
       <h1 ref={heading} tabIndex={-1} className={cn('break-words font-semibold tracking-[-0.032em] outline-none', small ? 'text-[24px] leading-[1.12] lg:text-[30px] lg:leading-[1.12]' : 'text-[34px] leading-[1.12] lg:text-[46px] lg:leading-[1.12]')}>{children}</h1>
       {sub !== undefined && <p className={cn('mx-auto min-h-[1.4em] max-w-[720px] text-balance text-muted-foreground', small ? 'mt-0.5 text-[14px] leading-snug lg:mt-1 lg:text-[15px] lg:leading-snug' : 'mt-1.5 text-[15px] leading-snug lg:mt-3 lg:text-[17px] lg:leading-snug')}>{sub}</p>}
+      {afterSub}
     </div>
   );
 }

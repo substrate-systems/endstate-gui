@@ -72,14 +72,14 @@ import { folderInWords, isOnOwnDisk } from './lib/save-name';
 import { ManageScreen } from './components/app/manage';
 import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
 import { engineHasCommand, engineTakes } from './lib/manage-capabilities';
-import { noteSave } from './lib/use-saves';
+import { listSaves, noteSave } from './lib/use-saves';
 import { SAVE_CHANGES_SWITCH } from './lib/manage-names';
 import { scheduleNotices } from './lib/schedule-notices';
 import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
 import { moduleNamesOf, needsModuleNames } from './lib/setup-settings';
-import { readSetupPlan } from './lib/restore-entries';
+import { checkApplyActions, checkPreview, readSetupPlan } from './lib/restore-entries';
 import { readProfilePackages } from './lib/profile-packages';
 import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
@@ -2261,14 +2261,18 @@ function AppContent() {
     const previewSuccess = applyResult.envelope?.success === true;
     const previewError = applyResult.envelope?.error;
     const hasConfigTerminalData = (envelopeData?.configResolutions?.length ?? 0) > 0;
-    // Applying a choice replaces the action's name. Keep the saved names before someone picks a replacement.
-    const hasReplacements = envelopeData?.actions?.some(({ mapping }) =>
-      mapping?.outcome === 'stand_in' || mapping?.suggestions?.some(({ sameApp }) => !sameApp));
-    const inspection = !knownFile && envelopeData && state.capabilities?.data?.features?.profileInspection === true && (hasReplacements || needsModuleNames(envelopeData))
-      ? await inspectProfileContents(settings, profilePath).catch(() => undefined)
-      : undefined;
     // A preview that failed can have settings to show, and no apps.
     const answered = previewSuccess || !hasConfigTerminalData ? envelopeData : { ...envelopeData, actions: envelopeData?.actions ?? [] };
+    let inspection;
+    if (!knownFile && (previewSuccess || hasConfigTerminalData) && state.capabilities?.data?.features?.profileInspection === true) {
+      checkPreview(answered);
+      // Applying a choice replaces the action's name. Keep the saved names before someone picks a replacement.
+      const hasReplacements = answered.actions.some(({ mapping }) =>
+        mapping?.outcome === 'stand_in' || mapping?.suggestions?.some(({ sameApp }) => !sameApp));
+      if (hasReplacements || needsModuleNames(answered)) {
+        inspection = await inspectProfileContents(settings, profilePath).catch(() => undefined);
+      }
+    }
     const answer = previewSuccess || hasConfigTerminalData ? answerOf(answered, knownFile ?? {
       ...setupPlan,
       ownWord,
@@ -2608,6 +2612,7 @@ function AppContent() {
     // (`items` belongs to `generations`), so reconciliation silently never ran
     // and stale plan-phase statuses survived into the results screen.
     const envelopeActions = envelopeData?.actions ?? [];
+    checkApplyActions(envelopeActions);
     // One row and one count per app, as in the preview.
     const rows = joinAppActions(envelopeActions, {
       configModuleMap: envelopeData?.configModuleMap,
@@ -2730,6 +2735,11 @@ function AppContent() {
     }
     
     const configModuleMapResult = envelopeData?.configModuleMap;
+    const showMoveReminder = !dryRun && engineHasCommand(state.capabilities?.data, 'saves')
+      && new Set(envelopeActions.filter(({ standsFor, selected }) => !standsFor && selected !== false).map(({ id }) => id)).size > 1
+      // The local list records complete saves made here. A file's location alone says nothing about who made it.
+      && await listSaves(settings).then(({ history }) => history.some(({ file }) =>
+        file && profilePathKey(file) === profilePathKey(profilePath)), () => false);
 
     return {
       success: isSuccess,
@@ -2737,6 +2747,7 @@ function AppContent() {
       // real apply. The engine has always reported this; nothing read it, which
       // is how a dry run rendered as "Setup complete".
       dryRun,
+      showMoveReminder,
       installed, alreadyPresent, failed, skipped,
       profile: profileName,
       appEvents: joinAppEvents(reconciledEvents, rows, envelopeData?.configModuleMap),
