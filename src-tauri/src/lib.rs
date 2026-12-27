@@ -786,6 +786,9 @@ async fn run_endstate_streaming(
     Ok(result)
 }
 
+#[cfg(all(target_os = "linux", any(not(debug_assertions), test)))]
+mod linux_open;
+
 /// Event carrying the file arguments of a *warm* launch to the frontend.
 ///
 /// Emitted from the single-instance callback when the user opens a bundle while
@@ -801,8 +804,7 @@ const OPENED_FILES_EVENT: &str = "endstate://opened-files";
 /// arguments are parked here and the frontend drains them once on mount via
 /// [`take_opened_file_args`].
 ///
-/// Raw argv is handed over verbatim: which arguments actually name an importable
-/// profile is decided by the single shared predicate in
+/// Which arguments actually name an importable profile is decided by the shared predicate in
 /// `src/lib/profile-extensions.ts`, so that rule is never duplicated here.
 #[derive(Default)]
 struct PendingOpenArgs(std::sync::Mutex<Vec<String>>);
@@ -823,7 +825,30 @@ fn take_opened_file_args(pending: State<'_, PendingOpenArgs>) -> Vec<String> {
 
 /// Strip `argv[0]` (our own executable path) from a launch argument vector.
 fn launch_file_args<I: IntoIterator<Item = String>>(arguments: I) -> Vec<String> {
-    arguments.into_iter().skip(1).collect()
+    let arguments = arguments.into_iter().skip(1);
+    // Linux desktop launchers may expand %u to a file URI or a local path.
+    #[cfg(target_os = "linux")]
+    let arguments = arguments.map(|argument| {
+        tauri::Url::parse(&argument)
+            .ok()
+            .filter(|url| url.scheme() == "file")
+            .and_then(|url| url.to_file_path().ok())
+            .and_then(|path| path.into_os_string().into_string().ok())
+            .unwrap_or(argument)
+    });
+    arguments.collect()
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn linux_launch_keeps_each_operand_intact_and_decodes_file_uris() {
+    let link = "endstate://claim?token=example";
+    let path = "/saves/Café notes #1.endstate";
+    let uri = "file:///saves/Caf%C3%A9%20notes%20%231.endstate";
+    assert_eq!(
+        launch_file_args(["endstate-gui", link, path, uri].map(String::from)),
+        vec![link.to_owned(), path.to_owned(), path.to_owned()]
+    );
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -864,17 +889,20 @@ pub fn run() {
             std::env::args(),
         ))))
         .setup(|app| {
-            #[cfg(all(not(debug_assertions), any(windows, target_os = "linux")))]
+            #[cfg(all(not(debug_assertions), windows))]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
 
-                // Repair missing installer/AppImage protocol registration in
+                // Repair missing installer protocol registration in
                 // packaged builds without allowing dev builds to replace the
                 // installed handler with a temporary debug executable.
                 // Register the known scheme explicitly. This keeps runtime repair
                 // independent of whether the generated plugin config is present.
                 let _ = app.deep_link().register("endstate");
             }
+
+            #[cfg(all(not(debug_assertions), target_os = "linux"))]
+            linux_open::register(app);
 
             // The host window is created programmatically (tauri.conf.json's
             // `app.windows` is empty). This restores the simple always-create
