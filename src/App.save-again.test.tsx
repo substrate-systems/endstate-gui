@@ -13,9 +13,10 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
 }));
 vi.mock('./lib/engine-exec', async () => (await import('./test/setup-app')).mockEngineExec());
 // The button alone: what Manage says beside it has tests of its own.
-vi.mock('./components/app/manage', () => ({
-  ManageScreen: ({ open, onSave }: { open: boolean; onSave: () => void }) => (open ? <button type="button" onClick={onSave}>Save this computer</button> : null),
-}));
+vi.mock('./components/app/manage', async () => {
+  const { Button } = await import('./components/ui/button');
+  return { ManageScreen: ({ open, onSave }: { open: boolean; onSave: () => void }) => (open ? <Button onClick={onSave}>Save this computer</Button> : null) };
+});
 
 import App from './App';
 
