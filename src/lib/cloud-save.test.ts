@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BackupListItem } from '@/types';
-import { cloudSaveFolder, isBelow } from './cloud-save';
+import { cloudSaveFolder, isBelow, leftOutText } from './cloud-save';
 
 const item = (more: Partial<BackupListItem> = {}): BackupListItem => ({ id: 'b1', name: 'Work laptop', versionCount: 2, totalSize: 1, updatedAt: '2031-03-04T05:06:07Z', ...more });
 
@@ -29,4 +29,15 @@ it('knows what is in a folder', () => {
   expect(isBelow('C:\\Saves\\Work\\a.endstate', 'c:/saves/work')).toBe(true);
   expect(isBelow('/saves/Work 2/a.endstate', '/saves/Work')).toBe(false);
   expect(isBelow('/saves/work/a.endstate', '/saves/Work')).toBe(false);
+});
+
+describe('the files that this computer cannot have', () => {
+  it.each([
+    [undefined, null],
+    [[], null],
+    [['work:home.jsonc'], 'This computer could not take “work:home.jsonc” from the save, because of its name. It is still in the save online.'],
+    [['a:b.txt', 'c?.txt', 'd|e'], 'This computer could not take “a:b.txt” and 2 more from the save, because of their names. They are still in the save online.'],
+  ])('are named: %j', (leftOut, says) => {
+    expect(leftOutText(leftOut)).toBe(says);
+  });
 });

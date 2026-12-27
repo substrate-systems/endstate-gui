@@ -32,6 +32,7 @@ vi.mock('@/components/ui/toast', async () => {
 
 const backupListMock = vi.fn();
 const backupVersionsMock = vi.fn();
+const backupPullMock = vi.fn();
 
 vi.mock('@/lib/backup-bridge', async () => {
   const actual = await vi.importActual<typeof import('@/lib/backup-bridge')>(
@@ -41,6 +42,7 @@ vi.mock('@/lib/backup-bridge', async () => {
     ...actual,
     backupList: (...args: unknown[]) => backupListMock(...args),
     backupVersions: (...args: unknown[]) => backupVersionsMock(...args),
+    backupPull: (...args: unknown[]) => backupPullMock(...args),
   };
 });
 
@@ -81,6 +83,7 @@ function renderWizard(
 beforeEach(() => {
   backupListMock.mockReset();
   backupVersionsMock.mockReset();
+  backupPullMock.mockReset();
   saveDialogMock.mockReset();
   showToastSpy.mockReset();
   backupListMock.mockResolvedValue({ backups: [BACKUP] });
@@ -153,6 +156,16 @@ describe('RestoreWizard', () => {
     );
     // The pull must never start when no destination was chosen.
     expect(saveDialogMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the files that this computer cannot have', async () => {
+    saveDialogMock.mockResolvedValueOnce('/saves/restored.jsonc');
+    backupPullMock.mockResolvedValueOnce({ backupId: 'b-1', versionId: 'v-1', writtenTo: '/saves/restored.jsonc', leftOut: ['a:b.txt'] });
+    renderWizard();
+    const restore = await screen.findByRole('button', { name: /^restore$/i });
+    await waitFor(() => expect(restore).toBeEnabled());
+    await userEvent.click(restore);
+    expect(await screen.findByRole('status')).toHaveTextContent('could not take “a:b.txt” from the save');
   });
 
   it('does not show a stale count when the list emptied between opens', async () => {

@@ -585,6 +585,8 @@ export interface BackupPullData {
   versionId: string;
   /** Absolute path the profile was restored to. */
   writtenTo: string;
+  /** Files and folders of the save that this computer cannot have because of their names. The rest was written. */
+  leftOut?: string[];
 }
 
 /** Response shape for `endstate backup delete --json`. */

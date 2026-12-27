@@ -121,4 +121,14 @@ describe('BackupPane in-pane restore', () => {
     // The pull must never start when no destination was chosen.
     expect(backupPullMock).not.toHaveBeenCalled();
   });
+
+  it('does not call a restore complete when files are missing', async () => {
+    saveDialogMock.mockResolvedValueOnce('/saves/restored.jsonc');
+    backupPullMock.mockResolvedValueOnce({ backupId: 'b-1', versionId: 'v-1', writtenTo: '/saves/restored.jsonc', leftOut: ['a:b.txt'] });
+    renderWithProviders(
+      <BackupPane settings={SETTINGS} selectedProfilePath={null} selectedProfileName={null} initialStatus={STATUS} initialBackups={[BACKUP]} />,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /^restore$/i }));
+    await waitFor(() => expect(showToastSpy).toHaveBeenCalledWith(expect.stringContaining('could not take “a:b.txt”'), 'warning', expect.anything()));
+  });
 });

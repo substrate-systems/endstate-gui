@@ -3,6 +3,7 @@
 import type { BackupListItem } from '@/types';
 import { joinLocalPath } from './local-path';
 import { nameProblem } from './save-name';
+import { listOfFiles } from './plain-files';
 
 const MOST_LETTERS = 60;
 
@@ -23,4 +24,10 @@ export function cloudSaveFolder({ id, name, updatedAt, latestVersionId }: Backup
 export function isBelow(path: string, folder: string): boolean {
   const key = (text: string) => (folder.startsWith('/') ? text : text.replace(/\\/g, '/').toLowerCase()).replace(/\/+$/, '');
   return key(path).startsWith(`${key(folder)}/`);
+}
+
+/** Which files of an online save did not come, because this computer has no such names: Windows has no "a:b.txt". */
+export function leftOutText(leftOut: readonly string[] | undefined): string | null {
+  if (!leftOut?.length) return null;
+  return `This computer could not take ${listOfFiles(leftOut)} from the save, because of ${leftOut.length === 1 ? 'its name' : 'their names'}. ${leftOut.length === 1 ? 'It is' : 'They are'} still in the save online.`;
 }

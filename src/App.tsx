@@ -160,7 +160,7 @@ import {
 import { AccountSection } from './components/app/account/account-section';
 import { backupStatus, backupList, backupPull, backupPush, backupLogout, BackupCommandError } from './lib/backup-bridge';
 import { friendlyBackupError } from './lib/backup-errors';
-import { cloudSaveFolder, isBelow } from './lib/cloud-save';
+import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
 import { joinAppActions, joinAppEvents, rowFinder } from './lib/join-apps';
@@ -854,7 +854,8 @@ function AppContent() {
         const inFolder = async () => (await loadDiscoveredProfiles(directory)).find((profile) => isBelow(profile.path, folder)) ?? null;
         got = await inFolder();
         if (!got) {
-          await backupPull(settings, { backupId, to: folder });
+          const missing = leftOutText((await backupPull(settings, { backupId, to: folder })).leftOut);
+          if (missing) showToast(missing, 'warning', { duration: 15000 });
           got = await inFolder();
           if (!got) throw new Error('This save holds nothing that Endstate can open.');
         }

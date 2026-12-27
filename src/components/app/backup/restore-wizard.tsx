@@ -40,6 +40,7 @@ import {
   BackupCommandError,
 } from '@/lib/backup-bridge';
 import { friendlyBackupError } from '@/lib/backup-errors';
+import { leftOutText } from '@/lib/cloud-save';
 import { isPhaseEvent, isBackupChunkEvent } from '@/lib/streaming-events';
 import type { StreamingEvent } from '@/lib/streaming-events';
 import { PullProgressDialog } from './pull-progress-dialog';
@@ -92,6 +93,7 @@ export function RestoreWizard({
     currentChunkIndex: null as number | null,
   });
   const [completionPath, setCompletionPath] = useState<string | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
 
   // Reset wizard state on every closed→open transition so a reopen always starts
   // from a clean loading state and re-fetches. The component stays mounted across
@@ -257,6 +259,7 @@ export function RestoreWizard({
         },
       });
       setCompletionPath(result.writtenTo);
+      setMissing(leftOutText(result.leftOut));
       setStep('done');
     } catch (err) {
       if (err instanceof BackupCommandError) {
@@ -382,6 +385,7 @@ export function RestoreWizard({
                   <code className="font-mono">{completionPath}</code>
                 </p>
               </div>
+              {missing && <p role="status" className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">{missing}</p>}
               <div className="flex justify-end gap-2">
                 <Button
                   type="button"
