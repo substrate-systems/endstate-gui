@@ -79,7 +79,9 @@ const WHY: Record<string, string> = {
 const FROM_SOURCE: Record<string, string> = { not_supported: 'Endstate cannot update apps from', not_available: 'Endstate did not find' };
 
 /** Our own words for the reason of the engine, or undefined for a reason that is not here. */
-function wordsFor({ reason, source }: RunApp): string | undefined {
+function wordsFor({ reason, source, installedVersion }: RunApp): string | undefined {
+  // The engine gives this reason also when it could not read the version after the update, and then it names none.
+  if (reason === 'version_unchanged' && !installedVersion) return 'The update ended without an error, but Endstate could not tell which version was there afterwards';
   const about = wordFor(FROM_SOURCE, reason);
   return wordFor(WHY, reason) ?? (about && `${about} ${sourceName(source)}`);
 }

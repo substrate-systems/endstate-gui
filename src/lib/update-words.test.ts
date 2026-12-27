@@ -225,6 +225,15 @@ describe('the results', () => {
     expect(said.filter((line) => /\b(is|has|keeps|forbids|may|must|now|(?<!was )still on)\b/i.test(line))).toEqual([]);
   });
 
+  it('says that an update brought no new version only when somebody read the version', () => {
+    const note = (more: Partial<RunApp>) => notes(groupsOf([app('Paint', { status: 'failed', reason: 'version_unchanged', ...more })]))[0][2]![0];
+    expect(note({ installedVersion: '3.1' })).toBe('Paint: The update ended without an error, and there was no new version');
+    // The answer has no version when the engine could not read it, and an event never has one.
+    for (const more of [{ installedVersion: undefined }, { installedVersion: undefined, onlyEvent: true }]) {
+      expect(note(more)).toBe('Paint: The update ended without an error, but Endstate could not tell which version was there afterwards');
+    }
+  });
+
   it('names the version that the run brought, also while the system still gives the old one', () => {
     const note = (more: Partial<RunApp>) => notes(groupsOf([app('Paint', { status: 'updated', ...more })]))[0][2]![0];
     expect(note({ rebootRequired: true, installedVersion: '3.1' })).toMatch(/^Paint: Updated to 3\.2\. /);

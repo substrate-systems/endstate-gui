@@ -50,11 +50,15 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
   // Another command changes the computer or the save now, for example an update.
   const waits = underWay > 0 && !working && !!(entry?.canUndo || entry?.canGoBack);
 
-  // The button that a person pressed is gone when its work is done, so the focus goes to the title.
+  // The button that a person pressed cannot have the focus while its work goes on, and is gone when it is done, so the
+  // focus goes to the title.
   const done = step?.phase === 'undone' ? step : null;
+  const undoing = working === 'undo';
   useEffect(() => {
-    if (done) title.current?.focus({ preventScroll: true });
-  }, [done]);
+    if (undoing || done) title.current?.focus({ preventScroll: true });
+  }, [undoing, done]);
+  const stepNow = useRef(step);
+  stepNow.current = step;
 
   const onKeyDown = (event: KeyboardEvent) => {
     // An Escape in the dialog comes here too, although the dialog is not inside.
@@ -144,7 +148,8 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
           className="flex max-h-[calc(100vh-32px)] max-w-[520px] flex-col"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            (goBackButton() ?? title.current)?.focus();
+            // Only "Cancel" leaves no step. After any other end of the dialog the button works no more or goes away.
+            ((!stepNow.current && goBackButton()) || title.current)?.focus({ preventScroll: true });
           }}
         >
           {step?.phase === 'asks' && (
