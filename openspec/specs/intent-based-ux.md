@@ -29,6 +29,15 @@ The system SHALL present a full-viewport landing screen with two interactive reg
 - **THEN** the user sees two large interactive regions filling the viewport
 - **AND** no sidebar or navigation chrome is visible
 
+#### Scenario: The start screen speaks in plain words
+- **WHEN** a person who does not know Endstate reads the two regions, on Windows or on Linux
+- **THEN** each one says in a sentence what it does with the apps and settings of a computer
+- **AND** no region uses a word of the program, such as scan, import or profile
+
+#### Scenario: The mark is there in both colours
+- **WHEN** the start screen is in light colours
+- **THEN** the mark above the name is the dark one, and in dark colours it is the light one
+
 #### Scenario: User selects Save intent
 - **WHEN** the user clicks "Save this computer"
 - **THEN** the app transitions to the Save flow view
@@ -44,7 +53,8 @@ The Save flow SHALL be a stateless guided capture flow: scan machine, curate sel
 #### Scenario: Save flow produces zip bundle
 - **WHEN** the user completes the Save flow
 - **THEN** a zip bundle is produced containing manifest plus config exports
-- **AND** the user gets a save dialog to choose where to put the zip
+- **AND** the user names the file and chooses its place on the same screen
+- **AND** a save dialog opens only for another folder
 - **AND** leaving the flow clears session state
 
 #### Scenario: Save flow has no capture history
