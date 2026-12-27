@@ -1,21 +1,9 @@
-/**
- * SetupFlow - Import + apply flow (ADR-001)
- *
- * Presents a drop zone for zip/manifest import alongside a list of existing
- * profiles. Selecting a profile triggers the preview/apply flow inline.
- */
+/** Set up this computer from a save: the place, what it does here, the run, its result and its undo. */
 
-import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Download, FolderOpen, RefreshCw, Loader2, CheckCircle2, XCircle, Play, Eye, Trash2, Settings2, RotateCcw, Info, Cloud } from 'lucide-react';
-import { useState, useEffect, useRef } from 'react';
+import { Download } from 'lucide-react';
+import { useCallback, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { FilterChip } from '@/components/ui/filter-chip';
-import { NavButton } from '@/components/ui/nav-button';
-import { Card, CardContent } from '@/components/ui/card';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
-import { DropZone, NativeProfileDropFeedback } from './drop-zone';
-import { prefersReducedMotion, DURATIONS, EASING } from '@/lib/motion';
 import type { DiscoveredProfile } from '@/file-discovery';
 import type {
   ApplyRestoreOptions,
@@ -26,272 +14,86 @@ import type {
   EndstateApplyData,
   EndstateError,
   EndstateEnvelope,
-  EndstateRevertData,
-  EndstateRollbackData,
   EndstateVerifyData,
+  DestinationChoice,
   DestinationChoices,
-  RestoreIntent,
   RestoreModuleRef,
-  RestoreTargetMapping,
+  RunScope,
   ProfileInspectionData,
+  SubscriptionStatus,
 } from '@/types';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ConfigProgressEvent } from '@/lib/streaming-events';
-import { RestoreIntentToggle } from '@/components/app/overview/components/restore-intent-toggle';
-import { ConfigModuleSelector } from '@/components/app/overview/components/config-module-selector';
-import { ConfigResolutionList } from './config-resolution-list';
-import { OtherFilesLeftOut, SetupOtherFiles } from './setup-other-files';
-import { UndoStays, staysAsItIs } from './undo-stays';
-import { plainRestoreWarnings, rowsOutsideAppSettings, unknownSetNames, unknownSetsSentence } from '@/lib/restore-entries';
-import { settingsLeftOut, settingsThatCanStayOut, settingsWithoutApp, type SettingsPlan } from '@/lib/left-out-settings';
-import { ConfigMigrationProgress } from './config-migration-progress';
-import { ProfileContentsModal } from './profile-contents-modal';
-import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
-import {
-  type AppEvent,
-  type StatusKey,
-  type SemanticColor,
-  getColorClasses,
-  getPhaseAwareStatus,
-  getPhaseAwareStatusForEvent,
-  getActivityRowLabel,
-  getRestoreUiStatus,
-  isUnknownApplyOutcome,
-  appRowHasSettings,
-} from '@/lib/apply-utils';
+import { type AppEvent, isUnknownApplyOutcome } from '@/lib/apply-utils';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
-import {
-  NON_APP_SETTINGS_KINDS,
-  SETTINGS_GROUP_COPY,
-  appModuleKey,
-  isModuleId,
-  settingsKind,
-  settingIdsOfModules,
-  settingsModulesPhrase,
-} from '@/lib/settings-kind';
-import { formatAppIdentity } from '@/lib/app-identity';
+import { appModuleKey, settingsKind } from '@/lib/settings-kind';
+import { ownEntry, plainList } from '@/lib/own-entry';
+import { saidSettings } from '@/lib/setup-reasons';
+import { asLine, plainName, quotedName } from '@/lib/setup-text';
 import type { SourceInventory } from '@/lib/source-inventory';
-import { UNDO_LABEL, setupLeftover, undoneVerdict } from '@/lib/undo-copy';
-import type { ConfigModuleInfo, SubscriptionStatus } from '@/types';
-import { HostedBackupChip } from '@/components/app/backup/hosted-backup-chip';
-import { ProfileCloudBadge } from '@/components/app/backup/profile-cloud-badge';
-import { profileKeyFor } from '@/lib/profile-key';
-import { ProfileStorageChip } from '@/components/app/backup/profile-storage-chip';
-import { CommandWarningList } from '@/components/app/command-warning-list';
-import { DestinationSetupDetails, SetupSettingResults, settingAppName } from './destination-setup-details';
-import { SetupRunControls } from './setup-run-controls';
+import { useHostOs } from '@/lib/host-os';
+import { SYSTEM_NAMES } from '@/lib/other-system';
+import { openExternal } from '@/lib/tauri-bridge';
+import type { BackendSetupAnswer } from '@/lib/backend-setup';
+import { asked, finishRestore, passRestore, revertChanges, undoRunFiles, type RevertResult, type RollbackResult } from '@/lib/run-undo';
+import { lookAtOwnUndo, lookAtUndo, offerWaits, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
+import { administratorNews } from '@/lib/administrator-step';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
-import { undoRefusal, type UndoRefusal } from '@/lib/undo-refusal';
+import { NO_CHOICES, forgetApps, tickBoxes, tickOwn, waitsForSetup, type SetupChoices } from '@/lib/setup-choices';
+import { FILE_CHANGED, lookAt, lookBeforeRun, problemOf, saysOther, setupScreen, type Ask, type Look, type SetupAnswer, type SetupFile } from '@/lib/setup-look';
+import { withFileEnds } from '@/lib/plain-files';
+import { ownEntries } from '@/lib/restore-entries';
+import { isEmptyScope, restoresAny } from '@/lib/setup-scope';
+import { pickVersion, tickSettings, withoutRestore } from '@/lib/setup-settings';
+import { allEntries, appOfSource, entriesOf, entriesOfApp } from '@/lib/join-apps';
+import { GOES_ON, type UndoRefusal } from '@/lib/undo-refusal';
+import { HOME_MANAGER_NOT_BACK, problem, settingFacts, undoResult, type UndoResult } from '@/lib/undo-result';
 import { useOneRun } from '@/lib/use-one-run';
-import { rollbackFoundNoRun, rollbackHasChanges, type RollbackResult } from '@/lib/rollback-newest-run';
+import { computerState } from '@/lib/computer-state';
+import { FlowBar } from '../board/flow-bar';
+import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
+import { Column } from '../board/room';
+import { appRows, matchOf, needsSetup, setupIn, withPicks } from '../setup/app-rows';
+import { askingRows, appCount, withAlso, type SetupRow } from '../setup/rows';
+import { asLeftOut, progressRows, resultRows, stayedOut, versionNews, wasPassed } from '../setup/run-rows';
+import { SetupChoiceList } from '../setup/setup-choice-list';
+import { SetupFinished } from '../setup/setup-finished';
+import { isLeftByRun, noAnswer } from '../setup/way-back';
+import { SetupProgress } from '../setup/setup-progress';
+import { SetupReady } from '../setup/setup-ready';
+import { SetupRunUndo } from '../setup/setup-run-undo';
+import { SetupStart, type CloudSaves } from '../setup/setup-start';
+import { UndoButton, UndoPage } from '../setup/setup-undo';
+import { SetupWalk } from '../setup/setup-walk';
+import { ConfigMigrationProgress } from './config-migration-progress';
+import { NativeProfileDropFeedback } from './drop-zone';
+import { ProfileContentsModal } from './profile-contents-modal';
+import { SetupSteps } from '../setup/setup-steps';
+import { UndoFacts } from './undo-facts';
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
-  | 'undo-checking' | 'undo-confirm' | 'undo-rollback' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
+  | 'undo-checking' | 'undo-passing' | 'undo-confirm' | 'undo-rollback' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
 
-/**
- * A filter chip's classes for a row status colour, so a chip matches the rows
- * it filters. The muted token's 10% fill does not show, so a muted chip takes
- * a half-strength muted surface to keep its shape.
- */
-function chipColorClasses(color: SemanticColor): string {
-  const colors = getColorClasses(color);
-  return `${color === 'muted' ? 'bg-muted/50' : colors.bg} ${colors.text}`;
-}
-
-function appIdSet(appIds: string[] | undefined): Set<string> {
-  return new Set(appIds ?? []);
-}
-
-function isConfigOnlyApp(event: AppEvent, synthesizedAppIds: Set<string>): boolean {
-  return synthesizedAppIds.has(event.app);
-}
-
-interface ApplyAppCounts {
-  total: number;
-  installed: number;
-  present: number;
-  skipped: number;
-  failed: number;
-  unknown: number;
-}
-
-function countApplyActions(
-  actions: EndstateApplyData['actions'],
-  synthesizedAppIds: Set<string>,
-  dryRun: boolean,
-): ApplyAppCounts | null {
-  if (!actions?.length) return null;
-
-  const authoredActions = actions.filter((action) =>
-    !isConfigOnlyAction(action, synthesizedAppIds),
-  );
-  const installed = authoredActions.filter((action) =>
-    action.status === 'installed' || (dryRun && action.status === 'to_install'),
-  ).length;
-  const present = authoredActions.filter((action) => action.status === 'present').length;
-  const failed = authoredActions.filter((action) => action.status === 'failed').length;
-  const skipped = authoredActions.filter(action => ['skipped', 'cancelled', 'manual'].includes(action.status)).length;
-  const unknown = authoredActions.length - installed - present - failed - skipped;
-
-  return { total: authoredActions.length, installed, present, skipped, failed, unknown };
-}
-
-/** Count synthesized terminal rows so legacy callers can adjust action totals per status. */
-function countSynthesizedApplyEvents(
-  events: AppEvent[],
-  synthesizedAppIds: Set<string>,
-  dryRun: boolean,
-): ApplyAppCounts {
-  const synthesizedRows = events.filter((event) =>
-    (!event.kind || event.kind === 'app')
-    && event.app !== '── APPLY ──'
-    && event.app !== '── VERIFY ──'
-    && !event.app.startsWith('copy:')
-    && isConfigOnlyApp(event, synthesizedAppIds),
-  );
-  const installed = synthesizedRows.filter((event) =>
-    event.statusKey === 'installed' || (dryRun && event.statusKey === 'to_install'),
-  ).length;
-  const present = synthesizedRows.filter((event) => event.statusKey === 'present').length;
-  const failed = synthesizedRows.filter((event) => event.statusKey === 'failed').length;
-  const skipped = synthesizedRows.filter(event => event.statusKey && ['skipped', 'cancelled', 'manual'].includes(event.statusKey)).length;
-  const unknown = synthesizedRows.length - installed - present - failed - skipped;
-
-  return { total: synthesizedRows.length, installed, present, skipped, failed, unknown };
-}
-
-/**
- * The engine's config map is catalog metadata. Only restore modules explicitly
- * advertised for this profile are evidence that the profile carries settings.
- */
-function profileConfigModuleMap(
-  configMap: Record<string, string> | undefined,
-  restoreModules: RestoreModuleRef[] | undefined,
-): Record<string, string> {
-  const availableModuleIds = new Set(
-    (restoreModules ?? []).map((moduleRef) => appModuleKey(moduleRef.id)),
-  );
-  if (availableModuleIds.size === 0) return {};
-
-  return Object.fromEntries(
-    Object.entries(configMap ?? {}).filter(([, moduleId]) =>
-      availableModuleIds.has(appModuleKey(moduleId))),
-  );
-}
-
-interface PreviewResult {
-  success?: boolean;
+type PreviewResult = SetupAnswer & {
   error?: EndstateError | null;
-  installed: number;
-  alreadyPresent: number;
-  appEvents: AppEvent[];
-  /**
-   * Envelope actions from the dry-run preview. Each action carries the
-   * manifest app `id` (the value `apply --only` matches on) alongside the
-   * winget `ref` the streamed item events are keyed by. Optional so older
-   * callers/tests without envelope data keep working — the per-app picker
-   * simply stays dark without it.
-   */
-  actions?: EndstateApplyData['actions'];
-  /** Ref-less manual rows appended by the engine, not authored profile apps. */
-  synthesizedAppIds?: string[];
-  restoreModulesAvailable?: RestoreModuleRef[];
-  /** Maps winget ID → config module name for apps with settings */
-  configModuleMap?: Record<string, string>;
-  configResolutions?: ConfigResolution[];
-  configResolutionSummary?: ConfigResolutionSummary;
-  warnings?: CommandWarning[];
-  settings?: EndstateApplyData['settings'];
-  restoreEntries?: EndstateApplyData['restoreEntries'];
   destinationChoices?: DestinationChoices;
   destinationChoicesPath?: string;
-}
-
-function isSelectableSetting(setting: NonNullable<PreviewResult['settings']>[number]): boolean {
-  return setting.status === 'planned' || setting.reason === 'restore_disabled';
-}
-
-function setupRestoreModules(preview: PreviewResult | null): RestoreModuleRef[] {
-  const modules = new Map((preview?.restoreModulesAvailable ?? []).filter(({ id }) => isModuleId(id)).map(module => [module.id, module]));
-  for (const setting of preview?.settings ?? []) {
-    const id = setting.moduleId;
-    if (isSelectableSetting(setting) && isModuleId(id) && !modules.has(id)) {
-      modules.set(id, { id, displayName: settingAppName(setting, preview?.actions) ?? id });
-    }
-  }
-  return [...modules.values()];
-}
-
-/** The settings of these modules the preview lists, one id per setting (see `settingIdsOfModules`). */
-function previewSettingIds(preview: PreviewResult | null, moduleIds: readonly string[]): string[] {
-  const rows = new Map<string, number>();
-  for (const setting of preview?.settings ?? []) {
-    if (isSelectableSetting(setting) && setting.moduleId) {
-      rows.set(setting.moduleId, (rows.get(setting.moduleId) ?? 0) + 1);
-    }
-  }
-  return settingIdsOfModules(moduleIds, rows);
-}
+};
 
 export interface SetupPreviewOptions {
-  restoreIntent: RestoreIntent;
+  /** What the person chose. Without it the preview is a look at the whole setup, and restores nothing. */
+  scope?: RunScope;
+  /** What an earlier look found out about the file. Without it the preview looks at the file again. */
+  file?: SetupFile;
   destinationChoices?: DestinationChoices;
-}
-
-function isConfigOnlyAction(
-  action: NonNullable<EndstateApplyData['actions']>[number],
-  synthesizedAppIds: Set<string>,
-): boolean {
-  return !!action.id && synthesizedAppIds.has(action.id);
-}
-
-/**
- * Every manifest app with an id is selectable except a synthesized settings
- * row. In particular, a user-authored manual app is still an app even though
- * it has no package-manager ref.
- */
-function selectablePickerIds(
-  actions: EndstateApplyData['actions'],
-  synthesizedAppIds: Set<string>,
-): string[] {
-  return (actions ?? [])
-    .filter((action) => action.id && !isConfigOnlyAction(action, synthesizedAppIds))
-    .map((action) => action.id!);
-}
-
-/**
- * Subset mode is only safe when every installable action carries a manifest
- * id. An action with a `ref` but no `id` cannot be expressed in `--only`, so
- * a subset run would silently skip that app — fall back to a full apply
- * instead of dropping it. (The engine always sets ids today; this guards the
- * boundary against future envelope shapes.)
- */
-function hasUnmappableInstallable(actions: EndstateApplyData['actions']): boolean {
-  return (actions ?? []).some((a) => a.ref && !a.id);
-}
-
-function isSelectedConfigModule(moduleId: string, selectedModules: string[]): boolean {
-  const selectionKey = appModuleKey(moduleId);
-  return selectedModules.some((selectedModule) => appModuleKey(selectedModule) === selectionKey);
-}
-
-function selectedCaptureIds(
-  resolutions: ConfigResolution[] | undefined,
-  selectedModules: string[],
-): Set<string> {
-  return new Set(
-    (resolutions ?? [])
-      .filter((resolution) => isSelectedConfigModule(resolution.moduleId, selectedModules))
-      .map((resolution) => resolution.captureId),
-  );
 }
 
 function moduleDisplayNameMap(
-  moduleRefs: RestoreModuleRef[] | undefined,
-): Record<string, string> {
-  const displayNames: Record<string, string> = {};
+  moduleRefs: ReadonlyArray<Pick<RestoreModuleRef, 'id' | 'displayName'>> | undefined,
+): ReadonlyMap<string, string> {
+  const displayNames = new Map<string, string>();
   for (const moduleRef of moduleRefs ?? []) {
-    const displayName = moduleRef.displayName?.trim();
+    const displayName = plainName(moduleRef.displayName);
     if (!displayName) continue;
 
     // An app module is named with and without its `apps.` qualifier across
@@ -307,44 +109,14 @@ function moduleDisplayNameMap(
       continue;
     }
 
-    for (const alias of aliases) displayNames[alias] = displayName;
+    for (const alias of aliases) displayNames.set(alias, displayName);
   }
   return displayNames;
 }
 
-/**
- * Build the `--only` id list for a subset apply, in envelope action order:
- * the selected app ids plus all synthesized config-only ids. Config-only ids
- * are always included so the "Settings only" section and restore-intent
- * composition behave exactly as an unfiltered run; ordinary manual apps honor
- * the user's picker selection.
- *
- * Note: deselecting a winget app also removes its matched config modules from
- * the engine's restore scope (subset apply = subset restore), even if that
- * module is still checked in the module selector — the engine matches modules
- * against the filtered app set.
- */
-function buildOnlyAppIds(
-  actions: EndstateApplyData['actions'],
-  selected: Set<string>,
-  synthesizedAppIds: Set<string>,
-): string[] {
-  const out: string[] = [];
-  for (const a of actions ?? []) {
-    if (!a.id) continue;
-    if (isConfigOnlyAction(a, synthesizedAppIds) || selected.has(a.id)) {
-      out.push(a.id);
-    }
-  }
-  return out;
-}
-
-interface ApplyResult {
-  onlyAppIds?: string[];
-  /** The modules that the person ticked for this run; verify checks only these. */
-  restoredModules?: string[];
-  /** True when the run also got the word for the files outside app settings. */
-  restoredOtherFiles?: boolean;
+export interface ApplyResult {
+  /** What this run was about. "Verify setup" checks the same. */
+  scope?: RunScope;
   success?: boolean;
   /**
    * True when the run was a preview that changed nothing. The results surface
@@ -364,13 +136,14 @@ interface ApplyResult {
   restoreModulesAvailable?: RestoreModuleRef[];
   configResolutions?: ConfigResolution[];
   configResolutionSummary?: ConfigResolutionSummary;
+  staying?: EndstateApplyData['staying'];
   homeManager?: EndstateApplyData['homeManager'];
   warnings?: CommandWarning[];
   error?: EndstateError | null;
   outcome?: string;
   stateRunId?: string;
   settings?: EndstateApplyData['settings'];
-  restoreEntries?: EndstateApplyData['restoreEntries'];
+  restoreItems?: EndstateApplyData['restoreItems'];
 }
 
 export interface SetupFlowProps {
@@ -399,36 +172,37 @@ export interface SetupFlowProps {
   // Apply flow props
   isRunning: boolean;
   setupProgress: { message: string; detail?: string } | null;
+  /** What the engine waits for before it looks or sets up. */
+  waitsFor?: string | null;
   liveAppEvents: AppEvent[];
   liveConfigEvents?: ConfigProgressEvent[];
   onPreview: (profile: DiscoveredProfile, options: SetupPreviewOptions) => Promise<PreviewResult>;
-  /**
-   * `onlyAppIds` is present ONLY when the per-app picker is active and the
-   * user selected a strict subset — the caller passes them as
-   * `apply --only <ids>`. All-selected (or picker dark) omits the field so
-   * the invocation is identical to today.
-   */
-  onApply: (profile: DiscoveredProfile, options?: ApplyRestoreOptions) => Promise<ApplyResult>;
-  /** Capability gate for explicit `apply --restore-target` mappings. */
-  restoreTargetSupported?: boolean;
-  /**
-   * Per-app picker capability gate: true only when the engine advertises
-   * `apply --only` (see engineSupportsApplyOnly). False → the preview renders
-   * exactly as before, with no checkboxes and no selection affordances.
-   */
-  applyOnlySupported?: boolean;
-  /**
-   * The engine's word that adds the files of no app's settings to a restore
-   * (see manifestEntriesWord). Absent → no choice about them is shown.
-   */
-  manifestEntriesWord?: string;
+  /** The options hold the part of the setup that the person approved, and the engine takes no more than that. */
+  onApply: (profile: DiscoveredProfile, options: ApplyRestoreOptions) => Promise<ApplyResult>;
+  /** Apply is set to change nothing, so it cannot run the one-time setup and asks for no consent. */
+  dryRun?: boolean;
   // Undo settings flow
-  onUndoDryRun?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
-  onUndoExecute?: () => Promise<EngineExecResult<EndstateEnvelope<EndstateRevertData>>>;
-  onUndoComplete?: (data: EndstateRevertData) => void;
-  onVerifyRun?: (profile: DiscoveredProfile, choicesPath?: string, onlyAppIds?: string[], restoredModules?: string[]) => Promise<EngineExecResult<EndstateEnvelope<EndstateVerifyData>>>;
-  /** Undo one setup run's apps and settings; without a run id, the newest outstanding run. */
-  onRollbackRun?: (runId: string | undefined, dryRun: boolean) => Promise<EngineExecResult<EndstateEnvelope<EndstateRollbackData>>>;
+  /** The engine can pass over a run in which every setting has to wait. */
+  canSkipPendingUndo?: boolean;
+  /** `skipPending` passes over a run in which every setting has to wait. */
+  onUndoDryRun?: (skipPending: boolean) => Promise<RevertResult>;
+  onUndoExecute?: (skipPending: boolean) => Promise<RevertResult>;
+  onUndoComplete?: (result: UndoResult) => void;
+  onVerifyRun?: (profile: DiscoveredProfile, choicesPath: string | undefined, scope: RunScope) => Promise<EngineExecResult<EndstateEnvelope<EndstateVerifyData>>>;
+  /** Undo one setup run's apps and app preferences. */
+  onRollbackRun?: (runId: string, dryRun: boolean) => Promise<RollbackResult>;
+  /** The engine's recorded runs, to find the one that `onRollbackRun` can undo. */
+  onListGenerations?: () => Promise<GenerationsResult>;
+  /** The settings and the command palette of the app. */
+  tools?: ReactNode;
+  /** An error of the app, above the step. */
+  banner?: ReactNode;
+  /** The folder of the saves, in words. */
+  folder?: string | null;
+  /** What this account has saved online. */
+  cloudSaves?: CloudSaves;
+  /** The setups that this app saved, to name the one that an undo is about. */
+  onListSavedSetups?: () => Promise<SavedSetup[]>;
   pendingUndo?: boolean;
   onPendingUndoConsumed?: () => void;
   /** Increment to reset internal state (used when parent keeps component mounted) */
@@ -455,12 +229,8 @@ export interface SetupFlowProps {
   hostedBackupSubscriptionStatus?: SubscriptionStatus;
   /** Routes to the Backup pane (sidebar). The chip click handler uses this. */
   onOpenHostedBackup?: () => void;
-  /** Opens the cold-start restore wizard (cloud → local profile). Visible as
-   *  a prominent CTA above the drop zone whenever the user is signed in to
-   *  Hosted Backup and has at least one cloud backup. Closes the new-machine
-   *  discoverability gap — without it, a fresh install with no local profiles
-   *  but a paid subscription has no obvious path to pull from the cloud. */
-  onRestoreFromCloud?: () => void;
+  /** Gets a save from online onto this computer. Null when that did not work, and the app has said why. */
+  onGetCloudSave?: (backupId: string) => Promise<DiscoveredProfile | null>;
   /** Push a local-only profile up to the cloud as a new backup. The card
    *  surfaces a "Back up to cloud" link on local-only rows so the user can
    *  cloud-protect any locally-captured profile without leaving the Setup
@@ -474,7 +244,42 @@ export interface SetupFlowProps {
   onReadProfilePackages?: (manifestPath: string) => Promise<SourceInventory | null>;
 }
 
+/** What the screen knows of an undo from the look at it until its result. */
+interface UndoView {
+  outlook: UndoOutlook;
+  /** Set by a setup's own card: only that setup's settings may be undone from there. */
+  ownRunId?: string;
+  result?: UndoResult;
+}
+
+const LEFT_LOOK = 'The person left this look.';
+
+/** Why a look at what can be undone found nothing out: the engine sent something that this app does not understand. */
+const unreadable = (error: unknown): UndoRefusal => ({
+  title: 'Something went wrong', message: 'Endstate could not read what the engine said.', nextStep: null, offerUndo: false,
+  cause: error instanceof Error ? error.message : undefined,
+});
+
+/** What of other setups can be undone, or why it cannot. */
+function OtherUndos({ others, disabled, onShow }: { others: UndoOutlook['others']; disabled?: boolean; onShow: (offer: UndoOffer) => void }) {
+  return others.map(({ text, offer }) => (
+    <div key={text} className="space-y-2 border-t border-border pt-2 text-muted-foreground">
+      <p className="break-words">{asLine(text)}</p>
+      {offer && <Button variant="secondary" size="sm" disabled={disabled} onClick={() => onShow(offer)}>Show that undo</Button>}
+    </div>
+  ));
+}
+
+/** "1 setting will be restored to how it was before your last setup (“Work”, yesterday)" */
+function settingsPhrase(count: number, setup: string): string {
+  return `${count} ${count === 1 ? 'setting' : 'settings'} will be restored to how ${count === 1 ? 'it was' : 'they were'} before ${setup}`;
+}
+
 export function SetupFlow({
+  tools,
+  banner,
+  folder,
+  cloudSaves,
   profiles,
   recentlyImportedProfile,
   onRecentlyImportedConsumed,
@@ -491,18 +296,20 @@ export function SetupFlow({
   onDeleteProfile,
   isRunning,
   setupProgress,
+  waitsFor,
   liveAppEvents,
   liveConfigEvents = [],
   onPreview,
   onApply,
-  applyOnlySupported = false,
-  restoreTargetSupported = false,
-  manifestEntriesWord,
+  dryRun = false,
+  canSkipPendingUndo = false,
   onUndoDryRun,
   onUndoExecute,
   onUndoComplete,
   onVerifyRun,
   onRollbackRun,
+  onListGenerations,
+  onListSavedSetups,
   pendingUndo,
   onPendingUndoConsumed,
   resetKey,
@@ -514,559 +321,437 @@ export function SetupFlow({
   hostedBackupSignedIn = false,
   hostedBackupSubscriptionStatus,
   onOpenHostedBackup,
-  onRestoreFromCloud,
+  onGetCloudSave,
   onPushProfileToCloud,
   profileInspectionSupported = false,
   onInspectProfile,
   onReadProfilePackages,
 }: SetupFlowProps) {
-  const [refreshing, setRefreshing] = useState(false);
-  const backupServiceName = hostedBackupProviderKind === 'self-hosted'
-    ? 'self-hosted backup'
-    : hostedBackupProviderKind === 'endstate-cloud' ? 'Endstate Cloud' : 'backup service';
   // Profile whose "What's inside" summary is open. Inspection is read-only and
   // independent of selection — looking inside a bundle must not start a run.
   const [inspectedProfile, setInspectedProfile] = useState<DiscoveredProfile | null>(null);
   const [phase, setPhase] = useState<SetupPhase>('browse');
   const [selectedProfile, setSelectedProfile] = useState<DiscoveredProfile | null>(null);
-  const [previewResult, setPreviewResult] = useState<PreviewResult | null>(null);
-  const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
+  // The name of a save that comes from online, and then the save itself.
+  const [coming, setComing] = useState<string | null>(null);
+  // It comes also when the person goes back meanwhile, and no other save comes beside it.
+  const [fetching, setFetching] = useState<string | null>(null);
+  // The name of a save that came after the person went on.
+  const [landed, setLanded] = useState<string | null>(null);
+  // The person left a look, and the engine still answers it. Until then no other look can start.
+  const [isEndingLook, setIsEndingLook] = useState(false);
+  const [arrived, setArrived] = useState<DiscoveredProfile | null>(null);
+  // The last look: what is on screen, and the lists that the engine had for it.
+  const [look, setLook] = useState<Look<PreviewResult> | null>(null);
+  // What the person ticked and unticked, with what the screen said then. Nothing else changes it.
+  const [choices, setChoices] = useState<SetupChoices>(NO_CHOICES);
+  // The whole screen before a run follows from these two.
+  const shown = useMemo(() => look && setupScreen(look, choices), [look, choices]);
+  // A run did not start, because its look says something else than the screen did.
+  const [hasNews, setHasNews] = useState(false);
+  const [finished, setApplyResult] = useState<ApplyResult | null>(null);
+  // The answer to the one-time setup that the current run was started with.
+  const [setupAnswer, setSetupAnswer] = useState<BackendSetupAnswer>();
+  // After a no to it, the settings of an app that needs it stay behind with that app, as asked.
+  const declined = useMemo(() => {
+    if (setupAnswer !== 'decline' || !look || !shown) return [];
+    const waiting = new Set(allEntries(look.answer.actions)?.filter(waitsForSetup).map(({ id }) => id));
+    return shown.settings.filter(({ entries, owners }) => entries === 0 && !!owners && owners.every((id) => waiting.has(id))).map(({ id }) => id);
+  }, [setupAnswer, look, shown]);
+  const applyResult = useMemo(() => finished && asLeftOut({ ...withFileEnds(finished), settings: finished.settings && saidSettings(finished.settings, finished.warnings) }, [
+    ...(shown?.settings ?? []).filter(({ note, partly }) => note || partly).map(({ id }) => id), ...declined,
+  ]), [finished, shown, declined]);
   // The apps of every setup this screen applied, kept after "Back to profiles" clears the result. An undo
   // opened from the profile list removes those same packages, and a ref names one package in any run.
   const [appliedActions, setAppliedActions] = useState<NonNullable<EndstateApplyData['actions']>>([]);
   useEffect(() => {
-    const named = (applyResult && !applyResult.dryRun ? applyResult.actions ?? [] : []).filter(action => action.ref && action.name);
+    const named = (applyResult && !applyResult.dryRun ? allEntries(applyResult.actions) ?? [] : []).filter(action => action.ref && action.name);
     if (named.length) setAppliedActions(earlier => [...named, ...earlier.filter(old => !named.some(action => action.ref === old.ref))]);
   }, [applyResult]);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [errorRemediation, setErrorRemediation] = useState<string | null>(null);
-  const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
-  const [restoreIntent, setRestoreIntent] = useState<RestoreIntent>('apps-only');
-  const [selectedModules, setSelectedModules] = useState<string[]>([]);
-  const [otherFilesTicked, setOtherFilesTicked] = useState(false);
-  const [restoreTargets, setRestoreTargets] = useState<RestoreTargetMapping[]>([]);
-  // Per-app picker selection: manifest app ids currently INCLUDED in the run.
-  // Initialized to the full selectable set when a preview completes (default
-  // all checked). Presentation-only — planning stays in the engine.
-  const [selectedAppIds, setSelectedAppIds] = useState<Set<string>>(new Set());
+  // What stopped a look or a run, and the button that looks again.
+  const [stop, setStop] = useState<{ message: string; remediation?: string; again: string; mayBeDone?: boolean } | null>(null);
+  // The step of the choices before a run, and what the person picked there. One look covers all of them.
+  const [step, setStep] = useState<'board' | 'replace' | 'licence' | 'list' | 'leaving'>('board');
+  const [picks, setPicks] = useState<ReadonlyMap<string, string>>(new Map());
+  const hostOs = useHostOs();
   // Undo flow state
-  const [undoDryRunData, setUndoDryRunData] = useState<EndstateRevertData | null>(null);
-  const [undoExecuteData, setUndoExecuteData] = useState<EndstateRevertData | null>(null);
-  // The newest setup run's undo preview, when the restore journal has nothing but the package history does.
-  const [undoRollbackPreview, setUndoRollbackPreview] = useState<RollbackResult | null>(null);
-  const [undoError, setUndoError] = useState('');
-  // Where the files a failed live undo had already replaced were backed up, when the engine says.
-  const [undoErrorBackup, setUndoErrorBackup] = useState<string | null>(null);
-  // Set when the engine refused the undo for a reason it names; it carries the screen's own title and next step.
-  const [undoRefusalCopy, setUndoRefusalCopy] = useState<UndoRefusal | null>(null);
-  // The run whose package changes a confirmed undo reversed, so its results stop reading as installed.
-  const [undoneRunId, setUndoneRunId] = useState<string | null>(null);
-  const previewGenerationRef = useRef(0);
-  const activePreviewRef = useRef<{
-    profilePath: string;
-    restoreIntent: RestoreIntent;
-    generation: number;
-  } | null>(null);
-  const selectedAppIdsProfileRef = useRef<string | null>(null);
-  const recentlyImportedCardRef = useRef<HTMLDivElement | null>(null);
-  const previewModuleDisplayNames = moduleDisplayNameMap(
-    previewResult?.restoreModulesAvailable,
-  );
-  const applyModuleDisplayNames = moduleDisplayNameMap(
-    applyResult?.restoreModulesAvailable?.length
-      ? applyResult.restoreModulesAvailable
-      : previewResult?.restoreModulesAvailable,
-  );
-  const previewProfileConfigMap = profileConfigModuleMap(
-    previewResult?.configModuleMap,
-    previewResult?.restoreModulesAvailable,
-  );
-  const applyRestoreModules = applyResult?.restoreModulesAvailable?.length
-    ? applyResult.restoreModulesAvailable
-    : previewResult?.restoreModulesAvailable;
-  const applyProfileConfigMap = profileConfigModuleMap(
-    applyResult?.configModuleMap ?? previewResult?.configModuleMap,
-    applyRestoreModules,
-  );
-  // Without the engine's word there is no choice to offer about them.
-  const otherFiles = manifestEntriesWord ? rowsOutsideAppSettings(previewResult?.restoreEntries) : [];
-  const unknownSets = unknownSetNames(previewResult?.restoreEntries, previewModuleDisplayNames);
-  const restoresOtherFiles = restoreIntent === 'apps-and-settings' && otherFilesTicked && otherFiles.length > 0;
-  const previewSynthesizedAppIds = appIdSet(previewResult?.synthesizedAppIds);
-  const settingsPlan = (ticked: readonly string[], onlyAppIds: readonly string[] | undefined): SettingsPlan => ({
-    ticked,
-    onlyAppIds,
-    actions: previewResult?.actions,
-    configModuleMap: previewResult?.configModuleMap,
-    preferences: (previewResult?.settings ?? []).filter(isSelectableSetting),
-    displayNames: previewModuleDisplayNames,
-    restoreEntries: previewResult?.restoreEntries,
-    configResolutions: previewResult?.configResolutions,
-  });
-  // Apply runs the same profile plan as its preview. Keep using preview
-  // provenance because the apply result only streams item rows, not actions.
-  const applySynthesizedAppIds = previewSynthesizedAppIds;
-  const applyActionCounts = applyResult
-    ? countApplyActions(
-        applyResult.actions,
-        applySynthesizedAppIds,
-        applyResult.dryRun ?? false,
-      )
-    : null;
-  const synthesizedApplyCounts = applyResult
-    ? countSynthesizedApplyEvents(
-        applyResult.appEvents,
-        applySynthesizedAppIds,
-        applyResult.dryRun ?? false,
-      )
-    : { total: 0, installed: 0, present: 0, skipped: 0, failed: 0, unknown: 0 };
-  const fallbackInstalled = Math.max(0, (applyResult?.installed ?? 0) - synthesizedApplyCounts.installed);
-  const fallbackPresent = Math.max(0, (applyResult?.alreadyPresent ?? 0) - synthesizedApplyCounts.present);
-  const fallbackSkipped = Math.max(0, (applyResult?.skipped ?? 0) - synthesizedApplyCounts.skipped);
-  const fallbackFailed = Math.max(0, (applyResult?.failed ?? 0) - synthesizedApplyCounts.failed);
-  const applyDisplayAppCounts: ApplyAppCounts = applyActionCounts ?? {
-    total: fallbackInstalled + fallbackPresent + fallbackSkipped + fallbackFailed,
-    installed: fallbackInstalled,
-    present: fallbackPresent,
-    skipped: fallbackSkipped,
-    failed: fallbackFailed,
-    unknown: 0,
-  };
-  // Settings counts come from the restore rows the results list shows, so the
-  // header, the chip and the rows always agree.
-  const applyRestoreCounts = countRestoreOutcomes(applyResult?.appEvents ?? []);
-  const applyRestoreTotal = Object.values(applyRestoreCounts).reduce((sum, count) => sum + count, 0);
-  const applyHasErrors = !!applyResult && (
-    applyResult.success === false
-    || applyDisplayAppCounts.failed > 0
-    || !!applyResult.error
-    || applyRestoreCounts.failed > 0
-    || applyResult.settings?.some(setting => setting.status === 'failed')
-  );
-  const partialApply = applyResult?.outcome === 'partial';
-  const unknownApply = isUnknownApplyOutcome(applyResult?.outcome);
-  const runUndone = !!applyResult?.stateRunId && applyResult.stateRunId === undoneRunId;
-  // This revert changed nothing and closed its setup, so the next undo is the one before it.
-  const skippedSetup = undoExecuteData?.revertCount === 0 && !!undoExecuteData.revertedRestoreRunId;
-  const applyLeftOutSettings = applyResult && !runUndone
-    ? [
-        ...settingsLeftOut(settingsPlan(applyResult.restoredModules ?? [], applyResult.onlyAppIds), applyResult),
-        ...settingsWithoutApp(applyResult.restoredModules ?? [], applyResult, applyModuleDisplayNames),
-      ]
-    : [];
-  let applyVerdict = 'Setup complete';
-  if (unknownApply) applyVerdict = applyResult?.dryRun ? 'Preview result unknown' : 'Setup result unknown';
-  else if (applyResult?.dryRun) {
-    applyVerdict = applyHasErrors ? 'Preview completed with errors — nothing was installed' : 'Preview complete — nothing was installed';
-  } else if (applyResult?.outcome === 'failed') applyVerdict = 'Setup failed';
-  else if (applyHasErrors) applyVerdict = 'Setup completed with errors';
-  else if (partialApply) applyVerdict = 'Setup partially completed';
-  // An undo of the apps leaves the files that the run placed. The run's own data says whether any stay.
-  const undoLeftover = setupLeftover(applyResult, applyRestoreCounts.restored);
-  // The undo's own verdict, said once: the undo card below this header leaves its title out.
-  if (runUndone) applyVerdict = undoneVerdict(undoLeftover);
-  const reduced = prefersReducedMotion();
-  const transition = reduced
-    ? { duration: 0.01 }
-    : { duration: DURATIONS.normal, ease: EASING.easeInOut };
+  const [undo, setUndo] = useState<UndoView | null>(null);
+  // Why the last live undo could not finish an interrupted restore. The engine's preview never says it.
+  const [unfinishedRestore, setUnfinishedRestore] = useState<UndoRefusal | null>(null);
+  // An undo of apps is on: leaving the screen now would lose the result.
+  const [cardUndoing, setCardUndoing] = useState(false);
+  // A confirmed undo took something of the run on screen back, so its result is not shown again.
+  const [isUndone, setIsUndone] = useState(false);
+  // The state of the computer when the person left a review for an undo. The review still holds when nothing changed since.
+  const leftReviewAt = useRef<number | null>(null);
+  // Counts the looks, so that the answer of an earlier one changes nothing.
+  const lookRef = useRef(0);
+  // A look is on, at the setup or at what can be undone.
+  const isLooking = useRef(false);
+  const moduleDisplayNames = moduleDisplayNameMap(shown?.settings);
+  const system = hostOs ? SYSTEM_NAMES[hostOs] : 'this computer';
+  const rows = useMemo(() => (look && shown ? appRows({
+    screen: shown, setup: setupIn(shown.backendSetup, !dryRun), answer: look.answer, matches: look.answer.destinationChoices, system, restores: choices.restores,
+  }) : []), [look, shown, dryRun, system, choices.restores]);
+  const pickedRows = useMemo(() => withPicks(rows, picks), [rows, picks]);
+  const ranRows = useMemo(() => (look && applyResult ? resultRows(rows, look.answer, applyResult, system) : []), [look, applyResult, rows, system]);
+  const from = quotedName(selectedProfile?.displayName, selectedProfile?.name) || 'a save';
+  // The settings that this run was about.
+  const ranModules = (applyResult?.scope?.selectedModules ?? []).filter((id) => !declined.includes(id));
+  // What the setup writes itself, and the apps that it names there. The run was about these files only with their tick.
+  const ownFiles = ownEntries(look?.answer.restoreEntries);
+  const ownModules = applyResult?.scope?.ownWord ? [...new Set(ownFiles.flatMap(({ claimedModule }) => claimedModule ?? []))] : [];
+  const runRestored = countRestoreOutcomes(applyResult?.appEvents ?? []).restored > 0
+    || !!applyResult?.configResolutions?.some(resolution => resolution.status === 'restored' || resolution.status === 'rollback_failed' || resolution.cameInPart);
+  // The engine sends no warning after a no. Claim that something was left out only if it was: the
+  // setup may have happened elsewhere since the preview. A setup for settings alone names no program.
+  const leftForSetup = (actions: EndstateApplyData['actions']) => !!actions?.some(action => action.reason === 'backend_unavailable');
+  const declinedSetup = setupAnswer === 'decline'
+    && (leftForSetup(applyResult?.actions) || !leftForSetup(look?.answer.actions));
   const interactionBlocked = isRunning || profileImportActive;
   // Apply and undo share one latch: a second press while any of them runs starts nothing.
   const oneRun = useOneRun();
 
+  // A run waits for a last look. When this screen breaks meanwhile, nobody sees what the run would do, so it must not begin.
+  useEffect(() => () => { lookRef.current += 1; }, []);
+
+  /** The person goes on without the look or the save that they waited for. */
+  const leaveLook = useCallback(() => {
+    lookRef.current += 1;
+    if (isLooking.current) setIsEndingLook(true);
+    setComing(null);
+  }, []);
+
+  /** Forgets the setup on screen. */
+  const forget = useCallback(() => {
+    leaveLook();
+    setArrived(null);
+    setSelectedProfile(null);
+    setLook(null);
+    setChoices(NO_CHOICES);
+    setApplyResult(null);
+    setStop(null);
+    setUndo(null);
+    setIsUndone(false);
+    setStep('board');
+    setPicks(new Map());
+    setPhase('browse');
+  }, [leaveLook]);
+
   // Reset internal state when resetKey changes (parent signals a fresh start)
   useEffect(() => {
-    if (resetKey !== undefined && resetKey > 0) {
-      previewGenerationRef.current += 1;
-      activePreviewRef.current = null;
-      setPhase('browse');
-      setSelectedProfile(null);
-      setPreviewResult(null);
-      setApplyResult(null);
-      setErrorMessage('');
-      setErrorRemediation(null);
-      setActiveFilters(new Set());
-      setRestoreIntent('apps-only');
-      setSelectedModules([]);
-      setOtherFilesTicked(false);
-      setRestoreTargets([]);
-      setSelectedAppIds(new Set());
-      selectedAppIdsProfileRef.current = null;
-      setUndoDryRunData(null);
-      setUndoExecuteData(null);
-      setUndoError('');
-      setUndoErrorBackup(null);
-      setUndoRefusalCopy(null);
-    }
-  }, [resetKey]);
+    if (resetKey !== undefined && resetKey > 0) forget();
+  }, [resetKey, forget]);
 
-  useEffect(() => {
-    if (!recentlyImportedProfile || phase !== 'browse') return;
-    const card = recentlyImportedCardRef.current;
-    card?.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
-  }, [phase, recentlyImportedProfile, reduced]);
-
-  const toggleFilter = (key: string) => {
-    setActiveFilters(prev => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const stopWith = (error: unknown, otherwise: string, again: string, isRun = false) => {
+    const problem = problemOf(error, otherwise);
+    // The engine compares the file before it changes anything. After every other error a part of a run can be done.
+    setStop({ ...problem, again, mayBeDone: isRun && problem.message !== FILE_CHANGED });
+    setPhase('error');
   };
 
-  const clearFilters = () => setActiveFilters(new Set());
-
-  /** Filter events based on active filter set (OR logic). */
-  /**
-   * Phase separator headers and raw config copy operations are internal engine
-   * detail, never shown. Shared with the chip counts so a chip can never
-   * advertise a number the list below it will not render.
-   */
-  const isDisplayableEvent = (e: AppEvent) =>
-    e.app !== '── APPLY ──' && e.app !== '── VERIFY ──' && !e.app.startsWith('copy:');
-
-  /** Restore rows are settings, never apps: app chips and app filters skip them. */
-  const isAppRow = (e: AppEvent) => !e.kind || e.kind === 'app';
-
-  /** An app row that carries settings: it has a settings module, or it exists only for its settings. */
-  const carriesSettings = (
-    e: AppEvent,
-    configMap: Record<string, string>,
-    synthesizedAppIds: Set<string>,
-  ) => appRowHasSettings(e, configMap) || isConfigOnlyApp(e, synthesizedAppIds);
-
-  /**
-   * The rows the `settings` filter shows. A run that restored settings lists
-   * each setting as its own row, so those are the settings rows; otherwise (a
-   * preview, or a run with no restore rows) they are the app rows that carry
-   * settings. The chip counts with this same test, so the chip always equals
-   * the rows a click on it shows.
-   */
-  const settingsRowTest = (
-    events: AppEvent[],
-    configMap: Record<string, string>,
-    synthesizedAppIds: Set<string>,
-  ) => {
-    const hasSettingRows = events.some((e) => isDisplayableEvent(e) && !isAppRow(e));
-    return (e: AppEvent) => (hasSettingRows
-      ? !isAppRow(e)
-      : isAppRow(e) && carriesSettings(e, configMap, synthesizedAppIds));
+  /** Counts a look that starts now, and waits for no save beside it. `ends` is for its end, also when the person left. */
+  const startLook = () => {
+    const id = lookRef.current += 1;
+    isLooking.current = true;
+    setComing(null);
+    return {
+      isActive: () => lookRef.current === id,
+      ends: () => { isLooking.current = false; setIsEndingLook(false); },
+    };
   };
 
-  const settingsRowCount = (
-    events: AppEvent[],
-    configMap: Record<string, string>,
-    synthesizedAppIds: Set<string>,
-  ) => {
-    const isSettingsRow = settingsRowTest(events, configMap, synthesizedAppIds);
-    return events.filter((e) => isDisplayableEvent(e) && isSettingsRow(e)).length;
-  };
-
-  /** Winget apps carrying no settings — the `apps_only` filter's rows. */
-  const appsOnlyCount = (
-    events: AppEvent[],
-    configMap: Record<string, string>,
-    synthesizedAppIds: Set<string>,
-  ) =>
-    events.filter(
-      (e) =>
-        isDisplayableEvent(e)
-        && isAppRow(e)
-        && !carriesSettings(e, configMap, synthesizedAppIds),
-    ).length;
-
-  const filterEvents = (
-    events: AppEvent[],
-    configMap: Record<string, string>,
-    synthesizedAppIds: Set<string>,
-  ) => {
-    const filtered = events.filter(isDisplayableEvent);
-    if (activeFilters.size === 0) return filtered;
-    const isSettingsRow = settingsRowTest(filtered, configMap, synthesizedAppIds);
-    return filtered.filter(event => {
-      if (activeFilters.has('settings') && isSettingsRow(event)) return true;
-      if (!isAppRow(event)) return false;
-      const statusKey: StatusKey = event.statusKey || 'skipped';
-      for (const f of activeFilters) {
-        // The filter set had a positive "has settings" filter but no way to ask
-        // the opposite question — "which of these are just app installs?" —
-        // which is the more common one when reviewing a plan.
-        if (f === 'apps_only' && !carriesSettings(event, configMap, synthesizedAppIds)) return true;
-        // Manual and cancelled rows share the engine's skipped outcome.
-        if (f === 'skipped' && ['skipped', 'manual', 'cancelled'].includes(statusKey)) return true;
-        if (f === statusKey) return true;
-      }
-      return false;
-    });
-  };
-
-  // The rows the results list shows. A rollback removes packages and leaves restored settings
-  // files in place, so afterwards the list keeps the settings rows and the settings-only
-  // entries, which never were installs, and drops the removed packages' rows.
-  const applyEvents = runUndone
-    ? (applyResult?.appEvents ?? []).filter(e => !isAppRow(e) || isConfigOnlyApp(e, applySynthesizedAppIds))
-    : applyResult?.appEvents ?? [];
-
-  const handleRefresh = async () => {
-    setRefreshing(true);
+  /** Runs the looks of `task`. Nothing comes back when the person left, or after an error. */
+  const lookWith = async <R,>(
+    profile: DiscoveredProfile, again: string, task: (ask: Ask<PreviewResult>) => Promise<R>, matches?: DestinationChoices,
+  ): Promise<R | null> => {
+    const { isActive, ends } = startLook();
     try {
-      await onRefreshProfiles();
+      const result = await task(async (scope, file) => {
+        setPhase('previewing');
+        setHasNews(false);
+        setStep('board');
+        setApplyResult(null);
+        setStop(null);
+        const answer = await onPreview(profile, { scope, file, destinationChoices: matches });
+        if (!isActive()) {
+          // The app took this answer for a setup that is on screen.
+          onFlowReset?.();
+          throw new Error(LEFT_LOOK);
+        }
+        return answer;
+      });
+      return isActive() ? result : null;
+    } catch (error) {
+      if (isActive()) stopWith(error, 'Endstate could not look at this computer', again);
+      return null;
     } finally {
-      setRefreshing(false);
+      ends();
     }
   };
 
-  const previewIsActive = (
-    profile: DiscoveredProfile,
-    intent: RestoreIntent,
-    generation: number,
-  ) => {
-    const active = activePreviewRef.current;
-    return active?.profilePath === profile.path
-      && active.restoreIntent === intent
-      && active.generation === generation;
+  /** Shows what a setup does with these choices. `matches`: what the person just changed. The app keeps those of before. */
+  const show = async (profile: DiscoveredProfile, next: SetupChoices, known?: Look<PreviewResult>, matches?: DestinationChoices) => {
+    setChoices(next);
+    const seen = await lookWith(profile, 'Try again', (ask) => lookAt(next, ask, known), matches);
+    if (!seen) return;
+    setPicks(new Map());
+    setLook(seen);
+    setPhase('preview-done');
+    return seen;
   };
 
   const handleSelectProfile = (profile: DiscoveredProfile) => {
+    if (profile.path === recentlyImportedProfile?.path) onRecentlyImportedConsumed?.();
+    forget();
+    setLanded(null);
     setSelectedProfile(profile);
-    setRestoreIntent('apps-only');
-    setSelectedModules([]);
-    setRestoreTargets([]);
-    selectedAppIdsProfileRef.current = null;
-    setSelectedAppIds(new Set());
-    void handlePreview(profile, 'apps-only');
+    void show(profile, NO_CHOICES);
   };
 
-  const handlePreview = async (profile: DiscoveredProfile, intent: RestoreIntent, destinationChoices?: DestinationChoices, chosenAppId?: string) => {
-    const generation = previewGenerationRef.current + 1;
-    previewGenerationRef.current = generation;
-    activePreviewRef.current = {
-      profilePath: profile.path,
-      restoreIntent: intent,
-      generation,
-    };
-    setPhase('previewing');
-    setPreviewResult(null);
-    setApplyResult(null);
-    setErrorMessage('');
-    setErrorRemediation(null);
-    setActiveFilters(new Set());
-    if (!destinationChoices) {
-      setSelectedModules([]);
-      setOtherFilesTicked(false);
-    }
-    setRestoreTargets([]);
+  /**
+   * The save comes onto this computer first. Then it is one like the others. It comes also when the person goes back
+   * meanwhile, and then it does not open by itself. It holds nothing up: a run of another save can start beside it.
+   */
+  const openCloudSave = async (backupId: string) => {
+    if (fetching) return;
+    const id = lookRef.current += 1;
+    const isAwaited = () => lookRef.current === id;
+    const name = plainName(cloudSaves?.items.find((item) => item.id === backupId)?.name) || 'your save';
+    setComing(name);
+    setFetching(name);
+    setLanded(null);
     try {
-      const result = await onPreview(profile, {
-        restoreIntent: intent,
-        ...(destinationChoices ? { destinationChoices } : {}),
-      });
-      if (!previewIsActive(profile, intent, generation)) return;
-      setPreviewResult(result);
-      if (destinationChoices) {
-        const remainingModules = new Set(setupRestoreModules(result).map(module => module.id));
-        setSelectedModules(current => current.filter(id => remainingModules.has(id)));
+      const save = await onGetCloudSave!(backupId);
+      if (isAwaited()) setArrived(save);
+      else if (save) setLanded(name);
+    } finally {
+      setFetching(null);
+      if (isAwaited()) setComing(null);
+    }
+  };
+  // The import has ended only in the next render, and a look waits for that.
+  useEffect(() => {
+    if (!arrived || interactionBlocked) return;
+    setArrived(null);
+    if (phase === 'browse') handleSelectProfile(arrived);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each save that arrives
+  }, [arrived, interactionBlocked]);
+
+  const chooseSettings = (profile: DiscoveredProfile, restores: boolean) => {
+    const known = phase === 'preview-done' && look && look.answer.success !== false ? look : undefined;
+    void show(profile, restores ? { ...choices, restores } : withoutRestore(choices), known);
+  };
+
+  // Whether settings that write to the same place are both in the run is only in the engine's answer to the lists of now.
+  useEffect(() => {
+    if (phase === 'preview-done' && shown?.needsLook && look && selectedProfile && !interactionBlocked) void show(selectedProfile, choices, look);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each change of the ticks
+  }, [shown, phase, interactionBlocked]);
+
+  /** What the setup writes itself comes only in a run with settings, so without settings this asks for both. */
+  const chooseOwn = (ticked: boolean) => {
+    if (!selectedProfile || !look) return;
+    if (choices.restores && (ticked || shown?.settings.some(({ works }) => works))) setChoices((current) => tickOwn(current, look.answer, ticked));
+    else if (ticked) void show(selectedProfile, tickOwn({ ...choices, restores: true }, look.answer, true), look);
+    else chooseSettings(selectedProfile, false);
+  };
+
+  interface MatchChange { sourceId: string; choice: DestinationChoice | null; part?: 'app' | 'device' }
+
+  const changeMatches = (changes: MatchChange[]) => {
+    if (!selectedProfile || interactionBlocked || !shown || !look?.answer.destinationChoices) return;
+    const matches = plainList(Object.entries(look.answer.destinationChoices));
+    let next = choices;
+    for (const { sourceId, choice, part = 'app' } of changes) {
+      const row = look.answer.actions?.find(action => entriesOf(action).some(entry => entry.mapping?.sourceId === sourceId));
+      // A choice for an app is a choice for every entry of it, and not for an app that comes with it.
+      // A playback device belongs to the one source.
+      const entries = row ? entriesOfApp(appOfSource(row, sourceId)) : [];
+      const sourceIds = part === 'app'
+        ? new Set([sourceId, ...entries.flatMap(entry => entry.mapping?.sourceId ?? [])])
+        : [sourceId];
+      for (const id of sourceIds) {
+        const merged = mergeDestinationChoice(matches[id], choice, part);
+        if (merged) matches[id] = merged;
+        else delete matches[id];
       }
-      const pickerIds = selectablePickerIds(
-        result.actions,
-        appIdSet(result.synthesizedAppIds),
-      );
-      const isSameProfile = selectedAppIdsProfileRef.current === profile.path;
-      setSelectedAppIds((current) => {
-        if (!isSameProfile) {
-          return new Set(pickerIds);
-        }
-        return new Set(pickerIds.filter((id) => current.has(id) || id === chosenAppId));
-      });
-      selectedAppIdsProfileRef.current = profile.path;
+      // A choice for an app asks for that app, so it is ticked again.
+      // It can also change the source, so an app of another source waits for a new tick.
+      next = forgetApps(next, shown.boxes.find(box => !!row && box.rows.includes(row))?.ids ?? new Set(entries.map(entry => entry.id)));
+    }
+    void show(selectedProfile, next, undefined, matches);
+  };
+
+  /** Takes what the person picked, app by app, and looks once for all of it. Null takes a choice back. */
+  const takePicks = (chosen: ReadonlyMap<string, string | null>) => {
+    setStep('board');
+    const changes = withAlso(rows).flatMap((row): MatchChange[] => {
+      const option = chosen.get(row.key);
+      if (option === undefined || !row.sourceId || option === row.choice?.chosen) return [];
+      return [{ sourceId: row.sourceId, choice: option === null ? null : matchOf(option, ownEntry(look?.answer.destinationChoices, row.sourceId)) }];
+    });
+    if (changes.length > 0) changeMatches(changes);
+    else setPicks(new Map());
+  };
+
+  useEffect(() => {
+    if (step === 'leaving') takePicks(picks);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once after the last answer of the walk
+  }, [step]);
+
+  const pick = (row: SetupRow, option: string) => {
+    const chosen = new Map([[row.key, option]]);
+    setPicks(chosen);
+    takePicks(chosen);
+  };
+
+  /** Look again: after the person ran the setup in a terminal, and after a look or a run that did not go through. */
+  const checkAgain = async () => {
+    if (!selectedProfile || interactionBlocked) return;
+    const seen = await show(selectedProfile, choices);
+    if (look && seen) setHasNews(saysOther(look, seen, choices));
+  };
+
+  /** After a run: what this setup would do now. */
+  const lookOnceMore = () => { if (selectedProfile && !interactionBlocked) void show(selectedProfile, choices); };
+
+  /** A run starts only when the last look had its lists, and when the screen shows what that look answered. */
+  const handleApply = (backendSetup?: BackendSetupAnswer) => oneRun(async () => {
+    if (!selectedProfile || !look) return;
+    const again = 'Back to your choices';
+    const seen = await lookWith(selectedProfile, again, (ask) => lookBeforeRun(look, choices, ask));
+    if (!seen) return;
+    setLook(seen.look);
+    if (!seen.isReady) {
+      setHasNews(true);
       setPhase('preview-done');
-    } catch (err) {
-      if (!previewIsActive(profile, intent, generation)) return;
-      const previewError = err instanceof Error ? err : new Error('Preview failed');
-      setErrorMessage(previewError.message);
-      setErrorRemediation(err instanceof EngineEnvelopeError ? err.remediation ?? null : null);
-      setPhase('error');
+      return;
     }
-  };
-
-  const handleReviewImportedProfile = (profile: DiscoveredProfile) => {
-    onRecentlyImportedConsumed?.();
-    handleSelectProfile(profile);
-  };
-
-  const changeDestinationChoice = (sourceId: string, choice: DestinationChoices[string] | null, scope: 'app' | 'device' = 'app') => {
-    if (!selectedProfile || interactionBlocked || !previewResult?.destinationChoices) return;
-    const choices = { ...previewResult.destinationChoices };
-    const merged = mergeDestinationChoice(choices[sourceId], choice, scope);
-    if (merged) choices[sourceId] = merged;
-    else delete choices[sourceId];
-    const chosenAppId = previewResult.actions?.find(action => action.mapping?.sourceId === sourceId)?.id;
-    void handlePreview(selectedProfile, restoreIntent, choices, chosenAppId);
-  };
-
-  const handleApply = () => oneRun(async () => {
-    if (!selectedProfile) return;
-    const settingsCount = setupRestoreModules(previewResult).length;
-    // Per-app subset: only when the engine advertises --only AND the user
-    // deselected at least one app. All-selected omits the field entirely so
-    // the apply invocation is byte-identical to a picker-less run.
-    const pickerIds = selectablePickerIds(previewResult?.actions, previewSynthesizedAppIds);
-    const selectedCount = pickerIds.filter((id) => selectedAppIds.has(id)).length;
-    const unmappable = hasUnmappableInstallable(previewResult?.actions);
-    if (unmappable && applyOnlySupported) {
-      console.warn('[setup-flow] installable action without a manifest id in preview; per-app subset disabled for this apply');
-    }
-    const subsetActive = applyOnlySupported && !unmappable && pickerIds.length > 0 && selectedCount < pickerIds.length;
-    const allowedCaptureIds = selectedCaptureIds(previewResult?.configResolutions, selectedModules);
-    const relevantRestoreTargets = restoreTargets.filter(
-      (mapping) => allowedCaptureIds.has(mapping.captureId),
-    );
-    const explicitRestoreTargets = restoreIntent === 'apps-and-settings'
-      && selectedModules.length > 0
-      && relevantRestoreTargets.length > 0
-      ? relevantRestoreTargets
-      : undefined;
-    const restoreOpts: ApplyRestoreOptions | undefined = settingsCount > 0 || restoresOtherFiles || previewResult?.destinationChoicesPath
-      ? {
-          restoreIntent,
-          selectedModules,
-          ...(restoresOtherFiles ? { manifestEntries: manifestEntriesWord } : {}),
-          ...(previewResult?.destinationChoicesPath ? { destinationChoicesPath: previewResult.destinationChoicesPath } : {}),
-          ...(explicitRestoreTargets ? { restoreTargets: explicitRestoreTargets } : {}),
-          // Thread engine display-name context so live restore rows read
-          // "Notepad++ · contextMenu.xml" during streaming, not just after the
-          // terminal envelope lands.
-          ...(previewResult?.restoreModulesAvailable ? { restoreModulesAvailable: previewResult.restoreModulesAvailable } : {}),
-          ...(Object.keys(previewProfileConfigMap).length > 0 ? { configModuleMap: previewProfileConfigMap } : {}),
-        }
-      : undefined;
-    const options = subsetActive
-      ? { ...(restoreOpts ?? {}), onlyAppIds: buildOnlyAppIds(previewResult?.actions, selectedAppIds, previewSynthesizedAppIds) }
-      : restoreOpts;
+    const { answer } = seen.look;
+    const { scope, settings } = setupScreen(seen.look, choices);
+    const options: ApplyRestoreOptions = {
+      ...scope,
+      manifestHash: answer.manifestHash,
+      ...(answer.destinationChoicesPath ? { destinationChoicesPath: answer.destinationChoicesPath } : {}),
+      // Names for the live restore rows, which arrive before the engine's final answer.
+      ...(settings.length > 0 ? { restoreModulesAvailable: settings.map(({ id, displayName }) => ({ id, displayName })) } : {}),
+      ...(answer.configModuleMap ? { configModuleMap: answer.configModuleMap } : {}),
+      ...(backendSetup ? { backendSetup } : {}),
+    };
+    setSetupAnswer(backendSetup);
     setPhase('applying');
     setApplyResult(null);
-    setErrorMessage('');
-    setErrorRemediation(null);
-    setActiveFilters(new Set());
+    setStop(null);
     try {
       const result = await onApply(selectedProfile, options);
-      setApplyResult({
-        ...result,
-        onlyAppIds: options?.onlyAppIds,
-        restoredModules: options?.restoreIntent === 'apps-and-settings' ? options.selectedModules ?? [] : [],
-        restoredOtherFiles: !!options?.manifestEntries,
-      });
+      setApplyResult({ ...result, scope });
       setPhase('apply-done');
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Apply failed');
-      setErrorRemediation(err instanceof EngineEnvelopeError ? err.remediation ?? null : null);
-      setPhase('error');
+    } catch (error) {
+      stopWith(error, 'The setup did not finish', again, true);
     }
   });
 
   const handleBackToProfiles = () => {
-    previewGenerationRef.current += 1;
-    activePreviewRef.current = null;
-    setPhase('browse');
-    setSelectedProfile(null);
-    setPreviewResult(null);
-    setApplyResult(null);
-    setErrorMessage('');
-    setErrorRemediation(null);
-    setRestoreIntent('apps-only');
-    setSelectedModules([]);
-    setRestoreTargets([]);
-    setSelectedAppIds(new Set());
-    selectedAppIdsProfileRef.current = null;
-    setUndoDryRunData(null);
-    setUndoExecuteData(null);
-    setUndoRollbackPreview(null);
-    setUndoError('');
-    setUndoErrorBackup(null);
-    setUndoRefusalCopy(null);
+    forget();
     onFlowReset?.();
   };
 
-  /** Start the undo checking flow — fires dry-run and transitions based on result */
-  const handleStartUndo = () => oneRun(async () => {
-    if (!onUndoDryRun) return;
+  const undoSources: UndoSources = {
+    revert: (dryRun, skipPending = false) => (dryRun ? onUndoDryRun! : onUndoExecute!)(skipPending),
+    canSkipPending: canSkipPendingUndo,
+    rollback: onRollbackRun,
+    generations: onListGenerations,
+    savedSetups: onListSavedSetups,
+  };
+
+  const showOutlook = (view: UndoView) => {
+    const { main, obstacle } = view.outlook;
+    setUndo(view);
+    setPhase(main ? (main.rollback ? 'undo-rollback' : main.passes ? 'undo-empty' : 'undo-confirm') : obstacle ? 'undo-error' : 'undo-empty');
+  };
+
+  /**
+   * Shows what `task` finds out. A person who left hears nothing of it, and the engine is asked nothing more.
+   * An answer that nobody can read ends the look with a reason.
+   */
+  const lookAtUndoWith = async (task: (ask: UndoSources) => Promise<UndoOutlook>, ownRunId?: string) => {
+    const { isActive, ends } = startLook();
+    const still = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+      if (!isActive()) throw new Error(LEFT_LOOK);
+      return call(...args);
+    };
+    const { revert, rollback, generations } = undoSources;
     setPhase('undo-checking');
-    setUndoDryRunData(null);
-    setUndoExecuteData(null);
-    setUndoRollbackPreview(null);
-    setUndoError('');
-    setUndoErrorBackup(null);
-    setUndoRefusalCopy(null);
+    setUndo(null);
     try {
-      const result = await onUndoDryRun();
-      if (!result.success) {
-        const refusal = undoRefusal(result.envelope?.error, 'preview');
-        if (refusal) {
-          setUndoRefusalCopy(refusal);
-          setUndoError(refusal.message);
-          setPhase('undo-error');
-          return;
-        }
-        // An engine that cannot undo never gets here: the host checks its capabilities before the call.
-        const stderr = (result.stderr || result.error.stderr || '').trim();
-        setUndoError(stderr || result.error.message);
-        setPhase('undo-error');
-        return;
-      }
-      const envelope = result.envelope as EndstateEnvelope<EndstateRevertData>;
-      const data = envelope.data;
-      setUndoDryRunData(data);
-      // An undo that only puts back an interrupted restore names no finished run.
-      if (!data.revertedRestoreRunId && !data.revertCount && !data.keptCount && !data.pendingCount) {
-        // The restore journal holds only files restored by a copy. A setup whose settings went through
-        // the package generation has its undo in the rollback, so the answer is not "nothing" yet.
-        const rollback = onRollbackRun ? await onRollbackRun(undefined, true) : null;
-        // A refusal that is not "no outstanding run" still names an undo that exists, so the card shows it.
-        if (rollback && (rollbackHasChanges(rollback) || (rollback.envelope?.success !== true && !rollbackFoundNoRun(rollback)))) {
-          setUndoRollbackPreview(rollback);
-          setPhase('undo-rollback');
-          return;
-        }
-        setPhase('undo-empty');
-        return;
-      }
-      setPhase('undo-confirm');
-    } catch (err) {
-      setUndoError(err instanceof Error ? err.message : String(err));
-      setPhase('undo-error');
+      const outlook = await task({ ...undoSources, revert: still(revert), rollback: rollback && still(rollback), generations: generations && still(generations) });
+      if (isActive()) showOutlook({ outlook, ownRunId });
+    } catch (error) {
+      if (isActive()) showOutlook({ outlook: { main: null, obstacle: unreadable(error), others: [], nameOf: () => 'this setup' }, ownRunId });
+    } finally {
+      ends();
     }
+  };
+  const lookForUndo = (ownRunId?: string) =>
+    lookAtUndoWith((ask) => (ownRunId ? lookAtOwnUndo(ask, ownRunId, unfinishedRestore) : lookAtUndo(ask, unfinishedRestore)), ownRunId);
+
+  /**
+   * Look at what can be undone and show it.
+   * `ownRunId` is set by a setup's own card, which may undo that setup's settings and no other.
+   */
+  const handleStartUndo = (ownRunId?: string) => oneRun(async () => {
+    // A second undo beside a running one could revert a restore that the first one is about to reach.
+    if (!onUndoDryRun || isRunning || cardUndoing) return;
+    leftReviewAt.current = phase === 'preview-done' ? computerState().changes : null;
+    await lookForUndo(ownRunId);
   });
 
-  /** Execute the undo operation */
+  /** The undo of the whole run on screen: its apps, and what it put back. An older engine gives a run no name and undoes only the newest settings. */
+  const handleUndoRun = (runId?: string) => {
+    if (!onRollbackRun || !runId) return handleStartUndo(runId);
+    return oneRun(async () => {
+      if (isRunning) return;
+      await lookAtUndoWith(async (ask) => {
+        const rollback = await asked(() => ask.rollback!(runId, true));
+        const revert = onUndoDryRun && onUndoExecute ? await asked(() => ask.revert(true)) : undefined;
+        return { main: { runId, setup: 'this setup', rollback, revert }, obstacle: null, others: [], nameOf: () => 'this setup' };
+      }, runId);
+    });
+  };
+
+  /** The run on screen knows from its own result that it activated Home Manager, an older one from the engine's history. */
+  const activatedHome = ({ runId, homeManager }: UndoOffer) =>
+    !!homeManager || (runId === applyResult?.stateRunId && !!applyResult?.homeManager?.activated);
+
+  /** The undo is about the run on screen. An older engine gives a run no name, so it can be. */
+  const isOnScreen = (runId?: string | null) => !runId || !applyResult?.stateRunId || runId === applyResult.stateRunId;
+
+  const showOtherUndo = (offer: UndoOffer) => {
+    if (undo) showOutlook({ outlook: { ...undo.outlook, main: offer, obstacle: null, others: [] } });
+  };
+
+  /** Undo the settings on screen, finish the interrupted restore that stops them, or pass the setup that has none. */
   const handleExecuteUndo = () => oneRun(async () => {
-    if (!onUndoExecute) return;
-    setPhase('undo-running');
-    setUndoRefusalCopy(null);
-    setUndoErrorBackup(null);
-    try {
-      const result = await onUndoExecute();
-      if (!result.success) {
-        const refusal = undoRefusal(result.envelope?.error, 'live');
-        const backup = result.envelope?.error?.detail?.backupLocation;
-        setUndoRefusalCopy(refusal);
-        setUndoErrorBackup(typeof backup === 'string' && backup ? backup : null);
-        setUndoError(refusal ? refusal.message : result.error.message);
-        setPhase('undo-error');
-        return;
-      }
-      const envelope = result.envelope as EndstateEnvelope<EndstateRevertData>;
-      setUndoExecuteData(envelope.data);
-      if (envelope.data.failCount > 0) {
-        setUndoError(`Failed to undo ${envelope.data.failCount} of ${envelope.data.revertCount + envelope.data.skipCount + envelope.data.failCount} settings`);
-        setPhase('undo-error');
-      } else {
-        setPhase('undo-done');
-        if (envelope.data.revertCount > 0) onUndoComplete?.(envelope.data);
-      }
-    } catch (err) {
-      setUndoError(err instanceof Error ? err.message : String(err));
-      setPhase('undo-error');
-    }
+    if (!undo || !onUndoExecute) return;
+    const { outlook: { main, nameOf }, ownRunId } = undo;
+    const finishes = !main || !!undo.result?.unfinished;
+    const passes = !finishes && !!main.passes;
+    setPhase(passes ? 'undo-passing' : 'undo-running');
+    const revert = (dryRun: boolean) => undoSources.revert(dryRun, main?.skipPending);
+    const settings = finishes ? await finishRestore(undoSources.revert)
+      : await (passes ? passRestore : undoRunFiles)(revert, main.runId);
+    const runId = finishes ? null : main.runId;
+    const result = settings && undoResult({
+      settings, runId, nameOf, onWindows: hostOs === 'windows', homeManager: !finishes && activatedHome(main),
+    });
+    if (!result || (passes && result.title === 'Nothing was undone')) return lookForUndo(ownRunId);
+    setUnfinishedRestore(result.unfinished ?? null);
+    setUndo({ ...undo, result });
+    setPhase('undo-done');
+    if (!result.changed) return;
+    if (isOnScreen(runId)) setIsUndone(true);
+    onUndoComplete?.(result);
   });
 
   // Auto-start undo when triggered from Command Palette
@@ -1078,163 +763,269 @@ export function SetupFlow({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingUndo]);
 
-  // Tail of live events for activity display (filter out phase separator headers)
-  const recentEvents = liveAppEvents
-    .filter((e) => e.app !== '── APPLY ──' && e.app !== '── VERIFY ──')
-    .slice(-8);
+  // A look changes nothing, so the person can leave it. Its answer is then dropped.
+  const isWorking = phase === 'applying' || phase === 'undo-passing' || phase === 'undo-running' || cardUndoing || profileImportActive;
+  /** What of the run on screen can be undone from there. */
+  // The answer has no word about plain files, and they come also when the engine passes the rest of a module.
+  const triedSettings = runRestored || !!applyResult?.scope?.ownWord || ranModules.some((id) => shown?.settings.some((row) => row.id === id && row.entries > 0) || !wasPassed(applyResult!, id));
+  // When every app failed and no setting was asked for, an undo has nothing to take back.
+  const mayHaveChanged = triedSettings || isUnknownApplyOutcome(applyResult?.outcome) || ranRows.some(isLeftByRun);
+  const undoes = !applyResult || applyResult.dryRun || !mayHaveChanged ? null : applyResult.stateRunId && onRollbackRun ? 'run' : onUndoDryRun && triedSettings ? 'settings' : null;
+  const isBoard = !!look && !!shown && (phase === 'preview-done' || phase === 'previewing');
+  /** An undo that changed nothing leads back to the review or the result it started from. */
+  const leaveUndo = () => {
+    leaveLook();
+    setUndo(null);
+    if (look && leftReviewAt.current === computerState().changes) setPhase('preview-done');
+    else if (applyResult && !isUndone) setPhase('apply-done');
+    else handleBackToProfiles();
+  };
+  const back = isWorking ? undefined
+    : phase === 'browse' && !coming ? onBack
+      : isBoard && step !== 'board' ? () => takePicks(picks)
+        : phase.startsWith('undo') ? leaveUndo : handleBackToProfiles;
+
+  const board = () => {
+    if (!look || !shown) return null;
+    if (step === 'list') return <SetupChoiceList rows={pickedRows} onUse={(chosen) => takePicks(new Map(chosen.map(([row, id]) => [row.key, id])))} />;
+    if (step === 'replace' || step === 'licence') {
+      return (
+        <SetupWalk
+          rows={askingRows(pickedRows, step)}
+          onChoose={(row, id) => setPicks((now) => new Map(now).set(row.key, id))}
+          // The last answer is not in `picks` before the next render.
+          onDone={() => setStep('leaving')}
+        />
+      );
+    }
+    const isBlocked = interactionBlocked || isEmptyScope(shown.scope);
+    return (
+      <SetupReady
+        from={from}
+        system={system}
+        rows={pickedRows}
+        screen={shown}
+        answer={look.answer}
+        choices={choices}
+        moduleNames={moduleDisplayNames}
+        // After a look that failed nothing is known, so nothing is another thing than before.
+        news={look.answer.success === false ? undefined : shown.lostTicks ? 'This setup changed since you chose. Look at what is ticked.' : hasNews ? 'What this setup will do has changed. Look at it, then install.' : undefined}
+        busy={phase === 'previewing'}
+        waitsFor={waitsFor}
+        asksForSetup={shown.backendSetup.state === 'can-set-up' && !dryRun}
+        blocked={isBlocked}
+        onStart={(answer) => void handleApply(answer)}
+        onLookAgain={() => void checkAgain()}
+        onDone={handleBackToProfiles}
+        onTick={(ticked, on) => setChoices((current) => tickBoxes(current, shown.boxes.filter(({ rows: own }) => ticked.some(({ key }) => own.includes(rows.find((row) => row.key === key)!.action))), on))}
+        onSelectAll={shown.boxes.some(({ ticked, startsTicked }) => !ticked && !startsTicked) ? undefined
+          // It also takes back a no to an app that has no box now.
+          : () => setChoices((current) => tickBoxes({ ...current, apps: NO_CHOICES.apps }, shown.boxes, true))}
+        onChoose={pick}
+        onOpenLink={(link) => void openExternal(link)}
+        onWalk={setStep}
+        onChoices={() => setStep('list')}
+        onSettings={(on) => { if (selectedProfile) chooseSettings(selectedProfile, on); }}
+        onOwn={chooseOwn}
+        onTickSettings={(some, ids) => setChoices((current) => tickSettings(current, some, ids))}
+        onDevice={(sourceId, choice, part) => changeMatches([{ sourceId, choice, part }])}
+        // The choice changes what goes where, and only the engine knows how.
+        onVersion={(row, question, optionId) => { if (selectedProfile && !interactionBlocked) void show(selectedProfile, pickVersion(choices, row, question, optionId), look.answer.success === false ? undefined : look); }}
+      />
+    );
+  };
+
+  // After a no to the one-time setup the run gets nothing that waits for it.
+  const running = progressRows(setupAnswer === 'decline' ? rows.filter((row) => !needsSetup(row)) : rows, liveAppEvents);
+  const forAdministrator = administratorNews(rows, true);
+  const lastEvent = liveAppEvents[liveAppEvents.length - 1];
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: 16 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: 16 }}
-      transition={transition}
-      className="min-h-[calc(100vh-4rem)]"
-      data-testid="setup-flow"
-    >
-      {/* Back navigation */}
-      <NavButton
-        onClick={phase === 'browse' ? onBack : handleBackToProfiles}
-        className="mb-6"
-        data-testid="setup-flow-back"
-        disabled={profileImportActive || phase === 'previewing' || phase === 'applying' || phase === 'undo-checking' || phase === 'undo-running'}
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        {phase === 'browse' ? 'Back' : 'Back to profiles'}
-      </NavButton>
-
-      {/* Flow header */}
-      <div className="flex items-center justify-between gap-3 mb-8">
-        <div className="flex items-center gap-3">
-          <div className="p-3 rounded-xl bg-green-500/10">
-            <Download className="h-6 w-6 text-green-500" />
-          </div>
-          <div>
-            <h2 className="text-2xl font-semibold">Set up this computer</h2>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              {phase === 'browse'
-                ? 'Import a saved setup or choose a profile to install your apps'
-                : phase.startsWith('undo')
-                ? 'Undo the changes from your last setup'
-                : `Setting up from ${selectedProfile?.displayName || selectedProfile?.name || 'profile'}`}
-            </p>
-          </div>
-        </div>
-        {phase === 'browse' && onOpenHostedBackup && (
-          <HostedBackupChip
-            hostedBackupSupported={hostedBackupSupported}
-            providerKind={hostedBackupProviderKind}
-            signedIn={hostedBackupSignedIn}
-            subscriptionStatus={hostedBackupSubscriptionStatus}
-            onOpen={onOpenHostedBackup}
-          />
-        )}
-      </div>
-
+    <div className="tone-setup flex h-full flex-col" data-testid="setup-flow">
+      <FlowBar title="Set up this computer" icon={Download} onBack={back} backTestId="setup-flow-back" tools={tools} />
+      {banner && <div className="px-6 pt-4">{banner}</div>}
+      {/* With `aria-live` said, an open card does not hide it from a screen reader. */}
+      <p role="status" aria-live="polite" className="sr-only">{phase === 'previewing' ? 'Endstate looks at this computer' : phase === 'preview-done' && step === 'board' ? 'The setup is ready to look at' : ''}</p>
       <NativeProfileDropFeedback visible={nativeDragAccepted && phase !== 'browse'} />
 
-      <AnimatePresence mode="wait">
-        {/* Browse: Drop zone + Profile list */}
-        {phase === 'browse' && (
-          <motion.div
-            key="browse"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={transition}
+      {coming && <SetupProgress title={`Getting ${quotedName(coming)}`} rows={[]} now={{ text: 'It comes to this computer first. This can take a few minutes.' }} />}
+      {phase === 'browse' && !coming && (
+        <SetupStart
+          profiles={profiles}
+          recentlyImportedProfile={recentlyImportedProfile}
+          folder={folder}
+          profilesReadError={profilesReadError}
+          profilesFolderMissing={profilesFolderMissing}
+          blocked={interactionBlocked || isEndingLook}
+          importing={profileImportActive}
+          fetching={fetching}
+          landed={landed}
+          finishing={isEndingLook}
+          nativeDragAccepted={nativeDragAccepted}
+          onSelect={handleSelectProfile}
+          onInspect={setInspectedProfile}
+          onDelete={onDeleteProfile}
+          onFileDrop={onFileDrop}
+          onUnsupportedFiles={onUnsupportedFiles}
+          onBrowse={onBrowse}
+          onOpenFolder={onOpenProfilesFolder}
+          onRefresh={onRefreshProfiles}
+          onUndo={onUndoDryRun && (() => void handleStartUndo())}
+          cloudIndex={cloudBackupIndex}
+          cloudKnown={cloudStorageKnown}
+          cloudSupported={hostedBackupSupported}
+          cloudProvider={hostedBackupProviderKind}
+          signedIn={hostedBackupSignedIn}
+          subscription={hostedBackupSubscriptionStatus}
+          cloudSaves={cloudSaves}
+          onOpenCloud={onOpenHostedBackup}
+          onOpenCloudSave={onGetCloudSave && ((id) => void openCloudSave(id))}
+          onPush={onPushProfileToCloud}
+        />
+      )}
+
+      {phase === 'previewing' && !isBoard && (
+        <SetupProgress title="Looking at this computer" rows={[]} now={{ text: waitsFor ?? setupProgress?.message ?? 'Finding out what is here already' }} />
+      )}
+      {isBoard && board()}
+
+      {phase === 'applying' && (
+        <SetupProgress
+          title={running.length > 0 ? `Installing ${appCount(running.length)}` : 'Setting up this computer'}
+          rows={running}
+          // The one-time setup has no progress events. The first app ends it.
+          now={{ text: waitsFor ? waitsFor : setupAnswer === 'consent' && !lastEvent ? 'Running the one-time setup. This can take several minutes.'
+            : lastEvent && lastEvent.kind === 'restore' ? `Settings: ${lastEvent.name}`
+              // The line at the top counts the apps, so the counts of the app do not stand beside it.
+              : setupProgress?.message || 'Getting ready' }}
+          steps={<><SetupSteps events={liveAppEvents} /><ConfigMigrationProgress events={liveConfigEvents} /></>}
+        >
+          {forAdministrator && <p className="mx-auto mt-3 max-w-[520px] break-words text-center text-[14px] text-muted-foreground">{forAdministrator}</p>}
+        </SetupProgress>
+      )}
+
+      {phase === 'apply-done' && applyResult && look && (
+        <SetupFinished
+          key={applyResult.stateRunId}
+          rows={ranRows}
+          system={system}
+          result={applyResult}
+          ranModules={ranModules}
+          ownModules={ownModules}
+          ownLeft={applyResult.scope && restoresAny(applyResult.scope) && !applyResult.scope.ownWord ? ownFiles : []}
+          left={shown ? stayedOut(shown, { ...applyResult, rows: ranRows, ownModules }, ranModules) : []}
+          versions={shown ? versionNews(applyResult, shown.settings) : []}
+          moduleNames={moduleDisplayNames}
+          fileModuleNames={look.answer.moduleNames}
+          isNews={shown?.isNews ?? (() => true)}
+          declinedSetup={declinedSetup}
+          askedSetup={setupAnswer === 'consent'}
+          blocked={interactionBlocked || isEndingLook}
+          finishing={isEndingLook}
+          onVerify={onVerifyRun && applyResult.scope && applyResult.stateRunId && selectedProfile && !applyResult.dryRun
+            ? () => onVerifyRun(selectedProfile, look.answer.destinationChoicesPath, applyResult.scope!) : undefined}
+          onApply={(answer) => void handleApply(answer)}
+          onLookAgain={lookOnceMore}
+          undoes={undoes}
+          onUndo={undoes ? () => void handleUndoRun(applyResult.stateRunId) : undefined}
+          onWindows={hostOs === 'windows'}
+          canRemoveApps={!!onRollbackRun}
+          onDone={handleBackToProfiles}
+        />
+      )}
+
+      {phase === 'undo-checking' && <UndoPage step="undo-look" heading="Looking at what can be undone" busy />}
+      {phase === 'undo-passing' && <UndoPage step="undo-passing" heading="Going on to an earlier setup" busy />}
+
+      {/* A setup's apps and settings, previewed by its rollback. */}
+      {phase === 'undo-rollback' && undo?.outlook.main?.rollback && (() => {
+        const { main, others } = undo.outlook;
+        const { runId, setup, rollback, revert, skipPending } = main!;
+        // The run on screen knows what it did; no other run's data may stand in for it.
+        const own = applyResult?.stateRunId === runId ? applyResult : null;
+        return (
+          <SetupRunUndo
+            // Keyed by the run, so a different run's undo starts from its own preview.
+            key={runId}
+            setup={setup}
+            initialRollback={rollback}
+            initialRevert={revert}
+            onRollback={dryRun => onRollbackRun!(runId!, dryRun)}
+            onRevert={revert && (dryRun => undoSources.revert(dryRun, skipPending))}
+            runId={runId!}
+            restored={own ? runRestored : !!revert}
+            onUndone={() => { if (isOnScreen(runId)) setIsUndone(true); }}
+            onUndoing={setCardUndoing}
+            actions={own?.actions}
+            earlierActions={appliedActions}
+            settings={own?.settings}
+            homeManager={activatedHome(main!)}
+            onLeave={leaveUndo}
           >
-            {/* Hosted Backup restore CTA — only when the user is signed in and
-                has at least one cloud backup. Sits above the drop zone so the
-                new-machine path ("I paid for cloud backup, now where is it?")
-                is the first thing the user sees rather than a discoverability
-                puzzle through the chip. */}
-            {hostedBackupSignedIn &&
-              onRestoreFromCloud &&
-              cloudBackupIndex &&
-              cloudBackupIndex.size > 0 && (
-                <Card
-                  className="mb-4 cursor-pointer border-primary/30 bg-primary/5 hover:border-primary/60 hover:shadow-md transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-                  onClick={() => !interactionBlocked && onRestoreFromCloud()}
-                  onKeyDown={(e) => {
-                    if ((e.key === 'Enter' || e.key === ' ') && !interactionBlocked) {
-                      e.preventDefault();
-                      onRestoreFromCloud();
-                    }
-                  }}
-                  tabIndex={interactionBlocked ? -1 : 0}
-                  role="button"
-                  aria-label={`Restore from ${backupServiceName}`}
-                  data-testid="setup-restore-from-cloud-cta"
-                >
-                  <CardContent className="py-4 px-5 flex items-center gap-4">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/15 shrink-0">
-                      <Cloud className="h-5 w-5 text-primary" aria-hidden="true" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium">
-                        Restore from {backupServiceName}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {cloudBackupIndex.size === 1
-                          ? '1 backup available in the cloud — pull it to this machine.'
-                          : `${cloudBackupIndex.size} backups available in the cloud — pick one to pull.`}
-                      </p>
-                    </div>
-                    <Download className="h-4 w-4 text-primary" aria-hidden="true" />
-                  </CardContent>
-                </Card>
-              )}
+            {others.length > 0 && <OtherUndos others={others} disabled={cardUndoing} onShow={showOtherUndo} />}
+          </SetupRunUndo>
+        );
+      })()}
 
-            {/* Drop zone for import */}
-            <div className="mb-8">
-              {profileImportActive && (
-                <div
-                  className="mb-3 rounded-lg border border-green-500/30 bg-green-500/5 px-4 py-3"
-                  role="status"
-                  data-testid="profile-import-progress"
-                >
-                  <p className="text-sm font-medium text-green-500">Importing profile…</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Validating and adding it to your setup list.
-                  </p>
-                </div>
-              )}
-              <DropZone
-                onFileDrop={onFileDrop}
-                onUnsupportedFiles={onUnsupportedFiles}
-                onBrowse={onBrowse}
-                disabled={interactionBlocked}
-                nativeDragAccepted={nativeDragAccepted}
-              />
-            </div>
+      {/* Nothing to undo, or nothing to put back of a setup that Undo has to pass. */}
+      {phase === 'undo-empty' && undo && (() => {
+        const { main: passed, leftAlone, empty, others, nameOf } = undo.outlook;
+        const [title, ...lines] = passed && offerWaits(passed) ? ['Settings that have to wait', `The settings of ${passed.setup} that have to wait stay as they are.`,
+          'Undo goes from the newest setup back, so it has to pass this one first. Go on changes no file, and the settings that wait can be undone later. Then it looks for an earlier setup.']
+          : passed ? ['Nothing to put back', `Endstate has no settings of ${passed.setup} to put back.`,
+          'Undo goes from the newest setup back, so it has to pass this one first. Go on marks its settings as undone and changes no file. That cannot be taken back. Then it looks for an earlier setup.']
+          : leftAlone ? ['Nothing was undone', `${leftAlone} Use Undo changes on the page with your saves.`]
+          : ['Nothing to undo', undo.ownRunId ? 'Endstate has no settings of this setup to put back.'
+            : 'No recent setup changes found. Undo only works after a setup that changed your settings.'];
+        const preview = passed ? passed.revert?.envelope?.data : empty;
+        return (
+          <UndoPage
+            step="undo-empty"
+            heading={title}
+            buttons={<>
+              {passed && <UndoButton onClick={handleExecuteUndo}>Go on</UndoButton>}
+              <SideButton onClick={leaveUndo}>{passed ? 'Leave it' : 'Done'}</SideButton>
+            </>}
+          >
+            {lines.map((line) => <p key={line}>{asLine(line)}</p>)}
+            {preview && <UndoFacts facts={settingFacts(preview, passed?.runId, nameOf)} />}
+            <OtherUndos others={others} onShow={showOtherUndo} />
+          </UndoPage>
+        );
+      })()}
 
-            {/* Profile list */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-medium">
-                  {profiles.length > 0
-                    ? `${profiles.length} ${profiles.length === 1 ? 'profile' : 'profiles'} available`
-                    : profilesReadError
-                      ? "Couldn't read your profiles folder"
-                      : 'No profiles found'}
-                </h3>
-                <div className="flex items-center gap-2">
-                  <Button variant="ghost" size="sm" onClick={onOpenProfilesFolder}>
-                    <FolderOpen className="h-3.5 w-3.5 mr-1.5" />
-                    Open folder
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={handleRefresh} disabled={refreshing || interactionBlocked}>
-                    <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${refreshing ? 'animate-spin' : ''}`} />
-                    Refresh
-                  </Button>
-                  {onUndoDryRun && (
-                    <Button variant="ghost" size="sm" onClick={handleStartUndo} disabled={interactionBlocked}>
-                      <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
-                      {UNDO_LABEL}
-                    </Button>
-                  )}
+      {/* Settings alone. */}
+      {phase === 'undo-confirm' && undo?.outlook.main?.revert?.success && (() => {
+        const { main, others, nameOf } = undo.outlook;
+        const { runId, setup, revert } = main!;
+        const preview = (revert as Extract<RevertResult, { success: true }>).envelope.data;
+        const items = revertChanges(preview);
+        return (
+          <UndoPage
+            step="undo-confirm"
+            heading="Undo the settings?"
+            sub={settingsPhrase(items.length, setup)}
+            buttons={<><UndoButton onClick={handleExecuteUndo}>{items.length === 1 ? 'Undo 1 setting' : `Undo ${items.length} settings`}</UndoButton><SideButton onClick={leaveUndo}>Keep everything</SideButton></>}
+          >
+            <ul aria-label="Settings that go back" className="max-h-48 space-y-1 overflow-y-auto">
+              {items.map((item, index) => <li key={`${item.id}-${index}`} className="[overflow-wrap:anywhere]">{item.targetPath}</li>)}
+            </ul>
+            <UndoFacts facts={[...settingFacts(preview, runId, nameOf), ...(activatedHome(main!) ? [HOME_MANAGER_NOT_BACK] : [])]} />
+            <p>Undo backs up the current files first, then replaces them</p>
+            <OtherUndos others={others} onShow={showOtherUndo} />
+            {(preview.revertedRestoreRunId || preview.backupLocation) && (
+              <DetailsDisclosure title="Details">
+                <div className="space-y-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+                  {preview.revertedRestoreRunId && <p>Restore run: <span className="font-mono">{preview.revertedRestoreRunId}</span></p>}
+                  {preview.backupLocation && <p>Backup to: <span className="font-mono">{preview.backupLocation}</span></p>}
                 </div>
-              </div>
+              </DetailsDisclosure>
+            )}
+          </UndoPage>
+        );
+      })()}
+
+      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Undoing the setup" sub="Your settings go back to how they were" busy />}
 
               {profiles.length > 0 ? (
                 <div className="grid gap-3">
