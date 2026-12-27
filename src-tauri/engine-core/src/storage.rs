@@ -272,6 +272,10 @@ pub struct ProfileEntry {
     pub path: String,
     pub availability: String,
     pub metadata_available: bool,
+    /// The size in bytes and the time of the last change in milliseconds, as the folder
+    /// records them: the file is not opened for either. None when the system gives none.
+    pub size: Option<u64>,
+    pub modified: Option<u64>,
 }
 const STAGING_PREFIX: &str = ".endstate-save-";
 static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
@@ -332,15 +336,22 @@ fn ignored(name: &str) -> bool {
         || name.eq_ignore_ascii_case("runs")
 }
 /// The one rule for which directory entries the listing offers as setups: a file, not a link
-/// or a folder, with a manifest extension, that is not scratch. `delete_profile` asks the same
-/// function which other setups share a folder with the one it removes.
+/// or a folder, with a manifest extension or the ending of a save file, that is not scratch.
+/// `delete_profile` asks the same function which other setups share a folder with the one it
+/// removes.
 fn is_listed_file(name: &str, kind: &fs::FileType, path: &Path) -> bool {
     let extension = path.extension().unwrap_or_default().to_string_lossy();
     let extension = extension.to_lowercase();
     !ignored(name)
-        && !kind.is_dir()
-        && !kind.is_symlink()
-        && crate::cmd::MANIFEST_EXTENSIONS.contains(&extension.as_str())
+        && kind.is_file()
+        && (crate::cmd::MANIFEST_EXTENSIONS.contains(&extension.as_str())
+            || crate::cmd::save_file_ending(name).is_some())
+}
+/// The time of the last change in milliseconds since 1970.
+fn modified_millis(meta: &fs::Metadata) -> Option<u64> {
+    let since = meta.modified().ok()?;
+    let since = since.duration_since(std::time::UNIX_EPOCH).ok()?;
+    u64::try_from(since.as_millis()).ok()
 }
 pub fn list_profile_entries(directory: &str) -> Result<Vec<ProfileEntry>, String> {
     fn visit(directory: &Path, nested: bool, out: &mut Vec<ProfileEntry>) -> io::Result<()> {
@@ -375,12 +386,18 @@ pub fn list_profile_entries(directory: &str) -> Result<Vec<ProfileEntry>, String
                 let _ = visit(&path, true, out);
             } else if is_listed_file(&name, &kind, &path) {
                 let meta = path.with_extension("meta.json");
+                // Read from the directory, like the availability: no file is opened here.
+                let recorded = entry.metadata().ok();
                 out.push(ProfileEntry {
                     path: path.to_string_lossy().into_owned(),
                     availability: if offline { "online-only" } else { "local" }.into(),
-                    metadata_available: meta
-                        .file_name()
-                        .is_some_and(|n| local.contains(&filename_key(n))),
+                    // `NAME.meta.json` belongs to the setup file `NAME.jsonc`, not to a save file.
+                    metadata_available: crate::cmd::save_file_ending(&name).is_none()
+                        && meta
+                            .file_name()
+                            .is_some_and(|n| local.contains(&filename_key(n))),
+                    size: recorded.as_ref().map(fs::Metadata::len),
+                    modified: recorded.as_ref().and_then(modified_millis),
                 });
             }
         }
@@ -576,10 +593,11 @@ fn delete_failure_reason(error: &io::Error) -> &'static str {
 
 /// Delete a profile and only what it owns inside `profiles_dir`. An imported bundle that is
 /// alone in its folder (`<profiles_dir>/<name>/manifest.jsonc`, beside its metadata and
-/// configs) owns the folder; any other profile owns its manifest file and its `.meta.json`
-/// sidecar. A folder that lists another setup, such as a sync conflict copy, loses only the
-/// chosen file. Nothing outside `profiles_dir` is touched: containment is checked on the real
-/// paths, so a link that leaves it is refused, and `profiles_dir` itself is never removed.
+/// configs) owns the folder; a save file owns only itself; any other profile owns its
+/// manifest file and its `.meta.json` sidecar. A folder that lists another setup, such as a
+/// sync conflict copy, loses only the chosen file. Nothing outside `profiles_dir` is touched:
+/// containment is checked on the real paths, so a link that leaves it is refused, and
+/// `profiles_dir` itself is never removed.
 pub fn delete_profile(path: &str, profiles_dir: &str) -> Result<(), String> {
     let failed = |e: io::Error| {
         eprintln!("Delete setup failed: {e}");
@@ -610,6 +628,10 @@ pub fn delete_profile(path: &str, profiles_dir: &str) -> Result<(), String> {
         return fs::remove_dir_all(&folder).map_err(failed);
     }
     fs::remove_file(&manifest).map_err(failed)?;
+    // `NAME.meta.json` beside a save file belongs to the setup file `NAME.jsonc`.
+    if crate::cmd::save_file_ending(&name.to_string_lossy()).is_some() {
+        return Ok(());
+    }
     let sidecar = manifest.with_extension("meta.json");
     if is_file_or_link(&sidecar) {
         fs::remove_file(&sidecar).map_err(failed)?;
@@ -882,6 +904,28 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// `NAME.meta.json` beside a save file belongs to the setup file `NAME.jsonc`.
+    #[test]
+    fn delete_of_a_save_file_removes_only_that_file() {
+        let root = test_dir();
+        let files = [
+            "a.endstate",
+            "a.meta.json",
+            "a.jsonc",
+            "b.ZIP",
+            "b.meta.json",
+        ];
+        for file in files {
+            fs::write(root.join(file), "{}").unwrap();
+        }
+        delete(&root.join("a.endstate"), &root).unwrap();
+        delete(&root.join("b.ZIP"), &root).unwrap();
+        for (file, stays) in files.into_iter().zip([false, true, true, false, true]) {
+            assert_eq!(root.join(file).exists(), stays, "{file}");
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn delete_never_reaches_outside_the_setups_folder() {
         let parent = test_dir();
@@ -991,6 +1035,44 @@ mod tests {
         }
         let entries = list_profile_entries(dir.to_str().unwrap()).unwrap();
         assert_eq!(entries.len(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    /// The ending alone makes a file a save file. Its size and time come from the folder, and
+    /// no sidecar is its own.
+    #[test]
+    fn listing_offers_save_files_by_their_ending_with_size_and_time() {
+        let dir = test_dir();
+        for (name, content) in [
+            ("work.endstate", "four"),
+            ("OLD.ZIP", "no save"),
+            ("work.jsonc", "{}"),
+            ("work.meta.json", "{}"),
+            (".endstate-import-1-0.endstate", "copy"),
+            ("notes.txt", "text"),
+        ] {
+            fs::write(dir.join(name), content).unwrap();
+        }
+        let entries = list_profile_entries(dir.to_str().unwrap()).unwrap();
+        let name = |entry: &ProfileEntry| {
+            let name = Path::new(&entry.path).file_name().unwrap();
+            name.to_string_lossy().into_owned()
+        };
+        let names = entries.iter().map(name).collect::<Vec<_>>();
+        assert_eq!(
+            names,
+            ["OLD.ZIP", "work.endstate", "work.jsonc", "work.meta.json"]
+        );
+        assert_eq!(entries[0].size, Some(7));
+        assert_eq!(entries[1].size, Some(4));
+        assert!(entries[1].modified.is_some_and(|millis| millis > 0));
+        assert!(!entries[0].metadata_available && !entries[1].metadata_available);
+        assert!(entries[2].metadata_available);
+        let value = list_manifest_files_value(dir.to_str().unwrap(), true).unwrap();
+        assert_eq!(value["entries"][1]["size"], 4);
+        assert_eq!(
+            value["entries"][1]["modified"],
+            entries[1].modified.unwrap()
+        );
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]

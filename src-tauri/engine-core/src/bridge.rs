@@ -154,6 +154,15 @@ fn run_streaming_http(
     Ok(())
 }
 
+/// A text argument of a command, under the name that the app sends or the one that Rust uses.
+fn text_arg(args: &serde_json::Value, name: &str, rust_name: &str) -> String {
+    args.get(name)
+        .or_else(|| args.get(rust_name))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
 async fn handle_invoke(
     State(state): State<AppState>,
     Json(req): Json<InvokeRequest>,
@@ -535,49 +544,44 @@ async fn handle_invoke(
             Ok(()) => ok_response(serde_json::json!(null)),
             Err(e) => err_response(e),
         },
-        "extract_zip_profile" => {
-            let zip_path = req
-                .args
-                .get("zipPath")
-                .or_else(|| req.args.get("zip_path"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let profiles_dir = req
-                .args
-                .get("profilesDir")
-                .or_else(|| req.args.get("profiles_dir"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            match crate::cmd::extract_zip_profile(&zip_path, &profiles_dir) {
+        "stage_save_file" => {
+            let source_path = text_arg(&req.args, "sourcePath", "source_path");
+            let profiles_dir = text_arg(&req.args, "profilesDir", "profiles_dir");
+            match crate::cmd::stage_save_file(&source_path, &profiles_dir) {
                 Ok(path) => ok_response(serde_json::json!(path)),
                 Err(e) => err_response(e),
             }
         }
-        "import_zip_from_base64" => {
-            let data = req
-                .args
-                .get("data")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let file_name = req
-                .args
-                .get("fileName")
-                .or_else(|| req.args.get("file_name"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let profiles_dir = req
-                .args
-                .get("profilesDir")
-                .or_else(|| req.args.get("profiles_dir"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            match crate::cmd::import_zip_from_base64(&data, &file_name, &profiles_dir) {
+        "stage_save_bytes" => {
+            let data = text_arg(&req.args, "data", "data");
+            let file_name = text_arg(&req.args, "fileName", "file_name");
+            let profiles_dir = text_arg(&req.args, "profilesDir", "profiles_dir");
+            match crate::cmd::stage_save_bytes(&data, &file_name, &profiles_dir) {
                 Ok(path) => ok_response(serde_json::json!(path)),
+                Err(e) => err_response(e),
+            }
+        }
+        "keep_staged_save" => {
+            let staged_path = text_arg(&req.args, "stagedPath", "staged_path");
+            let file_name = text_arg(&req.args, "fileName", "file_name");
+            let profiles_dir = text_arg(&req.args, "profilesDir", "profiles_dir");
+            match crate::cmd::keep_staged_save(&staged_path, &file_name, &profiles_dir) {
+                Ok(path) => ok_response(serde_json::json!(path)),
+                Err(e) => err_response(e),
+            }
+        }
+        "discard_staged_save" => {
+            let staged_path = text_arg(&req.args, "stagedPath", "staged_path");
+            let profiles_dir = text_arg(&req.args, "profilesDir", "profiles_dir");
+            match crate::cmd::discard_staged_save(&staged_path, &profiles_dir) {
+                Ok(()) => ok_response(serde_json::json!(null)),
+                Err(e) => err_response(e),
+            }
+        }
+        "remove_old_staged_saves" => {
+            let profiles_dir = text_arg(&req.args, "profilesDir", "profiles_dir");
+            match crate::cmd::remove_old_staged_saves(&profiles_dir) {
+                Ok(()) => ok_response(serde_json::json!(null)),
                 Err(e) => err_response(e),
             }
         }
@@ -656,9 +660,9 @@ async fn handle_events(
 
 /// Maximum accepted request-body size for the bridge, in bytes.
 ///
-/// Profile imports arrive as base64-encoded zip bytes inside the JSON body
-/// (`import_zip_from_base64`). A ~2.7 MB capture bundle base64-encodes to
-/// ~3.6 MB, which blows past axum's 2 MB `DefaultBodyLimit` and gets rejected
+/// A save file arrives as base64-encoded bytes inside the JSON body
+/// (`stage_save_bytes`). Base64 adds a third, so a save of
+/// 1.5 MB already passes axum's 2 MB `DefaultBodyLimit` and gets rejected
 /// with a 413 *before* `handle_invoke` runs — the frontend then surfaces a raw
 /// "Payload Too Large" (or, in the pure-web fallback, silently no-ops), so a
 /// real bundle import fails while a tiny one succeeds. 64 MB comfortably covers
@@ -992,8 +996,8 @@ mod tests {
 
     /// Regression: a JSON body larger than axum's 2 MB `DefaultBodyLimit` must
     /// be accepted (not rejected with 413). This is the mechanism behind the
-    /// silent large-bundle import failure — a ~2.7 MB capture zip base64-encodes
-    /// past 2 MB and was dropped before the handler ran.
+    /// silent large-bundle import failure: a save whose base64 text is larger
+    /// than 2 MB was dropped before the handler ran.
     #[tokio::test]
     async fn accepts_body_larger_than_axum_default_limit() {
         let app = build_router(test_state(), test_session());

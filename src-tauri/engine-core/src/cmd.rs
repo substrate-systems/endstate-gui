@@ -7,8 +7,8 @@
 
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{Read, Seek, Write};
-use std::path::{Component, Path, PathBuf};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -308,43 +308,6 @@ const WRITE_CHECK_PREFIX: &str = ".endstate-write-check-";
 /// Extensions that name a bare profile manifest, without the leading dot.
 pub(crate) const MANIFEST_EXTENSIONS: [&str; 3] = ["json", "jsonc", "json5"];
 
-struct StagingDirectory {
-    path: PathBuf,
-    active: bool,
-}
-
-impl StagingDirectory {
-    fn create(profiles_dir: &Path) -> Result<Self, String> {
-        require_full_folder_path(profiles_dir)?;
-        fs::create_dir_all(profiles_dir)
-            .map_err(|e| format!("Failed to create profiles directory: {}", e))?;
-
-        for _ in 0..1000 {
-            let candidate = profiles_dir.join(unique_staging_name());
-            match fs::create_dir(&candidate) {
-                Ok(()) => {
-                    return Ok(Self {
-                        path: candidate,
-                        active: true,
-                    });
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(format!("Failed to create import staging directory: {}", e)),
-            }
-        }
-
-        Err("Failed to allocate a unique import staging directory".to_string())
-    }
-}
-
-impl Drop for StagingDirectory {
-    fn drop(&mut self) {
-        if self.active {
-            let _ = fs::remove_dir_all(&self.path);
-        }
-    }
-}
-
 fn unique_staging_name() -> String {
     unique_name(IMPORT_STAGING_PREFIX)
 }
@@ -408,13 +371,6 @@ fn windows_reserved_basename(component: &str) -> bool {
     )
 }
 
-fn windows_component_is_unsafe(component: &str) -> bool {
-    component.contains(':')
-        || component.ends_with('.')
-        || component.ends_with(' ')
-        || windows_reserved_basename(component)
-}
-
 fn suffixed_file_name(file_name: &str, suffix: u32) -> String {
     if suffix == 0 {
         return file_name.to_string();
@@ -431,59 +387,6 @@ fn suffixed_file_name(file_name: &str, suffix: u32) -> String {
             format!("{}_{}.{}", stem, suffix, extension)
         }
         _ => format!("{}_{}", stem, suffix),
-    }
-}
-
-fn suffixed_directory_name(name: &str, suffix: u32) -> String {
-    if suffix == 0 {
-        name.to_string()
-    } else {
-        format!("{}_{}", name, suffix)
-    }
-}
-
-struct FinalDirectoryReservation {
-    path: PathBuf,
-    committed: bool,
-}
-
-impl FinalDirectoryReservation {
-    fn create(profiles_dir: &Path, name: &str) -> Result<Self, String> {
-        for suffix in 0..=u32::MAX {
-            let candidate = profiles_dir.join(suffixed_directory_name(name, suffix));
-            match fs::create_dir(&candidate) {
-                Ok(()) => {
-                    return Ok(Self {
-                        path: candidate,
-                        committed: false,
-                    });
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => {
-                    return Err(format!(
-                        "Failed to reserve imported profile destination: {}",
-                        e
-                    ));
-                }
-            }
-        }
-
-        Err(format!(
-            "Failed to reserve a collision-free destination for {}",
-            name
-        ))
-    }
-
-    fn mark_committed(&mut self) {
-        self.committed = true;
-    }
-}
-
-impl Drop for FinalDirectoryReservation {
-    fn drop(&mut self) {
-        if !self.committed {
-            let _ = fs::remove_dir_all(&self.path);
-        }
     }
 }
 
@@ -601,164 +504,210 @@ pub fn import_profile_text(
     commit_manifest_bytes(content.as_bytes(), file_name, Path::new(profiles_dir))
 }
 
-fn zip_entry_is_unsafe(name: &str) -> bool {
-    let normalized = name.replace('\\', "/");
+/// The endings that name a save file, without the dot. The ending alone decides: the app
+/// copies, renames, lists and deletes a save file and gives its path to the engine. It never
+/// reads what the file holds.
+pub(crate) const SAVE_FILE_ENDINGS: [&str; 2] = ["endstate", "zip"];
+/// The start of the name that the copy of a save file has while the engine reads it. No
+/// listing shows a name that starts so.
+const STAGED_SAVE_PREFIX: &str = ".endstate-import-";
+/// How long a copy that a stopped import left behind stays in the folder.
+const STAGED_SAVE_KEPT_FOR: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+const NOT_A_SAVE_FILE: &str = "This is no save file of Endstate.";
 
-    normalized.starts_with('/')
-        || normalized
-            .split('/')
-            .any(|component| component == ".." || windows_component_is_unsafe(component))
-        || Path::new(name).components().any(|component| {
-            matches!(
-                component,
-                Component::Prefix(_) | Component::RootDir | Component::ParentDir
-            )
-        })
+/// The ending of a save file's name, or none when the name is no save file's. The screen
+/// asks the same of a name (`isBundlePath` in `profile-extensions.ts`).
+pub(crate) fn save_file_ending(name: &str) -> Option<&'static str> {
+    let name = name.trim().to_lowercase();
+    SAVE_FILE_ENDINGS
+        .into_iter()
+        .find(|ending| name.ends_with(&format!(".{ending}")))
 }
 
-fn import_zip_archive<R: Read + Seek>(
-    mut archive: zip::ZipArchive<R>,
+/// Copies a save file into the setups folder under a name that no listing shows, and gives
+/// the path of the copy. The copy keeps the ending of the file.
+fn stage_save(
+    profiles_dir: &str,
     file_name: &str,
-    profiles_dir: &Path,
+    write: impl FnOnce(&mut fs::File) -> std::io::Result<()>,
 ) -> Result<String, String> {
-    let safe_file_name = sanitize_file_name(file_name, "profile.zip");
-    let raw_stem = Path::new(&safe_file_name)
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .unwrap_or("profile");
-    let profile_name = sanitize_file_name(raw_stem, "profile");
-    let staging = StagingDirectory::create(profiles_dir)?;
+    let ending = save_file_ending(file_name).ok_or_else(|| NOT_A_SAVE_FILE.to_string())?;
+    let profiles_dir = Path::new(profiles_dir);
+    require_full_folder_path(profiles_dir)?;
+    fs::create_dir_all(profiles_dir)
+        .map_err(|e| format!("Failed to create profiles directory: {}", e))?;
 
-    for index in 0..archive.len() {
-        let mut entry = archive
-            .by_index(index)
-            .map_err(|e| format!("Failed to read zip entry {}: {}", index, e))?;
-        let entry_name = entry.name().to_string();
-        if zip_entry_is_unsafe(&entry_name) {
-            return Err(unsafe_entry(&entry_name));
+    for _ in 0..1000 {
+        let name = format!("{}.{}", unique_name(STAGED_SAVE_PREFIX), ending);
+        let candidate = profiles_dir.join(name);
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        // A save can hold private settings, so the copy is for its owner, as the engine makes a save.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = match options.open(&candidate) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Failed to create the copy of the save: {}", e)),
+        };
+        let written = write(&mut file);
+        drop(file);
+        let staged = written
+            .map_err(|e| format!("Failed to copy the save: {}", e))
+            .and_then(|()| {
+                candidate
+                    .to_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| "Invalid destination path encoding".to_string())
+            });
+        if staged.is_err() {
+            let _ = fs::remove_file(&candidate);
         }
-        let enclosed_name = entry
-            .enclosed_name()
-            .ok_or_else(|| unsafe_entry(&entry_name))?;
-        let output_path = staging.path.join(enclosed_name);
-
-        if entry.is_dir() {
-            fs::create_dir_all(&output_path)
-                .map_err(|e| format!("Failed to create zip directory {}: {}", entry_name, e))?;
-        } else {
-            if let Some(parent) = output_path.parent() {
-                fs::create_dir_all(parent).map_err(|e| {
-                    format!(
-                        "Failed to create parent for zip entry {}: {}",
-                        entry_name, e
-                    )
-                })?;
-            }
-            let mut output = fs::File::create(&output_path)
-                .map_err(|e| format!("Failed to create zip entry {}: {}", entry_name, e))?;
-            // The ZIP reader checks CRC but does not enforce the declared expanded size.
-            let declared_size = entry.size();
-            let written = std::io::copy(&mut entry.by_ref().take(declared_size), &mut output)
-                .map_err(|e| format!("Failed to extract zip entry {}: {}", entry_name, e))?;
-            let mut extra = [0_u8; 1];
-            if written != declared_size
-                || entry
-                    .read(&mut extra)
-                    .map_err(|e| format!("Failed to finish zip entry {}: {}", entry_name, e))?
-                    != 0
-            {
-                return Err(refused_bundle(
-                    DAMAGED_BUNDLE,
-                    &format!("entry {entry_name} does not match its declared size"),
-                ));
-            }
-        }
+        return staged;
     }
 
-    let staged_manifest = staging.path.join("manifest.jsonc");
-    if !staged_manifest.is_file() {
-        let detail = "manifest.jsonc is not at the archive root";
-        return Err(refused_bundle(EMPTY_BUNDLE, detail));
-    }
-    require_valid_profile(&staged_manifest)?;
-
-    let mut reservation = FinalDirectoryReservation::create(profiles_dir, &profile_name)?;
-    let committed_manifest = reservation.path.join("manifest.jsonc");
-    let committed_manifest_string = committed_manifest
-        .to_str()
-        .ok_or_else(|| "Invalid committed manifest path encoding".to_string())?
-        .to_string();
-
-    let staged_entries = fs::read_dir(&staging.path)
-        .map_err(|e| format!("Failed to read staged profile: {}", e))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to read staged profile entry: {}", e))?;
-    for entry in staged_entries {
-        if entry.file_name() == "manifest.jsonc" {
-            continue;
-        }
-        let destination = reservation.path.join(entry.file_name());
-        fs::rename(entry.path(), destination)
-            .map_err(|e| format!("Failed to move staged profile payload: {}", e))?;
-    }
-
-    fs::hard_link(&staged_manifest, &committed_manifest)
-        .map_err(|e| format!("Failed to publish imported profile manifest: {}", e))?;
-    reservation.mark_committed();
-    Ok(committed_manifest_string)
+    Err("Failed to allocate a unique name for the copy of the save".to_string())
 }
 
-/// What a person sees when a bundle is refused, after the "We couldn't import <file>:" that
-/// `friendlyImportError` adds. Each is one plain line that gives the reason and the next
-/// step without repeating that prefix. The file name inside the archive, the zip library's
-/// wording ("Could not find EOCD") and the name of a file-format field say nothing a person
-/// can act on, so they go to the log instead.
-const DAMAGED_BUNDLE: &str = "The file looks damaged or incomplete. Export it again.";
-const UNSAFE_BUNDLE: &str =
-    "It holds a file that can't be unpacked safely. Export it again from Endstate.";
-const EMPTY_BUNDLE: &str = "It has no setup inside. Export it again.";
-
-fn refused_bundle(line: &str, detail: &str) -> String {
-    eprintln!("Bundle refused: {detail}");
-    line.to_string()
-}
-
-fn unsafe_entry(entry_name: &str) -> String {
-    let detail = format!("unsafe entry path {entry_name}");
-    refused_bundle(UNSAFE_BUNDLE, &detail)
-}
-
-fn unreadable_bundle(error: zip::result::ZipError) -> String {
-    let detail = format!("could not be opened as an archive: {error}");
-    refused_bundle(DAMAGED_BUNDLE, &detail)
-}
-
-pub fn extract_zip_profile(zip_path: &str, profiles_dir: &str) -> Result<String, String> {
-    let source = Path::new(zip_path);
-    if !source.exists() || !source.is_file() {
-        return Err("Zip file does not exist".to_string());
+/// The first step of an import, for a file on this computer. See `keep_staged_save`.
+pub fn stage_save_file(source_path: &str, profiles_dir: &str) -> Result<String, String> {
+    let source = Path::new(source_path);
+    if !source.is_file() {
+        return Err("Source file does not exist".to_string());
     }
     let file_name = source
         .file_name()
         .and_then(|value| value.to_str())
-        .ok_or_else(|| "Invalid zip file name".to_string())?;
-    let file = fs::File::open(source).map_err(|e| format!("Failed to open zip file: {}", e))?;
-    let archive = zip::ZipArchive::new(file).map_err(unreadable_bundle)?;
-    import_zip_archive(archive, file_name, Path::new(profiles_dir))
+        .ok_or_else(|| "Invalid source file name".to_string())?;
+    stage_save(profiles_dir, file_name, |copy| {
+        std::io::copy(&mut fs::File::open(source)?, copy).map(|_| ())
+    })
 }
 
-pub fn import_zip_from_base64(
-    data: &str,
-    file_name: &str,
-    profiles_dir: &str,
-) -> Result<String, String> {
+/// The first step of an import, for bytes that arrive without a path.
+pub fn stage_save_bytes(data: &str, file_name: &str, profiles_dir: &str) -> Result<String, String> {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
 
     let bytes = STANDARD
         .decode(data)
-        .map_err(|e| format!("Failed to decode base64 zip: {}", e))?;
-    let archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(unreadable_bundle)?;
-    import_zip_archive(archive, file_name, Path::new(profiles_dir))
+        .map_err(|e| format!("Failed to decode the bytes of the save: {}", e))?;
+    stage_save(profiles_dir, file_name, |copy| copy.write_all(&bytes))
+}
+
+/// The copy that `stage_save_file` or `stage_save_bytes` made in this folder. Any other path
+/// is refused, so the commands that take one rename and remove nothing else.
+fn staged_save(staged_path: &str, profiles_dir: &str) -> Result<PathBuf, String> {
+    let refused = || "This is no copy of a save that Endstate made.".to_string();
+    let staged = Path::new(staged_path);
+    let name = staged
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(refused)?;
+    if !name.starts_with(STAGED_SAVE_PREFIX) || save_file_ending(name).is_none() {
+        return Err(refused());
+    }
+    // The folder is compared by its real path. The answer keeps the path as the caller gave it.
+    let root = fs::canonicalize(profiles_dir).map_err(|_| refused())?;
+    let folder = staged
+        .parent()
+        .and_then(|parent| fs::canonicalize(parent).ok())
+        .ok_or_else(refused)?;
+    if folder != root {
+        return Err(refused());
+    }
+    Ok(Path::new(profiles_dir).join(name))
+}
+
+/// The last step of an import: the copy gets the name of the file. The rename replaces
+/// nothing: a name that is taken gets `_1`, `_2` and so on before its ending. The answer is
+/// the path that the save has now.
+pub fn keep_staged_save(
+    staged_path: &str,
+    file_name: &str,
+    profiles_dir: &str,
+) -> Result<String, String> {
+    let staged = staged_save(staged_path, profiles_dir)?;
+    let ending = save_file_ending(file_name).ok_or_else(|| NOT_A_SAVE_FILE.to_string())?;
+    let mut safe_file_name = sanitize_file_name(file_name, "");
+    // A name that is only the ending loses its dot above.
+    if save_file_ending(&safe_file_name).is_none() {
+        safe_file_name = format!("save.{ending}");
+    }
+    if !fs::symlink_metadata(&staged).is_ok_and(|meta| meta.is_file()) {
+        return Err("The copy of the save is gone. Import the file again.".to_string());
+    }
+
+    // If this ends early, the copy goes with it.
+    let mut copy = tempfile::TempPath::try_from_path(&staged)
+        .map_err(|e| format!("Failed to keep the imported save: {}", e))?;
+    for suffix in 0..=u32::MAX {
+        let final_path = Path::new(profiles_dir).join(suffixed_file_name(&safe_file_name, suffix));
+        let final_path_string = final_path
+            .to_str()
+            .ok_or_else(|| "Invalid destination path encoding".to_string())?
+            .to_string();
+        // On Windows this is a native MoveFileEx without REPLACE_EXISTING. On Unix tempfile
+        // uses a no-clobber rename or a link.
+        match copy.persist_noclobber(&final_path) {
+            Ok(()) => {
+                // The link on Unix can leave the first name.
+                let _ = fs::remove_file(&staged);
+                return Ok(final_path_string);
+            }
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => copy = e.path,
+            Err(e) => return Err(format!("Failed to keep the imported save: {}", e.error)),
+        }
+    }
+
+    Err(format!(
+        "Failed to find a collision-free destination for {}",
+        safe_file_name
+    ))
+}
+
+/// Removes the copy of a save that the engine did not take. A copy that is gone already is no error.
+pub fn discard_staged_save(staged_path: &str, profiles_dir: &str) -> Result<(), String> {
+    let staged = staged_save(staged_path, profiles_dir)?;
+    match fs::remove_file(&staged) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("Failed to remove the copy of the save: {}", e))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Removes the copies that stopped imports left in the setups folder more than a day ago.
+/// The app runs this when it starts. A copy that cannot be removed stays; no listing shows it.
+pub fn remove_old_staged_saves(profiles_dir: &str) -> Result<(), String> {
+    require_full_folder_path(Path::new(profiles_dir))?;
+    remove_staged_saves_older_than(Path::new(profiles_dir), STAGED_SAVE_KEPT_FOR);
+    Ok(())
+}
+
+fn remove_staged_saves_older_than(profiles_dir: &Path, age: std::time::Duration) {
+    let Ok(entries) = fs::read_dir(profiles_dir) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with(STAGED_SAVE_PREFIX) || save_file_ending(&name).is_none() {
+            continue;
+        }
+        // The metadata of a directory entry does not follow a link: only a plain file goes.
+        let is_old = entry.metadata().is_ok_and(|meta| {
+            meta.is_file()
+                && meta
+                    .modified()
+                    .ok()
+                    .and_then(|changed| now.duration_since(changed).ok())
+                    .is_some_and(|since| since > age)
+        });
+        if is_old {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 pub fn list_manifest_files(directory: &str) -> Result<Vec<String>, String> {
@@ -1601,8 +1550,12 @@ fn validate_v2_legacy_isolation(
 }
 
 /// The two version failures share this line; the validator's messages are shown to a person as they are.
-const UNSUPPORTED_VERSION_LINE: &str =
-    "This file's setup version isn't one Endstate reads. It reads versions 1 and 2.";
+const UNSUPPORTED_VERSION_LINE: &str = "This file's setup version isn't one Endstate reads.";
+/// A number above the ones that this app knows comes from a later Endstate.
+const NEWER_VERSION_LINE: &str =
+    "A newer version of Endstate made this setup. Update Endstate to use it.";
+/// The version of a save with an app that is left out or waits. Its `form` says how to read the rest.
+const CHOICES_VERSION: i64 = 3;
 
 /// Every refusal of the saved app settings shares this line; the validator's messages are shown to a person as they are.
 const CONFIG_CAPTURE_LINE: &str =
@@ -1655,23 +1608,32 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
                 valid: false,
                 errors: vec![ValidationError {
                     code: "INVALID_VERSION_TYPE".to_string(),
-                    message: "This file's setup version isn't the number 1 or 2.".to_string(),
+                    message: "This file's setup version isn't a number.".to_string(),
                 }],
                 summary: None,
             };
         }
     };
-    if !matches!(version_num, 1 | 2) {
+    let form = match version_num {
+        CHOICES_VERSION => obj.get("form").and_then(serde_json::Value::as_i64),
+        number => Some(number),
+    };
+    let Some(form) = form.filter(|form| matches!(form, 1 | 2)) else {
+        let line = if version_num > CHOICES_VERSION {
+            NEWER_VERSION_LINE
+        } else {
+            UNSUPPORTED_VERSION_LINE
+        };
         return ValidationResult {
             valid: false,
             errors: vec![ValidationError {
                 code: "UNSUPPORTED_VERSION".to_string(),
-                message: UNSUPPORTED_VERSION_LINE.to_string(),
+                message: line.to_string(),
             }],
             summary: None,
         };
-    }
-    let config_validation = if version_num == 1 {
+    };
+    let config_validation = if form == 1 {
         validate_v1_config_boundaries(obj)
     } else {
         validate_v2_config_captures(obj)
@@ -1746,7 +1708,7 @@ pub fn validate_profile_object(json: &serde_json::Value) -> ValidationResult {
         errors,
         summary: Some(ProfileSummary {
             name,
-            version: version_num as i32,
+            version: form as i32,
             app_count: apps_array.len() as i32,
             captured,
         }),
@@ -1809,20 +1771,20 @@ pub fn validate_profile(path: &str) -> Result<ValidationResult, String> {
 #[cfg(test)]
 mod profile_validation_tests {
     use super::{
-        copy_file, ensure_dir, extract_zip_profile, import_profile, import_profile_text,
-        import_zip_from_base64, list_manifest_files, prepare_storage_folder,
-        require_full_folder_path, validate_config_payload_root, validate_profile,
-        validate_profile_object, write_file_base64, DAMAGED_BUNDLE, EMPTY_BUNDLE, UNSAFE_BUNDLE,
+        copy_file, discard_staged_save, ensure_dir, import_profile, import_profile_text,
+        keep_staged_save, list_manifest_files, prepare_storage_folder, remove_old_staged_saves,
+        remove_staged_saves_older_than, require_full_folder_path, stage_save_bytes, stage_save_file,
+        validate_config_payload_root, validate_profile, validate_profile_object, write_file_base64,
+        NEWER_VERSION_LINE, UNSUPPORTED_VERSION_LINE,
     };
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     use serde_json::json;
     use std::collections::HashSet;
     use std::fs;
-    use std::io::Write;
     use std::path::{Path, PathBuf};
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{Arc, Barrier};
-    use zip::write::SimpleFileOptions;
+    use std::time::{Duration, SystemTime};
 
     const VALID_V1: &str = r#"{"version":1,"name":"legacy","apps":[]}"#;
     const VALID_V2: &str = r#"{
@@ -1950,20 +1912,6 @@ mod profile_validation_tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
-    }
-
-    fn write_zip(path: &Path, entries: &[(&str, &str)]) {
-        let file = fs::File::create(path).expect("create zip");
-        let mut writer = zip::ZipWriter::new(file);
-        for (name, content) in entries {
-            writer
-                .start_file(*name, SimpleFileOptions::default())
-                .expect("start zip entry");
-            writer
-                .write_all(content.as_bytes())
-                .expect("write zip entry");
-        }
-        writer.finish().expect("finish zip");
     }
 
     fn directory_names(path: &Path) -> Vec<String> {
@@ -2250,6 +2198,43 @@ mod profile_validation_tests {
         let root = TestDir::new("write-check");
         ensure_dir(root.path().to_str().expect("folder path")).expect("writable");
         assert_eq!(fs::read_dir(root.path()).expect("read folder").count(), 0);
+    }
+
+    #[test]
+    fn a_save_with_choices_is_read_by_its_form() {
+        let with = |form: serde_json::Value, base: &str| {
+            let mut save: serde_json::Value = serde_json::from_str(base).expect("setup");
+            save["version"] = json!(3);
+            save["form"] = form;
+            save["leftOut"] = json!([{ "source": "winget", "ref": "Example.Tool" }]);
+            validate_profile_object(&save)
+        };
+        for (form, base) in [(1, VALID_V1), (2, VALID_V2)] {
+            let result = with(json!(form), base);
+            assert!(result.valid, "form {form}: {:?}", result.errors);
+            assert_eq!(result.summary.expect("summary").version, form);
+        }
+        // The form binds the rest of the file as the version of the same number does.
+        assert_eq!(
+            with(json!(2), INCOMPLETE_V2).errors[0].code,
+            "INVALID_CONFIG_CAPTURE"
+        );
+        assert_eq!(
+            with(json!(1), VALID_V2).errors[0].code,
+            "CONFIG_CAPTURES_REQUIRE_V2"
+        );
+        for form in [json!(null), json!(0), json!(3), json!(1.5), json!("1")] {
+            let result = with(form.clone(), VALID_V1);
+            assert!(!result.valid, "form {form}");
+            assert_eq!(result.errors[0].code, "UNSUPPORTED_VERSION");
+            assert_eq!(result.errors[0].message, UNSUPPORTED_VERSION_LINE);
+        }
+        let bare = validate_profile_object(&json!({"version": 3, "apps": []}));
+        assert_eq!(bare.errors[0].code, "UNSUPPORTED_VERSION");
+        let newer = validate_profile_object(&json!({"version": 4, "form": 1, "apps": []}));
+        assert_eq!(newer.errors[0].message, NEWER_VERSION_LINE);
+        assert_plain_line(NEWER_VERSION_LINE);
+        assert_plain_line(UNSUPPORTED_VERSION_LINE);
     }
 
     #[test]
@@ -2802,228 +2787,6 @@ mod profile_validation_tests {
     }
 
     #[test]
-    fn valid_v2_zip_commits_and_returns_root_manifest_path() {
-        let temp = TestDir::new("valid-zip");
-        let profiles = temp.path().join("profiles");
-        let zip_path = temp.path().join("capture.zip");
-        fs::create_dir(&profiles).expect("create profiles");
-        write_zip(
-            &zip_path,
-            &[("manifest.jsonc", VALID_V2), ("payload/settings.txt", "ok")],
-        );
-
-        let committed = extract_zip_profile(
-            zip_path.to_str().expect("zip path"),
-            profiles.to_str().expect("profiles path"),
-        )
-        .expect("import valid zip");
-        let manifest = PathBuf::from(committed);
-
-        assert_eq!(manifest.file_name().unwrap(), "manifest.jsonc");
-        assert_eq!(manifest.parent().unwrap().file_name().unwrap(), "capture");
-        assert!(manifest.is_file());
-        assert!(manifest
-            .parent()
-            .unwrap()
-            .join("payload/settings.txt")
-            .is_file());
-        assert_eq!(directory_names(&profiles), vec!["capture"]);
-    }
-
-    #[test]
-    fn inconsistent_zip_expanded_sizes_reject_and_cleanup_without_changing_source() {
-        for declared_size in [8, VALID_V2.len() as u32 + 1] {
-            let temp = TestDir::new("inconsistent-zip-size");
-            let profiles = temp.path().join("profiles");
-            let zip_path = temp.path().join("capture.zip");
-            fs::create_dir(&profiles).expect("create profiles");
-            write_zip(&zip_path, &[("manifest.jsonc", VALID_V2)]);
-            let mut bytes = fs::read(&zip_path).expect("read generated zip");
-            // This single-entry fixture uses the ZIP central header's fixed size field.
-            let central_header = bytes
-                .windows(4)
-                .position(|window| window == b"PK\x01\x02")
-                .expect("central header");
-            bytes[central_header + 24..central_header + 28]
-                .copy_from_slice(&declared_size.to_le_bytes());
-            fs::write(&zip_path, &bytes).expect("write inconsistent size");
-
-            let error = extract_zip_profile(
-                zip_path.to_str().expect("zip path"),
-                profiles.to_str().expect("profiles path"),
-            )
-            .expect_err("inconsistent expanded size must fail");
-
-            assert_eq!(error, DAMAGED_BUNDLE);
-            assert!(directory_names(&profiles).is_empty());
-            assert_eq!(fs::read(&zip_path).expect("read source bundle"), bytes);
-        }
-    }
-
-    #[test]
-    fn unsafe_zip_entries_reject_the_whole_import_and_cleanup() {
-        for (label, unsafe_name) in [
-            ("parent", "../escape.txt"),
-            ("rooted", "/absolute.txt"),
-            ("windows-rooted", "C:/absolute.txt"),
-            ("windows-ads", "payload:stream"),
-            ("windows-device", "NUL.txt"),
-            ("windows-nested-device", "payload/COM1.cfg"),
-            ("windows-nested-com-superscript-1", "payload/COM¹.cfg"),
-            ("windows-nested-com-superscript-2", "payload/COM².cfg"),
-            ("windows-nested-com-superscript-3", "payload/COM³.cfg"),
-            ("windows-nested-lpt-superscript-1", "payload/LPT¹.cfg"),
-            ("windows-nested-lpt-superscript-2", "payload/LPT².cfg"),
-            ("windows-nested-lpt-superscript-3", "payload/LPT³.cfg"),
-            ("windows-trailing-dot", "payload/file."),
-            ("windows-trailing-space", "payload/file "),
-        ] {
-            let temp = TestDir::new(label);
-            let profiles = temp.path().join("profiles");
-            let zip_path = temp.path().join("unsafe.zip");
-            fs::create_dir(&profiles).expect("create profiles");
-            write_zip(
-                &zip_path,
-                &[("manifest.jsonc", VALID_V2), (unsafe_name, "unsafe")],
-            );
-
-            let error = extract_zip_profile(
-                zip_path.to_str().expect("zip path"),
-                profiles.to_str().expect("profiles path"),
-            )
-            .expect_err("unsafe zip must fail");
-
-            assert_eq!(error, UNSAFE_BUNDLE, "{label}");
-            assert!(!error.contains(unsafe_name), "{label}: {error}");
-            assert!(directory_names(&profiles).is_empty(), "{label}");
-        }
-    }
-
-    /// A bundle with no manifest at its root used to be refused with the manifest's file
-    /// name and "archive root", which are a file name and a layout term.
-    #[test]
-    fn a_bundle_without_a_setup_is_refused_in_one_plain_line() {
-        let temp = TestDir::new("no-manifest-zip");
-        let profiles = temp.path().join("profiles");
-        let zip_path = temp.path().join("nomanifest.zip");
-        fs::create_dir(&profiles).expect("create profiles");
-        write_zip(&zip_path, &[("notes.txt", "hello")]);
-
-        let error = extract_zip_profile(
-            zip_path.to_str().expect("zip path"),
-            profiles.to_str().expect("profiles path"),
-        )
-        .expect_err("a bundle without a manifest must fail");
-
-        assert_eq!(error, EMPTY_BUNDLE);
-        assert!(
-            !error.contains("manifest") && !error.contains(".jsonc") && !error.contains("root"),
-            "{error}"
-        );
-        assert!(directory_names(&profiles).is_empty());
-    }
-
-    #[test]
-    fn invalid_zip_manifest_rejects_and_cleans_up_staging() {
-        let temp = TestDir::new("invalid-zip");
-        let profiles = temp.path().join("profiles");
-        let zip_path = temp.path().join("invalid.zip");
-        fs::create_dir(&profiles).expect("create profiles");
-        write_zip(
-            &zip_path,
-            &[("manifest.jsonc", r#"{"version":2.5,"apps":[]}"#)],
-        );
-
-        let error = extract_zip_profile(
-            zip_path.to_str().expect("zip path"),
-            profiles.to_str().expect("profiles path"),
-        )
-        .expect_err("invalid manifest must fail");
-
-        assert!(error.contains("setup version"), "{error}");
-        assert!(!error.contains("UNSUPPORTED_VERSION"), "{error}");
-        assert!(directory_names(&profiles).is_empty());
-    }
-
-    /// A truncated or non-archive bundle used to surface the zip library's
-    /// "Could not find EOCD" in the toast.
-    #[test]
-    fn a_damaged_bundle_is_refused_in_plain_words_on_both_transports() {
-        let temp = TestDir::new("damaged-bundle");
-        let profiles = temp.path().join("profiles");
-        let bundle = temp.path().join("damaged.endstate");
-        fs::create_dir(&profiles).expect("create profiles");
-        fs::write(&bundle, b"PK this is not an archive").expect("write bundle");
-
-        let from_path = extract_zip_profile(
-            bundle.to_str().expect("bundle path"),
-            profiles.to_str().expect("profiles path"),
-        )
-        .expect_err("damaged bundle must fail");
-        let from_bytes = import_zip_from_base64(
-            &STANDARD.encode(b"PK this is not an archive"),
-            "damaged.endstate",
-            profiles.to_str().expect("profiles path"),
-        )
-        .expect_err("damaged bundle must fail");
-
-        for error in [from_path, from_bytes] {
-            assert!(error.contains("damaged or incomplete"), "{error}");
-            assert!(!error.contains("EOCD"), "{error}");
-        }
-        assert!(directory_names(&profiles).is_empty());
-    }
-
-    #[test]
-    fn incomplete_v2_zip_is_not_committed_or_discoverable() {
-        let temp = TestDir::new("incomplete-v2-zip");
-        let profiles = temp.path().join("profiles");
-        let zip_path = temp.path().join("incomplete.zip");
-        fs::create_dir(&profiles).expect("create profiles");
-        write_zip(&zip_path, &[("manifest.jsonc", INCOMPLETE_V2)]);
-
-        let error = extract_zip_profile(
-            zip_path.to_str().expect("zip path"),
-            profiles.to_str().expect("profiles path"),
-        )
-        .expect_err("incomplete v2 zip must fail");
-
-        assert_plain_line(&error);
-        assert!(!error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
-        assert!(directory_names(&profiles).is_empty());
-        assert!(
-            list_manifest_files(profiles.to_str().expect("profiles path"))
-                .expect("discover manifests")
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn generation_payload_fallback_zip_is_not_committed_or_discoverable() {
-        let temp = TestDir::new("generation-fallback-zip");
-        let profiles = temp.path().join("profiles");
-        let zip_path = temp.path().join("fallback.zip");
-        let manifest = invalid_generation_fallback_v2();
-        fs::create_dir(&profiles).expect("create profiles");
-        write_zip(&zip_path, &[("manifest.jsonc", &manifest)]);
-
-        let error = extract_zip_profile(
-            zip_path.to_str().expect("zip path"),
-            profiles.to_str().expect("profiles path"),
-        )
-        .expect_err("generation payload fallback zip must fail");
-
-        assert_plain_line(&error);
-        assert!(!error.contains("INVALID_CONFIG_CAPTURE"), "{error}");
-        assert!(directory_names(&profiles).is_empty());
-        assert!(
-            list_manifest_files(profiles.to_str().expect("profiles path"))
-                .expect("discover manifests")
-                .is_empty()
-        );
-    }
-
-    #[test]
     fn invalid_bare_manifest_does_not_overwrite_existing_profile() {
         let temp = TestDir::new("invalid-bare");
         let profiles = temp.path().join("profiles");
@@ -3219,89 +2982,376 @@ mod profile_validation_tests {
         assert_eq!(committed.file_name().unwrap(), "unsafe_name.jsonc");
     }
 
-    #[test]
-    fn base64_zip_import_cannot_escape_through_untrusted_file_name() {
-        let temp = TestDir::new("base64-name");
-        let profiles = temp.path().join("profiles");
-        let zip_path = temp.path().join("source.zip");
-        write_zip(&zip_path, &[("manifest.jsonc", VALID_V2)]);
-        let data = STANDARD.encode(fs::read(&zip_path).expect("read zip"));
+    /// The bytes of a small save with one setup in it. No code here reads them.
+    const A_SAVE: &[u8] = b"\
+        PK\x03\x04\x14\x00\x00\x00\x00\x00\x00\x00!\\\x9cZk\x10\"\x00\x00\x00\"\x00\x00\x00\
+        \x0e\x00\x00\x00manifest.jsonc{\"version\":1,\"name\":\"x\",\"apps\":[]}PK\x01\x02\
+        \x14\x03\x14\x00\x00\x00\x00\x00\x00\x00!\\\x9cZk\x10\"\x00\x00\x00\"\x00\x00\x00\
+        \x0e\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xa4\x01\x00\x00\x00\x00manifest.jso\
+        ncPK\x05\x06\x00\x00\x00\x00\x01\x00\x01\x00<\x00\x00\x00N\x00\x00\x00\x00\x00";
+    /// Bytes that are no save.
+    const OTHER_BYTES: &[u8] = &[0x00, 0xff, 0x13, 0x37, 0x7f, 0x80, 0x0a, 0x0d];
+    const A_DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-        let committed = import_zip_from_base64(
-            &data,
-            "../../nested\\escaped.zip",
-            profiles.to_str().expect("profiles path"),
-        )
-        .expect("import base64 zip");
-
-        let committed = PathBuf::from(committed);
-        assert_eq!(committed, profiles.join("escaped").join("manifest.jsonc"));
-        assert!(committed.is_file());
-        assert_eq!(directory_names(&profiles), vec!["escaped"]);
+    fn text(path: &Path) -> &str {
+        path.to_str().expect("path as text")
     }
 
-    /// A capture bundle with app-settings payloads runs to several MB. A size
-    /// cap or a fixed buffer in the zip import would reject it while every
-    /// small fixture still passes: a 2.7 MB bundle once imported with no row
-    /// and no error. This drives the dev-bridge transport (base64) end to end.
+    fn staged_name(path: &str) -> String {
+        let name = Path::new(path).file_name().expect("staged name");
+        name.to_str().expect("staged name as text").to_string()
+    }
+
+    /// The engine would wait for ever for the content of a pipe.
+    #[cfg(unix)]
     #[test]
-    fn base64_zip_import_commits_a_bundle_over_three_megabytes() {
-        let temp = TestDir::new("large-zip");
+    fn a_pipe_with_the_name_of_a_save_is_not_listed() {
+        let temp = TestDir::new("pipe");
+        let pipe = temp.path().join("work.endstate");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.expect("mkfifo").success());
+        fs::write(temp.path().join("home.endstate"), A_SAVE).expect("write a save");
+        let listed = list_manifest_files(text(temp.path())).expect("list");
+        assert_eq!(listed, [text(&temp.path().join("home.endstate"))]);
+    }
+
+    #[test]
+    fn a_save_file_is_copied_under_a_name_that_no_listing_shows() {
+        let temp = TestDir::new("stage-save");
         let profiles = temp.path().join("profiles");
+        let source = temp.path().join("Work Laptop.endstate");
+        fs::write(&source, A_SAVE).expect("write source");
 
-        // Settings payloads such as app databases barely compress, so use
-        // pseudo-random bytes to keep the archive itself over 3 MB.
-        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
-        let payload: Vec<u8> = (0..3 * 1024 * 1024 + 4096)
-            .map(|_| {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                (state >> 24) as u8
-            })
-            .collect();
-
-        let mut archive_bytes = Vec::new();
+        let from_path = stage_save_file(text(&source), text(&profiles)).expect("stage a file");
+        #[cfg(unix)]
         {
-            let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut archive_bytes));
-            writer
-                .start_file("manifest.jsonc", SimpleFileOptions::default())
-                .expect("start manifest");
-            writer
-                .write_all(VALID_V1.as_bytes())
-                .expect("write manifest");
-            writer
-                .start_file(
-                    "configs/obsidian/workspace-cache.db",
-                    SimpleFileOptions::default(),
-                )
-                .expect("start payload");
-            writer.write_all(&payload).expect("write payload");
-            writer.finish().expect("finish zip");
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&from_path).expect("copy").permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "the copy is for its owner alone");
         }
-        assert!(
-            archive_bytes.len() >= 3 * 1024 * 1024,
-            "fixture archive is only {} bytes",
-            archive_bytes.len()
+        let data = STANDARD.encode(OTHER_BYTES);
+        let from_bytes = stage_save_bytes(&data, "OLD.ZIP", text(&profiles)).expect("stage bytes");
+
+        assert_eq!(Path::new(&from_path).parent().unwrap(), profiles);
+        assert_eq!(Path::new(&from_bytes).parent().unwrap(), profiles);
+        let (first, second) = (staged_name(&from_path), staged_name(&from_bytes));
+        assert!(first.starts_with(".endstate-import-") && first.ends_with(".endstate"));
+        assert!(second.starts_with(".endstate-import-") && second.ends_with(".zip"));
+        assert_ne!(first, second);
+        assert_eq!(fs::read(&from_path).unwrap(), A_SAVE);
+        assert_eq!(fs::read(&from_bytes).unwrap(), OTHER_BYTES);
+        assert_eq!(fs::read(&source).unwrap(), A_SAVE);
+        assert!(list_manifest_files(text(&profiles)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_file_with_another_ending_is_not_staged_and_nothing_is_made() {
+        let temp = TestDir::new("stage-other");
+        let profiles = temp.path().join("profiles");
+        for name in ["setup.jsonc", "notes.txt", "endstate", "work.endstate.bak"] {
+            let source = temp.path().join(name);
+            fs::write(&source, A_SAVE).expect("write source");
+            assert!(
+                stage_save_file(text(&source), text(&profiles)).is_err(),
+                "{name}"
+            );
+            let data = STANDARD.encode(A_SAVE);
+            assert!(
+                stage_save_bytes(&data, name, text(&profiles)).is_err(),
+                "{name}"
+            );
+        }
+        assert!(stage_save_bytes("not base64 !", "work.endstate", text(&profiles)).is_err());
+        let missing = temp.path().join("missing.endstate");
+        assert!(stage_save_file(text(&missing), text(&profiles)).is_err());
+        assert!(!profiles.exists());
+    }
+
+    #[test]
+    fn a_kept_save_gets_the_name_of_the_file_and_replaces_nothing() {
+        let temp = TestDir::new("keep-save");
+        let profiles = temp.path().join("profiles");
+        fs::create_dir(&profiles).expect("create profiles");
+        fs::write(profiles.join("work.endstate"), OTHER_BYTES).expect("write existing");
+        let source = temp.path().join("work.endstate");
+        fs::write(&source, A_SAVE).expect("write source");
+
+        let staged = stage_save_file(text(&source), text(&profiles)).expect("stage");
+        let kept = keep_staged_save(&staged, "work.endstate", text(&profiles)).expect("keep");
+
+        assert_eq!(PathBuf::from(&kept), profiles.join("work_1.endstate"));
+        assert_eq!(fs::read(&kept).unwrap(), A_SAVE);
+        assert_eq!(
+            fs::read(profiles.join("work.endstate")).unwrap(),
+            OTHER_BYTES
         );
+        let names = directory_names(&profiles);
+        assert_eq!(names, vec!["work.endstate", "work_1.endstate"]);
+        // The copy has its name now, so a second keep finds none.
+        assert!(keep_staged_save(&staged, "work.endstate", text(&profiles)).is_err());
+        assert_eq!(directory_names(&profiles).len(), 2);
+    }
 
-        let committed = import_zip_from_base64(
-            &STANDARD.encode(&archive_bytes),
-            "old-pc.endstate",
-            profiles.to_str().expect("profiles path"),
-        )
-        .expect("import a bundle over 3 MB");
+    #[test]
+    fn keep_and_discard_take_only_a_copy_that_an_import_made_in_this_folder() {
+        let temp = TestDir::new("staged-only");
+        let profiles = temp.path().join("profiles");
+        let elsewhere = temp.path().join("elsewhere");
+        fs::create_dir(&profiles).expect("create profiles");
+        fs::create_dir(&elsewhere).expect("create elsewhere");
+        let others = [
+            profiles.join("setup.jsonc"),
+            profiles.join("work.endstate"),
+            profiles.join(".endstate-import-staging-1-0.jsonc"),
+            profiles.join(".endstate-save-1-0.endstate"),
+            elsewhere.join(".endstate-import-1-0.endstate"),
+            profiles.join("../elsewhere/.endstate-import-1-0.endstate"),
+        ];
+        for other in &others {
+            fs::write(other, OTHER_BYTES).expect("write other file");
+        }
 
-        let bundle_dir = profiles.join("old-pc");
-        assert_eq!(PathBuf::from(committed), bundle_dir.join("manifest.jsonc"));
-        let restored_payload = fs::read(
-            bundle_dir
-                .join("configs")
-                .join("obsidian")
-                .join("workspace-cache.db"),
-        )
-        .expect("read imported payload");
-        assert_eq!(restored_payload, payload);
+        for other in &others {
+            let other = text(other);
+            let kept = keep_staged_save(other, "new.endstate", text(&profiles));
+            assert!(kept.is_err(), "{other}");
+            assert!(
+                discard_staged_save(other, text(&profiles)).is_err(),
+                "{other}"
+            );
+        }
+
+        assert!(others.iter().all(|other| other.is_file()));
+        assert!(!profiles.join("new.endstate").exists());
+    }
+
+    #[test]
+    fn a_kept_save_stays_in_the_folder_whatever_name_it_is_given() {
+        let temp = TestDir::new("keep-name");
+        let profiles = temp.path().join("profiles");
+        for (given, stored) in [
+            ("../../nested\\escaped.zip", "escaped.zip"),
+            ("C:\\Users\\someone\\Work.ENDSTATE", "Work.ENDSTATE"),
+            ("unsafe:name?.endstate", "unsafe_name_.endstate"),
+            (
+                ".endstate-import-1-0.endstate",
+                "endstate-import-1-0.endstate",
+            ),
+            (".endstate", "save.endstate"),
+            ("CON.endstate", "_CON.endstate"),
+        ] {
+            let data = STANDARD.encode(A_SAVE);
+            let staged = stage_save_bytes(&data, given, text(&profiles)).expect(given);
+            let kept = keep_staged_save(&staged, given, text(&profiles)).expect(given);
+            assert_eq!(PathBuf::from(kept), profiles.join(stored), "{given}");
+        }
+        assert_eq!(directory_names(&profiles).len(), 6);
+        assert_eq!(directory_names(temp.path()), vec!["profiles"]);
+    }
+
+    #[test]
+    fn a_name_that_is_no_save_file_keeps_nothing() {
+        let temp = TestDir::new("keep-other-name");
+        let profiles = temp.path().join("profiles");
+        let data = STANDARD.encode(A_SAVE);
+        let staged = stage_save_bytes(&data, "work.endstate", text(&profiles)).expect("stage");
+
+        assert!(keep_staged_save(&staged, "work.jsonc", text(&profiles)).is_err());
+
+        assert_eq!(directory_names(&profiles), vec![staged_name(&staged)]);
+    }
+
+    #[test]
+    fn a_discarded_copy_is_gone_and_a_second_discard_is_no_error() {
+        let temp = TestDir::new("discard-save");
+        let profiles = temp.path().join("profiles");
+        let data = STANDARD.encode(OTHER_BYTES);
+        let staged = stage_save_bytes(&data, "x.endstate", text(&profiles)).expect("stage");
+
+        discard_staged_save(&staged, text(&profiles)).expect("discard");
+        discard_staged_save(&staged, text(&profiles)).expect("discard again");
+
+        assert!(directory_names(&profiles).is_empty());
+    }
+
+    #[test]
+    fn copies_older_than_a_day_are_removed_and_everything_else_stays() {
+        let temp = TestDir::new("old-copies");
+        let profiles = temp.path().join("profiles");
+        fs::create_dir(&profiles).expect("create profiles");
+        let long_ago = SystemTime::now() - A_DAY - Duration::from_secs(60 * 60);
+        let aged = |name: &str| {
+            let path = profiles.join(name);
+            fs::write(&path, OTHER_BYTES).expect("write file");
+            let file = fs::File::options().write(true).open(&path);
+            let file = file.expect("open file");
+            file.set_modified(long_ago)
+                .expect("set the time of the file");
+        };
+        aged(".endstate-import-1-0.endstate");
+        aged(".endstate-import-1-1.ZIP");
+        aged(".endstate-import-staging-1-2.jsonc");
+        aged(".endstate-save-1-3.endstate");
+        aged("work.endstate");
+        aged("setup.jsonc");
+        fs::write(profiles.join(".endstate-import-2-0.endstate"), A_SAVE).expect("write new");
+        #[cfg(unix)]
+        {
+            let folder = profiles.join(".endstate-import-3-0.zip");
+            fs::create_dir(&folder).expect("create folder");
+            let opened = fs::File::open(&folder).expect("open folder");
+            opened
+                .set_modified(long_ago)
+                .expect("set the time of the folder");
+        }
+
+        remove_old_staged_saves(text(&profiles)).expect("remove old copies");
+
+        let mut left = vec![
+            ".endstate-import-2-0.endstate",
+            ".endstate-import-staging-1-2.jsonc",
+            ".endstate-save-1-3.endstate",
+            "setup.jsonc",
+            "work.endstate",
+        ];
+        if cfg!(unix) {
+            left.insert(1, ".endstate-import-3-0.zip");
+        }
+        assert_eq!(directory_names(&profiles), left);
+        // A longer wait removes nothing more. A missing folder or one without a full path is left.
+        remove_staged_saves_older_than(&profiles, A_DAY * 365);
+        assert_eq!(directory_names(&profiles), left);
+        remove_old_staged_saves(text(&temp.path().join("missing"))).expect("missing folder");
+        assert!(remove_old_staged_saves("profiles").is_err());
+    }
+
+    /// A save with the settings of apps runs to several MB. The dev bridge sends it as base64.
+    #[test]
+    fn a_save_over_three_megabytes_arrives_whole_as_bytes() {
+        let temp = TestDir::new("large-save");
+        let profiles = temp.path().join("profiles");
+        let bytes = (0..3_500_000_u32)
+            .map(|index| (index.wrapping_mul(2_654_435_761) >> 24) as u8)
+            .collect::<Vec<_>>();
+
+        let data = STANDARD.encode(&bytes);
+        let staged = stage_save_bytes(&data, "large.endstate", text(&profiles)).expect("stage");
+        let kept = keep_staged_save(&staged, "large.endstate", text(&profiles)).expect("keep");
+
+        assert_eq!(PathBuf::from(&kept), profiles.join("large.endstate"));
+        assert!(fs::read(&kept).unwrap() == bytes);
+    }
+
+    #[test]
+    fn concurrent_imports_of_one_name_keep_every_save() {
+        const IMPORTS: usize = 24;
+        let temp = TestDir::new("concurrent-save");
+        let profiles = Arc::new(temp.path().join("profiles"));
+        let barrier = Arc::new(Barrier::new(IMPORTS));
+        let mut handles = Vec::new();
+
+        for index in 0..IMPORTS {
+            let profiles = Arc::clone(&profiles);
+            let barrier = Arc::clone(&barrier);
+            handles.push(std::thread::spawn(move || {
+                let data = STANDARD.encode(format!("save-{index}"));
+                barrier.wait();
+                let staged = stage_save_bytes(&data, "work.endstate", text(&profiles))?;
+                keep_staged_save(&staged, "work.endstate", text(&profiles))
+            }));
+        }
+
+        let kept = handles
+            .into_iter()
+            .map(|handle| handle.join().expect("join").expect("keep save"))
+            .collect::<HashSet<_>>();
+
+        assert_eq!(kept.len(), IMPORTS);
+        assert_eq!(directory_names(&profiles).len(), IMPORTS);
+        let surviving = kept
+            .iter()
+            .map(|path| fs::read_to_string(path).expect("read kept save"))
+            .collect::<HashSet<_>>();
+        let expected = (0..IMPORTS)
+            .map(|index| format!("save-{index}"))
+            .collect::<HashSet<_>>();
+        assert_eq!(surviving, expected);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_name_taken_by_a_link_that_leads_nowhere_is_left_alone() {
+        use std::os::unix::fs::symlink;
+
+        let temp = TestDir::new("dangling-save");
+        let profiles = temp.path().join("profiles");
+        fs::create_dir(&profiles).expect("create profiles");
+        let dangling = profiles.join("work.endstate");
+        symlink(temp.path().join("missing-save"), &dangling).expect("create dangling symlink");
+
+        let data = STANDARD.encode(A_SAVE);
+        let staged = stage_save_bytes(&data, "work.endstate", text(&profiles)).expect("stage");
+        let kept = keep_staged_save(&staged, "work.endstate", text(&profiles)).expect("keep");
+
+        assert_eq!(PathBuf::from(kept), profiles.join("work_1.endstate"));
+        assert!(fs::symlink_metadata(&dangling)
+            .expect("dangling target metadata")
+            .file_type()
+            .is_symlink());
+    }
+
+    /// The names in the setups folder after each step of an import and a delete. The copy has
+    /// a new name each time, so it is written as `<copy>`.
+    fn steps_of(bytes: &[u8]) -> Vec<Vec<String>> {
+        let temp = TestDir::new("same-steps");
+        let profiles = temp.path().join("profiles");
+        let source = temp.path().join("x.endstate");
+        fs::write(&source, bytes).expect("write source");
+        let names = |copy: &str| {
+            let mut names = directory_names(&profiles);
+            for name in names.iter_mut().filter(|name| name.as_str() == copy) {
+                *name = "<copy>".to_string();
+            }
+            names
+        };
+        let mut steps = Vec::new();
+
+        let staged = stage_save_file(text(&source), text(&profiles)).expect("stage");
+        let copy = staged_name(&staged);
+        assert_eq!(fs::read(&staged).unwrap(), bytes);
+        steps.push(names(&copy));
+
+        let kept = keep_staged_save(&staged, "x.endstate", text(&profiles)).expect("keep");
+        assert_eq!(fs::read(&kept).unwrap(), bytes);
+        steps.push(names(&copy));
+
+        let listed = crate::storage::list_profile_entries(text(&profiles)).expect("list");
+        let listed_names = listed.iter().map(|entry| staged_name(&entry.path));
+        steps.push(listed_names.collect());
+        assert_eq!(listed[0].size, Some(bytes.len() as u64));
+
+        crate::storage::delete_profile(&kept, text(&profiles)).expect("delete");
+        steps.push(names(&copy));
+
+        let refused = stage_save_file(text(&source), text(&profiles)).expect("stage again");
+        discard_staged_save(&refused, text(&profiles)).expect("discard");
+        steps.push(names(&staged_name(&refused)));
+        steps
+    }
+
+    /// Import, list and delete do the same with a save and with bytes that are none: the
+    /// name decides, and nothing here opens the file.
+    #[test]
+    fn a_save_and_other_bytes_named_as_one_take_the_same_steps() {
+        let expected: Vec<Vec<String>> = vec![
+            vec!["<copy>".to_string()],
+            vec!["x.endstate".to_string()],
+            vec!["x.endstate".to_string()],
+            vec![],
+            vec![],
+        ];
+        assert_eq!(steps_of(A_SAVE), expected);
+        assert_eq!(steps_of(OTHER_BYTES), expected);
     }
 
     #[test]
@@ -3327,116 +3377,6 @@ mod profile_validation_tests {
 
             assert_eq!(PathBuf::from(committed), profiles.join(safe_name));
         }
-    }
-
-    #[test]
-    fn concurrent_zip_imports_reserve_distinct_profile_directories() {
-        const IMPORTS: usize = 16;
-        let temp = TestDir::new("concurrent-zip");
-        let profiles = Arc::new(temp.path().join("profiles"));
-        let zip_path = Arc::new(temp.path().join("capture.zip"));
-        fs::create_dir(&*profiles).expect("create profiles");
-        write_zip(
-            &zip_path,
-            &[
-                ("manifest.jsonc", VALID_V2),
-                ("payload/settings.txt", "payload-complete"),
-            ],
-        );
-        let barrier = Arc::new(Barrier::new(IMPORTS));
-        let imports_finished = Arc::new(AtomicBool::new(false));
-        let observer = {
-            let profiles = Arc::clone(&profiles);
-            let imports_finished = Arc::clone(&imports_finished);
-            std::thread::spawn(move || {
-                let assert_discovered_payloads = || {
-                    let manifests = list_manifest_files(profiles.to_str().expect("profiles path"))
-                        .expect("discover manifests");
-                    for manifest in manifests {
-                        let payload = Path::new(&manifest)
-                            .parent()
-                            .expect("manifest parent")
-                            .join("payload/settings.txt");
-                        assert_eq!(
-                            fs::read_to_string(payload).expect("read discovered payload"),
-                            "payload-complete"
-                        );
-                    }
-                };
-
-                while !imports_finished.load(Ordering::Acquire) {
-                    assert_discovered_payloads();
-                    std::thread::yield_now();
-                }
-                assert_discovered_payloads();
-            })
-        };
-        let mut handles = Vec::new();
-
-        for _ in 0..IMPORTS {
-            let profiles = Arc::clone(&profiles);
-            let zip_path = Arc::clone(&zip_path);
-            let barrier = Arc::clone(&barrier);
-            handles.push(std::thread::spawn(move || {
-                barrier.wait();
-                extract_zip_profile(
-                    zip_path.to_str().expect("zip path"),
-                    profiles.to_str().expect("profiles path"),
-                )
-            }));
-        }
-
-        let joined = handles
-            .into_iter()
-            .map(std::thread::JoinHandle::join)
-            .collect::<Vec<_>>();
-        imports_finished.store(true, Ordering::Release);
-        observer.join().expect("join discovery observer");
-
-        let committed = joined
-            .into_iter()
-            .map(|result| result.expect("join importer").expect("commit import"))
-            .collect::<HashSet<_>>();
-
-        assert_eq!(committed.len(), IMPORTS);
-        assert_eq!(directory_names(&profiles).len(), IMPORTS);
-        assert!(committed.iter().all(|path| Path::new(path).is_file()));
-        assert!(committed.iter().all(|manifest| {
-            Path::new(manifest)
-                .parent()
-                .expect("manifest parent")
-                .join("payload/settings.txt")
-                .is_file()
-        }));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn dangling_zip_target_is_preserved_and_import_uses_next_suffix() {
-        use std::os::unix::fs::symlink;
-
-        let temp = TestDir::new("dangling-zip");
-        let profiles = temp.path().join("profiles");
-        let zip_path = temp.path().join("capture.zip");
-        fs::create_dir(&profiles).expect("create profiles");
-        write_zip(&zip_path, &[("manifest.jsonc", VALID_V2)]);
-        let dangling = profiles.join("capture");
-        symlink(temp.path().join("missing-profile"), &dangling).expect("create dangling symlink");
-
-        let committed = extract_zip_profile(
-            zip_path.to_str().expect("zip path"),
-            profiles.to_str().expect("profiles path"),
-        )
-        .expect("import beside dangling target");
-
-        assert_eq!(
-            PathBuf::from(committed),
-            profiles.join("capture_1").join("manifest.jsonc")
-        );
-        assert!(fs::symlink_metadata(&dangling)
-            .expect("dangling target metadata")
-            .file_type()
-            .is_symlink());
     }
 
     #[test]
