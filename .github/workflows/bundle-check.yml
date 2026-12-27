@@ -440,6 +440,12 @@ jobs:
           if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') {
             throw "msedgedriver has no valid signature of Microsoft: $($signature.Status), $($signature.SignerCertificate.Subject)"
           }
+          # The driver asks for its port in an environment variable. WebView2 ignores that one when the app runs with the
+          # rights of an administrator, as everything does here, but it follows the policy of the computer.
+          # https://learn.microsoft.com/microsoft-edge/webview2/concepts/security
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Force $policy | Out-Null
+          New-ItemProperty -Force $policy -Name 'endstate-gui.exe' -Value '--remote-debugging-port=0' | Out-Null
           "APP=$app" >> $env:GITHUB_ENV
 
       - name: Save this computer through the installed app
