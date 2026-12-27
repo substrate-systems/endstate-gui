@@ -332,10 +332,14 @@ export function SetupReady(props: SetupReadyProps) {
   const canAnswerMore = failed || rows.some(({ group }) => group === 'unchecked') || wayOn.length > 0 || (choices.restores && screen.settings.some(waitsForClose));
   const forAdministrator = administratorNews(rows);
   const canCheck = canAnswerMore || rows.some(({ checksAgain }) => checksAgain);
-  // What a run without the setup still does. Settings whose only apps wait for it stay behind with them.
+  // The files can come without their app only when they are ready to write.
   const waitingIds = new Set(waiting.flatMap(({ action }) => entriesOf(action).map(({ id }) => id)));
   const hasOther = rows.some((row) => (isInRun(row) && !needsSetup(row)) || isLookedFor(row)) || doesOwn
-    || chosen.some(({ entries, owners }) => entries > 0 || !owners || owners.some((id) => !waitingIds.has(id)));
+    || chosen.some(({ entries, owners, captures, preferences }) => {
+      const independent = !owners || owners.some((id) => !waitingIds.has(id));
+      return [...captures, ...preferences].some((row) => row.selected !== false && row.status === 'planned' && (independent || isPlainSet(row)))
+        || (entries > 0 && !captures.some(isPlainSet));
+    });
   const wantsSetup = waiting.length === 0 || waiting.some(({ ticked }) => ticked);
   const asksForSetup = props.asksForSetup && wantsSetup;
   const asksAboutSetup = backendSetup.state !== 'none' && wantsSetup;
@@ -373,6 +377,7 @@ export function SetupReady(props: SetupReadyProps) {
       {answer.error && <Said><p role="alert" className="text-status-danger">{answer.error.message}</p>{answer.error.remediation && <p className="text-muted-foreground">{answer.error.remediation}</p>}</Said>}
       {asksAboutSetup && (
         <BackendSetupNotice setup={backendSetup} shown={waiting.filter(({ ticked }) => ticked !== false).map(({ action, name }) => ({ id: action.id, name }))}>
+          {asksForSetup && !hasOther && !blocked && !failed && <p>Choose “Set up and install” to continue.</p>}
           {/* The button below does the same. */}
           {backendSetup.state === 'needs-terminal' && !canCheck && <Button variant="secondary" size="sm" className="rounded-full" disabled={busy || blocked} onClick={onLookAgain}>Check again</Button>}
         </BackendSetupNotice>

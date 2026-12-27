@@ -207,6 +207,8 @@ interface SetupFinishedProps {
   isNews: (warning: CommandWarning) => boolean;
   /** The person said no to the one-time setup, and something waits for it. */
   declinedSetup: boolean;
+  /** The run passed settings that needed an app left out by that choice. */
+  declinedSettings?: boolean;
   /** The person said yes to it, and an app waited for it. */
   askedSetup?: boolean;
   blocked: boolean;
@@ -259,7 +261,7 @@ export function SetupFinished(props: SetupFinishedProps) {
         )}
         {declinedSetup && (
           <div className="mx-auto flex max-w-[680px] flex-wrap items-center justify-center gap-3 text-[14px]">
-            <p>The one-time setup was not run. Everything that needs it was left out.</p>
+            <p>The one-time setup was not run. Everything that needs it was left out.{props.declinedSettings && <> Some settings stayed in the save.</>}</p>
             {/* The same choices again with a yes: what this run installed is then here. */}
             <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Set up and install</Button>
           </div>

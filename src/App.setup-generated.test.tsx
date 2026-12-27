@@ -281,10 +281,11 @@ class Computer {
         const isTicked = seen.restores && seen.settings.includes(module.name!);
         return { name: module.name!, kind: 'app', works: true, ticked: isTicked, comes: seen.setUp === 'yes' ? 'all' : 'none', open: false, passed: true, clashes: false, withoutSetup, lost: isTicked && seen.setUp === 'yes' };
       }
-      const lossOf = (): Pick<ModelSet, 'lost' | 'lostPart' | 'missesApp' | 'files'> => {
+      const lossOf = (): Pick<ModelSet, 'lost' | 'lostPart' | 'missesApp' | 'installFailed' | 'files'> => {
         const inRun = ['all', 'some'].includes(comes) && !isPlainOnly(module);
         const isRestLost = (!!module.open && hasApp) || (inRun && (!!module.end || !isThere));
-        return { lost: ticked && (isRestLost || isAnyLost), lostPart: isAnyThere || (inRun && !isRestLost) || comes === 'part', missesApp: inRun && !isThere, ...(itsFiles ? { files: itsFiles } : {}) };
+        const installFailed = inRun && !isThere && owners.some((id) => stateOf({ when }, modelOf(id)) === 'failed');
+        return { lost: ticked && (isRestLost || isAnyLost), lostPart: isAnyThere || (inRun && !isRestLost) || comes === 'part', missesApp: inRun && !isThere, installFailed, ...(itsFiles ? { files: itsFiles } : {}) };
       };
       // The engine names the owner of a preference, and the settings of a Winget package.
       const noTick = owners.some((id) => (!!module.settings || this.entries.some(({ row }) => row.id === id && row.driver === 'winget')) && hasNoTick(modelOf(id)));
@@ -780,7 +781,7 @@ describe('a run does what the screen shows at the press', () => {
       'settings: Endstate did not say whether everything came back: {names}',
       'settings: Settings of {names} did not come back, because {its app was|their apps were} not in this run',
       'settings: To bring them back, set up again with every app',
-      'settings: Settings of {names} did not come back, because Endstate did not find where they go. Start {that app|those apps} once, then set up again.',
+      'settings: Settings of {names} did not come back, because Endstate did not find where they go. Set up again to try once more.',
       'settings: The save does not have {files}',
       'settings: Use another save, or make a new one',
       'settings: The save does not have these files. Use another save, or make a new one.',

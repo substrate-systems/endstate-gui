@@ -152,6 +152,38 @@ const waitsFor = (name: string, ...parts: Array<'files' | 'preferences'>) => ({
 const COMES_PLAIN = { id: 'apps.mail', name: 'Mail', owners: ['mail'], entries: [FILE('mail')] };
 const START_ONCE = 'Start it once, then set up again';
 
+it('sends the person back to installation when the app whose files need a first start failed to install', async () => {
+  installSetup({
+    apps: [{ id: 'notes', ref: 'org.example.Notes', name: 'Notes', driver: 'flatpak', status: 'to_install' }],
+    modules: [waitsFor('Notes', 'files')],
+    ends: { notes: { status: 'failed', reason: 'install_failed' } },
+  });
+  const user = await start();
+  await user.click(startButton());
+  await finished();
+  expect(screen.getByText('Settings of Notes did not come back, because its app could not be installed. Try installing it again.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  expect(screen.queryByText(/start it once/i)).toBeNull();
+});
+
+it('gives retry advice when a started app is here but its settings have no matching place', async () => {
+  installSetup({
+    apps: [
+      { id: 'notes', ref: 'org.example.Notes', name: 'Notes', driver: 'flatpak', status: 'present' },
+      { id: 'mail', ref: 'org.example.Mail', name: 'Mail', driver: 'flatpak', status: 'to_install' },
+    ],
+    modules: [{ id: SETTINGS, name: 'Notes', owners: ['notes'], versions: COMES, end: { status: 'skipped', reason: 'target_not_detected' } }],
+    ends: { mail: { status: 'failed', reason: 'install_failed' } },
+  });
+  const user = await start();
+  await user.click(startButton());
+  await finished();
+  expect(screen.getByText('Settings of Notes did not come back, because Endstate did not find where they go. Set up again to try once more.')).toBeVisible();
+  expect(screen.queryByText(/start (it|that app) once/i)).toBeNull();
+  await user.click(screen.getByRole('button', { name: /^Notes, / }));
+  expect(await screen.findByRole('dialog', { name: 'Notes' })).toHaveTextContent('Did not come along');
+});
+
 it.each([
   { of: 'its files', modules: [waitsFor('Notes', 'files')], line: 'The settings of Notes wait for a start of the app', note: START_ONCE, button: null },
   { of: 'its preferences', modules: [waitsFor('Notes', 'preferences')], line: 'The settings of Notes wait for a start of the app', note: START_ONCE, button: null },

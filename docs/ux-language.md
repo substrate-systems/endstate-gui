@@ -753,7 +753,9 @@ table.
 | Some settings of {names} did not come back, because {its app was\|their apps were} not in this run | Line of the settings | The run wrote the files of these settings. The rest does not come without the app |
 | Settings of {names} did not come back, because Endstate did not find {that app\|those apps} here. Install {it\|them}, start {it\|them} once, then set up again. | Line of the settings | They were ticked, and their app is not on this computer after the run |
 | Some settings of {names} did not come back, because Endstate did not find {that app\|those apps} here. Install {it\|them}, start {it\|them} once, then set up again. | Line of the settings | The same, and the run wrote their files |
-| Settings of {names} did not come back, because Endstate did not find where they go. Start {that app\|those apps} once, then set up again. | Line of the settings | Their app is here, and the engine did not find the place of its settings |
+| Settings of {names} did not come back, because Endstate did not find where they go. Set up again to try once more. | Line of the settings | Their app is here, and the engine did not find where the settings go |
+| Settings of {names} did not come back, because {its app\|their apps} could not be installed. Try installing {it\|them} again. | Line of the settings | The app failed to install, and its settings need it |
+| Some settings of {names} did not come back, because {its app\|their apps} could not be installed. Try installing {it\|them} again. | Line of the settings | The same, and part of the settings came back without the app |
 | Settings of {names} did not come back | Line of the settings | They were ticked, and nothing of them came. The reason comes next, and then what to do |
 | Some settings of {names} did not come back | Line of the settings | The same, and another part of them came, or stayed out for a reason of its own |
 | Files for the app that the setup calls “{name}” did not come back | Line of the settings | The setup writes them itself, the person ticked that, and none of them came. The reason comes next, and then what to do |
@@ -785,7 +787,7 @@ table.
 | Install {n} {app\|apps} | Buttons | A press installs so many apps. An app that nobody could look at is one of them |
 | Set up and install {n} {app\|apps} | Buttons | The same, and one of them needs the one-time setup. A press says yes to that setup |
 | Install {n} without it | Buttons | A press says no to the one-time setup, and installs so many other apps |
-| Go on without it | Buttons | A press says no to the one-time setup. It installs no app, and does something else |
+| Go on without it | Buttons | A press says no to the one-time setup. It installs no app, and can still bring settings, write files or check places |
 | Bring back the settings | Buttons | A press installs no app, and brings settings |
 | Bring back some settings | Buttons | The same, when the run brings only a part of the settings of each app |
 | Write the files | Buttons | A press only writes the files of the setup |
@@ -851,12 +853,17 @@ row says what a person does instead:
 | `ambiguous_target_instance` | “Which version here gets these settings?”, with an empty field | “Several versions of the app are here. Set up again and choose a version.” |
 | `only_another_folder_fits` | The same question | “They fit only the folder of another version of the app. Set up again and choose a version.” |
 | `target_collision` between two copies of one saved version | The question which copy comes back, with an empty field | “The save has several copies of one version of them, and none was chosen. Set up again and choose a version.” |
-| `first_start_needed`, `app_migration_pending` | “Its settings can come back only after a start of the app. Start it once, then set up again.” With `installedWithoutFolder` the first sentence is “Version 6.0.3 is installed and has no folder for its settings yet” | “Its settings can come back only after a start of the app. Start it once, then set up again.” |
-| `app_not_in_setup` | “This setup does not install the app, and it is not on this computer. Install it, start it once, then set up again.” | The same |
+| `first_start_needed`, `app_migration_pending` | “Its settings can come back only after a start of the app. Start it once, then set up again.” With `installedWithoutFolder` the first sentence is “Version 6.0.3 is installed and has no folder for its settings yet” | “Its settings can come back only after a start of the app. Start it once, then set up again.” When its installation failed, try installing it again first. |
+| `app_not_in_setup` | “This setup does not install the app, and it is not on this computer. Install it, start it once, then set up again.” | The same when the app is absent and its installation did not fail. When it failed, try installing it again. When it is here and no place was found, try setup again. |
 | `mapped_target_not_detected`, `mapped_target_incompatible` | “The version of the app that you chose is not here”, or “They do not fit the version of the app that you chose” | The same, with “Set up again and choose another version” |
 | `folderVersion` | “The settings of version 5.1 go into the folder of version 6.0. Some options may not carry over.” | “Notes: the settings of version 5.1 are in the folder of version 6.0. Some options may not carry over.” |
 | `installedWithoutFolder` | “Version 6.0.3 is installed and has no folder for its settings yet. Start it once, then set up again.” | The same |
 | `unfilledFolders[]` | “The folder of version 6.0 here gets nothing”, with “because no saved version can go there” when none fits | “Notes: the folder of version 6.0 here got nothing” |
+
+When there is no work without the one-time setup, its notice says **Choose
+“Set up and install” to continue.** When a person goes on without it and
+the run skips settings that need an app left out by that choice, the
+result says “Some settings stayed in the save.”
 
 In the result each of these facts has a line of its own, as long as the result
 has no more than two lines below the apps. For more than one app the line
