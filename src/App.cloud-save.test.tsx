@@ -54,6 +54,8 @@ async function openPlaces() {
   const place = await screen.findByRole('region', { name: 'Endstate Cloud' });
   return { user, save: await within(place).findByRole('button', { name: /^studio/ }) };
 }
+const stored = () => Object.values({ ...localStorage }).join('\n');
+const LINKED = /"profileBackupIds":\{[^}]*b-1/;
 /** The file of the setup that the engine looked at last. */
 const seen = () => engine.runs[engine.runs.length - 1]?.join(' ');
 
@@ -63,6 +65,8 @@ it('gets the save into a folder of its own, and looks at that file', async () =>
   await looked();
   expect(pulls).toEqual([['pull', '--backup-id', 'b-1', '--to', FOLDER]]);
   expect(seen()).toContain(`${FOLDER}/manifest.jsonc`);
+  // The same save as online, so a later push makes a version of it.
+  await waitFor(() => expect(stored()).toMatch(LINKED));
 });
 
 it('says which file of the save this computer cannot have', async () => {
@@ -72,7 +76,8 @@ it('says which file of the save this computer cannot have', async () => {
   await looked();
   await waitFor(() => expect(document.querySelector('[data-sonner-toast]')).toHaveTextContent('could not take “notes/a:b.txt” from the save'));
   // It is not the same as the save online, so a later push must not become its newest version.
-  expect(Object.values({ ...localStorage }).join('\n')).not.toMatch(/"profileBackupIds":\{[^}]*b-1/);
+  expect(stored()).not.toMatch(LINKED);
+  expect(screen.getByRole('button', { name: 'Close toast' })).toBeVisible();
 });
 
 it('does not get it again while the same state is here', async () => {

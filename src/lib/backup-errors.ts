@@ -34,6 +34,8 @@ export interface FriendlyBackupError {
   body?: string;
   cta?: FriendlyBackupErrorCta;
   tone: FriendlyBackupErrorTone;
+  /** It names files, so it waits until the person closes it. */
+  stays?: boolean;
 }
 
 const NETWORK_ERROR_CODES: ReadonlySet<string> = new Set([
@@ -60,7 +62,7 @@ export function friendlyBackupError(
   // None of the files can come to this computer, so another try does not help.
   const leftOut = err.detail?.leftOut;
   if (Array.isArray(leftOut) && leftOut.length > 0) {
-    return { headline: leftOutText(leftOut.map(String)) ?? err.message, body: 'Nothing on this computer changed.', tone: 'warning' };
+    return { headline: leftOutText(leftOut.map(String)) ?? err.message, body: 'Nothing on this computer changed.', tone: 'warning', stays: true };
   }
   switch (err.code) {
     case 'AUTH_REQUIRED':

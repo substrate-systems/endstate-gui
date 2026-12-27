@@ -265,7 +265,7 @@ export function RestoreWizard({
     } catch (err) {
       if (err instanceof BackupCommandError) {
         const f = friendlyBackupError(err, { providerKind });
-        showToast(f.headline, f.tone);
+        showToast(f.headline, f.tone, { stays: f.stays });
       } else {
         showToast(err instanceof Error ? err.message : String(err), 'error');
       }

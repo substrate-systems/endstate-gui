@@ -121,6 +121,7 @@ describe('friendlyBackupError', () => {
   it('names the files when none of them can come to this computer, and offers no other try', () => {
     const f = friendlyBackupError({ code: 'INTERNAL_ERROR', message: 'no file could be written', detail: { leftOut: ['work:home.jsonc'] } });
     expect(f.headline).toContain('could not take “work:home.jsonc” from the save');
+    expect(f.stays).toBe(true);
     expect(f.cta).toBeUndefined();
   });
 

@@ -164,7 +164,7 @@ import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
 import { joinAppActions, joinAppEvents, rowFinder } from './lib/join-apps';
-import { resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
+import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
 import { PushProgressDialog } from './components/app/backup/push-progress-dialog';
 import { isBackupChunkEvent } from './lib/streaming-events';
 import { hasRecordedFirstPush, hasSeenFirstPushFor, markFirstPushFor } from './lib/first-push-flag';
@@ -864,13 +864,13 @@ function AppContent() {
         const { path } = got;
         // Only a whole save is the same as the one online, and a later push makes a version of it. One that lacks files
         // is pushed as a save of its own, so the files stay in the newest version online.
-        if (isWhole) updateSettings((current) => ({ profileBackupIds: { ...current.profileBackupIds, [profileKeyFor({ path })]: backupId } }));
+        if (isWhole) updateSettings((current) => ({ profileBackupIds: linkAfterRestore(current.profileBackupIds, profileKeyFor({ path }), backupId, true) }));
         await refreshProfiles();
       } catch (err) {
         got = null;
         if (err instanceof BackupCommandError) {
-          const { headline, tone } = friendlyBackupError(err, { providerKind: backupProviderKind });
-          showToast(headline, tone);
+          const { headline, tone, stays } = friendlyBackupError(err, { providerKind: backupProviderKind });
+          showToast(headline, tone, { stays });
         } else {
           showToast(err instanceof Error ? err.message : String(err), 'error');
         }
@@ -3679,6 +3679,9 @@ function AppContent() {
                   profileBackupIds: pruneProfileBackupIds(current.profileBackupIds, backupId),
                 }));
               }}
+              onRestoredInPart={(writtenTo, backupId) => updateSettings((current) => ({
+                profileBackupIds: linkAfterRestore(current.profileBackupIds, profileKeyFor({ path: writtenTo }), backupId, false),
+              }))}
               isReauthOpen={() => reauthOpenRef.current}
               onAuthLost={() => {
                 invalidateBackupStatusRequests();
@@ -3715,14 +3718,10 @@ function AppContent() {
                 // default destination is the profiles dir, so it matches a
                 // discovered profile); harmless if the user saved elsewhere.
                 // The robust cross-machine identity (move/share-proof) is the
-                // deferred manifest-embedded profile id. A save that lacks files is
-                // not the same backup, so a push makes one of its own.
-                if (writtenTo && backupId && isWhole) {
+                // deferred manifest-embedded profile id.
+                if (writtenTo && backupId) {
                   updateSettings((current) => ({
-                    profileBackupIds: {
-                      ...current.profileBackupIds,
-                      [profileKeyFor({ path: writtenTo })]: backupId,
-                    },
+                    profileBackupIds: linkAfterRestore(current.profileBackupIds, profileKeyFor({ path: writtenTo }), backupId, isWhole),
                   }));
                 }
                 // Refresh local profiles list after a wizard restore so the
