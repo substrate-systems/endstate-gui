@@ -140,7 +140,7 @@ export function withoutCounts(message: string, instead: string): string {
 }
 
 /** What only a person at a terminal can do or knows. The name of an app can have a part with one hyphen before it. */
-// nosemgrep: ep-word-search-js -- commands and options in the sentences of the engine, which are English
+// nosemgrep: ep-word-search-js -- terms of the terminal in the sentences of the engine, which are English
 const FOR_A_TERMINAL = /\brun (?:["'`“]|(?:apply|capture|plan|rebuild|restore|revert|rollback|verify)\b)|\b(?:this|the) command\b|\bmanifest\b|\bconfig(?:uration)? sets?\b/i;
 const AN_OPTION = /(?:^|[\s"'`(])--[a-zA-Z]|(?<![.\w])endstate [a-z]/;
 /** The reason code that the engine writes before some of its sentences: `some_code: …`. */
