@@ -59,15 +59,17 @@ function savedName(row: ApplyAction, savedApps: AppRowsInput['answer']['savedApp
 
 function differencesOf(row: ApplyAction, { answer, live }: Pick<AppRowsInput, 'answer' | 'live'>): Pick<SetupRow, 'replacement' | 'less'> {
   const { mapping, status } = row;
-  if (!mapping || row.selected === false || !(status === 'present' || status === 'installed' || (!live && status === 'to_install'))) return {};
+  const isHere = status === 'present' || status === 'installed' || (live && row.addedOnFailure);
+  if (!mapping || row.selected === false || !(isHere || (!live && status === 'to_install'))) return {};
   const { outcome, alternative, facts, suggestions, note } = mapping;
   const replacement = outcome === 'stand_in' && !!alternative;
   const chosen = alternative ? suggestions?.find(({ id }) => id === alternative) : undefined;
-  const loss = outcome === 'partial' || outcome === 'same_app' || replacement ? chosen?.facts?.lose?.trim() || facts?.lose?.trim() : undefined;
+  // The chosen suggestion has its own facts. The row can still have facts about the old app.
+  const loss = (alternative ? chosen?.facts : facts)?.lose?.trim();
   return {
     ...(replacement && { replacement: { original: savedName(row, answer.savedApps) } }),
     ...(outcome === 'partial' || loss ? { less: {
-      text: live ? status === 'present' ? 'comes with less' : 'came with less' : 'would come with less',
+      text: status === 'present' ? 'comes with less' : live ? 'came with less' : 'would come with less',
       reason: loss || note?.trim() || undefined,
     } } : {}),
   };
@@ -293,7 +295,7 @@ export function appRows({ screen, setup, answer, matches, system, restores, live
     return {
       key: count === 1 ? row.id : `${row.id} ${count}`,
       action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId,
-      ...((group === 'ready' || group === 'here') && differencesOf(row, { answer, live })),
+      ...((group === 'ready' || group === 'here' || (live && row.addedOnFailure)) && differencesOf(row, { answer, live })),
       what: oneLine(mapping?.facts?.what) || undefined,
       word: row.thisApp ? THIS_APP_TEXT.replace(/\.$/, '') : isBehindSetup && home === 'ready' ? 'Needs the one-time setup first'
         // The title of its group says that the look failed. Only a reason is news.

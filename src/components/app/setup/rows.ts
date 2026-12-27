@@ -164,7 +164,7 @@ export const listOrder = (rows: readonly SetupRow[]): SetupRow[] => [...rows].so
 export const appCount = (count: number): string => `${count} ${count === 1 ? 'app' : 'apps'}`;
 
 export const replacementText = ({ replacement }: SetupRow): string | undefined =>
-  replacement && (replacement.original ? `in place of ${replacement.original}` : 'replacement app');
+  replacement && (replacement.original ? `in place of ${quotedName(replacement.original)}` : 'replacement app');
 
 export function appDifferences(rows: readonly SetupRow[]): string {
   const replacements = rows.filter(({ replacement }) => replacement).length;

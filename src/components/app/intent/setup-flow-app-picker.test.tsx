@@ -3,9 +3,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderWithProviders, screen, waitFor } from '../../../test/test-utils';
+import { act, renderWithProviders, screen, waitFor, within } from '../../../test/test-utils';
 import { counts, factsOf, install, openSetup, rowOf, settingsSwitch, showList, startButton, tick, tickOf } from '../../../test/setup-flow';
 import { looks } from '../../../test/fake-look';
+import type { ApplyAction, ProfileInspectionApp } from '../../../types';
 import userEvent from '@testing-library/user-event';
 import { SetupFlow } from './setup-flow';
 
@@ -66,6 +67,46 @@ async function renderToPreviewDone({ onPreview, ...props }: Record<string, unkno
 describe('SetupFlow — per-app picker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('names the replacement and what it leaves out before and after the install', async () => {
+    const loss = 'The macro recorder and the saved macros stay behind.';
+    const replacement: ApplyAction = {
+      id: 'editor', name: 'Kate', ref: 'org.kde.kate', driver: 'flatpak', status: 'to_install',
+      mapping: {
+        class: 'lossy', outcome: 'stand_in', sourceId: 'winget:Notepad++.Notepad++', alternative: 'kate',
+        suggestions: [{ id: 'kate', name: 'Kate', note: 'Text editor', facts: { lose: loss } }],
+      },
+    };
+    const partial: ApplyAction = {
+      id: 'paint', name: 'Paint', ref: 'org.example.Paint', driver: 'flatpak', status: 'to_install',
+      mapping: { class: 'lossy', outcome: 'partial', facts: { lose: 'Some brushes are unavailable.' } },
+    };
+    const savedApps: ProfileInspectionApp[] = [
+      { id: 'app:editor:1', manifestAppId: 'editor', displayName: 'Notepad++', packageRefs: ['Notepad++.Notepad++'], hasSettings: false },
+    ];
+    await renderToPreviewDone({
+      onPreview: vi.fn().mockResolvedValue({ actions: [replacement, partial], savedApps }),
+      onApply: vi.fn().mockResolvedValue({
+        success: true, installed: 1, alreadyPresent: 0, failed: 1, skipped: 0, appEvents: [],
+        actions: [{ ...replacement, status: 'installed' }, { ...partial, status: 'failed', reason: 'install_failed' }],
+      }),
+    });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 replacement · 2 with less');
+    expect(within(rowOf('Kate')).getByText('in place of “Notepad++”')).toBeVisible();
+    expect(within(rowOf('Paint')).getByText('would come with less')).toBeVisible();
+
+    await install();
+    expect(await screen.findByText('1 replacement · 1 with less')).toBeVisible();
+    await showList();
+    const kate = screen.getByRole('button', { name: /^Kate, .*in place of “Notepad\+\+”, came with less$/ });
+    expect(within(rowOf('Kate')).getByText('came with less')).toBeVisible();
+    expect(within(rowOf('Paint')).queryByText(/with less/)).toBeNull();
+    act(() => kate.focus());
+    await userEvent.keyboard('{Enter}');
+    expect(within(screen.getByRole('dialog')).getByText(loss)).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    expect(kate).toHaveFocus();
   });
 
   describe('selection defaults and affordances', () => {

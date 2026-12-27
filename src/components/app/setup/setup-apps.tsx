@@ -40,7 +40,7 @@ export interface AppsView {
 }
 
 /** What the search looks at: the names and the facts of an app, and of those that come with it. */
-const textsOf = (row: SetupRow): string[] => [row.name, ...row.lines.map(({ text }) => text), ...(row.also ?? []).flatMap(textsOf)];
+const textsOf = (row: SetupRow): string[] => [row.name, row.replacement?.original ?? '', ...row.lines.map(({ text }) => text), ...(row.also ?? []).flatMap(textsOf)];
 
 /** The search, the filter and the open card of a screen that shows the apps of a setup. */
 export function useAppsView(rows: SetupRow[]): AppsView {
