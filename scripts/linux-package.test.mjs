@@ -55,6 +55,8 @@ test('the Linux bundles share a desktop entry that accepts a link or save as one
   const desktop = await readFile(join('src-tauri', deb.desktopTemplate), 'utf8');
   assert.match(desktop, /^Exec=\{\{exec\}\} %u$/m);
   assert.match(desktop, /^MimeType=\{\{mime_type\}\};$/m);
+  // The tool that packs the AppImage refuses an entry without a category.
+  assert.match(desktop, /^Categories=\w+;$/m);
 
   const mimePath = '/usr/share/mime/packages/endstate.xml';
   assert.equal(deb.files[mimePath], rpm.files[mimePath]);
