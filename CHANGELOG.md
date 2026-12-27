@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.20.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.19.0...gui-v3.20.0) (2026-12-27)
+
+
+### Features
+
+* say what an online save cannot bring, open links on Linux at the first click, and give fitting advice after a setup ([#303](https://github.com/substrate-systems/endstate-gui/issues/303)) ([6ff8dd9](https://github.com/substrate-systems/endstate-gui/commit/6ff8dd99766e990c1796cb11f8d00f4ef6d09a78))
+* **setup:** say what came differently and what a save does not bring ([#302](https://github.com/substrate-systems/endstate-gui/issues/302)) ([8867430](https://github.com/substrate-systems/endstate-gui/commit/886743090957529bc9364a277f27ab6b8d82ed98))
+
 ## [3.19.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.18.2...gui-v3.19.0) (2026-12-27)
 
 
