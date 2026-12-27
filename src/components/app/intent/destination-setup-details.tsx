@@ -1,194 +1,10 @@
+import { ownEntry } from '@/lib/own-entry';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Checkbox } from '@/components/ui/checkbox';
 import type { ApplyAction, DestinationChoice, DestinationChoices, PortableSettingResult } from '@/types';
 import { moduleNamesFromActions } from '@/lib/module-names';
-import { packageRowIdentity } from '@/lib/source-inventory';
-
-/** The reasons whose sentence names what the row is: an app, or a source package left to the person. */
-const kindReasons = (noun: 'app' | 'package') => new Map(Object.entries({
-  excluded_by_profile: `You chose to skip this ${noun}.`,
-  unsupported_on_linux: `This ${noun} is unavailable on Linux.`,
-  unsupported_on_windows: `This ${noun} is unavailable on Windows.`,
-  unsupported_on_darwin: `This ${noun} is unavailable on macOS.`,
-}));
-
-const reasons = new Map([...kindReasons('app'), ...Object.entries({
-  host_provided: 'Already installed on this computer.',
-  native_unknown: 'The package manager could not check this package.',
-  native_missing: 'No matching package in the configured repositories.',
-  native_metadata_missing: 'No package is listed for this system.',
-  native_ambiguous: 'Several packages match this app.',
-  native_approval_unavailable: 'This system does not support a separate package approval.',
-  native_preview_required: 'Preview this package with the endstate native command.',
-  choose_playback_device: 'Choose a playback device on this computer.',
-  playback_unavailable: 'The selected playback device is unavailable on this computer.',
-  playback_discovery_failed: 'Endstate could not check the playback devices.',
-  choose_in_system_settings: 'Choose this app in Windows Settings under Default apps.',
-  handler_overridden: 'The desktop uses a different default. Check its default apps.',
-  handler_unavailable: 'This app has no matching desktop entry here.',
-  conflicting_handlers: 'Two apps request the same default. Choose one app.',
-  setting_write_failed: 'Endstate could not apply or verify this setting.',
-  setting_owner_unavailable: 'This setting needs a matching installation of the original app.',
-  invalid_setting: 'This value is outside the supported range.',
-  setting_unreadable: 'Endstate could not read this setting.',
-  // Engine reason on an install row whose package is not on this computer yet.
-  missing: 'Not installed on this computer yet.',
-  no_package_identity: 'The profile has no package ID for this app.',
-  conflicting_install_claim: 'The catalogue lists conflicting packages.',
-  ambiguous_install: 'The catalogue lists several possible installers.',
-  consent_required: 'This match needs your approval.',
-  unfree_consent_required: 'This package needs approval for non-free software.',
-  alternative_not_available: 'The saved alternative is unavailable.',
-  duplicate_package: 'Another app in this setup uses the same package.',
-  restore_disabled: 'Settings restoration is off.',
-  setting_unavailable: 'This setting is unavailable here.',
-  package_unavailable: 'The app is unavailable.',
-  setting_conflict: 'The setting changed after setup.',
-  config_drift: 'The setting differs from the setup.',
-  restore_not_enabled: 'Settings restoration was off.',
-})]);
-
-export function reasonText(reason: string | undefined) {
-  if (!reason) return null;
-  return reasons.get(reason) ?? reason;
-}
-
-/**
- * Why a row is as it is, in plain words. A reason code the GUI knows reads as its own text. For a
- * code it does not know, the engine's sentence stands, without the `(module <id>)` and `: <note>`
- * parts that the engine appends: people do not read module ids, and the note has its own line.
- */
-function rowReason(action: ApplyAction, noun: 'app' | 'package'): string | null {
-  const mapping = action.mapping;
-  const code = mapping?.reason ?? action.reason;
-  const known = code ? kindReasons(noun).get(code) ?? reasons.get(code) : undefined;
-  if (known) return known;
-  let sentence = action.message?.trim() ?? '';
-  if (mapping?.note && sentence.endsWith(`: ${mapping.note}`)) sentence = sentence.slice(0, -(mapping.note.length + 2));
-  if (mapping?.moduleId) sentence = sentence.replace(` (module ${mapping.moduleId})`, '');
-  return sentence || null;
-}
-
-export function DestinationSetupDetails({
-  actions,
-  choices,
-  onChange,
-}: {
-  actions: ApplyAction[] | undefined;
-  choices?: DestinationChoices;
-  onChange?: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
-}) {
-  const mapped = actions?.filter(action => action.mapping) ?? [];
-  if (!mapped.length) return null;
-  const packageNames = new Map(mapped.flatMap(action => {
-    const native = action.mapping?.native;
-    return native ? [[native.ref, native.package] as const] : [];
-  }));
-  return (
-    <section aria-label="Destination matches" className="mt-4 space-y-3">
-      <p className="text-sm font-medium">Destination matches</p>
-      <div className="max-h-72 space-y-2 overflow-y-auto">
-      {mapped.map(action => {
-        const mapping = action.mapping!;
-        const sourceId = mapping.sourceId;
-        const choice = sourceId && choices && Object.prototype.hasOwnProperty.call(choices, sourceId) ? choices[sourceId] : undefined;
-        const lossyApproved = !!choice && 'allowLossy' in choice && choice.allowLossy === true;
-        const unfreeApproved = mapping.requiresUnfree === true && !!choice && 'allowUnfree' in choice && choice.allowUnfree === true;
-        let selected = 'default';
-        if (choice && 'skip' in choice) selected = 'skip';
-        if (lossyApproved) selected = 'allow-lossy';
-        if (choice && 'alternative' in choice) selected = `alternative:${choice.alternative}`;
-        const suggestions = mapping.suggestions ?? [];
-        const allowLossy = mapping.reason === 'consent_required' || lossyApproved;
-        // The engine names a source package it leaves to the person by `<manager>:<name>`: the row shows the package, its manager beside it, and speaks of a package.
-        const identity = packageRowIdentity({ id: action.id, name: action.name }, sourceId);
-        const noun = identity ? 'package' : 'app';
-        const name = identity?.name ?? (action.name || sourceId || action.id);
-        const reason = rowReason(action, noun);
-        const native = mapping.native;
-        return (
-          <div key={action.id} className="rounded-md border p-3 text-xs">
-            <p className="break-words font-medium">
-              {name}
-              {identity && <span className="font-normal text-muted-foreground"> · {identity.manager}</span>}
-            </p>
-            <p className="break-words text-muted-foreground">
-              {reason ?? (mapping.class === 'exact' ? 'Exact match' : mapping.class === 'lossy' ? 'Approved match with differences' : 'Mapping status unknown')}
-            </p>
-            {!native && action.ref && <p className="break-words text-muted-foreground">Matched package · {action.ref}</p>}
-            {mapping.note && <p className="mt-1 break-words text-muted-foreground">{mapping.note}</p>}
-            {native && (
-              <details className="mt-2 break-words">
-                <summary className="cursor-pointer">System package · {native.package}</summary>
-                <p>{[native.distribution, native.release, native.architecture].filter(Boolean).join(' · ')}</p>
-                {native.transport && <p>Installer · {native.transport}</p>}
-                {native.replaces?.map(pkg => <p key={pkg}>Conflicts with {pkg}</p>)}
-                {native.simulation && <p>{native.simulation === 'complete' ? 'Estimated package changes' : 'Package preview incomplete'}</p>}
-                {native.simulationGroup && (
-                  <p>{native.simulationGroup === native.ref
-                    ? 'This preview includes all selected system packages.'
-                    : `See ${packageNames.get(native.simulationGroup) ?? native.simulationGroup} for the combined preview.`}</p>
-                )}
-                {native.effects?.map(effect => (
-                  <p key={JSON.stringify([effect.action, effect.packageId])}>{effect.action} · {effect.packageId}</p>
-                ))}
-                {native.restarts?.map(pkg => <p key={pkg}>Restart required · {pkg}</p>)}
-              </details>
-            )}
-            {sourceId && choices && onChange && (
-              <>
-              <Select value={selected} onValueChange={(value) => {
-                if (value === 'default') onChange(sourceId, unfreeApproved ? { allowUnfree: true } : null);
-                else if (value === 'skip') onChange(sourceId, { skip: true });
-                else if (value === 'allow-lossy' && allowLossy) {
-                  onChange(sourceId, unfreeApproved ? { allowLossy: true, allowUnfree: true } : { allowLossy: true });
-                }
-                else {
-                  const alternative = suggestions.find(option => value === `alternative:${option.id}`);
-                  if (alternative) onChange(sourceId, { alternative: alternative.id });
-                }
-              }}>
-                <SelectTrigger aria-label={`Destination choice for ${name}`} className="mt-2 h-8">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="default">Use default match</SelectItem>
-                  <SelectItem value="skip">Skip this {noun}</SelectItem>
-                  {allowLossy && <SelectItem value="allow-lossy">Allow this match with differences</SelectItem>}
-                  {suggestions.map(option => (
-                    <SelectItem key={option.id} value={`alternative:${option.id}`}>
-                      {option.note ? `${option.name} · ${option.note}` : option.name}
-                    </SelectItem>
-                  ))}
-                  {choice && 'alternative' in choice && !suggestions.some(option => option.id === choice.alternative) && (
-                    <SelectItem value={`alternative:${choice.alternative}`} disabled>Saved alternative unavailable</SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
-              {mapping.requiresUnfree && !(choice && ('skip' in choice || 'alternative' in choice)) && (
-                <label className="mt-2 flex items-center gap-2">
-                  <Checkbox
-                    checked={unfreeApproved}
-                    onCheckedChange={checked => {
-                      if (checked === true) {
-                        onChange(sourceId, lossyApproved ? { allowLossy: true, allowUnfree: true } : { allowUnfree: true });
-                      } else {
-                        onChange(sourceId, lossyApproved ? { allowLossy: true } : null);
-                      }
-                    }}
-                  />
-                  Allow non-free software
-                </label>
-              )}
-              </>
-            )}
-          </div>
-        );
-      })}
-      </div>
-    </section>
-  );
-}
+import { plainName, quotedName } from '@/lib/setup-text';
+import { reasonText } from '@/lib/setup-reasons';
+import { LOOK_WORDS } from './config-resolution-list';
 
 const settingStatuses = new Map(Object.entries({
   planned: 'To restore',
@@ -211,14 +27,14 @@ function PlaybackDeviceChoice({ sourceId, appName, devices, choices, onChange }:
   choices: DestinationChoices;
   onChange: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
 }) {
-  const saved = choices[sourceId];
+  const saved = ownEntry(choices, sourceId);
   const selected = saved && 'playbackDevice' in saved ? saved.playbackDevice : '';
   return (
     <Select value={selected || 'keep'} onValueChange={(id) => {
       if (id === 'keep') onChange(sourceId, null, 'device');
       else if (devices.includes(id)) onChange(sourceId, { playbackDevice: id }, 'device');
     }}>
-      <SelectTrigger aria-label={`Playback device for ${appName}`} className="mt-2 h-8">
+      <SelectTrigger aria-label={`Playback device for ${quotedName(appName)}`} className="mt-2 h-8">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -238,21 +54,26 @@ function PlaybackDeviceChoice({ sourceId, appName, devices, choices, onChange }:
  */
 export function settingAppName(
   item: { appId?: string; moduleId?: string; name?: string },
-  actions: ReadonlyArray<Pick<ApplyAction, 'id' | 'name' | 'mapping'>> | undefined,
+  actions: ReadonlyArray<Pick<ApplyAction, 'id' | 'name' | 'mapping' | 'entries'>> | undefined,
 ): string | undefined {
-  return (item.appId && actions?.find(action => action.id === item.appId)?.name)
-    || item.name
-    || (item.moduleId && moduleNamesFromActions(actions).get(item.moduleId))
-    || item.appId || item.moduleId || undefined;
+  return plainName(
+    item.appId && actions?.find(action => action.id === item.appId || action.entries?.some(entry => entry.id === item.appId))?.name,
+    item.name,
+    item.moduleId && moduleNamesFromActions(actions).get(item.moduleId),
+    item.appId,
+    item.moduleId,
+  ) || undefined;
 }
 
-export function SetupSettingResults({ items, actions, undo = false, choices, onChange }: {
+export function SetupSettingResults({ items, actions, undo = false, isLook = false, choices, onChange }: {
   choices?: DestinationChoices;
   /** The run's apps, to name the app that a setting belongs to: `settings[].appId` is `actions[].id`. */
   actions?: ApplyAction[];
   onChange?: (sourceId: string, choice: DestinationChoice | null, scope?: 'app' | 'device') => void;
-  items: Array<Pick<PortableSettingResult, 'id' | 'status' | 'reason' | 'sourceId' | 'playbackDevices'> & { appId?: string; moduleId?: string; name?: string }> | undefined;
+  items: Array<Pick<PortableSettingResult, 'id' | 'status' | 'reason' | 'message' | 'sourceId' | 'playbackDevices'> & { appId?: string; moduleId?: string; name?: string }> | undefined;
   undo?: boolean;
+  /** The answer of a look, before a run. */
+  isLook?: boolean;
 }) {
   if (!items?.length) return null;
   return (
@@ -261,10 +82,11 @@ export function SetupSettingResults({ items, actions, undo = false, choices, onC
       <ul className="max-h-64 space-y-1 overflow-y-auto text-xs">
         {items.map((item, index) => (
           <li key={JSON.stringify([item.appId, item.moduleId, item.id, index])} className="break-words rounded-md border px-2 py-1.5">
-            <span className="font-medium">{[settingAppName(item, actions), item.id].filter(Boolean).join(' · ')}</span>
+            <span className="font-medium">{[settingAppName(item, actions), plainName(item.id)].filter(Boolean).join(' · ')}</span>
             <span className="text-muted-foreground">
-              {' · '}{undo && item.status === 'planned' ? 'To undo' : settingStatuses.get(item.status) ?? 'Unknown'}
-              {item.reason ? ` · ${reasonText(item.reason)}` : ''}
+              {' · '}{undo && item.status === 'planned' ? 'To undo' : (isLook && ownEntry(LOOK_WORDS, item.status)) || (settingStatuses.get(item.status) ?? 'Unknown')}
+              {item.reason ? ` · ${undo && item.reason === 'setting_write_failed' ? 'Endstate could not put this setting back.'
+                : reasonText(item.reason, item.message)}` : ''}
             </span>
             {choices && onChange && item.sourceId && item.playbackDevices?.length ? (
               <PlaybackDeviceChoice

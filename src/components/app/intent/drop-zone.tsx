@@ -8,19 +8,18 @@
 import { useState, useCallback, useEffect, useRef, type DragEvent } from 'react';
 import { motion } from 'framer-motion';
 import { Upload } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { prefersReducedMotion } from '@/lib/motion';
 import {
-  BUNDLE_EXTENSIONS,
-  MANIFEST_EXTENSIONS,
   PROFILE_EXTENSIONS,
   extensionListPhrase,
   isSupportedProfilePath,
 } from '@/lib/profile-extensions';
 
 const ACCEPTED_INPUT = PROFILE_EXTENSIONS.join(',');
-// Built from the same lists as the refusal message, so the two always agree.
-const [PREFERRED_BUNDLE, ...OTHER_BUNDLES] = BUNDLE_EXTENSIONS;
-const ACCEPTED_HINT = `Accepts ${PREFERRED_BUNDLE} bundles (${extensionListPhrase(OTHER_BUNDLES)} also works) or ${extensionListPhrase(MANIFEST_EXTENSIONS)} manifest files`;
+// Built from the same list as the refusal message, so the two always agree.
+const ACCEPTED_HINT = `Endstate opens ${extensionListPhrase(PROFILE_EXTENSIONS)} files`;
 
 interface DropZoneProps {
   onFileDrop: (files: File[]) => void;
@@ -44,12 +43,12 @@ export function NativeProfileDropFeedback({ visible }: NativeProfileDropFeedback
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="fixed inset-x-6 bottom-6 z-50 flex items-center justify-center gap-2 rounded-xl border border-green-500/50 bg-background/95 px-5 py-4 text-sm font-medium text-green-500 shadow-lg backdrop-blur"
+      className="fixed inset-x-6 bottom-6 z-50 flex items-center justify-center gap-2 rounded-2xl border border-tone bg-background/95 px-5 py-4 text-sm font-medium text-tone shadow-lg backdrop-blur"
       role="status"
       data-testid="native-profile-drop-feedback"
     >
       <Upload className="h-4 w-4" aria-hidden="true" />
-      Drop to import
+      Drop to open it
     </motion.div>
   );
 }
@@ -152,35 +151,21 @@ export function DropZone({
       onDrop={handleDrop}
       animate={isDragOver && !reduced ? { scale: 1.01 } : { scale: 1 }}
       transition={{ duration: 0.15 }}
-      className={`relative flex flex-col items-center justify-center gap-4 p-8 rounded-xl border-2 border-dashed transition-colors duration-200 ${
-        disabled
-          ? 'opacity-50 cursor-not-allowed border-border'
-          : isDragOver
-            ? 'border-green-500 bg-green-500/5'
-            : 'border-border hover:border-green-500/50 cursor-pointer'
-      }`}
+      className={cn(
+        'relative flex items-center justify-center gap-3.5 rounded-[20px] border-2 border-dashed px-4 py-3 transition-colors duration-200 motion-reduce:transition-none',
+        disabled ? 'cursor-not-allowed border-border opacity-50' : isDragOver ? 'border-tone bg-tone/10' : 'cursor-pointer border-border hover:border-tone/60',
+      )}
       data-testid="drop-zone"
       role="region"
-      aria-label="Drop zone for profile import"
+      aria-label="Drop a saved file"
     >
-      <div className={`p-3 rounded-xl transition-colors ${
-        isDragOver ? 'bg-green-500/20' : 'bg-muted'
-      }`}>
-        <Upload className={`h-6 w-6 ${
-          isDragOver ? 'text-green-500' : 'text-muted-foreground'
-        }`} />
+      <Upload className={cn('h-[18px] w-[18px] shrink-0', isDragOver ? 'text-tone' : 'text-muted-foreground')} aria-hidden="true" />
+      <div className="min-w-0 flex-1 leading-snug">
+        <p className="text-[14.5px] font-medium">{isDragOver ? 'Drop to open it' : 'Drop a saved file here'}</p>
+        <p className="text-[13px] text-muted-foreground">{ACCEPTED_HINT}</p>
       </div>
-
-      <div className="text-center">
-        <p className={`text-sm font-medium ${
-          isDragOver ? 'text-green-500' : 'text-foreground'
-        }`}>
-          {isDragOver ? 'Drop to import' : 'Click to browse or drop a file'}
-        </p>
-        <p className="text-xs text-muted-foreground mt-1">
-          {ACCEPTED_HINT}
-        </p>
-      </div>
+      {/* The button opens the same dialog as a click on the zone, for the keyboard. */}
+      <Button variant="secondary" size="sm" className="shrink-0 rounded-full" disabled={disabled} onClick={(event) => { event.stopPropagation(); handleClick(); }}>Choose a file</Button>
 
       {/* eslint-disable-next-line react/forbid-elements -- hidden file picker; there is no shadcn file-input primitive */}
       <input

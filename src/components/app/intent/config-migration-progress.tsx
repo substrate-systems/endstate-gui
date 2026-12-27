@@ -1,5 +1,6 @@
 import type { ConfigProgressEvent, ConfigResolutionEvent } from '@/lib/streaming-events';
 import { disposition, foldedLine } from '@/lib/config-resolution-fold';
+import { adviceText } from '@/lib/setup-text';
 
 interface ConfigMigrationProgressProps {
   events: ConfigProgressEvent[];
@@ -41,8 +42,8 @@ export function ConfigMigrationProgress(
                   <p className="font-medium">{event.label}</p>
                 )}
                 <p data-testid="config-progress-message">{event.message}</p>
-                {event.remediation !== null && (
-                  <p className="text-muted-foreground">{event.remediation}</p>
+                {adviceText(event.remediation) && (
+                  <p className="text-muted-foreground">{adviceText(event.remediation)}</p>
                 )}
               </div>
               {event.event === 'config-migration' && (
