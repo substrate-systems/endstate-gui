@@ -119,7 +119,7 @@ export interface ApplyResult {
   scope?: RunScope;
   /** The preview offered to bring settings and the switch was off when the run started. */
   settingsStayedOff?: boolean;
-  /** This real run used more than one app from a save in the local save history. */
+  /** This real run was about more than one app. */
   showMoveReminder?: boolean;
   success?: boolean;
   /**

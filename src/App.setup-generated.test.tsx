@@ -759,7 +759,7 @@ describe('a run does what the screen shows at the press', () => {
     // apps can be ticked at once when only the files of the setup are is rare by chance: walk 70049 has it.
     expect(SENTENCES.filter((sentence) => !readSentences.has(sentence)).map(({ where, says }) => `${where}: ${says}`)).toEqual([
       'app: In place of “{name}”',
-      'app: Comes with less',
+      'app: Comes without something the original had',
       'heading: Some settings of {name} are ready',
       'line: Endstate did not say how some settings ended',
       'settings: Some settings of {name} come along',

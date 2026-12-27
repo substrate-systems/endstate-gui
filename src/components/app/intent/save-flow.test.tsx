@@ -409,7 +409,7 @@ describe('the receipt', () => {
     expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('my-computer.endstate');
     expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent('3 apps, 2 with settings, 1 system setting');
     const missing = screen.getByRole('region', { name: 'Not in this file' });
-    expect(missing).toHaveTextContent('Documents and photos');
+    expect(missing).toHaveTextContent('Documents, photos, mail, browser bookmarks, browser passwords and app licences');
     expect(missing).toHaveTextContent('Settings of 1 app are missing');
     expect(missing).toHaveTextContent('Paint: They are there, but could not be read');
     expect(props.onSaved).toBeUndefined();

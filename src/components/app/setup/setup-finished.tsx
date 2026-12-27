@@ -11,6 +11,7 @@ import { homeManagerOutcome } from '@/lib/home-manager-item';
 import { allEntries } from '@/lib/join-apps';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
 import { claimedApps, claimedPhrase, countOfEntries, entryText } from '@/lib/restore-entries';
+import { NOT_IN_A_SAVE } from '@/lib/save-known';
 import { STAYS_SAVED } from '@/lib/saved-versions';
 import { isLeftToDo, staysList } from '@/lib/settings-staying';
 import { openExternal } from '@/lib/tauri-bridge';
@@ -249,7 +250,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       extra={onVerify && check.button}
       crowded={setup.state !== 'none' || declinedSetup}
       above={<>
-        {result.showMoveReminder && <p className="mx-auto max-w-[680px] break-words text-center text-[13px] text-muted-foreground">Move your documents, photos, mail, browser bookmarks, browser passwords and app licences yourself. Keep the old computer until you have checked the new one.</p>}
+        {result.showMoveReminder && <p className="mx-auto max-w-[680px] break-words text-center text-[13px] text-muted-foreground">Moving from another computer? Endstate does not bring your {NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again.</p>}
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
         {setup.state !== 'none' && (
           <BackendSetupNotice setup={setup} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>

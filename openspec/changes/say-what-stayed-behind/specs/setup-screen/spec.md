@@ -2,7 +2,7 @@
 
 ### Requirement: The list says what comes differently
 
-The setup preview and result SHALL show which apps are replacements and which come with less, as the engine reports in the actions for that screen. A separate line below the heading and the outcome summary SHALL count each difference once per displayed app. An app can count towards both.
+The setup preview and result SHALL show which apps are replacements and which come without something the original had, as the engine reports in the actions for that screen. A separate line below the heading and the outcome summary SHALL count each difference once per displayed app. An app can count towards both.
 
 #### Scenario: Another app comes in its place
 
@@ -14,9 +14,9 @@ The setup preview and result SHALL show which apps are replacements and which co
 #### Scenario: Some of an app is missing or different
 
 - **WHEN** an app will come or came and the engine reports outcome `partial` or gives `facts.lose` for what comes
-- **THEN** its row says that it comes with less, using hypothetical words for an install that has not run
+- **THEN** its row says that it comes without something the original had, using hypothetical words for an install that has not run
 - **AND** its card shows the engine's reason when supplied, using the facts of the chosen suggestion and formatting any commands
-- **AND** the count says “come with less” before a run and “came with less” after a run, with “comes with less” for one app before a run
+- **AND** the count says “come without something the original had” before a run and “came without something the original had” after a run, with “comes” for one app before a run
 
 #### Scenario: The run did not bring the app
 
@@ -25,11 +25,16 @@ The setup preview and result SHALL show which apps are replacements and which co
 
 ### Requirement: The result says what a person needs to move separately
 
-After a real setup of multiple apps from a file in the local save history, the result SHALL tell the person to move their documents, photos, mail, browser bookmarks, browser passwords and app licences themselves. It SHALL tell them to keep the old computer until they have checked the new one.
+After every real setup of more than one app, wherever its save came from, the result SHALL ask whether the person moves from another computer. It SHALL say in one sentence above the list of what is left that Endstate does not bring documents, photos, mail, browser bookmarks, browser passwords and app licences, and that they are to be copied before the old computer is erased.
 
-#### Scenario: A try, a single app or a setup from another person
+#### Scenario: A save from another computer
 
-- **WHEN** a result is from a try, covers only one app or uses a file outside the local save history
+- **WHEN** a real setup of two apps used a save that another computer made
+- **THEN** the result shows the reminder
+
+#### Scenario: A try or a single app
+
+- **WHEN** a result is from a try or covers only one app
 - **THEN** the result leaves out the personal data reminder
 
 #### Scenario: The settings switch was available and stayed off

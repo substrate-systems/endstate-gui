@@ -171,7 +171,7 @@ export function appDifferences(rows: readonly SetupRow[], ran: boolean): string 
   const less = rows.filter((row) => row.less).length;
   return [
     replacements > 0 && `${replacements} ${replacements === 1 ? 'replacement' : 'replacements'}`,
-    less > 0 && `${less} ${ran ? 'came' : less === 1 ? 'comes' : 'come'} with less`,
+    less > 0 && `${less} ${ran ? 'came' : less === 1 ? 'comes' : 'come'} without something the original had`,
   ].filter(Boolean).join(' · ');
 }
 

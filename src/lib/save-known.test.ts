@@ -362,6 +362,13 @@ describe('a warning', () => {
     }
   });
 
+  it('about settings that belong to an account does not change the title, and no tick says that all is in the file', () => {
+    const look = answerOf([app('Notes')], [module('Notes', lost('account_bound'))]);
+    const save = written(look, look);
+    expect(save.stays).toHaveLength(1);
+    expect(save).toMatchObject({ title: 'Saved', whole: false, missing: [], gone: [] });
+  });
+
   it('about settings is said at them, takes the tick away, and is no note beside that', () => {
     for (const [code, words] of [
       ['settings_not_saved', 'Not all of them could be saved'], ['setting_unreadable', 'A preference could not be read'],

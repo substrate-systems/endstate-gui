@@ -93,16 +93,16 @@ describe('SetupFlow — per-app picker', () => {
       }),
     });
     expect(screen.getByRole('heading', { level: 1, name: '2 apps are ready to install' })).toBeVisible();
-    expect(screen.getByText('1 replacement · 2 come with less')).toBeVisible();
+    expect(screen.getByText('1 replacement · 2 come without something the original had')).toBeVisible();
     expect(within(rowOf('Kate')).getByText('in place of “Notepad++”')).toBeVisible();
-    expect(within(rowOf('Paint')).getByText('would come with less')).toBeVisible();
+    expect(within(rowOf('Paint')).getByText('would come without something the original had')).toBeVisible();
 
     await install();
-    expect(await screen.findByText('1 replacement · 1 came with less')).toBeVisible();
+    expect(await screen.findByText('1 replacement · 1 came without something the original had')).toBeVisible();
     await showList();
-    const kate = screen.getByRole('button', { name: /^Kate, .*in place of “Notepad\+\+”, came with less$/ });
-    expect(within(rowOf('Kate')).getByText('came with less')).toBeVisible();
-    expect(within(rowOf('Paint')).queryByText(/with less/)).toBeNull();
+    const kate = screen.getByRole('button', { name: /^Kate, .*in place of “Notepad\+\+”, came without something the original had$/ });
+    expect(within(rowOf('Kate')).getByText('came without something the original had')).toBeVisible();
+    expect(within(rowOf('Paint')).queryByText(/without something the original had/)).toBeNull();
     act(() => kate.focus());
     await userEvent.keyboard('{Enter}');
     const card = within(screen.getByRole('dialog'));

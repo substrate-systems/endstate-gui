@@ -294,14 +294,14 @@ const isFolded = (w: World): boolean => isBefore(w) && factsOf(w).length > 2;
 
 export const SENTENCES: Sentence[] = [
   { says: '{n} {replacement|replacements}', where: 'differences', when: 'So many apps come in place of another app', holds: (w, { n }) => n > 0 && n === countDifferences(w, 'replacement'), must: (w) => (isBefore(w) || isAfter(w)) && countDifferences(w, 'replacement') > 0 },
-  { says: '1 comes with less', where: 'differences', when: 'Before the run, one app comes with a known loss', holds: (w) => isBefore(w) && countDifferences(w, 'less') === 1, must: (w) => isBefore(w) && countDifferences(w, 'less') === 1 },
-  { says: '{n} come with less', where: 'differences', when: 'Before the run, several apps come with a known loss', holds: (w, { n }) => isBefore(w) && n > 1 && n === countDifferences(w, 'less'), must: (w) => isBefore(w) && countDifferences(w, 'less') > 1 },
-  { says: '{n} came with less', where: 'differences', when: 'After the run, so many apps came with a known loss', holds: (w, { n }) => isAfter(w) && n > 0 && n === countDifferences(w, 'less'), must: (w) => isAfter(w) && countDifferences(w, 'less') > 0 },
+  { says: '1 comes without something the original had', where: 'differences', when: 'Before the run, one app comes with a known loss', holds: (w) => isBefore(w) && countDifferences(w, 'less') === 1, must: (w) => isBefore(w) && countDifferences(w, 'less') === 1 },
+  { says: '{n} come without something the original had', where: 'differences', when: 'Before the run, several apps come with a known loss', holds: (w, { n }) => isBefore(w) && n > 1 && n === countDifferences(w, 'less'), must: (w) => isBefore(w) && countDifferences(w, 'less') > 1 },
+  { says: '{n} came without something the original had', where: 'differences', when: 'After the run, so many apps came with a known loss', holds: (w, { n }) => isAfter(w) && n > 0 && n === countDifferences(w, 'less'), must: (w) => isAfter(w) && countDifferences(w, 'less') > 0 },
   { says: 'In place of “{name}”', where: 'app', when: 'The app replaces the named app in the save', holds: (_w, { name }, app) => app?.replacement?.original === name },
   { says: 'Replacement app', where: 'app', when: 'The app replaces an app whose saved name is unavailable', holds: (_w, _said, app) => !!app?.replacement && !app.replacement.original },
-  { says: 'Would come with less', where: 'app', when: 'The app has a known loss and is waiting to be installed', holds: (w, _said, app) => isBefore(w) && !!app?.less && stateOf(w, app) === 'ready' },
-  { says: 'Came with less', where: 'app', when: 'The app is here after an install and has a known loss', holds: (w, _said, app) => isAfter(w) && !!app?.less && ['installed', 'restart', 'flawed'].includes(stateOf(w, app)) },
-  { says: 'Comes with less', where: 'app', when: 'The app was already here and has a known loss', holds: (w, _said, app) => !!app?.less && stateOf(w, app) === 'here' },
+  { says: 'Would come without something the original had', where: 'app', when: 'The app has a known loss and is waiting to be installed', holds: (w, _said, app) => isBefore(w) && !!app?.less && stateOf(w, app) === 'ready' },
+  { says: 'Came without something the original had', where: 'app', when: 'The app is here after an install and has a known loss', holds: (w, _said, app) => isAfter(w) && !!app?.less && ['installed', 'restart', 'flawed'].includes(stateOf(w, app)) },
+  { says: 'Comes without something the original had', where: 'app', when: 'The app was already here and has a known loss', holds: (w, _said, app) => !!app?.less && stateOf(w, app) === 'here' },
   // Before a run.
   { says: '{n} {app is|apps are} ready to install', where: 'heading', when: 'A run installs so many apps, and the look failed at none', holds: (w, { n }) => isBefore(w) && n === count(w, 'ready') && count(w, 'unchecked') === 0 },
   { says: '{n} {app is|apps are} ready to install, {m} could not be checked', where: 'heading', when: 'The same, and the look failed at `{m}` more', holds: (w, { n, m }) => isBefore(w) && n === count(w, 'ready') && m === count(w, 'unchecked') },

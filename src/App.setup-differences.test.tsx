@@ -28,7 +28,7 @@ const inspection: ProfileInspectionData = {
   ],
   settingsApps: [], warnings: [],
 };
-const moveReminder = /Move your documents, photos, mail, browser bookmarks, browser passwords and app licences yourself/;
+const moveReminder = /Moving from another computer\? Endstate does not bring your documents, photos, mail, browser bookmarks, browser passwords and app licences\. Copy them before you erase the old computer/;
 
 it('keeps the name from the save when another replacement is picked, and checks its new loss before running', async () => {
   const original = 'Copper Editor';
@@ -79,8 +79,8 @@ it('keeps the name from the save when another replacement is picked, and checks 
   await user.click(startButton());
   await finished();
   expect(within(tile(chosen)).getByText(originalLabel)).toBeVisible();
-  expect(screen.getByText('1 replacement · 1 came with less')).toBeVisible();
-  expect(tile('Image Desk')).not.toHaveAccessibleName(/in place of|with less/i);
+  expect(screen.getByText('1 replacement · 1 came without something the original had')).toBeVisible();
+  expect(tile('Image Desk')).not.toHaveAccessibleName(/in place of|without something the original had/i);
 }, 15_000);
 
 it.each([
@@ -99,18 +99,13 @@ it.each([
 });
 
 it.each([
-  { own: true, count: 2, dryRun: false, shows: true },
-  { own: false, count: 2, dryRun: false, shows: false },
-  { own: true, count: 1, dryRun: false, shows: false },
-  { own: true, count: 2, dryRun: true, shows: false },
-])('gives the moving reminder only for a real setup of multiple apps from your own save ($own, $count apps, try $dryRun)', async ({ own, count, dryRun, shows }) => {
-  const capabilities = capabilitiesOf({ os: 'linux' });
-  Object.assign(capabilities.commands!, { saves: { supported: true, flags: [] } });
+  { count: 2, dryRun: false, shows: true },
+  { count: 1, dryRun: false, shows: false },
+  { count: 2, dryRun: true, shows: false },
+])('gives the moving reminder after each real setup of more than one app ($count apps, try $dryRun)', async ({ count, dryRun, shows }) => {
   if (dryRun) localStorage.setItem('tauri:endstate-gui-settings', JSON.stringify({ dryRunEnabled: true, dryRunDefaultCorrected: true }));
   installSetup({ apps: [app('writer', 'Writer'), app('reader', 'Reader')].slice(0, count) }, {
-    capabilities,
-    recorded: (command, args) => command === 'saves' && args[0] === 'list'
-      ? { data: { history: [{ id: 'test-save', kind: 'by_hand', places: [{ place: 'file', file: own ? PROFILE : '/test/profiles/another.jsonc' }] }] }, events: [], error: null } : undefined,
+    capabilities: capabilitiesOf({ os: 'linux' }),
   });
   const user = await openSetup(App);
   expect(screen.queryByText(moveReminder)).toBeNull();

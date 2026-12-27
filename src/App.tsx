@@ -72,7 +72,7 @@ import { folderInWords, isOnOwnDisk } from './lib/save-name';
 import { ManageScreen } from './components/app/manage';
 import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
 import { engineHasCommand, engineTakes } from './lib/manage-capabilities';
-import { listSaves, noteSave } from './lib/use-saves';
+import { noteSave } from './lib/use-saves';
 import { SAVE_CHANGES_SWITCH } from './lib/manage-names';
 import { scheduleNotices } from './lib/schedule-notices';
 import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
@@ -2735,11 +2735,8 @@ function AppContent() {
     }
     
     const configModuleMapResult = envelopeData?.configModuleMap;
-    const showMoveReminder = !dryRun && engineHasCommand(state.capabilities?.data, 'saves')
-      && new Set(envelopeActions.filter(({ standsFor, selected }) => !standsFor && selected !== false).map(({ id }) => id)).size > 1
-      // The local list records complete saves made here. A file's location alone says nothing about who made it.
-      && await listSaves(settings).then(({ history }) => history.some(({ file }) =>
-        file && profilePathKey(file) === profilePathKey(profilePath)), () => false);
+    const showMoveReminder = !dryRun
+      && new Set(envelopeActions.filter(({ standsFor, selected }) => !standsFor && selected !== false).map(({ id }) => id)).size > 1;
 
     return {
       success: isSuccess,

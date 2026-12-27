@@ -48,7 +48,7 @@ export function appDifference(row: ApplyAction, savedApps?: SetupAnswer['savedAp
   return {
     ...(outcome === 'stand_in' && alternative && { replacement: { original: savedName(row, savedApps) } }),
     ...(outcome === 'partial' || loss ? { less: {
-      text: status === 'present' ? 'comes with less' : live ? 'came with less' : 'would come with less',
+      text: status === 'present' ? 'comes without something the original had' : live ? 'came without something the original had' : 'would come without something the original had',
       reason: loss || note?.trim() || undefined,
     } } : {}),
   };

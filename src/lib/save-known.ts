@@ -17,6 +17,9 @@ import { packageCountPhrases, type SourceInventoryCounts } from './source-invent
 import { sourceName } from './source-names';
 import { ownEntry } from './own-entry';
 
+/** What no save brings. The receipt says it before a person erases a computer, and the end of a setup says it again. */
+export const NOT_IN_A_SAVE = 'documents, photos, mail, browser bookmarks, browser passwords and app licences';
+
 export interface SavedTo {
   place: 'folder' | 'elsewhere' | 'cloud';
   /** The file itself. Absent when a browser chose its place, and online. */
@@ -381,7 +384,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     namedUnread.add(note.text);
     return true;
   });
-  const incomplete = [gone, missing, stays, answer.unread, answer.problems].some((list) => list.length > 0)
+  const incomplete = [gone, missing, answer.unread, answer.problems].some((list) => list.length > 0)
     || notes.some((note) => NOT_WHOLE.has(note.warning?.code ?? ''));
 
   return {
@@ -398,7 +401,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     unsure, notes, problems: answer.problems,
     holdsFiles: [...answer.modules.values()].some(({ id, held, files }) => held === 'yes' && files > 0 && settingsKind(id) !== 'windows'),
     title: incomplete ? 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved',
-    whole: !incomplete && stillIn.length === 0 && unsure.length === 0,
+    whole: !incomplete && [stays, stillIn, unsure].every((list) => list.length === 0),
     where: to ? whereIs(to) : null,
   };
 }
