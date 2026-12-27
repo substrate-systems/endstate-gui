@@ -1,0 +1,43 @@
+/** What the receipt says of logins that a person typed into a settings file: the engine saves some of these files as they are. */
+import { afterEach, expect, it, vi } from 'vitest';
+import type { KnownSave } from '@/lib/save-known';
+import { answerOf, app, lost, module, written } from '@/test/save-answer';
+import { cleanup, renderWithProviders, screen, userEvent } from '@/test/test-utils';
+import { SaveReceipt } from './save-receipt';
+
+const openExternal = vi.hoisted(() => vi.fn(async (_target: string) => {}));
+vi.mock('@/lib/tauri-bridge', async (load) => ({ ...await load<typeof import('@/lib/tauri-bridge')>(), openExternal }));
+afterEach(cleanup);
+
+const show = (known: KnownSave) => renderWithProviders(
+  <SaveReceipt fileName="example.zip" known={known} onLookAgain={vi.fn()} backup={null} onSaveAnother={vi.fn()} onDone={vi.fn()} />,
+);
+const save = (...of: Parameters<typeof answerOf>) => written(answerOf(...of), answerOf(...of));
+const line = () => screen.queryByTestId('save-typed-logins');
+
+it('says that a login in a settings file can be in the save, and leads to the list of the apps', async () => {
+  show(save([app('Notes')], [module('Notes')]));
+  expect(line()).toHaveTextContent('Keep the file private: a password or key in your settings can be in it. Which apps?');
+  await userEvent.click(screen.getByRole('button', { name: 'Which apps?' }));
+  expect(openExternal).toHaveBeenCalledWith('https://github.com/substrate-systems/endstate/blob/main/docs/what-a-save-holds.md#what-can-still-hold-a-login');
+});
+
+it('says it also when only settings without an app are in the save', () => {
+  show(save([], [module('Studio')]));
+  expect(line()).toBeVisible();
+});
+
+it.each([
+  ['has apps alone', save([app('Notes')])],
+  ['has no file of the settings that it found', save([app('Notes')], [module('Notes', lost('not_readable'))])],
+  ['has only settings of Windows, where nobody types a login', save([app('Notes')], [module('Taskbar', { id: 'windows-settings.taskbar' })])],
+])('says nothing of it when the save %s', (_, known) => {
+  show(known);
+  expect(line()).toBeNull();
+});
+
+it('says nothing of it when the person left out all settings', () => {
+  const look = answerOf([app('Notes')], [module('Notes')]);
+  show(written(look, answerOf([app('Notes')], []), ['Settings of Notes']));
+  expect(line()).toBeNull();
+});
