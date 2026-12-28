@@ -810,9 +810,12 @@ function AppContent() {
     // The engine names the folder without its links, and the list names it the way that the settings do.
     const paths = [writtenTo, ...saves.map(({ path }) => path)];
     const [place, ...places] = await invoke<string[]>('real_paths', { paths }).catch(() => paths);
-    const save = saves.find((_, i) => places[i] === place || isBelow(places[i], place));
-    const linked = isWhole ? (save ? profileKeyFor(save) : writtenTo) : null;
-    updateSettings((current) => ({ profileBackupIds: linkAfterRestore(current.profileBackupIds, writtenTo, backupId, linked) }));
+    const there = saves.filter((_, i) => places[i] === place || isBelow(places[i], place)).map(profileKeyFor);
+    const linked = isWhole ? (there[0] ?? writtenTo) : null;
+    updateSettings((current) => {
+      const others = there.reduce((links, key) => linkAfterRestore(links, key, backupId, null), current.profileBackupIds);
+      return { profileBackupIds: linkAfterRestore(others, writtenTo, backupId, linked) };
+    });
   };
 
   const finishProfileImport = async (

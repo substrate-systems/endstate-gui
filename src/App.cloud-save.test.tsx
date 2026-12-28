@@ -217,3 +217,20 @@ it.each([
   if (isLinked) await waitFor(() => expect(stored()).toMatch(new RegExp(`"profileBackupIds":\\{"${FOLDER}/manifest.jsonc":"b-1"\\}`)));
   else expect(stored()).not.toMatch(LINKED);
 });
+
+it('takes the link away when a restore that lacks a file goes over a whole one in a linked folder', async () => {
+  writtenTo = FOLDER.replace('/test/profiles', '/disk/setups');
+  vi.mocked(saveDialog).mockResolvedValue(FOLDER);
+  const user = userEvent.setup();
+  renderWithProviders(<App />);
+  await screen.findByTestId('intent-setup');
+  await user.keyboard('{Control>}k{/Control}');
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Endstate Cloud|Backup/ }));
+  await user.click(await screen.findByRole('button', { name: /^restore$/i }));
+  await waitFor(() => expect(stored()).toMatch(LINKED));
+
+  leftOut = ['notes/a:b.txt'];
+  await user.click(await screen.findByRole('button', { name: /^restore$/i }));
+  await waitFor(() => expect(pulls).toHaveLength(2));
+  await waitFor(() => expect(stored()).not.toMatch(LINKED));
+});

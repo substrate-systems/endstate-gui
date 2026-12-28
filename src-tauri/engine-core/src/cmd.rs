@@ -3603,7 +3603,11 @@ mod capture_cache_tests {
         let text = |name: &str| folder.path().join(name).to_string_lossy().into_owned();
         fs::create_dir_all(text("disk/Setups/studio")).unwrap();
         std::os::unix::fs::symlink(text("disk/Setups"), text("Setups")).unwrap();
-        let real = super::real_paths(vec![text("Setups/studio"), text("disk/Setups/studio"), text("gone")]);
+        let real = super::real_paths(vec![
+            text("Setups/studio"),
+            text("disk/Setups/studio"),
+            text("gone"),
+        ]);
         assert_eq!(real[0], real[1]);
         assert_eq!(real[2], text("gone"));
     }
