@@ -1,0 +1,10 @@
+packages:
+  - path: github.com/Artexis10/endstate/go-engine/internal/commands
+    output_path: ../../node_modules/.cache/endstate-wire/commands.d.ts
+    fallback_type: unknown
+  - path: github.com/Artexis10/endstate/go-engine/internal/envelope
+    output_path: ../../node_modules/.cache/endstate-wire/envelope.d.ts
+    fallback_type: unknown
+  - path: github.com/Artexis10/endstate/go-engine/internal/state
+    output_path: ../../node_modules/.cache/endstate-wire/state.d.ts
+    fallback_type: unknown
