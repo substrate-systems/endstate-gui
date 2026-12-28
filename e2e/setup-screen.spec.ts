@@ -157,7 +157,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await expect(button(page, /^See them: .*2 apps/)).toBeFocused();
 
     // One app at a time: a replacement, then none for the second one.
-    await press(button(page, 'Choose 2 replacements'));
+    await press(button(page, 'Choose for 2 apps'));
     await expect(heading(page, 'What replaces “Example Draw”?')).toBeFocused();
     await tabTo(page, page.getByRole('radio', { name: 'Other App 1.1' }));
     await page.keyboard.press('Space');

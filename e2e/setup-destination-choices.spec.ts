@@ -143,10 +143,10 @@ test('reviews a saved destination choice and confirms undo against the same run'
   }).toPass();
 
   // Nothing can start before a choice, and no button promises it.
-  await expect(setupCounts(page)).toContainText('2 need a replacement');
+  await expect(setupCounts(page)).toContainText('2 need your choice');
   await expect(setupCounts(page)).toContainText('2 to get yourself');
   await expect(installButton(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Choose 2 replacements' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Choose for 2 apps' })).toBeEnabled();
 
   // A system package says what the system would change, once for all of them.
   let card = await openApps('Image Viewer');

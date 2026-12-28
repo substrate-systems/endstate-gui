@@ -67,12 +67,14 @@ const STATUS_ACTIVE = okEnvelope('backup', {
   issuerUrl: 'https://substratesystems.io',
 });
 
+const GRACE_DEADLINE = '2026-06-15T00:00:00Z';
+
 const STATUS_GRACE = okEnvelope('backup', {
   signedIn: true,
   email: 'tester@example.com',
   userId: 'usr_e2e',
   subscriptionStatus: 'grace',
-  graceEndsAt: '2026-06-15T00:00:00Z',
+  graceEndsAt: GRACE_DEADLINE,
   issuerUrl: 'https://substratesystems.io',
 });
 
@@ -227,6 +229,10 @@ test.describe('Hosted Backup — Manage subscription / Account Portal handoff', 
 
     const banner = page.getByTestId('subscription-banner');
     await expect(banner).toHaveAttribute('data-tone', 'warn');
+    const deadline = await page.evaluate((iso) => new Date(iso).toLocaleDateString(undefined, {
+      year: 'numeric', month: 'short', day: 'numeric',
+    }), GRACE_DEADLINE);
+    await expect(banner).toContainText(`New backups are paused. Update your payment by ${deadline} to keep your subscription.`);
 
     const btn = page.getByTestId('subscription-manage');
     await btn.click();
