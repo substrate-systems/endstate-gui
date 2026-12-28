@@ -48,7 +48,7 @@ export default {
           DEFAULT: 'hsl(var(--danger))',
           foreground: 'hsl(var(--danger-foreground))',
         },
-        // The colour of the flow on the screen, from `.tone-save` or `.tone-setup` (globals.css).
+        // The colour of the flow on the screen, from `.tone-save`, `.tone-setup` or `.tone-manage` (globals.css).
         // `solid` and `deep` go under white text.
         tone: {
           DEFAULT: 'hsl(var(--tone))',

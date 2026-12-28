@@ -150,7 +150,7 @@ function NameTip({ area }: { area: HTMLElement | null }) {
 
 interface AreaProps {
   /** The apps in reading order that a person can reach now. */
-  reachable: BoardItem[];
+  reachable: ReadonlyArray<{ key: string }>;
   openKey: string | null;
   className?: string;
   scrollHeight?: number | null;
@@ -176,6 +176,12 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
   const [at, setAt] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [highest, setHighest] = useState(0);
+  /** The first height comes before the page knows its room, so a new frame takes its place at once. */
+  const [isPlaced, setPlaced] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setPlaced(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const stop = reachable.some((item) => item.key === at) ? at! : reachable[0]?.key;
 
   const tiles = useCallback(
@@ -262,7 +268,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
         }}
         // Blur to nothing is what a moved element does. Blur to another control is the person.
         onBlur={(event) => { if (event.relatedTarget) focused.current = null; }}
-        className={cn('overflow-x-hidden', scrollHeight || atMost ? 'overflow-y-auto' : 'overflow-hidden', !atMost && 'transition-[height] duration-[450ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none')}
+        className={cn('overflow-x-hidden', scrollHeight || atMost ? 'overflow-y-auto' : 'overflow-hidden', !atMost && isPlaced && 'transition-[height] duration-[450ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none')}
         style={atMost ? { maxHeight: atMost, minHeight: Math.min(highest, atMost) } : { height: scrollHeight ?? height }}
       >
         {children({ stop })}
@@ -309,24 +315,47 @@ const LABEL = 104;
 const NAME_HEIGHT = 45;
 const NOTE_HEIGHT = 34;
 
-export function AppIcons({ items, shown, openKey, onOpen, slots, dense, follow, readable, height: most = Infinity }: AppsProps) {
+interface TrayInput {
+  names: readonly string[];
+  /** The apps only show, and this many have a place. */
+  slots?: number;
+  dense?: boolean;
+  /** The most that the frame takes of its room. */
+  most?: number;
+  /** Something stands below the names. */
+  hasNotes?: boolean;
+}
+
+/** How large each tile is, where it stands, and how high the frame around them is. Tiles that get another place move there. */
+export function useTray({ names, slots, dense, most = Infinity, hasNotes = false }: TrayInput) {
   const { width, height: room, small } = useRoom();
   const height = Math.min(room, most);
-  const still = slots !== undefined;
-  const named = !still && items.length <= (small ? NAMED_SMALL : NAMED);
-  const count = Math.max(items.length, slots ?? 0);
+  const named = slots === undefined && names.length <= (small ? NAMED_SMALL : NAMED);
   const above = small ? 16 : 22;
   // The frame and the space inside it.
   const inside = height - (small ? 36 : 48);
-  const fit = named ? null : fitIcons(count, width - 24, inside, small, dense);
+  const fit = named ? null : fitIcons(Math.max(names.length, slots ?? 0), width - 24, inside, small, dense);
   const size = fit?.size ?? (small ? 56 : 72);
   const shape: TileShape = fit
     ? { size, columns: fit.columns, width: size, height: size, gapX: fit.gap, gapY: fit.gap }
-    : { size, columns: Math.max(1, Math.floor(width / (LABEL + 8))), width: LABEL, height: size + NAME_HEIGHT + (items.some(({ iconNote }) => iconNote) ? NOTE_HEIGHT : 0), gapX: 8, gapY: 20 };
-  const tray = placesOf(items.length, shape, slots);
-  const names = useMemo(() => tileKeys(items.map(({ name }) => name)), [items]);
+    : { size, columns: Math.max(1, Math.floor(width / (LABEL + 8))), width: LABEL, height: size + NAME_HEIGHT + (hasNotes ? NOTE_HEIGHT : 0), gapX: 8, gapY: 20 };
+  const tray = placesOf(names.length, shape, slots);
+  const keys = useMemo(() => tileKeys(names), [names]);
   const area = useRef<HTMLDivElement>(null);
-  useGlide(area, names, tray.places, shape);
+  useGlide(area, keys, tray.places, shape);
+  return {
+    size, keys, area, places: tray.places,
+    /** How wide the name below each icon may be, or nothing without names. */
+    label: named ? LABEL : undefined,
+    box: { width: tray.width, height: tray.height, marginBlock: above },
+    frame: { scrollHeight: fit?.scrollHeight ? Math.min(height - 4, fit.scrollHeight + 22) : null, height: fit?.scrollHeight ? undefined : tray.height + 2 * above },
+  };
+}
+
+export function AppIcons({ items, shown, openKey, onOpen, slots, dense, follow, readable, height }: AppsProps) {
+  const still = slots !== undefined;
+  const names = useMemo(() => items.map(({ name }) => name), [items]);
+  const { size, keys, area, places, label, box, frame } = useTray({ names, slots, dense, most: height, hasNotes: items.some(({ iconNote }) => iconNote) });
 
   return (
     <AppArea
@@ -336,19 +365,18 @@ export function AppIcons({ items, shown, openKey, onOpen, slots, dense, follow, 
       still={still}
       follow={follow}
       readable={readable}
-      scrollHeight={fit?.scrollHeight ? Math.min(height - 4, fit.scrollHeight + 22) : null}
-      height={fit?.scrollHeight ? undefined : tray.height + 2 * above}
+      {...frame}
     >
       {({ stop }) => (
-        <div ref={area} className="relative mx-auto" style={{ width: tray.width, height: tray.height, marginBlock: above }}>
+        <div ref={area} className="relative mx-auto" style={box}>
           {items.map((item, i) => (
             <Tile
-              key={names[i]}
+              key={keys[i]}
               item={item}
               size={size}
-              label={named ? LABEL : undefined}
-              x={tray.places[i].x}
-              y={tray.places[i].y}
+              label={label}
+              x={places[i].x}
+              y={places[i].y}
               stop={item.key === stop}
               chosen={item.key === openKey}
               dim={openKey !== null || (shown !== null && !shown.has(item.key))}

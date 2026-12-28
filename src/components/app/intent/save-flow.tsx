@@ -564,7 +564,8 @@ export function SaveFlow({
           known={looks ? null : known}
           looking={looks ? {
             title: engineConnected && !engineProblem ? 'Finding your apps' : 'Endstate can’t look yet',
-            soFar,
+            // A page that nobody sees draws no apps.
+            soFar: open ? soFar : { ...soFar, items: [], slots: 0 },
             says: phase === 'scanning' ? <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} note={soFar.newest ?? (soFar.from && seenBefore(soFar.from, new Date()))} />
               : engineConnected && (engineProblem ?? (isRunning && 'Another run has to finish first')) && <p className="mt-1.5 text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">{engineProblem ?? 'Another run has to finish first'}</p>,
           } : undefined}

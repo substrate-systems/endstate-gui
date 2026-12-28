@@ -36,11 +36,13 @@ interface ToolsProps {
 
 export function Tools({ search, onSearch, view, onView, children }: ToolsProps) {
   const views = [['icons', 'Icons', LayoutGrid], ['list', 'List', List]] as const;
+  const field = useRef<HTMLInputElement>(null);
   return (
     <div className="mt-3 flex items-center justify-between gap-3 lg:mt-5">
       <div className="relative w-full max-w-[220px]">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
+          ref={field}
           type="text"
           role="searchbox"
           aria-label="Find an app"
@@ -55,7 +57,7 @@ export function Tools({ search, onSearch, view, onView, children }: ToolsProps) 
           className="rounded-full pl-10 pr-9 text-[15px]"
         />
         {search && (
-          <Button variant="ghost" size="icon" aria-label="Clear the search" onClick={() => onSearch('')} className="absolute right-1 top-1 h-8 w-8 rounded-full text-muted-foreground">
+          <Button variant="ghost" size="icon" aria-label="Clear the search" onClick={() => { onSearch(''); field.current?.focus(); }} className="absolute right-1 top-1 h-8 w-8 rounded-full text-muted-foreground">
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         )}
