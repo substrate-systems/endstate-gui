@@ -238,6 +238,8 @@ export interface EndstateCapabilitiesData {
      * selects in it what belongs to no module. Absent on engines without that limit.
      */
     restoreFilter?: { manifestEntries: string };
+    /** `apply --dry-run --show-left-out` says all that `plan` says of a setup, so a look needs no `plan` before it. */
+    previewNetworkPaths?: boolean;
     /** The answer of `capture` says what Save needs: `excludeId`, `names` and `moduleIds` at each app. */
     captureNames?: boolean;
     jsonOutput?: boolean;
@@ -721,6 +723,8 @@ export interface EndstateApplyData {
   restoreItems?: RestoreResult[];
   restoreModulesAvailable?: RestoreModuleRef[];
   restoreEntries?: RestoreEntryRow[];
+  /** As in `EndstatePlanData`, in a dry run of an engine with `features.previewNetworkPaths`. */
+  networkPaths?: string[];
   pruned?: string[];
   /**
    * The Home Manager configuration stage, present only when it ran (Nix realizer, apply with

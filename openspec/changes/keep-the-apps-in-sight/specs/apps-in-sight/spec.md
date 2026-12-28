@@ -51,6 +51,18 @@ A saved file SHALL open on the board of its setup with every app that it holds, 
 - **WHEN** the answer comes
 - **THEN** each app moves to its group, and no tile is made anew
 
+### Requirement: A save opens with one look
+
+When the engine reports `features.previewNetworkPaths`, opening a save SHALL ask it once, with `apply --dry-run --show-left-out` without lists and without a restore. The GUI SHALL take the network paths, the hash of the file, and what stays in the save or could not be read from that answer, and every later command SHALL carry the hash. Without that feature the GUI SHALL ask `plan` first, as before. A look with settings SHALL start only after the person chose them.
+
+#### Scenario: The engine says everything in one look
+- **WHEN** a person opens a save
+- **THEN** the engine gets one command, and the screen has everything that `plan` would say
+
+#### Scenario: The answer does not say which file it is about
+- **WHEN** the answer has no hash of the file
+- **THEN** the screen says that it cannot read the answer, and offers no run
+
 ### Requirement: A run keeps the board
 
 While a run installs apps, the board SHALL keep its size and every app its tile. An app that the run installs SHALL wait dim, stand out while it is at work, and be marked when it is done. One card SHALL name the app at work and what happens to it. Every state and number SHALL come from the events of the run.

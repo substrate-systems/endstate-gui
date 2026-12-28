@@ -293,7 +293,7 @@ export function saysOther(shown: Look, next: Look, choices: SetupChoices): boole
     || after.warnings.some(({ message }) => !before.warnings.some((warning) => warning.message === message));
 }
 
-/** Asks the engine what a run with these lists does. Without lists it answers for the whole setup, and finds out what the file is. */
+/** Asks the engine what a run with these lists does. Without lists it answers for the whole setup, restores nothing, and finds out what the file is. */
 export type Ask<T extends SetupAnswer> = (scope?: RunScope, file?: SetupFile) => Promise<T>;
 
 /** A run can start with these lists, and the look had others. */

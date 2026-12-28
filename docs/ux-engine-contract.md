@@ -210,6 +210,9 @@ names the rules that a screen depends on, so that a change there is made here to
 - An older engine ignores what it does not know, and does more than the person
   asked for. So before the app sends an option that an engine can lack, it looks
   for it in `commands.<command>.flags` of `capabilities`.
+- With `features.previewNetworkPaths`, `apply --dry-run --show-left-out` says all
+  that `plan` says of a setup. The app then opens a save with that one command,
+  without a list and without `--enable-restore`. An older engine gets `plan` first.
 - A value from a setup or a save reaches an option only through a function that
   refuses a comma or an option in it: `buildOnlyFlagValue`, `buildRestoreFilterValue`
   and `isModuleId`.

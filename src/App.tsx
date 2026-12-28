@@ -80,7 +80,7 @@ import { getProfilesDirectory, ensureDirectory, isLinuxRuntime, isTauriRuntime, 
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
 import { moduleNamesOf, needsModuleNames } from './lib/setup-settings';
-import { checkApplyActions, checkPreview, readSetupPlan } from './lib/restore-entries';
+import { checkApplyActions, checkPreview, readSetupPlan, setupPlanOf } from './lib/restore-entries';
 import { readProfilePackages } from './lib/profile-packages';
 import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
@@ -2215,7 +2215,9 @@ function AppContent() {
       : undefined;
     const ownWord = manifestEntriesWord(state.capabilities?.data);
     const scopeOfPreview = scope ? scopeArgs(scope, 'apply') : [];
-    const setupPlan = knownFile ?? await readSetupPlan(settings, profilePath, savedChoices?.path);
+    // Each command looks at the whole computer, so one that says it all is enough.
+    const isOneLook = !knownFile && state.capabilities?.data?.features?.previewNetworkPaths === true;
+    const setupPlan = knownFile ?? (isOneLook ? undefined : await readSetupPlan(settings, profilePath, savedChoices?.path));
 
     setIsRunning(true);
     setRunLogs('');
@@ -2240,7 +2242,7 @@ function AppContent() {
     // A preview is always a dry run, so its rows start in the plan phase.
     let previewPhase: EnginePhase = 'plan';
 
-    const previewArgs = ['--profile', profilePath, '--dry-run', '--show-left-out', '--expect-manifest-hash', setupPlan.manifestHash];
+    const previewArgs = ['--profile', profilePath, '--dry-run', '--show-left-out', ...(setupPlan ? ['--expect-manifest-hash', setupPlan.manifestHash] : [])];
     if (savedChoices?.path) previewArgs.push('--choices', savedChoices.path);
     previewArgs.push(...scopeOfPreview);
 
@@ -2292,8 +2294,8 @@ function AppContent() {
     const envelopeData = applyResult.envelope?.data;
     const previewSuccess = applyResult.envelope?.success === true;
     const previewError = applyResult.envelope?.error;
-    const hasConfigTerminalData = (envelopeData?.configResolutions?.length ?? 0) > 0;
-    // A preview that failed can have settings to show, and no apps.
+    // A preview that failed can have settings to show, and no apps. Without the hash of the file its error is all there is.
+    const hasConfigTerminalData = (envelopeData?.configResolutions?.length ?? 0) > 0 && (!!setupPlan || !!envelopeData?.manifest?.hash);
     const answered = previewSuccess || !hasConfigTerminalData ? envelopeData : { ...envelopeData, actions: envelopeData?.actions ?? [] };
     let inspection;
     if (!knownFile && (previewSuccess || hasConfigTerminalData) && state.capabilities?.data?.features?.profileInspection === true) {
@@ -2306,7 +2308,7 @@ function AppContent() {
       }
     }
     const answer = previewSuccess || hasConfigTerminalData ? answerOf(answered, knownFile ?? {
-      ...setupPlan,
+      ...(setupPlan ?? setupPlanOf(answered ?? {})),
       ownWord,
       moduleNames: moduleNamesOf(envelopeData ?? {}, inspection),
       savedApps: inspection?.apps,

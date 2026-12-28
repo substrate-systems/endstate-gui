@@ -63,6 +63,8 @@ export interface FakeSetup {
   /** The modules that only the setup names, whose app was never started. The engine writes none of their files. */
   ownStart?: string[];
   networkPaths?: string[];
+  /** The engine says in a look what `plan` says, as one with `features.previewNetworkPaths`. */
+  saysAll?: boolean;
   warnings?: CommandWarning[];
   /** Stands for the bytes of the file, when the answer also depends on something else, such as the choices of the person. */
   file?: string;
@@ -423,7 +425,7 @@ export function answerOf(setup: FakeSetup, command: string, args: readonly strin
     }
   }
 
-  if (setup.onlySecrets && restores && (!filter || filter.includes(OWN_WORD)) && (!only || filter)) {
+  if (setup.onlySecrets && ((setup.saysAll && dryRun && showsAll) || (restores && (!filter || filter.includes(OWN_WORD)) && (!only || filter)))) {
     warnings.push({ code: 'home_manager_secrets_not_placed', message: 'The secrets of this setup do not come.' });
   }
 
@@ -506,6 +508,7 @@ export function answerOf(setup: FakeSetup, command: string, args: readonly strin
     ...some('settings', showsAll ? list(said.settings, whole.settings) : said.settings.filter(({ acts, row }) => acts || said.isChosen(row.moduleId))
       .map((set) => done(set, 'applied', said.lacksApp(set.row.moduleId) ? 'setting_owner_unavailable' : set.row.reason ?? 'restore_disabled', 'setting_owner_unavailable'))),
     ...(activates ? { homeManager: { flake: './home#user', activated: !dryRun, ...(unchecked ? { reason: unchecked, message: 'Would activate home-manager configuration. The preview did not check it.' } : {}) } } : {}),
+    ...(setup.saysAll && dryRun ? some('networkPaths', networkPaths) : {}),
     ...some('warnings', warnings),
   };
   const events: Array<Record<string, unknown>> = [
