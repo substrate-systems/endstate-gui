@@ -4,7 +4,7 @@ Set up shows its list as rows of status words. A person who moves to another com
 
 ## What Changes
 
-- One screen shows every app of a setup in exactly one group: ready, already here, needs a replacement, has a licence to accept, to look at first, needs the one-time setup, to get yourself, stays behind, left out, could not be checked, or not known yet. The heading and the groups add up.
+- One screen shows every app of a setup in exactly one group: ready, already here, needs a choice, has a licence to accept, to look at first, needs the one-time setup, to get yourself, stays behind, left out, could not be checked, or not known yet. The heading and the groups add up.
 - Apps show as icons or as a list. The list has the package, the version, the source and a place on a network in full, beside the tick. A card has the same for one app.
 - A person chooses replacements one by one, or ticks them in one list that says what each choice loses. Nothing is chosen beforehand, and nobody but the person accepts a licence.
 - Settings stay off until the person turns them on. What the setup writes itself has its own row, its own list and its own tick.

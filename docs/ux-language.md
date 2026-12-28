@@ -89,7 +89,7 @@ Emitted in `item` events via `reason` field (nullable):
 - `"sensitive_excluded"` - Excluded for security
 - `"detected"` - Found during capture
 - `"manual_required"` - App cannot be auto-installed; needs manual action
-- `"backend_unavailable"` - The computer is not set up to install it; skipped. Where the one-time setup exists the row reads “Needs the one-time setup”. The box of that setup has the engine's words, before and after the run and in a check, as long as their number is the number of apps that the screen counts. Else its first sentence has no number, as in “Some apps here need a setup that happens once on this computer and needs the administrator password.” or “The one-time setup was cancelled, so the programs that need it were left out.”. The list behind it names the apps that the screen counts
+- `"backend_unavailable"` - The computer is not set up to install it; skipped. Where the one-time setup exists the row reads “Needs the one-time setup”. The box of that setup has the engine's words, before and after the run and in a check, as long as their number is the number of apps that the screen counts. Else its first sentence has no number, as in “Some apps here need a setup that happens once on this computer and needs the administrator password.” on Linux, “Some apps here come from Chocolatey, a free service that installs apps on Windows.” on Windows, or “The one-time setup was cancelled, so the programs that need it were left out.”. The list behind it names the apps that the screen counts
 - `"build_failed"` - Its package could not be downloaded or built. The result says what the engine says of it, and without that what a person can do next
 - `"file_conflict"` - Another package already provides one of its files. The same, and the sentence of the engine names the other one
 - `null` - No specific reason
@@ -454,7 +454,7 @@ has every group with its words.
   paths, so they stand in the details of the app.
 - **One main button.** It says how much it does: “Install 3 apps”, “Bring back
   the settings”. With nothing ready it leads to the next choice, such as “Choose
-  2 replacements”. When every look failed it is “Look again”. With nothing left
+  for 2 apps”. When every look failed it is “Look again”. With nothing left
   to do it is “Done”.
 - **A program that needs the administrator password has a way on**
   (`src/lib/administrator-step.ts`). Endstate never asks for that password and never
@@ -649,10 +649,10 @@ table.
 | To look at first, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | To look at first, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
 | to look at first | Below an app, on its card and for a screen reader | It comes from an unusual source or has a place on a network, and the person did not tick it |
-| {n} {needs\|need} a replacement | Counts below the apps | So many apps are in this state: it does not run here as it is, and the person did not answer yet |
-| Need a replacement, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
-| Need a replacement, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
-| needs a replacement | Below an app, on its card and for a screen reader | It does not run here as it is, and the person did not answer yet |
+| {n} {needs\|need} your choice | Counts below the apps | So many apps are in this state: it can come only as another app, from another source or in part, and the person did not answer yet |
+| Need your choice, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
+| Need your choice, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
+| needs your choice | Below an app, on its card and for a screen reader | It can come only as another app, from another source or in part, and the person did not answer yet |
 | {n} {licence\|licences} to accept | Counts below the apps | So many apps are in this state: it waits for a yes to its licence |
 | Licences to accept, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | Licences to accept, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
@@ -793,9 +793,9 @@ table.
 | Write the files | Buttons | A press only writes the files of the setup |
 | Look for {n} {app\|apps} | Buttons | A press only looks at the places of so many apps on a network |
 | Look again | Buttons | The look failed at an app, or found one open whose settings are to come |
-| Choose {n} {replacement\|replacements} | Buttons | So many apps need a replacement and have no answer |
-| See them in one list | Buttons | More than one app needs a replacement |
-| Look at {n} {licence\|licences} | Buttons | So many licences wait for a yes, and no app needs a replacement |
+| Choose for {n} {app\|apps} | Buttons | So many apps need a choice and have no answer |
+| See them in one list | Buttons | More than one app needs a choice |
+| Look at {n} {licence\|licences} | Buttons | So many licences wait for a yes, and no app needs a choice |
 | Look at {n} {app\|apps} | Buttons | So many apps from an unusual place wait for a tick. Nothing is known to be ready, and no app needs an answer |
 | Done | Buttons | Nothing is left to do or to choose here, or a run ended |
 | Go through {n} {choice\|choices} | Buttons | So many apps wait for an answer |
@@ -1084,6 +1084,27 @@ and stays until the person closes it. The restore wizard says “Restored in par
 complete.”. When none of the files can come, the same words stand in place of the error.
 
 ---
+
+## What a Save Can Lack
+
+A save can say what Endstate could not read when it was made (`unread` of `plan` and `apply`). The setup has one line
+for it, before it starts and in its result: “Endstate could not read all of Winget when it made this save, so some apps
+can be missing”, or “Some apps or settings may be missing from this save”. No count stands there: one place can mean
+one app or most of them. The list begins with what to do while the old computer is there, and names each app, the
+settings of an app, and each place with apps. The words are in `src/lib/save-unread.ts`.
+
+`unmatchedUninstallEntries` has no words: such an entry can belong to an app that is in the save.
+
+## Files That a Save Only Keeps
+
+Some files are in a save for the person alone: a setup never uses them. The engine names them in
+`configModules[].keptOnly`. The card of the app has the switch **Keep a copy of files that a setup does not bring
+back**, with the sentence of the engine below it. The switch is on at the start of each save, so that nobody loses the
+files by an earlier choice. A daily check with an upload makes its own save, which can still have them, and the card says so
+when the switch is off. Without these files a save still counts as the whole computer, and the receipt says that they were left out.
+
+The result of a setup names them after every run, also after one without settings: “Keep this save: it has files of
+MSI Afterburner that a setup does not bring back”. A person who throws the save away loses them.
 
 ## Start Screen: the Daily Check and the Uploads
 

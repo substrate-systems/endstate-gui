@@ -10,6 +10,12 @@ When a pull answers with files that this computer cannot have, the app SHALL nam
 - **THEN** the app names the files and says that they are still in the save online
 - **AND** the message stays until the person closes it
 
+#### Scenario: A whole restore
+
+- **WHEN** a restore brings every file, from the backup pane or from the restore steps
+- **THEN** the save in the list is linked to the one online that it came from
+- **AND** the next push makes a new version of that one
+
 #### Scenario: A push after that
 
 - **WHEN** a person pushes a save that came without some of its files

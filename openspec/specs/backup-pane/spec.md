@@ -29,7 +29,7 @@ The backup pane SHALL render a subscription-state banner reflecting `status.subs
 #### Scenario: Grace state
 - **GIVEN** `status.subscriptionStatus === "grace"`
 - **WHEN** the backup pane renders
-- **THEN** the banner reads "Payment failed — fix billing within 30 days to keep backups" in warn colour
+- **THEN** the banner reads "Payment failed" in warn colour, says that new backups are paused, and names the date by which to update the payment when the engine reports one
 - **AND** the Manage subscription button uses the same `backup browser-session` handoff as the active state
 
 #### Scenario: Cancelled state
