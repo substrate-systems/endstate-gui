@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { reconcileLiveActivity, type AppEvent } from './apply-utils';
 import { homeManagerRow } from './home-manager-item';
 import type { ApplyAction, EndstateVerifyData } from '@/types';
-import { allEntries, appOfSource, entriesOfApp, joinAppActions, joinAppEvents, joinVerifyData, namesakeSources, packagesOf, rowFinder, rowsOfEvents, sourcesOf, THIS_APP_TEXT, unusualManagersOf, versionsOf } from './join-apps';
+import { allEntries, appOfSource, entriesOfApp, joinAppActions, joinAppEvents, joinVerifyData, namesakeSources, packagesOf, rowFinder, rowsOfEvents, sourcesOf, THIS_APP_TEXT, unusualManagersOf, versionsOf, warningsApart } from './join-apps';
 
 const winget = (id: string, ref: string, over: Partial<ApplyAction> = {}): ApplyAction =>
   ({ id, ref, driver: 'winget', source: 'winget', name: ref, status: 'to_install', ...over });
@@ -399,5 +399,21 @@ describe('joinVerifyData', () => {
 
   it('is left alone when no row joins anything', () => {
     expect(joinVerifyData(data, [winget('lathe', 'Vendor.Lathe')])).toBe(data);
+  });
+});
+
+describe('warningsApart', () => {
+  const twice = (ref: string) => ({ code: 'possible_duplicate', message: 'Listed twice.', driver: 'chocolatey', ref });
+  const other = { code: 'pinned_version_kept', message: 'Kept.', driver: 'chocolatey', ref: 'cog' };
+  const rows = joinAppActions([winget('cog-cog', 'Cog.Cog'), choco('cog', 'cog'), winget('lamp', 'Maker.Lamp', { name: 'Lamp' }), choco('lamp-c', 'lamp', { name: 'Lamp' })], {});
+
+  it('says nothing of an app that is there twice when the list has it once', () => {
+    expect(warningsApart([twice('cog'), other], rows)).toEqual([other]);
+  });
+
+  it('keeps it for two rows, and for a package that no row has', () => {
+    expect(rows).toHaveLength(3);
+    expect(warningsApart([twice('lamp'), twice('gone')], rows)).toEqual([twice('lamp'), twice('gone')]);
+    expect(warningsApart(undefined, rows)).toBeUndefined();
   });
 });

@@ -5,7 +5,7 @@
 import type { CommandWarning, ConfigResolution, EndstateApplyData, PortableSettingResult, ProfileInspectionApp, RestoreEntryRow, RunScope, SaveUnread, StayingItem } from '@/types';
 import { readBackendSetup, withoutBackendSetup } from './backend-setup';
 import { EngineEnvelopeError } from './engine-envelope-error';
-import { allEntries, joinAppActions, networkPlaceOf, waitsForYes } from './join-apps';
+import { allEntries, joinAppActions, networkPlaceOf, waitsForYes, warningsApart } from './join-apps';
 import { isPlainSet } from './plain-files';
 import { checkPreview, claimedApps, countOfEntries, entryText, ownEntries, placeText, type EntryText } from './restore-entries';
 import { ownEntry } from './own-entry';
@@ -61,9 +61,11 @@ export function answerOf(data: EndstateApplyData | undefined, file: SetupFile): 
   const oneTimeSetup = said.state === 'none' ? file.oneTimeSetup : said.warning;
   // An app that the lists leave out needs the setup as before.
   const isUnsaid = said.state === 'none' && !!oneTimeSetup && !!allEntries(actions)?.some(waitsForSetup);
+  const rows = joinAppActions(actions, file);
+  const apart = warningsApart(warnings, rows);
   return {
     ...file, oneTimeSetup, settings, configResolutions, restoreEntries, homeManager,
-    warnings: isUnsaid ? [...warnings ?? [], oneTimeSetup] : warnings, actions: joinAppActions(actions, file),
+    warnings: isUnsaid ? [...apart ?? [], oneTimeSetup] : apart, actions: rows,
   };
 }
 

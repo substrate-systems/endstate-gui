@@ -165,7 +165,7 @@ import { friendlyBackupError } from './lib/backup-errors';
 import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
-import { joinAppActions, joinAppEvents, rowFinder } from './lib/join-apps';
+import { joinAppActions, joinAppEvents, rowFinder, warningsApart } from './lib/join-apps';
 import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
 import { PushProgressDialog } from './components/app/backup/push-progress-dialog';
 import { isBackupChunkEvent } from './lib/streaming-events';
@@ -2795,7 +2795,7 @@ function AppContent() {
       staying: envelopeData?.staying,
       unread: envelopeData?.unread,
       homeManager: envelopeData?.homeManager,
-      warnings: envelopeData?.warnings,
+      warnings: warningsApart(envelopeData?.warnings, rows),
       outcome,
       stateRunId: envelopeData?.stateRunId,
       settings: envelopeData?.settings,
