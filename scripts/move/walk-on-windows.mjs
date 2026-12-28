@@ -6,12 +6,12 @@
 // `--limits` names a JSON file with the longest seconds for each step; a step above its limit fails the walk.
 // It writes entries into the uninstall list, so it runs on a hosted Windows alone.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { AppSession, sleep, startDriver, windowsApp } from '../linux-webdriver.mjs';
-import { headingOf, keepEvidence, MINUTE, namesOf, press, pressTestId } from './screens.mjs';
+import { headingOf, installButton, isOn, keepEvidence, MINUTE, namesOf, press, pressTestId, undo } from './screens.mjs';
 
 const { values: options } = parseArgs({ options: { app: { type: 'string' }, driver: { type: 'string' }, out: { type: 'string' }, limits: { type: 'string' }, entries: { type: 'string', default: '120' } } });
 if (!options.app || !options.driver || !options.out) {
@@ -39,6 +39,25 @@ function fillUninstallList(count) {
   writeFileSync(file, `\ufeff${lines.join('\r\n')}`, 'utf16le');
   const done = spawnSync('reg.exe', ['import', file], { encoding: 'utf8' });
   if (done.status !== 0) throw new Error(`the list could not be filled: ${done.stderr}`);
+}
+
+// A program with a settings file. The person changes the file after the save, and the setup brings the saved one back.
+const PROGRAM = 'sharkdp.bat';
+const SETTINGS = join(process.env.APPDATA, 'bat', 'config');
+const SAVED = '# As it was in the save\n--style=numbers\n';
+const CHANGED = '# Changed after the save\n--style=plain\n';
+function writeSettings(text) {
+  mkdirSync(dirname(SETTINGS), { recursive: true });
+  writeFileSync(SETTINGS, text);
+}
+const winget = (...args) => spawnSync('winget', [...args, '--id', PROGRAM, '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity'], { encoding: 'utf8', timeout: 5 * MINUTE });
+const isHere = () => winget('list').status === 0;
+
+// What has to be true at a point, beside the time. A walk goes on after a false one, so that one run shows them all.
+const facts = [];
+function fact(words, holds) {
+  facts.push({ words, holds });
+  console.log(`   ${holds ? 'yes' : 'NO '} ${words}`);
 }
 
 const steps = [];
@@ -76,6 +95,9 @@ async function walk(name, start, done, { timeoutMs = 6 * MINUTE } = {}) {
   return step;
 }
 
+// The app says for a screen reader when its look at this computer is done.
+const looked = async () => (await session.read(`return [...document.querySelectorAll('[role=status]')].map((one) => one.textContent).join(' ');`)).includes('ready to look at');
+
 const backToStart = async () => {
   for (let i = 0; i < 4 && !(await session.testId('intent-save')); i++) {
     await press(session, 'Back');
@@ -87,6 +109,9 @@ let driver;
 let failed;
 try {
   fillUninstallList(Number(options.entries));
+  winget('install', '--silent', '--accept-package-agreements');
+  if (!isHere()) throw new Error(`winget could not install ${PROGRAM}, so this says nothing of the app`);
+  writeSettings(SAVED);
   driver = await startDriver({ port: 4444, command: options.driver });
   session = await AppSession.launch(driver, { binary: options.app, capabilities: windowsApp });
   await walk('start', async () => {}, async () => !!(await session.testId('intent-save')), { timeoutMs: 2 * MINUTE });
@@ -102,15 +127,34 @@ try {
   await backToStart();
   await walk('setup-start', () => pressTestId(session, 'intent-setup'), async () => (await namesOf(session, 'li[data-testid] button')).length > 0);
   await walk('setup-look', async () => session.click(await session.findBy(`return [...document.querySelectorAll('li[data-testid] button')].find((one) => one.getClientRects().length) ?? null;`)),
-    async () => (await session.read(`return [...document.querySelectorAll('[role=status]')].map((one) => one.textContent).join(' ');`)).includes('ready to look at'));
+    looked);
+
+  // The same save on a computer without the program and with other settings.
+  await backToStart();
+  writeSettings(CHANGED);
+  winget('uninstall', '--silent');
+  fact('the program is gone before the setup', !isHere());
+  await walk('setup-again', async () => {
+    await pressTestId(session, 'intent-setup');
+    await sleep(1500);
+    await session.click(await session.findBy(`return [...document.querySelectorAll('li[data-testid] button')].find((one) => one.getClientRects().length) ?? null;`));
+  }, looked);
+  const BRING = 'Bring the settings';
+  fact('the settings are off before the person turns them on', (await isOn(session, BRING)) === false);
+  await walk('settings-on', () => press(session, BRING, { selector: '[role=switch]' }), async (heading) => (await isOn(session, BRING)) && looked(heading));
+  await walk('install', async () => session.click(await installButton(session)), async () => (await namesOf(session, '[role=group][aria-label="The result"]')).length > 0, { timeoutMs: 15 * MINUTE });
+  fact('the program is installed', isHere());
+  fact('the settings are the saved ones', existsSync(SETTINGS) && readFileSync(SETTINGS, 'utf8') === SAVED);
+  await undo(session, 'Undo this setup');
+  fact('after the undo, the settings are the ones from before', readFileSync(SETTINGS, 'utf8') === CHANGED);
 } catch (error) {
   failed = error;
   console.error(error);
   if (session) await keepEvidence(session, join(options.out, 'evidence'), 'walk', join(process.env.LOCALAPPDATA, 'Endstate'));
 } finally {
-  writeFileSync(join(options.out, 'times.json'), JSON.stringify({ steps, failed: failed?.message }, null, 2));
+  writeFileSync(join(options.out, 'times.json'), JSON.stringify({ steps, facts, failed: failed?.message }, null, 2));
   await session?.quit().catch(() => {});
   await driver?.stop();
 }
 console.table(steps.map(({ name, firstApp, firstIcon, done, tiles, icons, problem }) => ({ name, firstApp, firstIcon, done, tiles, icons, problem })));
-process.exit(failed || steps.some(({ problem }) => problem) ? 1 : 0);
+process.exit(failed || steps.some(({ problem }) => problem) || facts.some(({ holds }) => !holds) ? 1 : 0);
