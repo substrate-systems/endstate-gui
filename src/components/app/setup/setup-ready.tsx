@@ -227,8 +227,9 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
     const asking = settings.filter(({ works, preferences }) => !works && preferences.some(({ reason }) => reason === 'choose_playback_device'));
     const lost = available.length > 0 ? settings.filter((row) => !row.works && !asking.includes(row)) : [];
     const shown = whole.length > 0 ? whole : available.length > 0 ? available : settings;
-    // Settings of months ago take the place of those of today, so the line has the day.
-    const verb = whole.length > 0 ? (props.savedAt ? `${isOne(whole) ? 'comes back as it was' : 'come back as they were'} on ${day(props.savedAt, new Date())}` : isOne(whole) ? 'comes along' : 'come along') : available.length > 0 ? 'can come along' : asking.length === settings.length ? 'wait for a choice from you' : 'can’t come along';
+    // Settings of months ago take the place of those of today, so the line has the day of the save. A save that was
+    // updated later can have older settings of some apps, so the line does not say of what day these are.
+    const verb = whole.length > 0 ? (props.savedAt ? `${isOne(whole) ? 'comes' : 'come'} back from the save of ${day(props.savedAt, new Date())}` : isOne(whole) ? 'comes along' : 'come along') : available.length > 0 ? 'can come along' : asking.length === settings.length ? 'wait for a choice from you' : 'can’t come along';
     // The line is about what waits when nothing else is ticked.
     const isStart = whole.length === 0 && starts.length === 1 && settings.every((row) => !row.ticked || starting.includes(row));
     const text = isStart ? waitsForStart(starting, inPart.length > 0)

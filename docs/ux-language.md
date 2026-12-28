@@ -494,13 +494,18 @@ has every group with its words.
   anywhere in the window: “Drop to open it”. An empty place says “Nothing here yet”.
 - **The apps of a save show before Endstate has looked.** The title is “Looking at this computer”, and each app
   becomes bright when the engine has looked at it: “46 of 108 apps looked at”.
+- **Nobody waits for a look that they left.** The engine ends it, and the first page says “Endstate still ends the last
+  look. You can already choose the next save.” The save opens with its apps at once, and its own look starts after the
+  other one.
 - **While it installs, the title is “Setting up this computer”** and the apps stay in their places. One card has the
   app at work: “Installing from Winget”.
 - **“About this save”** has what a file is, beside its apps: when it was made, what it holds, its place, and what a
-  person can do with it: “Copy it to Endstate Cloud”, “Delete it”. There is no other page with the contents of a save,
+  person can do with it: “Copy it to Endstate Cloud”, “Delete it”. It is there from the first moment, also while Endstate
+  looks. When the person deletes the save during the look, the app drops that look and shows the list of the saves. There is no other page with the contents of a save,
   because the page of the setup has them all.
-- **Settings have their day.** “The settings of 4 apps come back as they were on 14 Dec”, because they take the place
-  of those of today.
+- **Settings have the day of their save.** “The settings of 4 apps come back from the save of 14 Dec”, because they take
+  the place of those of today. A save that was updated later can have older settings of some apps, so no line says of
+  what day the settings are.
 - **“Parts and drivers”** are what a computer has beside apps, such as Windows updates. They stand after the apps, and
   each says its state.
 - **“Also on this computer”** are the programs that Windows names and that the answer of the engine does not have. They
@@ -735,7 +740,7 @@ table.
 | Look for {name} | Tick of an app | With the tick a run looks for the app at its place on a network, and installs nothing |
 | Keep {name} in this setup | Tick of an app | No run installs the app. With the tick it stays in the setup |
 | {settings} {comes\|come} along | Line of the settings | The run brings these settings, and none of them wait for the person. Nobody knows of what day they are |
-| {settings} {comes back as it was\|come back as they were} on {day} | Line of the settings | The same, and the file says when it was saved. Settings of that day take the place of those of today |
+| {settings} {comes\|come} back from the save of {day} | Line of the settings | The same, and the file says when it was saved. The day is that of the save. Its settings take the place of those of today |
 | Some settings of {name} come along | Line of the settings | The run brings a part of these settings and no others, and the rest waits for the person: their app is open, was never started, or has several versions here |
 | The settings of {name} wait for a start of {the app\|these apps} | Line of the settings | These apps have no folder for their settings before their first start, and they are not counted with those that come along |
 | Some settings of {name} wait for a start of {the app\|these apps} | Line of the settings | The same, and other settings of the app come along |

@@ -110,6 +110,19 @@ describe('opening Save', () => {
     expect(screen.getByRole('group', { name: 'In this save' })).toHaveTextContent('1 found');
   });
 
+  it.each([
+    ['a source failed', { discovery: { sources: [{ id: 'winget-list', state: 'failed' }] } }, ['Mail']],
+    ['a warning says that a list was not read', { warnings: [{ code: 'inventory_union_skipped', message: '' }] }, ['Mail']],
+    ['a list of settings was not read', { warnings: [{ code: 'settings_catalog_unavailable', message: '' }] }, ['Mail', 'Notes', 'Paint']],
+    ['all answered', { discovery: { sources: [{ id: 'winget-list', state: 'succeeded' }] } }, ['Mail', 'Notes', 'Paint']],
+  ])('keeps the apps for the next look when each place with apps answered: %s', async (_when, more, kept) => {
+    rememberApps([{ source: 'winget', ref: 'Example.Mail', name: 'Mail' }]);
+    const { unmount } = await openSave({ onStartCapture: vi.fn().mockResolvedValue(capture(more as Partial<ReturnType<typeof capture>>)) });
+    unmount();
+    renderSave({ onStartCapture: vi.fn(never) });
+    expect(tiles().sort()).toEqual(kept);
+  });
+
   it('says what went wrong, and looks again on request', async () => {
     const onStartCapture = vi.fn().mockRejectedValueOnce(new Error('winget is not available')).mockResolvedValue(capture());
     renderSave({ onStartCapture });

@@ -366,7 +366,7 @@ export const SENTENCES: Sentence[] = [
 
   // The settings, and the files of the setup.
   { says: '{settings} {comes|come} along', where: 'settings', when: 'The run brings these settings, and none of them wait for the person. Nobody knows of what day they are', holds: about(coming) },
-  { says: '{settings} {comes back as it was|come back as they were} on {day}', where: 'settings', when: 'The same, and the file says when it was saved. Settings of that day take the place of those of today', holds: about(coming) },
+  { says: '{settings} {comes|come} back from the save of {day}', where: 'settings', when: 'The same, and the file says when it was saved. The day is that of the save. Its settings take the place of those of today', holds: about(coming) },
   { says: 'Some settings of {name} come along', where: 'settings', when: 'The run brings a part of these settings and no others, and the rest waits for the person: their app is open, was never started, or has several versions here', holds: () => false },
   { says: 'The settings of {name} wait for a start of {the app|these apps}', where: 'settings', when: 'These apps have no folder for their settings before their first start, and they are not counted with those that come along', holds: () => false },
   { says: 'Some settings of {name} wait for a start of {the app|these apps}', where: 'settings', when: 'The same, and other settings of the app come along', holds: () => false },

@@ -217,8 +217,7 @@ describe('a name that a setup holds', () => {
   it('is one clean line in the look into the file', async () => {
     const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 });
     const contents = await inspected();
-    renderWithProviders(<AboutSave name={plainName(odd('profile-name'))} path={inspection.profile.manifestPath} contents={contentsOf(contents)} actions={[]} />);
-    await user.click(screen.getByRole('button', { name: 'About this save' }));
+    renderWithProviders(<AboutSave name={plainName(odd('profile-name'))} path={inspection.profile.manifestPath} contents={contentsOf(contents)} actions={[]} open onClose={vi.fn()} />);
     await openDetails(user);
     expectUncut();
     expectClean(shownTexts(), 'profile-name', 'inspected-app', 'inspected-settings', 'inspected-app-ref', 'inspected-settings-ref', 'from-inspection', 'inspected-app-id', 'inspected-code', 'inspected-diagnostic', 'inspected-incomplete');

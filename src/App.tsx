@@ -672,6 +672,8 @@ function AppContent() {
   const [showDeleteProfileModal, setShowDeleteProfileModal] = useState(false);
   const [deleteProfilePath, setDeleteProfilePath] = useState('');
   const [deleteProfileName, setDeleteProfileName] = useState('');
+  // What the page does when the person says yes, before the file goes.
+  const onProfileGoes = useRef<(() => void) | undefined>(undefined);
   
   
   // Saved runs for the Reports page; 'unreadable' when the Runs folder could not be read.
@@ -1312,6 +1314,8 @@ function AppContent() {
   const handleDeleteProfile = async () => {
     if (!deleteProfilePath) return;
     const name = deleteProfileName;
+    onProfileGoes.current?.();
+    onProfileGoes.current = undefined;
 
     try {
       const deletedProfile = profiles.find((profile) => profile.path === deleteProfilePath);
@@ -3350,7 +3354,8 @@ function AppContent() {
               onUnsupportedFiles={showUnsupportedProfileFiles}
               profileImportActive={isProfileImporting}
               onBrowse={isTauriRuntime() ? handleBrowseFiles : undefined}
-              onDeleteProfile={(path: string, displayName: string) => {
+              onDeleteProfile={(path: string, displayName: string, onGoes?: () => void) => {
+                onProfileGoes.current = onGoes;
                 setDeleteProfilePath(path);
                 setDeleteProfileName(displayName);
                 setShowDeleteProfileModal(true);

@@ -764,7 +764,7 @@ describe('a run does what the screen shows at the press', () => {
       'app: Comes without something the original had',
       'heading: Some settings of {name} are ready',
       'line: Endstate did not say how some settings ended',
-      'settings: {settings} {comes back as it was|come back as they were} on {day}',
+      'settings: {settings} {comes|come} back from the save of {day}',
       'settings: Some settings of {name} come along',
       'settings: The settings of {name} wait for a start of {the app|these apps}',
       'settings: Some settings of {name} wait for a start of {the app|these apps}',

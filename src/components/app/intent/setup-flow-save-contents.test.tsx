@@ -8,7 +8,7 @@ import type { AppEvent } from '../../../lib/apply-utils';
 import type { ProfileInspectionData } from '../../../types';
 import { looks } from '../../../test/fake-look';
 import { aboutSave, bringSettings, openSetup, showList, startButton } from '../../../test/setup-flow';
-import { renderWithProviders, screen, userEvent, waitFor, within } from '../../../test/test-utils';
+import { act, renderWithProviders, screen, userEvent, waitFor, within } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 
 const PNG = 'data:image/png;base64,AAAA';
@@ -170,7 +170,73 @@ describe('the board of a save', () => {
     await openSetup('desk.endstate');
     expect(await screen.findByText('The settings of 1 app can come along')).toBeVisible();
     await bringSettings();
-    expect(screen.getByText('The settings of 1 app come back as they were on 14 Dec')).toBeVisible();
+    expect(screen.getByText('The settings of 1 app come back from the save of 14 Dec')).toBeVisible();
+  });
+
+  it('has "About this save" during the look too, and the dialog stays open when the look ends', async () => {
+    const { end, at, view } = await open();
+    view.rerender(<SetupFlow {...at} isRunning />);
+    await userEvent.click(screen.getByRole('button', { name: 'About this save' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Holds2 apps');
+    view.rerender(<SetupFlow {...at} />);
+    end();
+    await waitFor(() => expect(document.querySelector('[data-testid="setup-flow-apply"]')).not.toBeNull());
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'About this save' })).toHaveFocus());
+  });
+
+  it('copies the save online beside the look, which goes on', async () => {
+    const onPushProfileToCloud = vi.fn();
+    const { end } = await open({ onPushProfileToCloud, hostedBackupSupported: true, hostedBackupSignedIn: true, hostedBackupProviderKind: 'endstate-cloud', hostedBackupSubscriptionStatus: 'active', onOpenHostedBackup: vi.fn() });
+    await aboutSave('Copy it to Endstate Cloud');
+    expect(onPushProfileToCloud).toHaveBeenCalledWith(desk.path, desk.name);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Looking at this computer');
+    end();
+    await startButton();
+  });
+
+  it('ends the look when the person deletes the save during it, and opens the next save at once', async () => {
+    let end = () => {};
+    const held = new Promise<void>((resolve) => { end = resolve; });
+    const onPreview = vi.fn().mockImplementationOnce(async () => { await held; return answer; }).mockResolvedValue(answer);
+    const { at, view } = await open({ profiles: [desk, laptop], onPreview: looks(onPreview) });
+    await aboutSave('Delete it');
+    // The app asks first, and the look goes on until the person says yes.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Looking at this computer');
+    act(() => vi.mocked(at.onDeleteProfile).mock.calls[0][2]!());
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Set up from what?');
+    view.rerender(<SetupFlow {...at} profiles={[laptop]} isRunning liveAppEvents={[event('Example.Notes')]} />);
+
+    await openSetup('laptop.endstate');
+    expect(screen.getByText('Endstate still ends the last look')).toBeVisible();
+    // What the engine still says is about the other save.
+    await waitFor(() => expect(looksOf()).toEqual({ Mixer: 'wait', Notes: 'wait' }));
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    view.rerender(<SetupFlow {...at} profiles={[laptop]} />);
+    end();
+    await startButton();
+    expect(onPreview).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('From “laptop”, saved 14 Dec')).toBeVisible();
+  });
+
+  it('starts no look for a save that the person left before its turn', async () => {
+    let end = () => {};
+    const held = new Promise<void>((resolve) => { end = resolve; });
+    const onPreview = vi.fn().mockImplementationOnce(async () => { await held; return answer; }).mockResolvedValue(answer);
+    await open({ profiles: [desk, laptop], onPreview: looks(onPreview) });
+    const back = () => userEvent.click(screen.getByTestId('setup-flow-back'));
+    await back();
+    await openSetup('laptop.endstate');
+    await back();
+    expect(screen.getByText(/^Endstate still ends the last look/)).toBeVisible();
+    end();
+    await waitFor(() => expect(screen.queryByText(/still ends the last look/)).toBeNull());
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    await openSetup('laptop.endstate');
+    await startButton();
+    expect(onPreview).toHaveBeenCalledTimes(2);
   });
 
   it('says what the save is, and leaves the board when the person deleted the file', async () => {
@@ -178,7 +244,7 @@ describe('the board of a save', () => {
     end();
     await startButton();
     await aboutSave('Delete it');
-    expect(at.onDeleteProfile).toHaveBeenCalledWith(desk.path, desk.name);
+    expect(at.onDeleteProfile).toHaveBeenCalledWith(desk.path, desk.name, expect.any(Function));
     // The app asks first. The board stays until the file is gone.
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('2 apps are ready to install');
     view.rerender(<SetupFlow {...at} profiles={[]} />);

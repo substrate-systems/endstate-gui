@@ -3,6 +3,7 @@ import { contentsOf } from '@/lib/save-contents';
 import { useShowDetails } from '@/lib/use-show-details';
 import { render, screen, userEvent, within } from '@/test/test-utils';
 import type { ProfileInspectionData, ProfileInspectionSettingsApp } from '@/types';
+import { useState } from 'react';
 import { AboutSave } from './about-save';
 
 vi.mock('@/lib/use-show-details', () => ({ useShowDetails: vi.fn(() => false) }));
@@ -27,8 +28,11 @@ const dataOf = (more: Partial<ProfileInspectionData> = {}): ProfileInspectionDat
 });
 
 const about = async (data: ProfileInspectionData | null, more: Partial<Parameters<typeof AboutSave>[0]> = {}) => {
-  render(<AboutSave name="desk" path="C:\Setups\desk.endstate" contents={data ? contentsOf(data) : undefined} actions={[]} {...more} />);
-  await userEvent.click(screen.getByRole('button', { name: 'About this save' }));
+  function Page() {
+    const [open, setOpen] = useState(true);
+    return <AboutSave name="desk" path="C:\Setups\desk.endstate" contents={data ? contentsOf(data) : undefined} actions={[]} open={open} onClose={() => setOpen(false)} {...more} />;
+  }
+  render(<Page />);
   return screen.findByRole('dialog', { name: 'desk' });
 };
 /** The names in a group of the dialog, after a press on its title. */

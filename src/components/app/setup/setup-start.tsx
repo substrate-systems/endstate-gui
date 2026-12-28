@@ -99,7 +99,8 @@ export function SetupStart(props: SetupStartProps) {
           )}
         </>
       ),
-      onOpen: isAway || problem || blocked ? undefined : () => props.onSelect(profile),
+      // Its look waits for the end of the last one, and the person does not.
+      onOpen: isAway || problem || importing || (blocked && !props.finishing) ? undefined : () => props.onSelect(profile),
       action: problem && !isAway && !blocked ? { id: 'delete', label: 'Delete it', danger: true, onPress: () => props.onDelete(profile.path, profile.displayName || profile.name) } : undefined,
     };
   };
@@ -135,7 +136,7 @@ export function SetupStart(props: SetupStartProps) {
           {importing && <p role="status" data-testid="profile-import-progress" className="mt-4 text-center text-[14px] font-medium">Opening the file</p>}
           {!importing && (props.fetching || props.finishing || props.landed) && (
             <p role="status" className="mt-4 break-words text-center text-[14px] font-medium">
-              {props.finishing ? 'Endstate still ends the last look. Then you can choose a save.'
+              {props.finishing ? 'Endstate still ends the last look. You can already choose the next save.'
                 : props.fetching ? `${quotedName(props.fetching)} still comes to this computer. You find it here then.` : `${quotedName(props.landed)} is on this computer now`}
             </p>
           )}

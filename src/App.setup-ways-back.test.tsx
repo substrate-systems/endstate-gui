@@ -42,15 +42,28 @@ it.each(['the first look', 'a look after a choice'])('goes back during %s, and s
   expect(back()).toBeEnabled();
   await user.click(back());
 
-  // The engine does one thing at a time, so the next look waits, and the page says why.
-  expect(await screen.findByText('Endstate still ends the last look. Then you can choose a save.')).toBeVisible();
-  expect(save(/^fresh-pc/)).toBeNull();
-  end();
-  await waitFor(() => expect(save(/^studio/)).toBeVisible());
-  expect(screen.queryByText(/still ends the last look/)).toBeNull();
+  // The engine does one thing at a time, so the next look waits. The person does not.
+  expect(await screen.findByText('Endstate still ends the last look. You can already choose the next save.')).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Set up from what?' })).toBeVisible();
-
   await user.click(save(/^studio/)!);
+  expect(await screen.findByText('Endstate still ends the last look')).toBeVisible();
+  expect(engine.runs.filter(isLook)).toHaveLength(isFirst ? 1 : 2);
+  end();
+  await looked();
+  expect(screen.queryByText(/still ends the last look/)).toBeNull();
+  expect(engine.runs[engine.runs.length - 1]).toContain(OTHER);
+});
+
+it('ends the look when the person deletes the save, before the file goes', async () => {
+  const end = slowLook();
+  const user = await openSetup(App, { looks: false });
+  await user.click(await screen.findByRole('button', { name: 'About this save' }));
+  await user.click(await screen.findByRole('button', { name: 'Delete it' }));
+  await user.click(within(await screen.findByTestId('delete-profile-modal')).getByRole('button', { name: 'Delete' }));
+  expect(await screen.findByRole('heading', { name: 'Set up from what?' })).toBeVisible();
+  expect(await screen.findByText(/still ends the last look/)).toBeVisible();
+  await user.click(save(/^studio/)!);
+  end();
   await looked();
   expect(engine.runs[engine.runs.length - 1]).toContain(OTHER);
 });
@@ -66,7 +79,7 @@ it('starts no run when the person goes back during the look before it', async ()
   expect(await screen.findByText(/still ends the last look/)).toBeVisible();
   end();
 
-  await waitFor(() => expect(save(/^studio/)).toBeVisible());
+  await waitFor(() => expect(screen.queryByText(/still ends the last look/)).toBeNull());
   await new Promise((next) => { setTimeout(next, 50); });
   expect(engine.runs.filter(isRun)).toEqual([]);
   expect(screen.getByRole('heading', { name: 'Set up from what?' })).toBeVisible();

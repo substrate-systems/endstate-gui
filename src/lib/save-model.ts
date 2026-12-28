@@ -204,6 +204,14 @@ export function unreadBy(warning: Pick<CaptureWarning, 'code' | 'source' | 'driv
   return ownEntry(UNREAD, warning.code) ?? null;
 }
 
+/** What was not read here are settings or notes about them, and no app. */
+// nosemgrep: ep-word-set-hint-js -- codes that the engine names, not free text
+const NOT_ABOUT_APPS = new Set(['module_catalog_unavailable', 'settings_catalog_unavailable', 'home_manager_registry_unavailable', 'home_manager_provenance_unavailable', 'desktop_settings_not_read']);
+
+/** Every place with apps has answered, so an app that the look did not find is not here. */
+export const foundAllApps = ({ discovery, warnings }: SaveAnswer): boolean => !discovery?.sources?.some(({ state }) => state === 'failed')
+  && ![...(warnings ?? []), ...(discovery?.warnings ?? [])].some((warning) => unreadBy(warning) !== null && !NOT_ABOUT_APPS.has(warning.code));
+
 // ── The answer ───────────────────────────────────────────────────────────
 
 /** One package manager has two sources, so a package keeps its name when it changes between them. */

@@ -107,7 +107,7 @@ describe('SetupFlow: a save that was just opened', () => {
     renderWithProviders(setupFlow(makeProps({ onDeleteProfile })));
     await openSetup('captured-bundle');
     await aboutSave('Delete it');
-    expect(onDeleteProfile).toHaveBeenCalledWith(importedProfile.path, importedProfile.name);
+    expect(onDeleteProfile).toHaveBeenCalledWith(importedProfile.path, importedProfile.name, expect.any(Function));
   });
 
   it('is still there when the look at it fails, and no import failed', async () => {

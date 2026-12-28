@@ -60,7 +60,7 @@ import { asLeftOut, progressRows, resultRows, stayedOut, versionNews, wasPassed 
 import { SetupChoiceList } from '../setup/setup-choice-list';
 import { SetupFinished } from '../setup/setup-finished';
 import { isLeftByRun, noAnswer } from '../setup/way-back';
-import { AboutSave } from '../setup/about-save';
+import { AboutButton, AboutSave } from '../setup/about-save';
 import { SetupProgress } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
@@ -173,7 +173,8 @@ export interface SetupFlowProps {
   /** Native Tauri drag acceptance owned by App. */
   /** Native file browse (Tauri mode only) */
   onBrowse?: () => void;
-  onDeleteProfile: (path: string, displayName: string) => void;
+  /** `onGoes`: the person said yes, and the file goes now. */
+  onDeleteProfile: (path: string, displayName: string, onGoes?: () => void) => void;
   // Apply flow props
   isRunning: boolean;
   setupProgress: { message: string; detail?: string } | null;
@@ -339,8 +340,11 @@ export function SetupFlow({
   const [fetching, setFetching] = useState<string | null>(null);
   // The name of a save that came after the person went on.
   const [landed, setLanded] = useState<string | null>(null);
-  // The person left a look, and the engine still answers it. Until then no other look can start.
+  // The person left a look, and the engine still answers it. Another look can only start after it.
   const [isEndingLook, setIsEndingLook] = useState(false);
+  // The dialog about the save. It stays open when the look ends.
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const aboutButton = useRef<HTMLButtonElement>(null);
   const [arrived, setArrived] = useState<DiscoveredProfile | null>(null);
   // The last look: what is on screen, and the lists that the engine had for it.
   const [look, setLook] = useState<Look<PreviewResult> | null>(null);
@@ -387,8 +391,10 @@ export function SetupFlow({
   const leftReviewAt = useRef<number | null>(null);
   // Counts the looks, so that the answer of an earlier one changes nothing.
   const lookRef = useRef(0);
-  // A look is on, at the setup or at what can be undone.
-  const isLooking = useRef(false);
+  // How many looks are on, at the setup or at what can be undone. The engine has one of them, and the others wait.
+  const looksOn = useRef(0);
+  // Settles when the newest look has ended.
+  const lastLook = useRef<Promise<void>>(Promise.resolve());
   const moduleDisplayNames = moduleDisplayNameMap(shown?.settings);
   const system = hostOs ? SYSTEM_NAMES[hostOs] : 'this computer';
   // What the saves hold. It only reads them, so it starts no look and needs no choice.
@@ -429,7 +435,7 @@ export function SetupFlow({
   /** The person goes on without the look or the save that they waited for. */
   const leaveLook = useCallback(() => {
     lookRef.current += 1;
-    if (isLooking.current) setIsEndingLook(true);
+    if (looksOn.current > 0) setIsEndingLook(true);
     setComing(null);
   }, []);
 
@@ -446,6 +452,7 @@ export function SetupFlow({
     setIsUndone(false);
     setStep('board');
     setPicks(new Map());
+    setIsAboutOpen(false);
     setPhase('browse');
   }, [leaveLook]);
 
@@ -464,11 +471,21 @@ export function SetupFlow({
   /** Counts a look that starts now, and waits for no save beside it. `ends` is for its end, also when the person left. */
   const startLook = () => {
     const id = lookRef.current += 1;
-    isLooking.current = true;
+    const isActive = () => lookRef.current === id;
+    const before = looksOn.current > 0 ? lastLook.current : null;
+    let settle = () => {};
+    lastLook.current = new Promise((resolve) => { settle = resolve; });
+    looksOn.current += 1;
     setComing(null);
     return {
-      isActive: () => lookRef.current === id,
-      ends: () => { isLooking.current = false; setIsEndingLook(false); },
+      isActive,
+      /** Null when the engine is free. Else the end of the look before, because the engine has no command that stops one. */
+      turn: before && before.then(() => { if (isActive()) setIsEndingLook(false); }),
+      ends: () => {
+        looksOn.current -= 1;
+        if (looksOn.current === 0) setIsEndingLook(false);
+        settle();
+      },
     };
   };
 
@@ -476,8 +493,13 @@ export function SetupFlow({
   const lookWith = async <R,>(
     profile: DiscoveredProfile, again: string, task: (ask: Ask<PreviewResult>) => Promise<R>, matches?: DestinationChoices,
   ): Promise<R | null> => {
-    const { isActive, ends } = startLook();
+    const { isActive, turn, ends } = startLook();
     try {
+      if (turn) {
+        setPhase('previewing');
+        await turn;
+        if (!isActive()) return null;
+      }
       const result = await task(async (scope, file) => {
         setPhase('previewing');
         setHasNews(false);
@@ -651,6 +673,7 @@ export function SetupFlow({
       ...(backendSetup ? { backendSetup } : {}),
     };
     setSetupAnswer(backendSetup);
+    setIsAboutOpen(false);
     setPhase('applying');
     setApplyResult(null);
     setStop(null);
@@ -687,7 +710,7 @@ export function SetupFlow({
    * An answer that nobody can read ends the look with a reason.
    */
   const lookAtUndoWith = async (task: (ask: UndoSources) => Promise<UndoOutlook>, ownRunId?: string) => {
-    const { isActive, ends } = startLook();
+    const { isActive, turn, ends } = startLook();
     const still = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
       if (!isActive()) throw new Error(LEFT_LOOK);
       return call(...args);
@@ -696,6 +719,7 @@ export function SetupFlow({
     setPhase('undo-checking');
     setUndo(null);
     try {
+      if (turn) await turn;
       const outlook = await task({ ...undoSources, revert: still(revert), rollback: rollback && still(rollback), generations: generations && still(generations) });
       if (isActive()) showOutlook({ outlook, ownRunId });
     } catch (error) {
@@ -770,7 +794,7 @@ export function SetupFlow({
   useEffect(() => {
     if (!selectedProfile || deleting.current !== selectedProfile.path || profiles.some(({ path }) => path === selectedProfile.path)) return;
     deleting.current = null;
-    if (phase === 'preview-done' || phase === 'error') handleBackToProfiles();
+    if (phase === 'preview-done' || phase === 'previewing' || phase === 'error') handleBackToProfiles();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each list
   }, [profiles]);
 
@@ -805,6 +829,10 @@ export function SetupFlow({
       : isBoard && step !== 'board' ? () => takePicks(picks)
         : phase.startsWith('undo') ? leaveUndo : handleBackToProfiles;
 
+  // A look only reads, so it stands in the way of nothing that a person does with the file.
+  const about = selectedProfile && <AboutButton ref={aboutButton} disabled={profileImportActive || (isRunning && phase !== 'previewing')} onClick={() => setIsAboutOpen(true)} />;
+  /** The person said yes. The look at a file that goes now is for nobody. */
+  const leaveDeleted = () => { if (looksOn.current > 0) handleBackToProfiles(); };
   /** What a person can do with the file itself. */
   const aboutSave = (profile: DiscoveredProfile) => {
     const { path, displayName, name } = profile;
@@ -817,10 +845,12 @@ export function SetupFlow({
         contents={contents}
         onReadPackages={onReadProfilePackages}
         online={online}
-        disabled={interactionBlocked}
+        button={aboutButton}
+        open={isAboutOpen}
+        onClose={() => setIsAboutOpen(false)}
         actions={[
           ...(canCopy ? [{ id: 'push', label: hostedBackupProviderKind === 'endstate-cloud' ? 'Copy it to Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Copy it to your own service' : 'Copy it online', onPress: () => onPushProfileToCloud!(path, displayName || name) }] : []),
-          { id: 'delete', label: 'Delete it', danger: true, onPress: () => { deleting.current = path; onDeleteProfile(path, displayName || name); } },
+          { id: 'delete', label: 'Delete it', danger: true, onPress: () => { deleting.current = path; onDeleteProfile(path, displayName || name, leaveDeleted); } },
         ]}
       />
     );
@@ -847,7 +877,11 @@ export function SetupFlow({
         />
       );
     }
-    if (!isBoard) return <SetupReady work={lookingWork({ sub: `From ${from}`, contents, events: liveAppEvents, waitsFor })} />;
+    if (!isBoard) return <SetupReady work={lookingWork({
+      sub: `From ${from}`, contents, about,
+      // Until the last look ends, what the engine says is about that one.
+      ...(isEndingLook ? { events: [], waitsFor: 'Endstate still ends the last look' } : { events: liveAppEvents, waitsFor }),
+    })} />;
     if (!look || !shown) return null;
     if (step === 'list') return <SetupChoiceList rows={pickedRows} onUse={(chosen) => takePicks(new Map(chosen.map(([row, id]) => [row.key, id])))} />;
     if (step === 'replace' || step === 'licence') {
@@ -865,7 +899,7 @@ export function SetupFlow({
       <SetupReady
         from={from}
         savedAt={contents?.savedAt}
-        about={selectedProfile && aboutSave(selectedProfile)}
+        about={about}
         system={system}
         rows={pickedRows}
         screen={shown}
@@ -946,6 +980,7 @@ export function SetupFlow({
       )}
 
       {(isBoard || phase === 'previewing' || phase === 'applying') && board()}
+      {selectedProfile && aboutSave(selectedProfile)}
 
       {phase === 'apply-done' && applyResult && look && (
         <SetupFinished
@@ -1107,7 +1142,7 @@ export function SetupFlow({
             <GoButton onClick={() => void checkAgain()}>{stop.again}</GoButton>
             {selectedProfile && choices.restores && stop.message !== FILE_CHANGED && <SideButton onClick={() => chooseSettings(selectedProfile, false)}>Go on without the settings</SideButton>}
             <SideButton onClick={handleBackToProfiles}>Choose another save</SideButton>
-            {selectedProfile && aboutSave(selectedProfile)}
+            {about}
           </StepButtons>
         </Column>
       )}

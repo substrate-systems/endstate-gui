@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { ApplyAction, EndstateCapabilitiesData } from '../src/types';
-import { capabilitiesOf, type FakeSetup } from '../src/test/fake-setup-engine';
+import type { ApplyAction, EndstateCapabilitiesData, ProfileInspectionData } from '../src/types';
+import { capabilitiesOf, type Answer, type FakeSetup } from '../src/test/fake-setup-engine';
 import { installStandInEngine, type Asked, type Choices } from './helpers/stand-in-engine';
 import { installButton, openApp, openSetupOf, setupCounts, setupIsReady, setupResult } from './helpers/ui-mode';
 import { hasWideFont, useWideFont } from './helpers/wide-font';
@@ -36,16 +36,33 @@ function setupWith(choices: Choices): FakeSetup {
   };
 }
 
+/** What the engine says of the file by itself. */
+function contentsOf({ apps, modules = [] }: FakeSetup, manifestPath: string): ProfileInspectionData {
+  const rowOf = (id: string) => `app:${id}`;
+  const withSettings = new Set(modules.flatMap(({ owners }) => owners ?? []));
+  return {
+    profile: { name: 'test-profile', capturedAt: '2026-01-01T12:00:00Z', manifestVersion: 1, manifestPath },
+    summary: { appCount: apps.length, settingsRowCount: modules.length, verifiedSettingsAppCount: modules.length, unidentifiedSettingsRowCount: 0 },
+    apps: apps.map((app) => ({ id: rowOf(app.id!), manifestAppId: app.id!, displayName: app.name!, packageRefs: [], hasSettings: withSettings.has(app.id!) })),
+    settingsApps: modules.map(({ id, name, owners }) => {
+      const appId = rowOf(owners![0]);
+      return { id: `settings:${id}`, displayName: name!, associationStatus: 'included', ownerId: appId, appId, appIncluded: true, packageRefs: [], moduleIds: [id], candidateAppIds: [appId], capturedEntryCount: 1 };
+    }),
+    warnings: [],
+  };
+}
+
 /** The app with the stand-in engine. `change`: what is different on this computer. */
 async function openWithEngine(page: Page, change = (setup: FakeSetup, _args: string[]) => setup): Promise<string[][]> {
   await useWideFont(page);
   const said = capabilitiesOf({ os: 'linux' });
   const undo = { rollback: { supported: true, flags: ['--dry-run', '--to'] }, revert: { supported: true, flags: ['--dry-run'] } };
   const setupOf = ({ choices, args }: Asked) => change(setupWith(choices), args);
-  const calls = await installStandInEngine(page, (asked) => ({ setup: setupOf(asked), capabilities: { ...said, commands: { ...said.commands, ...undo } } as EndstateCapabilitiesData }), {
+  const calls = await installStandInEngine(page, (asked) => ({ setup: setupOf(asked), capabilities: { ...said, commands: { ...said.commands, ...undo }, features: { ...said.features, profileInspection: true } } as EndstateCapabilitiesData }), {
     also: (asked) => {
       const dryRun = asked.args.includes('--dry-run');
       if (asked.command === 'rollback') return { dryRun, removedRefs: setupOf(asked).apps.filter(({ status }) => status === 'to_install').map(({ ref }) => ref), settings: [] };
+      if (asked.command === 'profile' && asked.args[0] === 'inspect') return contentsOf(setupOf(asked), asked.args[1]) as unknown as Answer['data'];
       if (asked.command === 'revert') return { dryRun, results: [], summary: { reverted: 0, skipped: 0, failed: 0 } };
       return undefined;
     },
@@ -309,3 +326,35 @@ test('an app that is done looks done while the others still wait', async ({ page
   await expect.poll(() => colourOf(done)).toEqual({ opacity: '1', filter: 'none' });
   await expect.poll(() => colourOf(page.locator('[data-look=wait]').first())).toEqual({ opacity: '0.3', filter: 'saturate(0.3)' });
 });
+
+for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) {
+  test(`"About this save" keeps its place when the look ends at ${size.width} by ${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openWithEngine(page, (setup) => ({ ...setup, apps: setup.apps.slice(5), own: [] }));
+    await page.evaluate(() => {
+      const places: Array<{ looks: boolean; x: number; y: number }> = (window as any).__places = [];
+      const note = () => {
+        const about = [...document.querySelectorAll('button')].find((one) => one.textContent === 'About this save');
+        if (about) {
+          const { x, y } = about.getBoundingClientRect();
+          places.push({ looks: !document.querySelector('[data-testid=setup-flow-apply]'), x, y });
+        }
+        requestAnimationFrame(note);
+      };
+      note();
+    });
+    // The app has read the file by the time a person presses it.
+    await page.getByTestId('intent-setup').click();
+    const card = page.getByTestId('profile-card-test-profile');
+    await expect(card).toContainText('295 apps');
+    await card.getByRole('button').first().click();
+    await setupIsReady(page);
+    const places: Array<{ looks: boolean; x: number; y: number }> = await page.evaluate(() => (window as any).__places);
+    const during = places.filter(({ looks }) => looks).slice(-1)[0];
+    const after = places.slice(-1)[0];
+    expect(during).toBeDefined();
+    expect(after.looks).toBe(false);
+    expect(Math.abs(after.y - during.y), JSON.stringify({ during, after })).toBeLessThanOrEqual(2);
+    expect(Math.abs(after.x - during.x), JSON.stringify({ during, after })).toBeLessThanOrEqual(12);
+  });
+}

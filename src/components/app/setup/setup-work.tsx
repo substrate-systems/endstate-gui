@@ -7,7 +7,7 @@ import { iconOf } from '@/lib/known-apps';
 import type { SaveContents } from '@/lib/save-contents';
 import { plainName } from '@/lib/setup-text';
 import type { BoardItem } from '../board/item';
-import { Legend } from '../board/parts';
+import { Legend, StepButtons } from '../board/parts';
 import { needsSetup, type AppRow } from './app-rows';
 import { appCount, boardItem, isInRun } from './rows';
 import type { BoardWork } from './setup-board';
@@ -40,10 +40,12 @@ interface LookingAt {
   events: readonly AppEvent[];
   /** Another program that the engine waits for. */
   waitsFor?: string | null;
+  /** The way to what the save is. It is there from the start, so that nobody waits for the look to delete an old save. */
+  about?: ReactNode;
 }
 
 /** The apps of the save at once, and how far the look at this computer is. */
-export function lookingWork({ sub, contents, events, waitsFor }: LookingAt): BoardWork {
+export function lookingWork({ sub, contents, events, waitsFor, about }: LookingAt): BoardWork {
   const { items, seen } = lookedAt(contents, events);
   const total = contents ? items.length : 0;
   return {
@@ -54,7 +56,11 @@ export function lookingWork({ sub, contents, events, waitsFor }: LookingAt): Boa
       <>
         <Legend keep chosen={null} onChoose={() => {}} entries={seen > 0 ? [{ id: 'seen', count: seen, label: total > 0 ? `of ${appCount(total)} looked at` : 'looked at', dot: 'solid', fixed: true }] : []} />
         {!!contents?.data.settingsApps.length && <div className="mt-2 h-[46px] lg:mt-3.5" />}
-        <div className="mt-3 h-11 lg:mt-5 lg:h-[96px]" />
+        <StepButtons>
+          {/* As large as the button that comes here. Its words are no text of the page. */}
+          <span aria-hidden="true" data-label={`Install ${appCount(total)}`} className="invisible inline-flex h-11 px-7 text-[16px] font-semibold before:content-[attr(data-label)] lg:h-12" />
+          {about && <div className="flex justify-center lg:basis-full">{about}</div>}
+        </StepButtons>
       </>
     ),
   };

@@ -16,7 +16,7 @@ import { rememberApps } from '@/lib/known-apps';
 import { DEFAULT_BUNDLE_EXTENSION } from '@/lib/profile-extensions';
 import { accept, compare, forget, newest, nextLook, NOTHING_SEEN, put, tableOf, withKept, type LeftOut, type Seen, type Table } from '@/lib/save-choices';
 import { isSure, namesOf, whatIsKnown, type KnownSave, type SavedTo } from '@/lib/save-known';
-import { exact, lacksOf, packageOf } from '@/lib/save-model';
+import { exact, foundAllApps, lacksOf, packageOf } from '@/lib/save-model';
 import { seenBefore } from '@/lib/manage-model';
 import { formatCount } from '@/lib/pluralize';
 import { cleanName, firstName, freeName, nameProblem } from '@/lib/save-name';
@@ -364,7 +364,8 @@ export function SaveFlow({
       setLeftOut(kept.leftOut);
       setSeen(kept.seen);
       setResult(found);
-      rememberApps(appsOf(whatIsKnown(tableOf(kept.seen, new Set()))));
+      // As in Manage: a look that could not read a place does not replace the last complete one.
+      if (foundAllApps(found)) rememberApps(appsOf(whatIsKnown(tableOf(kept.seen, new Set()))));
       setPhase('ready');
     } catch (failure) {
       setError({ message: messageOf(failure, 'Capture failed'), changed: false });

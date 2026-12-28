@@ -548,12 +548,13 @@ describe('SetupFlow config generations', () => {
     await waitFor(() => expect(onPreview).toHaveBeenCalledTimes(1));
 
     rerender(<SetupFlow {...baseProps} onPreview={looks(onPreview)} resetKey={1} />);
-    expect(screen.getByText('Endstate still ends the last look. Then you can choose a save.')).toBeVisible();
-    expect(() => openSetup('generation-profile')).toThrow();
-    await act(async () => { older.resolve(lookOf('Older')); });
-    expect(screen.queryByText('Older generation app')).toBeNull();
-
+    expect(screen.getByText('Endstate still ends the last look. You can already choose the next save.')).toBeVisible();
+    // The save opens at once, and the engine still has one look.
     await openSetup('generation-profile');
+    expect(screen.getByText('Endstate still ends the last look')).toBeVisible();
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    await act(async () => { older.resolve(lookOf('Older')); });
+    expect(onPreview).toHaveBeenCalledTimes(2);
     await startButton();
     await showList();
     expect(tickOf('Newest generation app')).toBeChecked();

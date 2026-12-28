@@ -331,7 +331,7 @@ describe('SetupFlow — the look at what can be undone', () => {
     await userEvent.click(back());
 
     expect(screen.getByRole('heading', { name: 'Set up from what?' })).toBeVisible();
-    expect(screen.getByText('Endstate still ends the last look. Then you can choose a save.')).toBeVisible();
+    expect(screen.getByText('Endstate still ends the last look. You can already choose the next save.')).toBeVisible();
     end();
     await waitFor(() => expect(screen.queryByText(/still ends the last look/)).toBeNull());
     expect(screen.getByRole('heading', { name: 'Set up from what?' })).toBeVisible();
