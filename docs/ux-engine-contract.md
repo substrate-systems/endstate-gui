@@ -341,7 +341,7 @@ The engine sends the code as a state or a choice, and not as the cause of
 something. A code of its own says the cause:
 
 `action_required`, `fail`, `left_out`, `may_be_left_out`, `nix_user`,
-`no_match`, `no_save`, `not_held`, `not_in_profile`, `not_needed`, `present`,
+`no_save`, `not_held`, `not_in_profile`, `present`,
 `rollback_failed`, `rolled_back`, `skip`, `skipped`, `to_install`, `two_copies`,
 `with_endstate`, `would_configure`
 <!-- codes without a sentence -->

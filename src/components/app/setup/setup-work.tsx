@@ -17,7 +17,7 @@ const lower = (text: string) => text.toLowerCase();
 const byName = (a: BoardItem, b: BoardItem) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
 
 /** The apps of the save. Each is dim until the engine said something about it. Without the save there are only those of the engine. */
-export function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[]): { items: BoardItem[]; seen: number } {
+function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[]): { items: BoardItem[]; seen: number } {
   const apps = events.filter(({ kind }) => !kind || kind === 'app');
   if (!contents) {
     const items = new Map(apps.map(({ app, ref, name }): [string, BoardItem] => {

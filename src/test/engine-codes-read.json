@@ -409,7 +409,6 @@
  ],
  "new_version_unknown": [],
  "nix_user": [],
- "no_match": [],
  "no_package_identity": [
   "= \"No package identity to map onto \" + p.goos"
  ],
@@ -425,7 +424,6 @@
  "not_held": [],
  "not_in_profile": [],
  "not_installed": [],
- "not_needed": [],
  "not_offered": [
   "= \"The source no longer has this version of \" + a.title() + \". Look for updates again.\" + stays"
  ],
