@@ -113,6 +113,7 @@ const REASONS = new Map([...kindReasons('app'), ...Object.entries({
   install_failed: 'It could not be installed.',
   reboot_required: 'The computer has to restart first.',
   version_drift: 'Another version is installed.',
+  version_unknown: 'Endstate could not read which version is installed.',
   not_found: 'Its source has no package with this name.',
   unavailable: 'Its source has no package for this system.',
   unfree: 'This package needs approval for non-free software.',

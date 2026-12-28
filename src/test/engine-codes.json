@@ -1,5 +1,5 @@
 {
- "engine": "2.43.0",
+ "engine": "2.44.0",
  "codes": {
   "account_bound": [],
   "account_unknown": [],
@@ -392,7 +392,9 @@
   ],
   "export_version": [],
   "external_home_manager": [],
-  "fail": [],
+  "fail": [
+   "= driver.StatusFailed"
+  ],
   "failed": [
    "= err.Error()",
    "= gerr.Error()",
@@ -1055,7 +1057,9 @@
   "skip_replacement_conflict": [
    "You left out %s, and the replacement that you chose for %s is the same package. So Endstate installed neither. Take %s back in, or choose another replacement for %s."
   ],
-  "skipped": [],
+  "skipped": [
+   "= driver.StatusSkipped"
+  ],
   "skipped_missing_source": [
    "Not included in the saved setup"
   ],
@@ -1233,7 +1237,6 @@
   "validation_mapping": [],
   "version_changed": [],
   "version_drift": [
-   "= item.Message",
    "= message",
    "Version drift: installed %s, want %s",
    "installed %s, want %s"
@@ -1243,6 +1246,9 @@
   "version_unchanged": [
    "= \"The update of \" + a.title() + \" ended without an error, and there is no new version.\" + stays",
    "= \"The update of \" + a.title() + \" ended without an error, but Endstate could not read which version is installed now.\""
+  ],
+  "version_unknown": [
+   "Installed version is unknown"
   ],
   "winget_details_unavailable": [
    "Winget gave its list of apps, and not the details of each one. Without them, nobody can say which entries of the installed-software list belong to its packages."

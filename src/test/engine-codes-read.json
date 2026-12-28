@@ -225,7 +225,9 @@
  "excluded_settings_kept": [
   "The save keeps the settings of %s, because this stays and uses them too: %s. To leave them out, add %s to --exclude."
  ],
- "fail": [],
+ "fail": [
+  "= driver.StatusFailed"
+ ],
  "failed": [
   "= err.Error()",
   "= gerr.Error()",
@@ -601,7 +603,9 @@
  "skip_name_unused": [
   "Your choices file leaves out %s, but Endstate found no app with that name in this setup. So this choice leaves out nothing."
  ],
- "skipped": [],
+ "skipped": [
+  "= driver.StatusSkipped"
+ ],
  "skipped_missing_source": [
   "Not included in the saved setup"
  ],
@@ -713,7 +717,6 @@
  "user_denied": [],
  "version_changed": [],
  "version_drift": [
-  "= item.Message",
   "= message",
   "Version drift: installed %s, want %s",
   "installed %s, want %s"
@@ -723,6 +726,9 @@
  "version_unchanged": [
   "= \"The update of \" + a.title() + \" ended without an error, and there is no new version.\" + stays",
   "= \"The update of \" + a.title() + \" ended without an error, but Endstate could not read which version is installed now.\""
+ ],
+ "version_unknown": [
+  "Installed version is unknown"
  ],
  "winget_details_unavailable": [
   "Winget gave its list of apps, and not the details of each one. Without them, nobody can say which entries of the installed-software list belong to its packages."
