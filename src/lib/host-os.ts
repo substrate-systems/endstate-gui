@@ -3,6 +3,8 @@ import { createContext, useContext } from 'react';
 /** The OS the engine runs on, as `capabilities.data.platform.os` reports it (Go's GOOS values). */
 export type HostOs = 'windows' | 'linux' | 'darwin';
 
+export const SYSTEM_NAMES: Record<HostOs, string> = { windows: 'Windows', linux: 'Linux', darwin: 'macOS' };
+
 export function hostOsFromCapabilities(os: string | null | undefined): HostOs | null {
   return os === 'windows' || os === 'linux' || os === 'darwin' ? os : null;
 }

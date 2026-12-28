@@ -67,7 +67,6 @@ import { loadSidebarVisible, saveSidebarVisible } from './lib/ui-mode';
 import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow, type SetupPreviewOptions } from './components/app/intent';
 import type { CaptureResult } from './components/app/intent/save-flow';
 import { FlowTools } from './components/app/board/flow-bar';
-import { askOtherSystem, otherSystemsOf, type OtherSystem } from './lib/other-system';
 import { folderInWords, isOnOwnDisk } from './lib/save-name';
 import { ManageScreen } from './components/app/manage';
 import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
@@ -3132,10 +3131,6 @@ function AppContent() {
               }
               onStartCapture={() => captureForSave()}
               onCaptureWithout={captureForSave}
-              onAskOtherSystems={engineSupportsCommandFlag(state.capabilities?.data, 'plan', '--target')
-                ? async (file) => (await Promise.all(otherSystemsOf(hostOs).map((system) => askOtherSystem(settings, file, system).catch(() => null))))
-                    .filter((system): system is OtherSystem => system !== null)
-                : undefined}
               folder={saveFolder && folderInWords(saveFolder)}
               choosesFolder={isTauriRuntime()}
               onIsTaken={isTauriRuntime() ? async (fileName) => {

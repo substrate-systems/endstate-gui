@@ -11,7 +11,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import type { AppEvent } from '@/lib/apply-utils';
 import { whileWorkChanges } from '@/lib/computer-state';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
-import type { OtherSystem } from '@/lib/other-system';
 import { DEFAULT_BUNDLE_EXTENSION } from '@/lib/profile-extensions';
 import { accept, compare, forget, newest, nextLook, NOTHING_SEEN, put, tableOf, withKept, type LeftOut, type Seen, type Table } from '@/lib/save-choices';
 import { isSure, namesOf, whatIsKnown, type SavedTo } from '@/lib/save-known';
@@ -116,8 +115,6 @@ export interface SaveFlowProps {
   onStartCapture: () => Promise<CaptureResult>;
   /** Runs the capture again without these ids. */
   onCaptureWithout: (ids: readonly string[], withoutKept: readonly string[]) => Promise<CaptureResult>;
-  /** What the file does on another system. Absent when the engine cannot say it. */
-  onAskOtherSystems?: (file: string) => Promise<OtherSystem[]>;
   /** The folder of Endstate in words. */
   folder?: string | null;
   /** False in a browser, which decides the folder itself. */
@@ -206,7 +203,6 @@ export function SaveFlow({
   liveAppEvents,
   onStartCapture,
   onCaptureWithout,
-  onAskOtherSystems,
   folder = null,
   choosesFolder = true,
   onIsTaken,
@@ -232,7 +228,6 @@ export function SaveFlow({
   const [phase, setPhase] = useState<Phase>('idle');
   const [result, setResult] = useState<CaptureResult | null>(null);
   const [leftOut, setLeftOut] = useState<LeftOut>(new Set());
-  const [otherSystems, setOtherSystems] = useState<OtherSystem[]>([]);
   const [name, setName] = useState('');
   const [place, setPlace] = useState<SavePlace>('folder');
   /** The name that the folder already has, while the person has not said what to do. */
@@ -249,8 +244,6 @@ export function SaveFlow({
   const restsUntil = useRef(0);
   /** Which look an answer belongs to: an answer that comes after a new look is not about it. */
   const look = useRef(0);
-  /** The look that was asked about another system. */
-  const askedFor = useRef(0);
   /** The person typed the name of the file. */
   const named = useRef(false);
 
@@ -311,7 +304,6 @@ export function SaveFlow({
     setLeftOut(choices());
     setPhase('idle');
     setResult(null);
-    setOtherSystems([]);
     setTaken(null);
     setReceipt(null);
     setError(null);
@@ -369,16 +361,6 @@ export function SaveFlow({
       setPhase('scan-failed');
     }
   });
-
-  // Nice to know. Save never waits for it, and it says nothing when it fails. The engine can say only
-  // after the look that it answers this question.
-  useEffect(() => {
-    const file = result?.outputPath;
-    const mine = look.current;
-    if (!file || !onAskOtherSystems || askedFor.current === mine) return;
-    askedFor.current = mine;
-    void onAskOtherSystems(file).then((systems) => { if (look.current === mine) setOtherSystems(systems); }, () => {});
-  }, [result, onAskOtherSystems]);
 
   // A look that is under way when the person asks began before that too, so it is let go as soon as it ends.
   const answered = useRef(asked);
@@ -569,7 +551,6 @@ export function SaveFlow({
           known={known}
           leftOut={leftOut}
           onLeftOut={choose}
-          otherSystems={otherSystems}
           lines={lines}
         >
           {error && (

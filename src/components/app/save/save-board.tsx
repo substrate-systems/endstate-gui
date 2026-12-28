@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { countsElsewhere, isElsewhere, packagesElsewhere, settingsComeAlong, type Elsewhere, type OtherSystem } from '@/lib/other-system';
 import type { KnownRow, KnownSave } from '@/lib/save-known';
 import { keptOf, put, putSettings, type LeftOut } from '@/lib/save-choices';
 import type { SaveRowKind } from '@/lib/save-model';
@@ -17,7 +16,6 @@ interface SaveBoardProps {
   known: KnownSave;
   leftOut: LeftOut;
   onLeftOut: (leftOut: LeftOut) => void;
-  otherSystems: OtherSystem[];
   /** What the look could not say. */
   lines: readonly Line[];
   /** Below the counts: the name of the file and the button. */
@@ -31,36 +29,23 @@ const GROUPS: Array<{ kind: SaveRowKind; title: string }> = [
 ];
 const inTray = (row: KnownRow) => row.kind === 'app' || row.kind === 'settings-only';
 
-const ELSEWHERE: Array<[Elsewhere, string, string, LegendEntry['dot']]> = [
-  ['installs', 'installs by itself', 'install by themselves', 'solid'],
-  ['choose', 'needs a choice', 'need a choice', 'ring'],
-  ['stays', 'stays behind', 'stay behind', 'faded'],
-  ['unknown', 'not known', 'not known', 'faded'],
-];
-
-const bringsSettings = (row: KnownRow) => row.state === 'in' && (row.settings === 'in' || row.settings === 'part');
 /** Settings that are not saved, or not all. */
 const lacks = (row: KnownRow) => row.state === 'lost' || (row.state === 'in' && (row.settings === 'missing' || row.settings === 'part'));
 const hasSettings = (row: KnownRow) => row.kind === 'app' && row.settings !== 'none' && row.settings !== 'missing';
 
-/** What a filter lets through. `<system>:<group>` stands for another system. */
-function passes(filter: string, row: KnownRow, otherSystems: OtherSystem[]): boolean {
+/** What a filter lets through. */
+function passes(filter: string, row: KnownRow): boolean {
   switch (filter) {
     case 'apps': return row.state === 'in' && row.kind === 'app';
     case 'settings': return row.state === 'in' && hasSettings(row);
     case 'missing': return lacks(row);
     case 'out': return row.state === 'out';
-    default: {
-      const [target, is] = filter.split(':');
-      const system = is && otherSystems.find((candidate) => candidate.target === target);
-      if (!system) return row.state === 'in' && row.kind === filter;
-      return row.kind === 'app' && (is === 'along' ? bringsSettings(row) && settingsComeAlong(system, row.manifestId) === true : row.state === 'in' && isElsewhere(system, row.manifestId) === is);
-    }
+    default: return row.state === 'in' && row.kind === filter;
   }
 }
 
 /** Everything that the save holds, and what the person can leave out of it. */
-export function SaveBoard({ known, leftOut, onLeftOut, otherSystems, lines, children }: SaveBoardProps) {
+export function SaveBoard({ known, leftOut, onLeftOut, lines, children }: SaveBoardProps) {
   const { rows, counts, packages, notes } = known;
   const [view, setView] = useState<View>('icons');
   const [search, setSearch] = useState('');
@@ -68,12 +53,12 @@ export function SaveBoard({ known, leftOut, onLeftOut, otherSystems, lines, chil
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   // A filter ends when nothing is left in it, for example after everything came back.
-  const filter = chosen && rows.some((row) => passes(chosen, row, otherSystems)) ? chosen : null;
+  const filter = chosen && rows.some((row) => passes(chosen, row)) ? chosen : null;
   const missing = rows.filter(lacks).length;
   const words = search.trim().toLowerCase();
   const found = useMemo(
-    () => new Set(rows.filter((row) => (!filter || passes(filter, row, otherSystems)) && (!words || row.name.toLowerCase().includes(words) || !!row.package?.toLowerCase().includes(words))).map((row) => row.key)),
-    [rows, filter, otherSystems, words],
+    () => new Set(rows.filter((row) => (!filter || passes(filter, row)) && (!words || row.name.toLowerCase().includes(words) || !!row.package?.toLowerCase().includes(words))).map((row) => row.key)),
+    [rows, filter, words],
   );
   const narrowed = !!filter || !!words;
 
@@ -155,24 +140,10 @@ export function SaveBoard({ known, leftOut, onLeftOut, otherSystems, lines, chil
         <MoreNotes lines={lines} notes={notes} />
       </Legend>
       <SaveLines lines={lines} />
-      {otherSystems.map((system) => {
-        const there = countsElsewhere(rows.filter((row) => row.kind === 'app' && row.state === 'in').map((row) => row.manifestId), system);
-        const packaged = packagesElsewhere(packages, system);
-        const settings = rows.filter((row) => row.kind === 'app' && bringsSettings(row)).map((row) => settingsComeAlong(system, row.manifestId));
-        const along = settings.filter((comes) => comes === true).length;
-        const entries: LegendEntry[] = ELSEWHERE.filter(([is]) => there[is] > 0).map(([is, one, many, dot]) => ({ id: `${system.target}:${is}`, count: there[is], label: there[is] === 1 ? one : many, dot }));
-        // Most settings stay in the file on another system, so the number is there also when it is 0.
-        if (settings.length > 0 && !settings.includes(null)) {
-          entries.push({ id: `${system.target}:along`, count: along, label: along === 1 ? 'brings its settings' : 'bring their settings', dot: 'soft', fixed: along === 0 });
-        }
-        entries.push(...ELSEWHERE.filter(([is]) => packaged[is] > 0).map(([is, one, many, dot]) => ({ id: `${system.target}:packages:${is}`, count: packaged[is], label: packaged[is] === 1 ? `package ${one}` : `packages ${many}`, dot, fixed: true })));
-        return <Legend key={system.target} title={`On ${system.name}`} entries={entries} chosen={filter} onChoose={setFilter} />;
-      })}
       {children}
       {open && (
         <SaveCard
           row={open}
-          otherSystems={otherSystems}
           onToggle={(row) => turn(row.key)}
           onToggleSettings={(row) => onLeftOut(putSettings(leftOut, row, row.settings === 'out' || row.isSome))}
           onToggleKept={({ kept }) => kept && onLeftOut(kept.modules.reduce((out, module) => put(out, keptOf(module), !kept.on), leftOut))}

@@ -40,8 +40,6 @@ export interface SaveRow {
   maker?: string;
   version?: string;
   icon?: string;
-  /** The app in the list that the save writes. */
-  manifestId?: string;
 }
 
 export interface Preference { module: string; id: string }
@@ -233,7 +231,7 @@ function readApp(app: CapturedApp): SaveRow {
     preferences: [...listed(app.settingIdsByModule), ...listed(app.keepsSettingIds)],
     package: source && oneLine(packageOf(excludeId)), source,
     foundBy: [...new Set(managersOf([excludeId, ...names]).map(sourceName))].join(' and ') || 'Its program, not a package manager',
-    maker: oneLine(app.maker) || undefined, version: oneLine(app.version) || undefined, icon: pngOnly(app.icon), manifestId: app.manifestId || undefined,
+    maker: oneLine(app.maker) || undefined, version: oneLine(app.version) || undefined, icon: pngOnly(app.icon),
   };
 }
 

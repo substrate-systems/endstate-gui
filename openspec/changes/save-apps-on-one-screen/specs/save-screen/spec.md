@@ -395,27 +395,13 @@ An app in a new look SHALL be the same app when its `excludeId` is the same. Oth
 - **AND** the same holds for one of them that only a later look shows
 - **AND** when a wanted app is here only as apps that another choice leaves out, a line names these apps
 
-### Requirement: The screen says what another system gets
+### Requirement: Another system is no part of a save
 
-When `commands.plan.flags` lists `--target`, the screen SHALL ask `plan --target` for the other operating system about the file of the scan, and SHALL show how many apps install by themselves, need a choice there or stay behind. It SHALL also say how many apps bring their settings there, when the engine says it for each of them, also when that number is 0. Each app's card SHALL say the same for the app. An app without a known answer SHALL count as not known.
+The screen SHALL say nothing about an operating system that the person did not name, and SHALL NOT ask the engine about one. Set up SHALL say what an app does on the computer that it runs on.
 
-#### Scenario: The other system is asked
-- **GIVEN** a Windows computer
-- **WHEN** the scan is finished
-- **THEN** `plan --target linux` runs with the file of the scan
-- **AND** the counts carry the name of the system in the answer's `target`
-
-#### Scenario: No answer
-- **WHEN** the engine does not list the option or the command fails
-- **THEN** the screen shows nothing about another system, and Save works as usual
-
-### Requirement: The numbers of the other system hold all of the save
-
-The numbers of the other system SHALL hold only what Save would write. The packages of the distribution SHALL have numbers of their own there, and those in `unmapped` SHALL count as not known.
-
-#### Scenario: Packages without a known place
-- **WHEN** `unmapped` of the plan holds packages of the save
-- **THEN** the screen says how many packages are not known on the other system
+#### Scenario: A save on Windows
+- **WHEN** the look is finished, or a person opens the card of an app
+- **THEN** no text names another operating system, and no `plan` runs
 
 ### Requirement: The person names the file and its place
 

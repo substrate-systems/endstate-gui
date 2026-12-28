@@ -3,7 +3,6 @@ import { act, fireEvent, screen, userEvent, waitFor, within } from '../../../tes
 import { answerOf, app, module } from '../../../test/save-answer';
 import { capture, closeCard, openApp, openSave, renderSave, rested, saveButton, saveNow } from '../../../test/save-flow';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
-import { readOtherSystem } from '@/lib/other-system';
 import { SaveFlow } from './save-flow';
 
 const never = () => new Promise<never>(() => {});
@@ -294,46 +293,6 @@ describe('leaving things out', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe('another system', () => {
-  const linux = readOtherSystem({
-    target: 'linux',
-    actions: [
-      { id: 'example-notes', plannedAction: 'install' },
-      { id: 'example-mail', plannedAction: 'skip', mapping: { outcome: 'stand_in', suggestions: [{ id: 'a', name: 'A', note: '' }] } as never },
-    ],
-    modules: [
-      { moduleId: 'apps.notes', displayName: 'Notes', appIds: ['example-notes'], files: 'restored' },
-      { moduleId: 'apps.mail', displayName: 'Mail', appIds: ['example-mail'], files: 'stays' },
-    ],
-  })!;
-
-  it('says how many apps install there, and the same on each card', async () => {
-    const onAskOtherSystems = vi.fn().mockResolvedValue([linux]);
-    await openSave({ onAskOtherSystems });
-    expect(onAskOtherSystems).toHaveBeenCalledWith('C:\\cache\\capture.endstate');
-    const counts = await screen.findByRole('group', { name: 'On Linux' });
-    expect(counts).toHaveTextContent('1 installs by itself');
-    expect(counts).toHaveTextContent('1 needs a choice');
-    expect(counts).toHaveTextContent('1 not known');
-    expect(counts).toHaveTextContent('1 brings its settings');
-    const card = openApp('Notes');
-    expect(card.getByText('Installs by itself')).toBeVisible();
-    expect(card.getByText('Come along')).toBeVisible();
-  });
-
-  it('gives no number of settings when the engine does not say it for each app', async () => {
-    const settings = new Map([...linux.settings].filter(([id]) => id !== 'example-mail'));
-    await openSave({ onAskOtherSystems: vi.fn().mockResolvedValue([{ ...linux, settings }]) });
-    expect(await screen.findByRole('group', { name: 'On Linux' })).not.toHaveTextContent(/settings/);
-  });
-
-  it('says nothing and saves as usual when the engine has no answer', async () => {
-    await openSave({ onAskOtherSystems: vi.fn().mockRejectedValue(new Error('no catalogue')) });
-    expect(screen.queryByRole('group', { name: /^On / })).toBeNull();
-    await saveNow();
   });
 });
 
