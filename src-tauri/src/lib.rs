@@ -913,6 +913,8 @@ pub fn run() {
                 .inner_size(800.0, 600.0)
                 .resizable(true)
                 .fullscreen(false)
+                // `--background` of the page, so that the window is never white before the page is there.
+                .background_color(tauri::window::Color(16, 15, 15, 255))
                 .build()?;
             Ok(())
         })
