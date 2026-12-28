@@ -270,6 +270,15 @@ describe('SetupFlow one-time setup', () => {
     expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['browser', 'editor', 'player'], everyApp: true, manifestHash: 'the-file', selectedModules: [] });
   });
 
+  it('looks again when something waits before the setup, also before the first run', async () => {
+    const message = 'A downloaded system update waits, so the one-time setup cannot start. Run `sudo dnf5 offline reboot` in a terminal to install the update, then try again.';
+    const { onPreview } = await openPreview({ previewResult: preview({ actions: WAITING, warnings: [setupWarning('backend_setup_blocked', message)] }) });
+
+    expect(setupRegion()).toHaveTextContent('A downloaded system update waits');
+    await userEvent.click(within(setupRegion()).getByRole('button', { name: 'Check again' }));
+    expect(onPreview).toHaveBeenCalledTimes(2);
+  });
+
   it('says that the setup is running until the first program row arrives', async () => {
     const running = 'Running the one-time setup. This can take several minutes.';
     const onPreview = looks(vi.fn().mockResolvedValue(preview()));

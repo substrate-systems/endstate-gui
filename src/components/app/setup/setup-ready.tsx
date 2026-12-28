@@ -384,7 +384,7 @@ export function SetupReady(props: SetupReadyProps) {
         <BackendSetupNotice setup={backendSetup} shown={waiting.filter(({ ticked }) => ticked !== false).map(({ action, name }) => ({ id: action.id, name }))}>
           {asksForSetup && !hasOther && !blocked && !failed && <p>Choose “Set up and install” to continue.</p>}
           {/* The button below does the same. */}
-          {backendSetup.state === 'needs-terminal' && !canCheck && <Button variant="secondary" size="sm" className="rounded-full" disabled={busy || blocked} onClick={onLookAgain}>Check again</Button>}
+          {(backendSetup.state === 'needs-terminal' || backendSetup.state === 'blocked') && !canCheck && <Button variant="secondary" size="sm" className="rounded-full" disabled={busy || blocked} onClick={onLookAgain}>Check again</Button>}
         </BackendSetupNotice>
       )}
     </SetupBoard>
