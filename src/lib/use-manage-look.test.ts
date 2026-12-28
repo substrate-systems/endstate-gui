@@ -208,6 +208,19 @@ describe('the look at this computer', () => {
     expect(renderHook(useKnownApps).result.current.apps.map(({ name }) => name)).toEqual(['Example Notes']);
   });
 
+  it('keeps the programs that the answer does not have, and their icons, until the next look', async () => {
+    const { result } = open();
+    const icon = 'data:image/png;base64,iVBORw0KGgo=';
+    const named = (more: object) => calls[0].event({ version: 1, runId: 'r', timestamp: 't', event: 'installed-app', ...more } as never);
+    act(() => { named({ name: 'Example Notes' }); named({ name: 'Harbour Scanner', maker: 'Harbour', appVersion: '2.0' }); named({ name: 'Endstate' }); named({ name: 'Example Notes', icon }); });
+    await act(async () => calls[0].answer(SCAN));
+    const apps = result.current.look!.apps;
+    expect(apps).toMatchObject({ answer: { programs: [{ name: 'Harbour Scanner', maker: 'Harbour', version: '2.0' }] } });
+    expect(apps.phase === 'answered' && apps.answer.apps.find(({ name }) => name === 'Example Notes')?.icon).toBe(icon);
+    // They are no apps of the engine, so no other screen gets them.
+    expect(renderHook(useKnownApps).result.current.apps.map(({ name }) => name)).not.toContain('Harbour Scanner');
+  });
+
   it('gives the updates of a package manager while another one still looks', async () => {
     const { result, onChecked } = open();
     await act(async () => calls[0].answer(SCAN));

@@ -8,6 +8,7 @@
  * Names, makers and versions are text of other programs, so they come out on one line and short.
  */
 
+import type { Program } from './seen-programs';
 import { appKey, AnswerShapeError, fields, isCount, isFields, isTime, nameOf, rows, shown, time, word, type Fields } from './answer-shape';
 import { shortName } from './setup-text';
 import type { UpdatesEvent } from './streaming-events';
@@ -80,6 +81,8 @@ export interface CutOff {
 
 export interface ScanAnswer {
   apps: ScannedApp[];
+  /** What Windows named during the look and the answer does not have. No number counts these. */
+  programs?: Program[];
   /** Absent when the scan had no save to compare with. */
   changes?: ScanChanges;
   sources: SourceAnswer[];

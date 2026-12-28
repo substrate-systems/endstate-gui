@@ -164,7 +164,9 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   } : null), [isComing, soFar]);
 
   const isRanked = !!shown && (shown.updates.phase !== 'looking' || !!shown.updates.soFar);
-  const ordered = useKeptOrder(come?.rows ?? known?.rows ?? NO_ROWS, isRanked, open, isPartRow);
+  /** The apps, and behind them the programs that nobody knows more about. */
+  const found = useMemo(() => (known?.programs.length ? [...known.rows, ...known.programs] : known?.rows), [known]);
+  const ordered = useKeptOrder(come?.rows ?? found ?? NO_ROWS, isRanked, open, isPartRow);
   const rows = known ? ordered : NO_ROWS;
   const coming = come && { ...come, rows: ordered };
   const visible = useMemo(() => filterRows(rows, filter, query), [rows, filter, query]);

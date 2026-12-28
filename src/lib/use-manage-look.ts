@@ -8,13 +8,15 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { AppSettings } from '../settings';
 import { askEngine, EngineSaidNo, problemOf, waitOf, type LongInstaller, type Wait } from './ask-engine';
 import { computerState, useComputerState } from './computer-state';
 import type { LastUpdateCheck } from './last-update-check';
-import { forgetPrograms, noteProgram, rememberApps } from './known-apps';
+import { forgetPrograms, iconOf, noteProgram, programsSeen, rememberApps } from './known-apps';
 import { joinUpdates, parseScan, parseUpdates, type ScanAnswer, type UpdatesSoFar } from './manage-answer';
 import { whatIsKnown, type KeptSaves, type LookForUpdates } from './manage-known';
+import { withPrograms } from './seen-programs';
 import { oneLine } from './setup-text';
 import { isInstalledAppEvent, isUpdatesEvent, type StreamingEvent } from './streaming-events';
 import { listSaves, refreshSave } from './use-saves';
@@ -119,7 +121,8 @@ export function useManageLook(input: ManageLookInput) {
         set({ kept, save });
         const scanned = await scan(settings, save, (waiting) => set({ apps: { phase: 'scanning', waiting } }));
         // Without the list nobody knows the save to compare with.
-        set({ apps: scanned.phase === 'answered' && kept?.problem ? { ...scanned, saveError: kept.problem.message } : scanned });
+        // Shown before `rememberApps`, or the screen would go back to the apps of the last look for one frame.
+        flushSync(() => set({ apps: scanned.phase === 'answered' && kept?.problem ? { ...scanned, saveError: kept.problem.message } : scanned }));
         if (scanned.phase !== 'answered') return;
         scannedAt.current = Date.now();
         const { apps, sources } = scanned.answer;
@@ -206,7 +209,7 @@ async function saveByItself(settings: AppSettings, kept: KeptSaves): Promise<Kep
 async function scan(settings: AppSettings, save: string, onWait: OnWait): Promise<LookAtApps> {
   const run = (args: string[]) => ask(settings, 'scan', args, parseScan, onWait, (event) => { if (isInstalledAppEvent(event)) noteProgram(event); });
   const answered = (answer: ScanAnswer, saveError?: string): LookAtApps =>
-    ({ phase: 'answered', answer, ...(saveError === undefined ? {} : { saveError }) });
+    ({ phase: 'answered', answer: withPrograms(answer, programsSeen(), ({ ref, name }) => iconOf({ refs: [ref], name })), ...(saveError === undefined ? {} : { saveError }) });
   try {
     if (!save) return answered(await run([]));
     try {

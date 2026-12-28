@@ -503,6 +503,9 @@ has every group with its words.
   of those of today.
 - **“Parts and drivers”** are what a computer has beside apps, such as Windows updates. They stand after the apps, and
   each says its state.
+- **“Also on this computer”** are the programs that Windows names and that the answer of the engine does not have. They
+  stand after everything else in Manage, are in no number, and their card says “Not checked”. When there are only these,
+  the title is “No apps from a package manager”.
 
 #### The Save screen (what is in the file)
 

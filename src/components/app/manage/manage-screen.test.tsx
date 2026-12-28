@@ -472,3 +472,32 @@ it('has no button for anything that this screen cannot do yet', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'List' }));
   expect(names().filter((name) => forbidden.test(name) && name !== 'Updates')).toEqual([]);
 });
+
+it('keeps each program that a person saw during the look, also when the answer does not have it', async () => {
+  const removed: string[] = [];
+  const watch = new MutationObserver((changes) => changes.forEach(({ removedNodes }) => removedNodes.forEach((node) => {
+    // A tile that gets another place is taken out and put back.
+    if (node instanceof HTMLElement && node.dataset.app && !node.isConnected) removed.push(node.dataset.app);
+  })));
+  watch.observe(document.body, { childList: true, subtree: true });
+  (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+    runEndstateStreaming: async (settings: any, command: string, args: string[], onOutput: any, options: any) => {
+      if (command === 'scan') {
+        for (const name of ['Cedar Notes', 'Harbour Scanner']) options.onNdjsonEvent({ version: 1, runId: 'r', timestamp: 't', event: 'installed-app', name });
+        await screen.findByText('Finding your apps');
+        await waitFor(() => expect(document.querySelectorAll('[data-app]')).toHaveLength(2));
+      }
+      return runEndstateStreaming(settings, command, args, onOutput, options);
+    },
+  };
+  try {
+    open('usual');
+    await heading('7 apps can be updated');
+    expect(removed).toEqual([]);
+    expect(screen.getAllByRole('button', { name: /^Cedar Notes/ })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: /^Harbour Scanner/ }));
+    expect(within(await screen.findByRole('dialog', { name: 'Harbour Scanner' })).getAllByText('Not checked')).not.toHaveLength(0);
+  } finally {
+    watch.disconnect();
+  }
+});

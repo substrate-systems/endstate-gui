@@ -316,6 +316,8 @@ export interface WaitingEvent extends BaseStreamingEvent {
 export interface InstalledAppEvent extends BaseStreamingEvent {
   event: 'installed-app';
   name: string;
+  appVersion?: string;
+  maker?: string;
   icon?: string;
 }
 

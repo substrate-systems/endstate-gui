@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from 'react';
 import { Store } from '@tauri-apps/plugin-store';
 import { pngOnly } from './png-icon';
+import type { Program } from './seen-programs';
 import { oneLine } from './setup-text';
 import { isTauriRuntime } from './tauri-bridge';
 
@@ -66,11 +67,18 @@ function become(next: KnownApps) {
 /** The programs that the look under way has seen already, by name. Its answer or its first app says more, and ends them. */
 let programs: ReadonlyMap<string, string | undefined> = new Map();
 let coming: Map<string, string | undefined> | null = null;
+/** The same with their versions and makers, for the end of the look. */
+const seen = new Map<string, Program>();
 
 /** Some hundred of these come at once, so the screen hears of them together. */
-export function noteProgram({ name, icon }: { name: string; icon?: string }): void {
+export function noteProgram({ name, icon, maker, appVersion }: { name: string; icon?: string; maker?: string; appVersion?: string }): void {
   const plain = oneLine(name);
-  if (!plain) return;
+  // Endstate is no app of its own lists.
+  if (!plain || plain === 'Endstate') return;
+  seen.set(plain, {
+    name: plain, icon: pngOnly(icon) ?? seen.get(plain)?.icon,
+    ...(typeof maker === 'string' && oneLine(maker) && { maker: oneLine(maker) }), ...(typeof appVersion === 'string' && oneLine(appVersion) && { version: oneLine(appVersion) }),
+  });
   if (!coming) {
     coming = new Map(programs);
     setTimeout(() => {
@@ -83,9 +91,13 @@ export function noteProgram({ name, icon }: { name: string; icon?: string }): vo
   coming.set(plain, pngOnly(icon) ?? coming.get(plain));
 }
 
+/** Every program that the look has named. */
+export const programsSeen = (): Program[] => [...seen.values()];
+
 /** A look begins. */
 export function forgetPrograms(): void {
   coming = null;
+  seen.clear();
   if (programs.size > 0) programs = new Map();
   for (const listener of listeners) listener();
 }

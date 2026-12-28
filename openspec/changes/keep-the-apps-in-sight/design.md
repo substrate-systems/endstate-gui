@@ -16,7 +16,7 @@ The board works out the place of each icon and moves the tile there with the ani
 
 The last look is not what is here now. So its apps are dim, one line says when Endstate found them, and no number counts them. An app that is gone since then goes with the answer. The last look is kept in a file of the app. When it cannot be read or written, a look begins with nothing.
 
-An `installed-app` event says that a program is here, and not that a save holds it. Such a tile is bright and has no number. The first `item` event ends them, except those that the engine then names.
+An `installed-app` event says that a program is here, and not that a save holds it. Such a tile is bright and has no number. In Save the first `item` event ends them, except those that the engine then names. In Manage a person can look at them for longer, so they stay (`src/lib/seen-programs.ts`). A program is the same as an app of the answer when their names are equal without the version, the processor and what stands in brackets, or when their versions are equal and one name has the words of the other. Everything else stays apart: two tiles for one app are better than an app that vanishes.
 
 ### Apps that come at once show one after the other
 
