@@ -186,12 +186,20 @@ pub fn cleanup_capture_cache() -> Result<(), String> {
     if let Ok(entries) = fs::read_dir(&cache_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_file() {
+            if path.is_file() && !holds_recovery_key(&path) {
                 let _ = fs::remove_file(&path);
             }
         }
     }
     Ok(())
+}
+
+/// A sign-up that ended before the person saved the key leaves its file here (sign-up-form.tsx), and it
+/// can be the only key of the account. The dialog that shows the key removes the file.
+fn holds_recovery_key(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("recovery-") && name.ends_with(".txt"))
 }
 
 /// A folder that a person chose for their setups must be a full path on this
@@ -3548,5 +3556,20 @@ mod external_target_tests {
             web_link("HTTPS://Example.COM").as_deref(),
             Some("https://example.com/")
         );
+    }
+}
+
+#[cfg(test)]
+mod capture_cache_tests {
+    use super::holds_recovery_key;
+    use std::path::Path;
+
+    #[test]
+    fn only_the_file_of_a_sign_up_stays() {
+        assert!(holds_recovery_key(Path::new(
+            "/cache/recovery-1730000000000-a1b2c3.txt"
+        )));
+        assert!(!holds_recovery_key(Path::new("/cache/work.endstate")));
+        assert!(!holds_recovery_key(Path::new("/cache/recovery-1.jsonc")));
     }
 }
