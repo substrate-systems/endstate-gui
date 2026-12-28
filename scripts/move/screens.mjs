@@ -31,7 +31,7 @@ const findNamed = (session, selector, words) => session.findBy(`${HELPERS}
   return found ?? null;`, selector, pattern(words).source, pattern(words).flags);
 
 // Clicks what `find` finds. Something can move or cover it between the two, and then the click did nothing and the next one counts.
-const clickOn = (session, what, find, timeoutMs = MINUTE) => waitUntil(what, async () => {
+export const clickOn = (session, what, find, timeoutMs = MINUTE) => waitUntil(what, async () => {
   const element = await find();
   if (!element) return false;
   await session.click(element).catch((error) => {

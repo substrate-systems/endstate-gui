@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { AppSession, sleep, startDriver, windowsApp } from '../linux-webdriver.mjs';
-import { headingOf, installButton, isOn, keepEvidence, MINUTE, namesOf, press, pressTestId, undo } from './screens.mjs';
+import { clickOn, headingOf, installButton, isOn, keepEvidence, MINUTE, namesOf, press, pressTestId, undo } from './screens.mjs';
 
 const { values: options } = parseArgs({ options: { app: { type: 'string' }, driver: { type: 'string' }, out: { type: 'string' }, limits: { type: 'string' }, entries: { type: 'string', default: '120' } } });
 if (!options.app || !options.driver || !options.out) {
@@ -158,11 +158,13 @@ try {
   const save = readdirSync(folder).find((name) => name.endsWith('.endstate'));
   const old = join(folder, 'an-old-one.endstate');
   copyFileSync(join(folder, save), old);
-  const card = (name) => session.findBy(`return document.querySelector('[data-testid="profile-card-' + arguments[0] + '"] button');`, name);
+  // A person copies a file in another window, and the app reads the folder again when they come back.
+  await session.read("window.dispatchEvent(new Event('focus'));");
+  const openCard = (name) => clickOn(session, `the save ${name}`, () => session.findBy(`return document.querySelector('[data-testid="profile-card-' + arguments[0] + '"] button:not([disabled])');`, name));
   await walk('delete-in-look', async () => {
     await pressTestId(session, 'intent-setup');
     await sleep(1500);
-    await session.click(await card('an-old-one'));
+    await openCard('an-old-one');
     await press(session, 'About this save');
     await press(session, 'Delete it');
     fact('the app still looks when the person deletes the save', !(await looked()));
@@ -172,7 +174,7 @@ try {
   fact('the other save is still there', existsSync(join(folder, save)));
   await walk('open-after-delete', async () => {
     await sleep(500);
-    await session.click(await card(save.replace(/\.endstate$/, '')));
+    await openCard(save.replace(/\.endstate$/, ''));
   }, looked);
 
   // The update starts while a slow package manager may still look. The walk ends with the start of it.
