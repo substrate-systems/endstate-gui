@@ -6,7 +6,7 @@ import { placeText } from './restore-entries';
 import { appModuleKey } from './settings-kind';
 
 /** With these reasons nothing is left to do, so the engine still calls the run complete. */
-const AS_IT_IS: ReadonlySet<string> = new Set(['no_place_on_this_system', 'not_saved']);
+const AS_IT_IS: ReadonlySet<string> = new Set(['no_place_on_this_system', 'not_saved', 'kept_only']);
 /** The engine calls a run done in part because of this. */
 export const isLeftToDo = ({ reason }: StayingItem): boolean => !AS_IT_IS.has(reason);
 

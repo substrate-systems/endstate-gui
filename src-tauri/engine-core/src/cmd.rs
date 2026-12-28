@@ -175,23 +175,34 @@ pub fn delete_file_silent(path: &str) -> Result<(), String> {
     fs::remove_file(p).map_err(|e| format!("Failed to delete file: {}", e))
 }
 
-pub fn cleanup_capture_cache() -> Result<(), String> {
-    let cache_dir = match capture_cache_dir() {
-        Some(d) => d,
-        None => return Ok(()),
-    };
-    if !cache_dir.exists() {
-        return Ok(());
-    }
-    if let Ok(entries) = fs::read_dir(&cache_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_file() {
-                let _ = fs::remove_file(&path);
-            }
+/// Removes what earlier runs left, and answers with the files that hold a recovery key: those stay.
+pub fn cleanup_capture_cache() -> Vec<String> {
+    capture_cache_dir().map_or_else(Vec::new, |folder| clean_cache(&folder))
+}
+
+fn clean_cache(folder: &Path) -> Vec<String> {
+    let mut kept = Vec::new();
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        if holds_recovery_key(&path) {
+            kept.push(path.to_string_lossy().into_owned());
+        } else {
+            let _ = fs::remove_file(&path);
         }
     }
-    Ok(())
+    kept.sort();
+    kept
+}
+
+/// A sign-up that ended before the person saved the key leaves its file here (sign-up-form.tsx), and it
+/// can be the only key of the account. The dialog that shows the key removes the file.
+fn holds_recovery_key(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("recovery-") && name.ends_with(".txt"))
 }
 
 /// A folder that a person chose for their setups must be a full path on this
@@ -3548,5 +3559,29 @@ mod external_target_tests {
             web_link("HTTPS://Example.COM").as_deref(),
             Some("https://example.com/")
         );
+    }
+}
+
+#[cfg(test)]
+mod capture_cache_tests {
+    use super::clean_cache;
+    use std::fs;
+
+    #[test]
+    fn only_the_file_of_a_sign_up_stays_and_is_named() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = |name: &str| folder.path().join(name);
+        for name in [
+            "recovery-1730000000000-a1b2c3.txt",
+            "work.endstate",
+            "recovery-1.jsonc",
+        ] {
+            fs::write(path(name), "x").unwrap();
+        }
+        let key = path("recovery-1730000000000-a1b2c3.txt");
+        assert_eq!(clean_cache(folder.path()), [key.to_string_lossy()]);
+        assert!(key.exists());
+        assert!(!path("work.endstate").exists() && !path("recovery-1.jsonc").exists());
+        assert!(clean_cache(&path("missing")).is_empty());
     }
 }

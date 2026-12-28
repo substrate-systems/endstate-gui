@@ -13,7 +13,7 @@ import { whileWorkChanges } from '@/lib/computer-state';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
 import type { OtherSystem } from '@/lib/other-system';
 import { DEFAULT_BUNDLE_EXTENSION } from '@/lib/profile-extensions';
-import { accept, compare, forget, newest, nextLook, NOTHING_SEEN, put, tableOf, type LeftOut, type Seen, type Table } from '@/lib/save-choices';
+import { accept, compare, forget, newest, nextLook, NOTHING_SEEN, put, tableOf, withKept, type LeftOut, type Seen, type Table } from '@/lib/save-choices';
 import { isSure, namesOf, whatIsKnown, type SavedTo } from '@/lib/save-known';
 import { lacksOf } from '@/lib/save-model';
 import { cleanName, firstName, freeName, nameProblem } from '@/lib/save-name';
@@ -115,7 +115,7 @@ export interface SaveFlowProps {
   liveAppEvents: AppEvent[];
   onStartCapture: () => Promise<CaptureResult>;
   /** Runs the capture again without these ids. */
-  onCaptureWithout: (ids: readonly string[]) => Promise<CaptureResult>;
+  onCaptureWithout: (ids: readonly string[], withoutKept: readonly string[]) => Promise<CaptureResult>;
   /** What the file does on another system. Absent when the engine cannot say it. */
   onAskOtherSystems?: (file: string) => Promise<OtherSystem[]>;
   /** The folder of Endstate in words. */
@@ -172,7 +172,6 @@ export interface SaveFlowProps {
 
 /** The package manager locks its database for a moment after a look. */
 const REST_AFTER_SCAN = 5_000;
-const NOTHING: LeftOut = new Set();
 const NO_FILE = 'Nothing was written.';
 const NOT_READY = 'Not ready';
 const BACKUP_WORDS = { idle: null, 'backing-up': 'Backing up…', 'backed-up': 'Backed up', paused: 'The automatic backup is paused' };
@@ -232,7 +231,7 @@ export function SaveFlow({
 }: SaveFlowProps) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [result, setResult] = useState<CaptureResult | null>(null);
-  const [leftOut, setLeftOut] = useState<LeftOut>(NOTHING);
+  const [leftOut, setLeftOut] = useState<LeftOut>(new Set());
   const [otherSystems, setOtherSystems] = useState<OtherSystem[]>([]);
   const [name, setName] = useState('');
   const [place, setPlace] = useState<SavePlace>('folder');
@@ -304,9 +303,12 @@ export function SaveFlow({
   }, [cloudInvitationVisible, dismissCloudInvitation]);
 
   // ── Looking ────────────────────────────────────────────────────────────
+  /** A look after a written save is for another save. */
+  const choices = () => (receipt ? withKept(leftOut) : leftOut);
   /** Forgets the answer, and keeps what the person chose and typed. */
   const forgetLook = () => {
     look.current++;
+    setLeftOut(choices());
     setPhase('idle');
     setResult(null);
     setOtherSystems([]);
@@ -317,7 +319,7 @@ export function SaveFlow({
   };
   const letGo = () => {
     forgetLook();
-    setLeftOut(NOTHING);
+    setLeftOut(new Set());
     setSeen(NOTHING_SEEN);
     setPlace('folder');
     named.current = false;
@@ -346,6 +348,7 @@ export function SaveFlow({
   };
 
   const scan = () => oneRun(async () => {
+    const chosen = choices();
     forgetLook();
     setPhase('scanning');
     try {
@@ -356,7 +359,7 @@ export function SaveFlow({
         const free = onIsTaken ? await freeName(first, (candidate) => onIsTaken(candidate + endingOf(found))).catch(() => null) : null;
         setName(free ?? first);
       }
-      const kept = nextLook(seen, leftOut, found, isSure);
+      const kept = nextLook(seen, chosen, found, isSure);
       setLeftOut(kept.leftOut);
       setSeen(kept.seen);
       setResult(found);
@@ -383,7 +386,7 @@ export function SaveFlow({
     if (answered.current === asked || phase === 'scanning' || phase === 'saving') return;
     answered.current = asked;
     forgetLook();
-    // `forgetLook` is new on each render and reads nothing.
+    // `forgetLook` is new on each render, so it is not in the list.
   }, [asked, phase]);
 
   // To open the screen is to ask for the look. The latch keeps a second one from starting.
@@ -402,6 +405,8 @@ export function SaveFlow({
   const table = useMemo(() => tableOf(seen, leftOut), [seen, leftOut]);
   const known = useMemo(() => (result ? whatIsKnown(table) : null), [result, table]);
   const partial = table.ids.length > 0;
+  // Without the files that it only keeps, a save still has the whole computer. The engine writes it anew all the same.
+  const isAsFound = !partial && table.withoutKept.length === 0;
   const heading = known?.contents ? `Save ${known.contents}` : null;
   const cleaned = cleanName(name);
   const cloudName = hostedBackupProviderKind === 'self-hosted' ? 'Your backup server' : hostedBackupProviderKind === 'unknown' ? 'Your backup service' : 'Endstate Cloud';
@@ -431,7 +436,7 @@ export function SaveFlow({
     setError(null);
     setPhase('saving');
     try {
-      const held = partial ? { ...(await capture(() => onCaptureWithout(table.ids))), partial: true } : result;
+      const held = isAsFound ? result : { ...(await capture(() => onCaptureWithout(table.ids, table.withoutKept))), ...(partial && { partial }) };
       const written = compare(table, seen, held);
       const back = namesOf(written.back, known.labels);
       if (back.length > 0) return notSaved(`${joinPhrases(back)} ${back.length === 1 ? 'is' : 'are'} here again, and you left ${back.length === 1 ? 'it' : 'them'} out. ${NO_FILE}`, true);
@@ -458,7 +463,7 @@ export function SaveFlow({
       onSaved?.(outcome.path);
     } catch (failure) {
       // The engine names an id that it no longer finds before it writes anything.
-      const changed = partial && failure instanceof EngineEnvelopeError && failure.code === 'MANIFEST_VALIDATION_ERROR';
+      const changed = !isAsFound && failure instanceof EngineEnvelopeError && failure.code === 'MANIFEST_VALIDATION_ERROR';
       notSaved(changed ? 'The apps on this computer have changed' : messageOf(failure, 'The file could not be saved'), changed);
     }
   });
@@ -596,7 +601,7 @@ export function SaveFlow({
       {phase === 'saving' && (
         <Column>
           <StepHeading step="saving">{heading?.replace(/^Save/, 'Saving') ?? 'Saving'}</StepHeading>
-          <div className="mt-1.5 min-h-[48px] lg:mt-3">{partial && <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} />}</div>
+          <div className="mt-1.5 min-h-[48px] lg:mt-3">{!isAsFound && <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} />}</div>
           <div className={cn('mx-auto mt-4 flex max-w-[508px] items-center gap-3 rounded-[20px] border-2 border-dashed border-tone/60 px-4 py-6')}>
             <HardDrive className="h-[18px] w-[18px] shrink-0 text-tone" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate font-semibold">{place === 'cloud' ? cloudName : `${cleaned}${ending}`}</span>

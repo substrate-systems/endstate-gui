@@ -63,7 +63,7 @@ import { SetupProgress } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
 import { SetupStart, type CloudSaves } from '../setup/setup-start';
-import { UndoButton, UndoPage } from '../setup/setup-undo';
+import { ReplacesFiles, UndoButton, UndoPage } from '../setup/setup-undo';
 import { SetupWalk } from '../setup/setup-walk';
 import { ConfigMigrationProgress } from './config-migration-progress';
 import { NativeProfileDropFeedback } from './drop-zone';
@@ -141,6 +141,7 @@ export interface ApplyResult {
   configResolutions?: ConfigResolution[];
   configResolutionSummary?: ConfigResolutionSummary;
   staying?: EndstateApplyData['staying'];
+  unread?: EndstateApplyData['unread'];
   homeManager?: EndstateApplyData['homeManager'];
   warnings?: CommandWarning[];
   error?: EndstateError | null;
@@ -158,7 +159,7 @@ export interface SetupFlowProps {
   onRecentlyImportedConsumed?: () => void;
   onBack: () => void;
   onOpenProfilesFolder: () => void;
-  onRefreshProfiles: () => Promise<void>;
+  onRefreshProfiles: () => Promise<unknown>;
   /** Why the profiles folder could not be read; an empty list then is not "no profiles". */
   profilesReadError?: string | null;
   /** The storage folder does not exist yet; the first save creates it. */
@@ -1021,7 +1022,7 @@ export function SetupFlow({
               {items.map((item, index) => <li key={`${item.id}-${index}`} className="[overflow-wrap:anywhere]">{item.targetPath}</li>)}
             </ul>
             <UndoFacts facts={[...settingFacts(preview, runId, nameOf), ...(activatedHome(main!) ? [HOME_MANAGER_NOT_BACK] : [])]} />
-            <p>Undo backs up the current files first, then replaces them</p>
+            <ReplacesFiles />
             <OtherUndos others={others} onShow={showOtherUndo} />
             {(preview.revertedRestoreRunId || preview.backupLocation) && (
               <DetailsDisclosure title="Details">

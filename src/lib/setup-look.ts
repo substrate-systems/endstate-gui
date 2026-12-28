@@ -2,7 +2,7 @@
  * A look at a setup, and the screen that it makes. The engine answers with every row of the setup, whatever the lists
  * are, so the screen needs one answer and the choices of the person, and nothing from an earlier answer.
  */
-import type { CommandWarning, ConfigResolution, EndstateApplyData, PortableSettingResult, ProfileInspectionApp, RestoreEntryRow, RunScope, StayingItem } from '@/types';
+import type { CommandWarning, ConfigResolution, EndstateApplyData, PortableSettingResult, ProfileInspectionApp, RestoreEntryRow, RunScope, SaveUnread, StayingItem } from '@/types';
 import { readBackendSetup, withoutBackendSetup } from './backend-setup';
 import { EngineEnvelopeError } from './engine-envelope-error';
 import { allEntries, joinAppActions, networkPlaceOf, waitsForYes } from './join-apps';
@@ -28,6 +28,8 @@ export interface SetupFile {
   cannotCome?: readonly CommandWarning[];
   /** What stays in the save of its settings. Absent from an engine that does not say it. */
   staying?: readonly StayingItem[];
+  /** What the capture of the save could not read. */
+  unread?: SaveUnread;
   /** The names of the settings in the file, by module key. */
   moduleNames?: Readonly<Record<string, string>>;
   /** Names in the save, before the engine substitutes another app. */
@@ -42,8 +44,8 @@ export interface SetupFile {
   runningOnUnix: boolean;
 }
 
-const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
-  ({ manifestHash, networkPaths, cannotCome, staying, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix });
+const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, unread, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
+  ({ manifestHash, networkPaths, cannotCome, staying, unread, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix });
 
 /** The engine's answer to a look, with one row in `actions` for each app. */
 export type SetupAnswer = SetupFile

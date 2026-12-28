@@ -22,4 +22,4 @@ These capabilities come from changes that are still open: `set-up-apps-on-one-sc
 
 ## Impact
 
-The app changes, and no engine command is added. Not part of this change: a warning on the new computer about apps and settings that the old one could not read. The save holds their names already, but the engine does not return them to the setup preview, and it records no failed source. That needs an engine change first.
+The app changes, and no engine command is added. Not part of this change: a warning on the new computer about apps and settings that the old one could not read. The change `name-what-the-save-could-not-read` has it.

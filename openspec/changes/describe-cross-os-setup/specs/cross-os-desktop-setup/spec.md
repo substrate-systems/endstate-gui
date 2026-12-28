@@ -37,7 +37,7 @@ The desktop app SHALL offer capture and setup through its standard controls on L
 - **AND** the page of the run names it, or says how many there are, while the run installs the other apps
 - **AND** the GUI never runs the line
 
-### Requirement: Linux asks before the one-time setup
+### Requirement: The GUI asks before the one-time setup
 
 The GUI SHALL read the setup state from the codes of the engine's `backend_setup_*` warnings, never from message text. It SHALL send `--bootstrap-backends` or `--no-bootstrap` only after the user answered a preview that reported `backend_setup_required`, and it SHALL send neither for a dry run or to an engine that reports no such warning. It SHALL NOT ask for, read or forward a password. It SHALL show the engine's message for the setup, with each command in it ready to copy.
 
@@ -46,6 +46,13 @@ The GUI SHALL read the setup state from the codes of the engine's `backend_setup
 - **WHEN** the preview envelope has a `backend_setup_required` warning and apply is not a dry run
 - **THEN** the message stands word for word beside the run buttons, which read "Set up and install N apps" and "Install N without it"
 - **AND** no button applies without giving an answer, and "Install N without it" appears only when the run would change something without the setup
+
+#### Scenario: The setup is Chocolatey on Windows
+
+- **WHEN** a `backend_setup_*` warning has the driver `chocolatey`
+- **THEN** the same box, buttons and outcomes appear as for the setup on Linux
+- **AND** no sentence of the GUI about it speaks of a password, and each one is also true without WinGet, after a no and under a rule of the computer
+- **AND** an engine without this warning gets no question and no flag
 
 #### Scenario: The programs that wait are named
 
@@ -76,10 +83,10 @@ The GUI SHALL read the setup state from the codes of the engine's `backend_setup
 - **WHEN** the apply envelope reports `backend_setup_cancelled`, `backend_setup_not_authorized` or `backend_setup_failed`
 - **THEN** the result shows the message and offers "Try again", which repeats the same selection with consent
 
-#### Scenario: A system update comes first
+#### Scenario: Something else comes first
 
 - **WHEN** the apply envelope reports `backend_setup_blocked`
-- **THEN** the result shows the message, which says how to finish the update, and offers "Check again", which previews the setup again with the same selection
+- **THEN** the result shows the message, which says what to do first, and offers "Check again", which previews the setup again with the same selection
 
 #### Scenario: The setup needs a terminal
 

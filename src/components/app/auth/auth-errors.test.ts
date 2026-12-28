@@ -25,9 +25,9 @@ describe('friendlyAuthError', () => {
     expect(f.cta).toEqual({ label: 'Reset password', tab: 'recover' });
   });
 
-  it('maps EMAIL_EXISTS / ALREADY_EXISTS to "sign in instead"', () => {
+  it.each(['EMAIL_EXISTS', 'EMAIL_TAKEN', 'ALREADY_EXISTS'])('maps %s to "sign in instead"', (code) => {
     const f = friendlyAuthError({
-      code: 'EMAIL_EXISTS',
+      code,
       message: 'already registered',
     });
     expect(f.message).toMatch(/already exists/i);
@@ -107,5 +107,17 @@ describe('friendlyAuthError', () => {
     expect(f.message).toMatch(/password/i);
     expect(f.remediation).toMatch(/12 characters/i);
     expect(f.cta).toBeUndefined();
+  });
+
+  it('names the file with the only recovery key when the account was created, or can have been', () => {
+    const failed = (accountMade: boolean) => friendlyAuthError({
+      code: 'INTERNAL_ERROR',
+      message: 'signup succeeded but the keys could not be cached',
+      remediation: 'Re-run `endstate backup login` after addressing the keychain access issue.',
+      detail: { recoveryKeySavedTo: '/cache/recovery-1.txt', accountMade },
+    });
+    expect(failed(true).remediation).toBe('Your account was created. Its only recovery key is in /cache/recovery-1.txt. Copy that file to a safe place, then sign in.');
+    expect(failed(false).remediation).toMatch(/may have been created.*\/cache\/recovery-1\.txt/);
+    expect(failed(false).cta).toEqual({ label: 'Sign in', tab: 'sign-in' });
   });
 });

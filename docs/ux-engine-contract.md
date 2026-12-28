@@ -311,10 +311,12 @@ The engine sends the code alone, or its sentence stands where the script does no
 find it:
 
 `account_bound`, `already_current`, `app_open`, `broken`,
+`build_not_supported`,
 `choose_in_system_settings`, `choose_playback_device`, `closed_or_not_allowed`,
 `command_failed`, `computer_unknown`, `conflicting_handlers`,
 `duplicate_settings`, `endstate_itself`, `eval_failed`, `file_names_other_system`,
 `handler_overridden`, `handler_unavailable`, `held_by_package_manager`, `held_in_save`, `insecure`,
+`kept`,
 `installer_closed`, `installer_running`, `invalid_setting`,
 `inventory_incomplete`, `lock_unavailable`, `needs_answer`, `network`,
 `new_version_unknown`, `no_restore`, `no_version`, `not_available`, `not_found`,
@@ -333,7 +335,7 @@ something. A code of its own says the cause:
 
 `action_required`, `fail`, `left_out`, `may_be_left_out`, `nix_user`,
 `no_match`, `no_save`, `not_held`, `not_in_profile`, `not_needed`, `present`,
-`rollback_failed`, `rolled_back`, `skip`, `skipped`, `to_install`,
+`rollback_failed`, `rolled_back`, `skip`, `skipped`, `to_install`, `two_copies`,
 `with_endstate`, `would_configure`
 <!-- codes without a sentence -->
 
@@ -352,7 +354,7 @@ that no run writes on this computer. The app shows the engine's `message` in the
 list of the settings. Settings of which nothing comes have no box. After a run,
 `staying[]` of `apply` is one line with the same list. The screen of a run that is
 done in part says so because of `staying[]` only when something is left to do: not
-for `no_place_on_this_system` and `not_saved`.
+for `no_place_on_this_system`, `not_saved` and `kept_only`.
 
 An engine without `staying[]` names these modules only in the sentence of
 `config_not_carried`, so `src/lib/setup-settings.ts` looks for their IDs there. It

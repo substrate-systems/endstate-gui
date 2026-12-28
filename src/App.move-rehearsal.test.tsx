@@ -98,13 +98,13 @@ it('goes through a setup, from the save to the undo', async () => {
   const before = await screens.readList(session, 'In this setup');
   expect(groupProblems(before)).toEqual([]);
   expect(rowsOf(before.groups).map(({ name, group }: { name: string; group: string }) => `${name}: ${group}`).sort())
-    .toEqual(['Clock: Already here', 'Reader: Ready', 'Service Tool: Stay behind', 'Terminal: Get these yourself', 'Writer: Need a replacement']);
+    .toEqual(['Clock: Already here', 'Reader: Ready', 'Service Tool: Stay behind', 'Terminal: Get these yourself', 'Writer: Need your choice']);
   const terminal = [{ winget: 'terminal', name: '^Terminal$', says: ['administrator password', 'sudo dnf install terminal'] }];
   expect(wordProblems(rowsOf(before.groups), terminal, 'says')).toEqual([]);
   expect(await screens.isOn(session, 'Bring the settings')).toBe(false);
 
   const writer = { winget: 'writer', name: '^Writer$', choose: '^Cog$', optionSays: ['It writes text too'] };
-  expect(questionProblems(await screens.answerQuestions(session, /^Choose \d+ replacements?$/, () => /^Cog$/), [writer])).toEqual([]);
+  expect(questionProblems(await screens.answerQuestions(session, /^Choose for \d+ apps?$/, () => /^Cog$/), [writer])).toEqual([]);
   await screens.lookedAgain(session, () => screens.press(session, 'Bring the settings', { selector: '[role=switch]' }));
   expect(await screens.isOn(session, 'Bring the settings')).toBe(true);
   expect(settingProblems(await screens.readSettings(session), [{ name: '^Reader$', linux: '~/.readerrc', says: '' }])).toEqual([]);

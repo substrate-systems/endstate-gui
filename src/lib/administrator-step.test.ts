@@ -34,7 +34,7 @@ describe('the step of a program that needs the administrator password', () => {
   it.each([
     ['the engine names no manager', waiting({ package: 'term' }, 'native_approval_unavailable'), 'It needs the administrator password, so you install it yourself. Its package is called “term”.'],
     ['this app does not know the manager', waiting({ transport: 'a-later-one', package: 'term' }), 'It needs the administrator password, so you install it yourself. Its package is called “term”.'],
-    ['the manager could not be asked', waiting({ package: 'term' }, 'native_unknown'), 'The package manager could not check this package. Its package is called “term”.'],
+    ['the manager could not be asked', waiting({ package: 'term' }, 'native_unknown'), 'The package manager could not check this package. It can help to look again in a few minutes. Its package is called “term”.'],
     ['the engine names no package', waiting(undefined), 'It needs the administrator password, so you install it yourself.'],
   ])('names the package and the software centre when %s', (_, action, start) => {
     expect(administratorStep(action)).toEqual({ text: `${start} Install it with the software centre of this system. After that, press “Check again”.` });

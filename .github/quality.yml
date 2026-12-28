@@ -28,6 +28,7 @@ classes:
     - "*.test.cjs"
     - "e2e/*.ts"
     - "src/test/*" # test helpers; product code imports nothing from here
+    - "tests/wire-contract*"
     - "vitest.config.ts"
     - "vitest.setup.ts"
     - "playwright.config.ts"
@@ -129,6 +130,8 @@ javascript:
       - "scripts/check-linux-journey.mjs"
       # scripts/move/fedora-vm.sh runs it in the virtual machine.
       - "scripts/move/set-up-on-fedora.mjs"
+      # The engine-contract job type-checks it against the types of the pinned engine; nothing imports it.
+      - "tests/wire-contract.ts"
     ignore:
       # Not dead, though nothing imports it: scripts/check-version-sync.mjs (the
       # version-sync pre-push hook) reads it, scripts/bump-version.mjs rewrites it,

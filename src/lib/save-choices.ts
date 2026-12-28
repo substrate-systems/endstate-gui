@@ -13,6 +13,10 @@ import { exact, readAnswer, REASONS, type Look, type Reason, type SaveAnswer, ty
  */
 export type LeftOut = ReadonlySet<string>;
 export const groupOf = (module: string) => `settings:${module}`;
+/** The files of a group that a save only keeps. The group stays in the save without them. */
+export const keptOf = (module: string) => `kept:${module}`;
+/** The choices for the save after one that is written: it has these files again. */
+export const withKept = (leftOut: LeftOut): LeftOut => new Set([...leftOut].filter((key) => !key.startsWith(keptOf(''))));
 export const put = (leftOut: LeftOut, key: string, on: boolean): LeftOut => (on ? new Set([...leftOut].filter((other) => other !== key)) : new Set([...leftOut, key]));
 /** The switch for the settings of an app is for all of its groups. */
 export const putSettings = (leftOut: LeftOut, row: SaveRow, on: boolean): LeftOut => row.modules.reduce((out, module) => put(out, groupOf(module), on), leftOut);
@@ -98,6 +102,8 @@ export interface Table {
   pieces: readonly Piece[];
   /** The list for `--exclude`. */
   ids: readonly string[];
+  /** The list for `--without-kept`. */
+  withoutKept: readonly string[];
   /** Rows of earlier looks that a line names. */
   away: readonly SaveRow[];
   /** Left out, and not in this look: it can still be on this computer, or it is proven to be gone. */
@@ -246,6 +252,7 @@ export function tableOf({ look, things, turned }: Seen, leftOut: LeftOut): Table
     look, leftOut, rows,
     pieces: pieces.map((piece): Piece => ({ ...piece, had: { held: piece.held, files: piece.files }, held: becomes(piece) })),
     ids: [...rows.filter((row) => isApp(row) && !row.on).map((row) => row.excludeId), ...sent],
+    withoutKept: [...look.modules.values()].filter(({ id, kept }) => kept.length > 0 && !sent.has(id) && leftOut.has(keptOf(id))).map(({ id }) => id),
     away: [...new Map([...[...waiting, ...gone, ...lost].map((thing) => thing.row), ...said.flatMap((one) => (one.isIn ? one.from! : []))].map((row) => [row.key, row])).values()].filter((row) => !byKey.has(row.key)),
     waiting, gone, lost, turned: said,
   };

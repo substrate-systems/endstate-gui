@@ -14,6 +14,11 @@ The Linux packages SHALL declare a handler for Endstate links and saves that wor
 - **WHEN** a person opens a link or a save whose name has spaces or accented letters
 - **THEN** the running window receives the whole link or path
 
+#### Scenario: The save lies on another computer
+
+- **WHEN** a file manager hands over a save by an address that the app cannot open
+- **THEN** the app names the save and says to copy it to this computer first
+
 ### Requirement: Only an AppImage makes its own link handler
 
 An app that was installed from a package SHALL leave link handling to the desktop entry of the package. Earlier versions made a link handler in the files of the person for every build, and that one comes first. So an installed app SHALL keep such a handler pointing to itself. An AppImage SHALL make a link handler in the files of the person at each start, so that it also names the right place after a move.

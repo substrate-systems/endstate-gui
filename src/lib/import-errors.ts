@@ -33,6 +33,12 @@ export function unsupportedProfileFilesMessage(fileNames: readonly string[]): st
   return `Endstate can't import ${fileNames.map((name) => quotedName(name)).join(', ')}. ${accepted}`;
 }
 
+/** Message for saves that a file manager handed over by an address, such as `smb://server/work.endstate`. */
+export function savesElsewhereMessage(names: readonly string[]): string {
+  const [are, it] = names.length === 1 ? ['is', 'it'] : ['are', 'them'];
+  return `${names.map((name) => quotedName(name)).join(', ')} ${are} in a place that Endstate cannot open. Copy ${it} to a folder on this computer, then open ${it}.`;
+}
+
 /** Substrings that indicate the bundle was rejected for being too large. */
 const OVERSIZE_PATTERNS: readonly RegExp[] = [
   /payload too large/i,

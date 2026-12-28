@@ -561,7 +561,7 @@ describe('SetupFlow — apps the plan skips', () => {
   it('gives a skipped app no tick, and says where it stands', async () => {
     await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(plan(false)) });
 
-    expect(counts()).toEqual(['1 ready', '1 already here', '1 needs a replacement', '3 stay behind']);
+    expect(counts()).toEqual(['1 ready', '1 already here', '1 needs your choice', '3 stay behind']);
     expect(screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))).toEqual(['Install “Amber Editor”']);
   });
 
@@ -579,7 +579,7 @@ describe('SetupFlow — apps the plan skips', () => {
     await renderToPreviewDone({ onPreview, onApply });
     await tick('Amber Editor');
 
-    await userEvent.click(screen.getByRole('button', { name: /^Cobalt Browser, needs a replacement/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Cobalt Browser, needs your choice/ }));
     await userEvent.click(await screen.findByRole('radio', { name: /Open Browser/ }));
     await userEvent.keyboard('{Escape}');
 

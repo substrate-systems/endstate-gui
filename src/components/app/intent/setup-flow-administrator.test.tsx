@@ -97,7 +97,7 @@ describe('a program that needs the administrator password', () => {
 
   it('says it on the page that asks about one app at a time', async () => {
     await open((choices) => [snap('winget:Example.Snap' in choices)]);
-    await userEvent.click(screen.getByRole('button', { name: 'Choose 1 replacement' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose for 1 app' }));
     expect(await screen.findByText(/It needs the administrator password\. You install it yourself/)).toBeVisible();
   });
 

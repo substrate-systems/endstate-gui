@@ -260,7 +260,7 @@ describe('"Look again"', () => {
     expect(screen.getByRole('button', { name: 'Mail, left out' })).toBeVisible();
     rested();
     await saveNow();
-    expect(onCaptureWithout).toHaveBeenCalledWith(['flatpak:org.example.Mail', 'apps.mail']);
+    expect(onCaptureWithout).toHaveBeenCalledWith(['flatpak:org.example.Mail', 'apps.mail'], []);
   });
 
   it('writes nothing when that app is back in the answer that would be saved', async () => {
@@ -446,7 +446,7 @@ describe('a choice for many', () => {
     expect(screen.getByRole('button', { name: 'Mail, without its settings' })).toBeVisible();
     rested();
     await saveNow();
-    expect(onCaptureWithout).toHaveBeenCalledWith(['apps.suite']);
+    expect(onCaptureWithout).toHaveBeenCalledWith(['apps.suite'], []);
   });
 
   it('leaves settings that two apps use out once', async () => {
@@ -458,7 +458,7 @@ describe('a choice for many', () => {
     expect(screen.getByRole('button', { name: 'Mail, without its settings' })).toBeVisible();
     rested();
     await saveNow();
-    expect(onCaptureWithout).toHaveBeenCalledWith(['apps.suite']);
+    expect(onCaptureWithout).toHaveBeenCalledWith(['apps.suite'], []);
     expect(receipt()).toHaveTextContent('You left out 2');
     expect(screen.getByText('Settings of Notes')).toBeInTheDocument();
   });

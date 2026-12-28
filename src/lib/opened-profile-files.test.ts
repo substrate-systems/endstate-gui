@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createOpenedFilesHandler,
+  savesElsewhereFromArgv,
   selectProfilePathsFromArgv,
   unsupportedFileNamesFromArgv,
 } from './opened-profile-files';
@@ -14,6 +15,7 @@ function dependencies(overrides: { isRunning?: () => boolean } = {}) {
     importPaths: vi.fn().mockResolvedValue(undefined),
     onBlocked: vi.fn(),
     onUnsupportedFiles: vi.fn(),
+    onSavesElsewhere: vi.fn(),
   };
 }
 
@@ -37,7 +39,7 @@ describe('selectProfilePathsFromArgv', () => {
   });
 
   it('takes no address for a file, also when it ends like a save', () => {
-    expect(selectProfilePathsFromArgv(['endstate://open/work.endstate'])).toEqual([]);
+    expect(selectProfilePathsFromArgv(['endstate://open/work.endstate', 'endstate:work.endstate', 'smb://server/work.endstate'])).toEqual([]);
   });
 
   it('matches the extension case-insensitively', () => {
@@ -98,7 +100,11 @@ describe('unsupportedFileNamesFromArgv', () => {
   });
 
   it('skips a deep link, whose token must not reach a message', () => {
-    expect(unsupportedFileNamesFromArgv(['endstate://claim?token=abc123'])).toEqual([]);
+    expect(unsupportedFileNamesFromArgv(['endstate://claim?token=abc123', 'endstate:claim?token=abc123', 'endstate:x.endstate'])).toEqual([]);
+  });
+
+  it('names a save on another computer, which has an address and no path', () => {
+    expect(savesElsewhereFromArgv(['smb://server/my%20work.endstate', 'endstate:x.endstate', 'C:\\work.endstate'])).toEqual(['my work.endstate']);
   });
 });
 

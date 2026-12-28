@@ -23,7 +23,7 @@ const COMPUTER: Computer = {
 const REFUSAL = 'The stand-in engine does not take this file.';
 
 /** The app on a computer with these files, and each native command and engine command in its order. */
-function start(files: string[], answerAboutSaves: Promise<void> | undefined) {
+function start(files: string[], answerAboutSaves: Promise<void> | undefined, recoveryKeys: string[] = []) {
   const order: string[] = [];
   const kept = [...files];
   installSetup({ apps: [] }, {
@@ -38,6 +38,7 @@ function start(files: string[], answerAboutSaves: Promise<void> | undefined) {
   const real = core.invoke;
   core.invoke = (async (command: string, args?: { path?: string; destPath?: string }) => {
     order.push(command);
+    if (command === 'cleanup_capture_cache') return recoveryKeys;
     if (command === 'check_file_exists') return kept.includes(String(args?.path));
     if (command === 'copy_file' && args?.destPath) kept.push(args.destPath);
     return real(command, args as never);
@@ -71,6 +72,15 @@ describe('App: the list of saves', () => {
     await waitFor(() => expect(order).toContain('remove_old_staged_saves'));
     expect(order.filter((one) => one === 'cleanup_capture_cache')).toHaveLength(1);
     expect(order.indexOf('cleanup_capture_cache')).toBeLessThan(order.indexOf('list_manifest_files'));
+  });
+
+  it('names at the start the file of a recovery key that nobody saved', async () => {
+    const { order } = start([], undefined, ['/cache/recovery-1.txt']);
+    renderWithProviders(<App />);
+    expect(await screen.findByText(/^A sign-up ended before its recovery key was saved\..*\/cache\/recovery-1\.txt/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Close toast' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the folder' }));
+    await waitFor(() => expect(order).toContain('open_folder'));
   });
 
   it('has the new save after a save', async () => {

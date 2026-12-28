@@ -55,7 +55,7 @@ export class Checks {
 
 // ── The plan ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-const REPLACE = 'Need a replacement';
+const REPLACE = 'Need your choice';
 const YOURSELF = 'Get these yourself';
 
 // The groups in which a program needs no words of its own: the title says all.

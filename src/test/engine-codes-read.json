@@ -55,24 +55,30 @@
  ],
  "backend_setup_blocked": [
   "= \"A downloaded system update waits, so the one-time setup did not start and \" + skipped + \". Run `sudo dnf5 offline reboot` in a terminal to install the update, or `sudo dnf5 offline clean` to discard it, then try again.\"",
-  "= \"A system update waits for a restart, so the one-time setup did not start and \" + skipped + \". Restart to finish the update, then try again.\""
+  "= \"A system update waits for a restart, so the one-time setup did not start and \" + skipped + \". Restart to finish the update, then try again.\"",
+  "= \"Chocolatey is on this computer but does not answer, and Endstate does not change it, so \" + out + \". Repair Chocolatey, then try again.\"",
+  "= \"Endstate sets Chocolatey up through WinGet, and this computer has no WinGet, so \" + out + \". Install “App Installer” from the Microsoft Store, then try again.\""
  ],
  "backend_setup_cancelled": [
-  "= \"The one-time setup was cancelled, so \" + skipped + \". To finish it, apply again and enter the administrator password.\""
+  "= \"The one-time setup was cancelled, so \" + skipped + \". To finish it, apply again and enter the administrator password.\"",
+  "= \"Windows did not get an administrator's yes, so Chocolatey is not set up and \" + out + \". To set it up, apply again and agree when Windows asks.\""
  ],
  "backend_setup_failed": [
   "= \"The one-time setup does not work with the SELinux of this system yet, so \" + skipped + \". Trying again does not help. Until then, install these programs from the packages of your system. The setup left an unfinished installation behind. This command takes it away: `\" + bootstrap.InstallerRemoval + \"`\"",
   "= \"The system gives no name for your account, so the one-time setup did not start and \" + skipped + \". Sign in with an account that has a name on this system, then try again.\"",
   "= \"The system's package repositories could not provide the one-time setup, so \" + skipped + \". Check the internet connection and that the standard Fedora repositories are enabled, then try again.\"",
-  "The one-time setup did not finish, so %s. Run this command in a terminal to see the cause, then try again: `%s`"
+  "The one-time setup did not finish, so %s. Run this command in a terminal to see the cause, then try again: `%s`",
+  "The setup of Chocolatey did not finish, so %s. To see the cause, run this command in a terminal: `%s`"
  ],
  "backend_setup_manual": [
   "%s a setup that happens once on this computer and needs the administrator password.%s Run this command in a terminal, then try again: `%s`"
  ],
  "backend_setup_not_authorized": [
+  "= \"A rule of this computer does not allow the setup of Chocolatey, so \" + out + \". The person who manages this computer can change that.\"",
   "The one-time setup did not get the administrator password, so %s. Apply again to enter it, or run this command in a terminal first: `%s`"
  ],
  "backend_setup_required": [
+  "= come +",
   "= subject + \" a setup that happens once on this computer and needs the administrator password.\" + lastingRight(setup)"
  ],
  "backend_unavailable": [
@@ -91,11 +97,13 @@
   "Not installed: its package could not be built on this system. Check for an Endstate update, or remove the program from your list.",
   "Not installed: its package could not be downloaded or built. Check the internet connection, then try again."
  ],
+ "build_not_supported": [],
  "by_hand": [
   ", "
  ],
  "cancelled_by_user": [
   "= cancelledMessage",
+  "= notInstalledRefused",
   "= system + \" did not get your yes.\" + stays"
  ],
  "capture_app_unreadable": [
@@ -190,7 +198,8 @@
  "earlier_settings_left_out": [
   "The new save does not have %s any more. Endstate does not save them now, for example because they can hold a login: %s. An earlier save that you kept still has them.",
   "The new save does not have these %s any more: %s. This run read the settings on this computer instead. An earlier save that you kept still has them.",
-  "The new save does not have these earlier settings of %s any more, because this run read its settings anew and did not find them on this computer, or could not read them: %s. An earlier save that you kept still has them."
+  "The new save does not have these earlier settings of %s any more, because this run read its settings anew and did not find them on this computer, or could not read them: %s. An earlier save that you kept still has them.",
+  "The new save does not have these files of %s: %s. An earlier save that you kept still has them."
  ],
  "earlier_settings_not_found": [
   "This run got no settings of %s from this computer, so the save keeps the earlier ones."
@@ -287,6 +296,7 @@
  ],
  "insecure": [],
  "install_failed": [
+  "= changeBlocked",
   "= detectErr.Error()",
   "= entry.detectErr.Error()",
   "= err.Error()",
@@ -295,6 +305,7 @@
   "= item.Message",
   "= message",
   "= msg",
+  "Chocolatey reported no error, and the package is not there",
   "Home-manager configuration activation failed",
   "brew did not exit normally: %v",
   "winget did not exit normally: %v"
@@ -321,6 +332,10 @@
  ],
  "journal_intent_failed": [
   "The restore journal could not be written before target changes began."
+ ],
+ "kept": [],
+ "kept_only": [
+  "= strings.ReplaceAll(rule.Setup, \"{path}\", folder)"
  ],
  "left_out": [],
  "left_out_joined": [
@@ -378,7 +393,8 @@
   "= \"Use native --ref \" + r.Ref + \" --dry-run to check the separate administrator transaction\""
  ],
  "native_unknown": [
-  "PackageKit could not establish the package state"
+  "Endstate could not find out whether the package exists",
+  "Endstate could not find out whether the package exists. Trying again in a few minutes can help, because the package lists may still be loading"
  ],
  "needs_administrator": [
   "= \"Your account may not update \" + a.title() + \".\" + stays"
@@ -583,6 +599,9 @@
   "The declared settings writer is unavailable for this config set."
  ],
  "skip": [],
+ "skip_name_unused": [
+  "Your choices file leaves out %s, but Endstate found no app with that name in this setup. So this choice leaves out nothing."
+ ],
  "skipped": [],
  "skipped_missing_source": [
   "Not included in the saved setup"
@@ -642,6 +661,7 @@
  "timed_out": [],
  "to_install": [],
  "too_large": [],
+ "two_copies": [],
  "two_copies_installed": [
   "%s is installed as a Flatpak and as %s, and both have a settings file. The transfer carries the preferences of the Flatpak. To carry the other copy's, uninstall the Flatpak and capture again.",
   "= fmt.Sprintf(message, app.module.DisplayName, app.beside)"

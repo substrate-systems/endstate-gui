@@ -141,7 +141,7 @@ export interface SignupArgs {
  * Create a new hosted-backup account.
  *
  * The engine generates the 24-word recovery mnemonic, writes it to
- * `saveRecoveryTo`, and returns `recoveryKeySavedTo` (echoes the same path).
+ * `saveRecoveryTo`, and returns `recoveryKeySavedTo`: the same path, or another name beside it when that file is there already.
  * The GUI must read that file, present the mnemonic in the recovery-key
  * dialog, then delete the file once the user has saved it via the required
  * two save methods (see `recovery-key-dialog.tsx`).

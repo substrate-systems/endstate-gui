@@ -22,12 +22,7 @@ export interface SubscriptionBannerProps {
   /** Subscription billing is a managed Endstate Cloud concern only. */
   managedService?: boolean;
   status?: SubscriptionStatus;
-  /**
-   * ISO 8601 timestamp marking the end of the 30-day grace window. When set
-   * and the status is `grace`, the description renders the literal date so
-   * the user has a precise deadline rather than the calmer "within 30 days"
-   * fallback. Absent for non-grace states.
-   */
+  /** Payment grace deadline in ISO 8601, when the engine reports one. */
   graceEndsAt?: string;
   /**
    * Begin a checkout. Wired by the pane to call `backup subscribe` and open
@@ -105,8 +100,8 @@ export function SubscriptionBanner({
         title="Payment failed"
         description={
           deadline
-            ? `Backups stay safe through ${deadline}. Fix billing to keep them.`
-            : 'Fix billing within 30 days to keep backups.'
+            ? `New backups are paused. You can still restore the ones you have. Update your payment by ${deadline} to keep your subscription.`
+            : 'Update your payment to resume backups.'
         }
         action={
           <Button

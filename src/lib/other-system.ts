@@ -56,7 +56,7 @@ function wordFor(row: NonNullable<TargetPlan['actions']>[number]): { is: Elsewhe
   if (reason === 'duplicate_package') return { is: 'installs', word: 'Comes with another app' };
   if (mapping?.outcome === 'elsewhere') return { is: 'choose', word: 'You get it from its maker' };
   if (reason && ASKS_FIRST.has(reason)) return { is: 'choose', word: 'Asks you first' };
-  if (mapping?.suggestions?.length) return { is: 'choose', word: 'Needs a replacement' };
+  if (mapping?.suggestions?.length) return { is: 'choose', word: mapping.suggestions.every(({ sameApp }) => sameApp) ? 'Asks you first' : 'Needs a replacement' };
   if (mapping?.outcome === 'not_needed') return { is: 'stays', word: 'Not needed there' };
   // Only the catalogue's own look says this. A reason `unsupported_on_…` is about the package, not about the app.
   if (mapping?.outcome === 'no_match') return { is: 'stays', word: 'Has no version there' };

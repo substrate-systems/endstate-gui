@@ -59,9 +59,7 @@ jobs:
           flags: unittests
           fail_ci_if_error: false
 
-  # Exercise the GUI's machine-consumed contract against the exact released
-  # engine pinned for bundling. This keeps additive capability consumption
-  # honest without depending on a sibling source checkout in CI.
+  # Check the GUI against both the binary and the Go types of the bundled engine.
   engine-contract:
     runs-on: ubuntu-latest
 
@@ -78,6 +76,7 @@ jobs:
         run: npm ci
 
       - name: Download pinned engine
+        id: pinned-engine
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -95,6 +94,30 @@ jobs:
             exit 1
           fi
           chmod +x endstate-linux-amd64
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout pinned engine source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: substrate-systems/endstate
+          ref: refs/tags/v${{ steps.pinned-engine.outputs.version }}
+          path: engine-src
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine-src/.github/go-release-version
+          cache-dependency-path: engine-src/go-engine/go.sum
+
+      - name: Generate TypeScript wire types
+        working-directory: engine-src/go-engine
+        run: |
+          go install github.com/gzuidhof/tygo@v0.2.21
+          tygo generate --config ../../tests/wire-contract.tygo.yml
+
+      - name: Check GUI wire fields
+        run: npx --no-install tsc --strict --skipLibCheck --noEmit --target ES2020 --module ESNext --moduleResolution bundler tests/wire-contract.ts
 
       - name: Run live engine contract tests
         env:

@@ -16,6 +16,7 @@ import type { BackupListItem } from '../types';
 import type { AppSettings } from '../settings';
 import { profileKeyFor } from './profile-key';
 import { ownEntry } from './own-entry';
+import { isBelow } from './cloud-save';
 
 /**
  * Build a profileKey → BackupListItem map from the local id-mapping, verified
@@ -72,8 +73,12 @@ export function pruneProfileBackupIds(
   return Object.fromEntries(Object.entries(profileBackupIds ?? {}).filter(([, id]) => id !== deletedBackupId));
 }
 
-/** The mapping after a restore to `key`. A save that lacks files is not the backup, so it keeps no link to it. */
-export function linkAfterRestore(profileBackupIds: Record<string, string>, key: string, backupId: string, isWhole: boolean): Record<string, string> {
-  const others = Object.fromEntries(Object.entries(profileBackupIds ?? {}).filter(([linked]) => linked !== key));
-  return isWhole ? { ...others, [key]: backupId } : others;
+/**
+ * The mapping after a restore to `place`, which is a folder with the save in it, or the save itself. Whatever was linked
+ * there is gone. `linked` is the save that now stands for the backup: none when the save lacks files, because then it is
+ * not the backup.
+ */
+export function linkAfterRestore(profileBackupIds: Record<string, string>, place: string, backupId: string, linked: string | null): Record<string, string> {
+  const others = Object.fromEntries(Object.entries(profileBackupIds ?? {}).filter(([key]) => key !== place && !isBelow(key, place)));
+  return linked === null ? others : { ...others, [linked]: backupId };
 }

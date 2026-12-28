@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { EngineTooOld, SaveRefused } from './dropped-profile-import';
-import { friendlyImportError, unsupportedProfileFilesMessage } from './import-errors';
+import { friendlyImportError, savesElsewhereMessage, unsupportedProfileFilesMessage } from './import-errors';
 
 describe('file names in import messages', () => {
   it('quotes a file name, so that it cannot read as part of the sentence', () => {
@@ -9,6 +9,11 @@ describe('file names in import messages', () => {
     expect(friendlyImportError(name, new Error(''))).toBe("We couldn't import “work setup.zip”. Please try again.");
     expect(friendlyImportError(name, new Error('Zip file does not exist'))).toBe("We couldn't import “work setup.zip”: Zip file does not exist");
     expect(unsupportedProfileFilesMessage(['notes.txt', name])).toMatch(/^Endstate can't import “notes\.txt”, “work setup\.zip”\. /);
+  });
+
+  it('says what to do with saves that the app got as an address', () => {
+    expect(savesElsewhereMessage(['work.endstate'])).toBe('“work.endstate” is in a place that Endstate cannot open. Copy it to a folder on this computer, then open it.');
+    expect(savesElsewhereMessage(['a.endstate', 'b.endstate'])).toBe('“a.endstate”, “b.endstate” are in a place that Endstate cannot open. Copy them to a folder on this computer, then open them.');
   });
 });
 

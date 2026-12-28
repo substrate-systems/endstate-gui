@@ -64,6 +64,7 @@ describe('elsewhereFact', () => {
   it('says what a person gets', () => {
     expect(factOf({ actions: [action('notes')] }).app).toBe('Installs by itself');
     expect(factOf({ actions: [skipped('notes', { outcome: 'stand_in', suggestions: [{ id: 'a', name: 'A', note: '' }] })] }).app).toBe('Needs a replacement');
+    expect(factOf({ actions: [skipped('notes', { outcome: 'stand_in', suggestions: [{ id: 'a', name: 'Notes', note: '', sameApp: true }] })] }).app).toBe('Asks you first');
     expect(factOf({ actions: [skipped('notes', { outcome: 'elsewhere' })] }).app).toBe('You get it from its maker');
     expect(factOf({ actions: [skipped('notes', { outcome: 'not_needed' })] }).app).toBe('Not needed there');
     expect(factOf({ actions: [skipped('notes', { outcome: 'no_match' })] }).app).toBe('Has no version there');

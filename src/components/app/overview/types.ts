@@ -38,8 +38,6 @@ export interface ActionResult {
   configsCaptureErrors?: string[];
   /** Restore items from apply envelope (when --EnableRestore was active) */
   restoreItems?: RestoreResult[];
-  /** Path to restore journal file for revert */
-  restoreJournalFile?: string;
   /** Available config modules in the profile */
   restoreModulesAvailable?: import('@/types').RestoreModuleRef[];
   /** Structured config module metadata from capture envelope */

@@ -16,25 +16,25 @@
     {
       "kind": "a counterpart by choice, with a settings file that stays behind",
       "winget": "Notepad++.Notepad++", "name": "^(Notepad\\+\\+|Kate$)",
-      "before": "Need a replacement", "choose": "^Kate$", "after": "Installed",
+      "before": "Need your choice", "choose": "^Kate$", "after": "Installed",
       "installs": { "flatpak": "org.kde.kate" }
     },
     {
       "kind": "only a part of it, and a licence to accept",
       "winget": "RARLab.WinRAR", "name": "^WinRAR\\b",
-      "before": "Need a replacement", "choose": "^WinRAR\\b", "acceptLicence": true, "after": "Installed",
+      "before": "Need your choice", "choose": "^WinRAR\\b", "acceptLicence": true, "after": "Installed",
       "installs": { "command": "rar" },
       "start": { "command": "rar", "args": ["a", "-idq", "{scratch}/rehearsal.rar", "{hello}"], "makes": "{scratch}/rehearsal.rar" }
     },
     {
       "kind": "the person leaves it out",
       "winget": "7zip.7zip", "name": "^7-Zip\\b",
-      "before": "Need a replacement", "choose": "leave out", "after": "Left out"
+      "before": "Need your choice", "choose": "leave out", "after": "Left out"
     },
     {
       "kind": "a counterpart that needs the administrator",
       "winget": "ShareX.ShareX", "name": "^(ShareX\\b|Spectacle$)",
-      "before": "Need a replacement", "choose": "^Spectacle$",
+      "before": "Need your choice", "choose": "^Spectacle$",
       "optionSays": ["administrator password"],
       "saysAfterChoice": ["Spectacle", "administrator password", "sudo dnf install spectacle"],
       "after": "Get these yourself"

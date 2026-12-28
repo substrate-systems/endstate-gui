@@ -55,6 +55,12 @@ it('has every file with its state, and the words of the engine, only when the pe
   vi.mocked(useShowDetails).mockReturnValue(false);
 });
 
+it('says what Endstate could not read when it made the save', async () => {
+  finished({ unread: { apps: [{ source: 'flatpak', ref: 'org.example.Draw', name: 'Draw' }] } });
+  await userEvent.click(screen.getByRole('button', { name: /^See them: Some apps or settings may be missing from this save/ }));
+  expect(within(screen.getByRole('dialog')).getByRole('listitem')).toHaveTextContent('DrawEndstate could not read this app, so it is not in the save. It is from Flatpak.');
+});
+
 describe('what stays in the save after a run', () => {
   const scope = { everyApp: true, selectedModules: ['apps.notes'] } as unknown as ApplyResult['scope'];
   const stay = (moduleId: string | undefined, path: string, reason = 'no_place_on_this_system') => ({ moduleId, path, reason, message: `The reason of ${path}.` });
@@ -79,15 +85,25 @@ describe('what stays in the save after a run', () => {
     expect(line(/stay/)).toBeNull();
   });
 
+  it('is said of files that a save only keeps after every run, also one without settings', () => {
+    for (const run of [{}, { scope }]) {
+      finished({ ...run, staying: [stay('apps.chat', 'a.xml', 'kept_only')] });
+      expect(line(/^See them: Keep this save: it has files of .* that a setup does not bring back/)).toBeVisible();
+      cleanup();
+    }
+  });
+
   it('leaves the run called done in part only when something is left to do', () => {
     const rows = [app('installed')];
     const run = (reason: string) => finished({ scope, outcome: 'partial', actions: TWICE, staying: [stay('apps.notes', 'a.xml', reason)] }, undefined, rows);
     run('save_again');
     expect(screen.getByText(/Not all of it is done/)).toBeVisible();
     cleanup();
-    run('not_saved');
-    expect(screen.queryByText(/Not all of it is done/)).toBeNull();
-    cleanup();
+    for (const reason of ['not_saved', 'kept_only']) {
+      run(reason);
+      expect(screen.queryByText(/Not all of it is done/)).toBeNull();
+      cleanup();
+    }
     // The engine warns of the same settings too, and that is no reason of its own.
     const warnings = [{ code: 'config_not_carried', message: 'Endstate cannot bring the settings files of Note Stack to Linux, so they stay in the save.' }];
     finished({ scope, outcome: 'partial', actions: TWICE, warnings, staying: [stay('apps.notes', 'a.xml')] }, undefined, rows);

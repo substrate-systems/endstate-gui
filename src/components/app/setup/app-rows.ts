@@ -75,7 +75,7 @@ function questionOf(row: ApplyAction, name: string, saved: DestinationChoice | u
   const chosen = isLeftOut ? LEAVE_OUT : taken && options.some(({ id }) => id === taken) ? taken : isAllowed(saved, 'allowLossy') ? ALLOW_PART : null;
   const title = code === 'alternative_not_available' ? 'What you chose before is not there any more'
     : hasPart ? `Only part of it runs on ${system}`
-      : options.every(({ same }) => same) ? `It has another name on ${system}` : `It doesn’t run on ${system}`;
+      : options.every(({ same }) => same) ? 'It’s the same app' : `It doesn’t run on ${system}`;
   // While another choice stands, the engine does not say what the app itself would do here.
   const canTakeBack = chosen !== null && !hasPart;
   return { group: mapping.outcome === 'elsewhere' && chosen === null ? 'self' : 'replace', choice: { title, options, chosen, ...(canTakeBack ? { canTakeBack } : {}) } };

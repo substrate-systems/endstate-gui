@@ -24,10 +24,10 @@ The first screen SHALL list the saves in the folder of Endstate and, when the en
 
 ### Requirement: Every app of the setup is in exactly one group
 
-The screen SHALL put each app into one group: ready, could not be checked, already here, needs a replacement, licence to accept, to look at first, needs the one-time setup, to get yourself, stays behind, or not known yet. An app that the person left out SHALL be in the group "left out". The numbers of all groups SHALL add up to the apps in the setup, and the heading, the counts, the list and the button SHALL use the same numbers.
+The screen SHALL put each app into one group: ready, could not be checked, already here, needs a choice, licence to accept, to look at first, needs the one-time setup, to get yourself, stays behind, or not known yet. An app that the person left out SHALL be in the group "left out". The numbers of all groups SHALL add up to the apps in the setup, and the heading, the counts, the list and the button SHALL use the same numbers.
 
 #### Scenario: The person chooses a replacement
-- **GIVEN** an app that needs a replacement
+- **GIVEN** an app that needs a choice
 - **WHEN** the person chooses one
 - **THEN** the app moves to "ready" and the heading, the counts and the button change together
 
@@ -131,12 +131,17 @@ For an app without its own version here, the card SHALL name each option with wh
 
 ### Requirement: A person can go through the choices, or see them in one list
 
-"Choose replacements" SHALL show one app at a time with its options. Leaving SHALL keep every choice, and coming back SHALL start at the first app without one. A list of all choices SHALL show the old app, the options, what is lost and the choice, on one screen.
+"Choose for N apps" SHALL show one app at a time with its options. Leaving SHALL keep every choice, and coming back SHALL start at the first app without one. A list of all choices SHALL show the old app, the options, what is lost and the choice, on one screen.
 
 #### Scenario: The person stops half way
 - **GIVEN** three of ten choices are made
 - **WHEN** the person goes back and opens the choices again
 - **THEN** the three stand, and the fourth app shows
+
+#### Scenario: Every option is the app itself
+- **WHEN** the engine marks every option of an app with `sameApp`, and no earlier choice was lost
+- **THEN** the question says that it is the same app, and never that the app has another name or does not run on this system
+- **AND** the name of its group, the button to the choices and their list call nothing a replacement
 
 ### Requirement: Settings and the setup's own files are off until the person turns them on
 

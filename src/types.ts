@@ -15,7 +15,6 @@ export interface EndstateError {
   detail?: Record<string, unknown>;
   remediation?: string;
   docsKey?: string;
-  hint?: string;
 }
 
 /** Engine-owned compatibility decision for one captured configuration set. */
@@ -654,51 +653,20 @@ export interface BackupBrowserSessionData {
   accountUrl: string;
 }
 
-export interface VerifyItem {
-  id: string;
-  driver: string;
-  status: 'ok' | 'missing' | 'version_mismatch';
-  version?: string;
-  reason?: string;
-  constraint?: string;
-}
-
 export interface EndstateVerifyData {
+  manifest?: { path: string; name: string; hash: string };
   summary?: { total: number; pass: number; fail: number; skipped?: number };
   results?: Array<{ type: string; id: string; ref?: string; driver?: string; name?: string; status: string; reason?: string; message?: string }>;
-  manifestPath?: string;
-  okCount?: number;
-  missingCount?: number;
-  versionMismatches?: number;
-  extraCount?: number;
-  missingApps?: string[];
-  versionMismatchApps?: Array<{
-    id: string;
-    reason: string;
-    installedVersion: string;
-    constraint: string;
-  }>;
-  items?: VerifyItem[];
   warnings?: CommandWarning[];
 }
 
 export interface EndstateReportData {
-  hasState?: boolean;
-  lastApplied?: {
-    timestamp: string;
-    manifestPath: string;
-    runId?: string;
-  };
-  lastVerify?: {
-    timestamp: string;
-    missingCount?: number;
-    runId?: string;
-  };
   reports?: Array<{
     runId: string;
     timestamp: string;
     command: string;
     dryRun?: boolean;
+    machine?: string;
     manifest?: {
       name: string;
       path: string;
@@ -709,7 +677,7 @@ export interface EndstateReportData {
       skipped?: number;
       failed?: number;
     };
-    stateFile?: string;
+    actions?: unknown;
   }>;
 }
 
@@ -742,18 +710,13 @@ export interface EndstateApplyData {
    * fields: summary and actions".
    */
   actions?: ApplyAction[];
-  runId?: string;
-  stateFile?: string;
-  logFile?: string;
-  eventsFile?: string;
   configModuleMap?: Record<string, string>;
   /** The modules that claim a package, keyed `winget:<ref>` or `chocolatey:<lower-case id>`. */
   packageModuleMap?: Record<string, string[]>;
   restoreItems?: RestoreResult[];
-  restoreJournalFile?: string;
-  restoreFilter?: string[];
   restoreModulesAvailable?: RestoreModuleRef[];
   restoreEntries?: RestoreEntryRow[];
+  pruned?: string[];
   /**
    * The Home Manager configuration stage, present only when it ran (Nix realizer, apply with
    * restore on). `activated` is false on a dry run. A rollback of a run never reverts it: a
@@ -775,7 +738,19 @@ export interface EndstateApplyData {
   configResolutionSummary?: ConfigResolutionSummary;
   /** What the run does not write here, of the settings that it was about. Absent from an engine that does not say it. */
   staying?: StayingItem[];
+  /** What the capture of the save could not read. Absent when there is nothing to say. */
+  unread?: SaveUnread;
   warnings?: CommandWarning[];
+}
+
+/** What the computer had, or can have had, and its save does not (cli-json-contract.md, "What the save could not read"). */
+export interface SaveUnread {
+  apps?: Array<{ source: string; ref: string; name?: string }>;
+  /** `*` as the module: the capture had no settings at all to look for. */
+  settings?: Array<{ moduleId: string; displayName?: string }>;
+  sources?: string[];
+  /** Entries of the list of installed programs that nobody can name. */
+  unmatchedUninstallEntries?: number;
 }
 
 /** A saved file, folder, registry setting or config set that a run does not write on this computer. */
@@ -784,7 +759,7 @@ export interface StayingItem {
   moduleId?: string;
   /** Its name in the save. */
   path: string;
-  /** `no_place_on_this_system`, `not_saved`, `save_again`, `not_compared`, `for_another_system`, `in_earlier_save`. A newer engine can send others. */
+  /** `no_place_on_this_system`, `not_saved`, `save_again`, `not_compared`, `for_another_system`, `in_earlier_save`, `kept_only`. A newer engine can send others. */
   reason: string;
   /** One sentence for the person. */
   message: string;
@@ -827,6 +802,7 @@ export interface EndstatePlanData {
   manifest?: { hash?: string };
   /** What an apply does not write here, of the whole setup. Empty when everything comes, and absent from an engine that does not say it. */
   staying?: StayingItem[];
+  unread?: SaveUnread;
   warnings?: CommandWarning[];
 }
 
@@ -1196,4 +1172,6 @@ export interface CaptureConfigModule {
   warnings?: string[];
   /** Module-level capture errors authored by the engine. */
   errors?: string[];
+  /** Files that a save holds for the person alone: a setup never writes them. With `saved: false` the person left them out. */
+  keptOnly?: Array<{ message: string; saved: boolean }>;
 }

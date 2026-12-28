@@ -89,12 +89,15 @@ const WORDS: Record<string, Words> = {
   include_outside_setup: ({ message }) => outsideFiles(message),
   network_path_not_checked: 'This setup checks places on your network. Endstate looks at them only in the run.',
 
+  // The engine speaks of the choices file, which the person never sees.
+  skip_name_unused: 'An app that you left out is not in this setup any more, so that choice changes nothing.',
+
   // The one-time setup of a package manager. Its notice has the whole sentence with the command to copy.
   backend_setup_required: 'Some programs need a one-time setup of this computer first.',
   backend_setup_manual: 'Some programs need a one-time setup of this computer first, which you run yourself.',
   backend_setup_cancelled: 'The one-time setup was cancelled, so the programs that need it were left out.',
-  backend_setup_not_authorized: 'The one-time setup did not get the password of an administrator, so the programs that need it were left out.',
-  backend_setup_blocked: 'A system update has to be finished before the one-time setup, so the programs that need it were left out.',
+  backend_setup_not_authorized: 'The one-time setup did not get the rights of an administrator, so the programs that need it were left out.',
+  backend_setup_blocked: 'Something on this computer has to be put right before the one-time setup, so the programs that need it were left out.',
   backend_setup_failed: 'The one-time setup did not work, so the programs that need it were left out.',
 
   // The settings of a setup, and the files that it writes itself.

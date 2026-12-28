@@ -63,7 +63,7 @@ describe('App: one row and one count per app', () => {
 
   it('counts each app once on Linux, from the preview to the check', async () => {
     const user = await openSetup(App);
-    expect(counts('In this setup')).toEqual(['1 ready', '1 already here', '1 needs a replacement']);
+    expect(counts('In this setup')).toEqual(['1 ready', '1 already here', '1 needs your choice']);
     await showList(user);
     expect(rowsOf('Cog')).toHaveLength(1);
     expect(rowsOf('Cog')[0]).toHaveTextContent('Package: org.example.CogSource: Flatpak');

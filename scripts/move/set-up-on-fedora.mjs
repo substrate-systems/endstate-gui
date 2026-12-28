@@ -65,6 +65,17 @@ const IN_SETUP = 'In this setup';
 const RESULT = 'The result';
 const BRING = 'Bring the settings';
 
+// Whether the sandbox of a Flatpak runs, and its end after it was asked to end.
+const runsNow = (id) => spawnSync('flatpak', ['ps', '--columns=application'], { encoding: 'utf8' }).stdout.split('\n').includes(id);
+
+async function endOf(id) {
+  for (let second = 0; second < 20; second += 1) {
+    if (!runsNow(id)) return { code: 0, signal: null };
+    await sleep(1_000);
+  }
+  return undefined;
+}
+
 // Starts a program from the command of its menu entry and gives it some seconds to live.
 async function start({ id, command }) {
   const child = spawn('sh', ['-c', `exec ${command}`], { cwd: home, stdio: ['ignore', 'ignore', 'pipe'], detached: true });
@@ -75,12 +86,15 @@ async function start({ id, command }) {
     child.once('error', (error) => resolve({ code: null, signal: error.message }));
   });
   const early = await Promise.race([exit, sleep(20_000)]);
-  if (!early) process.kill(-child.pid, 'SIGTERM');
-  const end = early ?? await Promise.race([exit, sleep(20_000)]);
+  // Some programs come with a starter that opens the real program and ends without an error.
+  const handedOver = early?.code === 0 && (await sleep(20_000), runsNow(id));
+  if (handedOver) spawnSync('flatpak', ['kill', id]);
+  else if (!early) process.kill(-child.pid, 'SIGTERM');
+  const end = handedOver ? await endOf(id) : early ?? await Promise.race([exit, sleep(20_000)]);
   // What it started can live on in its group, and hold the pipe.
   try { process.kill(-child.pid, 'SIGKILL'); } catch { /* nothing of it is left */ }
   child.stderr.destroy();
-  return startProblems({ name: id, asked: !early, ended: !!end, ...end, says });
+  return startProblems({ name: id, asked: !early || handedOver, ended: !!end, ...end, says });
 }
 
 function runCommand({ command, args, prints, makes }) {
@@ -117,7 +131,7 @@ try {
 
   checks.step('answer the questions');
   const asked = [];
-  for (const begin of [/^Choose \d+ replacements?$/, /^Look at \d+ licences?$/]) {
+  for (const begin of [/^Choose for \d+ apps?$/, /^Look at \d+ licences?$/]) {
     if (!(await namesOf(session, 'button')).some((name) => begin.test(name))) continue;
     const isLicence = begin.source.includes('licence');
     asked.push(...await answerQuestions(session, begin, (name) => {

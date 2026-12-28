@@ -253,10 +253,11 @@ export function RecoveryKeyDialog({
     try {
       await invoke('delete_file_silent', { path: recoveryKeySavedTo });
     } catch {
-      // Silent on cleanup — file may already be gone. Don't block continue.
+      // The start of the app leaves this file alone, so the person has to know that it is there.
+      showToast(`Endstate could not delete its own copy of your recovery key. Delete this file: ${recoveryKeySavedTo}`, 'warning', { stays: true });
     }
     onContinue();
-  }, [canContinue, recoveryKeySavedTo, onContinue]);
+  }, [canContinue, recoveryKeySavedTo, onContinue, showToast]);
 
   return (
     <DialogPrimitive.Root open={open}>

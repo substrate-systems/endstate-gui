@@ -114,10 +114,13 @@ const BESIDE_THE_SETUP = 'Another part of this setup writes to the same place, a
 export const isToldAsLoss = (warning: CommandWarning, left: readonly StayedOut[], ranModules: readonly string[]): boolean =>
   left.length > 0 && (isHeldBack(warning, ranModules) || (isBesideAnApp(warning) && left.some(({ places }) => !!warning.target && places?.includes(warning.target))));
 
-/** What stays in the save of the settings that this run was about. The others had their reason on screen before it. */
+/**
+ * What stays in the save of the settings that this run was about. The others had their reason on screen before it.
+ * Files that a save only keeps are named after every run: a person who throws the save away loses them.
+ */
 export function stayedAfter({ staying = [], scope }: { staying?: readonly StayingItem[]; scope?: RunScope }, ranModules: readonly string[]): StayingItem[] {
-  if (!scope || !restoresAny(scope)) return [];
-  return staying.filter(({ moduleId }) => !moduleId || ranModules.some((module) => isOf(module)({ moduleId })));
+  const isAbout = !!scope && restoresAny(scope);
+  return staying.filter(({ moduleId, reason }) => reason === 'kept_only' || (isAbout && (!moduleId || ranModules.some((module) => isOf(module)({ moduleId })))));
 }
 
 /** The run was about settings that are not there now. */
