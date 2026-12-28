@@ -268,6 +268,12 @@ export function startProblems({ name, asked, ended, code, signal, says = '' }) {
   return ended ? [] : [`${name} did not end when it was asked to`];
 }
 
+// The processes that a starter opened and left: new ones that have the last part of its name in the path of their program.
+export function openedBy(id, before, now) {
+  const name = id.split('.').pop().toLowerCase();
+  return now.filter(({ pid, says }) => !before.includes(pid) && says.split('\0')[0].toLowerCase().includes(name)).map(({ pid }) => pid);
+}
+
 // `flatpaks`: what the setup brought. `entries`: the new ones of the menu, as `{ id, command }`.
 export function menuProblems(flatpaks, entries) {
   const opens = entries.filter(({ command }) => command).map(({ id }) => id);

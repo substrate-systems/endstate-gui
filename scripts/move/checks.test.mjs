@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import {
   againProblems, Checks, failedProblems, fileProblems, foundProblems, groupProblems, headingProblems, installedTwice, installProblems, labelProblems, linuxProblems, menuCommand,
-  menuProblems, questionProblems, readPlan, receiptProblems, resultProblems, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
+  menuProblems, openedBy, questionProblems, readPlan, receiptProblems, resultProblems, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
 } from './checks.mjs';
 
 const row = (name, group, says = '', spoken = '') => ({ key: name, name, group, says, spoken });
@@ -202,6 +202,16 @@ test('a program that crashes at its start or at its end is no program that works
   assert.match(startProblems({ ...started, asked: false, code: 139, signal: null, says: 'a\nlast words' }).join(), /crashed \(code 139\).*last words/);
   assert.match(startProblems({ ...started, signal: 'SIGSEGV' }).join(), /crashed/);
   assert.match(startProblems({ ...started, ended: false, signal: undefined }).join(), /did not end/);
+});
+
+test('a program that its starter opened outside the sandbox is found, and an older one or a mention of its name is not', () => {
+  const now = [
+    { pid: 1, says: '/usr/lib/cog/cog-editor\0' },
+    { pid: 2, says: '/usr/lib/cog/cog-editor\0--new\0' },
+    { pid: 3, says: 'grep\0cog\0' },
+    { pid: 4, says: '' },
+  ];
+  assert.deepEqual(openedBy('org.example.Cog', [1], now), [2]);
 });
 
 test('the command of a menu entry has no places for files, and belongs to the entry and not to one of its actions', () => {
