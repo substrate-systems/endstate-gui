@@ -78,6 +78,7 @@ async function walk(name, start, done, { timeoutMs = 6 * MINUTE } = {}) {
     if (step.headings.at(-1)?.heading !== heading) step.headings.push({ at: seconds(), heading });
     if (tiles && step.firstApp === undefined) step.firstApp = seconds();
     if (icons && step.firstIcon === undefined) step.firstIcon = seconds();
+    if (step.firstUpdate === undefined && (await updateButtons()).length) Object.assign(step, { firstUpdate: seconds(), stillLooks: !!(await session.testId('manage-still-looks')) });
     Object.assign(step, { tiles, icons });
     writeFileSync(join(options.out, `${String(steps.length).padStart(2, '0')}-${name}-${String(picture).padStart(3, '0')}.png`), await session.screenshot());
     if (await done(heading)) break;
@@ -97,6 +98,9 @@ async function walk(name, start, done, { timeoutMs = 6 * MINUTE } = {}) {
 
 // The app says for a screen reader when its look at this computer is done.
 const looked = async () => (await session.read(`return [...document.querySelectorAll('[role=status]')].map((one) => one.textContent).join(' ');`)).includes('ready to look at');
+
+const UPDATE = /^Update \d+ apps?$/;
+const updateButtons = async () => (await namesOf(session, 'button:not([disabled])')).filter((name) => UPDATE.test(name));
 
 const backToStart = async () => {
   for (let i = 0; i < 4 && !(await session.testId('intent-save')); i++) {
@@ -147,6 +151,11 @@ try {
   fact('the settings are the saved ones', existsSync(SETTINGS) && readFileSync(SETTINGS, 'utf8') === SAVED);
   await undo(session, 'Undo the settings');
   fact('after the undo, the settings are the ones from before', readFileSync(SETTINGS, 'utf8') === CHANGED);
+
+  // The update starts while a slow package manager may still look. The walk ends with the start of it.
+  await backToStart();
+  await walk('manage-again', () => pressTestId(session, 'intent-manage'), async () => (await updateButtons()).length > 0);
+  await walk('update-start', () => press(session, UPDATE), (heading) => !/can be updated|Checking|Finding|Your \d/.test(heading), { timeoutMs: MINUTE });
 } catch (error) {
   failed = error;
   console.error(error);
@@ -156,5 +165,5 @@ try {
   await session?.quit().catch(() => {});
   await driver?.stop();
 }
-console.table(steps.map(({ name, firstApp, firstIcon, done, tiles, icons, problem }) => ({ name, firstApp, firstIcon, done, tiles, icons, problem })));
+console.table(steps.map(({ name, firstApp, firstIcon, firstUpdate, done, tiles, icons, problem }) => ({ name, firstApp, firstIcon, firstUpdate, done, tiles, icons, problem })));
 process.exit(failed || steps.some(({ problem }) => problem) || facts.some(({ holds }) => !holds) ? 1 : 0);
