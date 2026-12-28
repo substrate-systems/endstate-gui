@@ -1351,7 +1351,11 @@ function AppContent() {
       // Clean up any leftover transient capture files from previous sessions. This goes before everything that waits:
       // later, the file of a capture that the person has just made could be among them.
       invoke<string[] | null>('cleanup_capture_cache').then((keys) => {
-        if (keys?.length) showToast(unsavedRecoveryKeys(keys), 'warning', { id: 'unsaved-recovery-key', stays: true });
+        if (!keys?.length) return;
+        // All of them are in the one folder of captures.
+        const folder = keys[0].replace(/[\\/][^\\/]*$/, '');
+        const open = () => { openFolder(folder).catch(() => showToast(`Endstate could not open this folder: ${folder}`, 'error')); };
+        showToast(unsavedRecoveryKeys(keys), 'warning', { id: 'unsaved-recovery-key', stays: true, action: { label: 'Open the folder', onClick: open } });
       }).catch(() => {
         // Ignore cleanup errors - best effort only
       });

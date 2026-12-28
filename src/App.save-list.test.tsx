@@ -75,10 +75,12 @@ describe('App: the list of saves', () => {
   });
 
   it('names at the start the file of a recovery key that nobody saved', async () => {
-    start([], undefined, ['/cache/recovery-1.txt']);
+    const { order } = start([], undefined, ['/cache/recovery-1.txt']);
     renderWithProviders(<App />);
     expect(await screen.findByText(/^A sign-up ended before its recovery key was saved\..*\/cache\/recovery-1\.txt/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Close toast' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the folder' }));
+    await waitFor(() => expect(order).toContain('open_folder'));
   });
 
   it('has the new save after a save', async () => {
