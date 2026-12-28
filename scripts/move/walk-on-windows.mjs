@@ -145,7 +145,7 @@ try {
   await walk('install', async () => session.click(await installButton(session)), async () => (await namesOf(session, '[role=group][aria-label="The result"]')).length > 0, { timeoutMs: 15 * MINUTE });
   fact('the program is installed', isHere());
   fact('the settings are the saved ones', existsSync(SETTINGS) && readFileSync(SETTINGS, 'utf8') === SAVED);
-  await undo(session, 'Undo this setup');
+  await undo(session, 'Undo the settings');
   fact('after the undo, the settings are the ones from before', readFileSync(SETTINGS, 'utf8') === CHANGED);
 } catch (error) {
   failed = error;

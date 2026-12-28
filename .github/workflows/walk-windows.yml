@@ -25,8 +25,8 @@ permissions:
 
 # A push to a branch for such walks has no inputs. Such a branch writes what it wants to walk through here.
 env:
-  APP_REF: ${{ inputs.app-ref || 'main' }}
-  ENGINE_REF: ${{ inputs.engine-ref || 'v2.42.0' }}
+  APP_REF: ${{ inputs.app-ref || 'feat/match-accepted-design' }}
+  ENGINE_REF: ${{ inputs.engine-ref || 'feat/faster-look' }}
 
 jobs:
   walk:
