@@ -82,7 +82,7 @@ try {
   await waitUntil('the receipt of the save', async () => {
     const error = await session.testId('save-flow-error');
     if (error) throw Object.assign(new Error(await session.text(error)), { final: true });
-    return session.testId('save-receipt-name');
+    return session.testId('save-receipt'); // the box with the name is there while the app still packs
   }, { timeoutMs: 25 * MINUTE, intervalMs: 1000, stopOn: (error) => error.final });
   const contents = await session.text(await session.testId('save-receipt-contents'));
   checks.report('the receipt counts the programs, and nothing that was left out is in the file', receiptProblems(contents, await namesOf(session, 'section'), programs.length));
