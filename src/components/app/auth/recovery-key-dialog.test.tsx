@@ -15,6 +15,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderWithProviders, screen, waitFor } from '@/test/test-utils';
 import userEvent from '@testing-library/user-event';
+import { ToastProvider } from '@/components/ui/toast';
 import { RecoveryKeyDialog } from './recovery-key-dialog';
 
 const TWENTY_FOUR_WORDS = Array.from({ length: 24 }, (_, i) => `word${i + 1}`).join(' ');
@@ -132,6 +133,20 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
     expect(deleteCalls[0][1]).toMatchObject({
       path: expect.stringMatching(/recovery\.txt$/),
     });
+  });
+
+  it('names its own copy of the key when it cannot delete it', async () => {
+    invokeMock.mockImplementation((cmd: string) => cmd === 'read_text_file' ? Promise.resolve(TWENTY_FOUR_WORDS)
+      : cmd === 'delete_file_silent' ? Promise.reject(new Error('in use')) : Promise.resolve());
+    const onContinue = vi.fn();
+    renderWithProviders(<ToastProvider><RecoveryKeyDialog open recoveryKeySavedTo="/cache/recovery-1.txt" email="user@example.com" onContinue={onContinue} /></ToastProvider>);
+    await screen.findByTestId('recovery-key-grid');
+    await userEvent.click(screen.getByTestId('save-method-copy'));
+    await userEvent.click(screen.getByTestId('save-method-save-to-file'));
+    await waitFor(() => expect(screen.getByTestId('recovery-key-continue')).toBeEnabled());
+    await userEvent.click(screen.getByTestId('recovery-key-continue'));
+    await waitFor(() => expect(onContinue).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Endstate could not delete its own copy of your recovery key. Delete this file: /cache/recovery-1.txt')).toBeVisible();
   });
 
   it('counts the PDF save method', async () => {
