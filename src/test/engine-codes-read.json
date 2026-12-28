@@ -4,6 +4,7 @@
  "already_current": [],
  "already_installed": [
   "= \"Verified at \"+expanded",
+  "= messageHere",
   "= result.Error",
   "Already installed",
   "Version drift: installed %s, want %s"
@@ -335,7 +336,7 @@
  ],
  "kept": [],
  "kept_only": [
-  "= strings.ReplaceAll(rule.Setup, \"{path}\", folder)"
+  "= strings.ReplaceAll(rule.Setup, \"{path}\", modules.Quoted(folder))"
  ],
  "left_out": [],
  "left_out_joined": [
