@@ -6,7 +6,7 @@
 // `--limits` names a JSON file with the longest seconds for each step; a step above its limit fails the walk.
 // It writes entries into the uninstall list, so it runs on a hosted Windows alone.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -151,6 +151,29 @@ try {
   fact('the settings are the saved ones', existsSync(SETTINGS) && readFileSync(SETTINGS, 'utf8') === SAVED);
   await undo(session, 'Undo the settings');
   fact('after the undo, the settings are the ones from before', readFileSync(SETTINGS, 'utf8') === CHANGED);
+
+  // A person opens an old save, deletes it while the app still looks, and opens the other one at once.
+  await backToStart();
+  const folder = await session.invoke('get_default_profiles_directory');
+  const save = readdirSync(folder).find((name) => name.endsWith('.endstate'));
+  const old = join(folder, 'an-old-one.endstate');
+  copyFileSync(join(folder, save), old);
+  const card = (name) => session.findBy(`return document.querySelector('[data-testid="profile-card-' + arguments[0] + '"] button');`, name);
+  await walk('delete-in-look', async () => {
+    await pressTestId(session, 'intent-setup');
+    await sleep(1500);
+    await session.click(await card('an-old-one'));
+    await press(session, 'About this save');
+    await press(session, 'Delete it');
+    fact('the app still looks when the person deletes the save', !(await looked()));
+    await press(session, 'Delete');
+  }, async () => !existsSync(old), { timeoutMs: MINUTE });
+  fact('the old save is gone', !existsSync(old));
+  fact('the other save is still there', existsSync(join(folder, save)));
+  await walk('open-after-delete', async () => {
+    await sleep(500);
+    await session.click(await card(save.replace(/\.endstate$/, '')));
+  }, looked);
 
   // The update starts while a slow package manager may still look. The walk ends with the start of it.
   await backToStart();

@@ -1,0 +1,25 @@
+{
+  "save-look": {
+    "done": 12,
+    "firstApp": 4
+  },
+  "setup-look": {
+    "done": 10
+  },
+  "setup-again": {
+    "done": 12
+  },
+  "settings-on": {
+    "done": 10
+  },
+  "install": {
+    "done": 30
+  },
+  "manage": {
+    "done": 25,
+    "firstApp": 4
+  },
+  "manage-again": {
+    "done": 15
+  }
+}

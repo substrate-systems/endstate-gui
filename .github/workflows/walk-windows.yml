@@ -125,7 +125,7 @@ jobs:
 
       - name: Walk through the app
         shell: pwsh
-        run: node scripts/move/walk-on-windows.mjs --app $env:APP --driver (Resolve-Path driver/msedgedriver.exe) --out walk
+        run: node scripts/move/walk-on-windows.mjs --app $env:APP --driver (Resolve-Path driver/msedgedriver.exe) --out walk --limits scripts/move/walk-limits.json
 
       - name: List the programs that the app started
         if: ${{ !cancelled() }}
