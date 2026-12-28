@@ -61,4 +61,6 @@ runs:
 
     - name: Stage and validate engine resources
       shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
       run: npm run engine:stage

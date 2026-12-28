@@ -38,7 +38,7 @@
     "notices:write": "node scripts/third-party-notices.mjs",
     "notices:check": "node scripts/third-party-notices.mjs --check",
     "notices:test": "node --test scripts/third-party-notices.test.mjs",
-    "engine:stage": "node scripts/engine-resources.mjs",
+    "engine:stage": "node scripts/engine-resources.mjs --release-descriptions",
     "engine:test-resources": "node --test scripts/ci-bundle-policy.test.mjs scripts/engine-resources.test.mjs scripts/installer-template.test.mjs scripts/linux-package.test.mjs scripts/release-workflow.test.mjs scripts/sign-installers.test.mjs",
     "engine:audit-installer": "node scripts/audit-windows-installer.mjs",
     "engine:smoke-installer": "node scripts/smoke-packaged-engine.mjs",
