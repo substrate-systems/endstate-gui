@@ -197,6 +197,17 @@ fn clean_cache(folder: &Path) -> Vec<String> {
     kept
 }
 
+/// Where each path leads once every link in it is followed. A path that leads nowhere stays as it is.
+pub fn real_paths(paths: Vec<String>) -> Vec<String> {
+    paths
+        .into_iter()
+        .map(|path| match fs::canonicalize(&path) {
+            Ok(real) => real.to_string_lossy().into_owned(),
+            Err(_) => path,
+        })
+        .collect()
+}
+
 /// A sign-up that ended before the person saved the key leaves its file here (sign-up-form.tsx), and it
 /// can be the only key of the account. The dialog that shows the key removes the file.
 fn holds_recovery_key(path: &Path) -> bool {
@@ -3583,5 +3594,17 @@ mod capture_cache_tests {
         assert!(key.exists());
         assert!(!path("work.endstate").exists() && !path("recovery-1.jsonc").exists());
         assert!(clean_cache(&path("missing")).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn two_ways_to_one_save_have_one_real_path() {
+        let folder = tempfile::tempdir().unwrap();
+        let text = |name: &str| folder.path().join(name).to_string_lossy().into_owned();
+        fs::create_dir_all(text("disk/Setups/studio")).unwrap();
+        std::os::unix::fs::symlink(text("disk/Setups"), text("Setups")).unwrap();
+        let real = super::real_paths(vec![text("Setups/studio"), text("disk/Setups/studio"), text("gone")]);
+        assert_eq!(real[0], real[1]);
+        assert_eq!(real[2], text("gone"));
     }
 }

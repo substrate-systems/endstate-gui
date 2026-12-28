@@ -43,6 +43,7 @@ const WEB_FALLBACK_COMMANDS: Record<string, (args?: any) => any> = {
   'copy_file': () => null,
   'read_file_base64': () => '',
   'cleanup_capture_cache': () => null,
+  'real_paths': (args) => args?.paths,
   // NOTE: profile-import commands intentionally have NO silent web fallback.
   // Returning '' here reads downstream as a successful import (a silent no-op)
   // when no engine backend is present. Fail loudly instead so the UI surfaces a

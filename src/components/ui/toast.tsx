@@ -18,7 +18,11 @@ export function showToast(message: string, type: ToastType = "info", options: { 
     dismissible: true,
     ...(options.stays ? { closeButton: true } : {}),
     ...(options.id ? { id: options.id } : {}),
-    ...(options.action ? { action: options.action } : {}),
+    // A click on the action closes a toast. One that stays is still there after it.
+    ...(options.action ? { action: { label: options.action.label, onClick: (event: React.MouseEvent) => {
+      if (options.stays) event.preventDefault()
+      options.action?.onClick()
+    } } } : {}),
   }
 
   let toastId: string | number

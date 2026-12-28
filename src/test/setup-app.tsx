@@ -95,10 +95,12 @@ export async function stream<T>(
 
 export function installSetup(setup: FakeSetup, rest: Partial<typeof START> = {}): void {
   Object.assign(engine, START, { setup }, rest, { runs: [], captures: [], saved: [] });
-  const invoke = vi.fn(async (command: string, args?: { apps?: Record<string, unknown> }) => {
+  const invoke = vi.fn(async (command: string, args?: { apps?: Record<string, unknown>; paths?: string[] }) => {
     if (command === 'get_default_profiles_directory') return '/test/profiles';
     if (command === 'get_capture_cache_directory') return '/test/capture-cache';
     if (command === 'list_manifest_files') return engine.files;
+    // The folder of the saves is a link to a folder on another disk.
+    if (command === 'real_paths') return args?.paths?.map((path) => path.replace(/^\/test\/profiles\//, '/disk/setups/'));
     if (command === 'validate_profile') return { valid: true, errors: [], summary: { name: 'profile', version: 1, appCount: 1 } };
     if (command === 'check_file_exists') return true;
     if (command === 'discover_sync_folders') return [];

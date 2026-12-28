@@ -796,8 +796,8 @@ function AppContent() {
   const refreshProfiles = async (): Promise<DiscoveredProfile[]> => {
     const isCurrent = startProfileLoad();
     const dir = await loadProfilesDirectory(isCurrent);
-    if (!dir || !isCurrent()) return [];
-    setProfilesDirectory(dir);
+    if (!dir) return [];
+    if (isCurrent()) setProfilesDirectory(dir);
     return loadDiscoveredProfiles(dir, isCurrent);
   };
 
@@ -806,7 +806,11 @@ function AppContent() {
    * of the same one. The link goes to the save in the list: the engine writes a folder, and the save is in it.
    */
   const linkRestored = async (writtenTo: string, backupId: string, isWhole: boolean) => {
-    const save = (await refreshProfiles()).find(({ path }) => path === writtenTo || isBelow(path, writtenTo));
+    const saves = await refreshProfiles();
+    // The engine names the folder without its links, and the list names it the way that the settings do.
+    const paths = [writtenTo, ...saves.map(({ path }) => path)];
+    const [place, ...places] = await invoke<string[]>('real_paths', { paths }).catch(() => paths);
+    const save = saves.find((_, i) => places[i] === place || isBelow(places[i], place));
     const linked = isWhole ? (save ? profileKeyFor(save) : writtenTo) : null;
     updateSettings((current) => ({ profileBackupIds: linkAfterRestore(current.profileBackupIds, writtenTo, backupId, linked) }));
   };

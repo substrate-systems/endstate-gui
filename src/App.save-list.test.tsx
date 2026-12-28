@@ -81,6 +81,8 @@ describe('App: the list of saves', () => {
     expect(screen.getByRole('button', { name: 'Close toast' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Open the folder' }));
     await waitFor(() => expect(order).toContain('open_folder'));
+    await new Promise((resolve) => setTimeout(resolve, 400)); // a toast that closes is gone by then
+    expect(screen.getByRole('button', { name: 'Open the folder' })).toBeVisible();
   });
 
   it('has the new save after a save', async () => {

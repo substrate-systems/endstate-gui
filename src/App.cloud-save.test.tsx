@@ -23,12 +23,14 @@ const FOLDER = '/test/profiles/studio 2026-05-10 20.00.00';
 const online = { signedIn: true, saves: [{ id: 'b-1', name: 'studio', versionCount: 2, totalSize: 1024, updatedAt: SAVED, latestVersionId: 'v-2' }] };
 const pulls: string[][] = [];
 let leftOut: string[] | undefined;
+let writtenTo: string;
 type PullFault = { code: string; message: string } | null;
 let answersPull: () => PullFault = () => null;
 
 beforeEach(() => {
   pulls.length = 0;
   leftOut = undefined;
+  writtenTo = FOLDER;
   answersPull = () => { engine.files = [PROFILE, `${FOLDER}/manifest.jsonc`]; return null; };
   const capabilities = capabilitiesOf();
   installSetup({ apps: [{ id: 'notes', ref: 'org.example.Notes', name: 'Notes', driver: 'flatpak', status: 'to_install' }] }, {
@@ -38,7 +40,7 @@ beforeEach(() => {
       if (args[0] === 'status') return { signedIn: online.signedIn, userId: 'person', email: 'person@example.com', issuerUrl: 'https://backup.example', subscriptionStatus: 'active' };
       if (args[0] === 'list') return { backups: online.saves };
       if (args[0] === 'versions') return { versions: [] };
-      return { backupId: 'b-1', versionId: 'v-2', writtenTo: FOLDER, leftOut };
+      return { backupId: 'b-1', versionId: 'v-2', writtenTo, leftOut };
     },
     fail: (command, args) => {
       if (command !== 'backup' || args[0] !== 'pull') return null;
@@ -196,9 +198,11 @@ it('shows the undo alone when the person asks for it while a save comes, and the
 });
 
 it.each([
-  ['a whole save', undefined, true],
-  ['a save that lacks a file', ['notes/a:b.txt'], false],
-] as const)('after a restore on the backup page links %s to its backup only when all of it came', async (_what, missing, isLinked) => {
+  ['a whole save', undefined, true, FOLDER],
+  ['a whole save in a linked folder', undefined, true, FOLDER.replace('/test/profiles', '/disk/setups')],
+  ['a save that lacks a file', ['notes/a:b.txt'], false, FOLDER],
+] as const)('after a restore on the backup page links %s to its backup only when all of it came', async (_what, missing, isLinked, place) => {
+  writtenTo = place;
   leftOut = missing && [...missing];
   vi.mocked(saveDialog).mockResolvedValue(FOLDER);
   const user = userEvent.setup();
