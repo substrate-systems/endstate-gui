@@ -2,7 +2,7 @@
 
 ### Requirement: Every listed profile offers an in-app contents summary
 
-The first page of Set up SHALL show of each save that the engine can read the number of its apps, small pictures of them and its day. A press on it SHALL open the board of the setup, which SHALL show every app of the save at once, before the engine has looked at the computer. The board SHALL offer **About this save** with the rest of what the file is. There SHALL be no second page with the apps of a save.
+The first page of Set up SHALL show of each save that the engine can read the number of its apps, small pictures of them and its day. A press on it SHALL open the board of the setup, which SHALL show every app of the save at once, before the engine has looked at the computer. The board SHALL offer **About this save** with the rest of what the file is, also during the look. There SHALL be no second page with the apps of a save.
 
 #### Scenario: Affordance is present on each profile card
 - **WHEN** the page lists a save and the engine has read it
@@ -18,6 +18,11 @@ The first page of Set up SHALL show of each save that the engine can read the nu
 - **WHEN** the person opens **About this save**
 - **THEN** a dialog has when it was made, what it holds, where the file is, and what can be done with it
 - **AND** nothing of the dialog is shown before the person asks
+
+#### Scenario: The person deletes the save during the look
+- **WHEN** the person says yes to deleting the save while Endstate still looks
+- **THEN** the app drops the look, and the list of the saves shows
+- **AND** the dialog of a person who does not delete stays open when the look ends
 
 ### Requirement: Inspecting a profile changes nothing
 

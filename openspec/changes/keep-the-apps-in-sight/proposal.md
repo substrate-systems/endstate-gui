@@ -10,9 +10,11 @@ Opening a saved file showed even less: its apps are in the file, with their name
 - Endstate keeps the apps of its last look, with their icons. A new look begins with them, dim, and says when they were found. The engine lights them up.
 - The `installed-app` events of the engine show the programs of the uninstall list while the package managers work.
 - Saving shows the apps going into the file, and the file closes at the end.
-- A saved file opens on the board of Set up at once, with the names, makers and icons that it holds. The page "What's inside" goes away.
+- A saved file opens on the board of Set up at once, with the names, makers and icons that it holds. The page "What's inside" goes away. What it said about the file is behind "About this save" on that board, with the way to copy the file online and to delete it. The button is there during the look too, so nobody waits for a look to delete an old save.
+- Opening a save asks the engine once, with a preview that changes nothing, when the engine reports `features.previewNetworkPaths`. An older engine gets `plan` first, as before.
+- A person who leaves a look can open the next save at once. Its apps show, and its look starts when the engine has ended the one before.
 - The places of Set up show small pictures of the apps in each save, its date and the number of its apps.
-- Manage and Save use one look: Manage starts none while Save looks, and it stops behind the step that runs when the person leaves.
+- Manage and Save each run a look of their own, and the two do not run at the same time: Manage starts none while Save looks, and it stops behind the step that runs when the person leaves. Both begin with the last known apps, so Manage shows them at once. Only a look that could read every place with apps replaces them.
 - The window has the colour of the app before the page is there.
 
 Nothing moves for a person who prefers less motion.
@@ -26,6 +28,7 @@ Nothing moves for a person who prefers less motion.
 ### Modified Capabilities
 
 - `profile-contents-inspection`: the contents of a save stand on the board of the setup, and "About this save" has the rest. The change `fix-profile-contents-accuracy` is archived before this one.
+- `windows-settings-presentation`: "About this save" names the settings of Windows in a group of their own. The tabs and count badges of "What's inside" are gone. The change `present-windows-settings` is archived before this one.
 
 ## Impact
 

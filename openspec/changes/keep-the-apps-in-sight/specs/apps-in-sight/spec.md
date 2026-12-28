@@ -72,6 +72,23 @@ When the engine reports `features.previewNetworkPaths`, opening a save SHALL ask
 - **WHEN** the answer has no hash of the file
 - **THEN** the screen says that it cannot read the answer, and offers no run
 
+### Requirement: Nobody waits for a look that they left
+
+A person who leaves a look SHALL be able to open another save at once. The board of that save SHALL show its apps, and SHALL say that Endstate still ends the last look. Its own look SHALL start only when the one before has ended, and SHALL NOT start when the person left it too. The board SHALL show nothing that the engine says about another save.
+
+#### Scenario: The person goes back early and opens the next save
+- **WHEN** the engine still looks for the first save, and the person opens the second
+- **THEN** the second save shows its apps, dim, and no second command runs
+- **AND** the look for it starts when the first has ended
+
+### Requirement: Only a complete look replaces the known apps
+
+Save and Manage SHALL keep the apps of a look for the next one only when every place with apps was read. After any other look, the apps that were kept before SHALL stay.
+
+#### Scenario: A package manager did not answer
+- **WHEN** a look ends without the answer of one package manager
+- **THEN** the next look begins with the apps of the last complete one
+
 ### Requirement: A run keeps the board
 
 While a run installs apps, the board SHALL keep its size and every app its tile. An app that the run installs SHALL wait dim, stand out while it is at work, and be marked when it is done. One card SHALL name the app at work and what happens to it. Every state and number SHALL come from the events of the run.

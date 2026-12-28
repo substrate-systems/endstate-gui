@@ -62,7 +62,7 @@ The lines have a judge of their own in `src/test/save-engine/history.ts`. It hol
 
 ### Another system
 
-The screen says nothing about another system. A person who saves has not said that they want to change it, and Set up says it on the computer where it matters, with the apps that need a choice there.
+The screen says nothing about another system. A person who saves has not said that they want to change it, and Set up says it on the computer where it matters, with the apps that need a choice there. This has a cost: a person who wipes this computer to change its system learns only on the new one what stays behind.
 
 ### Names
 

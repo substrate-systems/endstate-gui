@@ -82,8 +82,13 @@ The Save screen SHALL start one capture when a person opens it, and SHALL start 
 - **THEN** the same scan is shown and no second capture starts
 
 #### Scenario: A number is not known yet
-- **WHEN** the scan runs and the engine has not answered
-- **THEN** a count that only the answer holds shows as a dash, and never as 0
+- **WHEN** the scan runs and the engine has named no app yet
+- **THEN** the board shows no count, and never 0
+
+#### Scenario: The engine names the apps
+- **WHEN** the scan runs and the engine has named 12 apps
+- **THEN** the board shows "12 found"
+- **AND** a count that only the answer holds, such as the settings, comes with the answer
 
 ### Requirement: Every app of the save is on the screen
 
