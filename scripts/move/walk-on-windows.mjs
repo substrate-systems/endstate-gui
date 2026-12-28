@@ -160,7 +160,8 @@ try {
   copyFileSync(join(folder, save), old);
   // A person copies a file in another window, and the app reads the folder again when they come back.
   await session.read("window.dispatchEvent(new Event('focus'));");
-  const openCard = (name) => clickOn(session, `the save ${name}`, () => session.findBy(`return document.querySelector('[data-testid="profile-card-' + arguments[0] + '"] button:not([disabled])');`, name));
+  // By the name that a person reads: a copy has the technical name of the save that it was made from.
+  const openCard = (name) => clickOn(session, `the save ${name}`, () => session.findBy(`return [...document.querySelectorAll('li[data-testid^="profile-card-"] button:not([disabled])')].find((one) => [...one.querySelectorAll('span')].some((part) => part.textContent.trim() === arguments[0])) ?? null;`, name));
   await walk('delete-in-look', async () => {
     await pressTestId(session, 'intent-setup');
     await sleep(1500);
