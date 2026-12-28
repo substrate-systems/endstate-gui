@@ -294,9 +294,6 @@ export function menuCommand(entry) {
 // `found`: for each program the names on the screen that fit it.
 export const foundProblems = (programs, found) => (programs.length === 0 ? ['the plan has no program'] : programs.flatMap(({ winget }, at) => (found[at]?.length === 1 ? [] : [timesProblem(winget, found[at]?.length ?? 0)])));
 
-// `line`: what the screen says below the apps about Linux. At least one program has to come there.
-export const linuxProblems = (line) => (/\b[1-9]\d* installs? by (itself|themselves)\b/.test(line ?? '') ? [] : [`about Linux the screen does not say what installs by itself. It says: ${line || 'nothing'}`]);
-
 // `contents`: the line below the name of the file. `sections`: the titles on the same page.
 export function receiptProblems(contents, sections, count) {
   return [

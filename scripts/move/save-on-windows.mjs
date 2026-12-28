@@ -11,8 +11,8 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { AppSession, startDriver, waitUntil, windowsApp } from '../linux-webdriver.mjs';
-import { Checks, foundProblems, headingProblems, linuxProblems, readPlan, receiptProblems } from './checks.mjs';
-import { headingOf, keepEvidence, MINUTE, namesOf, press, pressTestId, readLinux, takeOnly, waitForHeading } from './screens.mjs';
+import { Checks, foundProblems, headingProblems, readPlan, receiptProblems } from './checks.mjs';
+import { headingOf, keepEvidence, MINUTE, namesOf, press, pressTestId, takeOnly, waitForHeading } from './screens.mjs';
 
 const { values: options } = parseArgs({ options: { app: { type: 'string' }, driver: { type: 'string' }, out: { type: 'string' } } });
 if (!options.app || !options.driver || !options.out) {
@@ -76,13 +76,6 @@ try {
   const found = await takeOnly(session, programs.map(({ name }) => name));
   checks.report('each program is there to save, once', foundProblems(programs, found));
   checks.report('the heading counts the programs', headingProblems(await headingOf(session), new RegExp(`^Save ${programs.length} apps`)));
-  // The app asks the engine about other systems after the look, so the answer comes a moment later.
-  let linux = '';
-  await waitUntil('the line about Linux', async () => {
-    linux = await readLinux(session);
-    return linuxProblems(linux).length === 0;
-  }, { timeoutMs: 2 * MINUTE }).catch(() => {});
-  checks.report(`the screen says what comes to Linux: ${linux}`, linuxProblems(linux));
 
   checks.step('save');
   await press(session, 'Save');

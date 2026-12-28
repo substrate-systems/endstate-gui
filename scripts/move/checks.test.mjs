@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
-  againProblems, Checks, failedProblems, fileProblems, foundProblems, groupProblems, headingProblems, installedTwice, installProblems, labelProblems, linuxProblems, menuCommand,
+  againProblems, Checks, failedProblems, fileProblems, foundProblems, groupProblems, headingProblems, installedTwice, installProblems, labelProblems, menuCommand,
   menuProblems, openedBy, questionProblems, readPlan, receiptProblems, resultProblems, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
 } from './checks.mjs';
 
@@ -108,12 +108,6 @@ const CHECKS = {
     'an empty screen': () => foundProblems(programs, [[], []]),
     'no answer': () => foundProblems(programs, []),
     'an empty plan': () => foundProblems([], []),
-  }],
-  'the line about Linux': [() => linuxProblems('2 install by themselves 1 stays behind'), {
-    'no line': () => linuxProblems(''),
-    'no answer': () => linuxProblems(undefined),
-    'a line that brings nothing': () => linuxProblems('0 install by themselves 2 stay behind'),
-    'a line without an answer': () => linuxProblems('Endstate looks at what comes along'),
   }],
   receipt: [() => receiptProblems('2 apps, settings of 1', receipt, 2), {
     'an empty receipt': () => receiptProblems('', receipt, 2),

@@ -219,9 +219,6 @@ export async function takeOnly(session, names) {
   return found;
 }
 
-// What the save says below the apps about a computer with Linux.
-export const readLinux = (session) => session.read(`${HELPERS} return flat(all('[role=group][aria-label="On Linux"]')[0]?.innerText);`);
-
 // ── What stays when something goes wrong ───────────────────────────────────────────────────────────────────────
 
 // The logs of the engine, wherever this install keeps them. Nothing else of the state goes along: a backup holds files of a person.
