@@ -1,4 +1,5 @@
 /** Set up from a save that is online: the app gets it into the folder of the saves once, and opens it there. */
+import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
@@ -19,7 +20,7 @@ vi.mock('./lib/engine-exec', async () => (await import('./test/setup-app')).mock
 
 const SAVED = '2026-05-10T20:00:00Z';
 const FOLDER = '/test/profiles/studio 2026-05-10 20.00.00';
-const online = { signedIn: true, saves: [{ id: 'b-1', name: 'studio', versionCount: 2, totalSize: 1024, updatedAt: SAVED }] };
+const online = { signedIn: true, saves: [{ id: 'b-1', name: 'studio', versionCount: 2, totalSize: 1024, updatedAt: SAVED, latestVersionId: 'v-2' }] };
 const pulls: string[][] = [];
 let leftOut: string[] | undefined;
 type PullFault = { code: string; message: string } | null;
@@ -36,6 +37,7 @@ beforeEach(() => {
       if (command !== 'backup') return data;
       if (args[0] === 'status') return { signedIn: online.signedIn, userId: 'person', email: 'person@example.com', issuerUrl: 'https://backup.example', subscriptionStatus: 'active' };
       if (args[0] === 'list') return { backups: online.saves };
+      if (args[0] === 'versions') return { versions: [] };
       return { backupId: 'b-1', versionId: 'v-2', writtenTo: FOLDER, leftOut };
     },
     fail: (command, args) => {
@@ -191,4 +193,23 @@ it('shows the undo alone when the person asks for it while a save comes, and the
   await user.click(screen.getByRole('button', { name: 'Done' }));
   expect(await screen.findByText('“studio” is on this computer now')).toBeVisible();
   expect(engine.runs).toEqual([]);
+});
+
+it.each([
+  ['a whole save', undefined, true],
+  ['a save that lacks a file', ['notes/a:b.txt'], false],
+] as const)('after a restore on the backup page links %s to its backup only when all of it came', async (_what, missing, isLinked) => {
+  leftOut = missing && [...missing];
+  vi.mocked(saveDialog).mockResolvedValue(FOLDER);
+  const user = userEvent.setup();
+  renderWithProviders(<App />);
+  await screen.findByTestId('intent-setup');
+  await user.keyboard('{Control>}k{/Control}');
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Endstate Cloud|Backup/ }));
+  await user.click(await screen.findByRole('button', { name: /^restore$/i }));
+  await waitFor(() => expect(pulls).toHaveLength(1));
+  await waitFor(() => expect(document.querySelector('[data-sonner-toast]')).toHaveTextContent('Profile restored to'));
+  // The link is of the file that the list shows, and not of the folder that the engine wrote.
+  if (isLinked) await waitFor(() => expect(stored()).toMatch(new RegExp(`"profileBackupIds":\\{"${FOLDER}/manifest.jsonc":"b-1"\\}`)));
+  else expect(stored()).not.toMatch(LINKED);
 });
