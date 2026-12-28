@@ -9,16 +9,29 @@ on:
         description: The release to walk through, for example gui-v3.21.0. Empty means the newest.
         required: false
         type: string
+      app-ref:
+        description: A branch or commit of this repository to build in place of a release.
+        required: false
+        type: string
+      engine-ref:
+        description: The branch or commit of the engine for that build. Empty means the release in ENGINE_VERSION.
+        required: false
+        type: string
   push:
     branches: ['test/walk-*']
 
 permissions:
   contents: read
 
+# A push to a branch for such walks has no inputs. Such a branch writes what it wants to walk through here.
+env:
+  APP_REF: ${{ inputs.app-ref || 'main' }}
+  ENGINE_REF: ${{ inputs.engine-ref || 'v2.42.0' }}
+
 jobs:
   walk:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,14 +41,62 @@ jobs:
         with:
           node-version: 20
 
+      - name: Take the app to build
+        if: ${{ env.APP_REF }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.APP_REF }}
+          path: app
+
+      - name: Name the engine
+        if: ${{ env.APP_REF }}
+        id: engine
+        shell: bash
+        run: echo "ref=${ENGINE_REF:-v$(tr -d '[:space:]' < app/ENGINE_VERSION)}" >> "$GITHUB_OUTPUT"
+
+      - name: Take the engine to build
+        if: ${{ env.APP_REF }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: substrate-systems/endstate
+          ref: ${{ steps.engine.outputs.ref }}
+          path: app/endstate
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: ${{ env.APP_REF }}
+        with:
+          go-version-file: app/endstate/go-engine/go.mod
+          cache: false
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        if: ${{ env.APP_REF }}
+        with:
+          toolchain: stable
+
+      - name: Build the app and its engine
+        if: ${{ env.APP_REF }}
+        shell: bash
+        working-directory: app
+        run: |
+          export ENDSTATE_ENGINE_DIR="$PWD/endstate/go-engine" STRICT_ENGINE_BUILD=1
+          npm ci
+          node scripts/rebuild-engine.cjs
+          npm run tauri build -- --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          mkdir -p ../packages
+          cp src-tauri/target/release/bundle/nsis/*.exe ../packages/
+
       - name: Install the app and the WebDriver server
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          $release = if ($env:TAG) { @($env:TAG) } else { @() }
-          gh release download @release --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir packages
+          if (-not $env:APP_REF) {
+            $release = if ($env:TAG) { @($env:TAG) } else { @() }
+            gh release download @release --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir packages
+          }
           $installer = @(Get-ChildItem packages -Filter '*.exe')[0].FullName
           $setup = Start-Process $installer -ArgumentList '/S' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)." }
