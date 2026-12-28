@@ -42,7 +42,7 @@ export interface SetupStartProps {
   onUnsupportedFiles: (fileNames: string[]) => void;
   onBrowse?: () => void;
   onOpenFolder: () => void;
-  onRefresh: () => Promise<void>;
+  onRefresh: () => Promise<unknown>;
   onUndo?: () => void;
   // The place online.
   cloudIndex?: Map<string, BackupListItem>;

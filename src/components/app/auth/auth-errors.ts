@@ -24,9 +24,26 @@ export interface FriendlyAuthError {
   cta?: AuthErrorCta;
 }
 
-export function friendlyAuthError(
-  err: BackupCommandError | { code?: string; message: string; remediation?: string },
-): FriendlyAuthError {
+type AuthError = BackupCommandError | { code?: string; message: string; remediation?: string; detail?: Record<string, unknown> };
+
+/**
+ * A sign-up can fail after the server made the account, or without an answer from it. The engine then keeps the file with
+ * the recovery key of that attempt and names it. It can be the only one that the account ever has.
+ */
+export function friendlyAuthError(err: AuthError): FriendlyAuthError {
+  const friendly = messageFor(err);
+  const file = err.detail?.recoveryKeySavedTo;
+  if (typeof file !== 'string' || !file) return friendly;
+  return {
+    message: friendly.message,
+    remediation: err.detail?.accountMade === true
+      ? `Your account was created. Its only recovery key is in ${file}. Keep that file, then sign in.`
+      : `Your account may have been created. Then its only recovery key is in ${file}. Keep that file. Delete it only when no account was created.`,
+    cta: { label: 'Sign in', tab: 'sign-in' },
+  };
+}
+
+function messageFor(err: AuthError): FriendlyAuthError {
   switch (err.code) {
     case 'NOT_FOUND':
       return {
@@ -41,6 +58,7 @@ export function friendlyAuthError(
         cta: { label: 'Reset password', tab: 'recover' },
       };
     case 'EMAIL_EXISTS':
+    case 'EMAIL_TAKEN':
     case 'ALREADY_EXISTS':
       return {
         message: 'An account with this email already exists.',

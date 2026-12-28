@@ -13,6 +13,11 @@ export const UndoButton = forwardRef<HTMLButtonElement, ButtonProps>(({ classNam
 ));
 UndoButton.displayName = 'UndoButton';
 
+/** An undo puts back whole folders, also with what an app wrote there later. */
+export const ReplacesFiles = () => (
+  <p>Undo backs up the current files first, then replaces them. What you changed in them after the setup, such as a profile that you saved in an app, is then only in that backup.</p>
+);
+
 /** Each app that leaves, by its name: a picture alone does not say enough here. */
 function Apps({ apps }: { apps: UndoApp[] }) {
   const isShort = apps.length <= 6;

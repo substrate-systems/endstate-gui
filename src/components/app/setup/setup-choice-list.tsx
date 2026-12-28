@@ -67,7 +67,7 @@ function Item({ row, option, on, twice, onTick, onOther }: ItemProps) {
 }
 
 /**
- * Every replacement on one screen: the old app, the new one and what is lost. Only the button takes them,
+ * Every choice on one screen: the app of the save, what comes for it here and what is lost. Only the button takes them,
  * and only those with a tick. Each starts without one, and a licence is not here at all. A choice that
  * was made before and has no tick any more goes back: it has no option, and the app waits again.
  */
@@ -86,7 +86,7 @@ export function SetupChoiceList({ rows, onUse }: { rows: SetupRow[]; onUse: (cho
 
   return (
     <Column>
-      <StepHeading step="choices" sub="Tick what you want instead. Without a tick nothing takes its place.">Your replacements</StepHeading>
+      <StepHeading step="choices" sub="Tick what you want. Without a tick, nothing is installed for that app.">Your choices</StepHeading>
       <Frame>
         {listed.map(({ row, option, on }) => {
           const twice = seen.has(option.id);

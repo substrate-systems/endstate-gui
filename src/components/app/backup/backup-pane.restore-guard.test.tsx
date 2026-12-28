@@ -122,13 +122,20 @@ describe('BackupPane in-pane restore', () => {
     expect(backupPullMock).not.toHaveBeenCalled();
   });
 
-  it('does not call a restore complete when files are missing', async () => {
+  it.each([
+    { name: 'does not call a restore complete when files are missing', leftOut: ['a:b.txt'], toast: 'could not take “a:b.txt”', tone: 'warning', isWhole: false },
+    { name: 'says that a whole restore is done', leftOut: undefined, toast: 'Profile restored to /saves/restored.jsonc', tone: 'success', isWhole: true },
+  ])('$name', async ({ leftOut, toast, tone, isWhole }) => {
+    const onRestored = vi.fn();
     saveDialogMock.mockResolvedValueOnce('/saves/restored.jsonc');
-    backupPullMock.mockResolvedValueOnce({ backupId: 'b-1', versionId: 'v-1', writtenTo: '/saves/restored.jsonc', leftOut: ['a:b.txt'] });
+    backupPullMock.mockResolvedValueOnce({ backupId: 'b-1', versionId: 'v-1', writtenTo: '/saves/restored.jsonc', leftOut });
     renderWithProviders(
-      <BackupPane settings={SETTINGS} selectedProfilePath={null} selectedProfileName={null} initialStatus={STATUS} initialBackups={[BACKUP]} />,
+      <BackupPane settings={SETTINGS} selectedProfilePath={null} selectedProfileName={null} initialStatus={STATUS} initialBackups={[BACKUP]} onRestored={onRestored} />,
     );
     await userEvent.click(await screen.findByRole('button', { name: /^restore$/i }));
-    await waitFor(() => expect(showToastSpy).toHaveBeenCalledWith(expect.stringContaining('could not take “a:b.txt”'), 'warning', expect.anything()));
+    await waitFor(() => expect(showToastSpy).toHaveBeenCalled());
+    expect(showToastSpy.mock.calls[0].slice(0, 2)).toEqual([expect.stringContaining(toast), tone]);
+    // The parent links a whole save to its backup, and drops the link of one that lacks files.
+    expect(onRestored).toHaveBeenCalledWith('/saves/restored.jsonc', 'b-1', isWhole);
   });
 });

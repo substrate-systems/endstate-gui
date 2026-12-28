@@ -106,6 +106,14 @@ describe('what a person can choose', () => {
     expect(row.ticked).toBeUndefined();
   });
 
+  it('says that an offer is the same app, also under another name, and never that the app does not run here', () => {
+    const titleOf = (...suggestions: ReturnType<typeof suggestion>[]) => one(elsewhere('paint', { reason: 'no_package_identity', outcome: 'same_app', suggestions })).choice?.title;
+    expect(titleOf(suggestion('paint', { name: 'Paint', sameApp: true }))).toBe('It’s the same app');
+    expect(titleOf(suggestion('paint-tools', { sameApp: true }))).toBe('It’s the same app');
+    // One of the options is another app.
+    expect(titleOf(suggestion('paint', { sameApp: true }), suggestion('desk'))).toBe('It doesn’t run on Linux');
+  });
+
   it('says that only a part runs, with the whole note', () => {
     const row = one(elsewhere('zip', { outcome: 'partial', reason: 'consent_required', note: 'Only the commands.', facts: { lose: 'The window.' } }));
     expect(row.choice).toMatchObject({ title: 'Only part of it runs on Linux', options: [{ part: true, name: 'Zip', lose: 'The window.', note: 'Only the commands.' }] });

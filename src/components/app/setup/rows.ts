@@ -126,7 +126,7 @@ const GROUPS: Record<SetupGroup, GroupInfo> = {
   unchecked: { title: 'Could not be checked', one: 'could not be checked', many: 'could not be checked', look: 'look', dot: 'warn' },
   here: { title: 'Already here', one: 'already here', many: 'already here', look: 'plain', dot: 'soft' },
   look: { title: 'To look at first', one: 'to look at first', many: 'to look at first', look: 'look', dot: 'warn' },
-  replace: { title: 'Need a replacement', one: 'needs a replacement', many: 'need a replacement', look: 'ask', dot: 'ring' },
+  replace: { title: 'Need your choice', one: 'needs your choice', many: 'need your choice', look: 'ask', dot: 'ring' },
   licence: { title: 'Licences to accept', one: 'licence to accept', many: 'licences to accept', look: 'ask', dot: 'ring' },
   setup: { title: 'Need the one-time setup', one: 'needs the one-time setup', many: 'need the one-time setup', look: 'ask', dot: 'ring' },
   self: { title: 'Get these yourself', one: 'to get yourself', many: 'to get yourself', look: 'out', dot: 'faded' },

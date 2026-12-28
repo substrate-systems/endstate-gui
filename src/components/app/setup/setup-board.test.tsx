@@ -22,7 +22,7 @@ describe('the setup before a run', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('2 apps are ready to install');
     expect(screen.getByRole('button', { name: /^2 ready$/ })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Install 2 apps' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Choose 2 replacements' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Choose for 2 apps' })).toBeVisible();
     // Each app of the setup has its tile.
     expect(within(screen.getByRole('group', { name: 'Apps' })).getAllByRole('button')).toHaveLength(SETUP_ROWS.length);
   });
@@ -32,7 +32,7 @@ describe('the setup before a run', () => {
     const onWalk = vi.fn();
     const { unmount } = board({ rows: at('replace'), onWalk });
     expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Choose 2 replacements' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose for 2 apps' }));
     expect(onWalk).toHaveBeenCalledWith('replace');
     unmount();
     board({ rows: [...at('look'), ...at('behind')] });
@@ -62,7 +62,7 @@ describe('the setup before a run', () => {
     const tick = screen.getAllByRole('checkbox')[0];
     await userEvent.click(tick);
     expect(tick).toHaveFocus();
-    await userEvent.click(screen.getAllByRole('button', { name: /, needs a replacement$/ })[0]);
+    await userEvent.click(screen.getAllByRole('button', { name: /, needs your choice$/ })[0]);
     const answer = within(screen.getByRole('dialog')).getAllByRole('radio')[0];
     await userEvent.click(answer);
     expect(answer).toHaveFocus();
@@ -308,7 +308,7 @@ describe('what the look could not find out, or only looks for', () => {
 
   it('has no install button beside a replacement when the only app is left out', () => {
     board({ rows: [setupRow('notes', 'Note Stack', { group: 'out', ticked: false }), ...SETUP_ROWS.filter(({ key }) => key === 'paint')], onStart: undefined });
-    expect(names()).toEqual(['Choose 1 replacement']);
+    expect(names()).toEqual(['Choose for 1 app']);
   });
 
   it('leaves nothing out with the second press of a double click on "List"', async () => {

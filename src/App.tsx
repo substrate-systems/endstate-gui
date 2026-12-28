@@ -27,7 +27,7 @@ import { askAboutSaves, discoverProfiles, describeSkippedProfiles, describeUnrea
 import { findImportedProfile, profilePathKey } from './lib/profile-import';
 import { createNativeProfileDropHandler, createProfileImportCoordinator } from './lib/native-profile-drop';
 import { createOpenedFilesHandler, OPENED_FILES_EVENT } from './lib/opened-profile-files';
-import { backendErrorMessage, friendlyImportError, unsupportedProfileFilesMessage } from './lib/import-errors';
+import { backendErrorMessage, friendlyImportError, savesElsewhereMessage, unsupportedProfileFilesMessage } from './lib/import-errors';
 import { oneLine, plainName, quotedName } from './lib/setup-text';
 import { importProfile, importedFileName, type ImportSource } from './lib/dropped-profile-import';
 import { saveFileEngine } from './lib/save-file-engine';
@@ -535,7 +535,6 @@ function AppContent() {
     wasPreview?: boolean; // Track if this was a preview (for showing Apply button)
     configModuleMap?: Record<string, string>;
     restoreItems?: RestoreResult[];
-    restoreJournalFile?: string;
     restoreModulesAvailable?: RestoreModuleRef[];
   }
 
@@ -793,12 +792,22 @@ function AppContent() {
     return discovery.profiles;
   };
 
-  const refreshProfiles = async () => {
+  const refreshProfiles = async (): Promise<DiscoveredProfile[]> => {
     const isCurrent = startProfileLoad();
     const dir = await loadProfilesDirectory(isCurrent);
-    if (!dir || !isCurrent()) return;
+    if (!dir || !isCurrent()) return [];
     setProfilesDirectory(dir);
-    await loadDiscoveredProfiles(dir, isCurrent);
+    return loadDiscoveredProfiles(dir, isCurrent);
+  };
+
+  /**
+   * Links a restored save to the backup that it came from. Then it reads as "Backed up", and later backups are versions
+   * of the same one. The link goes to the save in the list: the engine writes a folder, and the save is in it.
+   */
+  const linkRestored = async (writtenTo: string, backupId: string, isWhole: boolean) => {
+    const save = (await refreshProfiles()).find(({ path }) => path === writtenTo || isBelow(path, writtenTo));
+    const linked = isWhole ? (save ? profileKeyFor(save) : writtenTo) : null;
+    updateSettings((current) => ({ profileBackupIds: linkAfterRestore(current.profileBackupIds, writtenTo, backupId, linked) }));
   };
 
   const finishProfileImport = async (
@@ -864,7 +873,7 @@ function AppContent() {
         const { path } = got;
         // Only a whole save is the same as the one online, and a later push makes a version of it. One that lacks files
         // is pushed as a save of its own, so the files stay in the newest version online.
-        if (isWhole) updateSettings((current) => ({ profileBackupIds: linkAfterRestore(current.profileBackupIds, profileKeyFor({ path }), backupId, true) }));
+        if (isWhole) updateSettings((current) => ({ profileBackupIds: linkAfterRestore(current.profileBackupIds, folder, backupId, profileKeyFor({ path })) }));
         await refreshProfiles();
       } catch (err) {
         got = null;
@@ -1087,6 +1096,7 @@ function AppContent() {
   //   cold start — Rust parked argv before this webview existed; drain it once.
   //   warm start — the single-instance plugin focused us and emitted the argv.
   const openedFilesHandler = createOpenedFilesHandler({
+    onSavesElsewhere: (names) => showToast(savesElsewhereMessage(names), 'error'),
     ...profileImportDependencies,
     onUnsupportedFiles: showUnsupportedProfileFiles,
   });
@@ -1928,7 +1938,7 @@ function AppContent() {
   }, [settings.engineMode]);
 
   // Overview-specific handlers that execute in-place without navigation or modals
-  const handleCaptureFromOverview = async (leftOut: readonly string[] = []) => {
+  const handleCaptureFromOverview = async (leftOut: readonly string[] = [], withoutKept: readonly string[] = []) => {
     const staysOut = buildExcludeFlagValue(leftOut);
     setIsRunning(true);
     setRunLogs('');
@@ -1965,7 +1975,7 @@ function AppContent() {
     const captureResult = await runEngineStreaming(
       settings,
       'capture',
-      ['--WithConfig', ...(staysOut ? ['--exclude', staysOut] : []), '--out', outputPath],
+      ['--WithConfig', ...(staysOut ? ['--exclude', staysOut] : []), ...(withoutKept.length > 0 ? ['--without-kept', withoutKept.join(',')] : []), '--out', outputPath],
       (event: StreamEvent) => {
         // Collect raw output for Technical Details only
         if (event.type === 'stdout' || event.type === 'stderr') {
@@ -2001,17 +2011,17 @@ function AppContent() {
     const isSuccess = captureResult.envelope?.success === true;
     
     if (!isSuccess) {
-      const errorCode = captureResult.envelope?.error?.code;
-      const errorMessage = captureResult.envelope?.error?.message
+      const error = captureResult.envelope?.error;
+      const errorMessage = error?.message
         || (captureResult.envelope ? 'Capture failed' : 'Capture result unavailable');
-      const errorHint = captureResult.envelope?.error?.hint;
-      
-      // INV-CAPTURE-3: Surface ENGINE_CLI_NOT_FOUND with actionable hint
-      if (errorCode === 'ENGINE_CLI_NOT_FOUND') {
-        throw new Error(errorHint || 'Engine CLI not found. Configure Engine path in Settings.');
+
+      // INV-CAPTURE-3: Surface ENGINE_CLI_NOT_FOUND with actionable guidance.
+      if (error?.code === 'ENGINE_CLI_NOT_FOUND') {
+        const legacyHint = 'hint' in error && typeof error.hint === 'string' ? error.hint : undefined;
+        throw new Error(error.remediation || legacyHint || 'Engine CLI not found. Configure Engine path in Settings.');
       }
-      if (captureResult.envelope?.error) {
-        throw new EngineEnvelopeError({ ...captureResult.envelope.error, message: errorMessage });
+      if (error) {
+        throw new EngineEnvelopeError({ ...error, message: errorMessage });
       }
 
       throw new Error(errorMessage);
@@ -2755,11 +2765,11 @@ function AppContent() {
       actions: rows,
       configModuleMap: configModuleMapResult,
       restoreItems: envelopeData?.restoreItems,
-      restoreJournalFile: envelopeData?.restoreJournalFile,
       restoreModulesAvailable: envelopeData?.restoreModulesAvailable,
       configResolutions: envelopeData?.configResolutions,
       configResolutionSummary: envelopeData?.configResolutionSummary,
       staying: envelopeData?.staying,
+      unread: envelopeData?.unread,
       homeManager: envelopeData?.homeManager,
       warnings: envelopeData?.warnings,
       outcome,
@@ -2941,8 +2951,8 @@ function AppContent() {
 
   // Note: Error state no longer blocks UI - it shows a banner instead
 
-  /** Looks for the apps and writes them to the capture cache, without `leftOut`. */
-  const captureForSave = async (leftOut: readonly string[] = []): Promise<CaptureResult> => {
+  /** Looks for the apps and writes them to the capture cache, without `leftOut` and without the files that these groups only keep. */
+  const captureForSave = async (leftOut: readonly string[] = [], withoutKept: readonly string[] = []): Promise<CaptureResult> => {
     setSaveFlowCompleted(false);
     setIsRunning(true);
     setCaptureStage(null);
@@ -2952,7 +2962,7 @@ function AppContent() {
     setOverviewActionStatus('capture', 'running');
     setOverviewActionProgress('capture', { message: 'Scanning installed applications...' });
     try {
-      const result = await handleCaptureFromOverview(leftOut);
+      const result = await handleCaptureFromOverview(leftOut, withoutKept);
       setOverviewActionStatus('capture', 'success');
       setFlowHasWork(prev => ({ ...prev, save: true }));
       // The whole answer: the screen decides what it needs of it.
@@ -3679,9 +3689,7 @@ function AppContent() {
                   profileBackupIds: pruneProfileBackupIds(current.profileBackupIds, backupId),
                 }));
               }}
-              onRestoredInPart={(writtenTo, backupId) => updateSettings((current) => ({
-                profileBackupIds: linkAfterRestore(current.profileBackupIds, profileKeyFor({ path: writtenTo }), backupId, false),
-              }))}
+              onRestored={(writtenTo, backupId, isWhole) => void linkRestored(writtenTo, backupId, isWhole)}
               isReauthOpen={() => reauthOpenRef.current}
               onAuthLost={() => {
                 invalidateBackupStatusRequests();
@@ -3711,22 +3719,8 @@ function AppContent() {
               onDismiss={() => setRestoreWizardOpen(false)}
               onComplete={(writtenTo, backupId, isWhole) => {
                 setRestoreWizardOpen(false);
-                // Link the restored profile to the backup it came from, so it
-                // reads as "Backed up" (not "Local only") and future hosts /
-                // auto-backups version the SAME backup — the core old-machine
-                // → new-machine continuity. Keyed by the restored path (the
-                // default destination is the profiles dir, so it matches a
-                // discovered profile); harmless if the user saved elsewhere.
-                // The robust cross-machine identity (move/share-proof) is the
-                // deferred manifest-embedded profile id.
-                if (writtenTo && backupId) {
-                  updateSettings((current) => ({
-                    profileBackupIds: linkAfterRestore(current.profileBackupIds, profileKeyFor({ path: writtenTo }), backupId, isWhole),
-                  }));
-                }
-                // Refresh local profiles list after a wizard restore so the
-                // newly-restored profile appears in the Home overview.
-                void refreshProfiles();
+                if (writtenTo && backupId) void linkRestored(writtenTo, backupId, isWhole);
+                else void refreshProfiles();
               }}
             />
             <ReauthDialog

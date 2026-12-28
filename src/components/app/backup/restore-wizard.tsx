@@ -273,6 +273,12 @@ export function RestoreWizard({
     }
   };
 
+  // The files are there from the last step on, so each way out of it reports them.
+  const close = () => {
+    if (step === 'done' && completionPath && selectedBackupId) onComplete(completionPath, selectedBackupId, !missing);
+    onDismiss();
+  };
+
   if (!open) return null;
 
   // While the pull runs, show only PullProgressDialog (its own modal) so we
@@ -292,7 +298,7 @@ export function RestoreWizard({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onDismiss(); }}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>Restore on this machine</DialogTitle>
@@ -405,16 +411,7 @@ export function RestoreWizard({
                   <FolderOpen className="h-4 w-4" />
                   Open the restored folder
                 </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={() => {
-                    if (completionPath && selectedBackupId) {
-                      onComplete(completionPath, selectedBackupId, !missing);
-                    }
-                    onDismiss();
-                  }}
-                >
+                <Button type="button" variant="primary" onClick={close}>
                   Done
                 </Button>
               </div>

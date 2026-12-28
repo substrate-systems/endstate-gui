@@ -66,7 +66,7 @@ describe('a run undo that covers rollback and revert', () => {
     expect(await screen.findByRole('heading', { name: 'Undo this setup?' })).toBeVisible();
     expect(leaving()).toContain('Editor');
     expect(screen.getByText('To undo · /home/example/.config/editorrc')).toBeInTheDocument();
-    expect(screen.getByText('Undo backs up the current files first, then replaces them')).toBeInTheDocument();
+    expect(screen.getByText(/^Undo backs up the current files first, then replaces them\. What you changed in them after the setup/)).toBeInTheDocument();
     expect(calls).toEqual(['rollback preview', 'revert preview']);
 
     await confirmUndo();

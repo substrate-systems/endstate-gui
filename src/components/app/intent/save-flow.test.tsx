@@ -201,12 +201,42 @@ describe('leaving things out', () => {
 
     rested();
     await saveNow();
-    expect(onCaptureWithout).toHaveBeenCalledWith(['winget:Example.Notes', 'apps.notes', 'apps.mail']);
+    expect(onCaptureWithout).toHaveBeenCalledWith(['winget:Example.Notes', 'apps.notes', 'apps.mail'], []);
     expect(props.onSaveToFile).toHaveBeenCalledWith({ ...without, partial: true }, expect.anything());
     expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent('2 apps, 1 system setting');
     expect(screen.getByText('You left out 2')).toBeVisible();
     expect(screen.getByText('Notes')).toBeInTheDocument();
     expect(screen.getByText('Settings of Mail')).toBeInTheDocument();
+  });
+
+  it('leaves out only the files that a save keeps, for this save, and still has the whole computer', async () => {
+    const note = 'Endstate keeps these files and never sets them.';
+    const look = (files: number, saved: boolean) => capture(answerOf([app('Notes'), app('Mail')], [module('Notes', { filesCaptured: files, keptOnly: [{ message: note, saved }] }), module('Mail')]));
+    const onCaptureWithout = vi.fn().mockResolvedValue(look(4, false));
+    const { props, rerender } = await openSave({ onStartCapture: vi.fn().mockResolvedValue(look(4, true)), onCaptureWithout });
+    const choice = () => openApp('Notes').getByRole('switch', { name: 'Keep a copy of files that a setup does not bring back' });
+    const kept = choice();
+    expect(kept).toBeChecked();
+    expect(kept).toHaveAccessibleDescription(note);
+    fireEvent.click(kept);
+    expect(kept).not.toBeChecked();
+    expect(kept).toHaveAccessibleDescription(/^This save will not have them/);
+    closeCard();
+
+    rested();
+    await saveNow();
+    expect(onCaptureWithout).toHaveBeenCalledWith([], ['apps.notes']);
+    expect(props.onSaveToFile).toHaveBeenCalledWith(expect.not.objectContaining({ partial: true }), expect.anything());
+
+    // The screen stays mounted, and the next save starts with a new look.
+    rested();
+    rerender(<SaveFlow {...props} asked={1} />);
+    await waitFor(() => expect(saveButton()).toBeInTheDocument());
+    expect(choice()).toBeChecked();
+    closeCard();
+    rested();
+    await saveNow();
+    expect(onCaptureWithout).toHaveBeenCalledTimes(1);
   });
 
   it('brings an app back in the same place', async () => {

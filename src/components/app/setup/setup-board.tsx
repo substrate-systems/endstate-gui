@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { GoButton, SideButton, StepButtons } from '../board/parts';
 import { Column } from '../board/room';
-import { askingRows, countRows, headingOf, isInRun, isLookedFor, isOpen, startLabelOf, type OtherWork, type SetupRow } from './rows';
+import { appCount, askingRows, countRows, headingOf, isInRun, isLookedFor, isOpen, startLabelOf, type OtherWork, type SetupRow } from './rows';
 import { AppsHeading, SetupApps, useAppsView } from './setup-apps';
 import { SetupParts, type SetupPartInfo } from './setup-part';
 
@@ -30,7 +30,7 @@ export interface SetupBoardProps {
   onOpenLink?: (link: string) => void;
   /** To the choices or the licences, one at a time. */
   onWalk: (what: 'replace' | 'licence') => void;
-  /** To all replacements in one list. */
+  /** To all choices in one list. */
   onChoices: () => void;
   /** Absent when no run can start. */
   onStart?: () => void;
@@ -79,7 +79,7 @@ export function SetupBoard(props: SetupBoardProps) {
         {!canGo && !again?.instead && comes > 0 && <SideButton onClick={onStart} disabled={busy || !onStart} data-testid="setup-flow-apply">{label}</SideButton>}
         {obstacle && onSelectAll && <SideButton onClick={onSelectAll} disabled={busy}>Select all apps</SideButton>}
         {oneTime?.onWithout && <SideButton onClick={oneTime.onWithout} disabled={busy || !!obstacle}>{without > 0 ? `Install ${without} without it` : 'Go on without it'}</SideButton>}
-        {replace > 0 && <ChoiceButton onClick={() => onWalk('replace')} disabled={busy}>{replace === 1 ? 'Choose 1 replacement' : `Choose ${replace} replacements`}</ChoiceButton>}
+        {replace > 0 && <ChoiceButton onClick={() => onWalk('replace')} disabled={busy}>Choose for {appCount(replace)}</ChoiceButton>}
         {replace > 1 && <Button variant="ghost" className="rounded-full" onClick={onChoices} disabled={busy}>See them in one list</Button>}
         {replace === 0 && licences > 0 && <ChoiceButton onClick={() => onWalk('licence')} disabled={busy}>{licences === 1 ? 'Look at 1 licence' : `Look at ${licences} licences`}</ChoiceButton>}
         {!canGo && replace + licences === 0 && look > 0 && <ChoiceButton onClick={() => apps.set({ filter: 'look', view: 'list' })} disabled={busy}>{look === 1 ? 'Look at 1 app' : `Look at ${look} apps`}</ChoiceButton>}

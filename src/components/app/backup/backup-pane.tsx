@@ -100,8 +100,8 @@ export interface BackupPaneProps {
   /** Called after a backup is deleted so the parent can drop its local
    *  profile→backupId mapping (else a later push targets a dead id). */
   onBackupDeleted?: (backupId: string) => void;
-  /** Called after a restore that lacks files, so the parent can drop the link of that place to the backup. */
-  onRestoredInPart?: (writtenTo: string, backupId: string) => void;
+  /** Called after a restore, so the parent can link that place to the backup, or drop the link when files are missing. */
+  onRestored?: (writtenTo: string, backupId: string, isWhole: boolean) => void;
 }
 
 interface DeleteTarget {
@@ -125,7 +125,7 @@ export function BackupPane({
   onResumeAutoBackup,
   renameSupported,
   onBackupDeleted,
-  onRestoredInPart,
+  onRestored,
 }: BackupPaneProps) {
   const managedService = providerKind === 'endstate-cloud';
   const selfHostedService = providerKind === 'self-hosted';
@@ -323,8 +323,8 @@ export function BackupPane({
         });
         state.setPullOpen(false);
         const missing = leftOutText(result.leftOut);
+        onRestored?.(result.writtenTo, backupId, !missing);
         if (missing) {
-          onRestoredInPart?.(result.writtenTo, backupId);
           showToast(`Profile restored to ${result.writtenTo}. ${missing}`, 'warning', { stays: true });
         } else showToast(`Profile restored to ${result.writtenTo}`, 'success');
       } catch (err) {
@@ -337,7 +337,7 @@ export function BackupPane({
         }
       }
     },
-    [settings, selectedProfileName, state, showToast, providerKind, onRestoredInPart],
+    [settings, selectedProfileName, state, showToast, providerKind, onRestored],
   );
 
   const handleDelete = useCallback(

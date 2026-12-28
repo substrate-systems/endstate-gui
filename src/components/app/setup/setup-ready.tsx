@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import type { ApplyAction, CommandWarning, DestinationChoice, DestinationChoices, EndstateError, RestoreEntryRow, StayingItem } from '@/types';
+import type { ApplyAction, CommandWarning, DestinationChoice, DestinationChoices, EndstateError, RestoreEntryRow, SaveUnread, StayingItem } from '@/types';
 import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import { ConfigModuleSelector } from '@/components/app/overview/components/config-module-selector';
@@ -12,6 +12,7 @@ import { claimedPhrase, ownEntries, staysAfterUndo } from '@/lib/restore-entries
 import type { SettingsRow } from '@/lib/setup-settings';
 import { isPlainSet } from '@/lib/plain-files';
 import { besidesTheRow, type AskedVersion } from '@/lib/saved-versions';
+import { NOT_IN_THE_SAVE, SAVE_AGAIN, unreadInSave } from '@/lib/save-unread';
 import { ownStaying, staysList } from '@/lib/settings-staying';
 import { disposition } from '@/lib/config-resolution-fold';
 import { cannotSeeWhether, fitAdvice, fitText, unknownReason } from '@/lib/setup-reasons';
@@ -46,6 +47,7 @@ interface ReadyAnswer {
   moduleNames?: Readonly<Record<string, string>>;
   destinationChoices?: DestinationChoices;
   staying?: readonly StayingItem[];
+  unread?: SaveUnread;
   error?: EndstateError | null;
   success?: boolean;
 }
@@ -288,6 +290,8 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
       details: { title: 'What stays in the save', content: <EntryRows rows={staysList(ownStays, new Map()).map(({ name, says }) => ({ place: name, notes: says }))} /> },
     });
   }
+  const missing = unreadInSave(answer.unread);
+  if (missing) parts.push({ id: 'unread', label: NOT_IN_THE_SAVE, text: missing.text, details: { title: NOT_IN_THE_SAVE, content: <div className="space-y-3 text-[13.5px]"><p>{SAVE_AGAIN}</p><EntryRows rows={missing.list.map(({ name, says }) => ({ place: name, notes: [says] }))} /></div> } });
   if (warnings.length > 0) {
     const [first, ...more] = warningTexts({ warnings, actions: answer.actions, moduleNames: answer.moduleNames });
     parts.push({

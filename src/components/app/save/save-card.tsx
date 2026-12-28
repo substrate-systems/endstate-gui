@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
@@ -11,8 +12,23 @@ interface SaveCardProps {
   otherSystems: OtherSystem[];
   onToggle: (row: KnownRow) => void;
   onToggleSettings: (row: KnownRow) => void;
+  onToggleKept: (row: KnownRow) => void;
   anchor: () => HTMLElement | null;
   onClose: () => void;
+}
+
+/** A long note stands beside the switch and not in its name, and a click on it changes nothing. */
+function KeptChoice({ note, on, onChange }: { note: string; on: boolean; onChange: () => void }) {
+  const id = useId();
+  return (
+    <div className="border-t border-border py-3">
+      <label className="flex cursor-pointer items-center justify-between gap-4">
+        <span className="min-w-0 text-[15px] font-medium">Keep a copy of files that a setup does not bring back</span>
+        <Switch checked={on} onCheckedChange={onChange} aria-describedby={id} className="data-[state=checked]:bg-tone-solid" />
+      </label>
+      <p id={id} className="mt-1 break-words text-[13px] text-muted-foreground">{note}</p>
+    </div>
+  );
 }
 
 function Choice({ label, note, shared, on, isSome, onChange }: { label: string; note?: string; shared?: string | null; on: boolean; isSome?: boolean; onChange: () => void }) {
@@ -33,7 +49,7 @@ function Choice({ label, note, shared, on, isSome, onChange }: { label: string; 
 }
 
 /** One app beside its tile: what the save holds of it, and what the person can leave out. */
-export function SaveCard({ row, otherSystems, onToggle, onToggleSettings, anchor, onClose }: SaveCardProps) {
+export function SaveCard({ row, otherSystems, onToggle, onToggleSettings, onToggleKept, anchor, onClose }: SaveCardProps) {
   const isApp = row.kind === 'app';
   const inSave = row.state === 'in';
   const about = [row.maker, row.version].filter(Boolean).join(', ');
@@ -70,6 +86,9 @@ export function SaveCard({ row, otherSystems, onToggle, onToggleSettings, anchor
         )}
         {switchable && (
           <Choice label="Save its settings" note={[row.isSome && 'Some of them', row.amount].filter(Boolean).join(', ') || undefined} shared={row.shared} on={row.settings !== 'out'} isSome={row.isSome} onChange={() => onToggleSettings(row)} />
+        )}
+        {inSave && holds && row.kept && (
+          <KeptChoice note={row.kept.note} on={row.kept.on} onChange={() => onToggleKept(row)} />
         )}
       </div>
       <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-2 border-t border-border pt-3.5 text-sm">

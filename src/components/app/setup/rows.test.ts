@@ -13,7 +13,7 @@ describe('the groups of a setup', () => {
 
   it('show only the groups that have an app, with words for one and for many', () => {
     expect(legendOf([...many(1, 'replace'), ...many(2, 'licence'), ...many(1, 'behind')]).map(({ count, label }) => `${count} ${label}`)).toEqual([
-      '1 needs a replacement', '2 licences to accept', '1 stays behind',
+      '1 needs your choice', '2 licences to accept', '1 stays behind',
     ]);
   });
 
@@ -81,7 +81,7 @@ describe('the heading after a run', () => {
   });
 });
 
-it('asks about apps that need a replacement and have an option', () => {
+it('asks about apps that need a choice and have an option', () => {
   const choice = { title: 'Not in Endstate for Linux', options: [{ id: 'x', name: 'X' }], chosen: null };
   const rows = [row('a', 'replace', { choice }), row('b', 'ready', { home: 'replace', choice: { ...choice, chosen: 'x' } }), row('c', 'licence', { choice }), row('d', 'ready')];
   // A choice that is made keeps its place among the questions.

@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { countsElsewhere, isElsewhere, packagesElsewhere, settingsComeAlong, type Elsewhere, type OtherSystem } from '@/lib/other-system';
 import type { KnownRow, KnownSave } from '@/lib/save-known';
-import { put, putSettings, type LeftOut } from '@/lib/save-choices';
+import { keptOf, put, putSettings, type LeftOut } from '@/lib/save-choices';
 import type { SaveRowKind } from '@/lib/save-model';
 import { NON_APP_SETTINGS_KINDS, SETTINGS_GROUP_COPY } from '@/lib/settings-kind';
 import { sourceName } from '@/lib/source-names';
@@ -175,6 +175,7 @@ export function SaveBoard({ known, leftOut, onLeftOut, otherSystems, lines, chil
           otherSystems={otherSystems}
           onToggle={(row) => turn(row.key)}
           onToggleSettings={(row) => onLeftOut(putSettings(leftOut, row, row.settings === 'out' || row.isSome))}
+          onToggleKept={({ kept }) => kept && onLeftOut(kept.modules.reduce((out, module) => put(out, keptOf(module), !kept.on), leftOut))}
           anchor={() => Array.from(document.querySelectorAll<HTMLElement>('[data-app]')).find((tile) => tile.dataset.app === open.key) ?? null}
           onClose={() => setOpenKey(null)}
         />

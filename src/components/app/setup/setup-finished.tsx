@@ -12,6 +12,7 @@ import { allEntries } from '@/lib/join-apps';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
 import { claimedApps, claimedPhrase, countOfEntries, entryText } from '@/lib/restore-entries';
 import { NOT_IN_A_SAVE } from '@/lib/save-known';
+import { NOT_IN_THE_SAVE, SAVE_AGAIN, unreadInSave } from '@/lib/save-unread';
 import { STAYS_SAVED } from '@/lib/saved-versions';
 import { isLeftToDo, staysList } from '@/lib/settings-staying';
 import { openExternal } from '@/lib/tauri-bridge';
@@ -146,10 +147,14 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
     const stays = staysList(staying, names);
     (staying.some(isLeftToDo) ? troubles : facts).push({
       id: 'stays', label: 'What stays in the save',
-      text: stays.length > 1 ? 'Some settings stay in the save' : staying[0].moduleId ? `Some settings of ${stays[0].name} stay in the save` : 'A part of this setup stays in the save',
+      text: staying.every(({ reason }) => reason === 'kept_only') ? `Keep this save: it has files of ${stays.length > 1 ? 'some apps' : stays[0].name} that a setup does not bring back`
+        : stays.length > 1 ? 'Some settings stay in the save' : staying[0].moduleId ? `Some settings of ${stays[0].name} stay in the save` : 'A part of this setup stays in the save',
       details: { title: 'What stays in the save', content: <NewsList list={stays} /> },
     });
   }
+  // The old computer can still have it, so this comes before what the setup did.
+  const missing = unreadInSave(result.unread);
+  if (missing) facts.push({ id: 'unread', label: NOT_IN_THE_SAVE, text: missing.text, details: { title: NOT_IN_THE_SAVE, content: <div className="space-y-3 text-[13.5px]"><p>{SAVE_AGAIN}</p><NewsList list={missing.list.map(({ name, says }) => ({ name, says: [says] }))} /></div> } });
   if (ownLeft.length > 0 && !dryRun) {
     const [apps, them] = [claimedApps(ownLeft), ownLeft.length === 1 ? 'it' : 'them'];
     facts.push({

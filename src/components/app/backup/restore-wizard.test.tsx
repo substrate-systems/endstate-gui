@@ -158,7 +158,10 @@ describe('RestoreWizard', () => {
     expect(saveDialogMock).toHaveBeenCalledTimes(1);
   });
 
-  it('names the files that this computer cannot have', async () => {
+  it.each([
+    { name: 'the button', leave: () => userEvent.click(screen.getByRole('button', { name: 'Done' })) },
+    { name: 'the Escape key', leave: () => userEvent.keyboard('{Escape}') },
+  ])('names the files that this computer cannot have, and reports the restore when left by $name', async ({ leave }) => {
     saveDialogMock.mockResolvedValueOnce('/saves/restored.jsonc');
     backupPullMock.mockResolvedValueOnce({ backupId: 'b-1', versionId: 'v-1', writtenTo: '/saves/restored.jsonc', leftOut: ['a:b.txt'] });
     const { onComplete } = renderWizard();
@@ -167,7 +170,7 @@ describe('RestoreWizard', () => {
     await userEvent.click(restore);
     expect(await screen.findByRole('status')).toHaveTextContent('could not take “a:b.txt” from the save');
     expect(screen.queryByText('Restore complete.')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await leave();
     expect(onComplete).toHaveBeenCalledWith('/saves/restored.jsonc', 'b-1', false);
   });
 

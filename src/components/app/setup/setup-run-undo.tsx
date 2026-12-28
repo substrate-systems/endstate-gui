@@ -15,7 +15,7 @@ import { useOneRun } from '@/lib/use-one-run';
 import { allEntries } from '@/lib/join-apps';
 import { SideButton } from '../board/parts';
 import { appCount } from './rows';
-import { UndoButton, UndoPage } from './setup-undo';
+import { ReplacesFiles, UndoButton, UndoPage } from './setup-undo';
 
 type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
 
@@ -189,7 +189,7 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
                 <p key={`${item.targetPath}-${index}`} className="[overflow-wrap:anywhere]">To undo · {item.targetPath}</p>
               ))}
               <UndoFacts facts={fileFacts} />
-              {filesPreview.state === 'ready' && <p>Undo backs up the current files first, then replaces them</p>}
+              {filesPreview.state === 'ready' && <ReplacesFiles />}
             </div>
           )}
           {canConfirm && previewed && homeManager && <UndoFacts facts={[HOME_MANAGER_NOT_BACK]} />}

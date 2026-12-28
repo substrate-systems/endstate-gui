@@ -61,8 +61,8 @@ async function buildRecoveryTempPath(): Promise<string> {
   const cacheDir = await invoke<string>('get_capture_cache_directory');
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   // Reuse the capture cache dir: it is in the user's cache folder on Linux and macOS and in
-  // the local data folder on Windows, and its files are removed on app start, so a recovery
-  // file left by an abandoned sign-up goes too.
+  // the local data folder on Windows, and its files are removed on app start. Recovery
+  // files stay there until the person has saved the key twice: one can hold the only key of an account.
   return joinLocalPath(cacheDir, `recovery-${stamp}.txt`);
 }
 

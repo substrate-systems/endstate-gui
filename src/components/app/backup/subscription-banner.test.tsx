@@ -70,6 +70,23 @@ describe('SubscriptionBanner', () => {
     },
   );
 
+  it('shows the payment deadline from the grace status', () => {
+    const graceEndsAt = '2031-01-18T12:00:00Z';
+    const date = new Date(graceEndsAt).toLocaleDateString(undefined, {
+      year: 'numeric', month: 'short', day: 'numeric',
+    });
+
+    renderWithProviders(<SubscriptionBanner status="grace" graceEndsAt={graceEndsAt} />);
+
+    expect(screen.getByText(`New backups are paused. Update your payment by ${date} to keep your subscription.`)).toBeInTheDocument();
+  });
+
+  it.each([undefined, 'invalid'])('shows payment guidance when the deadline is %s', (graceEndsAt) => {
+    renderWithProviders(<SubscriptionBanner status="grace" graceEndsAt={graceEndsAt} />);
+
+    expect(screen.getByText('Update your payment to resume backups.')).toBeInTheDocument();
+  });
+
   it('does not claim a current backup version from billing status alone', () => {
     renderWithProviders(<SubscriptionBanner status="active" />);
 
