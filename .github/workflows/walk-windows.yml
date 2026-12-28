@@ -1,0 +1,68 @@
+# Installs a published version of the app on a hosted Windows with many programs, walks through it by clicking, and keeps
+# a picture of every second and the time of every wait. A person starts it, or a push to a branch for such walks.
+name: Walk through the Windows app
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to walk through, for example gui-v3.21.0. Empty means the newest.
+        required: false
+        type: string
+  push:
+    branches: ['test/walk-*']
+
+permissions:
+  contents: read
+
+jobs:
+  walk:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+
+      - name: Install the app and the WebDriver server
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          $release = if ($env:TAG) { @($env:TAG) } else { @() }
+          gh release download @release --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir packages
+          $installer = @(Get-ChildItem packages -Filter '*.exe')[0].FullName
+          $setup = Start-Process $installer -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)." }
+          $app = Join-Path $env:LOCALAPPDATA 'Endstate\endstate-gui.exe'
+          if (-not (Test-Path $app)) { throw "The installer put no app at $app." }
+          $version = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile driver.zip
+          Expand-Archive driver.zip -DestinationPath driver
+          $signature = Get-AuthenticodeSignature driver/msedgedriver.exe
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') {
+            throw "msedgedriver has no valid signature of Microsoft: $($signature.Status), $($signature.SignerCertificate.Subject)"
+          }
+          # See the job move-save-windows of bundle-check.yml for this policy.
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Force $policy | Out-Null
+          New-ItemProperty -Force $policy -Name 'endstate-gui.exe' -Value '--remote-debugging-port=0' | Out-Null
+          "APP=$app" >> $env:GITHUB_ENV
+
+      - name: Walk through the app
+        shell: pwsh
+        run: node scripts/move/walk-on-windows.mjs --app $env:APP --driver (Resolve-Path driver/msedgedriver.exe) --out walk
+
+      - name: Keep the pictures and the times
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: walk-windows
+          path: walk
+          retention-days: 7
+          if-no-files-found: warn
