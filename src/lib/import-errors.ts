@@ -36,7 +36,7 @@ export function unsupportedProfileFilesMessage(fileNames: readonly string[]): st
 /** Message for saves that a file manager handed over by an address, such as `smb://server/work.endstate`. */
 export function savesElsewhereMessage(names: readonly string[]): string {
   const [are, it] = names.length === 1 ? ['is', 'it'] : ['are', 'them'];
-  return `${names.map((name) => quotedName(name)).join(', ')} ${are} on another computer. Copy ${it} to this one, then open ${it}.`;
+  return `${names.map((name) => quotedName(name)).join(', ')} ${are} in a place that Endstate cannot open. Copy ${it} to a folder on this computer, then open ${it}.`;
 }
 
 /** Substrings that indicate the bundle was rejected for being too large. */
