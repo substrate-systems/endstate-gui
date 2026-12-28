@@ -127,7 +127,7 @@ try {
   await backToStart();
   await walk('save-look', () => pressTestId(session, 'intent-save'), (heading) => /^Save \d/.test(heading));
   await walk('save-list', () => press(session, 'List'), async () => true);
-  await walk('save-write', () => press(session, 'Save'), async () => !!(await session.testId('save-receipt-name')));
+  await walk('save-write', () => press(session, 'Save'), async () => !!(await session.testId('save-receipt')));
   await backToStart();
   await walk('setup-start', () => pressTestId(session, 'intent-setup'), async () => (await namesOf(session, 'li[data-testid] button')).length > 0);
   await walk('setup-look', async () => session.click(await session.findBy(`return [...document.querySelectorAll('li[data-testid] button')].find((one) => one.getClientRects().length) ?? null;`)),
