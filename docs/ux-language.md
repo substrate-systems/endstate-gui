@@ -382,9 +382,9 @@ reads the tier only through `src/lib/settings-kind.ts` and shows these groups:
 | `desktop` | Desktop settings | desktop setting / desktop settings | value / values |
 | any other non-app tier | Other settings | other setting / other settings | entry / entries |
 
-- **Profile contents:** the group has its own tab and count badge beside Apps
-  and App settings. Its rows carry no association line, and they are not
-  counted as unidentified app settings.
+- **About this save:** the group has its own title with its count, beside
+  “Settings of apps”. Its rows carry no association line, and they are not
+  counted as settings of an app that Endstate does not know.
 - **Consent:** the group has its own list with its own “Tick all”, below the
   settings of apps. The line on the page says that these stay off until the
   person chooses them. Each module shows its entry count with the
@@ -486,6 +486,24 @@ has every group with its words.
   it says that they stay. Without an undo the text says so, or names “Undo
   changes” on the page with the saves.
 
+#### Set up, from the save to the run
+
+- **The first page has the places that hold saves:** “Endstate Cloud” and “This computer”. A save shows its name,
+  small pictures of its apps, how many there are and its day: “108 apps, saved 14 Dec”. Its name has no ending, unless
+  two saves would have the same name then. “Open another file” is there for the others, and a file can be dropped
+  anywhere in the window: “Drop to open it”. An empty place says “Nothing here yet”.
+- **The apps of a save show before Endstate has looked.** The title is “Looking at this computer”, and each app
+  becomes bright when the engine has looked at it: “46 of 108 apps looked at”.
+- **While it installs, the title is “Setting up this computer”** and the apps stay in their places. One card has the
+  app at work: “Installing from Winget”.
+- **“About this save”** has what a file is, beside its apps: when it was made, what it holds, its place, and what a
+  person can do with it: “Copy it to Endstate Cloud”, “Delete it”. There is no other page with the contents of a save,
+  because the page of the setup has them all.
+- **Settings have their day.** “The settings of 4 apps come back as they were on 14 Dec”, because they take the place
+  of those of today.
+- **“Parts and drivers”** are what a computer has beside apps, such as Windows updates. They stand after the apps, and
+  each says its state.
+
 #### The Save screen (what is in the file)
 
 While Endstate writes the file, the title is **“Packing 108 apps”**, and the apps go from the board into the file. With something left out, the engine writes the file anew and names its apps, so the title counts them: **“Packing 58 of 108 apps”**.
@@ -511,7 +529,8 @@ kind of row it is.
 
 | Line | When |
 |------|------|
-| “Package: Example.Editor” | The name of the app is not its package. The package shows in full. For winget, “Example Editor” names `Example.Editor`, so no line shows |
+| “Example.Editor”, at the end of the row | The name of the app is not its package. The package shows in full, and a screen reader hears “Package: ” before it. For winget, “Example Editor” names `Example.Editor`, so no package shows |
+| “Writes things down”, below the name | What the app is, in one line of the engine. Without it the maker stands there, and without both nothing does |
 | “Version: 1.2” | The setup asks for this version and the run installs it. Not for Nix, which has the version in its package |
 | “Source: example/tools”, “Source: Chocolatey” | The package comes from another source than usual, another package manager than usual brings it, or two apps share one box |
 | “The run looks at this place on a network: …” | The setup looks for the app on a network. The place shows in full |
@@ -616,8 +635,7 @@ table.
 | Nothing is ready to install yet | Title | A run would install no app and bring nothing else, the person left out none, and an app is not here |
 | This setup has no apps | Title | The setup names no app, and the run brings nothing |
 | From {name} | Line below the title | The setup comes from this save |
-| Installing {n} {app\|apps} | Title | A run installs so many apps |
-| Setting up this computer | Title | A run works, and installs no app |
+| Setting up this computer | Title | A run works. The line below it counts its apps |
 | {n} of {m} {app\|apps} | Line below the title | Of the `{m}` apps of the run, the engine said of `{n}` how they ended |
 | done | Below an app, on its card and for a screen reader | The engine said that the run installed it, or found it here |
 | failed | Below an app, on its card and for a screen reader | The engine said that its installer failed or got a no |
@@ -713,7 +731,8 @@ table.
 | Install {name} | Tick of an app | With the tick a run installs the app |
 | Look for {name} | Tick of an app | With the tick a run looks for the app at its place on a network, and installs nothing |
 | Keep {name} in this setup | Tick of an app | No run installs the app. With the tick it stays in the setup |
-| {settings} {comes\|come} along | Line of the settings | The run brings these settings, and none of them wait for the person |
+| {settings} {comes\|come} along | Line of the settings | The run brings these settings, and none of them wait for the person. Nobody knows of what day they are |
+| {settings} {comes back as it was\|come back as they were} on {day} | Line of the settings | The same, and the file says when it was saved. Settings of that day take the place of those of today |
 | Some settings of {name} come along | Line of the settings | The run brings a part of these settings and no others, and the rest waits for the person: their app is open, was never started, or has several versions here |
 | The settings of {name} wait for a start of {the app\|these apps} | Line of the settings | These apps have no folder for their settings before their first start, and they are not counted with those that come along |
 | Some settings of {name} wait for a start of {the app\|these apps} | Line of the settings | The same, and other settings of the app come along |
@@ -807,6 +826,7 @@ table.
 | See them in one list | Buttons | More than one app needs a choice |
 | Look at {n} {licence\|licences} | Buttons | So many licences wait for a yes, and no app needs a choice |
 | Look at {n} {app\|apps} | Buttons | So many apps from an unusual place wait for a tick. Nothing is known to be ready, and no app needs an answer |
+| About this save | Buttons | It leads to what the file is: when it was made, what it holds, where it is, and what a person can do with it |
 | Done | Buttons | Nothing is left to do or to choose here, or a run ended |
 | Go through {n} {choice\|choices} | Buttons | So many apps wait for an answer |
 | Check it | Buttons | The engine can check this run |

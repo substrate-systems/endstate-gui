@@ -6,7 +6,7 @@ The first screen SHALL list the saves in the folder of Endstate and, when the en
 
 #### Scenario: Nothing is saved here
 - **WHEN** the folder holds no save
-- **THEN** the place says so and "Open a file" stays
+- **THEN** the place says so and "Open another file" stays
 
 #### Scenario: The online backup needs a sign-in
 - **WHEN** the person is not signed in

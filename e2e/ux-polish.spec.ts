@@ -76,7 +76,7 @@ test.describe('UX Hardening - Folder Modal', () => {
     await intentSetup.click();
     await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible({ timeout: 5000 });
 
-    const openFolderButton = page.getByRole('button', { name: 'Open the folder' });
+    const openFolderButton = page.getByRole('button', { name: /Open the folder$/ });
     await expect(openFolderButton).toBeVisible({ timeout: 3000 });
     await openFolderButton.click();
 

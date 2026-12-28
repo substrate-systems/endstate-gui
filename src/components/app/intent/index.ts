@@ -7,4 +7,4 @@ export { SaveFlow } from './save-flow';
 export type { SaveFlowProps } from './save-flow';
 export { SetupFlow } from './setup-flow';
 export type { SetupFlowProps, SetupPreviewOptions } from './setup-flow';
-export { DropZone, NativeProfileDropFeedback } from './drop-zone';
+export { DropArea, NativeProfileDropFeedback } from './drop-zone';

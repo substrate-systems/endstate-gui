@@ -81,6 +81,9 @@ async function expectWholeInSight(target: Locator) {
 /** Go to it with Tab, or back to it with Shift and Tab. Every stop on the way has to be in sight. */
 async function tabTo(page: Page, target: Locator, most = 25) {
   await expect(target).toBeVisible();
+  // Tab stops at a group of options only a moment after it is there. No person is that fast.
+  const options = target.locator('xpath=ancestor::*[@role="radiogroup"]');
+  if (await options.count() > 0) await expect(options).toHaveAttribute('tabindex', '0');
   const isBefore = await target.evaluate((element) => !!(document.activeElement!.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING));
   for (let i = 0; i <= most; i++) {
     if (await target.evaluate((element) => element === document.activeElement)) return;
@@ -286,10 +289,10 @@ test('nothing moves for a person who asked for less motion', async ({ page }) =>
   await page.keyboard.press('Escape');
 
   await installButton(page).click();
-  await expect(page.locator('[data-state=busy]')).toHaveCount(1);
+  await expect(page.locator('[data-look=busy]')).toHaveCount(1);
   expect(await moving()).toEqual([]);
   // The state is in the picture and in the words, not only in the movement.
-  await expect(page.locator('[data-state=busy]')).toHaveAccessibleName('Example App 40, at work');
+  await expect(page.locator('[data-look=busy]')).toHaveAccessibleName('Example App 40, at work');
   await page.evaluate(() => { (window as any).__goOn(); });
   await expect(setupResult(page)).toBeVisible({ timeout: 20_000 });
   expect(await moving()).toEqual([]);
@@ -300,9 +303,9 @@ test('an app that is done looks done while the others still wait', async ({ page
   await page.evaluate(() => { (window as any).__holdAt = 'Example App 40'; });
   await openSetupOf(page);
   await installButton(page).click();
-  const done = page.locator('[data-state=done]').first();
+  const done = page.getByRole('button', { name: /, done$/ }).first();
   await expect(done).toBeAttached();
-  const colourOf = (tile: Locator) => tile.locator('span span').first().evaluate((picture) => { const { opacity, filter } = getComputedStyle(picture); return { opacity, filter }; });
+  const colourOf = (tile: Locator) => tile.locator('[aria-hidden] > span').first().evaluate((picture) => { const { opacity, filter } = getComputedStyle(picture); return { opacity, filter }; });
   await expect.poll(() => colourOf(done)).toEqual({ opacity: '1', filter: 'none' });
-  expect(await colourOf(page.locator('[data-state=waiting]').first())).toEqual({ opacity: '0.35', filter: 'grayscale(1)' });
+  await expect.poll(() => colourOf(page.locator('[data-look=wait]').first())).toEqual({ opacity: '0.3', filter: 'saturate(0.3)' });
 });

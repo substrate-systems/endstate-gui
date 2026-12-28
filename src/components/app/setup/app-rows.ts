@@ -6,6 +6,9 @@
 import type { ApplyAction, DestinationChoice, DestinationChoices, MappingFacts } from '@/types';
 import { administratorStep, isSystemPackageReason, needsAdministrator, waitsForAdministrator } from '@/lib/administrator-step';
 import { formatAppIdentity } from '@/lib/app-identity';
+import { isPart } from '@/lib/app-part';
+import { iconOf } from '@/lib/known-apps';
+import { lookOf, type AppLook } from '@/lib/save-contents';
 import { entriesOf, entriesOfApp, modulesOf, networkPlaceOf, waitsForYes, THIS_APP_TEXT } from '@/lib/join-apps';
 import { isPlainSet } from '@/lib/plain-files';
 import { appModuleKey } from '@/lib/settings-kind';
@@ -215,6 +218,8 @@ export interface AppRowsInput {
   answer: Pick<SetupAnswer, 'actions' | 'configModuleMap' | 'packageModuleMap' | 'savedApps'>;
   /** The saved choices, by source. Absent when this engine takes none, so there is nothing to choose. */
   matches?: DestinationChoices;
+  /** What the save itself knows of an app, by its packages or its name. */
+  looks?: (refs: ReadonlyArray<string | null | undefined>, name: string) => AppLook | undefined;
   /** The name of the system here. */
   system: string;
   restores: boolean;
@@ -227,9 +232,20 @@ export const setupIn = ({ state }: SetupScreen['backendSetup'], canAsk = true): 
   (state === 'none' ? 'none' : state === 'can-set-up' && canAsk ? 'asked' : 'waits');
 
 /** Every app of the setup once. A row that the engine made for settings is no app. */
-export function appRows({ screen, setup, answer, matches, system, restores, live }: AppRowsInput): AppRow[] {
+export function appRows({ screen, setup, answer, matches, looks, system, restores, live }: AppRowsInput): AppRow[] {
   const names = programNames(answer.actions);
   const seen = new Map<string, number>();
+
+  /** The answer comes first, then the save, then what Endstate knows of the apps on this computer. */
+  const lookOfRow = (row: ApplyAction, name: string): AppLook & Pick<SetupRow, 'part'> => {
+    const refs = entriesOf(row).map(({ ref }) => ref);
+    const said = lookOf(row);
+    const saved = looks?.(refs, name);
+    return {
+      icon: said.icon ?? saved?.icon ?? iconOf({ refs, name }), maker: said.maker ?? saved?.maker, description: said.description ?? saved?.description,
+      ...(isPart(name, ...refs) ? { part: true } : {}),
+    };
+  };
 
   const rowOf = ({ event, row, name, notes, box, showsBox }: AppLine, first: AppLine): AppRow => {
     const count = (seen.get(row.id) ?? 0) + 1;
@@ -266,7 +282,7 @@ export function appRows({ screen, setup, answer, matches, system, restores, live
     const also = (row.carried ?? []).map((carried) => carriedRow(carried, group));
     return {
       key: count === 1 ? row.id : `${row.id} ${count}`,
-      action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId,
+      action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId, ...lookOfRow(row, name),
       ...((group === 'ready' || group === 'here' || (live && row.addedOnFailure)) && appDifference(row, answer.savedApps, live)),
       what: oneLine(mapping?.facts?.what) || undefined,
       word: row.thisApp ? THIS_APP_TEXT.replace(/\.$/, '') : isBehindSetup && home === 'ready' ? 'Needs the one-time setup first'
@@ -298,7 +314,7 @@ export function appRows({ screen, setup, answer, matches, system, restores, live
     const saved = ownEntry(matches, lead.mapping?.sourceId);
     const question = matches && saved ? questionOf(lead, name, saved, system, null) : undefined;
     const choice = question && question.choice.chosen !== null && question.choice.chosen !== LEAVE_OUT ? question.choice : undefined;
-    return { key: count === 1 ? row.id : `${row.id} ${count}`, action: row, name, group, home: 'replace', sourceId: lead.mapping?.sourceId, lines: [], ...(choice ? { choice } : {}) };
+    return { key: count === 1 ? row.id : `${row.id} ${count}`, action: row, name, group, home: 'replace', sourceId: lead.mapping?.sourceId, ...lookOfRow(row, name), lines: [], ...(choice ? { choice } : {}) };
   };
   return screen.blocks.flatMap((block) => block.filter(({ row }) => !row.standsFor).map((line) => rowOf(line, block[0])));
 }

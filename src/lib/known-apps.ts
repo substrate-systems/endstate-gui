@@ -105,7 +105,7 @@ export function rememberApps(looked: readonly unknown[], at = new Date().toISOSt
 }
 
 /** The icon that Endstate saw for this app: by its package, else by a name that only one app has. */
-export function iconOf({ refs = [], name }: { refs?: ReadonlyArray<string | undefined>; name?: string }): string | undefined {
+export function iconOf({ refs = [], name }: { refs?: ReadonlyArray<string | null | undefined>; name?: string }): string | undefined {
   for (const ref of refs) {
     const icon = ref && icons.get(byRef(ref));
     if (icon) return icon;

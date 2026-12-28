@@ -4,9 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from '@/components/ui/button';
 import { SETUP_ROWS, setupRow } from '@/test/setup-rows';
 import { GROUP_IDS, type SetupGroup } from './rows';
-import { SetupProgress } from './setup-progress';
+import { SetupReady } from './setup-ready';
+import { runWork } from './setup-work';
 import { SetupResult } from './setup-result';
 import { UndoPage } from './setup-undo';
+
+type Run = Parameters<typeof runWork>[0];
+const Page = (run: Omit<Run, 'title'>) => <SetupReady work={runWork({ title: 'Setting up this computer', ...run })} />;
 
 describe('a run at work', () => {
   const rows = [
@@ -17,23 +21,23 @@ describe('a run at work', () => {
   ];
 
   it('says how far it is, which app is at work and the state of each app', () => {
-    render(<SetupProgress title="Setting up this computer" rows={rows} />);
+    render(<Page rows={rows} />);
     // Failed is finished too: the run does not come back to it.
     expect(screen.getByText('2 of 4 apps')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('Sound DeskInstalling from Nix');
-    expect(within(screen.getByRole('list', { name: 'Apps' })).getAllByRole('listitem').map((item) => item.getAttribute('aria-label'))).toEqual([
+    expect(within(screen.getByRole('group', { name: 'Apps' })).getAllByRole('button').map((item) => item.getAttribute('aria-label'))).toEqual([
       'Note Stack, done', 'Sound Desk, at work', 'Tile Maker, waiting', 'Scan Tool, failed',
     ]);
   });
 
   it('never calls an app done that the engine passed', () => {
-    render(<SetupProgress title="Setting up this computer" rows={[...rows, { key: 'e', name: 'Photo Box', state: 'skipped' }]} />);
-    expect(screen.getByRole('listitem', { name: /^Photo Box/ })).toHaveAccessibleName('Photo Box, not installed');
+    render(<Page rows={[...rows, { key: 'e', name: 'Photo Box', state: 'skipped' }]} />);
+    expect(screen.getByRole('button', { name: /^Photo Box/ })).toHaveAccessibleName('Photo Box, not installed');
     expect(screen.getByText('3 of 5 apps')).toBeVisible();
   });
 
   it('never says that something works while no app is named', () => {
-    render(<SetupProgress title="Setting up this computer" rows={rows.filter(({ state }) => state === 'waiting')} now={{ text: 'Getting ready' }} />);
+    render(<Page rows={rows.filter(({ state }) => state === 'waiting')} now="Getting ready" />);
     expect(screen.getByText('0 of 1 app')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('Getting ready');
   });
@@ -45,7 +49,7 @@ describe('a run at work', () => {
 
     it('says after half a minute with one app that this can be, and starts again with the next app', () => {
       vi.useFakeTimers();
-      const page = (at: string) => <SetupProgress title="Setting up this computer" rows={rows.map((row) => ({ ...row, state: row.key === at ? 'busy' as const : 'waiting' as const }))} />;
+      const page = (at: string) => <Page rows={rows.map((row) => ({ ...row, state: row.key === at ? 'busy' as const : 'waiting' as const }))} />;
       const { rerender } = render(page('b'));
       pass(29);
       // The engine can say the same again, which starts nothing anew.
@@ -61,14 +65,14 @@ describe('a run at work', () => {
 
     it('says nothing of it while no app is at work', () => {
       vi.useFakeTimers();
-      render(<SetupProgress title="Setting up this computer" rows={rows.filter(({ state }) => state === 'waiting')} now={{ text: 'Getting ready' }} />);
+      render(<Page rows={rows.filter(({ state }) => state === 'waiting')} now="Getting ready" />);
       pass(60);
       expect(screen.getByRole('status')).not.toHaveTextContent(NOTE);
     });
   });
 
   it('shows the steps on request', async () => {
-    render(<SetupProgress title="Setting up this computer" rows={rows} steps={<p>nix profile install</p>} />);
+    render(<Page rows={rows} steps={<p>nix profile install</p>} />);
     expect(screen.queryByText('nix profile install')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Show the steps' }));
     expect(screen.getByText('nix profile install')).toBeVisible();

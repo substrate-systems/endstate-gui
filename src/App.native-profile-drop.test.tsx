@@ -180,9 +180,12 @@ async function dropSaveFile(path = 'C:\\Downloads\\capture.endstate') {
 }
 
 const openSave = async (user: User) => user.click(within(await screen.findByTestId('profile-card-existing-profile')).getAllByRole('button')[0]);
-/** What else a person can do with a save is behind "More about". */
+/** What else a person can do with a save is behind "About this save", when it is open. */
 async function askToDelete(user: User) {
-  await user.click(screen.getByTestId('save-more-existing-profile'));
+  await openSave(user);
+  await user.click(await screen.findByRole('button', { name: 'About this save' }));
+  // What the look asked for is not what the deletion does.
+  choiceWrites = [];
   await user.click(await screen.findByRole('button', { name: 'Delete it' }));
 }
 
@@ -304,11 +307,14 @@ describe('App native profile drag ownership', () => {
     await screen.findByRole('button', { name: 'Done' });
     expect(screen.queryByTestId('drop-zone')).not.toBeInTheDocument();
 
+    act(() => { nativeWindow.listener?.({ payload: { type: 'enter', paths: ['C:\\Downloads\\dropped-profile.jsonc'] } }); });
+    expect(screen.getByTestId('native-profile-drop-feedback')).toHaveTextContent('Drop to open it');
     act(() => {
       nativeWindow.listener?.({
         payload: { type: 'drop', paths: ['C:\\Downloads\\dropped-profile.jsonc'] },
       });
     });
+    expect(screen.queryByTestId('native-profile-drop-feedback')).toBeNull();
 
     await screen.findByTestId('drop-zone');
     expect(screen.getByTestId('profile-import-progress')).toHaveTextContent('Opening the file');
@@ -395,6 +401,8 @@ describe('App native profile drag ownership', () => {
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
 
     expect(await screen.findByText(`Couldn't delete “existing-profile”: ${deleteRefusal}`)).toBeInTheDocument();
+    // The save is still open, and in the list.
+    await user.click(await screen.findByTestId('setup-flow-back'));
     expect(screen.getByTestId('profile-card-existing-profile')).toBeInTheDocument();
     expect(choiceWrites).toEqual([]);
   });

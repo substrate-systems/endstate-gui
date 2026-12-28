@@ -94,27 +94,27 @@ The GUI SHALL show "Source: " and the source under the name of an app when the e
 
 ### Requirement: The app list names the package behind a name
 
-When the name that a row shows is not its package, the GUI SHALL show the package on its own line under the name, as "Package: " and the whole reference. It SHALL show no line only when name and reference differ in nothing but upper and lower case, or when the driver is `winget` and each space of the name is a dot in the reference. A row that joins several entries SHALL have a line for each of their packages.
+When the name that a row shows is not its package, the GUI SHALL show the whole reference on the row, where it does not stand before what the app is, and a screen reader SHALL hear "Package: " before it. It SHALL show no package only when name and reference differ in nothing but upper and lower case, or when the driver is `winget` and each space of the name is a dot in the reference. A row that joins several entries SHALL show the package of each.
 
 #### Scenario: A name is not the package
 
 - **GIVEN** a row with the name "Editor" and the package `Example.Editor`
 - **WHEN** the app list shows the row
-- **THEN** a line under the name reads "Package: Example.Editor"
-- **AND** the box of the app is as it would be without the line
+- **THEN** the row shows `Example.Editor`, and a screen reader hears "Package: Example.Editor"
+- **AND** the box of the app is as it would be without it
 
 #### Scenario: The name of a winget app spells its package
 
 - **GIVEN** a row with the driver `winget`, the name "Example Editor" and the package `Example.Editor`
 - **WHEN** the app list shows the row
-- **THEN** it has no such line
-- **AND** a line shows when the package is `ExampleEditor` or `Example.Editor.Beta`
+- **THEN** it shows no package
+- **AND** it shows one that is `ExampleEditor` or `Example.Editor.Beta`
 
 #### Scenario: A package of another manager looks like the name
 
 - **GIVEN** a row with the driver `chocolatey`, the name "Example Editor" and the package `example-editor`
 - **WHEN** the app list shows the row
-- **THEN** a line reads "Package: example-editor"
+- **THEN** the row shows `example-editor`
 
 ### Requirement: The app list shows the version that a setup asks for
 

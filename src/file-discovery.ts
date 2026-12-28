@@ -26,6 +26,8 @@ export interface ProfileDescriptor {
   summary?: ProfileSummary;
   /** Why this save file cannot be opened, as a sentence for the person: the engine's message, or what to update. */
   problem?: string;
+  /** The time of the file, so that what is known of it can go when it changes. */
+  modified?: number;
 }
 
 /**
@@ -55,6 +57,8 @@ export interface DiscoveredProfile {
   displayName?: string;
   /** Why this save file cannot be opened, as a sentence for the person. */
   problem?: string;
+  /** The time of the file. */
+  modified?: number;
 }
 
 /**
@@ -287,6 +291,7 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
     });
     
     const saves: ListedEntry[] = [];
+    const timeOf = (entry?: ListedEntry) => (typeof entry?.modified === 'number' ? { modified: entry.modified } : {});
 
     // Validate each candidate and only include valid profiles
     const profileResults = await Promise.all(
@@ -315,7 +320,7 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
           saves.push(save);
           const kept = keptAnswer(save);
           const problem = kept && problemIn(kept);
-          return { descriptor: { id, setupPath, metaPath, label: oneLine(id), ...(problem ? { problem } : {}) } };
+          return { descriptor: { id, setupPath, metaPath, label: oneLine(id), ...(problem ? { problem } : {}), ...timeOf(entry) } };
         }
 
         // Validate against profile contract
@@ -339,6 +344,7 @@ export async function discoverProfileDescriptors(directory: string): Promise<Pro
           displayName,
           label: oneLine(displayName) || oneLine(id),
           summary: validation.summary,
+          ...timeOf(entry),
         };
         return { descriptor };
       })
@@ -375,6 +381,7 @@ export async function discoverProfiles(directory: string): Promise<ProfileDiscov
       displayName: d.label !== d.id ? d.label : d.displayName,
       ...(d.availability ? { availability: d.availability } : {}),
       ...(d.problem ? { problem: d.problem } : {}),
+      ...(d.modified === undefined ? {} : { modified: d.modified }),
     })),
     skipped,
     saves,

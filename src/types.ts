@@ -318,6 +318,11 @@ export interface ProfileInspectionApp {
   displayName: string;
   packageRefs: string[];
   hasSettings: boolean;
+  /** A PNG as a `data:` address, from the save itself. */
+  icon?: string;
+  maker?: string;
+  /** What the app is, in one line. */
+  description?: string;
 }
 
 /** One grouped, profile-owned app-settings row from the inspection. */
@@ -950,6 +955,11 @@ export interface ApplyAction {
   version?: string;
   manual?: ManualAppInfo | null;
   mapping?: DestinationMapping;
+  /** A PNG as a `data:` address. Newer engines send it, and the two below. */
+  icon?: string;
+  maker?: string;
+  /** What the app is, in one line. */
+  description?: string;
   /** The app is here, and works in full only after a restart of the computer. */
   rebootRequired?: boolean;
   /** The install failed and the package is there all the same. */

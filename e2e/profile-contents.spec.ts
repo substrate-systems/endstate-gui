@@ -1,9 +1,9 @@
 import { test, expect } from './fixtures/tauri';
-import { goToApplyPage, installButton } from './helpers/ui-mode';
+import { goToApplyPage } from './helpers/ui-mode';
 
 const PROFILE_PATH = 'C:\\test\\profiles\\example-desktop.jsonc';
 
-test.describe("profile contents inspection", () => {
+test.describe('what a save holds', () => {
   test.use({
     tauriMockOptions: {
       initialProfileFiles: [PROFILE_PATH],
@@ -23,77 +23,30 @@ test.describe("profile contents inspection", () => {
     await goToApplyPage(page);
   });
 
-  test('inspects a discovered profile without selecting or previewing it', async ({ page }) => {
-    const card = page.getByTestId('profile-card-example-desktop');
-    await expect(card).toBeVisible();
-    const lookInside = async () => {
-      await card.getByRole('button', { name: 'More about example-desktop' }).click();
-      await page.getByRole('button', { name: 'See what is inside' }).click();
-    };
-    await lookInside();
+  const commands = (page: import('@playwright/test').Page): Promise<Array<{ command: string; args: string[] }>> =>
+    page.evaluate(() => (window as any).__ENDSTATE_E2E_COMMANDS__);
 
-    const dialog = page.getByRole('dialog', { name: "What's inside" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('72 apps', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Settings for 8 apps', { exact: true })).toBeVisible();
+  test('shows in the list without a look at this computer', async ({ page }) => {
+    await expect(page.getByTestId('profile-card-example-desktop')).toContainText('72 apps');
+    const ran = await commands(page);
+    expect(ran).toContainEqual({ command: 'profile', args: ['inspect', PROFILE_PATH] });
+    expect(ran.some(({ command }) => ['apply', 'preview', 'detect'].includes(command))).toBe(false);
+  });
 
-    const appsTab = dialog.getByRole('tab', { name: 'Apps (72)' });
-    const settingsTab = dialog.getByRole('tab', { name: 'App settings (8)' });
-    await expect(appsTab).toHaveAttribute('aria-selected', 'true');
+  test('is behind "About this save" on its board', async ({ page }) => {
+    await page.getByTestId('profile-card-example-desktop').getByRole('button').first().click();
+    await page.getByRole('button', { name: 'About this save' }).click();
 
-    await appsTab.press('ArrowRight');
-    await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
-    await expect(settingsTab).toBeFocused();
-    await settingsTab.press('Home');
-    await expect(appsTab).toHaveAttribute('aria-selected', 'true');
-    await appsTab.press('End');
-    await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('72 apps, the settings of 8 apps');
+    await expect(dialog).toContainText(PROFILE_PATH);
+    await expect(dialog.getByText('Endstate could not read everything in this file, so something can be missing here')).toBeVisible();
+    await dialog.getByText('Settings of apps, 8').click();
+    await expect(dialog.getByRole('listitem')).toHaveCount(8);
+    await expect(dialog.getByRole('listitem').filter({ hasText: 'Absent settings' })).toContainText('Its app is not in this save');
 
-    await appsTab.click();
-    const appsSearch = dialog.getByRole('searchbox', { name: 'Search apps' });
-    await appsSearch.fill('hidden-package-ref');
-    await expect(dialog.getByText('Cursor', { exact: true })).toBeVisible();
-    const appsPanel = dialog.getByRole('tabpanel', { includeHidden: true }).nth(0);
-    await expect(appsPanel.getByRole('listitem')).toHaveCount(1);
-    await expect(dialog.getByText('72 apps', { exact: true })).toBeVisible();
-
-    await settingsTab.click();
-    const settingsSearch = dialog.getByRole('searchbox', { name: 'Search app settings' });
-    await settingsSearch.fill('hidden-module-id');
-    await expect(dialog.getByText('Cursor settings', { exact: true })).toBeVisible();
-    const settingsPanel = dialog.getByRole('tabpanel', { includeHidden: true }).nth(1);
-    await expect(settingsPanel.getByRole('listitem')).toHaveCount(1);
-
-    await appsTab.click();
-    await expect(appsSearch).toHaveValue('hidden-package-ref');
-    await settingsTab.click();
-    await expect(settingsSearch).toHaveValue('hidden-module-id');
-    await settingsSearch.fill('');
-    await expect(settingsPanel.getByRole('listitem')).toHaveCount(8);
-    await expect(dialog.getByText('Absent settings', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('App not included', { exact: true })).toBeVisible();
-
+    // Ids and counts of entries are for a person who looks into a problem.
     await expect(dialog.getByText('1 captured entry', { exact: true })).toHaveCount(0);
-    await expect(dialog.getByText('apps.hidden-module-id', { exact: true })).toHaveCount(0);
-    await expect(dialog.getByText(PROFILE_PATH, { exact: true })).toHaveCount(0);
-    await expect(dialog.getByText('Endstate could not read everything in this file, so something can be missing here.', { exact: true })).toBeVisible();
-
-    // Both queries are deliberately still populated when the dialog closes;
-    // reopening must start a fresh inspection session for both tabs.
-    await settingsSearch.fill('hidden-module-id');
-    await expect(settingsPanel.getByRole('listitem')).toHaveCount(1);
-
-    await dialog.getByRole('button', { name: 'Close', exact: true }).first().click();
-    await lookInside();
-    await expect(dialog.getByRole('searchbox', { name: 'Search apps' })).toHaveValue('');
-    await settingsTab.click();
-    await expect(dialog.getByRole('searchbox', { name: 'Search app settings' })).toHaveValue('');
-
-    const commands = await page.evaluate(() => (window as any).__ENDSTATE_E2E_COMMANDS__);
-    expect(commands).toContainEqual({ command: 'profile', args: ['inspect', PROFILE_PATH] });
-    expect(commands.some((entry: { command: string }) =>
-      ['apply', 'preview', 'detect'].includes(entry.command),
-    )).toBe(false);
-    await expect(installButton(page)).toHaveCount(0);
+    await expect(dialog.getByText('apps.hidden-module-id')).toHaveCount(0);
   });
 });

@@ -29,6 +29,8 @@ import { countRestoreOutcomes } from '@/lib/restore-activity';
 import { appModuleKey, settingsKind } from '@/lib/settings-kind';
 import { ownEntry, plainList } from '@/lib/own-entry';
 import { saidSettings } from '@/lib/setup-reasons';
+import { profileKeyFor } from '@/lib/profile-key';
+import { findIn, savedOn, saveNames, useSaveContents } from '@/lib/save-contents';
 import { asLine, plainName, quotedName } from '@/lib/setup-text';
 import type { SourceInventory } from '@/lib/source-inventory';
 import { SYSTEM_NAMES, useHostOs } from '@/lib/host-os';
@@ -53,20 +55,20 @@ import { FlowBar } from '../board/flow-bar';
 import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { appRows, matchOf, needsSetup, setupIn, withPicks } from '../setup/app-rows';
-import { askingRows, appCount, withAlso, type SetupRow } from '../setup/rows';
+import { askingRows, trayOrder, withAlso, type SetupRow } from '../setup/rows';
 import { asLeftOut, progressRows, resultRows, stayedOut, versionNews, wasPassed } from '../setup/run-rows';
 import { SetupChoiceList } from '../setup/setup-choice-list';
 import { SetupFinished } from '../setup/setup-finished';
 import { isLeftByRun, noAnswer } from '../setup/way-back';
+import { AboutSave } from '../setup/about-save';
 import { SetupProgress } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
 import { SetupStart, type CloudSaves } from '../setup/setup-start';
 import { ReplacesFiles, UndoButton, UndoPage } from '../setup/setup-undo';
 import { SetupWalk } from '../setup/setup-walk';
+import { besideRun, lookingWork, runWork } from '../setup/setup-work';
 import { ConfigMigrationProgress } from './config-migration-progress';
-import { NativeProfileDropFeedback } from './drop-zone';
-import { ProfileContentsModal } from './profile-contents-modal';
 import { SetupSteps } from '../setup/setup-steps';
 import { UndoFacts } from './undo-facts';
 
@@ -169,7 +171,6 @@ export interface SetupFlowProps {
   /** Import is staging/validating and must remain on the visible profile list. */
   profileImportActive?: boolean;
   /** Native Tauri drag acceptance owned by App. */
-  nativeDragAccepted?: boolean;
   /** Native file browse (Tauri mode only) */
   onBrowse?: () => void;
   onDeleteProfile: (path: string, displayName: string) => void;
@@ -295,7 +296,6 @@ export function SetupFlow({
   onFileDrop,
   onUnsupportedFiles,
   profileImportActive = false,
-  nativeDragAccepted = false,
   onBrowse,
   onDeleteProfile,
   isRunning,
@@ -331,9 +331,6 @@ export function SetupFlow({
   onInspectProfile,
   onReadProfilePackages,
 }: SetupFlowProps) {
-  // Profile whose "What's inside" summary is open. Inspection is read-only and
-  // independent of selection — looking inside a bundle must not start a run.
-  const [inspectedProfile, setInspectedProfile] = useState<DiscoveredProfile | null>(null);
   const [phase, setPhase] = useState<SetupPhase>('browse');
   const [selectedProfile, setSelectedProfile] = useState<DiscoveredProfile | null>(null);
   // The name of a save that comes from online, and then the save itself.
@@ -394,12 +391,17 @@ export function SetupFlow({
   const isLooking = useRef(false);
   const moduleDisplayNames = moduleDisplayNameMap(shown?.settings);
   const system = hostOs ? SYSTEM_NAMES[hostOs] : 'this computer';
+  // What the saves hold. It only reads them, so it starts no look and needs no choice.
+  const contentsOf = useSaveContents(profiles, selectedProfile, profileInspectionSupported ? onInspectProfile : undefined, phase === 'browse' && !isRunning);
+  const contents = (selectedProfile && contentsOf(selectedProfile)) || undefined;
+  const looks = useMemo(() => findIn(contents), [contents]);
+  const names = useMemo(() => saveNames(profiles), [profiles]);
   const rows = useMemo(() => (look && shown ? appRows({
-    screen: shown, setup: setupIn(shown.backendSetup, !dryRun), answer: look.answer, matches: look.answer.destinationChoices, system, restores: choices.restores,
-  }) : []), [look, shown, dryRun, system, choices.restores]);
+    screen: shown, setup: setupIn(shown.backendSetup, !dryRun), answer: look.answer, matches: look.answer.destinationChoices, looks, system, restores: choices.restores,
+  }) : []), [look, shown, dryRun, looks, system, choices.restores]);
   const pickedRows = useMemo(() => withPicks(rows, picks), [rows, picks]);
   const ranRows = useMemo(() => (look && applyResult ? resultRows(rows, look.answer, applyResult, system) : []), [look, applyResult, rows, system]);
-  const from = quotedName(selectedProfile?.displayName, selectedProfile?.name) || 'a save';
+  const from = [quotedName(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save', savedOn(contents, new Date())].filter(Boolean).join(', ');
   // The settings that this run was about.
   const runSettings = [...applyResult?.settings ?? [], ...applyResult?.configResolutions ?? []];
   const selectedModules = applyResult?.scope?.selectedModules ?? [];
@@ -763,6 +765,15 @@ export function SetupFlow({
     onUndoComplete?.(result);
   });
 
+  // The person deleted the save that is open, so there is nothing left to set up from.
+  const deleting = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selectedProfile || deleting.current !== selectedProfile.path || profiles.some(({ path }) => path === selectedProfile.path)) return;
+    deleting.current = null;
+    if (phase === 'preview-done' || phase === 'error') handleBackToProfiles();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each list
+  }, [profiles]);
+
   // Auto-start undo when triggered from Command Palette
   useEffect(() => {
     if (pendingUndo && onUndoDryRun) {
@@ -794,7 +805,49 @@ export function SetupFlow({
       : isBoard && step !== 'board' ? () => takePicks(picks)
         : phase.startsWith('undo') ? leaveUndo : handleBackToProfiles;
 
+  /** What a person can do with the file itself. */
+  const aboutSave = (profile: DiscoveredProfile) => {
+    const { path, displayName, name } = profile;
+    const online = cloudStorageKnown ? cloudBackupIndex?.get(profileKeyFor(profile)) : undefined;
+    const canCopy = hostedBackupSignedIn && cloudStorageKnown && !online && !!onPushProfileToCloud && (hostedBackupProviderKind === 'self-hosted' || hostedBackupSubscriptionStatus === 'active');
+    return (
+      <AboutSave
+        name={names.get(path) ?? plainName(displayName, name)}
+        path={path}
+        contents={contents}
+        onReadPackages={onReadProfilePackages}
+        online={online}
+        disabled={interactionBlocked}
+        actions={[
+          ...(canCopy ? [{ id: 'push', label: hostedBackupProviderKind === 'endstate-cloud' ? 'Copy it to Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Copy it to your own service' : 'Copy it online', onPress: () => onPushProfileToCloud!(path, displayName || name) }] : []),
+          { id: 'delete', label: 'Delete it', danger: true, onPress: () => { deleting.current = path; onDeleteProfile(path, displayName || name); } },
+        ]}
+      />
+    );
+  };
+
   const board = () => {
+    if (phase === 'applying') {
+      return (
+        <SetupReady
+          work={runWork({
+            title: 'Setting up this computer',
+            rows: running,
+            others: rows.filter(({ key }) => !running.some((row) => row.key === key)).map(besideRun),
+            order: trayOrder(rows).map(({ key }) => key),
+            atApps: !waitsFor && (lastEvent?.kind ?? 'app') === 'app',
+            // The one-time setup has no progress events. The first app ends it.
+            now: waitsFor ? waitsFor : setupAnswer === 'consent' && !lastEvent ? 'Running the one-time setup. This can take several minutes.'
+              : lastEvent && lastEvent.kind === 'restore' ? `Settings: ${lastEvent.name}`
+                // The line at the top counts the apps, so the counts of the app do not stand beside it.
+                : setupProgress?.message || 'Getting ready',
+            steps: <><SetupSteps events={liveAppEvents} /><ConfigMigrationProgress events={liveConfigEvents} /></>,
+            children: forAdministrator && <p className="mx-auto mt-3 max-w-[520px] break-words text-center text-[14px] text-muted-foreground">{forAdministrator}</p>,
+          })}
+        />
+      );
+    }
+    if (!isBoard) return <SetupReady work={lookingWork({ sub: `From ${from}`, contents, events: liveAppEvents, waitsFor })} />;
     if (!look || !shown) return null;
     if (step === 'list') return <SetupChoiceList rows={pickedRows} onUse={(chosen) => takePicks(new Map(chosen.map(([row, id]) => [row.key, id])))} />;
     if (step === 'replace' || step === 'licence') {
@@ -811,6 +864,8 @@ export function SetupFlow({
     return (
       <SetupReady
         from={from}
+        savedAt={contents?.savedAt}
+        about={selectedProfile && aboutSave(selectedProfile)}
         system={system}
         rows={pickedRows}
         screen={shown}
@@ -855,9 +910,8 @@ export function SetupFlow({
       {banner && <div className="px-6 pt-4">{banner}</div>}
       {/* With `aria-live` said, an open card does not hide it from a screen reader. */}
       <p role="status" aria-live="polite" className="sr-only">{phase === 'previewing' ? 'Endstate looks at this computer' : phase === 'preview-done' && step === 'board' ? 'The setup is ready to look at' : ''}</p>
-      <NativeProfileDropFeedback visible={nativeDragAccepted && phase !== 'browse'} />
 
-      {coming && <SetupProgress title={`Getting ${quotedName(coming)}`} rows={[]} now={{ text: 'It comes to this computer first. This can take a few minutes.' }} />}
+      {coming && <SetupProgress title={`Getting ${quotedName(coming)}`} text="It comes to this computer first. This can take a few minutes." />}
       {phase === 'browse' && !coming && (
         <SetupStart
           profiles={profiles}
@@ -870,9 +924,9 @@ export function SetupFlow({
           fetching={fetching}
           landed={landed}
           finishing={isEndingLook}
-          nativeDragAccepted={nativeDragAccepted}
+          names={names}
+          contentsOf={contentsOf}
           onSelect={handleSelectProfile}
-          onInspect={setInspectedProfile}
           onDelete={onDeleteProfile}
           onFileDrop={onFileDrop}
           onUnsupportedFiles={onUnsupportedFiles}
@@ -885,33 +939,13 @@ export function SetupFlow({
           cloudSupported={hostedBackupSupported}
           cloudProvider={hostedBackupProviderKind}
           signedIn={hostedBackupSignedIn}
-          subscription={hostedBackupSubscriptionStatus}
           cloudSaves={cloudSaves}
           onOpenCloud={onOpenHostedBackup}
           onOpenCloudSave={onGetCloudSave && ((id) => void openCloudSave(id))}
-          onPush={onPushProfileToCloud}
         />
       )}
 
-      {phase === 'previewing' && !isBoard && (
-        <SetupProgress title="Looking at this computer" rows={[]} now={{ text: waitsFor ?? setupProgress?.message ?? 'Finding out what is here already' }} />
-      )}
-      {isBoard && board()}
-
-      {phase === 'applying' && (
-        <SetupProgress
-          title={running.length > 0 ? `Installing ${appCount(running.length)}` : 'Setting up this computer'}
-          rows={running}
-          // The one-time setup has no progress events. The first app ends it.
-          now={{ text: waitsFor ? waitsFor : setupAnswer === 'consent' && !lastEvent ? 'Running the one-time setup. This can take several minutes.'
-            : lastEvent && lastEvent.kind === 'restore' ? `Settings: ${lastEvent.name}`
-              // The line at the top counts the apps, so the counts of the app do not stand beside it.
-              : setupProgress?.message || 'Getting ready' }}
-          steps={<><SetupSteps events={liveAppEvents} /><ConfigMigrationProgress events={liveConfigEvents} /></>}
-        >
-          {forAdministrator && <p className="mx-auto mt-3 max-w-[520px] break-words text-center text-[14px] text-muted-foreground">{forAdministrator}</p>}
-        </SetupProgress>
-      )}
+      {(isBoard || phase === 'previewing' || phase === 'applying') && board()}
 
       {phase === 'apply-done' && applyResult && look && (
         <SetupFinished
@@ -1073,23 +1107,10 @@ export function SetupFlow({
             <GoButton onClick={() => void checkAgain()}>{stop.again}</GoButton>
             {selectedProfile && choices.restores && stop.message !== FILE_CHANGED && <SideButton onClick={() => chooseSettings(selectedProfile, false)}>Go on without the settings</SideButton>}
             <SideButton onClick={handleBackToProfiles}>Choose another save</SideButton>
+            {selectedProfile && aboutSave(selectedProfile)}
           </StepButtons>
         </Column>
       )}
-
-      <ProfileContentsModal
-        open={inspectedProfile !== null}
-        onOpenChange={(open) => {
-          if (!open) setInspectedProfile(null);
-        }}
-        profilePath={inspectedProfile?.path ?? ''}
-        profileDisplayName={
-          inspectedProfile ? inspectedProfile.displayName || inspectedProfile.name : ''
-        }
-        profileInspectionSupported={profileInspectionSupported}
-        onInspectProfile={onInspectProfile}
-        onReadPackages={onReadProfilePackages}
-      />
     </div>
   );
 }

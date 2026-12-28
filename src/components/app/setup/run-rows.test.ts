@@ -30,7 +30,7 @@ describe('the apps of a run', () => {
     const { rows } = before();
     expect(progressRows(rows, []).map(({ key, state }) => [key, state])).toEqual([['notes', 'waiting'], ['mail', 'waiting']]);
     const now = progressRows(rows, [event('notes', 'installed'), event('mail', 'installing')]);
-    expect(now).toMatchObject([{ key: 'notes', state: 'done' }, { key: 'mail', state: 'busy', word: 'Installing' }]);
+    expect(now).toMatchObject([{ key: 'notes', state: 'done', word: 'Installed' }, { key: 'mail', state: 'busy', word: 'Installing from Winget' }]);
     expect(progressRows(rows, [event('mail', 'failed', { secondary: 'The download stopped' })])[1]).toMatchObject({ state: 'failed', word: 'The download stopped' });
     expect(progressRows(rows, [event('mail', 'skipped', { app: 'mail' })])[1].state).toBe('skipped');
   });

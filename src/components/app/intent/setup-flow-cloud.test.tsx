@@ -54,7 +54,7 @@ describe('SetupFlow: the saves that are online', () => {
     expect(place().getByText('Endstate can’t reach it now')).toBeVisible();
     expect(place().getByRole('button', { name: 'Open it' })).toBeVisible();
     rerender(flow({ cloudSaves: { state: 'known', items: [] } }));
-    expect(place().getByText('No saves here yet')).toBeVisible();
+    expect(place().getByText('Nothing here yet')).toBeVisible();
   });
 
   it('has no place for them in a version that keeps none online', () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderWithProviders, screen, userEvent, within } from '../../../test/test-utils';
-import { aboutSave } from '../../../test/setup-flow';
+import { aboutSave, openSetup } from '../../../test/setup-flow';
 import { looks } from '../../../test/fake-look';
 import { SetupFlow } from './setup-flow';
 import type { BackupListItem } from '../../../types';
@@ -27,7 +27,7 @@ const baseProps = {
   isRunning: false,
   setupProgress: null,
   liveAppEvents: [],
-  onPreview: vi.fn(),
+  onPreview: looks(() => ({ dryRun: true, appEvents: [], actions: [{ id: 'notes', ref: 'Example.Notes', name: 'Notes', driver: 'winget', status: 'to_install' }] })),
   onApply: vi.fn(),
   hostedBackupProviderKind: 'endstate-cloud' as const,
 };
@@ -49,9 +49,11 @@ const signedIn = {
 };
 /** What the person can do with this save, besides opening it. */
 async function offers(name: string): Promise<string[]> {
-  await userEvent.click(screen.getByTestId(`save-more-${name}`));
+  await openSetup(name);
+  await userEvent.click(await screen.findByRole('button', { name: 'About this save' }));
   const labels = within(screen.getByRole('dialog')).getAllByRole('button').map((button) => button.textContent!);
   await userEvent.keyboard('{Escape}');
+  await userEvent.click(screen.getByTestId('setup-flow-back'));
   return labels.filter((label) => label !== 'Close');
 }
 
@@ -62,32 +64,32 @@ describe('SetupFlow: a copy of a save goes online', () => {
     ['without a way to push', { onPushProfileToCloud: undefined }],
   ])('offers no copy %s', async (_when, more) => {
     renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPushProfileToCloud={vi.fn()} {...more} />);
-    expect(await offers('local-pc')).toEqual(['See what is inside', 'Delete it']);
+    expect(await offers('local-pc')).toEqual(['Delete it']);
   });
 
   it('offers it for a save that is only here, and says of the other one that it is online', async () => {
     renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPushProfileToCloud={vi.fn()} />);
-    expect(await offers('local-pc')).toEqual(['See what is inside', 'Copy it to Endstate Cloud', 'Delete it']);
-    expect(await offers('cloud-pc')).toEqual(['See what is inside', 'Delete it']);
+    expect(await offers('local-pc')).toEqual(['Copy it to Endstate Cloud', 'Delete it']);
+    expect(await offers('cloud-pc')).toEqual(['Delete it']);
     expect(screen.getByTestId('profile-card-cloud-pc-cloud-badge')).toBeVisible();
   });
 
   it.each([
     ['local-pc', 'C:\\profiles\\local-pc.jsonc', 'local-pc'],
     ['renamed-pc', 'C:\\profiles\\renamed-pc.jsonc', 'Gaming Rig'],
-  ])('sends %s with its path and the name that the person reads, and opens nothing', async (name, path, shown) => {
-    const onPreview = vi.fn();
+  ])('sends %s with its path and the name that the person reads', async (name, path, shown) => {
     const onPushProfileToCloud = vi.fn();
-    renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPreview={looks(onPreview)} onPushProfileToCloud={onPushProfileToCloud} />);
-    await aboutSave(name, 'Copy it to Endstate Cloud');
+    renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPushProfileToCloud={onPushProfileToCloud} />);
+    await openSetup(name);
+    await aboutSave('Copy it to Endstate Cloud');
     expect(onPushProfileToCloud.mock.calls).toEqual([[path, shown]]);
-    expect(onPreview).not.toHaveBeenCalled();
   });
 
   it('needs no plan for a service of your own, and names it so', async () => {
     const onPushProfileToCloud = vi.fn();
     renderWithProviders(<SetupFlow {...baseProps} {...signedIn} hostedBackupProviderKind="self-hosted" hostedBackupSubscriptionStatus="none" onPushProfileToCloud={onPushProfileToCloud} />);
-    await aboutSave('local-pc', 'Copy it to your own service');
+    await openSetup('local-pc');
+    await aboutSave('Copy it to your own service');
     expect(onPushProfileToCloud).toHaveBeenCalledWith('C:\\profiles\\local-pc.jsonc', 'local-pc');
   });
 });

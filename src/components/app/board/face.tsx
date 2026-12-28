@@ -17,7 +17,7 @@ function hueOf(name: string): number {
 
 const CHANGE_MS = 450;
 /** Letters on a smaller picture are only dirt. */
-const LEAST_LETTERS = 24;
+const LEAST_LETTERS = 20;
 
 /** The icon of an app, or its letters. An icon that comes later takes the place of the letters slowly. */
 export const Face = memo(function Face({ name, icon, size }: { name: string; icon?: string; size: number }) {

@@ -38,3 +38,35 @@ While the file is written, the screen SHALL show the apps, the file with its nam
 #### Scenario: Everything is saved
 - **WHEN** the file of the look is copied
 - **THEN** the title has no number that goes up
+
+### Requirement: A saved file shows its apps at once
+
+A saved file SHALL open on the board of its setup with every app that it holds, before the engine has looked at the computer. Each app SHALL be dim until the engine says something about it, and the screen SHALL count those that it has looked at. When the file cannot be read ahead, the board SHALL show the apps as the engine names them. The board SHALL say from which save it is and of what day.
+
+#### Scenario: The look goes on
+- **WHEN** the engine names an app of the save
+- **THEN** its tile becomes bright, and the number goes up
+
+#### Scenario: The look ends
+- **WHEN** the answer comes
+- **THEN** each app moves to its group, and no tile is made anew
+
+### Requirement: A run keeps the board
+
+While a run installs apps, the board SHALL keep its size and every app its tile. An app that the run installs SHALL wait dim, stand out while it is at work, and be marked when it is done. One card SHALL name the app at work and what happens to it. Every state and number SHALL come from the events of the run.
+
+#### Scenario: A run begins
+- **WHEN** the person starts the setup
+- **THEN** the apps stay where they are, and those of the run become dim until the engine has them
+
+#### Scenario: Two apps, one after the other
+- **WHEN** the engine is between two apps
+- **THEN** the card keeps the last one with how it ended, and no empty card shows
+
+### Requirement: Parts of the system stand after the apps
+
+An entry that is no app of a person, but a part of the system or of other programs, SHALL stand after every app, and in the list in a group of its own where each says its state. It SHALL be saved and installed like an app, and every number SHALL count it as before. The GUI SHALL treat only what it can tell for certain as such a part.
+
+#### Scenario: A Windows update
+- **WHEN** a save holds a package whose whole name is the number of a Windows update
+- **THEN** it stands after the apps, under "Parts and drivers"

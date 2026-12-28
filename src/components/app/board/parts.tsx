@@ -143,7 +143,7 @@ SideButton.displayName = 'SideButton';
  */
 export const StepButtons = ({ children, above, className }: { children: ReactNode; /** What a person has to have seen before they press. It is in sight whenever the buttons are. */ above?: ReactNode; className?: string }) => (
   <div data-testid="step-buttons" data-steps className={cn('sticky -bottom-4 z-10 -mb-4 mt-3 bg-background pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-3 before:h-3 before:bg-gradient-to-t before:from-background lg:-bottom-6 lg:-mb-6 lg:mt-5 lg:pb-6', className)}>
-    {above && <div className="mb-3 space-y-2 empty:hidden">{above}</div>}
+    {above && <div className="mb-2.5 space-y-1 empty:hidden lg:mb-3 lg:space-y-2">{above}</div>}
     <div data-row className="flex flex-wrap items-center justify-center gap-2.5">{children}</div>
   </div>
 );

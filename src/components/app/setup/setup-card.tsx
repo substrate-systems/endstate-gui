@@ -33,9 +33,11 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, anchor, onC
         <Picture item={item} size={60} marks={false} />
         <div className="min-w-0 break-words">
           <DialogTitle className="text-xl font-semibold leading-tight tracking-normal">{row.name}</DialogTitle>
+          {row.maker && <p className="mt-1 text-[13px] text-muted-foreground">{row.maker}</p>}
         </div>
       </div>
       <DialogDescription className="sr-only">{item.spoken}</DialogDescription>
+      {row.description && <p className="mt-3.5 text-[14px] leading-snug text-muted-foreground">{row.description}</p>}
       {row.replacement && <p className="mt-3.5 text-[14px] [overflow-wrap:anywhere]">{replacementText(row)}</p>}
       {row.less && (
         <p className="mt-3.5 whitespace-pre-line text-[14px] [overflow-wrap:anywhere]">

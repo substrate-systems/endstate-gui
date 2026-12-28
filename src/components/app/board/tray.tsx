@@ -43,7 +43,7 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, x, y, st
       data-look={item.look}
       data-tip={label ? undefined : [item.name, item.iconNote].filter(Boolean).join(' · ')}
       aria-label={item.spoken}
-      aria-haspopup="dialog"
+      aria-haspopup={still ? undefined : 'dialog'}
       tabIndex={stop ? 0 : -1}
       disabled={still || (dim && !chosen)}
       onClick={() => onOpen(item.key)}
@@ -162,11 +162,15 @@ interface AreaProps {
   shown?: ReadonlySet<string> | null;
   /** The apps only show, so there is nothing to press or to read out. */
   still?: boolean;
+  /** The app that the area keeps in sight. */
+  follow?: string;
+  /** A screen reader can read each app, also while there is nothing to press. */
+  readable?: boolean;
   children: (props: { stop: string | undefined }) => ReactNode;
 }
 
 /** The frame with the arrow keys, the names on hover and the button "More below". */
-export function AppArea({ reachable, openKey, className, scrollHeight, height, atMost, shown = null, still, children }: AreaProps) {
+export function AppArea({ reachable, openKey, className, scrollHeight, height, atMost, shown = null, still, follow, readable, children }: AreaProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const [at, setAt] = useState<string | null>(null);
@@ -200,6 +204,14 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
     scroller.scrollBy({ top: found[0].top - area.top - 24 });
   }, [lit, scroller, tiles]);
 
+  // Only the area moves, never the page.
+  useLayoutEffect(() => {
+    if (!follow || !scroller) return;
+    const tile = Array.from(scroller.querySelectorAll<HTMLElement>('[data-app]')).find(({ dataset }) => dataset.app === follow)?.getBoundingClientRect();
+    const area = scroller.getBoundingClientRect();
+    if (tile && (tile.top < area.top || tile.bottom > area.bottom)) scroller.scrollBy({ top: tile.top - area.top - area.height / 2, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [follow, scroller]);
+
   // A choice can move an app to another group, and a browser drops the focus of an element that moves.
   const focused = useRef<{ kind: 'app' | 'tick'; key: string; at: number } | null>(null);
   useLayoutEffect(() => {
@@ -227,8 +239,10 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
     // The first app that is not wholly in sight. It is the next stop of the Tab key.
     const next = tiles().find((tile) => tile.getBoundingClientRect().bottom > edge);
     const by = next ? next.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 24 : scroller.clientHeight;
+    const rest = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
     if (next) setAt(next.dataset.app!);
-    scroller.scrollBy({ top: by, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    // A little that would be left over is not worth a press, and would cut the last row.
+    scroller.scrollBy({ top: rest - by < 24 ? rest : by, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   };
 
   return (
@@ -237,7 +251,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
         ref={setScroller}
         role="group"
         aria-label="Apps"
-        aria-hidden={still || undefined}
+        aria-hidden={(still && !readable) || undefined}
         onKeyDown={onKeyDown}
         onScroll={measure}
         onFocus={(event) => {
@@ -280,6 +294,11 @@ interface AppsProps {
   slots?: number;
   /** All of them are in sight, however small. */
   dense?: boolean;
+  /** The app that stays in sight, by key. */
+  follow?: string;
+  readable?: boolean;
+  /** The most that the frame takes of its room. */
+  height?: number;
 }
 
 /** So few apps get their names below the icons: two rows, or one in a small window. */
@@ -290,8 +309,9 @@ const LABEL = 104;
 const NAME_HEIGHT = 45;
 const NOTE_HEIGHT = 34;
 
-export function AppIcons({ items, shown, openKey, onOpen, slots, dense }: AppsProps) {
-  const { width, height, small } = useRoom();
+export function AppIcons({ items, shown, openKey, onOpen, slots, dense, follow, readable, height: most = Infinity }: AppsProps) {
+  const { width, height: room, small } = useRoom();
+  const height = Math.min(room, most);
   const still = slots !== undefined;
   const named = !still && items.length <= (small ? NAMED_SMALL : NAMED);
   const count = Math.max(items.length, slots ?? 0);
@@ -314,6 +334,8 @@ export function AppIcons({ items, shown, openKey, onOpen, slots, dense }: AppsPr
       openKey={openKey}
       shown={shown}
       still={still}
+      follow={follow}
+      readable={readable}
       scrollHeight={fit?.scrollHeight ? Math.min(height - 4, fit.scrollHeight + 22) : null}
       height={fit?.scrollHeight ? undefined : tray.height + 2 * above}
     >

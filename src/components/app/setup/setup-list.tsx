@@ -7,7 +7,7 @@ import { useRoom } from '../board/room';
 import { AppArea, FOCUS } from '../board/tray';
 import { CommandToCopy } from './command-to-copy';
 import { once } from './press';
-import { boardItem, LEAVE_OUT, replacementText, type SetupRow } from './rows';
+import { boardItem, groupTitle, LEAVE_OUT, replacementText, type SetupRow } from './rows';
 import { WithCommands } from './with-commands';
 
 /** What the person chose for an app, or how much there is to choose. */
@@ -22,15 +22,21 @@ function answerOf({ choice }: SetupRow): string | null {
 interface RowProps {
   row: SetupRow;
   stop: boolean;
+  /** The title of its group says nothing of its state. */
+  isMixed?: boolean;
   busy?: boolean;
   onOpen: (key: string) => void;
   onTick?: (row: SetupRow, on: boolean) => void;
 }
 
-const Row = memo(function Row({ row, stop, busy, onOpen, onTick }: RowProps) {
+const Row = memo(function Row({ row, stop, isMixed, busy, onOpen, onTick }: RowProps) {
   const id = useId();
   const item = boardItem(row);
-  const answer = answerOf(row) ?? (row.group === 'out' ? 'Left out' : null);
+  const answer = answerOf(row) ?? (isMixed || row.group === 'out' ? groupTitle(row.group) : null);
+  const about = row.description ?? row.maker;
+  // The package stands at the end of the row, where it does not come before what the app is.
+  const packages = row.lines.filter(({ label }) => label === 'Package');
+  const lines = row.lines.filter((line) => !packages.includes(line));
   const tab = stop ? 0 : -1;
   return (
     <li className="relative flex items-start gap-3 rounded-xl px-2.5 py-2 hover:bg-foreground/[0.05]">
@@ -41,7 +47,7 @@ const Row = memo(function Row({ row, stop, busy, onOpen, onTick }: RowProps) {
             onCheckedChange={(on) => onTick(row, on === true)}
             aria-label={item.tick!.label}
             aria-disabled={busy || undefined}
-            aria-describedby={row.lines.length > 0 ? id : undefined}
+            aria-describedby={[lines.length > 0 && id, packages.length > 0 && `${id}-package`].filter(Boolean).join(' ') || undefined}
             data-tick={row.key}
             tabIndex={tab}
             className="z-10 h-[18px] w-[18px] aria-disabled:opacity-50 border-muted-foreground data-[state=checked]:border-tone-solid data-[state=checked]:bg-tone-solid data-[state=checked]:text-white"
@@ -63,11 +69,12 @@ const Row = memo(function Row({ row, stop, busy, onOpen, onTick }: RowProps) {
         >
           {row.name}
         </button>
+        {about && <span className="block break-words text-muted-foreground">{about}</span>}
         {row.replacement && <span className="block [overflow-wrap:anywhere]">{replacementText(row)}</span>}
         {row.less && <span className="block">{row.less.text}</span>}
         {row.word && <span className="block break-words">{row.word}</span>}
         <span id={id} className="block">
-          {row.lines.map((line) => (
+          {lines.map((line) => (
             <span key={`${line.label}-${line.text}`} className="block text-muted-foreground [overflow-wrap:anywhere]">
               {line.label}: <span className={cn(line.notable && 'text-status-warning')}>{line.text}</span>
             </span>
@@ -77,7 +84,12 @@ const Row = memo(function Row({ row, stop, busy, onOpen, onTick }: RowProps) {
         {/* Above the button that covers the row. */}
         {row.command && <CommandToCopy command={row.command} tabIndex={tab} className="relative z-10" />}
       </span>
-      {answer && !row.replacement && <span className="max-w-[40%] shrink-0 break-words pt-2 text-right text-[13px] text-muted-foreground">{answer}</span>}
+      {((answer && !row.replacement) || packages.length > 0) && (
+        <span className="max-w-[40%] shrink-0 pt-px text-right text-[13px] leading-snug text-muted-foreground [overflow-wrap:anywhere]">
+          {answer && !row.replacement && <span className="block text-foreground/85">{answer}</span>}
+          {packages.length > 0 && <span id={`${id}-package`} className="block">{packages.map(({ text }) => <span key={text} className="block"><span className="sr-only">Package: </span>{text}</span>)}</span>}
+        </span>
+      )}
     </li>
   );
 });
@@ -86,6 +98,8 @@ export interface SetupListGroup {
   id: string;
   title: string;
   rows: SetupRow[];
+  /** Its apps are in several states, so each says its own. */
+  isMixed?: boolean;
   all?: { label: string; onPress: () => void };
 }
 
@@ -102,7 +116,7 @@ export function SetupList({ groups, openKey, busy, onOpen, onTick }: { groups: S
                 <h2 className="text-[15px] font-semibold tabular-nums">{group.title}</h2>
                 {group.all && <Button variant="ghost" size="sm" className="h-8 text-muted-foreground" onClick={once(group.all.onPress)}>{group.all.label}</Button>}
               </div>
-              <ul>{group.rows.map((row) => <Row key={row.key} row={row} stop={row.key === stop} busy={busy} onOpen={onOpen} onTick={onTick} />)}</ul>
+              <ul>{group.rows.map((row) => <Row key={row.key} row={row} isMixed={group.isMixed} stop={row.key === stop} busy={busy} onOpen={onOpen} onTick={onTick} />)}</ul>
             </section>
           ))}
         </div>

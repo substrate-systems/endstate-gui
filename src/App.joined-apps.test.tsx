@@ -66,7 +66,7 @@ describe('App: one row and one count per app', () => {
     expect(counts('In this setup')).toEqual(['1 ready', '1 already here', '1 needs your choice']);
     await showList(user);
     expect(rowsOf('Cog')).toHaveLength(1);
-    expect(rowsOf('Cog')[0]).toHaveTextContent('Package: org.example.CogSource: Flatpak');
+    expect(rowsOf('Cog')[0]).toHaveTextContent('CogSource: FlatpakPackage: org.example.Cog');
     expect(rowsOf('Sprocket')).toHaveLength(1);
 
     // Endstate is here: it says so, and offers nothing.
@@ -89,9 +89,11 @@ describe('App: one row and one count per app', () => {
     engine.hold = new Promise(resolve => { release = resolve; });
     await user.click(screen.getByRole('button', { name: 'Install 1 app' }));
 
-    // While it runs, the screen has only the apps of the run, and each once.
-    await screen.findByRole('heading', { name: 'Installing 1 app' });
-    expect(within(screen.getByRole('list', { name: 'Apps' })).getAllByRole('listitem').map((app) => app.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Cog, /)]);
+    // While it runs, each app of the setup keeps its place, once.
+    await screen.findByRole('heading', { name: 'Setting up this computer' });
+    const tiles = within(screen.getByRole('group', { name: 'Apps' })).getAllByRole('button');
+    expect(tiles.filter((app) => /^Cog, /.test(app.getAttribute('aria-label')!))).toHaveLength(1);
+    expect(tiles.filter((app) => app.dataset.look === 'wait' || app.dataset.look === 'busy').map((app) => app.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Cog, /)]);
     expect(listOf(engine.runs[engine.runs.length - 1], '--only')).toEqual(['cog-cog', 'cog']);
     await act(async () => release());
 

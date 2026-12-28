@@ -26,8 +26,17 @@ describe('the size of the icons', () => {
 
   it('scrolls when the icons would get too small, and shows a part of the next row', () => {
     const { size, gap, scrollHeight } = fitIcons(420, 716, 160, true);
-    expect(size).toBeGreaterThanOrEqual(26);
+    expect(size).toBeGreaterThanOrEqual(22);
     expect((scrollHeight! / (size + gap)) % 1).toBeCloseTo(0.5, 1);
+  });
+
+  it('makes them small before it hides some, so that most of a full computer is in sight in little room', () => {
+    const { size, gap, columns, scrollHeight } = fitIcons(232, 716, 110, true);
+    expect(size).toBeLessThan(26);
+    expect(columns * Math.floor((scrollHeight! + gap) / (size + gap))).toBeGreaterThan(232 / 4);
+    // More room shows no fewer of them, but for the rounding of a row.
+    const inSight = (height: number) => { const fit = fitIcons(232, 892, height, false); return fit.scrollHeight === null ? 232 : fit.columns * (fit.scrollHeight + fit.gap) / (fit.size + fit.gap); };
+    for (let height = 90; height < 400; height += 10) expect(inSight(height + 30), String(height)).toBeGreaterThanOrEqual(inSight(height) * 0.9);
   });
 
   it('has a size for no app and for one', () => {

@@ -97,30 +97,6 @@ describe('SetupFlow config generations', () => {
     vi.clearAllMocks();
   });
 
-  it('keeps native acceptance visible when previewing replaces the Setup drop zone', async () => {
-    const pending = deferred<{
-      installed: number;
-      alreadyPresent: number;
-      appEvents: [];
-    }>();
-    const onPreview = vi.fn().mockReturnValue(pending.promise);
-
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        onPreview={looks(onPreview)}
-        nativeDragAccepted
-      />,
-    );
-
-    expect(screen.getByTestId('drop-zone')).toHaveTextContent('Drop to open it');
-    await openSetup('generation-profile');
-    await waitFor(() => expect(onPreview).toHaveBeenCalledTimes(1));
-
-    expect(screen.queryByTestId('drop-zone')).not.toBeInTheDocument();
-    expect(screen.getByTestId('native-profile-drop-feedback')).toHaveTextContent('Drop to open it');
-  });
-
   it('says once that settings can come, and nothing of what the engine says of settings that are off', async () => {
     const onPreview = vi.fn().mockResolvedValue({
       installed: 1,

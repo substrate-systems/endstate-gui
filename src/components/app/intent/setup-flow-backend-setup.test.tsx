@@ -301,7 +301,7 @@ describe('SetupFlow one-time setup', () => {
     onApply.mockReturnValue(new Promise(() => {}));
 
     await userEvent.click(button('Install 1 without it'));
-    expect(heading()).toBe('Installing 1 app');
+    expect(heading()).toBe('Setting up this computer');
     expect(screen.queryByText(/Running the one-time setup/)).not.toBeInTheDocument();
   });
 

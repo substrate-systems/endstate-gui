@@ -23,6 +23,10 @@ Nothing moves for a person who prefers less motion.
 
 - `apps-in-sight`: what a screen shows of the apps while the engine works, and how it changes.
 
+### Modified Capabilities
+
+- `profile-contents-inspection`: the contents of a save stand on the board of the setup, and "About this save" has the rest. The change `fix-profile-contents-accuracy` is archived before this one.
+
 ## Impact
 
 - `src/components/app/board/`, `src/components/app/save/`, `src/components/app/setup/`, `src/components/app/manage/`

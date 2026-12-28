@@ -52,7 +52,7 @@ test.describe('Apply Navigation Persistence', () => {
 
     await installButton(page).click();
 
-    await expect(page.getByRole('heading', { name: 'Installing 1 app' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Setting up this computer' })).toBeVisible();
     await expect.poll(async () => {
       return await page.evaluate(() => (window as any).__APPLY_STARTED__);
     }, { timeout: 5000 }).toBe(true);

@@ -2272,7 +2272,7 @@ function AppContent() {
               reason: appEvent.reason,
             });
             throttledSetProgress('setup', {
-              message: 'Evaluating changes',
+              message: 'Looking at this computer',
               detail: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`
             });
           }
@@ -3347,7 +3347,6 @@ function AppContent() {
               onFileDrop={handleFileDrop}
               onUnsupportedFiles={showUnsupportedProfileFiles}
               profileImportActive={isProfileImporting}
-              nativeDragAccepted={nativeDragAccepted}
               onBrowse={isTauriRuntime() ? handleBrowseFiles : undefined}
               onDeleteProfile={(path: string, displayName: string) => {
                 setDeleteProfilePath(path);
@@ -3370,7 +3369,7 @@ function AppContent() {
                 setLiveCounters({ installed: 0, alreadyPresent: 0, skipped: 0, failed: 0 });
                 setOverviewRunningAction('setup');
                 setOverviewActionStatus('setup', 'running');
-                setOverviewActionProgress('setup', { message: 'Evaluating changes' });
+                setOverviewActionProgress('setup', { message: 'Looking at this computer' });
                 try {
                   const result = await handlePreviewFromOverview(profile, previewOptions);
                   setOverviewActionStatus('setup', result.success === false ? 'error' : 'success');
@@ -3388,7 +3387,7 @@ function AppContent() {
                 setLiveCounters({ installed: 0, alreadyPresent: 0, skipped: 0, failed: 0 });
                 setOverviewRunningAction('setup');
                 setOverviewActionStatus('setup', 'running');
-                setOverviewActionProgress('setup', { message: 'Applying setup...' });
+                setOverviewActionProgress('setup', { message: 'Getting ready' });
                 try {
                   const run = () => handleApplyFromOverview(profile, restoreOptions);
                   const result = await (settings.dryRunEnabled ? run() : whileWorkChanges('apply', run));
@@ -4441,7 +4440,7 @@ function AppContent() {
         </ScreenBoundary>
       </AppShell>
 
-      <NativeProfileDropFeedback visible={nativeDragAccepted && currentPage !== 'setup'} />
+      <NativeProfileDropFeedback visible={nativeDragAccepted} />
 
       <CommandPalette
         open={commandPaletteOpen}

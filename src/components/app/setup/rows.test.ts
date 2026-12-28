@@ -26,6 +26,11 @@ describe('the groups of a setup', () => {
     const rows = [row('d', 'behind'), row('c', 'replace'), row('b', 'ready'), row('a', 'failed')];
     expect(trayOrder(rows).map(({ key }) => key)).toEqual(['a', 'b', 'c', 'd']);
   });
+
+  it('put a part of the system after every app', () => {
+    const rows = [row('a', 'ready', { part: true }), row('c', 'behind'), row('b', 'ready')];
+    expect(trayOrder(rows).map(({ key }) => key)).toEqual(['b', 'c', 'a']);
+  });
 });
 
 const settingsOf = (count: number) => ({ text: `the settings of ${count} apps`, label: `Bring back settings of ${count} apps` });
