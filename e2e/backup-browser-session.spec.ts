@@ -232,7 +232,7 @@ test.describe('Hosted Backup — Manage subscription / Account Portal handoff', 
     const deadline = await page.evaluate((iso) => new Date(iso).toLocaleDateString(undefined, {
       year: 'numeric', month: 'short', day: 'numeric',
     }), GRACE_DEADLINE);
-    await expect(banner).toContainText(`New backups are paused. Update your payment by ${deadline} to keep your subscription.`);
+    await expect(banner).toContainText(`New backups are paused. You can still restore the ones you have. Update your payment by ${deadline} to keep your subscription.`);
 
     const btn = page.getByTestId('subscription-manage');
     await btn.click();

@@ -115,6 +115,12 @@ After successful signup, the GUI SHALL display a recovery-key dialog that:
 - **AND** completes the status refresh and transitions to the backup pane
 - **AND** only then releases any deferred claim intent
 
+#### Scenario: A sign-up ended before the key was saved
+- **GIVEN** a file with a recovery key is still in the capture cache folder
+- **WHEN** the app starts
+- **THEN** the cleanup of that folder leaves the file
+- **AND** a message that stays names the file, says to copy it to a safe place and opens its folder on request
+
 ### Requirement: Forgot-passphrase recovery flow
 
 The Forgot-passphrase tab SHALL accept email + 24-word recovery mnemonic + new passphrase, invoke `endstate backup recover --email <e>` with the mnemonic and new passphrase via stdin, and on success sign the user in.

@@ -85,7 +85,7 @@ export function savesElsewhereFromArgv(argv: readonly string[]): string[] {
 }
 
 export interface OpenedFilesDependencies extends ProfileImportDependencies {
-  /** Called with the names of saves that lie on another computer. */
+  /** Called with the names of saves that came as an address. */
   onSavesElsewhere: (names: string[]) => void;
   /** Called with the names of opened files that are not an Endstate profile. */
   onUnsupportedFiles: (fileNames: string[]) => void;
