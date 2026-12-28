@@ -112,8 +112,8 @@ try {
 
   step('look at the setup');
   await pressTestId(session, 'intent-setup');
-  // The screen lists the saves when it opens, and it opened before this one existed.
-  await press(session, 'Look again');
+  // The page read the saves before this one existed. It reads them again when a person comes back to the window.
+  await session.read("window.dispatchEvent(new Event('focus'));");
   await openSave(session, `profile-card-${profileName}`);
   const wrong = groupProblems(await readList(session, 'In this setup'));
   if (wrong.length > 0) fail(wrong.join('\n'));
