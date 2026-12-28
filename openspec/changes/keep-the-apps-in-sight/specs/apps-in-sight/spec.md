@@ -71,6 +71,10 @@ While a run installs apps, the board SHALL keep its size and every app its tile.
 - **WHEN** the person starts the setup
 - **THEN** the apps stay where they are, and those of the run become dim until the engine has them
 
+#### Scenario: The settings are turned on
+- **WHEN** the line of the settings gets longer because the person turned them on
+- **THEN** the frame of the apps keeps its size, and the page scrolls when it is longer than the window
+
 #### Scenario: Two apps, one after the other
 - **WHEN** the engine is between two apps
 - **THEN** the card keeps the last one with how it ended, and no empty card shows

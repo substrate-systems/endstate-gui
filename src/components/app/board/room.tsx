@@ -4,12 +4,14 @@ import { cn } from '@/lib/utils';
 export interface Room {
   width: number;
   height: number;
+  /** The height of the page. Only the window changes it. */
+  page: number;
   /** Whether the window is small, as in the accepted design for 800 by 600. The same width as `lg:`. */
   small: boolean;
 }
 
 /** Where nothing is laid out, as in a unit test. */
-const USUAL: Room = { width: 936, height: 320, small: false };
+const USUAL: Room = { width: 936, height: 320, page: 0, small: false };
 const LEAST = 166;
 /** Two rows of icons, and the edge of a third. */
 const LEAST_TIGHT = 116;
@@ -43,8 +45,8 @@ export function Column({ children, className, tight = false, top = false, ...pro
     // A control that gets the focus stops above the buttons, which lie over the lower part of a long page.
     outer.current.style.scrollPaddingBottom = `${(inner.querySelector<HTMLElement>('[data-steps]')?.offsetHeight ?? 0) + 16}px`;
     const small = window.innerWidth < 1024;
-    const next = { width: inner.clientWidth, height: Math.max(tight && small ? LEAST_TIGHT : LEAST, Math.floor(free)), small };
-    setRoom((now) => (now.width === next.width && now.height === next.height && now.small === next.small ? now : next));
+    const next = { width: inner.clientWidth, height: Math.max(tight && small ? LEAST_TIGHT : LEAST, Math.floor(free)), page: outer.current.clientHeight, small };
+    setRoom((now) => (now.width === next.width && now.height === next.height && now.page === next.page && now.small === next.small ? now : next));
   }, [tight]);
 
   useLayoutEffect(measure);

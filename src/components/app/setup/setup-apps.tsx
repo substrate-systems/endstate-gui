@@ -100,19 +100,34 @@ interface SetupAppsProps {
   onOpenLink?: (link: string) => void;
 }
 
+/**
+ * The height of the frame. It does not shrink when a line below the apps opens, or when the run starts, so that
+ * no app moves. The page scrolls then. Undefined until the first board has its size.
+ */
+function useKeptHeight(isBoard: boolean) {
+  const { width, height, page } = useRoom();
+  const kept = useRef<{ width: number; height: number; page: number; isMeasured: boolean } | null>(null);
+  const wasBoard = useRef(false);
+  const last = kept.current?.width === width && kept.current.page === page && (kept.current.isMeasured || !isBoard) ? kept.current.height : undefined;
+  // The room of the first render as a board is still that of the view before it.
+  const now = !isBoard ? last : wasBoard.current ? Math.max(height, last ?? 0) : last ?? height;
+  useEffect(() => {
+    if (isBoard) kept.current = { width, height: now!, page, isMeasured: wasBoard.current || last !== undefined };
+    wasBoard.current = isBoard;
+  });
+  return now;
+}
+
 /** The apps as icons or as a list, their counts, and the card of the open one. These are the children of a `Column`. */
 export function SetupApps({ rows, apps, work, label, busy, onTick, onChoose, onOpenLink }: SetupAppsProps) {
   const { view, filter, found, set } = apps;
   const items = useMemo(() => trayOrder(rows).map(boardItem), [rows]);
-  // The frame keeps the size that it had before the run, so that no app moves when the run starts.
-  const { height } = useRoom();
-  const kept = useRef<number | null>(null);
-  useEffect(() => { if (!work && view === 'icons') kept.current = height; });
+  const height = useKeptHeight(!work && view === 'icons');
   if (work) {
     return (
       <>
         {work.says ? <div className="mt-3 flex h-10 items-center justify-center text-center lg:mt-5">{work.says}</div> : <div className="h-[18px] lg:h-[26px]" />}
-        <div data-tray className="mt-2.5 lg:mt-3">{work.items.length > 0 && <AppIcons height={kept.current ?? undefined} items={work.items} slots={work.items.length} readable={work.readable} follow={work.busy} shown={null} openKey={null} onOpen={() => {}} />}</div>
+        <div data-tray className="mt-2.5 lg:mt-3">{work.items.length > 0 && <AppIcons height={height} items={work.items} slots={work.items.length} readable={work.readable} follow={work.busy} shown={null} openKey={null} onOpen={() => {}} />}</div>
       </>
     );
   }
@@ -147,7 +162,7 @@ export function SetupApps({ rows, apps, work, label, busy, onTick, onChoose, onO
       </Tools>
       <div data-tray className="mt-2.5 lg:mt-3">
         {view === 'icons'
-          ? <AppIcons items={items} shown={filter || apps.search.trim() ? found : null} openKey={apps.open?.key ?? null} onOpen={openTile} />
+          ? <AppIcons height={height} items={items} shown={filter || apps.search.trim() ? found : null} openKey={apps.open?.key ?? null} onOpen={openTile} />
           : <SetupList groups={groups} openKey={apps.open?.key ?? null} onOpen={openTile} busy={busy} onTick={onTick && ((row, on) => onTick([row], on))} />}
       </div>
       <Legend label={label} entries={legendOf(rows, filter)} chosen={filter} onChoose={(id) => set({ filter: id })} />

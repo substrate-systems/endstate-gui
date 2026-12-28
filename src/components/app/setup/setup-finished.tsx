@@ -255,8 +255,8 @@ export function SetupFinished(props: SetupFinishedProps) {
       blocked={blocked}
       extra={onVerify && check.button}
       crowded={setup.state !== 'none' || declinedSetup}
+      reminder={result.showMoveReminder && <p className="mx-auto mt-2 max-w-[760px] break-words text-center text-[13px] leading-snug text-muted-foreground lg:mt-3">Moving from another computer? Endstate does not bring your {NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again.</p>}
       above={<>
-        {result.showMoveReminder && <p className="mx-auto max-w-[760px] break-words text-center text-[13px] leading-snug text-muted-foreground">Moving from another computer? Endstate does not bring your {NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again.</p>}
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
         {setup.state !== 'none' && (
           <BackendSetupNotice setup={setup} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>

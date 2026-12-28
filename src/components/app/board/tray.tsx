@@ -303,7 +303,7 @@ interface AppsProps {
   /** The app that stays in sight, by key. */
   follow?: string;
   readable?: boolean;
-  /** The most that the frame takes of its room. */
+  /** The room of the frame, when it is not what the page has left. */
   height?: number;
 }
 
@@ -320,16 +320,16 @@ interface TrayInput {
   /** The apps only show, and this many have a place. */
   slots?: number;
   dense?: boolean;
-  /** The most that the frame takes of its room. */
-  most?: number;
+  /** The room of the frame, when it is not what the page has left. */
+  room?: number;
   /** Something stands below the names. */
   hasNotes?: boolean;
 }
 
 /** How large each tile is, where it stands, and how high the frame around them is. Tiles that get another place move there. */
-export function useTray({ names, slots, dense, most = Infinity, hasNotes = false }: TrayInput) {
-  const { width, height: room, small } = useRoom();
-  const height = Math.min(room, most);
+export function useTray({ names, slots, dense, room, hasNotes = false }: TrayInput) {
+  const { width, height: free, small } = useRoom();
+  const height = room ?? free;
   const named = slots === undefined && names.length <= (small ? NAMED_SMALL : NAMED);
   const above = small ? 16 : 22;
   // The frame and the space inside it.
@@ -355,7 +355,7 @@ export function useTray({ names, slots, dense, most = Infinity, hasNotes = false
 export function AppIcons({ items, shown, openKey, onOpen, slots, dense, follow, readable, height }: AppsProps) {
   const still = slots !== undefined;
   const names = useMemo(() => items.map(({ name }) => name), [items]);
-  const { size, keys, area, places, label, box, frame } = useTray({ names, slots, dense, most: height, hasNotes: items.some(({ iconNote }) => iconNote) });
+  const { size, keys, area, places, label, box, frame } = useTray({ names, slots, dense, room: height, hasNotes: items.some(({ iconNote }) => iconNote) });
 
   return (
     <AppArea
