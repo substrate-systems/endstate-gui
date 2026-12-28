@@ -75,6 +75,21 @@ While a run installs apps, the board SHALL keep its size and every app its tile.
 - **WHEN** the engine is between two apps
 - **THEN** the card keeps the last one with how it ended, and no empty card shows
 
+### Requirement: The apps of Manage move once
+
+Manage SHALL show the apps by name until the first package manager has answered. The apps with an update SHALL then go to the front, once. From then on no app SHALL move until the person opens the screen again: a later answer gives an app its mark where it stands. The tray SHALL keep its size while buttons and numbers below it come and go.
+
+#### Scenario: A second package manager answers
+
+- **GIVEN** a person who points at an app while one package manager still looks
+- **WHEN** it answers with an update of another app
+- **THEN** that app gets its mark, and every app stays where it is
+
+#### Scenario: Updates run
+
+- **WHEN** the person starts the updates and they end
+- **THEN** each app stands where it stood before, from the first one to the last
+
 ### Requirement: Parts of the system stand after the apps
 
 An entry that is no app of a person, but a part of the system or of other programs, SHALL stand after every app, and in the list in a group of its own where each says its state. It SHALL be saved and installed like an app, and every number SHALL count it as before. The GUI SHALL treat only what it can tell for certain as such a part.

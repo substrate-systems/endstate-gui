@@ -6,8 +6,7 @@ Defines the screen "Manage this computer": how it shows the installed apps, thei
 
 ### Requirement: The screen looks when a person opens it
 
-The screen SHALL run `scan` when a person opens it, and `updates` when `scan` has answered. It SHALL give `scan` the last save of this computer, when there is one. The GUI SHALL NOT start `updates` at any other time, except when the person asks to check again. While a look runs, no second one SHALL start.
-
+The screen SHALL run `scan` when a person opens it, and `updates` when `scan` has answered. It SHALL give `scan` the last save of this computer, when there is one.
 The apps SHALL be usable as soon as `scan` has answered, while the look for updates runs.
 
 #### Scenario: Open the screen
@@ -30,7 +29,15 @@ The apps SHALL be usable as soon as `scan` has answered, while the look for upda
 #### Scenario: Another command stops the look
 
 - **WHEN** a source in the answer of `updates` failed with the reason `stopped`, and the screen is still open
-- **THEN** the GUI starts `updates` again
+- **THEN** the GUI starts `updates` again, at most three times and never while another command runs that needs the package managers
+
+#### Scenario: One package manager is slow
+
+- **GIVEN** an engine that sends an `updates` event for each package manager
+- **WHEN** one of them has answered and another one still looks
+- **THEN** the heading says how many apps can be updated, and the person can update them
+- **AND** one line names the package managers that still look
+- **AND** neither "Checked at" nor the number on the start screen shows before the whole answer
 
 #### Scenario: Leave and come back
 
@@ -38,26 +45,42 @@ The apps SHALL be usable as soon as `scan` has answered, while the look for upda
 - **WHEN** they come back
 - **THEN** no second look starts
 
+### Requirement: A look stands in nobody's way
+
+Every other command of Endstate waits for a step of a look. So while a look runs, no second one SHALL start, and the GUI SHALL NOT start `updates` while the person is on another page. It SHALL start it when they come back. A person who comes back within two minutes of the scan SHALL see its answer again, without a new scan.
+
+#### Scenario: Leave during the scan and save
+
+- **GIVEN** a person who leaves the screen while the scan runs, and starts a save
+- **WHEN** the scan ends
+- **THEN** no `updates` and no second scan stands between them and the save
+
+#### Scenario: Come back soon
+
+- **GIVEN** a look that ended a minute ago
+- **WHEN** the person opens the screen again
+- **THEN** the apps and their updates are there at once, and the engine runs nothing
+
 ### Requirement: A look belongs to one state of the computer
 
-A save, a set up, an undo or an update that begins SHALL make each earlier look old, also a look that runs at that moment. The same SHALL hold for another save under the same path. With an old look the screen SHALL look again when it is open. It SHALL NOT show an old look, also not one whose look for updates still runs. "Checked at" and the time on the door SHALL be the time of the older of the two looks.
+A set up, an undo or an update that begins SHALL make each earlier look old, also a look that runs at that moment. A save SHALL do that when its file is written, because the look for it changes nothing. The same SHALL hold for another save under the same path. With an old look the screen SHALL look again when it is open. It SHALL show of an old look only the names and icons of its apps, dim, and its time. "Checked at" and the time on the door SHALL be the time of the older of the two looks.
 
 #### Scenario: A save during a look
 
 - **GIVEN** a person who starts a save while a look runs
-- **WHEN** they come back to the screen after both ended
-- **THEN** a new scan starts, and the apps of the old look do not show
+- **WHEN** they come back to the screen after the file was written
+- **THEN** a new scan starts, and the apps of the old look show dim, with its time
 
 #### Scenario: The look for updates still runs
 
-- **GIVEN** a person who saves, sets up or undoes something while the look for updates runs
+- **GIVEN** a person who sets up or undoes something while the look for updates runs
 - **WHEN** they come back before it ends
-- **THEN** the screen says "Finding your apps" and shows none of the old apps
+- **THEN** the screen says "Finding your apps", and no app has a mark or takes a press
 - **AND** the door gets no number from the old look
 
 #### Scenario: The scan is old when it ends
 
-- **GIVEN** a person who saves, sets up or undoes something while the scan runs
+- **GIVEN** a person who sets up or undoes something while the scan runs
 - **WHEN** the scan ends
 - **THEN** the app does not ask for updates, and a new scan starts when the screen is open
 

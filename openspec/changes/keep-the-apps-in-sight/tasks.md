@@ -17,3 +17,9 @@
 - [x] 3.4 Let a file drop anywhere in the window.
 - [x] 3.5 Put parts of the system after the apps (`src/lib/app-part.ts`).
 - [x] 3.6 Open a save with one look when the engine says everything in it.
+
+## 4. Manage
+
+- [x] 4.1 Use the board of the save for the look, its answer, the choice of apps and the run (`src/components/app/manage/`).
+- [x] 4.2 Show the updates of each package manager when it answers (`src/lib/manage-answer.ts`), and keep the order (`src/lib/kept-order.ts`).
+- [x] 4.3 Start no step of a look that nobody waits for (`src/lib/use-manage-look.ts`).
