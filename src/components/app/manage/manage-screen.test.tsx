@@ -4,7 +4,7 @@ import { runEndstateStreaming } from '@/e2e/mock-engine';
 import type { ManageScene } from '@/e2e/mock-manage';
 import { whileComputerChanges } from '@/lib/computer-state';
 import { HostOsContext } from '@/lib/host-os';
-import { forgetKnownApps } from '@/lib/known-apps';
+import { forgetKnownApps, rememberApps } from '@/lib/known-apps';
 import type { AppSettings } from '@/settings';
 import { ManageScreen, type ManageScreenProps } from './manage-screen';
 
@@ -61,6 +61,26 @@ describe('the look, as a person sees it', () => {
     await userEvent.keyboard('{Escape}');
     await release();
     await heading('7 apps can be updated');
+  });
+
+  it('keeps a tool behind the apps from the first moment to the answer', async () => {
+    const known = [
+      { source: 'winget', ref: 'Example.Brush', name: 'Brush' },
+      { source: 'winget', ref: 'Example.Codec', name: 'Codec Runtime', kind: 'tool' },
+      { source: 'winget', ref: 'KB1234567', name: 'KB1234567' },
+      { source: 'winget', ref: 'Example.Zebra', name: 'Zebra' },
+    ];
+    let answer = (_data: unknown) => {};
+    (window as any).__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming: (_settings: AppSettings, command: string) => new Promise((done) => {
+      if (command === 'scan') answer = (data) => done({ success: true, exitCode: 0, stdout: '', stderr: '', envelope: { success: true, data, error: null } });
+    }) };
+    rememberApps(known.map(({ kind, ...app }) => ({ ...app, part: kind === 'tool' })));
+    renderWithProviders(<ManageScreen {...propsOf({ save: '' })} />);
+    const names = () => apps().map((tile) => known.find(({ name }) => tile.getAttribute('aria-label')?.startsWith(name))?.name);
+    await waitFor(() => expect(names()).toEqual(['Brush', 'Zebra', 'Codec Runtime', 'KB1234567']));
+    await act(async () => answer({ apps: known.map((app) => ({ ...app, installed: true })), sources: [{ source: 'winget', status: 'succeeded' }] }));
+    await heading('Checking for updates');
+    expect(names()).toEqual(['Brush', 'Zebra', 'Codec Runtime', 'KB1234567']);
   });
 
   it('says that it waits for another run of Endstate', async () => {

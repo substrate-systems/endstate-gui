@@ -31,6 +31,8 @@ export interface BoardItem {
   /** A difference that the icon view says too: under the name, or in the tip of an icon without a name. */
   iconNote?: string;
   look: Look;
+  /** No app of a person, see `app-part`. */
+  part?: boolean;
   /** The tick in the list, when the person can change it there. */
   tick?: { on: boolean; label: string };
 }

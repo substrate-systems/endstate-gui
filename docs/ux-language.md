@@ -489,11 +489,11 @@ has every group with its words.
 #### Set up, from the save to the run
 
 - **The first page has the places that hold saves:** “Endstate Cloud” and “This computer”. A save shows its name,
-  small pictures of its apps, how many there are and its day: “108 apps, saved 14 Dec”. Its name has no ending, unless
+  small pictures of its apps, how many there are and its day: “64 apps, saved 14 Dec”. Its name has no ending, unless
   two saves would have the same name then. “Open another file” is there for the others, and a file can be dropped
   anywhere in the window: “Drop to open it”. An empty place says “Nothing here yet”.
 - **The apps of a save show before Endstate has looked.** The title is “Looking at this computer”, and each app
-  becomes bright when the engine has looked at it: “46 of 108 apps looked at”.
+  becomes bright when the engine has looked at it: “20 of 64 apps looked at”.
 - **Nobody waits for a look that they left.** The engine ends it, and the first page says “Endstate still ends the last
   look. You can already choose the next save.” The save opens with its apps at once, and its own look starts after the
   other one.
@@ -514,7 +514,7 @@ has every group with its words.
 
 #### The Save screen (what is in the file)
 
-While Endstate writes the file, the title is **“Packing 108 apps”**, and the apps go from the board into the file. With something left out, the engine writes the file anew and names its apps, so the title counts them: **“Packing 58 of 108 apps”**.
+While Endstate writes the file, the title is **“Packing 64 apps”**, and the apps go from the board into the file. With something left out, the engine writes the file anew and names its apps, so the title counts them: **“Packing 31 of 64 apps”**.
 
 A group of settings is in the file or it is not. It has one switch, and every card
 that has the group shows it.

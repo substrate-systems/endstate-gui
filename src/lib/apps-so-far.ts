@@ -59,11 +59,9 @@ export function appsSoFar(known: KnownApps, programs: ReadonlyMap<string, string
   const came = found.slice(0, shown);
   const comes = shown < found.length;
   const newest = came[came.length - 1];
-  const parts = new Set<string>();
-  const item = ({ key, name, icon, ref, part }: FoundApp, look: BoardItem['look']): BoardItem => {
-    if (part || isPart(undefined, name)) parts.add(key);
-    return { key, name, spoken: name, look, icon: icon ?? iconOf({ refs: [ref], name }) ?? programs.get(name) };
-  };
+  const item = ({ key, name, icon, ref, part }: FoundApp, look: BoardItem['look']): BoardItem => (
+    { key, name, spoken: name, look, part: part || isPart(undefined, name), icon: icon ?? iconOf({ refs: [ref], name }) ?? programs.get(name) }
+  );
   const lookOf = (app: FoundApp): BoardItem['look'] => (comes && app === newest ? 'busy' : 'plain');
 
   let items: BoardItem[];
@@ -89,7 +87,7 @@ export function appsSoFar(known: KnownApps, programs: ReadonlyMap<string, string
     items = [...programs].map(([name, icon]) => ({ key: `program:${name}`, name, icon })).sort(byName).map((app) => item(app, 'plain'));
   }
   return {
-    items: partsLast(items, ({ key }) => parts.has(key)),
+    items: partsLast(items, ({ part }) => part),
     slots: known.apps.length > 0 ? items.length : all ? found.length : placesFor(Math.max(items.length, found.length)),
     found: came.length || null,
     newest: comes || !all ? newest?.name ?? null : null,

@@ -159,7 +159,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   const come = useMemo(() => (isComing ? {
     slots: soFar.slots,
     waits: new Set(soFar.items.filter((item) => item.look === 'wait').map(({ key }) => key)),
-    rows: soFar.items.map(({ key, name, icon }): AppRow => ({ key, source: '', ref: '', name, icon, manual: false, update: { kind: 'none' } })),
+    rows: soFar.items.map(({ key, name, icon, part }): AppRow => ({ key, source: '', ref: '', name, icon, part, manual: false, update: { kind: 'none' } })),
   } : null), [isComing, soFar]);
 
   const isRanked = !!shown && (shown.updates.phase !== 'looking' || !!shown.updates.soFar);
