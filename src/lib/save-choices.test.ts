@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CapturedApp } from '@/types';
 import { answerOf, app, firstLook, leaving, lost, module } from '@/test/save-answer';
-import { accept, compare, forget, groupOf, nextLook, recognise, tableOf, type LeftOut, type Seen } from './save-choices';
+import { accept, compare, forget, groupOf, keptOf, nextLook, recognise, tableOf, type LeftOut, type Seen } from './save-choices';
 import { linesOf } from '@/components/app/save/save-lines';
 import { isSure, namesOf, whatIsKnown } from './save-known';
 import { labelsOf, readAnswer, type SaveAnswer } from './save-model';
@@ -182,6 +182,42 @@ const said = ({ seen, leftOut }: ReturnType<typeof looks>) => {
 const after = (...of: Parameters<typeof looks>) => said(looks(...of));
 const NONE = { ids: [], waiting: [], gone: [] };
 const MAIL = ['flatpak:Example.Mail', 'apps.mail'];
+
+describe('files that a save only keeps', () => {
+  const says = (saved: boolean) => ({ keptOnly: [{ message: saved ? 'The save keeps them for you.' : 'You left them out.', saved }] });
+  const look = answerOf([notes, mail], [module('Notes', { filesCaptured: 5, ...says(true) }), module('Mail')]);
+  const seen = firstLook(look);
+  const without = (...out: string[]) => tableOf(seen, new Set([...leaving(look, ...out), keptOf('apps.notes'), keptOf('apps.mail')]));
+  const file = (files: number) => answerOf([notes, mail], [files > 0 ? module('Notes', { filesCaptured: files, ...says(false) }) : module('Notes', lost('not_found')), module('Mail')]);
+  const after = (table: ReturnType<typeof without>, answer: SaveAnswer) => whatIsKnown(compare(table, seen, answer).table);
+
+  it('are named only for settings that are in the save and have such files', () => {
+    expect(without()).toMatchObject({ ids: [], withoutKept: ['apps.notes'] });
+    expect(tableOf(seen, leaving(look)).withoutKept).toEqual([]);
+    expect(without('Notes').withoutKept).toEqual([]);
+    expect(without('Settings of Notes').withoutKept).toEqual([]);
+  });
+
+  // The engine counts entries, and a folder is one of them with and without these files.
+  it('are no loss when the person left them out, and another file is', () => {
+    const table = after(without(), file(5));
+    expect(table).toMatchObject({ whole: true, gone: [], missing: [] });
+    expect(table.rows.find(({ name }) => name === 'Notes')).toMatchObject({ settings: 'in', amount: '5 files', remarks: ['You left them out.'] });
+    for (const files of [4, 0]) expect(after(without(), file(files)).whole).toBe(false);
+  });
+
+  it('have one note on the card, and it follows the switch', () => {
+    const row = (table: ReturnType<typeof without>) => whatIsKnown(table).rows.find(({ name }) => name === 'Notes');
+    expect(row(tableOf(seen, leaving(look)))).toMatchObject({ remarks: [], kept: { on: true, note: 'The save keeps them for you.' } });
+    expect(row(without())).toMatchObject({ remarks: [], kept: { on: false, note: expect.stringMatching(/^This save will not have them/) } });
+    expect(row(without('Settings of Notes'))!.kept).toBeNull();
+  });
+
+  it('are not among the notes of the receipt when they are in the file', () => {
+    const table = after(tableOf(seen, leaving(look)), look);
+    expect(table.rows.find(({ name }) => name === 'Notes')!.remarks).toEqual([]);
+  });
+});
 
 describe('a choice over a new look', () => {
   it('says that a wanted app is gone only while the last look proves it', () => {

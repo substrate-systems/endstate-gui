@@ -5,7 +5,7 @@
  */
 
 import type { CaptureWarning } from '@/types';
-import { toName, wants, type Piece, type Table, type TableRow, type Thing } from './save-choices';
+import { keptOf, toName, wants, type Piece, type Table, type TableRow, type Thing } from './save-choices';
 import { causeSaid, personSentences } from './engine-sentence';
 import { knowsWarning, warningWords } from './engine-warnings';
 import { folderInWords } from './save-name';
@@ -46,6 +46,9 @@ export interface Note {
 /** `none`: nothing is known to be there. `part`: some are in the file. `missing`: some are there, and none is in the file. */
 export type SettingsState = 'none' | 'in' | 'part' | 'missing' | 'out';
 
+/** The daily check with an upload makes a save of its own, and it knows no choice of this screen. The other daily save copies the settings of the last save. */
+const WITHOUT_KEPT = 'This save will not have them. A daily upload to your backup, when you have it on, makes its own save, which can still have them.';
+
 export interface KnownRow extends TableRow {
   /** `gone`: the person wanted it, and the file does not have it. `lost`: settings that are there and cannot be saved. */
   state: 'in' | 'out' | 'gone' | 'lost';
@@ -65,6 +68,8 @@ export interface KnownRow extends TableRow {
   shared: string | null;
   /** What the engine says about its settings. */
   remarks: string[];
+  /** Files of its settings that a save only keeps: the groups with a choice for them, what the engine says, and whether they are wanted. */
+  kept: { modules: string[]; note: string; on: boolean } | null;
 }
 
 export interface SaveCounts {
@@ -333,6 +338,10 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     if (about.unknown) unsure.push({ text: `Not known if ${its.every((piece) => piece.held !== 'unknown' || piece.kind === 'preference') ? 'preferences' : 'settings'} of ${isApp ? name : row.letters} are in the file${row.settingsOn ? '' : '. You left them out'}` });
 
     const isOut = !row.on || !row.settingsOn;
+    const keeping = mine.flatMap(({ kind, module }) => (kind === 'files' && look.modules.get(module!)?.kept.length ? [module!] : []));
+    const keptIn = (from: Look, isSaved: boolean) => row.modules.flatMap((module) => from.modules.get(module)?.kept ?? []).filter(({ saved }) => saved === isSaved).map(({ message }) => message);
+    const clean = (texts: readonly string[]) => texts.map(withoutCommands).filter(Boolean);
+    const withoutKept = keeping.filter((module) => table.leftOut.has(keptOf(module)));
     return {
       ...row, name, letters: row.letters ?? row.name, state, settings: about.state, word,
       amount: isOut ? amountOf(row.kind, its.filter((piece) => piece.had?.held === 'yes'), (piece) => piece.had!.files) : amountOf(row.kind, mine.filter((piece) => piece.held === 'yes'), (piece) => piece.files),
@@ -340,7 +349,9 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
       // What is left out can come back, also when it could not be read now.
       leavable: isApp || had || !row.on,
       settingsLeavable: isApp && its.length > 0 && (had || ofGroups.some((piece) => piece.held === 'yes') || !row.settingsOn || isSome),
-      remarks: row.modules.flatMap((module) => answer.modules.get(module)?.remarks ?? []).map(withoutCommands).filter(Boolean),
+      // The notes of the receipt are about what is not in the file, so what is in it has none.
+      remarks: clean([...row.modules.flatMap((module) => answer.modules.get(module)?.remarks ?? []), ...(file ? keptIn(file, false) : [])]),
+      kept: isOut || keeping.length === 0 ? null : { modules: keeping, on: withoutKept.length < keeping.length, note: withoutKept.length < keeping.length ? clean(keptIn(look, true)).join(' ') : WITHOUT_KEPT },
     };
   });
 

@@ -22,7 +22,7 @@ import { beginProfileImport, type ProfileImportDependencies } from './native-pro
 import { isSupportedProfilePath } from './profile-extensions';
 
 /** A launch can also carry an address to open, such as the `endstate://claim` sign-in link. */
-const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+const ADDRESS = /^[a-z][a-z0-9+.-]+:/i; // two letters at least, because `C:` begins a path
 
 /** Event name the Rust single-instance callback emits on a warm start. */
 export const OPENED_FILES_EVENT = 'endstate://opened-files';
@@ -50,7 +50,7 @@ function isOptionArgument(argument: string): boolean {
  */
 export function selectProfilePathsFromArgv(argv: readonly string[]): string[] {
   return argv.filter(
-    argument => !isOptionArgument(argument) && !URL_SCHEME.test(argument.trim()) && isSupportedProfilePath(argument),
+    argument => !isOptionArgument(argument) && !ADDRESS.test(argument.trim()) && isSupportedProfilePath(argument),
   );
 }
 
@@ -62,11 +62,31 @@ export function selectProfilePathsFromArgv(argv: readonly string[]): string[] {
 export function unsupportedFileNamesFromArgv(argv: readonly string[]): string[] {
   return argv
     .filter(argument => argument.trim() !== '' && !isOptionArgument(argument)
-      && !URL_SCHEME.test(argument.trim()) && !isSupportedProfilePath(argument))
+      && !ADDRESS.test(argument.trim()) && !isSupportedProfilePath(argument))
     .map(argument => argument.split(/[/\\]/).pop() || argument);
 }
 
+/**
+ * The names of the saves that a file manager handed over by an address, such as
+ * `smb://server/my%20work.endstate`. The app cannot open those.
+ */
+export function savesElsewhereFromArgv(argv: readonly string[]): string[] {
+  return argv
+    .map(argument => argument.trim())
+    .filter(argument => ADDRESS.test(argument) && !/^endstate:/i.test(argument) && isSupportedProfilePath(argument))
+    .map(address => {
+      const name = address.split(/[/\\]/).pop() || address;
+      try {
+        return decodeURIComponent(name);
+      } catch {
+        return name;
+      }
+    });
+}
+
 export interface OpenedFilesDependencies extends ProfileImportDependencies {
+  /** Called with the names of saves that lie on another computer. */
+  onSavesElsewhere: (names: string[]) => void;
   /** Called with the names of opened files that are not an Endstate profile. */
   onUnsupportedFiles: (fileNames: string[]) => void;
 }
@@ -82,6 +102,8 @@ export function createOpenedFilesHandler(
     if (!argv) return;
     const unsupported = unsupportedFileNamesFromArgv(argv);
     if (unsupported.length > 0) dependencies.onUnsupportedFiles(unsupported);
+    const elsewhere = savesElsewhereFromArgv(argv);
+    if (elsewhere.length > 0) dependencies.onSavesElsewhere(elsewhere);
     beginProfileImport(dependencies, selectProfilePathsFromArgv(argv));
   };
 }

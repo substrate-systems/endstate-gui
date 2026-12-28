@@ -25,7 +25,7 @@ const REASONS = new Map([...kindReasons('app'), ...Object.entries({
   host_provided: 'Already installed on this computer.',
   backend_unavailable: 'This computer is not set up for it yet.',
   file_conflict: 'Another app already provides one of its files.',
-  native_unknown: 'The package manager could not check this package.',
+  native_unknown: 'The package manager could not check this package. It can help to look again in a few minutes.',
   native_missing: 'No matching package in the configured repositories.',
   native_metadata_missing: 'No package is listed for this system.',
   native_ambiguous: 'Several packages match this app.',

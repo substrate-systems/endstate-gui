@@ -66,6 +66,8 @@ describe('the settings of an app', () => {
     ['too_large', 'One of their files is too large for Endstate'],
     ['version_not_supported', 'Endstate does not know this version of the app'],
     ['not_supported', "Endstate can't save this kind yet"],
+    ['two_copies', 'Several copies of the app are here, and Endstate could not tell which one uses them'],
+    ['build_not_supported', 'Endstate does not know this build of the app, or the way it starts'],
     ['failed', 'Something went wrong with them'],
     ['something_new', 'Not saved. Endstate gave no reason.'],
   ])('are missing for the reason %s, in plain words', (reason, word) => {
@@ -475,6 +477,8 @@ describe('notes', () => {
     expect(save.notes).toEqual([{ text: 'Taskbar: One value was skipped.' }]);
     expect(rowOf(save, 'Notes').remarks).toEqual(['One file is large.']);
     expect(rowOf(save, 'Taskbar').remarks).toEqual(['One value was skipped.']);
+    const kept = known(answerOf([app('Notes')], [module('Notes', { keptOnly: [{ message: 'The save keeps these files for you alone.', saved: true }] })]));
+    expect(rowOf(kept, 'Notes')).toMatchObject({ remarks: [], kept: { modules: ['apps.notes'], note: 'The save keeps these files for you alone.', on: true } });
   });
 
   it('of an app that the engine saw and cannot place take the tick away', () => {

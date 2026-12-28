@@ -75,6 +75,32 @@ describe('setupMessage', () => {
     expect(setupMessage(one, [])).toMatch(/^Something here needs a setup /);
   });
 
+  it('asks about Chocolatey without a password, and with a number only while the screen counts as many', () => {
+    const message = 'Endstate can set it up once. Windows then asks for an administrator\'s yes.';
+    const many = `3 apps here come from Chocolatey, a free service that installs apps on Windows. ${message} Without it, these apps are left out and everything else goes on.`;
+    const one = `1 app here comes from Chocolatey, a free service that installs apps on Windows. ${message} Without it, this app is left out and everything else goes on.`;
+    const says = (engine: string, count: number) => setupMessage(readBackendSetup([{ code: 'backend_setup_required', message: engine, driver: 'chocolatey' }]) as ReturnType<typeof box>, apps(count));
+    const other = (start: string) => `${start} from Chocolatey, a free service that installs apps on Windows. ${message} Without it, what comes from Chocolatey is left out and everything else goes on.`;
+    expect(says(many, 3)).toBe(many);
+    expect(says(one, 1)).toBe(one);
+    expect(says(many, 1)).toBe(other('An app here comes'));
+    expect(says(one, 2)).toBe(other('Some apps here come'));
+    expect(says(many, 0)).toBe(other('Something here comes'));
+  });
+
+  it.each([
+    ['backend_setup_cancelled', 'Windows did not get an administrator\'s yes, so Chocolatey is not set up and 3 apps are left out. To set it up, apply again and agree when Windows asks.',
+      'Windows did not get an administrator\'s yes, so Chocolatey is not set up and the apps that need it are left out. To set it up, apply again and agree when Windows asks.'],
+    ['backend_setup_not_authorized', 'A rule of this computer does not allow the setup of Chocolatey, so 1 app is left out. The person who manages this computer can change that.',
+      'A rule of this computer does not allow the setup of Chocolatey, so the apps that need it are left out. The person who manages this computer can change that.'],
+    ['backend_setup_blocked', 'Endstate sets Chocolatey up through WinGet, and this computer has no WinGet, so 3 apps are left out. Install “App Installer” from the Microsoft Store, then try again.',
+      'Endstate sets Chocolatey up through WinGet, and this computer has no WinGet, so the apps that need it are left out. Install “App Installer” from the Microsoft Store, then try again.'],
+    ['backend_setup_failed', 'The setup of Chocolatey did not finish, so 3 apps are left out. To see the cause, run this command in a terminal: `example-tool install --count 3`',
+      'The setup of Chocolatey did not finish, so the apps that need it are left out. To see the cause, run this command in a terminal: `example-tool install --count 3`'],
+  ])('says without a number how the setup of Chocolatey ended: %s', (code, message, other) => {
+    expect(setupMessage(box(code, message), apps(2))).toBe(other);
+  });
+
   it('is what the engine says of a setup for settings, which has no number', () => {
     for (const [code, message] of [
       ['backend_setup_required', 'Some settings need a setup that happens once on this computer and needs the administrator password.'],

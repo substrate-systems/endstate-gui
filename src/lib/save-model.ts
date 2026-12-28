@@ -60,6 +60,8 @@ export interface SettingsModule {
   /** Whether the person puts them back by hand. */
   byHand?: 'all' | 'part';
   remarks: readonly string[];
+  /** What the engine says about files that a save only keeps, and a setup never uses. */
+  kept: ReadonlyArray<{ message: string; saved: boolean }>;
 }
 
 export interface Look {
@@ -110,6 +112,8 @@ export const REASONS: Record<string, Reason> = {
   too_large: { word: 'One of their files is too large for Endstate', is: 'missing' },
   version_not_supported: { word: 'Endstate does not know this version of the app', is: 'missing' },
   not_supported: { word: "Endstate can't save this kind yet", is: 'missing' },
+  two_copies: { word: 'Several copies of the app are here, and Endstate could not tell which one uses them', is: 'missing' },
+  build_not_supported: { word: 'Endstate does not know this build of the app, or the way it starts', is: 'missing' },
   withheld: { word: 'Left out, because they can hold private data', is: 'stays' },
   failed: { word: 'Something went wrong with them', is: 'missing', broke: true },
   settings_not_saved: { word: 'Not all of them could be saved', is: 'missing', broke: true },
@@ -161,6 +165,7 @@ function readModule(id: string, module: CaptureConfigModule | undefined, name: s
     byHand: !captured || byHand === 0 ? undefined : byHand >= (module.paths?.length ?? Infinity) ? 'all' : 'part',
     // A text that is a warning of the save too is said there.
     remarks: (module?.warnings ?? []).filter((text) => !said.has(oneLine(text))),
+    kept: (module?.keptOnly ?? []).map(({ message, saved }) => ({ message, saved })),
   };
 }
 
@@ -173,6 +178,8 @@ const LOOKED_AT: Record<string, string> = {
   'snap-applications': 'Snap', 'snap-applications-experimental': 'Snap', 'nix-user-profile': 'Nix', 'endstate-profile': 'the apps that Endstate installed',
   'xdg-desktop-applications': 'the menu of apps', 'catalog-executables': 'the folders with programs',
   'catalog-config-paths': 'the folders with settings', 'home-manager-live-settings': 'the folders with settings', uninstall_list: 'the list of installed programs',
+  // The two ways to find a program on Linux that no package manager lists.
+  other: 'the menu of apps and the folders with programs',
 };
 const OWN_SETTINGS = 'its own list of settings';
 
@@ -186,7 +193,7 @@ const UNREAD: Record<string, string> = {
 };
 
 /** A source name a person can read. A new source's ID is not a label. */
-function captureSourceName(source: string): string | undefined {
+export function captureSourceName(source: string): string | undefined {
   const name = sourceName(source);
   return ownEntry(LOOKED_AT, source) ?? (name !== source ? name : undefined);
 }

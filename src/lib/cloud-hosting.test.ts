@@ -128,11 +128,17 @@ describe('pruneProfileBackupIds', () => {
 });
 
 describe('linkAfterRestore', () => {
-  const links = { work: 'b-1', home: 'b-2' };
-  it('links a whole save to the backup that it came from', () => {
-    expect(linkAfterRestore(links, 'work', 'b-3', true)).toEqual({ work: 'b-3', home: 'b-2' });
+  const links = { '/saves/work/save.jsonc': 'b-1', '/saves/work 2/save.jsonc': 'b-2' };
+  it('links the save in the folder to the backup that it came from', () => {
+    expect(linkAfterRestore(links, '/saves/work', 'b-3', '/saves/work/save.jsonc')).toEqual({
+      '/saves/work/save.jsonc': 'b-3',
+      '/saves/work 2/save.jsonc': 'b-2',
+    });
   });
-  it('drops an earlier link of a place that now holds a save without some of its files', () => {
-    expect(linkAfterRestore(links, 'work', 'b-1', false)).toEqual({ home: 'b-2' });
+  it('drops each link in a folder that now holds a save without some of its files', () => {
+    expect(linkAfterRestore(links, '/saves/work', 'b-1', null)).toEqual({ '/saves/work 2/save.jsonc': 'b-2' });
+  });
+  it('drops the link of a file that a restore replaced', () => {
+    expect(linkAfterRestore({ 'C:\\saves\\work.zip': 'b-1' }, 'C:\\saves\\work.zip', 'b-1', null)).toEqual({});
   });
 });

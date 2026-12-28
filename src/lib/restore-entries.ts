@@ -2,7 +2,7 @@
 import { runEndstateOnce } from './engine-exec';
 import { EngineEnvelopeError } from './engine-envelope-error';
 import type { AppSettings } from '@/settings';
-import type { ApplyAction, CommandWarning, DestinationMapping, EndstateApplyData, EndstateEnvelope, EndstatePlanData, MappingFacts, RestoreEntryRow, StayingItem } from '@/types';
+import type { ApplyAction, CommandWarning, DestinationMapping, EndstateApplyData, EndstateEnvelope, EndstatePlanData, MappingFacts, RestoreEntryRow, SaveUnread, StayingItem } from '@/types';
 import { appModuleKey } from './settings-kind';
 import { labelled, oneLine, quotedName } from './setup-text';
 
@@ -18,6 +18,8 @@ export interface SetupPlan {
   cannotCome: CommandWarning[];
   /** What of the settings no run writes on this computer. The answer to a look has it only for the lists that name it. Absent from an engine that does not say it. */
   staying?: StayingItem[];
+  /** What the capture of the save could not read. */
+  unread?: SaveUnread;
 }
 
 const isText = (value: unknown): boolean => value === undefined || typeof value === 'string';
@@ -56,9 +58,9 @@ const isStaying = (value: unknown): boolean => {
 
 /** What the engine says of a setup. */
 function planOf(data: EndstatePlanData): SetupPlan {
-  const { networkPaths = [], manifest, staying, warnings = [] } = data;
+  const { networkPaths = [], manifest, staying, unread, warnings = [] } = data;
   check(() => typeof manifest?.hash === 'string' && Array.isArray(networkPaths) && networkPaths.every(path => typeof path === 'string') && isListOf(staying, isStaying));
-  return { networkPaths, manifestHash: manifest!.hash!, cannotCome: warnings.filter(({ code }) => code === SECRETS_NOT_PLACED), ...(staying && { staying }) };
+  return { networkPaths, manifestHash: manifest!.hash!, cannotCome: warnings.filter(({ code }) => code === SECRETS_NOT_PLACED), ...(staying && { staying }), ...(unread && { unread }) };
 }
 
 const isListOf = (rows: unknown, isRight: (row: unknown) => boolean): boolean => rows === undefined || (Array.isArray(rows) && rows.every(isRight));
