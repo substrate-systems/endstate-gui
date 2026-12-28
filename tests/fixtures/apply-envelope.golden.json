@@ -30,6 +30,9 @@
     "status"
   ],
   "optionalActionKeys": [
+    "description",
+    "descriptionBy",
+    "kind",
     "message",
     "name",
     "reason",

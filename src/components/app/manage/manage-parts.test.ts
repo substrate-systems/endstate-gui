@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { placeBeside } from '@/components/ui/anchored-dialog';
-import { lettersOf } from './app-icon';
-import { fitIcons } from './fit';
+import { lettersOf } from '../board/face';
+import { fitIcons } from '../board/fit';
 import { nextApp } from './move-between-apps';
 
 describe('the letters of an app without an icon', () => {
@@ -19,12 +19,12 @@ describe('how large the icons are', () => {
     expect(scrollHeight).toBeNull();
     expect(columns * (size + gap)).toBeLessThanOrEqual(width);
     expect(Math.ceil(count / columns) * (size + gap)).toBeLessThanOrEqual(height);
-    expect(size).toBeGreaterThanOrEqual(small ? 26 : 30);
+    expect(size).toBeGreaterThanOrEqual(small ? 24 : 26);
   });
 
   it('scrolls instead of making the icons too small', () => {
     const { size, scrollHeight } = fitIcons(600, 880, 286, false);
-    expect(size).toBeGreaterThanOrEqual(30);
+    expect(size).toBeGreaterThanOrEqual(26);
     expect(scrollHeight).toBeGreaterThan(200);
   });
 

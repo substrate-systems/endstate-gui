@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useManageLook } from './use-manage-look';
+import { fileIsSaved } from './computer-state';
+import { useKnownApps, useProgramsHere } from './known-apps';
 import type { AppSettings } from '../settings';
 import { runEngineStreaming } from './engine';
 import { runEndstateOnce } from './engine-exec';
@@ -40,10 +42,10 @@ const WAITING = { version: 1, runId: 'r', timestamp: 't', event: 'waiting', for:
 function open(props: Partial<Parameters<typeof useManageLook>[0]> = {}) {
   const onChecked = vi.fn();
   const hook = renderHook((given: Parameters<typeof useManageLook>[0]) => useManageLook(given), {
-    initialProps: { settings: {} as AppSettings, canLookForUpdates: true, keepsSaves: false, save: '', saveMark: '', linux: false, open: true, onChecked, ...props },
+    initialProps: { settings: {} as AppSettings, canLookForUpdates: true, keepsSaves: false, save: '', saveMark: '', linux: false, open: true, idle: true, onChecked, ...props },
   });
   const set = (more: Partial<Parameters<typeof useManageLook>[0]>) =>
-    hook.rerender({ settings: {} as AppSettings, canLookForUpdates: true, keepsSaves: false, save: '', saveMark: '', linux: false, open: true, onChecked, ...props, ...more });
+    hook.rerender({ settings: {} as AppSettings, canLookForUpdates: true, keepsSaves: false, save: '', saveMark: '', linux: false, open: true, idle: true, onChecked, ...props, ...more });
   return { ...hook, set, onChecked };
 }
 
@@ -150,13 +152,115 @@ describe('the look at this computer', () => {
     expect(result.current.look?.updates.phase).toBe('answered');
   });
 
-  it('does not look again after a person left the screen', async () => {
+  const HALF = { ...SCAN, sources: [{ source: 'winget', status: 'failed', reason: 'stopped' }] };
+
+  it('scans again for a person who comes back after the scan gave way to a save', async () => {
     const { set } = open();
+    set({ open: false });
+    await act(async () => calls[0].answer(HALF));
+    expect(calls).toHaveLength(1);
+    set({ open: true });
+    await next(2);
+    expect(calls[1].command).toBe('scan');
+  });
+
+  it('scans again at once when the screen is still open, three times at most', async () => {
+    const { result } = open();
+    for (let i = 0; i <= 3; i++) {
+      await next(i + 1);
+      expect(calls[i].command).toBe('scan');
+      await act(async () => calls[i].answer(HALF));
+    }
+    await next(5);
+    expect(calls[4].command).toBe('updates');
+    expect(result.current.look?.apps.phase).toBe('answered');
+  });
+
+  it('goes on with the updates when the person comes back, not before', async () => {
+    const { result, set } = open();
     await act(async () => calls[0].answer(SCAN));
     await next(2);
     set({ open: false });
     await act(async () => calls[1].answer(failed('stopped')));
     expect(calls).toHaveLength(2);
+    expect(result.current.look?.updates).toEqual({ phase: 'looking' });
+    set({ open: true });
+    await next(3);
+    expect(calls[2].command).toBe('updates');
+  });
+
+  it('asks for no updates while nobody looks', async () => {
+    const { set } = open();
+    set({ open: false });
+    await act(async () => calls[0].answer(SCAN));
+    expect(calls).toHaveLength(1);
+    set({ open: true });
+    await next(2);
+    expect(calls[1].command).toBe('updates');
+  });
+
+  it('does not scan again for a person who comes back soon', async () => {
+    const { result, set } = open();
+    await act(async () => calls[0].answer(SCAN));
+    await next(2);
+    await act(async () => calls[1].answer(UPDATES));
+    set({ open: false });
+    set({ open: true });
+    expect(calls).toHaveLength(2);
+    expect(result.current.look?.updates.phase).toBe('answered');
+
+    const later = Date.now() + 10 * 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    // Something closes over the screen, which is no wish for a new look.
+    set({ idle: false });
+    set({ idle: true });
+    expect(calls).toHaveLength(2);
+    set({ open: false });
+    set({ open: true });
+    await next(3);
+    expect(calls[2].command).toBe('scan');
+    expect(result.current.last).not.toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('names the apps while they come, and keeps them for the next look', async () => {
+    open();
+    const { result: programs } = renderHook(useProgramsHere);
+    act(() => calls[0].event({ version: 1, runId: 'r', timestamp: 't', event: 'installed-app', name: 'Example Notes' }));
+    await waitFor(() => expect(programs.current.has('Example Notes')).toBe(true));
+    await act(async () => calls[0].answer({ ...SCAN, changes: {}, apps: [{ ...SCAN.apps[0], change: 'same' }, { source: 'winget', ref: 'Example.Gone', name: 'Example Gone', installed: false, change: 'gone' }] }));
+    expect(renderHook(useKnownApps).result.current.apps.map(({ name }) => name)).toEqual(['Example Notes']);
+  });
+
+  it('keeps the programs that the answer does not have, and their icons, until the next look', async () => {
+    const { result } = open();
+    const icon = 'data:image/png;base64,iVBORw0KGgo=';
+    const named = (more: object) => calls[0].event({ version: 1, runId: 'r', timestamp: 't', event: 'installed-app', ...more } as never);
+    act(() => { named({ name: 'Example Notes' }); named({ name: 'Harbour Scanner', maker: 'Harbour', appVersion: '2.0' }); named({ name: 'Endstate' }); named({ name: 'Example Notes', icon }); });
+    await act(async () => calls[0].answer(SCAN));
+    const apps = result.current.look!.apps;
+    expect(apps).toMatchObject({ answer: { programs: [{ name: 'Harbour Scanner', maker: 'Harbour', version: '2.0' }] } });
+    expect(apps.phase === 'answered' && apps.answer.apps.find(({ name }) => name === 'Example Notes')?.icon).toBe(icon);
+    // They are no apps of the engine, so no other screen gets them.
+    expect(renderHook(useKnownApps).result.current.apps.map(({ name }) => name)).not.toContain('Harbour Scanner');
+  });
+
+  it('gives the updates of a package manager while another one still looks', async () => {
+    const { result, onChecked } = open();
+    await act(async () => calls[0].answer(SCAN));
+    await next(2);
+    const said = { version: 1, runId: 'r', timestamp: '2031-05-04T09:10:00Z', event: 'updates' };
+    act(() => calls[1].event({ ...said, sources: UPDATES.sources, updates: UPDATES.updates, notChecked: [], remaining: ['chocolatey'] }));
+    expect(result.current.look?.updates).toMatchObject({ phase: 'looking', soFar: { remaining: ['chocolatey'], answer: { updates: [{ ref: 'Example.Notes' }] } } });
+    // An event that nobody can read says nothing, and takes nothing away.
+    act(() => calls[1].event({ ...said, sources: [{ source: 'chocolatey', status: 'succeeded' }], updates: { odd: true }, remaining: [] }));
+    expect(result.current.look?.updates).toMatchObject({ soFar: { remaining: ['chocolatey'] } });
+    act(() => calls[1].event({ ...said, sources: [{ source: 'chocolatey', status: 'succeeded' }], updates: [{ source: 'chocolatey', ref: 'example', version: '1', available: '2' }], remaining: [] }));
+    expect(result.current.look?.updates).toMatchObject({ soFar: { remaining: [], answer: { updates: [{ ref: 'Example.Notes' }, { ref: 'example' }] } } });
+    // The start screen gets its number from the whole answer.
+    expect(onChecked).not.toHaveBeenCalled();
+    await act(async () => calls[1].answer(UPDATES));
+    expect(onChecked).toHaveBeenCalledWith(expect.objectContaining({ count: 1 }));
   });
 
   it('starts no second look when a person comes back while the first one runs', async () => {
@@ -198,7 +302,7 @@ describe('the look at this computer', () => {
     ? runEndstateOnce({} as AppSettings, command, [])
     : runEngineStreaming({} as AppSettings, command, [], () => {}));
 
-  it.each(['capture', 'apply', 'revert', 'rollback'])('shows no look that %s made old, in no phase', async (command) => {
+  it.each(['apply', 'revert', 'rollback'])('shows no look that %s made old, in no phase', async (command) => {
     const { result, set, onChecked } = open({ save: 'a.zip' });
     await act(async () => calls[0].answer(SCAN));
     await next(2);
@@ -221,9 +325,25 @@ describe('the look at this computer', () => {
     expect(result.current.look?.apps.phase).toBe('answered');
   });
 
-  it('shows no error of a look that a save made old', async () => {
+  it('stays with its look while a save looks, and starts a new one when the file is there', async () => {
     const { result } = open({ save: 'a.zip' });
+    await act(async () => calls[0].answer(SCAN));
+    await next(2);
+    await act(async () => calls[1].answer(UPDATES));
     act(() => { void run('capture'); });
+    await next(3);
+    expect(result.current).toMatchObject({ look: { apps: { phase: 'answered' } }, held: true });
+    await act(async () => calls[2].answer({}));
+    expect(result.current).toMatchObject({ look: { apps: { phase: 'answered' } }, held: false });
+    expect(calls).toHaveLength(3);
+    act(() => fileIsSaved('b.zip'));
+    await next(4);
+    expect(calls[3].command).toBe('scan');
+  });
+
+  it('shows no error of a look that a change made old', async () => {
+    const { result } = open({ save: 'a.zip' });
+    act(() => { void run('apply'); });
     await next(2);
     await act(async () => calls[0].fail('INTERNAL_ERROR', 'The list could not be read.'));
     expect(result.current).toMatchObject({ look: null, held: true });
@@ -234,7 +354,7 @@ describe('the look at this computer', () => {
 
   it('starts no look while a command changes the computer, and one when it ends', async () => {
     const { result, set } = open({ open: false });
-    act(() => { void run('capture'); });
+    act(() => { void run('apply'); });
     await next(1);
     set({ open: true });
     act(() => { void result.current.lookAgain(); });
@@ -270,11 +390,10 @@ describe('the look at this computer', () => {
     await act(async () => calls[1].answer(UPDATES));
     act(() => { void runEngineStreaming({} as AppSettings, command, args, () => {}); });
     await act(async () => calls[2].answer({}));
-    expect(calls).toHaveLength(3);
     set({ save: 'a.zip', open: false });
     set({ save: 'a.zip', open: true });
-    await next(4);
-    expect(result.current.last).not.toBeNull();
+    expect(calls).toHaveLength(3);
+    expect(result.current.look?.updates.phase).toBe('answered');
   });
 
   it('gives the door the number that the screen shows', async () => {
@@ -307,27 +426,44 @@ describe('with an engine that keeps saves', () => {
   const REFRESH = { at: '2031-05-04T09:10:00Z', localOnly: false, status: 'unchanged', notSaved: [], sources: [] };
   const commands = () => calls.map(({ command, args }) => [command, ...args].join(' '));
 
-  it('compares with the save that the engine names, then saves what changed, then looks for updates', async () => {
+  it('compares with the save that the engine names, then looks for updates, and saves what changed at the end', async () => {
     const { result } = open({ keepsSaves: true, save: 'old.zip' });
     await act(async () => calls[0].answer(LIST));
     await act(async () => calls[1].answer(SCAN));
-    // The apps are there before the save is done.
     expect(result.current.look).toMatchObject({ save: 'a.zip', apps: { phase: 'answered' }, updates: { phase: 'looking' } });
-    await act(async () => calls[2].answer(REFRESH));
-    await act(async () => calls[3].answer(UPDATES));
-    expect(commands()).toEqual(['saves list', 'scan --manifest a.zip', 'saves refresh', 'updates']);
-    expect(result.current.look).toMatchObject({ kept: { list: { newest: { id: 'b' } }, refresh: { status: 'unchanged' } }, updates: { phase: 'answered' } });
+    await act(async () => calls[2].answer(UPDATES));
+    // The updates are there before the save is done.
+    expect(result.current.look).toMatchObject({ updates: { phase: 'answered' } });
+    await act(async () => calls[3].answer(REFRESH));
+    expect(commands()).toEqual(['saves list', 'scan --manifest a.zip', 'updates', 'saves refresh']);
+    expect(result.current.look).toMatchObject({ kept: { list: { newest: { id: 'b' } }, refresh: { status: 'unchanged' } } });
   });
 
   it('reads the list again after it saved, and does not start a second look for that', async () => {
     const { result } = open({ keepsSaves: true });
     await act(async () => calls[0].answer(LIST));
     await act(async () => calls[1].answer(SCAN));
-    await act(async () => calls[2].answer({ ...REFRESH, status: 'saved', save: { id: 'c', kind: 'automatic' } }));
-    await act(async () => calls[3].answer({ ...LIST, newest: { ...LIST.newest, id: 'c' } }));
-    await act(async () => calls[4].answer(UPDATES));
-    expect(commands()).toEqual(['saves list', 'scan --manifest a.zip', 'saves refresh', 'saves list', 'updates']);
+    await act(async () => calls[2].answer(UPDATES));
+    await act(async () => calls[3].answer({ ...REFRESH, status: 'saved', save: { id: 'c', kind: 'automatic' } }));
+    await act(async () => calls[4].answer({ ...LIST, newest: { ...LIST.newest, id: 'c' } }));
+    expect(commands()).toEqual(['saves list', 'scan --manifest a.zip', 'updates', 'saves refresh', 'saves list']);
     expect(result.current.look?.kept?.list?.newest?.id).toBe('c');
+  });
+
+  it('does not save by itself while the person waits for something else', async () => {
+    const { set } = open({ keepsSaves: true });
+    await act(async () => calls[0].answer(LIST));
+    await act(async () => calls[1].answer(SCAN));
+    set({ open: false, idle: false });
+    await act(async () => calls[2].answer(UPDATES));
+    expect(calls).toHaveLength(3);
+    // The start screen, where nothing waits for the engine.
+    set({ open: false, idle: true });
+    await next(4);
+    expect(commands()[3]).toBe('saves refresh');
+    await act(async () => calls[3].answer(REFRESH));
+    set({ open: true, idle: true });
+    expect(calls).toHaveLength(4);
   });
 
   it('compares with the save of the app and saves nothing before the first save that the engine keeps', async () => {
@@ -345,12 +481,12 @@ describe('with an engine that keeps saves', () => {
     expect(result.current.look?.apps).toMatchObject({ phase: 'answered', saveError: 'The list of saves is damaged.' });
   });
 
-  it('goes on to the updates when it could not save', async () => {
+  it('says so when it could not save', async () => {
     const { result } = open({ keepsSaves: true });
     await act(async () => calls[0].answer(LIST));
     await act(async () => calls[1].answer(SCAN));
-    await act(async () => calls[2].fail('MANIFEST_WRITE_FAILED', 'The disk is full.'));
-    await act(async () => calls[3].answer(UPDATES));
+    await act(async () => calls[2].answer(UPDATES));
+    await act(async () => calls[3].fail('MANIFEST_WRITE_FAILED', 'The disk is full.'));
     expect(result.current.look).toMatchObject({ kept: { list: { newest: { id: 'b' } }, notSaved: { message: 'Endstate could not finish its copy of the save.' } }, updates: { phase: 'answered' } });
   });
 
@@ -358,13 +494,14 @@ describe('with an engine that keeps saves', () => {
     const { result } = open({ keepsSaves: true });
     await act(async () => calls[0].answer(LIST));
     await act(async () => calls[1].answer(SCAN));
+    await act(async () => calls[2].answer(UPDATES));
     await act(async () => { void runEngineStreaming({} as AppSettings, 'saves', ['refresh', '--by-hand'], () => {}); });
-    await next(4);
+    await next(5);
     expect(result.current).toMatchObject({ look: null, last: null, held: true });
     // The automatic save of the old look ends, and nothing more is asked for it.
-    await act(async () => calls[2].answer(REFRESH));
     await act(async () => calls[3].answer(REFRESH));
-    await next(5);
-    expect(commands().slice(2)).toEqual(['saves refresh', 'saves refresh --by-hand', 'saves list']);
+    await act(async () => calls[4].answer(REFRESH));
+    await next(6);
+    expect(commands().slice(3)).toEqual(['saves refresh', 'saves refresh --by-hand', 'saves list']);
   });
 });

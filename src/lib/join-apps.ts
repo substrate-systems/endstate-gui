@@ -6,7 +6,7 @@
  * They also answer for the one app that the desktop app knows about without the engine: itself.
  */
 
-import type { ApplyAction, EndstateVerifyData } from '@/types';
+import type { ApplyAction, CommandWarning, EndstateVerifyData } from '@/types';
 import { isAppEvent } from './app-event-kind';
 import type { AppEvent } from './apply-utils';
 import { managerName, oneLine, plainName } from './setup-text';
@@ -297,6 +297,11 @@ function withCarried(rows: ApplyAction[]): ApplyAction[] {
   if (carried.size === 0) return rows;
   return rows.filter(row => !carrierOf(row)).map(row => (carried.has(row) ? { ...row, entries: entriesOfApp(row), carried: carried.get(row) } : row));
 }
+
+/** The warnings without the one about an app that is there twice, when the list has its two packages in one row: nobody can leave one of them out there. */
+export const warningsApart = (warnings: CommandWarning[] | undefined, rows: readonly ApplyAction[]): CommandWarning[] | undefined =>
+  warnings?.filter(({ code, driver, ref }) => code !== 'possible_duplicate' || !rows.map(entriesOfApp).some((entries) =>
+    entries.some((entry) => entry.ref === ref && entry.driver === driver) && entries.some((entry) => entry.driver !== driver)));
 
 /** The app of the setup that a choice belongs to: the one of the row, or one that comes with it. */
 export const appOfSource = (row: ApplyAction, sourceId: string): ApplyAction =>

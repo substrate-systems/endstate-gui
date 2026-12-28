@@ -4,12 +4,16 @@ import { runEndstateStreaming } from '@/e2e/mock-engine';
 import type { ManageScene } from '@/e2e/mock-manage';
 import { whileComputerChanges } from '@/lib/computer-state';
 import { HostOsContext } from '@/lib/host-os';
+import { forgetKnownApps, rememberApps } from '@/lib/known-apps';
 import type { AppSettings } from '@/settings';
 import { ManageScreen, type ManageScreenProps } from './manage-screen';
 
 const SAVE = 'C:/saves/example.zip';
 
-beforeEach(() => { (window as any).__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming }; });
+beforeEach(() => {
+  forgetKnownApps();
+  (window as any).__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming };
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -20,7 +24,7 @@ const choose = (scene: ManageScene) => { (window as any).__ENDSTATE_E2E_MANAGE__
 const release = () => act(async () => (window as any).__endstate_e2e_release());
 
 const propsOf = (more: Partial<ManageScreenProps> = {}): ManageScreenProps => ({
-  settings: {} as AppSettings, open: true, canLookForUpdates: true, canUpdate: false, keepsSaves: false, onRunning: vi.fn(), onRestarts: vi.fn(), save: SAVE, saveMark: '',
+  settings: {} as AppSettings, open: true, atStart: false, canLookForUpdates: true, canUpdate: false, keepsSaves: false, onRunning: vi.fn(), onRestarts: vi.fn(), save: SAVE, saveMark: '',
   dailyCheck: { on: false, busy: false, onChange: vi.fn() }, saveSwitch: null, onChecked: vi.fn(), history: false, onHistory: vi.fn(), onSave: vi.fn(), onBack: vi.fn(), ...more,
 });
 
@@ -57,6 +61,26 @@ describe('the look, as a person sees it', () => {
     await userEvent.keyboard('{Escape}');
     await release();
     await heading('7 apps can be updated');
+  });
+
+  it('keeps a tool behind the apps from the first moment to the answer', async () => {
+    const known = [
+      { source: 'winget', ref: 'Example.Brush', name: 'Brush' },
+      { source: 'winget', ref: 'Example.Codec', name: 'Codec Runtime', kind: 'tool' },
+      { source: 'winget', ref: 'KB1234567', name: 'KB1234567' },
+      { source: 'winget', ref: 'Example.Zebra', name: 'Zebra' },
+    ];
+    let answer = (_data: unknown) => {};
+    (window as any).__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming: (_settings: AppSettings, command: string) => new Promise((done) => {
+      if (command === 'scan') answer = (data) => done({ success: true, exitCode: 0, stdout: '', stderr: '', envelope: { success: true, data, error: null } });
+    }) };
+    rememberApps(known.map(({ kind, ...app }) => ({ ...app, part: kind === 'tool' })));
+    renderWithProviders(<ManageScreen {...propsOf({ save: '' })} />);
+    const names = () => apps().map((tile) => known.find(({ name }) => tile.getAttribute('aria-label')?.startsWith(name))?.name);
+    await waitFor(() => expect(names()).toEqual(['Brush', 'Zebra', 'Codec Runtime', 'KB1234567']));
+    await act(async () => answer({ apps: known.map((app) => ({ ...app, installed: true })), sources: [{ source: 'winget', status: 'succeeded' }] }));
+    await heading('Checking for updates');
+    expect(names()).toEqual(['Brush', 'Zebra', 'Codec Runtime', 'KB1234567']);
   });
 
   it('says that it waits for another run of Endstate', async () => {
@@ -150,15 +174,21 @@ describe('the look, as a person sees it', () => {
     expect(await screen.findByText(/^Checked at/)).toHaveTextContent('Checked at 10:20.');
   });
 
-  it.each(['capture', 'apply', 'revert', 'rollback'])('never shows the apps from before %s, also when the look for updates still runs', async (command) => {
+  it.each(['apply', 'revert', 'rollback'])('says of the apps from before %s only what they are and from when, also when the look for updates still runs', async (command) => {
     const { set } = open('checking');
     await heading('Checking for updates');
+    expect(apps().every((tile) => !tile.disabled)).toBe(true);
     set({ open: false });
     await act(async () => { await whileComputerChanges(command, [], async () => undefined); });
     set({ open: true });
     await heading('Finding your apps');
-    expect(apps()).toHaveLength(0);
+    expect(screen.getByTestId('manage-look')).toHaveTextContent(/^You see what Endstate found at \d\d:\d\d$/);
+    expect(apps().length).toBeGreaterThan(0);
+    // The name, and nothing about an update or a change.
+    for (const tile of apps()) expect(tile).toBeDisabled();
+    expect(apps().filter((tile) => tile.getAttribute('aria-label')!.includes(', '))).toHaveLength(0);
     expect(screen.queryByText(/since/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'How many' })).not.toBeInTheDocument();
     // The old look ends, and a new one begins.
     await release();
     await heading('Checking for updates');
@@ -375,7 +405,8 @@ describe('more apps than fit', () => {
     });
     HTMLElement.prototype.scrollBy = function ({ top }: any) {
       scrolled = Math.min(scrolled + top, rows() - 120);
-      act(() => { scroller().dispatchEvent(new Event('scroll')); });
+      // A browser tells of it after the handler of the press.
+      setTimeout(() => act(() => { scroller().dispatchEvent(new Event('scroll')); }));
     } as any;
   }
   afterEach(() => { delete (HTMLElement.prototype as any).scrollBy; });
@@ -396,7 +427,7 @@ describe('more apps than fit', () => {
     expect(more).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     // The first app that was not in sight has the focus, because the button is gone.
-    expect(screen.queryByRole('button', { name: 'More below' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'More below' })).not.toBeInTheDocument());
     expect(apps()[30]).toHaveFocus();
   });
 });
@@ -460,4 +491,33 @@ it('has no button for anything that this screen cannot do yet', async () => {
   expect(names().filter((name) => forbidden.test(name))).toEqual([]);
   await userEvent.click(screen.getByRole('button', { name: 'List' }));
   expect(names().filter((name) => forbidden.test(name) && name !== 'Updates')).toEqual([]);
+});
+
+it('keeps each program that a person saw during the look, also when the answer does not have it', async () => {
+  const removed: string[] = [];
+  const watch = new MutationObserver((changes) => changes.forEach(({ removedNodes }) => removedNodes.forEach((node) => {
+    // A tile that gets another place is taken out and put back.
+    if (node instanceof HTMLElement && node.dataset.app && !node.isConnected) removed.push(node.dataset.app);
+  })));
+  watch.observe(document.body, { childList: true, subtree: true });
+  (window as any).__ENDSTATE_MOCK_ENGINE__ = {
+    runEndstateStreaming: async (settings: any, command: string, args: string[], onOutput: any, options: any) => {
+      if (command === 'scan') {
+        for (const name of ['Cedar Notes', 'Harbour Scanner']) options.onNdjsonEvent({ version: 1, runId: 'r', timestamp: 't', event: 'installed-app', name });
+        await screen.findByText('Finding your apps');
+        await waitFor(() => expect(document.querySelectorAll('[data-app]')).toHaveLength(2));
+      }
+      return runEndstateStreaming(settings, command, args, onOutput, options);
+    },
+  };
+  try {
+    open('usual');
+    await heading('7 apps can be updated');
+    expect(removed).toEqual([]);
+    expect(screen.getAllByRole('button', { name: /^Cedar Notes/ })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: /^Harbour Scanner/ }));
+    expect(within(await screen.findByRole('dialog', { name: 'Harbour Scanner' })).getAllByText('Not checked')).not.toHaveLength(0);
+  } finally {
+    watch.disconnect();
+  }
 });

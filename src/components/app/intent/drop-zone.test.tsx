@@ -1,226 +1,97 @@
-import type { ComponentProps } from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { renderWithProviders, screen, fireEvent } from '../../../test/test-utils';
-import { DropZone, NativeProfileDropFeedback } from './drop-zone';
+import { Button } from '@/components/ui/button';
+import { createEvent, renderWithProviders, screen, fireEvent } from '../../../test/test-utils';
+import { DropArea, NativeProfileDropFeedback } from './drop-zone';
 
 function createFile(name: string): File {
   return new File(['content'], name, { type: 'application/octet-stream' });
 }
+const holding = (...names: string[]) => ({ dataTransfer: { files: names.map(createFile) } });
 
-describe('DropZone', () => {
-  const defaultProps = {
-    onFileDrop: vi.fn(),
-    onUnsupportedFiles: vi.fn(),
-  };
+function page(more: Partial<Parameters<typeof DropArea>[0]> = {}) {
+  const props = { onFileDrop: vi.fn(), onUnsupportedFiles: vi.fn() };
+  renderWithProviders(<DropArea {...props} {...more}>{(choose) => <Button onClick={choose}>Open another file</Button>}</DropArea>);
+  return { ...props, area: screen.getByTestId('drop-zone') };
+}
+const saysDrop = () => screen.queryByText('Drop to open it') !== null;
 
-  it('renders the drop zone region', () => {
-    renderWithProviders(<DropZone {...defaultProps} />);
-    expect(screen.getByRole('region', { name: 'Drop a saved file' })).toBeInTheDocument();
+describe('a page that takes a file anywhere', () => {
+  it('says so while a file that it takes is over it, and not before or after', () => {
+    const { area } = page();
+    expect(saysDrop()).toBe(false);
+    fireEvent.dragEnter(area, holding('profile.json5'));
+    fireEvent.dragOver(area, holding('profile.json5'));
+    expect(saysDrop()).toBe(true);
+    // From one part of the page to another, the file is still over it.
+    // The drag events of the test browser have no `relatedTarget` of their own.
+    fireEvent(area, Object.defineProperty(createEvent.dragLeave(area), 'relatedTarget', { value: screen.getByRole('button') }));
+    expect(saysDrop()).toBe(true);
+    fireEvent.dragLeave(area, holding('profile.json5'));
+    expect(saysDrop()).toBe(false);
   });
 
-  it('shows idle text when not dragging', () => {
-    renderWithProviders(<DropZone {...defaultProps} />);
-    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
-    expect(screen.getByText('Endstate opens .endstate, .zip, .json, .jsonc or .json5 files')).toBeInTheDocument();
+  it('never says it for a file that it does not take', () => {
+    const { area } = page();
+    fireEvent.dragEnter(area, holding('notes.txt'));
+    fireEvent.dragOver(area, holding('notes.txt'));
+    expect(saysDrop()).toBe(false);
   });
 
-  it('shows drag-over text during drag', () => {
-    renderWithProviders(<DropZone {...defaultProps} />);
-    const zone = screen.getByTestId('drop-zone');
-    fireEvent.dragOver(zone, {
-      dataTransfer: { files: [createFile('profile.zip')] },
-    });
-    expect(screen.getByText('Drop to open it')).toBeInTheDocument();
-  });
-
-  it('shows controlled native acceptance without a browser drag event', () => {
-    const props = {
-      ...defaultProps,
-      nativeDragAccepted: true,
-    } as ComponentProps<typeof DropZone> & { nativeDragAccepted: boolean };
-    const { rerender } = renderWithProviders(<DropZone {...props} />);
-
-    const zone = screen.getByTestId('drop-zone');
-    expect(screen.getByText('Drop to open it')).toBeInTheDocument();
-    expect(zone.className).toContain('border-tone bg-tone/10');
-
-    const clearedProps = { ...props, nativeDragAccepted: false };
-    rerender(<DropZone {...clearedProps} />);
-    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
-    expect(screen.getByTestId('drop-zone').className).not.toContain('border-tone bg-tone/10');
-  });
-
-  it('accepts supported browser drag enter and clears acceptance on leave', () => {
-    renderWithProviders(<DropZone {...defaultProps} />);
-    const zone = screen.getByTestId('drop-zone');
-    const dataTransfer = { files: [createFile('profile.json5')] };
-
-    fireEvent.dragEnter(zone, { dataTransfer });
-    expect(screen.getByText('Drop to open it')).toBeInTheDocument();
-
-    fireEvent.dragLeave(screen.getByTestId('drop-zone'), { dataTransfer });
-    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
-  });
-
-  it('never shows acceptance for an unsupported browser drag', () => {
-    renderWithProviders(<DropZone {...defaultProps} />);
-    const zone = screen.getByTestId('drop-zone');
-    const dataTransfer = { files: [createFile('notes.txt')] };
-
-    fireEvent.dragEnter(zone, { dataTransfer });
-    fireEvent.dragOver(zone, { dataTransfer });
-
-    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
-    expect(zone.className).not.toContain('border-tone bg-tone/10');
-  });
-
-  it('applies drag-over styling during drag and has leave handler', () => {
-    renderWithProviders(<DropZone {...defaultProps} />);
-    const zone = screen.getByTestId('drop-zone');
-    // Before a drag it looks like any other place.
-    expect(zone.className).not.toContain('border-tone bg-tone/10');
-    fireEvent.dragOver(zone);
-    // It takes the file, and says so with its colour.
-    expect(zone.className).toContain('border-tone bg-tone/10');
-  });
-
-  it('calls onFileDrop with accepted files on drop', () => {
-    const onFileDrop = vi.fn();
-    renderWithProviders(<DropZone onFileDrop={onFileDrop} onUnsupportedFiles={vi.fn()} />);
-    const zone = screen.getByTestId('drop-zone');
-
-    const zipFile = createFile('profile.zip');
-    const jsoncFile = createFile('profile.jsonc');
-    fireEvent.drop(zone, {
-      dataTransfer: { files: [zipFile, jsoncFile] },
-    });
-
+  it('opens what was dropped, with every ending of a save', () => {
+    const { area, onFileDrop, onUnsupportedFiles } = page();
+    const names = ['a.json', 'b.jsonc', 'c.json5', 'd.zip', 'e.endstate', 'f.ENDSTATE'];
+    fireEvent.dragOver(area, holding(...names));
+    fireEvent.drop(area, holding(...names));
     expect(onFileDrop).toHaveBeenCalledTimes(1);
-    const droppedFiles = onFileDrop.mock.calls[0][0];
-    expect(droppedFiles).toEqual([zipFile, jsoncFile]);
-    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
-  });
-
-  it('filters out non-accepted file types on drop', () => {
-    const onFileDrop = vi.fn();
-    renderWithProviders(<DropZone onFileDrop={onFileDrop} onUnsupportedFiles={vi.fn()} />);
-    const zone = screen.getByTestId('drop-zone');
-
-    const txtFile = createFile('readme.txt');
-    const jsoncFile = createFile('profile.jsonc');
-    fireEvent.drop(zone, {
-      dataTransfer: { files: [txtFile, jsoncFile] },
-    });
-
-    expect(onFileDrop).toHaveBeenCalledTimes(1);
-    const droppedFiles = onFileDrop.mock.calls[0][0];
-    expect(droppedFiles).toHaveLength(1);
-    expect(droppedFiles[0].name).toBe('profile.jsonc');
+    expect(onFileDrop.mock.calls[0][0].map(({ name }: File) => name)).toEqual(names);
+    expect(onUnsupportedFiles).not.toHaveBeenCalled();
+    expect(saysDrop()).toBe(false);
   });
 
   // A drop of only unsupported files used to do nothing at all, so the user
   // could not tell whether Endstate had seen the file.
-  it('reports rejected files by name instead of ignoring the drop', () => {
-    const onFileDrop = vi.fn();
-    const onUnsupportedFiles = vi.fn();
-    renderWithProviders(<DropZone onFileDrop={onFileDrop} onUnsupportedFiles={onUnsupportedFiles} />);
-    const zone = screen.getByTestId('drop-zone');
-
-    const txtFile = createFile('readme.txt');
-    fireEvent.drop(zone, {
-      dataTransfer: { files: [txtFile] },
-    });
-
+  it('names the files that it does not take, and opens the others', () => {
+    const { area, onFileDrop, onUnsupportedFiles } = page();
+    fireEvent.drop(area, holding('readme.txt'));
     expect(onFileDrop).not.toHaveBeenCalled();
-    expect(onUnsupportedFiles).toHaveBeenCalledWith(['readme.txt']);
+    expect(onUnsupportedFiles).toHaveBeenLastCalledWith(['readme.txt']);
+    fireEvent.drop(area, holding('readme.txt', 'profile.jsonc'));
+    expect(onFileDrop.mock.calls[0][0].map(({ name }: File) => name)).toEqual(['profile.jsonc']);
   });
 
-  it('accepts .json, .jsonc, .json5, .zip, and .endstate extensions', () => {
-    const onFileDrop = vi.fn();
-    renderWithProviders(<DropZone onFileDrop={onFileDrop} onUnsupportedFiles={vi.fn()} />);
-    const zone = screen.getByTestId('drop-zone');
-
-    const files = [
-      createFile('a.json'),
-      createFile('b.jsonc'),
-      createFile('c.json5'),
-      createFile('d.zip'),
-      createFile('e.endstate'),
-      createFile('f.ENDSTATE'),
-    ];
-    fireEvent.drop(zone, { dataTransfer: { files } });
-
-    expect(onFileDrop).toHaveBeenCalledTimes(1);
-    expect(onFileDrop.mock.calls[0][0]).toHaveLength(6);
-  });
-
-  it('does not respond to drag when disabled', () => {
-    renderWithProviders(<DropZone {...defaultProps} disabled />);
-    const zone = screen.getByTestId('drop-zone');
-    fireEvent.dragOver(zone);
-    // Should not show drag-over text
-    expect(screen.getByText('Drop a saved file here')).toBeInTheDocument();
-  });
-
-  it('does not call onFileDrop on drop when disabled', () => {
-    const onFileDrop = vi.fn();
-    renderWithProviders(<DropZone onFileDrop={onFileDrop} onUnsupportedFiles={vi.fn()} disabled />);
-    const zone = screen.getByTestId('drop-zone');
-
-    fireEvent.drop(zone, {
-      dataTransfer: { files: [createFile('profile.zip')] },
-    });
-
+  it('takes nothing while something runs', () => {
+    const onBrowse = vi.fn();
+    const { area, onFileDrop } = page({ disabled: true, onBrowse });
+    fireEvent.dragOver(area, holding('profile.zip'));
+    expect(saysDrop()).toBe(false);
+    fireEvent.drop(area, holding('profile.zip'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open another file' }));
     expect(onFileDrop).not.toHaveBeenCalled();
-  });
-
-  it('calls onBrowse when clicked and onBrowse is provided', () => {
-    const onBrowse = vi.fn();
-    renderWithProviders(<DropZone {...defaultProps} onBrowse={onBrowse} />);
-    const zone = screen.getByTestId('drop-zone');
-    fireEvent.click(zone);
-    expect(onBrowse).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not call onBrowse when clicked and disabled', () => {
-    const onBrowse = vi.fn();
-    renderWithProviders(<DropZone {...defaultProps} onBrowse={onBrowse} disabled />);
-    const zone = screen.getByTestId('drop-zone');
-    fireEvent.click(zone);
     expect(onBrowse).not.toHaveBeenCalled();
   });
 
-  it('applies disabled styling when disabled', () => {
-    renderWithProviders(<DropZone {...defaultProps} disabled />);
-    const zone = screen.getByTestId('drop-zone');
-    expect(zone.className).toContain('opacity-50');
-    expect(zone.className).toContain('cursor-not-allowed');
+  it('opens the dialog of the system on a press, and nothing on a click beside it', () => {
+    const onBrowse = vi.fn();
+    const { area } = page({ onBrowse });
+    fireEvent.click(area);
+    expect(onBrowse).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open another file' }));
+    expect(onBrowse).toHaveBeenCalledTimes(1);
   });
 
-  it('renders hidden file input with correct accept attribute', () => {
-    renderWithProviders(<DropZone {...defaultProps} />);
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-    expect(input).toBeTruthy();
+  it('offers the files of saves in the dialog of a browser', () => {
+    page();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(input.accept).toBe('.endstate,.zip,.json,.jsonc,.json5');
-    expect(input.getAttribute('aria-hidden')).toBe('true');
+    expect(input).toHaveAttribute('aria-hidden', 'true');
   });
 });
 
 describe('NativeProfileDropFeedback', () => {
   it('shows App-level landing feedback and clears with controlled state', () => {
     const { rerender } = renderWithProviders(<NativeProfileDropFeedback visible />);
-
     expect(screen.getByRole('status')).toHaveTextContent('Drop to open it');
-
     rerender(<NativeProfileDropFeedback visible={false} />);
-    expect(screen.queryByTestId('native-profile-drop-feedback')).not.toBeInTheDocument();
-  });
-
-  it('leaves no native feedback behind after its owning surface unmounts', () => {
-    const { unmount } = renderWithProviders(<NativeProfileDropFeedback visible />);
-    expect(screen.getByTestId('native-profile-drop-feedback')).toBeVisible();
-
-    unmount();
-    expect(screen.queryByTestId('native-profile-drop-feedback')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

@@ -229,6 +229,12 @@ fn cleanup_capture_cache() -> Vec<String> {
     endstate_engine_core::cmd::cleanup_capture_cache()
 }
 
+/// Where each path leads once every link in it is followed.
+#[tauri::command]
+fn real_paths(paths: Vec<String>) -> Vec<String> {
+    endstate_engine_core::cmd::real_paths(paths)
+}
+
 /// Ensure a directory exists by creating it if necessary.
 ///
 /// # Arguments
@@ -907,6 +913,8 @@ pub fn run() {
                 .inner_size(800.0, 600.0)
                 .resizable(true)
                 .fullscreen(false)
+                // `--background` of the page, so that the window is never white before the page is there.
+                .background_color(tauri::window::Color(16, 15, 15, 255))
                 .build()?;
             Ok(())
         })
@@ -942,6 +950,7 @@ pub fn run() {
             delete_file_silent,
             copy_file,
             cleanup_capture_cache,
+            real_paths,
             validate_profile,
             take_opened_file_args,
             can_replace_appimage

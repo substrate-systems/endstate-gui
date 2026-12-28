@@ -151,6 +151,6 @@ test.describe('Navigation Smoke', () => {
     // The folder of the saves is there and empty.
     await page.locator('[data-testid="intent-setup"]').click();
     await expect(page.locator('[data-testid="setup-flow"]')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByRole('region', { name: 'This computer' })).toContainText('No saves here yet', { timeout: 5000 });
+    await expect(page.getByRole('region', { name: 'This computer' })).toContainText('Nothing here yet', { timeout: 5000 });
   });
 });

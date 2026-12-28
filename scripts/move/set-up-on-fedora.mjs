@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import { AppSession, sleep, startDriver, waitUntil } from '../linux-webdriver.mjs';
 import {
   againProblems, Checks, failedProblems, fileProblems, groupProblems, installedTwice, installProblems, labelProblems, menuCommand, menuProblems,
-  questionProblems, readPlan, resultProblems, rowsOf, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
+  openedBy, questionProblems, readPlan, resultProblems, rowsOf, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
 } from './checks.mjs';
 import {
   answerQuestions, installButton, isOn, keepEvidence, lookedAgain, MINUTE, namesOf, openSave, press, pressTestId, readList, readSettings, runSetup, titleOf, undo,
@@ -65,12 +65,23 @@ const IN_SETUP = 'In this setup';
 const RESULT = 'The result';
 const BRING = 'Bring the settings';
 
-// Whether the sandbox of a Flatpak runs, and its end after it was asked to end.
-const runsNow = (id) => spawnSync('flatpak', ['ps', '--columns=application'], { encoding: 'utf8' }).stdout.split('\n').includes(id);
+// The processes with their command lines. One that ends while this reads is none.
+const processes = () => listOf('/proc').filter((name) => /^\d+$/.test(name)).map((pid) => {
+  try { return { pid: Number(pid), says: readFileSync(`/proc/${pid}/cmdline`, 'utf8') }; } catch { return { pid: Number(pid), says: '' }; }
+});
+// What a starter left running: the sandbox of its Flatpak, or a program outside it, as some editors do.
+const inSandbox = (id) => spawnSync('flatpak', ['ps', '--columns=application'], { encoding: 'utf8' }).stdout.split('\n').includes(id);
+const outside = (id, before) => openedBy(id, before, processes());
+const runsNow = (id, before) => inSandbox(id) || outside(id, before).length > 0;
 
-async function endOf(id) {
+function askToEnd(id, before) {
+  if (inSandbox(id)) spawnSync('flatpak', ['kill', id]);
+  for (const pid of outside(id, before)) try { process.kill(pid, 'SIGTERM'); } catch { /* it ended before */ }
+}
+
+async function endOf(id, before) {
   for (let second = 0; second < 20; second += 1) {
-    if (!runsNow(id)) return { code: 0, signal: null };
+    if (!runsNow(id, before)) return { code: 0, signal: null };
     await sleep(1_000);
   }
   return undefined;
@@ -78,6 +89,7 @@ async function endOf(id) {
 
 // Starts a program from the command of its menu entry and gives it some seconds to live.
 async function start({ id, command }) {
+  const before = processes().map(({ pid }) => pid);
   const child = spawn('sh', ['-c', `exec ${command}`], { cwd: home, stdio: ['ignore', 'ignore', 'pipe'], detached: true });
   let says = '';
   child.stderr.on('data', (chunk) => { says = (says + chunk).slice(-4000); });
@@ -87,10 +99,10 @@ async function start({ id, command }) {
   });
   const early = await Promise.race([exit, sleep(20_000)]);
   // Some programs come with a starter that opens the real program and ends without an error.
-  const handedOver = early?.code === 0 && (await sleep(20_000), runsNow(id));
-  if (handedOver) spawnSync('flatpak', ['kill', id]);
+  const handedOver = early?.code === 0 && (await sleep(20_000), runsNow(id, before));
+  if (handedOver) askToEnd(id, before);
   else if (!early) process.kill(-child.pid, 'SIGTERM');
-  const end = handedOver ? await endOf(id) : early ?? await Promise.race([exit, sleep(20_000)]);
+  const end = handedOver ? await endOf(id, before) : early ?? await Promise.race([exit, sleep(20_000)]);
   // What it started can live on in its group, and hold the pipe.
   try { process.kill(-child.pid, 'SIGKILL'); } catch { /* nothing of it is left */ }
   child.stderr.destroy();

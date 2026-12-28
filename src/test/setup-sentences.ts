@@ -318,8 +318,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'From {name}', where: 'line', when: 'The setup comes from this save', holds: (w, { name }) => isBefore(w) && name === w.from },
 
   // While a run works.
-  { says: 'Installing {n} {app|apps}', where: 'heading', when: 'A run installs so many apps', holds: (w, { n }) => isDuring(w) && n === w.apps.filter(isAsked).length, must: (w) => isDuring(w) && w.apps.some(isAsked) },
-  { says: 'Setting up this computer', where: 'heading', when: 'A run works, and installs no app', holds: (w) => isDuring(w) && !w.apps.some(isAsked) },
+  { says: 'Setting up this computer', where: 'heading', when: 'A run works. The line below it counts its apps', holds: isDuring, must: isDuring },
   { says: '{n} of {m} {app|apps}', where: 'line', when: 'Of the `{m}` apps of the run, the engine said of `{n}` how they ended', holds: (w, { n, m }) => isDuring(w) && m === w.apps.filter(isAsked).length && n === w.apps.filter((app) => isAsked(app) && (app.now === 'ended' || app.now === 'here')).length },
   { says: 'done', where: 'app', when: 'The engine said that the run installed it, or found it here', holds: (w, _said, app) => isDuring(w) && (app!.now === 'here' || (app!.now === 'ended' && ['installed', 'restart'].includes(app!.end))) },
   { says: 'failed', where: 'app', when: 'The engine said that its installer failed or got a no', holds: (w, _said, app) => isDuring(w) && app!.now === 'ended' && ['failed', 'no', 'here-after-failure'].includes(app!.end) },
@@ -366,7 +365,8 @@ export const SENTENCES: Sentence[] = [
   { says: 'Keep {name} in this setup', where: 'tick', when: 'No run installs the app. With the tick it stays in the setup', holds: (w, _said, app) => isBefore(w) && ['setup', 'self', 'here'].includes(app!.home) },
 
   // The settings, and the files of the setup.
-  { says: '{settings} {comes|come} along', where: 'settings', when: 'The run brings these settings, and none of them wait for the person', holds: about(coming) },
+  { says: '{settings} {comes|come} along', where: 'settings', when: 'The run brings these settings, and none of them wait for the person. Nobody knows of what day they are', holds: about(coming) },
+  { says: '{settings} {comes|come} back from the save of {day}', where: 'settings', when: 'The same, and the file says when it was saved. The day is that of the save. Its settings take the place of those of today', holds: about(coming) },
   { says: 'Some settings of {name} come along', where: 'settings', when: 'The run brings a part of these settings and no others, and the rest waits for the person: their app is open, was never started, or has several versions here', holds: () => false },
   { says: 'The settings of {name} wait for a start of {the app|these apps}', where: 'settings', when: 'These apps have no folder for their settings before their first start, and they are not counted with those that come along', holds: () => false },
   { says: 'Some settings of {name} wait for a start of {the app|these apps}', where: 'settings', when: 'The same, and other settings of the app come along', holds: () => false },
@@ -463,6 +463,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'See them in one list', where: 'button', when: 'More than one app needs a choice', holds: (w) => isBefore(w) && count(w, 'replace') > 1 },
   { says: 'Look at {n} {licence|licences}', where: 'button', when: 'So many licences wait for a yes, and no app needs a choice', holds: (w, { n }) => isBefore(w) && n === count(w, 'licence') && count(w, 'replace') === 0 },
   { says: 'Look at {n} {app|apps}', where: 'button', when: 'So many apps from an unusual place wait for a tick. Nothing is known to be ready, and no app needs an answer', holds: (w, { n }) => isBefore(w) && n === count(w, 'look') && count(w, 'ready', 'replace', 'licence') === 0 && !wantsSettings(w) && !w.apps.some(isLookedFor) },
+  { says: 'About this save', where: 'button', when: 'It leads to what the file is: when it was made, what it holds, where it is, and what a person can do with it', holds: isBefore, must: isBefore },
   { says: 'Done', where: 'button', when: 'Nothing is left to do or to choose here, or a run ended', holds: (w) => isAfter(w) || (count(w, 'ready', 'unchecked', 'look', 'replace', 'licence') === 0 && !wantsSettings(w)), must: isAfter },
 
   // The buttons after a run.

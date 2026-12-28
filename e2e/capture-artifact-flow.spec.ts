@@ -561,14 +561,14 @@ test.describe('capture artifact flow regression', () => {
     await expect(dropZone.getByText('Drop to open it', { exact: true })).toBeVisible();
 
     await dropZone.dispatchEvent('dragleave', { dataTransfer });
-    await expect(dropZone.getByText('Drop a saved file here', { exact: true })).toBeVisible();
+    await expect(dropZone.getByText('Drop to open it', { exact: true })).toHaveCount(0);
 
     await dropZone.dispatchEvent('dragenter', { dataTransfer });
     await dropZone.dispatchEvent('dragover', { dataTransfer });
     await dropZone.dispatchEvent('drop', { dataTransfer });
 
     await expect(page.getByText('Endstate added “second-profile.jsonc”')).toBeVisible();
-    await expect(dropZone.getByText('Drop a saved file here', { exact: true })).toBeVisible();
+    await expect(dropZone.getByText('Drop to open it', { exact: true })).toHaveCount(0);
     const importedPaths = await page.evaluate(() => (
       (window as any).__test_operations as Array<{ type: string; path?: string }>
     )

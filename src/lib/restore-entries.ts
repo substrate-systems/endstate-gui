@@ -8,7 +8,7 @@ import { labelled, oneLine, quotedName } from './setup-text';
 
 const SECRETS_NOT_PLACED = 'home_manager_secrets_not_placed';
 
-/** What only `plan` says of a setup. */
+/** What `plan` says of a setup, and an answer to a look only when the engine says so of itself. */
 export interface SetupPlan {
   /** The places on a network that the engine's check after the setup looks at. */
   networkPaths: string[];
@@ -56,8 +56,8 @@ const isStaying = (value: unknown): boolean => {
   return isText(moduleId) && [path, reason, message].every(text => typeof text === 'string');
 };
 
-/** What the engine says of a setup. */
-function planOf(data: EndstatePlanData): SetupPlan {
+/** What the engine says of a setup, in the answer to `plan` or to a look. */
+export function setupPlanOf(data: Pick<EndstatePlanData, 'networkPaths' | 'manifest' | 'staying' | 'unread' | 'warnings'>): SetupPlan {
   const { networkPaths = [], manifest, staying, unread, warnings = [] } = data;
   check(() => typeof manifest?.hash === 'string' && Array.isArray(networkPaths) && networkPaths.every(path => typeof path === 'string') && isListOf(staying, isStaying));
   return { networkPaths, manifestHash: manifest!.hash!, cannotCome: warnings.filter(({ code }) => code === SECRETS_NOT_PLACED), ...(staying && { staying }), ...(unread && { unread }) };
@@ -85,7 +85,7 @@ export async function readSetupPlan(settings: AppSettings, profilePath: string, 
   ]);
   const envelope = result.envelope;
   if (envelope?.success && envelope.data) {
-    return planOf(envelope.data);
+    return setupPlanOf(envelope.data);
   }
   if (envelope?.error) throw new EngineEnvelopeError(envelope.error);
   throw new Error(result.success ? 'Preview result unavailable' : result.error.message);

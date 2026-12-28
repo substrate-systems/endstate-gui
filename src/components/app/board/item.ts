@@ -10,8 +10,12 @@ export type Look =
   | 'look'
   /** Went wrong, or cannot be done. */
   | 'bad'
-  /** Is at work. */
+  /** Is at work, or came just now. */
   | 'busy'
+  /** Known, and its turn comes later. */
+  | 'wait'
+  /** Gone from here to another place on the screen. */
+  | 'ghost'
   | 'done';
 
 export interface BoardItem {
@@ -27,6 +31,8 @@ export interface BoardItem {
   /** A difference that the icon view says too: under the name, or in the tip of an icon without a name. */
   iconNote?: string;
   look: Look;
+  /** No app of a person, see `app-part`. */
+  part?: boolean;
   /** The tick in the list, when the person can change it there. */
   tick?: { on: boolean; label: string };
 }

@@ -9,13 +9,15 @@
 
 import { appKey } from './answer-shape';
 import type { LongInstaller, Problem, Wait } from './ask-engine';
-import type { CutOff, ScanAnswer, ScannedApp, SourceAnswer, UpdatesAnswer } from './manage-answer';
+import type { CutOff, ScanAnswer, ScannedApp, SourceAnswer, UpdatesAnswer, UpdatesSoFar } from './manage-answer';
 import { sourceName, wordFor } from './manage-names';
 import type { RefreshAnswer, SavesList } from './saves-answer';
+import { isProgramOf } from './seen-programs';
 
 /** How the look for updates stands. */
 export type LookForUpdates =
-  | { phase: 'looking'; waiting?: Wait }
+  /** `soFar`: what some package managers said while others still look. */
+  | { phase: 'looking'; waiting?: Wait; soFar?: UpdatesSoFar }
   | { phase: 'answered'; answer: UpdatesAnswer }
   | { phase: 'failed'; message: string; installer?: LongInstaller }
   | { phase: 'unsupported' };
@@ -33,7 +35,8 @@ export type AppUpdate =
   | { kind: 'cannot_start'; reason: string }
   /** `why` finishes the sentence "Not checked: …". Absent when nobody said why. */
   | { kind: 'not_checked'; why?: string }
-  | { kind: 'looking' | 'none' | 'by_hand' | 'with_endstate' | 'gone' };
+  /** `only_seen`: Windows names the program, and the engine says nothing about it. */
+  | { kind: 'looking' | 'none' | 'by_hand' | 'with_endstate' | 'gone' | 'only_seen' };
 
 export interface AppRow extends ScannedApp {
   /** Its own for each row. An app can have several rows, and `appKey` is the same for all of them. */
@@ -117,6 +120,8 @@ export interface Known {
   /** Absent when the engine keeps no save of this computer. */
   keeping?: Keeping;
   rows: AppRow[];
+  /** The programs that a person saw during the look and that the answer does not have. They are in no number. */
+  programs: AppRow[];
   counts: Counts;
   /** Nobody can say whether the restarts are over. */
   restartsUnsure: boolean;
@@ -128,12 +133,14 @@ export interface Known {
   updates: 'looking' | 'answered' | 'failed' | 'unsupported';
   /** What the look for updates waits for. */
   waiting?: Wait;
+  /** The package managers that still look, when others have answered. */
+  stillLooks?: string[];
   updatesError?: string;
   /** An installer runs for so long that the engine looks for nothing. */
   installer?: LongInstaller;
   /**
    * Every source of both answers was read, no app is without an answer, both looks are newer than the save and
-   * the last change of the computer, and no restart is due. Only then may a sentence speak of everything.
+   * the last change of the computer, no restart is due, and no program stands there that the answer does not have. Only then may a sentence speak of everything.
    */
   complete: boolean;
   everythingUpToDate: boolean;
@@ -174,10 +181,14 @@ const NO_ANSWER: Record<string, string> = {
 
 const READ = ['succeeded', 'not_available'];
 
+/** What the package managers have said of updates, all of them or some. */
+export const saidOf = (look: LookForUpdates): UpdatesAnswer | undefined =>
+  (look.phase === 'answered' ? look.answer : look.phase === 'looking' ? look.soFar?.answer : undefined);
+
 /** What the engine said about an app itself comes first, then what it said about the source of the app. */
 function updateOf(app: ScannedApp, look: LookForUpdates, waits: boolean): AppUpdate {
   const same = (row: { source: string; ref: string }) => row.source === app.source && row.ref === app.ref;
-  const answer = look.phase === 'answered' ? look.answer : undefined;
+  const answer = saidOf(look);
   const offered = answer?.updates.find(same);
   const unchecked = answer?.notChecked.find(same);
   const needed = app.neededByEndstate || offered?.neededByEndstate;
@@ -185,8 +196,7 @@ function updateOf(app: ScannedApp, look: LookForUpdates, waits: boolean): AppUpd
   if (waits) return { kind: 'restart', available: offered && !offered.held && !offered.reason && !needed ? offered.available : undefined };
   if (app.change === 'gone') return { kind: 'gone' };
   if (app.manual) return { kind: 'by_hand' };
-  if (look.phase === 'looking') return { kind: 'looking' };
-  if (!answer) return { kind: 'not_checked' };
+  if (!answer) return { kind: look.phase === 'looking' ? 'looking' : 'not_checked' };
 
   if (offered) {
     const { available, held, reason } = offered;
@@ -201,6 +211,7 @@ function updateOf(app: ScannedApp, look: LookForUpdates, waits: boolean): AppUpd
   if (!app.installed) return { kind: 'not_checked', why: 'Endstate cannot tell whether the app is on this computer' };
 
   const source = answer.sources.find((answer) => answer.source === app.source);
+  if (!source && look.phase === 'looking') return { kind: 'looking' };
   switch (source?.status) {
     case 'succeeded': return needed ? { kind: 'needed', offered: false } : { kind: 'none' };
     case 'with_endstate': return { kind: 'with_endstate' };
@@ -220,33 +231,37 @@ export const hasChanged = (row: AppRow) => row.change === 'gone' || row.change =
 /** Nobody looked for updates of the app, or nobody compared it with the save. */
 export const isUnchecked = (row: AppRow) => row.update.kind === 'not_checked' || row.change === 'not_checked';
 
-export type Group = 'updates' | 'restart' | 'cannot_start' | 'changed' | 'apps' | 'by_hand';
+export type Group = 'updates' | 'restart' | 'cannot_start' | 'changed' | 'apps' | 'by_hand' | 'parts' | 'only_seen';
 
 /** The one group of the list that has the app. */
 export function groupOf(row: AppRow): Group {
-  if (row.manual) return 'by_hand';
+  if (row.update.kind === 'only_seen') return 'only_seen';
+  if (row.manual) return row.part ? 'parts' : 'by_hand';
   if (row.update.kind === 'available') return 'updates';
   if (row.update.kind === 'restart' || row.update.kind === 'cannot_start') return row.update.kind;
+  if (row.part) return 'parts';
   return hasChanged(row) ? 'changed' : 'apps';
 }
 
-const PLACE: Record<Group, number> = { updates: 0, restart: 1, cannot_start: 2, changed: 3, apps: 4, by_hand: 5 };
+const PLACE: Record<Group, number> = { updates: 0, restart: 1, cannot_start: 2, changed: 3, apps: 4, by_hand: 5, parts: 6, only_seen: 7 };
 const byName = (a: AppRow, b: AppRow) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true });
 
-/** One row for each app, in the order of the screen: updates, what keeps an update waiting, changes, the rest, and last the apps by hand. */
+/** One row for each app, in the order of the screen: updates, what keeps an update waiting, changes, the rest, the apps by hand, and last the parts of the system. */
 function rowsOf({ scan, updates }: Looked): AppRow[] {
   const apps = [...scan.apps];
-  if (updates.phase === 'answered') {
+  const said = saidOf(updates);
+  if (said) {
     const here = new Set(apps.filter((app) => app.change !== 'gone').map(appKey));
     // An app that came after the scan, or one that the scan called gone. The package manager has it, and its
     // look is the later one, so the app is on this computer.
-    for (const { source, ref, name, version } of [...updates.answer.updates, ...updates.answer.notChecked]) {
+    for (const { source, ref, name, version } of [...said.updates, ...said.notChecked]) {
       const key = appKey({ source, ref });
       if (here.has(key)) continue;
       here.add(key);
       const gone = apps.findIndex((app) => appKey(app) === key);
       const app: ScannedApp = {
         ...apps[gone], source, ref, name, version, installed: true, manual: false,
+        icon: apps[gone]?.icon ?? scan.programs?.find((program) => isProgramOf({ source, ref, name, version, manual: false }, program))?.icon,
         change: scan.changes && 'not_checked', reason: scan.changes && 'found_later',
       };
       if (gone < 0) apps.push(app);
@@ -270,6 +285,15 @@ function rowsOf({ scan, updates }: Looked): AppRow[] {
   });
   return rows.sort((a, b) => PLACE[groupOf(a)] - PLACE[groupOf(b)] || byName(a, b));
 }
+
+/** Without those that the look for updates has found since. */
+const programsOf = ({ apps, programs = [] }: ScanAnswer, rows: AppRow[]): AppRow[] => {
+  const listed = new Set(apps.map(appKey));
+  const later = rows.filter((row) => !listed.has(appKey(row)));
+  return programs.filter((program) => !later.some((row) => isProgramOf(row, program)))
+    .map((program): AppRow => ({ ...program, key: `program:${program.name}`, source: '', ref: program.name, installed: true, manual: false, update: { kind: 'only_seen' } }))
+    .sort(byName);
+};
 
 /** How many apps these rows are. */
 export const appsIn = (rows: AppRow[]): number => new Set(rows.map(appKey)).size;
@@ -332,9 +356,16 @@ function isNewest({ scan, updates, at, changedAt }: Looked): boolean {
   return [scan.changes?.savedAt, changedAt].every((change) => !change || looks.every((look) => look >= second(change)));
 }
 
+/** An engine that does not name them read these sources in the scan, and none of them has answered. */
+function stillLooks({ sources }: ScanAnswer, { answer, remaining }: UpdatesSoFar): string[] {
+  const answered = new Set(answer.sources.map(({ source }) => source));
+  return remaining ?? sources.filter(({ source, status }) => status === 'succeeded' && !answered.has(source)).map(({ source }) => source);
+}
+
 export function whatIsKnown(looked: Looked): Known {
   const { scan, updates, saveError } = looked;
   const rows = rowsOf(looked);
+  const programs = programsOf(scan, rows);
   const counts = countsOf(rows);
   const save = saveStateOf(looked);
   const asked = updates.phase === 'answered' ? updates.answer.sources : [];
@@ -348,19 +379,20 @@ export function whatIsKnown(looked: Looked): Known {
     && asked.some((source) => source.status === 'succeeded')
     && asked.every((source) => [...READ, 'with_endstate', 'not_checked'].includes(source.status));
   const complete = readAll && isNewest(looked) && !(updates.phase === 'answered' && updates.answer.odd)
-    && counts.unchecked === 0 && counts.restart === 0 && systemPackages === 0;
+    && counts.unchecked === 0 && counts.restart === 0 && systemPackages === 0 && programs.length === 0;
 
   const every = (test: (update: AppUpdate) => boolean) => complete && rows.length > 0 && rows.every((row) => test(row.update));
   // An app that Endstate needs is up to date like any other, when its source answered and has no update.
   const upToDate = (update: AppUpdate) => update.kind === 'none' || update.kind === 'gone' || (update.kind === 'needed' && !update.offered);
   return {
-    rows, counts, save, saveError,
+    rows, programs, counts, save, saveError,
     restartsUnsure: rows.some((row) => row.restart === 'maybe'),
     cutOff: scan.interrupted,
     keeping: save === 'compared' ? keepingOf(rows, looked.kept) : undefined,
     savedAt: scan.changes?.savedAt,
     updates: updates.phase,
     waiting: updates.phase === 'looking' ? updates.waiting : undefined,
+    stillLooks: updates.phase === 'looking' && updates.soFar ? stillLooks(scan, updates.soFar) : undefined,
     updatesError: updates.phase === 'failed' ? updates.message : undefined,
     installer: updates.phase === 'failed' ? updates.installer : undefined,
     complete,

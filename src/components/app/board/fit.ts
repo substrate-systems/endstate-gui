@@ -11,9 +11,11 @@ export interface Fit {
   scrollHeight: number | null;
 }
 
-export function fitIcons(count: number, width: number, height: number, small: boolean): Fit {
+/** `dense`: all of them in sight, however small. */
+export function fitIcons(count: number, width: number, height: number, small: boolean, dense = false): Fit {
   const largest = small ? 52 : 72;
-  const smallest = small ? 26 : 30;
+  // Little room makes them smaller first, and only then some of them stand below the edge.
+  const smallest = dense ? 8 : Math.round(Math.min(small ? 26 : 30, Math.max(22, Math.sqrt(height * 2.8))));
   let best: Fit & { score: number } = { size: 0, gap: 0, columns: 1, scrollHeight: null, score: -Infinity };
   for (let rows = 1; rows <= count; rows++) {
     const columns = Math.ceil(count / rows);
@@ -29,8 +31,8 @@ export function fitIcons(count: number, width: number, height: number, small: bo
     const { score: _score, ...fit } = best;
     return fit;
   }
-  const gap = small ? 8 : 10;
-  const columns = Math.max(1, Math.floor((width + gap) / (smallest + 10 + gap)));
+  const gap = 7;
+  const columns = Math.max(1, Math.floor((width + gap) / (smallest + gap)));
   const size = Math.floor((width - (columns - 1) * gap) / columns);
   // Half a row at the lower edge shows that there is more.
   const rows = Math.max(3, Math.round(height / (size + gap)));

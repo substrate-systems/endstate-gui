@@ -48,7 +48,7 @@ export default {
           DEFAULT: 'hsl(var(--danger))',
           foreground: 'hsl(var(--danger-foreground))',
         },
-        // The colour of the flow on the screen, from `.tone-save` or `.tone-setup` (globals.css).
+        // The colour of the flow on the screen, from `.tone-save`, `.tone-setup` or `.tone-manage` (globals.css).
         // `solid` and `deep` go under white text.
         tone: {
           DEFAULT: 'hsl(var(--tone))',
@@ -70,6 +70,19 @@ export default {
           action: 'hsl(var(--status-action))',
           detected: 'hsl(var(--status-detected))',
         },
+      },
+      keyframes: {
+        'fade-in': { from: { opacity: '0' } },
+        'fade-out': { to: { opacity: '0' } },
+        // The file of a save closes: it gives a little, and comes back.
+        shut: { '0%': { transform: 'scale(1)' }, '45%': { transform: 'scale(.955)' }, '75%': { transform: 'scale(1.015)' }, '100%': { transform: 'scale(1)' } },
+        tick: { from: { opacity: '0', transform: 'scale(.3)' }, '70%': { opacity: '1', transform: 'scale(1.12)' } },
+      },
+      animation: {
+        'fade-in': 'fade-in .45s ease-out',
+        'fade-out': 'fade-out .45s ease-out forwards',
+        shut: 'shut .5s cubic-bezier(.2,.7,.2,1)',
+        tick: 'tick .35s cubic-bezier(.2,.7,.2,1) .25s backwards',
       },
       borderRadius: {
         lg: 'var(--radius)',

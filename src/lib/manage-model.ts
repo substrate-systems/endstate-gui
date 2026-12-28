@@ -3,11 +3,13 @@
  */
 
 import { appKey } from './answer-shape';
+import { PARTS_TITLE } from './app-part';
 import { problemText, type LongInstaller, type Wait } from './ask-engine';
 import type { CutOff, SourceAnswer } from './manage-answer';
 import { appsIn, groupOf, hasChanged, isUnchecked, whyFailed, type AppRow, type Group, type Known } from './manage-known';
 import { BY_HAND_COUNT, BY_HAND_GROUP, CANNOT_START, sourceInList, sourceName, wordFor } from './manage-names';
 import { formatCount } from './pluralize';
+import { joinPhrases } from './settings-kind';
 import { asLine, oneLine, quotedName, shortName } from './setup-text';
 
 export type Filter = 'all' | 'updates' | 'restart' | 'cannot_start' | 'held' | 'changed' | 'same' | 'apps' | 'by_hand' | 'unchecked';
@@ -20,7 +22,7 @@ const IN_FILTER: Record<Filter, (row: AppRow) => boolean> = {
   held: (row) => row.update.kind === 'held',
   changed: hasChanged,
   same: (row) => row.change === 'same',
-  apps: (row) => !row.manual,
+  apps: (row) => !row.manual && row.update.kind !== 'only_seen',
   by_hand: (row) => row.manual,
   // For updates or against the save. The card says which.
   unchecked: isUnchecked,
@@ -65,6 +67,8 @@ export function groupRows({ rows, restartsUnsure }: Known, filter: Filter, shown
     changed: elsewhere(hasChanged, 'changed') ? 'Other changes' : 'Changed',
     apps: elsewhere((row) => !row.manual, 'apps') ? 'Other apps' : 'Apps',
     by_hand: BY_HAND_GROUP,
+    parts: PARTS_TITLE,
+    only_seen: 'Also on this computer',
   };
   return (Object.keys(titles) as Group[])
     .map((id) => ({ id, title: titles[id], rows: shown.filter((row) => groupOf(row) === id) }))
@@ -85,6 +89,9 @@ export function clock(iso: string, now: Date): string {
   const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
   return isToday(iso, now) ? time : `${time} on ${day(iso, now)}`;
 }
+
+/** What stands on a screen before a new look has said anything. */
+export const seenBefore = (at: string, now: Date): string => `You see what Endstate found at ${clock(at, now)}`;
 
 function since(iso: string | undefined, now: Date): string {
   if (!iso) return 'since your last save';
@@ -138,21 +145,23 @@ interface Shown {
 export function headingFor(known: Known, { filter, query, now, windows = false }: Shown): Heading {
   const { counts, rows } = known;
   if (oneLine(query)) {
-    const found = appsIn(filterRows(rows, filter, query));
+    const found = appsIn(filterRows([...rows, ...known.programs], filter, query));
     if (found) return { title: `${formatCount(found, 'app')} found`, action: filter === 'all' ? undefined : 'show_all' };
     return filter === 'all'
       ? { title: 'No app found', sub: `No app here is called ${quotedName(shortName(query))}` }
       : { title: 'No app found', sub: `No app in this group is called ${quotedName(shortName(query))}`, action: 'show_all' };
   }
   if (filter !== 'all') return groupHeading(filter, known, now, windows);
-  if (rows.length === 0) return { title: 'No apps found' };
+  if (rows.length === 0) return { title: known.programs.length > 0 ? 'No apps from a package manager' : 'No apps found' };
 
   const changes = changesHeading(known, now);
   if (known.waiting) return { title: 'Checking for updates', sub: waitingLine(known.waiting, rows, now) };
+  // The updates of one package manager do not wait for the others. A line below says who still looks.
+  if (known.updates === 'looking' && counts.updates > 0) return { title: canBeUpdated(counts.updates), due: restartLine(known) || undefined, ...changes };
   if (known.updates === 'looking') {
     return { title: 'Checking for updates', ...(known.save === 'compared' ? { sub: 'You can already click any app' } : changes) };
   }
-  const here = counts.here > 0 ? `${formatCount(counts.here, 'app')} on this computer` : 'Your apps';
+  const here = counts.here > 0 && known.programs.length === 0 ? `${formatCount(counts.here, 'app')} on this computer` : 'Your apps';
   const title = known.updates === 'answered' ? updatesTitle(known) : waitingUpdates(known) ?? here;
   return { title, due: (counts.updates > 0 && restartLine(known)) || undefined, ...changes };
 }
@@ -254,6 +263,10 @@ function named(sources: SourceAnswer[]): string {
     return why ? `${name} (${why})` : name;
   }).join(', ');
 }
+
+/** Who still looks for updates while others have answered, or null when nobody does. */
+export const stillLooksLine = ({ stillLooks = [] }: Known): string | null =>
+  (stillLooks.length === 0 ? null : `Still looking for updates from ${joinPhrases(stillLooks.map(sourceInList))}`);
 
 /** What failed, by name, or null when nothing did. */
 export function notReadLine({ saveError, unread, unasked, updates, updatesError, installer, keeping }: Known, now: Date): string | null {
@@ -431,6 +444,7 @@ function lookSentence({ update, version }: AppRow): string {
     case 'by_hand': return 'You update this app by hand';
     case 'with_endstate': return 'Updates come with Endstate';
     case 'gone': return 'Not on this computer';
+    case 'only_seen': return 'Not checked';
     case 'not_checked': return update.why ? `Not checked: ${update.why}` : 'Not checked';
   }
 }

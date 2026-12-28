@@ -127,6 +127,12 @@
     --tone-deep: 224 76% 48%;
   }
 
+  .tone-manage {
+    --tone: var(--phase-manage);
+    --tone-solid: var(--manage-solid);
+    --tone-deep: var(--manage-solid);
+  }
+
   .tone-setup {
     --tone: var(--phase-setup);
     --tone-solid: 142 72% 29%;

@@ -9,12 +9,13 @@ import { NO_CHOICES } from '@/lib/setup-choices';
 import { runScope } from '@/lib/setup-scope';
 import { moduleName } from '@/lib/module-names';
 import { moduleNamesOf, settingsRows } from '@/lib/setup-settings';
+import { contentsOf } from '@/lib/save-contents';
 import { oneLine, plainName, quotedName } from '@/lib/setup-text';
 import type { ItemEvent } from '@/lib/streaming-events';
 import type { AppSettings } from '@/settings';
 import type { ApplyAction, CommandWarning, ConfigResolution, EndstateApplyData, PortableSettingResult, RestoreEntryRow } from '@/types';
 import { install, settingsSwitch, startButton } from '@/test/setup-flow';
-import { ProfileContentsModal } from './profile-contents-modal';
+import { AboutSave } from '../setup/about-save';
 import { SetupFlow } from './setup-flow';
 
 vi.mock('@/lib/engine-exec', () => ({ runEndstateOnce: vi.fn() }));
@@ -216,8 +217,7 @@ describe('a name that a setup holds', () => {
   it('is one clean line in the look into the file', async () => {
     const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 });
     const contents = await inspected();
-    renderWithProviders(<ProfileContentsModal open onOpenChange={vi.fn()} profilePath={inspection.profile.manifestPath} profileDisplayName={odd('profile-name')} profileInspectionSupported onInspectProfile={vi.fn().mockResolvedValue(contents)} />);
-    await screen.findByRole('tab', { name: /apps/i, selected: true });
+    renderWithProviders(<AboutSave name={plainName(odd('profile-name'))} path={inspection.profile.manifestPath} contents={contentsOf(contents)} actions={[]} open onClose={vi.fn()} />);
     await openDetails(user);
     expectUncut();
     expectClean(shownTexts(), 'profile-name', 'inspected-app', 'inspected-settings', 'inspected-app-ref', 'inspected-settings-ref', 'from-inspection', 'inspected-app-id', 'inspected-code', 'inspected-diagnostic', 'inspected-incomplete');

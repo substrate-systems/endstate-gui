@@ -1,5 +1,5 @@
 {
- "engine": "2.41.0",
+ "engine": "2.43.0",
  "codes": {
   "account_bound": [],
   "account_unknown": [],
@@ -14,6 +14,7 @@
   "already_current": [],
   "already_installed": [
    "= \"Verified at \"+expanded",
+   "= messageHere",
    "= result.Error",
    "Already installed",
    "Version drift: installed %s, want %s"
@@ -665,7 +666,7 @@
   "jwks_uri": [],
   "kept": [],
   "kept_only": [
-   "= strings.ReplaceAll(rule.Setup, \"{path}\", folder)"
+   "= strings.ReplaceAll(rule.Setup, \"{path}\", modules.Quoted(folder))"
   ],
   "kept_only_replaced": [
    "The new save has different files kept for reference for %s. The new save does not have the earlier values. An earlier save that you kept still has them."

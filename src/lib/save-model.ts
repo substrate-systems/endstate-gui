@@ -4,6 +4,7 @@
  */
 
 import type { CaptureConfigModule, CapturedApp, CaptureWarning, EndstateCaptureData } from '@/types';
+import { isPart } from './app-part';
 import { pngOnly } from './png-icon';
 import { appModuleKey, qualifiedModuleId, settingsKind, type SettingsKind } from './settings-kind';
 import { causeSaid, engineSentence } from './engine-sentence';
@@ -34,14 +35,14 @@ export interface SaveRow {
   preferences: readonly Preference[];
   /** The package that is on this computer. Absent for an app that no package manager has, and for settings. */
   package?: string;
+  /** No app of a person, see `app-part`. */
+  part?: boolean;
   source?: string;
   /** Where this computer has the app from. */
   foundBy?: string;
   maker?: string;
   version?: string;
   icon?: string;
-  /** The app in the list that the save writes. */
-  manifestId?: string;
 }
 
 export interface Preference { module: string; id: string }
@@ -206,12 +207,20 @@ export function unreadBy(warning: Pick<CaptureWarning, 'code' | 'source' | 'driv
   return ownEntry(UNREAD, warning.code) ?? null;
 }
 
+/** What was not read here are settings or notes about them, and no app. */
+// nosemgrep: ep-word-set-hint-js -- codes that the engine names, not free text
+const NOT_ABOUT_APPS = new Set(['module_catalog_unavailable', 'settings_catalog_unavailable', 'home_manager_registry_unavailable', 'home_manager_provenance_unavailable', 'desktop_settings_not_read']);
+
+/** Every place with apps has answered, so an app that the look did not find is not here. */
+export const foundAllApps = ({ discovery, warnings }: SaveAnswer): boolean => !discovery?.sources?.some(({ state }) => state === 'failed')
+  && ![...(warnings ?? []), ...(discovery?.warnings ?? [])].some((warning) => unreadBy(warning) !== null && !NOT_ABOUT_APPS.has(warning.code));
+
 // ── The answer ───────────────────────────────────────────────────────────
 
 /** One package manager has two sources, so a package keeps its name when it changes between them. */
 export const exact = (name: string) => name.replace(/^msstore:/, 'winget:');
 /** An `excludeId` without its source. The engine writes "%" and "," in it as `%25` and `%2C`. */
-const packageOf = (id: string) => id.slice(id.indexOf(':') + 1).replace(/%2C/g, ',').replace(/%25/g, '%');
+export const packageOf = (id: string) => id.slice(id.indexOf(':') + 1).replace(/%2C/g, ',').replace(/%25/g, '%');
 /** The managers whose names an app has. A name that no manager gives is of a program that Endstate knows. */
 const managersOf = (names: readonly string[]) => [...new Set(names.flatMap((name) => name.match(/^([^:]+):/)?.[1] ?? []))].filter((source) => source !== 'other' && source !== 'uninstall_list');
 const listed = (byModule: Record<string, string[]> | undefined): Preference[] => Object.entries(byModule ?? {}).flatMap(([module, ids]) => ids.map((id) => ({ module, id })));
@@ -233,7 +242,8 @@ function readApp(app: CapturedApp): SaveRow {
     preferences: [...listed(app.settingIdsByModule), ...listed(app.keepsSettingIds)],
     package: source && oneLine(packageOf(excludeId)), source,
     foundBy: [...new Set(managersOf([excludeId, ...names]).map(sourceName))].join(' and ') || 'Its program, not a package manager',
-    maker: oneLine(app.maker) || undefined, version: oneLine(app.version) || undefined, icon: pngOnly(app.icon), manifestId: app.manifestId || undefined,
+    maker: oneLine(app.maker) || undefined, version: oneLine(app.version) || undefined, icon: pngOnly(app.icon),
+    part: isPart((app as { kind?: unknown }).kind, app.name, packageOf(excludeId)) || undefined,
   };
 }
 

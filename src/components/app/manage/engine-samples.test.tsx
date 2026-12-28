@@ -93,7 +93,7 @@ const press = async (start: RegExp) => {
 };
 
 const open = (save: string) => renderWithProviders(<ManageScreen
-  settings={{} as AppSettings} open canLookForUpdates canUpdate keepsSaves={false} save={save} saveMark="" dailyCheck={null} saveSwitch={null}
+  settings={{} as AppSettings} open atStart={false} canLookForUpdates canUpdate keepsSaves={false} save={save} saveMark="" dailyCheck={null} saveSwitch={null}
   onChecked={vi.fn()} onRunning={vi.fn()} onRestarts={vi.fn()} history={false} onHistory={vi.fn()} onSave={vi.fn()} onBack={vi.fn()}
 />);
 

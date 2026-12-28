@@ -30,13 +30,16 @@ export interface EndedCommand {
 
 // nosemgrep: ep-word-set-hint-js -- commands of the engine, not free text
 const CHANGING_APPS = new Set(['apply', 'restore', 'revert', 'rollback', 'bootstrap', 'install-updates']);
-const CHANGING = new Set(['capture', ...CHANGING_APPS]);
+const AT_WORK = new Set(['capture', ...CHANGING_APPS]);
+
+/** `capture` writes to a folder of the app. The save of the person changes when its file is there. */
+const isLookAlone = (command: string) => command === 'capture';
 
 /** `saves refresh` of a look adds to the newest save, and the look compares with the last one that the person answered. */
-function changes(command: string, args: string[]): boolean {
+function isWork(command: string, args: string[]): boolean {
   if (args.includes('--dry-run')) return false;
   if (command === 'saves') return args[0] === 'undo' || args[0] === 'keep' || args.includes('--by-hand');
-  return CHANGING.has(command);
+  return AT_WORK.has(command);
 }
 
 let state: ComputerState = { changes: 0, underWay: 0, changing: 0, at: null, ended: null, saved: null };
@@ -82,26 +85,27 @@ export async function whileWorkChanges<T>(command: string, work: () => Promise<T
   }
 }
 
-/** Runs an engine command, and marks the state of the computer when the command can change it. */
+/** Runs an engine command. It is under way when others have to wait for it, and it makes what is known old when it can change the computer. */
 export async function whileComputerChanges<T>(command: string, args: string[], run: () => Promise<T>): Promise<T> {
-  if (!changes(command, args)) {
+  if (!isWork(command, args)) {
     if ((state.ended || state.saved) && args.includes('--dry-run')) become({ ended: null, saved: null });
     return run();
   }
   // The engine takes note of a file that is written already, and the file is good whatever comes of that.
-  become({ ...isOther(), ...begins(command, command === 'saves' && args[0] === 'keep') });
+  const other = () => (isLookAlone(command) ? {} : isOther());
+  become({ ...other(), ...begins(command, command === 'saves' && args[0] === 'keep') });
   let ended: EndedCommand = { command, how: 'unsaid' };
   try {
     const result = await run();
     ended = endOf(command, result);
     return result;
   } finally {
-    become({ ...isOther(), ...ends(command, ended) });
+    become({ ...other(), ...ends(command, ended) });
   }
 }
 
 /** A save wrote its file. A page that breaks after this can still say so. */
-export const fileIsSaved = (path: string): void => become({ saved: path });
+export const fileIsSaved = (path: string): void => become({ ...isOther(), saved: path });
 
 export const computerState = (): ComputerState => state;
 

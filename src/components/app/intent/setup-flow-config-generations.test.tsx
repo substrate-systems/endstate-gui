@@ -97,30 +97,6 @@ describe('SetupFlow config generations', () => {
     vi.clearAllMocks();
   });
 
-  it('keeps native acceptance visible when previewing replaces the Setup drop zone', async () => {
-    const pending = deferred<{
-      installed: number;
-      alreadyPresent: number;
-      appEvents: [];
-    }>();
-    const onPreview = vi.fn().mockReturnValue(pending.promise);
-
-    renderWithProviders(
-      <SetupFlow
-        {...baseProps}
-        onPreview={looks(onPreview)}
-        nativeDragAccepted
-      />,
-    );
-
-    expect(screen.getByTestId('drop-zone')).toHaveTextContent('Drop to open it');
-    await openSetup('generation-profile');
-    await waitFor(() => expect(onPreview).toHaveBeenCalledTimes(1));
-
-    expect(screen.queryByTestId('drop-zone')).not.toBeInTheDocument();
-    expect(screen.getByTestId('native-profile-drop-feedback')).toHaveTextContent('Drop to open it');
-  });
-
   it('says once that settings can come, and nothing of what the engine says of settings that are off', async () => {
     const onPreview = vi.fn().mockResolvedValue({
       installed: 1,
@@ -572,12 +548,13 @@ describe('SetupFlow config generations', () => {
     await waitFor(() => expect(onPreview).toHaveBeenCalledTimes(1));
 
     rerender(<SetupFlow {...baseProps} onPreview={looks(onPreview)} resetKey={1} />);
-    expect(screen.getByText('Endstate still ends the last look. Then you can choose a save.')).toBeVisible();
-    expect(() => openSetup('generation-profile')).toThrow();
-    await act(async () => { older.resolve(lookOf('Older')); });
-    expect(screen.queryByText('Older generation app')).toBeNull();
-
+    expect(screen.getByText('Endstate still ends the last look. You can already choose the next save.')).toBeVisible();
+    // The save opens at once, and the engine still has one look.
     await openSetup('generation-profile');
+    expect(screen.getByText('Endstate still ends the last look')).toBeVisible();
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    await act(async () => { older.resolve(lookOf('Older')); });
+    expect(onPreview).toHaveBeenCalledTimes(2);
     await startButton();
     await showList();
     expect(tickOf('Newest generation app')).toBeChecked();

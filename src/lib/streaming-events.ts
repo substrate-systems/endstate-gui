@@ -310,6 +310,31 @@ export interface WaitingEvent extends BaseStreamingEvent {
 }
 
 /**
+ * A program that the uninstall list of Windows names, before the package managers answer. It says what is here, and not
+ * what a save holds: a later event with the same name takes its place, and the first `item` event or the answer ends them all.
+ */
+export interface InstalledAppEvent extends BaseStreamingEvent {
+  event: 'installed-app';
+  name: string;
+  appVersion?: string;
+  maker?: string;
+  icon?: string;
+}
+
+/**
+ * A package manager has answered `updates`, and others may still look. The rows are those of the answer, and only the
+ * new ones. The answer at the end replaces them all.
+ */
+export interface UpdatesEvent extends BaseStreamingEvent {
+  event: 'updates';
+  sources: unknown[];
+  updates?: unknown[];
+  notChecked?: unknown[];
+  /** The package managers that still look. */
+  remaining?: unknown[];
+}
+
+/**
  * Union type for all streaming events
  */
 export type StreamingEvent =
@@ -323,7 +348,9 @@ export type StreamingEvent =
   | ConfigResolutionEvent
   | ConfigMigrationEvent
   | BackupChunkEvent
-  | WaitingEvent;
+  | WaitingEvent
+  | InstalledAppEvent
+  | UpdatesEvent;
 
 /**
  * Type guards for event types
@@ -350,6 +377,14 @@ export function isErrorEvent(event: StreamingEvent): event is ErrorEvent {
 
 export function isWaitingEvent(event: StreamingEvent): event is WaitingEvent {
   return event.event === 'waiting';
+}
+
+export function isInstalledAppEvent(event: StreamingEvent): event is InstalledAppEvent {
+  return event.event === 'installed-app';
+}
+
+export function isUpdatesEvent(event: StreamingEvent): event is UpdatesEvent {
+  return event.event === 'updates' && Array.isArray(event.sources);
 }
 
 export function isArtifactEvent(event: StreamingEvent): event is ArtifactEvent {
@@ -453,6 +488,8 @@ export function parseStreamingEvent(line: string, options: ParseOptions = {}): S
       'config-migration',
       'backup-chunk',
       'waiting',
+      'installed-app',
+      'updates',
     ];
     if (!validEventTypes.includes(parsed.event)) {
       return null;
@@ -468,6 +505,9 @@ export function parseStreamingEvent(line: string, options: ParseOptions = {}): S
       return null;
     }
     if (parsed.event === 'waiting' && !isValidWaitingShape(parsed)) {
+      return null;
+    }
+    if (parsed.event === 'installed-app' && typeof parsed.name !== 'string') {
       return null;
     }
     // The summary event is the parse layer's only "phase completed" signal, so a

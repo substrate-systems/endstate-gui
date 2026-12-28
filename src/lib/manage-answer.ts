@@ -8,8 +8,11 @@
  * Names, makers and versions are text of other programs, so they come out on one line and short.
  */
 
+import { isPart } from './app-part';
+import type { Program } from './seen-programs';
 import { appKey, AnswerShapeError, fields, isCount, isFields, isTime, nameOf, rows, shown, time, word, type Fields } from './answer-shape';
 import { shortName } from './setup-text';
+import type { UpdatesEvent } from './streaming-events';
 
 const CHANGES = ['gone', 'new', 'moved', 'same', 'left_out', 'not_checked'] as const;
 export type AppChange = (typeof CHANGES)[number];
@@ -36,6 +39,8 @@ export interface ScannedApp {
   manual: boolean;
   /** A package manager that Endstate works with. */
   neededByEndstate?: boolean;
+  /** No app of a person, see `app-part`. */
+  part?: boolean;
   change?: AppChange;
   direction?: 'newer' | 'older';
   reason?: string;
@@ -79,6 +84,8 @@ export interface CutOff {
 
 export interface ScanAnswer {
   apps: ScannedApp[];
+  /** What Windows named during the look and the answer does not have. No number counts these. */
+  programs?: Program[];
   /** Absent when the scan had no save to compare with. */
   changes?: ScanChanges;
   sources: SourceAnswer[];
@@ -120,6 +127,13 @@ export interface UpdatesAnswer {
   sources: SourceAnswer[];
   /** A row had no name, or the engine counted another number of updates than it listed. */
   odd: boolean;
+}
+
+/** What the package managers have said while others still look. */
+export interface UpdatesSoFar {
+  answer: UpdatesAnswer;
+  /** The ones that still look. Absent when the engine does not name them. */
+  remaining?: string[];
 }
 
 export function parseSources(value: unknown): SourceAnswer[] {
@@ -165,6 +179,7 @@ export function parseScan(data: unknown): ScanAnswer {
         // `by_hand`: the save describes how a person installs the app, and no package manager has it.
         manual: row.group === 'manual' || row.source === 'by_hand',
         neededByEndstate: row.neededByEndstate === true || undefined,
+        part: isPart(row.kind, nameOf(row), word(row, 'ref')) || undefined,
         change: changes && change,
         direction: row.direction === 'newer' || row.direction === 'older' ? row.direction : undefined,
         reason: word(row, 'reason'),
@@ -209,4 +224,24 @@ export function parseUpdates(data: unknown): UpdatesAnswer {
   if (answer.count !== counted.length) odd = true;
 
   return { checkedAt: answer.checkedAt, updates, notChecked, sources: parseSources(answer.sources), odd };
+}
+
+/** An event with a row that this app cannot read says nothing. The answer at the end says it all. */
+export function joinUpdates(before: UpdatesSoFar | undefined, { timestamp, sources, updates = [], notChecked = [], remaining }: UpdatesEvent): UpdatesSoFar | undefined {
+  try {
+    const more = parseUpdates({ checkedAt: timestamp, sources, updates, notChecked });
+    const known = new Set([...before?.answer.updates ?? [], ...before?.answer.notChecked ?? []].map(appKey));
+    const isNew = (app: { source: string; ref: string }) => !known.has(appKey(app));
+    return {
+      answer: {
+        ...more, odd: true,
+        updates: [...before?.answer.updates ?? [], ...more.updates.filter(isNew)],
+        notChecked: [...before?.answer.notChecked ?? [], ...more.notChecked.filter(isNew)],
+        sources: [...before?.answer.sources ?? [], ...more.sources],
+      },
+      ...(Array.isArray(remaining) ? { remaining: remaining.filter((source): source is string => typeof source === 'string') } : {}),
+    };
+  } catch {
+    return before;
+  }
 }

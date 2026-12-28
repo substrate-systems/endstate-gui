@@ -5,7 +5,6 @@ import { act, cleanup, fireEvent, screen, userEvent, waitFor, within } from '../
 import { answerOf, app, lost, module } from '../../../test/save-answer';
 import { capture, closeCard, openApp, openSave, renderSave, rested, saveButton, saveNow } from '../../../test/save-flow';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
-import { readOtherSystem, type OtherSystem } from '@/lib/other-system';
 import { loadSettings, saveSettings } from '@/settings';
 import { SaveFlow } from './save-flow';
 
@@ -426,12 +425,13 @@ describe('a choice for many', () => {
   });
 
   it('leaves out the apps of a filter, and none of those that it hides', async () => {
-    const linux = readOtherSystem({ target: 'linux', actions: [{ id: 'example-notes', plannedAction: 'install' }, { id: 'example-paint', plannedAction: 'install' }] })!;
-    await openSave({ ...looks({ configModules: [...base.configModules!.slice(0, 2), module('Paint')] }), onCaptureWithout: vi.fn(), onAskOtherSystems: vi.fn().mockResolvedValue([linux]) });
-    fireEvent.click(await screen.findByRole('button', { name: /2\s*install by themselves/ }));
+    await openSave({ ...looks({ configModules: [...base.configModules!.slice(0, 2), module('Paint')] }), onCaptureWithout: vi.fn() });
+    fireEvent.click(legend(/3\s*to save/));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ai' } });
     fireEvent.click(screen.getByRole('button', { name: 'Leave these 2 out' }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Save 1 app');
-    expect(screen.getByRole('button', { name: 'Mail, with settings' })).toBeVisible();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Notes, with settings' })).toBeVisible();
   });
 
   it('has one switch for settings that two apps share, and says so before a press', async () => {
@@ -461,47 +461,5 @@ describe('a choice for many', () => {
     expect(onCaptureWithout).toHaveBeenCalledWith(['apps.suite'], []);
     expect(receipt()).toHaveTextContent('You left out 2');
     expect(screen.getByText('Settings of Notes')).toBeInTheDocument();
-  });
-});
-
-describe('another system', () => {
-  const linux = (more: object = {}) => readOtherSystem({ target: 'windows', actions: [{ id: 'example-notes', plannedAction: 'install' }, { id: 'example-mail', plannedAction: 'install' }], ...more })!;
-
-  it('is asked when the engine says only after the look that it can answer', async () => {
-    let finish!: (result: ReturnType<typeof capture>) => void;
-    const { props, rerender } = renderSave({ onStartCapture: vi.fn(() => new Promise<ReturnType<typeof capture>>((resolve) => { finish = resolve; })) });
-    const onAskOtherSystems = vi.fn().mockResolvedValue([linux()]);
-    rerender(<SaveFlow {...props} onAskOtherSystems={onAskOtherSystems} />);
-    await act(async () => finish(capture()));
-    expect(await screen.findByRole('group', { name: 'On Windows' })).toBeVisible();
-    expect(onAskOtherSystems).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not show the answer about an older look', async () => {
-    const answers: Array<(systems: OtherSystem[]) => void> = [];
-    const onAskOtherSystems = vi.fn(() => new Promise<OtherSystem[]>((resolve) => { answers.push(resolve); }));
-    await openSave({ ...looks({ warnings: [{ code: 'winget_source_unavailable', message: 'x' }] }), onAskOtherSystems });
-    rested();
-    fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
-    await waitFor(() => expect(answers).toHaveLength(2));
-    await act(async () => answers[0]([linux()]));
-    expect(screen.queryByRole('group', { name: 'On Windows' })).toBeNull();
-    await act(async () => answers[1]([linux()]));
-    expect(screen.getByRole('group', { name: 'On Windows' })).toBeVisible();
-  });
-
-  it('counts only the apps that Save writes, and the packages of the distribution on their own', async () => {
-    const actions = [
-      { id: 'example-notes', plannedAction: 'install' }, { id: 'example-mail', plannedAction: 'install' },
-      { id: 'draw', plannedAction: 'install', mapping: { sourceId: 'apt:draw' } }, { id: 'daemon', plannedAction: 'skip', reason: 'unsupported_on_windows', mapping: { sourceId: 'apt:daemon', outcome: 'no_match' } },
-    ];
-    await openSave({ ...looks({ sourceInventoryCounts: { apt: 5 } }), onCaptureWithout: vi.fn(), onAskOtherSystems: vi.fn().mockResolvedValue([linux({ actions, unmapped: ['apt:tool'], dependencies: ['apt:lib'] })]) });
-    const counts = await screen.findByRole('group', { name: 'On Windows' });
-    expect(counts).toHaveTextContent('2 install by themselves');
-    expect(counts).toHaveTextContent('1 package installs by itself');
-    expect(counts).toHaveTextContent('2 packages stay behind');
-    expect(counts).toHaveTextContent('2 packages not known');
-    switchOff('Notes');
-    expect(within(counts).getByRole('button', { name: /1\s*installs by itself/ })).toBeVisible();
   });
 });

@@ -6,6 +6,7 @@
  * `{n}` and `{m}` are numbers, `{name}` is a name, and `{names}` and `{from}` are one name or a list. `{app|apps}` is
  * the first word for one, and the second for more. `{settings}` counts settings: "the settings of 2 apps and 1 desktop
  * setting". `{files}` names files: "“a.ini” and 2 more". `{counts}` counts them by how they ended: "2 restored, 1 failed".
+ * `{day}` is a day: "14 Dec".
  */
 
 export interface Words<Place extends string = string> {
@@ -26,7 +27,7 @@ const FILES = String.raw`“[^”]+”(?: and “[^”]+”| and \d+ more)?`;
 const COUNT = String.raw`\d+ (?:restored|already up to date|not in saved setup|failed)`;
 // A name does not read on into the next sentence.
 const NAME = String.raw`(?:(?!\. ).)+`;
-const PLACES: Record<string, string> = { '{files}': `(?<files>${FILES})`, '{counts}': `(?<counts>${COUNT}(?:, ${COUNT})*)`, '{n}': String.raw`(?<n>\d+)`, '{m}': String.raw`(?<m>\d+)`, '{settings}': `(?<settings>${SETTINGS})`, '{name}': `(?<name>${NAME})`, '{names}': `(?<names>${NAME})`, '{from}': `(?<from>${NAME})` };
+const PLACES: Record<string, string> = { '{day}': String.raw`\d{1,2} \p{L}+(?: \d{4})?`, '{files}': `(?<files>${FILES})`, '{counts}': `(?<counts>${COUNT}(?:, ${COUNT})*)`, '{n}': String.raw`(?<n>\d+)`, '{m}': String.raw`(?<m>\d+)`, '{settings}': `(?<settings>${SETTINGS})`, '{name}': `(?<name>${NAME})`, '{names}': `(?<names>${NAME})`, '{from}': `(?<from>${NAME})` };
 const escaped = (text: string): string => text.replace(/[.*+?^$()[\]\\]/g, '\\$&');
 
 /** The words of a sentence, as a pattern. A word for one or for more is checked with what it is about. */
@@ -36,7 +37,7 @@ function patternOf(says: string): RegExp {
     // The longer word first, because one can be the start of the other.
     return PLACES[part] ?? (words ? `(?:${[words[1], words[2]].sort((a, b) => b.length - a.length).map(escaped).join('|')})` : escaped(part));
   });
-  return new RegExp(`^${parts.join('')}`, 'i');
+  return new RegExp(`^${parts.join('')}`, 'iu');
 }
 
 /** Settings of an app are more than one thing, and so is an app with its settings. */

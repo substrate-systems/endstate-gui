@@ -1,7 +1,7 @@
 ## 1. Model
 
 - [x] 1.1 Build the rows, counts and `--exclude` ids of the screen from the capture answer (`src/lib/save-model.ts`), with a test for each reason of the engine, for shared settings, for packages and for an answer without optional fields.
-- [x] 1.2 Read `plan --target` into one word per app (`src/lib/other-system.ts`).
+- [x] 1.2 Leave out what another system gets: Set up says it there.
 - [x] 1.3 Check a file name, and find a free one (`src/lib/save-name.ts`).
 - [x] 1.4 Say from one table what is known to be in the file and what is not (`src/lib/save-known.ts`).
 - [x] 1.5 Keep one choice for each app and each group of settings, make the table of the save and its `--exclude` list, and compare it with the answer that wrote the file (`src/lib/save-choices.ts`). Prove it with random walks over looks, choices and saves on the rendered page, against a stand-in that gives the recorded answers of the engine, and judge each line against what happened (`src/test/save-engine/history.ts`).

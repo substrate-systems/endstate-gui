@@ -89,10 +89,17 @@ describe('the setup before a run', () => {
     expect(tile(/^Sound Desk/)).toBeVisible();
   });
 
+  it('has the parts of the system in one group after the apps, and each says its state', async () => {
+    board({ rows: [setupRow('one', 'KB1234567', { part: true, group: 'here', ticked: undefined }), setupRow('two', 'KB7654321', { part: true }), setupRow('notes', 'Notes')] });
+    await toList();
+    expect(within(screen.getByRole('region', { name: 'Ready, 1' })).getAllByRole('listitem')).toHaveLength(1);
+    const parts = within(screen.getByRole('region', { name: 'Tools, parts and drivers, 2' })).getAllByRole('listitem');
+    expect(parts.map((part) => part.textContent)).toEqual([expect.stringMatching(/KB1234567Already here$/), expect.stringMatching(/KB7654321Ready$/)]);
+  });
+
   it('leads from the icons to the packages and sources of every app', async () => {
     board();
-    await userEvent.click(screen.getByRole('button', { name: 'See packages and sources' }));
-    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'List' }));
     expect(screen.getByText('Example.NoteStack.Desktop')).toBeVisible();
   });
 });

@@ -1,69 +1,51 @@
 /**
- * DropZone - File drop target for importing profiles (ADR-001)
+ * Files that a person drops on a page, or picks in a dialog (ADR-001).
  *
  * Accepts .endstate capture bundles (and the legacy .zip) plus bare manifest
- * files (.json, .jsonc, .json5). Renders as a prominent drop area within the Set up flow.
+ * files (.json, .jsonc, .json5).
  */
 
-import { useState, useCallback, useEffect, useRef, type DragEvent } from 'react';
-import { motion } from 'framer-motion';
+import { useState, useCallback, useEffect, useRef, type DragEvent, type ReactNode } from 'react';
 import { Upload } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { prefersReducedMotion } from '@/lib/motion';
-import {
-  PROFILE_EXTENSIONS,
-  extensionListPhrase,
-  isSupportedProfilePath,
-} from '@/lib/profile-extensions';
+import { PROFILE_EXTENSIONS, isSupportedProfilePath } from '@/lib/profile-extensions';
 
 const ACCEPTED_INPUT = PROFILE_EXTENSIONS.join(',');
-// Built from the same list as the refusal message, so the two always agree.
-const ACCEPTED_HINT = `Endstate opens ${extensionListPhrase(PROFILE_EXTENSIONS)} files`;
 
-interface DropZoneProps {
+interface DropAreaProps {
   onFileDrop: (files: File[]) => void;
   /** Called with the names of dropped or picked files the import does not accept. */
   onUnsupportedFiles: (fileNames: string[]) => void;
   /** In Tauri mode, use a native dialog instead of HTML file input */
   onBrowse?: () => void;
   disabled?: boolean;
-  /** Controlled native Tauri drag state. App owns the native listener. */
-  nativeDragAccepted?: boolean;
+  /** The page. `choose` opens the dialog. */
+  children: (choose: () => void) => ReactNode;
 }
 
 interface NativeProfileDropFeedbackProps {
   visible: boolean;
 }
 
+/** What a page says while a file that it takes is over the window. */
 export function NativeProfileDropFeedback({ visible }: NativeProfileDropFeedbackProps) {
   if (!visible) return null;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="fixed inset-x-6 bottom-6 z-50 flex items-center justify-center gap-2 rounded-2xl border border-tone bg-background/95 px-5 py-4 text-sm font-medium text-tone shadow-lg backdrop-blur"
+    <div
+      className="tone-setup pointer-events-none fixed inset-3 z-50 flex items-center justify-center gap-3 rounded-[26px] border-2 border-dashed border-tone bg-background/90 text-[22px] font-semibold motion-safe:animate-fade-in"
       role="status"
       data-testid="native-profile-drop-feedback"
     >
-      <Upload className="h-4 w-4" aria-hidden="true" />
+      <Upload className="h-6 w-6 text-tone" aria-hidden="true" />
       Drop to open it
-    </motion.div>
+    </div>
   );
 }
 
-export function DropZone({
-  onFileDrop,
-  onUnsupportedFiles,
-  onBrowse,
-  disabled = false,
-  nativeDragAccepted = false,
-}: DropZoneProps) {
+/** A page that takes a file anywhere. */
+export function DropArea({ onFileDrop, onUnsupportedFiles, onBrowse, disabled = false, children }: DropAreaProps) {
   const [browserDragAccepted, setBrowserDragAccepted] = useState(false);
-  const reduced = prefersReducedMotion();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const isDragOver = !disabled && (browserDragAccepted || nativeDragAccepted);
 
   useEffect(() => {
     if (disabled) setBrowserDragAccepted(false);
@@ -98,6 +80,8 @@ export function DropZone({
   const handleDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
+    // The file only went on to another part of the page.
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
     setBrowserDragAccepted(false);
   }, []);
 
@@ -143,29 +127,16 @@ export function DropZone({
   }, [isAcceptedFile, onFileDrop, onUnsupportedFiles]);
 
   return (
-    <motion.div
-      onClick={handleClick}
+    <div
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      animate={isDragOver && !reduced ? { scale: 1.01 } : { scale: 1 }}
-      transition={{ duration: 0.15 }}
-      className={cn(
-        'relative flex items-center justify-center gap-3.5 rounded-[20px] border-2 border-dashed px-4 py-3 transition-colors duration-200 motion-reduce:transition-none',
-        disabled ? 'cursor-not-allowed border-border opacity-50' : isDragOver ? 'border-tone bg-tone/10' : 'cursor-pointer border-border hover:border-tone/60',
-      )}
+      className="flex min-h-0 flex-1 flex-col"
       data-testid="drop-zone"
-      role="region"
-      aria-label="Drop a saved file"
     >
-      <Upload className={cn('h-[18px] w-[18px] shrink-0', isDragOver ? 'text-tone' : 'text-muted-foreground')} aria-hidden="true" />
-      <div className="min-w-0 flex-1 leading-snug">
-        <p className="text-[14.5px] font-medium">{isDragOver ? 'Drop to open it' : 'Drop a saved file here'}</p>
-        <p className="text-[13px] text-muted-foreground">{ACCEPTED_HINT}</p>
-      </div>
-      {/* The button opens the same dialog as a click on the zone, for the keyboard. */}
-      <Button variant="secondary" size="sm" className="shrink-0 rounded-full" disabled={disabled} onClick={(event) => { event.stopPropagation(); handleClick(); }}>Choose a file</Button>
+      {children(handleClick)}
+      <NativeProfileDropFeedback visible={!disabled && browserDragAccepted} />
 
       {/* eslint-disable-next-line react/forbid-elements -- hidden file picker; there is no shadcn file-input primitive */}
       <input
@@ -177,6 +148,6 @@ export function DropZone({
         tabIndex={-1}
         aria-hidden="true"
       />
-    </motion.div>
+    </div>
   );
 }

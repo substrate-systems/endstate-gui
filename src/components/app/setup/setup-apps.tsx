@@ -1,8 +1,10 @@
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Pill } from '@/components/ui/pill';
 import { Legend, StepHeading, Tools, type View } from '../board/parts';
 import { useRoom } from '../board/room';
 import { AppIcons } from '../board/tray';
+import { PARTS_TITLE } from '@/lib/app-part';
+import type { BoardItem } from '../board/item';
 import { appDifferences, boardItem, GROUP_IDS, groupTitle, legendOf, listOrder, placeOf, trayOrder, type SetupGroup, type SetupRow } from './rows';
 import { SetupCard } from './setup-card';
 import { SetupList, type SetupListGroup } from './setup-list';
@@ -75,9 +77,20 @@ export function AppsHeading({ apps, rows, sub, system, step, crowded, children }
   );
 }
 
+/** The apps while Endstate works with them. There is nothing to press then, and each keeps its place. */
+export interface AppsAtWork {
+  items: BoardItem[];
+  /** The app at work, by key. */
+  busy?: string;
+  readable?: boolean;
+  /** In the place of the search. */
+  says?: ReactNode;
+}
+
 interface SetupAppsProps {
   rows: SetupRow[];
   apps: AppsView;
+  work?: AppsAtWork;
   /** What the counts are about, for a screen reader. */
   label: string;
   /** The engine looks again, so no tick and no answer takes a press. */
@@ -87,14 +100,44 @@ interface SetupAppsProps {
   onOpenLink?: (link: string) => void;
 }
 
+/**
+ * The height of the frame. It does not shrink when a line below the apps opens, or when the run starts, so that
+ * no app moves. The page scrolls then. Undefined until the first board has its size.
+ */
+function useKeptHeight(isBoard: boolean) {
+  const { width, height, page } = useRoom();
+  const kept = useRef<{ width: number; height: number; page: number; isMeasured: boolean } | null>(null);
+  const wasBoard = useRef(false);
+  const last = kept.current?.width === width && kept.current.page === page && (kept.current.isMeasured || !isBoard) ? kept.current.height : undefined;
+  // The room of the first render as a board is still that of the view before it.
+  const now = !isBoard ? last : wasBoard.current ? Math.max(height, last ?? 0) : last ?? height;
+  useEffect(() => {
+    if (isBoard) kept.current = { width, height: now!, page, isMeasured: wasBoard.current || last !== undefined };
+    wasBoard.current = isBoard;
+  });
+  return now;
+}
+
 /** The apps as icons or as a list, their counts, and the card of the open one. These are the children of a `Column`. */
-export function SetupApps({ rows, apps, label, busy, onTick, onChoose, onOpenLink }: SetupAppsProps) {
+export function SetupApps({ rows, apps, work, label, busy, onTick, onChoose, onOpenLink }: SetupAppsProps) {
   const { view, filter, found, set } = apps;
   const items = useMemo(() => trayOrder(rows).map(boardItem), [rows]);
+  const height = useKeptHeight(!work && view === 'icons');
+  if (work) {
+    return (
+      <>
+        {work.says ? <div className="mt-3 flex h-10 items-center justify-center text-center lg:mt-5">{work.says}</div> : <div className="h-[18px] lg:h-[26px]" />}
+        <div data-tray className="mt-2.5 lg:mt-3">{work.items.length > 0 && <AppIcons height={height} items={work.items} slots={work.items.length} readable={work.readable} follow={work.busy} shown={null} openKey={null} onOpen={() => {}} />}</div>
+      </>
+    );
+  }
   if (rows.length === 0) return null;
 
+  const inView = rows.filter((row) => found.has(row.key));
+  const own = inView.filter(({ part }) => !part);
+  const parts = inView.filter(({ part }) => part);
   const groups: SetupListGroup[] = GROUP_IDS.flatMap((group) => {
-    const all = rows.filter((row) => placeOf(row) === group && found.has(row.key));
+    const all = own.filter((row) => placeOf(row) === group);
     if (all.length === 0) return [];
     const kept = all.filter((row) => row.group === group).length;
     // An unusual place wants a look at each, so nothing ticks that group at once.
@@ -104,21 +147,22 @@ export function SetupApps({ rows, apps, label, busy, onTick, onChoose, onOpenLin
       all: canAll ? { label: kept === all.length ? 'Leave all out' : 'Tick all', onPress: () => onTick(all, kept < all.length) } : undefined,
     }];
   });
+  if (parts.length > 0) groups.push({ id: 'parts', title: `${PARTS_TITLE}, ${parts.length}`, rows: listOrder(parts), isMixed: true });
   const open = rows.find((row) => row.key === apps.open?.key);
   const openTile = (key: string) => set({ open: { key, at: 'app' } });
 
   return (
     <>
       <Tools search={apps.search} onSearch={(search) => set({ search })} view={view} onView={(next) => set({ view: next })}>
-        {view === 'icons' && (
+        {view === 'icons' && filter && (
           <Pill onClick={() => set({ view: 'list' })} className="border-foreground/15 px-3.5 py-1.5 text-[14px] text-foreground hover:bg-foreground/[0.07]">
-            {(filter && ABOUT[filter]?.press) ?? 'See packages and sources'}
+            {ABOUT[filter]?.press ?? 'See them as a list'}
           </Pill>
         )}
       </Tools>
       <div data-tray className="mt-2.5 lg:mt-3">
         {view === 'icons'
-          ? <AppIcons items={items} shown={filter || apps.search.trim() ? found : null} openKey={apps.open?.key ?? null} onOpen={openTile} />
+          ? <AppIcons height={height} items={items} shown={filter || apps.search.trim() ? found : null} openKey={apps.open?.key ?? null} onOpen={openTile} />
           : <SetupList groups={groups} openKey={apps.open?.key ?? null} onOpen={openTile} busy={busy} onTick={onTick && ((row, on) => onTick([row], on))} />}
       </div>
       <Legend label={label} entries={legendOf(rows, filter)} chosen={filter} onChoose={(id) => set({ filter: id })} />

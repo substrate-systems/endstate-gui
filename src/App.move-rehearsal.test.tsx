@@ -152,7 +152,6 @@ it('checks and undoes a setup of one app from its own result', async () => {
   const session = sessionOf();
   renderWithProviders(<App />);
   await screens.pressTestId(session, 'intent-setup');
-  await screens.press(session, 'Look again');
   await screens.openSave(session, 'profile-card-fresh-pc');
   expect(groupProblems(await screens.readList(session, 'In this setup'))).toEqual([]);
 

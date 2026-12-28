@@ -8,6 +8,7 @@ import { administratorNews } from '@/lib/administrator-step';
 import type { SetupChoices } from '@/lib/setup-choices';
 import type { OwnPart, SetupScreen } from '@/lib/setup-look';
 import { entriesOf } from '@/lib/join-apps';
+import { day } from '@/lib/manage-model';
 import { claimedPhrase, ownEntries, staysAfterUndo } from '@/lib/restore-entries';
 import type { SettingsRow } from '@/lib/setup-settings';
 import { isPlainSet } from '@/lib/plain-files';
@@ -25,7 +26,7 @@ import { EntryRows, SettingsUndoLeaves, SetupOwnFiles } from '../intent/setup-ow
 import { CLASHES_WITH_SETUP, comesAlong, comesInPart, isUnseen, needsSetup, waitsForClose, type AppRow } from './app-rows';
 import { heldFile, isBesideAnApp } from './run-rows';
 import { appCount, isInRun, isLookedFor, type OtherWork, type SetupRow } from './rows';
-import { SetupBoard, type SetupBoardProps } from './setup-board';
+import { SetupBoard, type BoardWork, type SetupBoardProps } from './setup-board';
 import { BRING_SETTINGS_LABEL, type SetupPartInfo } from './setup-part';
 import { VersionQuestions } from './version-questions';
 import { WithCommands } from './with-commands';
@@ -53,8 +54,12 @@ interface ReadyAnswer {
 }
 
 interface SetupReadyProps extends SettingsActions, Pick<SetupBoardProps, 'busy' | 'system' | 'onTick' | 'onChoose' | 'onOpenLink' | 'onWalk' | 'onChoices' | 'onDone' | 'onSelectAll'> {
-  /** The name of the setup. */
+  /** The name of the save, and its day. */
   from: string;
+  /** When the save was made. Null or absent when nobody knows it. */
+  savedAt?: string | null;
+  /** The way to what the save is, and to what a person can do with the file. */
+  about?: ReactNode;
   rows: AppRow[];
   screen: SetupScreen;
   answer: ReadyAnswer;
@@ -222,7 +227,9 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
     const asking = settings.filter(({ works, preferences }) => !works && preferences.some(({ reason }) => reason === 'choose_playback_device'));
     const lost = available.length > 0 ? settings.filter((row) => !row.works && !asking.includes(row)) : [];
     const shown = whole.length > 0 ? whole : available.length > 0 ? available : settings;
-    const verb = whole.length > 0 ? (isOne(whole) ? 'comes along' : 'come along') : available.length > 0 ? 'can come along' : asking.length === settings.length ? 'wait for a choice from you' : 'can’t come along';
+    // Settings of months ago take the place of those of today, so the line has the day of the save. A save that was
+    // updated later can have older settings of some apps, so the line does not say of what day these are.
+    const verb = whole.length > 0 ? (props.savedAt ? `${isOne(whole) ? 'comes' : 'come'} back from the save of ${day(props.savedAt, new Date())}` : isOne(whole) ? 'comes along' : 'come along') : available.length > 0 ? 'can come along' : asking.length === settings.length ? 'wait for a choice from you' : 'can’t come along';
     // The line is about what waits when nothing else is ticked.
     const isStart = whole.length === 0 && starts.length === 1 && settings.every((row) => !row.ticked || starting.includes(row));
     const text = isStart ? waitsForStart(starting, inPart.length > 0)
@@ -316,8 +323,12 @@ function blockedBy(rows: readonly AppRow[]): string[] {
 
 const Said = ({ children }: { children: ReactNode }) => <div className="mx-auto max-w-[680px] break-words text-center text-[14px]">{children}</div>;
 
-/** The setup before it does anything, from what the engine says and what the person chose. */
-export function SetupReady(props: SetupReadyProps) {
+/**
+ * The setup before it does anything, from what the engine says and what the person chose. While Endstate looks and
+ * installs, the same board shows how far it is, so that no app leaves its place.
+ */
+export function SetupReady(props: SetupReadyProps | { work: BoardWork }) {
+  if ('work' in props) return <SetupBoard work={props.work} rows={[]} sub={null} system="" parts={[]} onWalk={() => {}} onChoices={() => {}} />;
   const { from, system, rows, screen, answer, choices, news, blocked, busy, waitsFor, onStart, onLookAgain } = props;
   const { backendSetup } = screen;
   const chosen = choices.restores ? screen.settings.filter(comesAlong) : [];
@@ -364,6 +375,7 @@ export function SetupReady(props: SetupReadyProps) {
       onChoices={props.onChoices}
       onDone={props.onDone}
       onSelectAll={props.onSelectAll}
+      about={props.about}
       crowded={asksAboutSetup || !!news}
       again={canCheck ? { onPress: onLookAgain, instead: failed, isExtra: !canAnswerMore } : undefined}
       onStart={blocked || failed ? undefined : () => onStart(asksForSetup ? 'consent' : undefined)}

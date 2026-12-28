@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
-  againProblems, Checks, failedProblems, fileProblems, foundProblems, groupProblems, headingProblems, installedTwice, installProblems, labelProblems, linuxProblems, menuCommand,
-  menuProblems, questionProblems, readPlan, receiptProblems, resultProblems, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
+  againProblems, Checks, failedProblems, fileProblems, foundProblems, groupProblems, headingProblems, installedTwice, installProblems, labelProblems, menuCommand,
+  menuProblems, openedBy, questionProblems, readPlan, receiptProblems, resultProblems, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
 } from './checks.mjs';
 
 const row = (name, group, says = '', spoken = '') => ({ key: name, name, group, says, spoken });
@@ -109,12 +109,6 @@ const CHECKS = {
     'no answer': () => foundProblems(programs, []),
     'an empty plan': () => foundProblems([], []),
   }],
-  'the line about Linux': [() => linuxProblems('2 install by themselves 1 stays behind'), {
-    'no line': () => linuxProblems(''),
-    'no answer': () => linuxProblems(undefined),
-    'a line that brings nothing': () => linuxProblems('0 install by themselves 2 stay behind'),
-    'a line without an answer': () => linuxProblems('Endstate looks at what comes along'),
-  }],
   receipt: [() => receiptProblems('2 apps, settings of 1', receipt, 2), {
     'an empty receipt': () => receiptProblems('', receipt, 2),
     'no receipt': () => receiptProblems(undefined, receipt, 2),
@@ -202,6 +196,17 @@ test('a program that crashes at its start or at its end is no program that works
   assert.match(startProblems({ ...started, asked: false, code: 139, signal: null, says: 'a\nlast words' }).join(), /crashed \(code 139\).*last words/);
   assert.match(startProblems({ ...started, signal: 'SIGSEGV' }).join(), /crashed/);
   assert.match(startProblems({ ...started, ended: false, signal: undefined }).join(), /did not end/);
+});
+
+test('a program that its starter opened outside the sandbox is found, and an older one or a mention of its name is not', () => {
+  const now = [
+    { pid: 1, says: '/usr/lib/cog/cog-editor\0' },
+    { pid: 2, says: '/usr/lib/cog/cog-editor\0--new\0' },
+    { pid: 3, says: 'grep\0cog\0' },
+    { pid: 4, says: '' },
+    { pid: 5, says: '/usr/libexec/xdg-cog-portal\0' },
+  ];
+  assert.deepEqual(openedBy('org.example.Cog', [1], now), [2]);
 });
 
 test('the command of a menu entry has no places for files, and belongs to the entry and not to one of its actions', () => {

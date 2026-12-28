@@ -60,9 +60,9 @@ Two cases have a general reason. When two groups of settings of one app are not 
 
 The lines have a judge of their own in `src/test/save-engine/history.ts`. It holds what the person pressed, what each look found and what the invented computer has. From these it works out the two files, and it judges each line as true or false. It takes nothing from the screen but the words on the button that the person presses. Three walks in four are about one group of settings with its apps, because chance alone hardly brings two apps with the same settings, a removal and a second look together. The same judge reads the screen of a fixed list of walks: one app into two, two into one, and one of two gone, at a look and between a look and the save, with files, with preferences alone and with nothing, in and out of the save, with each button pressed before the next change. The usual run takes a part of that list, and `SAVE_SHAPES` takes other parts. A last test fails when a kind of case is not reached.
 
-### What the screen knows about another system
+### Another system
 
-After the scan, the screen asks `plan --target` about the file that the scan wrote. That command reads the file and the catalogue only. A Windows computer asks for Linux and a Linux computer for Windows; a Mac asks for both. The names on the screen come from `target` in the answer. Without an answer, the screen shows nothing about another system, and it never waits for it.
+The screen says nothing about another system. A person who saves has not said that they want to change it, and Set up says it on the computer where it matters, with the apps that need a choice there. This has a cost: a person who wipes this computer to change its system learns only on the new one what stays behind.
 
 ### Names
 

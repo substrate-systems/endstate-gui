@@ -31,8 +31,8 @@ export const counts = () => within(screen.getByRole('group', { name: /this setup
 /** The heading of the page. */
 export const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
 /** Each fact and note on the row of an app, as the person reads it. */
-export const factsOf = (name: string) => Array.from(rowOf(name).querySelector('[data-app]')!.parentElement!.querySelectorAll('span.block'))
-  .filter((line) => !line.querySelector('span.block')).flatMap((line) => line.textContent!.split('\n')).filter(Boolean);
+export const factsOf = (name: string) => Array.from(rowOf(name).querySelectorAll('span.block'))
+  .filter((line) => !line.querySelector('span.block') && !line.closest('[aria-hidden]')).flatMap((line) => line.textContent!.split('\n')).filter(Boolean);
 /** Takes the tick of apps away, or gives it back. */
 export const tick = async (...names: string[]) => { for (const name of names) await userEvent.click(tickOf(name)!); };
 /** The line of the settings. A note of the engine can be about settings too, and has a button of its own. */
@@ -49,8 +49,8 @@ export async function inSettings<T>(act: () => T | Promise<T>): Promise<T> {
 /** The settings in the list, with their ticks. One without a tick cannot come. */
 export const settingTicks = () => inSettings(() => Object.fromEntries(screen.getAllByRole('checkbox').map((box) => [box.closest('div')!.textContent, (box as HTMLButtonElement).dataset.state === 'checked'])));
 
-/** Does one of the things that a save on the first page offers behind its button. */
-export async function aboutSave(key: string, action: string) {
-  await userEvent.click(screen.getByTestId(`save-more-${key}`));
+/** Does one of the things that a person can do with the file of the open save. */
+export async function aboutSave(action: string) {
+  await userEvent.click(await screen.findByRole('button', { name: 'About this save' }));
   await userEvent.click(await screen.findByRole('button', { name: action }));
 }

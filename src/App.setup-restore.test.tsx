@@ -135,6 +135,46 @@ describe('App restore arguments', () => {
     }
   });
 
+  describe('with an engine that says everything in one look', () => {
+    const SAYS_ALL = { features: { restoreFilter: { manifestEntries: '_manifest' }, captureNames: true, previewNetworkPaths: true } };
+    const oneLook = ['apply', '--profile', PROFILE, '--dry-run', '--show-left-out'];
+    const install = (rest: Partial<FakeSetup> = {}, more: Parameters<typeof installSetup>[1] = {}) =>
+      installSetup(setupOf({ saysAll: true, ...rest }), { capabilities: capabilitiesOf(SAYS_ALL), ...more });
+
+    it('asks the engine once to open a save, and pins every later command to the file of that answer', async () => {
+      install({ own: [], networkPaths: ['//backup/plan.txt'], onlySecrets: true });
+      const user = await openSetup(App);
+      expect(engine.runs).toEqual([oneLook]);
+      expect(screen.getByText('This setup checks 1 place on your network')).toBeVisible();
+      expect(screen.getByText(/^This setup names secrets for Home Manager/)).toBeVisible();
+
+      await switchSettingsOn(user);
+      expect(placesSwitch()).not.toBeChecked();
+      await apply(user);
+      expect(engine.runs.slice(1)).toEqual([[...look(), '--enable-restore', ...LISTS], [...run(), '--enable-restore', ...LISTS]]);
+    });
+
+    it('gives the saved choices to that one look', async () => {
+      install({}, { choicesPath: '/test/choices.json' });
+      await openSetup(App);
+      expect(engine.runs).toEqual([[...oneLook, '--choices', '/test/choices.json']]);
+    });
+
+    it('starts nothing from an answer without the file that it is about', async () => {
+      install({}, { alter: (_command, _args, data) => ({ ...data, manifest: undefined }) });
+      await openSetup(App, { looks: false });
+      expect(await screen.findByText('The engine gave an answer that this app cannot read. Update the app, then try again.')).toBeVisible();
+      expect(engine.runs).toEqual([oneLook]);
+    });
+
+    it('says what the engine says of a save that it cannot read', async () => {
+      install({}, { fail: () => ({ code: 'MANIFEST_VALIDATION_ERROR', message: 'This setup cannot be read' }) });
+      await openSetup(App, { looks: false });
+      expect(await screen.findByText('This setup cannot be read')).toBeVisible();
+      expect(engine.runs).toEqual([oneLook]);
+    });
+  });
+
   it('asks what a setup does with the saved choices, and without them when there are none', async () => {
     for (const choicesPath of ['/test/choices.json', null]) {
       installSetup(setupOf(), { choicesPath, capabilities: capabilitiesOf() });

@@ -753,6 +753,7 @@ describe('a run does what the screen shows at the press', () => {
     // one line stands for all of that.
     // Settings that were all here before are in `components/app/setup/came-back.test.ts`.
     // Settings that the engine names no app for, although an app has them, are in `App.setup-lists.test.tsx`.
+    // The one with a day is in `components/app/intent/setup-flow-save-contents.test.tsx`, because these saves have none.
     // The two about an app that is not found, or not yet in full, are in `components/app/setup/run-rows.test.ts`, with
     // those about an answer that no engine of today gives, the two about files of an app that the save does not have, and
     // the two about settings that go first or that cannot be put back here. Those about a file that the engine holds back
@@ -763,6 +764,7 @@ describe('a run does what the screen shows at the press', () => {
       'app: Comes without something the original had',
       'heading: Some settings of {name} are ready',
       'line: Endstate did not say how some settings ended',
+      'settings: {settings} {comes|come} back from the save of {day}',
       'settings: Some settings of {name} come along',
       'settings: The settings of {name} wait for a start of {the app|these apps}',
       'settings: Some settings of {name} wait for a start of {the app|these apps}',

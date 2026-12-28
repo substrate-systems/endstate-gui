@@ -30,7 +30,7 @@ function open(updates: UpdateScene, { scene = 'usual', slow = false, ...more }: 
   globals.__ENDSTATE_E2E_UPDATES__ = updates;
   globals.__ENDSTATE_E2E_STEPS__ = slow;
   const props: ManageScreenProps = {
-    settings: {} as AppSettings, open: true, canLookForUpdates: true, canUpdate: true, keepsSaves: false, save: 'C:/saves/example.zip', saveMark: '',
+    settings: {} as AppSettings, open: true, atStart: false, canLookForUpdates: true, canUpdate: true, keepsSaves: false, save: 'C:/saves/example.zip', saveMark: '',
     dailyCheck: null, saveSwitch: null, onChecked: vi.fn(), onRunning: vi.fn(), onRestarts: vi.fn(), history: false, onHistory: vi.fn(), onSave: vi.fn(), onBack: vi.fn(), ...more,
   };
   const { rerender, unmount } = renderWithProviders(<ManageScreen {...props} />);
@@ -70,7 +70,7 @@ describe('choosing what to update', () => {
   it('offers nothing when no app has an update', async () => {
     open('work', { scene: 'up_to_date' });
     await heading('Everything is up to date');
-    expect(screen.queryByTestId('manage-actions')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Update \d/ })).not.toBeInTheDocument();
   });
 
   it('lets a person pick only apps with an update, and Escape leaves it', async () => {
@@ -208,10 +208,10 @@ describe('an update whose new version nobody can say', () => {
     await heading('2 apps can be updated');
   });
 
-  it('says so when it is the only one, and has no button', async () => {
+  it('says so when it is the only one, and has no button for it', async () => {
     open('work', { scene: 'only_unread_version' });
     await heading('1 app cannot be updated now');
-    expect(screen.queryByTestId('manage-actions')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Update \d/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'List' }));
     expect(screen.getByText("Endstate couldn't read the new version")).toBeInTheDocument();
   });
@@ -414,7 +414,7 @@ describe('the run', () => {
       await waitFor(() => expect(screen.getByText('Check again'), look).toBeInTheDocument());
       await heading('Restart the computer to finish 1 update');
       expect(screen.getByTestId('manage-screen')).not.toHaveTextContent(/up to date|No updates found|Nothing to update/);
-      expect(screen.queryByTestId('manage-actions')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Update \d/ })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /1 needs a restart/ })).toBeInTheDocument();
       expect(tile(name).getAttribute('aria-label')).toMatch(/, needs a restart/);
       await userEvent.click(tile(name));
@@ -529,7 +529,7 @@ describe('the run', () => {
     await heading('Restart the computer to finish 1 update');
     expect(tile('Cedar Notes')).toHaveAccessibleName(/^Cedar Notes, needs a restart/);
     expect(tile('Cedar Notes').querySelector('[class*=rotate]')).toBeInTheDocument();
-    expect(screen.queryByTestId('manage-actions')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Update \d/ })).not.toBeInTheDocument();
     expect(onChecked).toHaveBeenLastCalledWith(expect.objectContaining({ count: 0 }));
     expect(onRestarts).toHaveBeenLastCalledWith('Restart the computer to finish 1 update');
     await userEvent.click(tile('Cedar Notes'));

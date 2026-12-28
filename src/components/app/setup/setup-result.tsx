@@ -36,7 +36,7 @@ function LeftForYou({ rows, blocked, onRetry, onCheckAgain, onOpen }: LeftProps)
     <Button variant="ghost" size="sm" className="h-7 shrink-0 text-muted-foreground" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `Show ${rows.length - 1} more`}</Button>
   );
   return (
-    <section className="mx-auto mt-1.5 max-w-[640px] lg:mt-3">
+    <section className="mx-auto mt-1.5 max-w-[760px] lg:mt-3 lg:max-w-[640px]">
       {/* A small window has no room for a line with the heading alone. */}
       <div className={small ? 'sr-only' : 'mb-1 flex min-h-7 items-center justify-between'}>
         <h2 id="left-for-you" className="text-[14px] font-semibold">{title}</h2>
@@ -97,12 +97,14 @@ interface SetupResultProps {
   extra?: ReactNode;
   /** What is left before all of it can come, right above the buttons. */
   above?: ReactNode;
+  /** What is good to know after all of it. It scrolls with the page, so that it lies over no app. */
+  reminder?: ReactNode;
   /** `above` takes so much room that a small window has none left for the settings. */
   crowded?: boolean;
 }
 
 /** One state for each app after a run, what is left for the person, and the undo of the whole setup. */
-export function SetupResult({ rows: before, system, heading, trouble, children, onRetry, onCheckAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, blocked, extra, above, crowded }: SetupResultProps) {
+export function SetupResult({ rows: before, system, heading, trouble, children, onRetry, onCheckAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, blocked, extra, above, reminder, crowded }: SetupResultProps) {
   const rows = useMemo(() => asResult(before), [before]);
   const apps = useAppsView(rows);
   const left = trayOrder(rows).filter((row) => LEFT.has(row.group));
@@ -119,11 +121,12 @@ export function SetupResult({ rows: before, system, heading, trouble, children, 
   const sub = trouble === '' && ends.length === 0 ? '' : asLine([main, lack].filter(Boolean).join('. ')) || 'The setup did all that you asked';
 
   return (
-    <Column onKeyDown={apps.onKeyDown} data-testid="setup-result">
+    <Column tight onKeyDown={apps.onKeyDown} data-testid="setup-result">
       <AppsHeading apps={apps} rows={rows} sub={sub} system={system} step="result" crowded={crowded}>{heading ?? resultHeadingOf(rows)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="The result" onOpenLink={onOpenLink} />
       {children}
       {left.length + absent.length > 0 && <LeftForYou rows={[...left, ...absent]} blocked={blocked} onRetry={onRetry} onCheckAgain={onCheckAgain} onOpen={(key) => apps.set({ open: { key, at: 'left' } })} />}
+      {reminder}
       <StepButtons above={<>{above}{wayBack.text && <p data-testid="way-back" className="mx-auto max-w-[680px] break-words text-center text-[13px] text-muted-foreground">{wayBack.text}</p>}</>}>
         {onChooseMore && open > 0
           ? <><GoButton onClick={onChooseMore} disabled={blocked}>{open === 1 ? 'Go through 1 choice' : `Go through ${open} choices`}</GoButton><SideButton onClick={onDone}>Done</SideButton></>

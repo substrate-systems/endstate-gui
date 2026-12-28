@@ -105,8 +105,9 @@ describe('SetupFlow: a save that was just opened', () => {
   it('asks for its deletion with the path and the name that the person reads', async () => {
     const onDeleteProfile = vi.fn();
     renderWithProviders(setupFlow(makeProps({ onDeleteProfile })));
-    await aboutSave('captured-bundle', 'Delete it');
-    expect(onDeleteProfile).toHaveBeenCalledWith(importedProfile.path, importedProfile.name);
+    await openSetup('captured-bundle');
+    await aboutSave('Delete it');
+    expect(onDeleteProfile).toHaveBeenCalledWith(importedProfile.path, importedProfile.name, expect.any(Function));
   });
 
   it('is still there when the look at it fails, and no import failed', async () => {
@@ -142,13 +143,13 @@ describe('SetupFlow: the saves on this computer', () => {
     expect(screen.queryByText('No saves here yet')).toBeNull();
   });
 
-  it('says that a folder which does not exist yet comes with the first save, not that it is unreadable', () => {
+  it('takes a folder which does not exist yet for an empty one, not for one that it cannot read', () => {
     renderWithProviders(setupFlow(makeProps({
       profiles: [],
       recentlyImportedProfile: null,
       profilesFolderMissing: true,
     })));
-    expect(screen.getByText('The folder for your saves is not there yet. Your first save makes it.')).toBeVisible();
+    expect(screen.getByText('Nothing here yet')).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

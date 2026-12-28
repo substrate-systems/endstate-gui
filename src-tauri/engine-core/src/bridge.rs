@@ -540,6 +540,13 @@ async fn handle_invoke(
                 Err(e) => err_response(e),
             }
         }
+        "real_paths" => {
+            let paths = req.args.get("paths").cloned().unwrap_or_default();
+            match serde_json::from_value(paths) {
+                Ok(paths) => ok_response(serde_json::json!(crate::cmd::real_paths(paths))),
+                Err(e) => err_response(e.to_string()),
+            }
+        }
         "cleanup_capture_cache" => {
             ok_response(serde_json::json!(crate::cmd::cleanup_capture_cache()))
         }

@@ -36,11 +36,13 @@ interface ToolsProps {
 
 export function Tools({ search, onSearch, view, onView, children }: ToolsProps) {
   const views = [['icons', 'Icons', LayoutGrid], ['list', 'List', List]] as const;
+  const field = useRef<HTMLInputElement>(null);
   return (
     <div className="mt-3 flex items-center justify-between gap-3 lg:mt-5">
       <div className="relative w-full max-w-[220px]">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
+          ref={field}
           type="text"
           role="searchbox"
           aria-label="Find an app"
@@ -55,7 +57,7 @@ export function Tools({ search, onSearch, view, onView, children }: ToolsProps) 
           className="rounded-full pl-10 pr-9 text-[15px]"
         />
         {search && (
-          <Button variant="ghost" size="icon" aria-label="Clear the search" onClick={() => onSearch('')} className="absolute right-1 top-1 h-8 w-8 rounded-full text-muted-foreground">
+          <Button variant="ghost" size="icon" aria-label="Clear the search" onClick={() => { onSearch(''); field.current?.focus(); }} className="absolute right-1 top-1 h-8 w-8 rounded-full text-muted-foreground">
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         )}
@@ -98,8 +100,8 @@ const DOTS: Record<LegendEntry['dot'], string> = {
 };
 
 /** What the tray holds, in numbers. A press shows only these apps. */
-export function Legend({ title, label = 'In this save', entries, chosen, onChoose, children }: { title?: string; /** Its name for a screen reader, when it has no title. */ label?: string; entries: LegendEntry[]; chosen: string | null; onChoose: (id: string | null) => void; children?: ReactNode }) {
-  if (entries.length === 0 && !children) return null;
+export function Legend({ title, label = 'In this save', entries, chosen, onChoose, keep, children }: { title?: string; /** Keeps its place while there is nothing to count. */ keep?: boolean; /** Its name for a screen reader, when it has no title. */ label?: string; entries: LegendEntry[]; chosen: string | null; onChoose: (id: string | null) => void; children?: ReactNode }) {
+  if (entries.length === 0 && !children) return keep ? <div className="mt-2 h-[30px] lg:mt-3 lg:h-[33px]" /> : null;
   const inside = (entry: LegendEntry) => (
     <>
       <span aria-hidden="true" className={cn('h-3 w-3 shrink-0 rounded-[4px]', DOTS[entry.dot])} />
@@ -143,7 +145,7 @@ SideButton.displayName = 'SideButton';
  */
 export const StepButtons = ({ children, above, className }: { children: ReactNode; /** What a person has to have seen before they press. It is in sight whenever the buttons are. */ above?: ReactNode; className?: string }) => (
   <div data-testid="step-buttons" data-steps className={cn('sticky -bottom-4 z-10 -mb-4 mt-3 bg-background pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-3 before:h-3 before:bg-gradient-to-t before:from-background lg:-bottom-6 lg:-mb-6 lg:mt-5 lg:pb-6', className)}>
-    {above && <div className="mb-3 space-y-2 empty:hidden">{above}</div>}
+    {above && <div className="mb-2.5 space-y-1 empty:hidden lg:mb-3 lg:space-y-2">{above}</div>}
     <div data-row className="flex flex-wrap items-center justify-center gap-2.5">{children}</div>
   </div>
 );

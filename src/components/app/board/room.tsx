@@ -4,12 +4,14 @@ import { cn } from '@/lib/utils';
 export interface Room {
   width: number;
   height: number;
+  /** The height of the page. Only the window changes it. */
+  page: number;
   /** Whether the window is small, as in the accepted design for 800 by 600. The same width as `lg:`. */
   small: boolean;
 }
 
 /** Where nothing is laid out, as in a unit test. */
-const USUAL: Room = { width: 936, height: 320, small: false };
+const USUAL: Room = { width: 936, height: 320, page: 0, small: false };
 const LEAST = 166;
 /** Two rows of icons, and the edge of a third. */
 const LEAST_TIGHT = 116;
@@ -26,7 +28,7 @@ const heightWithMargins = (element: Element) => {
  * A page of one column that fits its window. The child marked `data-tray` gets what the others leave
  * over, so that the heading, the apps and the button are in sight together at each size.
  */
-export function Column({ children, className, tight = false, ...props }: HTMLAttributes<HTMLDivElement> & { /** In a small window the tray gives up room, because what stands below it needs an answer. */ tight?: boolean }) {
+export function Column({ children, className, tight = false, top = false, ...props }: HTMLAttributes<HTMLDivElement> & { /** In a small window the tray gives up room, because what stands below it needs an answer. */ tight?: boolean; /** The heading keeps its place while what stands below it changes. */ top?: boolean }) {
   const outer = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<Room>(USUAL);
@@ -43,8 +45,8 @@ export function Column({ children, className, tight = false, ...props }: HTMLAtt
     // A control that gets the focus stops above the buttons, which lie over the lower part of a long page.
     outer.current.style.scrollPaddingBottom = `${(inner.querySelector<HTMLElement>('[data-steps]')?.offsetHeight ?? 0) + 16}px`;
     const small = window.innerWidth < 1024;
-    const next = { width: inner.clientWidth, height: Math.max(tight && small ? LEAST_TIGHT : LEAST, Math.floor(free)), small };
-    setRoom((now) => (now.width === next.width && now.height === next.height && now.small === next.small ? now : next));
+    const next = { width: inner.clientWidth, height: Math.max(tight && small ? LEAST_TIGHT : LEAST, Math.floor(free)), page: outer.current.clientHeight, small };
+    setRoom((now) => (now.width === next.width && now.height === next.height && now.page === next.page && now.small === next.small ? now : next));
   }, [tight]);
 
   useLayoutEffect(measure);
@@ -75,7 +77,7 @@ export function Column({ children, className, tight = false, ...props }: HTMLAtt
   return (
     <RoomContext.Provider value={room}>
       <div {...props} ref={outer} onFocusCapture={(event) => { last.current = event.target; off.current = null; }} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-4 pt-3 lg:pb-6 lg:pt-4', className)}>
-        <div ref={column} className="mx-auto my-auto w-full max-w-[940px]">{children}</div>
+        <div ref={column} className={cn('mx-auto w-full max-w-[940px]', !top && 'my-auto')}>{children}</div>
       </div>
     </RoomContext.Provider>
   );

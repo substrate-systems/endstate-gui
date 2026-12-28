@@ -44,6 +44,7 @@ import { joinLocalPath } from './lib/local-path';
 import {
   isConfigMigrationEvent,
   isConfigResolutionEvent,
+  isInstalledAppEvent,
   isItemEvent,
   isArtifactEvent,
   isPhaseEvent,
@@ -56,6 +57,7 @@ import {
   type StreamingEvent,
 } from './lib/streaming-events';
 import { waitOf } from './lib/ask-engine';
+import { forgetPrograms, noteProgram } from './lib/known-apps';
 import { waitingLine } from './lib/manage-model';
 import { answerOf } from './lib/setup-look';
 import { scopeArgs } from './lib/setup-scope';
@@ -67,7 +69,6 @@ import { loadSidebarVisible, saveSidebarVisible } from './lib/ui-mode';
 import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow, type SetupPreviewOptions } from './components/app/intent';
 import type { CaptureResult } from './components/app/intent/save-flow';
 import { FlowTools } from './components/app/board/flow-bar';
-import { askOtherSystem, otherSystemsOf, type OtherSystem } from './lib/other-system';
 import { folderInWords, isOnOwnDisk } from './lib/save-name';
 import { ManageScreen } from './components/app/manage';
 import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
@@ -79,7 +80,7 @@ import { getProfilesDirectory, ensureDirectory, isLinuxRuntime, isTauriRuntime, 
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
 import { moduleNamesOf, needsModuleNames } from './lib/setup-settings';
-import { checkApplyActions, checkPreview, readSetupPlan } from './lib/restore-entries';
+import { checkApplyActions, checkPreview, readSetupPlan, setupPlanOf } from './lib/restore-entries';
 import { readProfilePackages } from './lib/profile-packages';
 import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
@@ -164,7 +165,7 @@ import { friendlyBackupError } from './lib/backup-errors';
 import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
-import { joinAppActions, joinAppEvents, rowFinder } from './lib/join-apps';
+import { joinAppActions, joinAppEvents, rowFinder, warningsApart } from './lib/join-apps';
 import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
 import { PushProgressDialog } from './components/app/backup/push-progress-dialog';
 import { isBackupChunkEvent } from './lib/streaming-events';
@@ -671,6 +672,8 @@ function AppContent() {
   const [showDeleteProfileModal, setShowDeleteProfileModal] = useState(false);
   const [deleteProfilePath, setDeleteProfilePath] = useState('');
   const [deleteProfileName, setDeleteProfileName] = useState('');
+  // What the page does when the person says yes, before the file goes.
+  const onProfileGoes = useRef<(() => void) | undefined>(undefined);
   
   
   // Saved runs for the Reports page; 'unreadable' when the Runs folder could not be read.
@@ -796,8 +799,8 @@ function AppContent() {
   const refreshProfiles = async (): Promise<DiscoveredProfile[]> => {
     const isCurrent = startProfileLoad();
     const dir = await loadProfilesDirectory(isCurrent);
-    if (!dir || !isCurrent()) return [];
-    setProfilesDirectory(dir);
+    if (!dir) return [];
+    if (isCurrent()) setProfilesDirectory(dir);
     return loadDiscoveredProfiles(dir, isCurrent);
   };
 
@@ -806,9 +809,16 @@ function AppContent() {
    * of the same one. The link goes to the save in the list: the engine writes a folder, and the save is in it.
    */
   const linkRestored = async (writtenTo: string, backupId: string, isWhole: boolean) => {
-    const save = (await refreshProfiles()).find(({ path }) => path === writtenTo || isBelow(path, writtenTo));
-    const linked = isWhole ? (save ? profileKeyFor(save) : writtenTo) : null;
-    updateSettings((current) => ({ profileBackupIds: linkAfterRestore(current.profileBackupIds, writtenTo, backupId, linked) }));
+    const saves = await refreshProfiles();
+    // The engine names the folder without its links, and the list names it the way that the settings do.
+    const paths = [writtenTo, ...saves.map(({ path }) => path)];
+    const [place, ...places] = await invoke<string[]>('real_paths', { paths }).catch(() => paths);
+    const there = saves.filter((_, i) => places[i] === place || isBelow(places[i], place)).map(profileKeyFor);
+    const linked = isWhole ? (there[0] ?? writtenTo) : null;
+    updateSettings((current) => {
+      const others = there.reduce((links, key) => linkAfterRestore(links, key, backupId, null), current.profileBackupIds);
+      return { profileBackupIds: linkAfterRestore(others, writtenTo, backupId, linked) };
+    });
   };
 
   const finishProfileImport = async (
@@ -1304,6 +1314,8 @@ function AppContent() {
   const handleDeleteProfile = async () => {
     if (!deleteProfilePath) return;
     const name = deleteProfileName;
+    onProfileGoes.current?.();
+    onProfileGoes.current = undefined;
 
     try {
       const deletedProfile = profiles.find((profile) => profile.path === deleteProfilePath);
@@ -1978,6 +1990,7 @@ function AppContent() {
     // Track capture live activity via NDJSON events
     const overviewCaptureEvents: AppEvent[] = [];
     let overviewCapturePhase: EnginePhase = 'capture';
+    forgetPrograms();
     
     const captureResult = await runEngineStreaming(
       settings,
@@ -1992,6 +2005,8 @@ function AppContent() {
       {
         enableNdjsonEvents: true,
         onNdjsonEvent: (ndjsonEvent: StreamingEvent) => {
+          // These come while the run waits, so they say nothing about the wait.
+          if (isInstalledAppEvent(ndjsonEvent)) return noteProgram(ndjsonEvent);
           followWait(ndjsonEvent);
           if (isPhaseEvent(ndjsonEvent)) {
             overviewCapturePhase = ndjsonEvent.phase;
@@ -2204,7 +2219,9 @@ function AppContent() {
       : undefined;
     const ownWord = manifestEntriesWord(state.capabilities?.data);
     const scopeOfPreview = scope ? scopeArgs(scope, 'apply') : [];
-    const setupPlan = knownFile ?? await readSetupPlan(settings, profilePath, savedChoices?.path);
+    // Each command looks at the whole computer, so one that says it all is enough.
+    const isOneLook = !knownFile && state.capabilities?.data?.features?.previewNetworkPaths === true;
+    const setupPlan = knownFile ?? (isOneLook ? undefined : await readSetupPlan(settings, profilePath, savedChoices?.path));
 
     setIsRunning(true);
     setRunLogs('');
@@ -2229,7 +2246,7 @@ function AppContent() {
     // A preview is always a dry run, so its rows start in the plan phase.
     let previewPhase: EnginePhase = 'plan';
 
-    const previewArgs = ['--profile', profilePath, '--dry-run', '--show-left-out', '--expect-manifest-hash', setupPlan.manifestHash];
+    const previewArgs = ['--profile', profilePath, '--dry-run', '--show-left-out', ...(setupPlan ? ['--expect-manifest-hash', setupPlan.manifestHash] : [])];
     if (savedChoices?.path) previewArgs.push('--choices', savedChoices.path);
     previewArgs.push(...scopeOfPreview);
 
@@ -2261,7 +2278,7 @@ function AppContent() {
               reason: appEvent.reason,
             });
             throttledSetProgress('setup', {
-              message: 'Evaluating changes',
+              message: 'Looking at this computer',
               detail: `${uiStatus.longLabel}: ${plainName(ndjsonEvent.name, ndjsonEvent.id)}`
             });
           }
@@ -2281,8 +2298,8 @@ function AppContent() {
     const envelopeData = applyResult.envelope?.data;
     const previewSuccess = applyResult.envelope?.success === true;
     const previewError = applyResult.envelope?.error;
-    const hasConfigTerminalData = (envelopeData?.configResolutions?.length ?? 0) > 0;
-    // A preview that failed can have settings to show, and no apps.
+    // A preview that failed can have settings to show, and no apps. Without the hash of the file its error is all there is.
+    const hasConfigTerminalData = (envelopeData?.configResolutions?.length ?? 0) > 0 && (!!setupPlan || !!envelopeData?.manifest?.hash);
     const answered = previewSuccess || !hasConfigTerminalData ? envelopeData : { ...envelopeData, actions: envelopeData?.actions ?? [] };
     let inspection;
     if (!knownFile && (previewSuccess || hasConfigTerminalData) && state.capabilities?.data?.features?.profileInspection === true) {
@@ -2295,7 +2312,7 @@ function AppContent() {
       }
     }
     const answer = previewSuccess || hasConfigTerminalData ? answerOf(answered, knownFile ?? {
-      ...setupPlan,
+      ...(setupPlan ?? setupPlanOf(answered ?? {})),
       ownWord,
       moduleNames: moduleNamesOf(envelopeData ?? {}, inspection),
       savedApps: inspection?.apps,
@@ -2778,7 +2795,7 @@ function AppContent() {
       staying: envelopeData?.staying,
       unread: envelopeData?.unread,
       homeManager: envelopeData?.homeManager,
-      warnings: envelopeData?.warnings,
+      warnings: warningsApart(envelopeData?.warnings, rows),
       outcome,
       stateRunId: envelopeData?.stateRunId,
       settings: envelopeData?.settings,
@@ -3125,10 +3142,6 @@ function AppContent() {
               }
               onStartCapture={() => captureForSave()}
               onCaptureWithout={captureForSave}
-              onAskOtherSystems={engineSupportsCommandFlag(state.capabilities?.data, 'plan', '--target')
-                ? async (file) => (await Promise.all(otherSystemsOf(hostOs).map((system) => askOtherSystem(settings, file, system).catch(() => null))))
-                    .filter((system): system is OtherSystem => system !== null)
-                : undefined}
               folder={saveFolder && folderInWords(saveFolder)}
               choosesFolder={isTauriRuntime()}
               onIsTaken={isTauriRuntime() ? async (fileName) => {
@@ -3340,9 +3353,9 @@ function AppContent() {
               onFileDrop={handleFileDrop}
               onUnsupportedFiles={showUnsupportedProfileFiles}
               profileImportActive={isProfileImporting}
-              nativeDragAccepted={nativeDragAccepted}
               onBrowse={isTauriRuntime() ? handleBrowseFiles : undefined}
-              onDeleteProfile={(path: string, displayName: string) => {
+              onDeleteProfile={(path: string, displayName: string, onGoes?: () => void) => {
+                onProfileGoes.current = onGoes;
                 setDeleteProfilePath(path);
                 setDeleteProfileName(displayName);
                 setShowDeleteProfileModal(true);
@@ -3363,7 +3376,7 @@ function AppContent() {
                 setLiveCounters({ installed: 0, alreadyPresent: 0, skipped: 0, failed: 0 });
                 setOverviewRunningAction('setup');
                 setOverviewActionStatus('setup', 'running');
-                setOverviewActionProgress('setup', { message: 'Evaluating changes' });
+                setOverviewActionProgress('setup', { message: 'Looking at this computer' });
                 try {
                   const result = await handlePreviewFromOverview(profile, previewOptions);
                   setOverviewActionStatus('setup', result.success === false ? 'error' : 'success');
@@ -3381,7 +3394,7 @@ function AppContent() {
                 setLiveCounters({ installed: 0, alreadyPresent: 0, skipped: 0, failed: 0 });
                 setOverviewRunningAction('setup');
                 setOverviewActionStatus('setup', 'running');
-                setOverviewActionProgress('setup', { message: 'Applying setup...' });
+                setOverviewActionProgress('setup', { message: 'Getting ready' });
                 try {
                   const run = () => handleApplyFromOverview(profile, restoreOptions);
                   const result = await (settings.dryRunEnabled ? run() : whileWorkChanges('apply', run));
@@ -3464,6 +3477,7 @@ function AppContent() {
             <ManageScreen
               settings={settings}
               open={currentPage === 'manage'}
+              atStart={currentPage === 'landing'}
               canLookForUpdates={engineHasCommand(state.capabilities?.data, 'updates')}
               canUpdate={engineHasCommand(state.capabilities?.data, 'install-updates')}
               keepsSaves={engineHasCommand(state.capabilities?.data, 'saves')}
@@ -4434,7 +4448,7 @@ function AppContent() {
         </ScreenBoundary>
       </AppShell>
 
-      <NativeProfileDropFeedback visible={nativeDragAccepted && currentPage !== 'setup'} />
+      <NativeProfileDropFeedback visible={nativeDragAccepted} />
 
       <CommandPalette
         open={commandPaletteOpen}

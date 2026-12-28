@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { renderWithProviders, screen } from '../../../test/test-utils';
+import { looks } from '../../../test/fake-look';
+import { openSetup } from '../../../test/setup-flow';
+import { renderWithProviders, screen, userEvent } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 import type { BackupListItem } from '../../../types';
 import type { DiscoveredProfile } from '../../../file-discovery';
@@ -118,16 +120,13 @@ describe('SetupFlow — cloud-backed badge', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows backup version count and relative time inline in the badge text', () => {
+  it('says on the row when it was backed up, and behind "About this save" how many versions there are', async () => {
     renderWithProviders(
-      <SetupFlow {...baseProps} cloudBackupIndex={makeIndex(['work-laptop'])} />,
+      <SetupFlow {...baseProps} onPreview={looks(() => ({ dryRun: true, appEvents: [], actions: [{ id: 'notes', ref: 'Example.Notes', name: 'Notes', driver: 'winget', status: 'to_install' }] }))} cloudBackupIndex={makeIndex(['work-laptop'])} />,
     );
-
-    const badge = screen.getByTestId('profile-card-work-laptop-cloud-badge');
-    expect(badge.textContent).toContain('Backed up');
-    expect(badge.textContent).toContain('2 versions');
-    // formatRelativeTime() output varies with wall-clock; just assert "ago"
-    // is present (covers minutes/hours/days) or "yesterday" / "just now".
-    expect(badge.textContent).toMatch(/ago|yesterday|just now/);
+    expect(screen.getByTestId('profile-card-work-laptop-cloud-badge')).toHaveTextContent(/^Backed up 10 May/);
+    await openSetup('work-laptop');
+    await userEvent.click(await screen.findByRole('button', { name: 'About this save' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Online2 versions, backed up 10 May');
   });
 });

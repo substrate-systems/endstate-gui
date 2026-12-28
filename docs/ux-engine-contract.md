@@ -210,6 +210,13 @@ names the rules that a screen depends on, so that a change there is made here to
 - An older engine ignores what it does not know, and does more than the person
   asked for. So before the app sends an option that an engine can lack, it looks
   for it in `commands.<command>.flags` of `capabilities`.
+- With `features.previewNetworkPaths`, `apply --dry-run --show-left-out` says all
+  that `plan` says of a setup. The app then opens a save with that one command,
+  without a list and without `--enable-restore`. An older engine gets `plan` first.
+- `updates` sends an `updates` event for each package manager that has answered,
+  with the rows of the answer and with the names of those that still look. The
+  app shows these rows at once and can give them to `install-updates`. The answer
+  replaces them. Without these events the app waits for the answer.
 - A value from a setup or a save reaches an option only through a function that
   refuses a comma or an option in it: `buildOnlyFlagValue`, `buildRestoreFilterValue`
   and `isModuleId`.
@@ -334,7 +341,7 @@ The engine sends the code as a state or a choice, and not as the cause of
 something. A code of its own says the cause:
 
 `action_required`, `fail`, `left_out`, `may_be_left_out`, `nix_user`,
-`no_match`, `no_save`, `not_held`, `not_in_profile`, `not_needed`, `present`,
+`no_save`, `not_held`, `not_in_profile`, `present`,
 `rollback_failed`, `rolled_back`, `skip`, `skipped`, `to_install`, `two_copies`,
 `with_endstate`, `would_configure`
 <!-- codes without a sentence -->

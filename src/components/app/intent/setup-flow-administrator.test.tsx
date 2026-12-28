@@ -111,7 +111,7 @@ describe('a program that needs the administrator password', () => {
     expect(screen.getByRole('button', { name: 'Snap, to get yourself, needs the administrator password' })).toBeVisible();
     expect(screen.getByText('“Glass” needs the administrator password. Press “Snap” to see how you install it.')).toBeVisible();
     await install();
-    expect(await screen.findByRole('heading', { name: 'Installing 1 app' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Setting up this computer' })).toBeVisible();
     expect(screen.getByText('“Glass” needs the administrator password. You install it yourself after this setup, and Endstate shows you how.')).toBeVisible();
     end();
     expect(await screen.findByTestId('setup-result')).toHaveTextContent(step('glass'));

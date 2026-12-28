@@ -12,7 +12,7 @@ const NAMED = 3;
 /** The apps that "Update all" leaves out, and why. */
 export function LeftOutLine({ groups }: { groups: LeftOut[] }) {
   return (
-    <p data-testid="manage-left-out" className="-my-1 max-w-[720px] break-words text-center text-[13px] leading-4 lg:my-0 text-muted-foreground">
+    <p data-testid="manage-left-out" className="mx-auto mt-2 max-w-[720px] break-words text-center text-[13px] leading-4 text-muted-foreground">
       {groups.map((group) => <Group key={group.why} {...group} />)}
     </p>
   );

@@ -268,6 +268,12 @@ export function startProblems({ name, asked, ended, code, signal, says = '' }) {
   return ended ? [] : [`${name} did not end when it was asked to`];
 }
 
+// The processes that a starter opened and left: new ones whose program has the last part of its name in its file name.
+export function openedBy(id, before, now) {
+  const name = id.split('.').pop().toLowerCase();
+  return now.filter(({ pid, says }) => !before.includes(pid) && says.split('\0')[0].split('/').pop().toLowerCase().startsWith(name)).map(({ pid }) => pid);
+}
+
 // `flatpaks`: what the setup brought. `entries`: the new ones of the menu, as `{ id, command }`.
 export function menuProblems(flatpaks, entries) {
   const opens = entries.filter(({ command }) => command).map(({ id }) => id);
@@ -287,9 +293,6 @@ export function menuCommand(entry) {
 
 // `found`: for each program the names on the screen that fit it.
 export const foundProblems = (programs, found) => (programs.length === 0 ? ['the plan has no program'] : programs.flatMap(({ winget }, at) => (found[at]?.length === 1 ? [] : [timesProblem(winget, found[at]?.length ?? 0)])));
-
-// `line`: what the screen says below the apps about Linux. At least one program has to come there.
-export const linuxProblems = (line) => (/\b[1-9]\d* installs? by (itself|themselves)\b/.test(line ?? '') ? [] : [`about Linux the screen does not say what installs by itself. It says: ${line || 'nothing'}`]);
 
 // `contents`: the line below the name of the file. `sections`: the titles on the same page.
 export function receiptProblems(contents, sections, count) {

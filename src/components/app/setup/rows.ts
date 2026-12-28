@@ -5,6 +5,7 @@
 
 import type { BoardItem, Look } from '../board/item';
 import type { LegendEntry } from '../board/parts';
+import { partsLast } from '@/lib/app-part';
 import { quotedName } from '@/lib/setup-text';
 
 /** The state of an app. Each app has exactly one, before a run and after it. */
@@ -79,7 +80,12 @@ export interface SetupRow {
   key: string;
   name: string;
   icon?: string;
+  maker?: string;
+  /** What the app is, in one line. */
+  description?: string;
   what?: string;
+  /** No app of a person, but a part of the system or of other programs. */
+  part?: boolean;
   group: SetupGroup;
   /** The group before the person chose. In the list the app keeps its place there, whatever they tick. */
   home?: SetupGroup;
@@ -157,7 +163,7 @@ export function legendOf(rows: readonly SetupRow[], keep: SetupGroup | null = nu
 const byName = (a: SetupRow, b: SetupRow) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
 
 export const trayOrder = (rows: readonly SetupRow[]): SetupRow[] =>
-  GROUP_IDS.flatMap((group) => rows.filter((row) => row.group === group).sort(byName));
+  partsLast(GROUP_IDS.flatMap((group) => rows.filter((row) => row.group === group).sort(byName)), ({ part }) => part);
 
 export const listOrder = (rows: readonly SetupRow[]): SetupRow[] => [...rows].sort(byName);
 
@@ -268,6 +274,9 @@ export const tickLabel = (row: SetupRow, name = quotedName(row.name)): string =>
   return ['self', 'setup', 'here'].includes(placeOf(row)) ? `Keep ${name} in this setup` : `Install ${name}`;
 };
 
+/** An app with those that come with it, as a person hears them. */
+export const spokenNames = ({ name, also }: { name: string; also?: ReadonlyArray<{ name: string }> }): string => [name, also?.length ? `with ${also.map((other) => quotedName(other.name)).join(', ')}` : ''].filter(Boolean).join(', ');
+
 export function boardItem(row: SetupRow): BoardItem {
   const { one, look } = GROUPS[row.group];
   // The tile says what the person needs for it, and its card says how.
@@ -277,7 +286,7 @@ export function boardItem(row: SetupRow): BoardItem {
     key: row.key, name: row.name, icon: row.icon, look,
     note: more ?? one.charAt(0).toUpperCase() + one.slice(1),
     iconNote: !more && replacement ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : undefined,
-    spoken: [row.name, row.also?.length ? `with ${row.also.map(({ name }) => quotedName(name)).join(', ')}` : '', one, more && lowerFirst(more), replacement, row.less?.text].filter(Boolean).join(', '),
+    spoken: [spokenNames(row), one, more && lowerFirst(more), replacement, row.less?.text].filter(Boolean).join(', '),
     tick: row.ticked === undefined ? undefined : { on: row.ticked, label: tickLabel(row) },
   };
 }

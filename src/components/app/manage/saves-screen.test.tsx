@@ -37,7 +37,7 @@ function open(saves: SaveScene | undefined, { scene = 'usual', slow = false, ...
   globals.__ENDSTATE_E2E_SAVES__ = saves;
   globals.__ENDSTATE_E2E_STEPS__ = slow;
   const props: ManageScreenProps = {
-    settings: {} as AppSettings, open: true, canLookForUpdates: true, canUpdate: false, keepsSaves: saves !== undefined, save: 'C:/saves/example.zip', saveMark: '',
+    settings: {} as AppSettings, open: true, atStart: false, canLookForUpdates: true, canUpdate: false, keepsSaves: saves !== undefined, save: 'C:/saves/example.zip', saveMark: '',
     dailyCheck: null, saveSwitch: saves ? SWITCH : null, onChecked: vi.fn(), onRunning: vi.fn(), onRestarts: vi.fn(), history: false, onHistory: vi.fn(), onSave: vi.fn(), onBack: vi.fn(), ...more,
   };
   const { rerender } = renderWithProviders(<ManageScreen {...props} />);

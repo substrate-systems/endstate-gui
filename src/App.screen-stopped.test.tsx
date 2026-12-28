@@ -17,11 +17,11 @@ vi.mock('./components/app/setup/setup-board', async (load) => {
     return real.SetupBoard(props);
   } };
 });
-vi.mock('./components/app/setup/setup-progress', async (load) => {
-  const real = await load<typeof import('./components/app/setup/setup-progress')>();
-  return { ...real, SetupProgress: (props: Parameters<typeof real.SetupProgress>[0]) => {
+vi.mock('./components/app/setup/setup-work', async (load) => {
+  const real = await load<typeof import('./components/app/setup/setup-work')>();
+  return { ...real, runWork: (run: Parameters<typeof real.runWork>[0]) => {
     if (faults.progress) throw new Error('a fault during the run');
-    return real.SetupProgress(props);
+    return real.runWork(run);
   } };
 });
 vi.mock('./components/layout/command-palette', async (load) => {

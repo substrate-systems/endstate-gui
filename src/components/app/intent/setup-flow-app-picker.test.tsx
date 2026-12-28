@@ -412,8 +412,8 @@ describe('SetupFlow — apps that share an id', () => {
   it('shows the name, the source and the version of each, one under the other', async () => {
     await open(editor, addons);
 
-    expect(factsOf('Editor')).toEqual(['Package: Example.Editor', 'Source: winget', 'Version: 2.1']);
-    expect(factsOf('Editor add-ons')).toEqual(['Package: Example.Addons', 'Source: example-feed', 'Version: 1.4', 'Goes with “Editor”']);
+    expect(factsOf('Editor')).toEqual(['Source: winget', 'Version: 2.1', 'Package: Example.Editor']);
+    expect(factsOf('Editor add-ons')).toEqual(['Source: example-feed', 'Version: 1.4', 'Goes with “Editor”', 'Package: Example.Addons']);
   });
 
   it('shows a long version in full', async () => {

@@ -3,13 +3,11 @@ import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { elsewhereFact, type OtherSystem } from '@/lib/other-system';
 import type { KnownRow } from '@/lib/save-known';
 import { Picture } from '../board/picture';
 
 interface SaveCardProps {
   row: KnownRow;
-  otherSystems: OtherSystem[];
   onToggle: (row: KnownRow) => void;
   onToggleSettings: (row: KnownRow) => void;
   onToggleKept: (row: KnownRow) => void;
@@ -49,7 +47,7 @@ function Choice({ label, note, shared, on, isSome, onChange }: { label: string; 
 }
 
 /** One app beside its tile: what the save holds of it, and what the person can leave out. */
-export function SaveCard({ row, otherSystems, onToggle, onToggleSettings, onToggleKept, anchor, onClose }: SaveCardProps) {
+export function SaveCard({ row, onToggle, onToggleSettings, onToggleKept, anchor, onClose }: SaveCardProps) {
   const isApp = row.kind === 'app';
   const inSave = row.state === 'in';
   const about = [row.maker, row.version].filter(Boolean).join(', ');
@@ -63,12 +61,6 @@ export function SaveCard({ row, otherSystems, onToggle, onToggleSettings, onTogg
   if (isApp && row.foundBy) facts.push(['Found by', row.foundBy]);
   if (row.package && row.package !== row.name) facts.push(['Package', row.package]);
   if (row.kind === 'settings-only') facts.push(['Used by', 'Not known. Endstate names no app of this list.']);
-  for (const system of otherSystems) {
-    if (!isApp) continue;
-    const there = elsewhereFact(system, row.manifestId);
-    facts.push([`On ${system.name}`, there.app]);
-    if (holds && there.settings) facts.push(['Its settings there', there.settings]);
-  }
 
   return (
     <AnchoredDialog open onClose={onClose} anchor={anchor} className="tone-save w-[372px] p-5">

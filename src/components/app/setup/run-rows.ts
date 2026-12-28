@@ -13,6 +13,7 @@ import { CLASH, type SetupAnswer, type SetupScreen } from '@/lib/setup-look';
 import { FIRST_START, FIRST_START_SAYS, folderNotes, folderNoteText, START_REASONS, STAYS_SAVED, twinsIn, versionQuestions, versionsAfter, type FolderNote } from '@/lib/saved-versions';
 import { causeSaid } from '@/lib/engine-sentence';
 import { restoresAny } from '@/lib/setup-scope';
+import { sourceName } from '@/lib/source-names';
 import { fitAdvice, knownReason, nextStep, reasonText } from '@/lib/setup-reasons';
 import { warningWords } from '@/lib/engine-warnings';
 export { heldFile } from '@/lib/engine-warnings';
@@ -32,10 +33,11 @@ export function progressRows(rows: readonly AppRow[], events: readonly AppEvent[
   // An app that comes with another one is passed, which says nothing of how far that other one is.
   const told = events.filter(({ reason }) => reason !== 'duplicate_package');
   const last = new Map([...rowsOfEvents(told, comes.map(({ action }) => action))].map(([event, action]) => [action, event]));
-  return comes.map(({ key, name, icon, action }) => {
+  const at = new Map(told.map((event, i) => [event, i]));
+  return comes.map(({ key, name, icon, also, action }) => {
     const event = last.get(action);
     const state = (event && STATES[deriveStatusKey(event)]) ?? 'waiting';
-    return { key, name, icon, state, word: state === 'busy' ? 'Installing' : state === 'failed' ? event?.secondary : undefined };
+    return { key, name, icon, also, state, at: event && at.get(event), word: state === 'done' ? (event!.statusKey === 'present' ? 'Already here' : 'Installed') : state === 'busy' ? (action.driver ? `Installing from ${sourceName(action.driver)}` : 'Installing') : state === 'failed' ? event?.secondary : undefined };
   });
 }
 
@@ -555,7 +557,8 @@ export function resultRows(before: readonly AppRow[], answer: SetupAnswer, run: 
     const { action } = row;
     // The setup says which apps come with this one, also when the engine leaves them out of its answer.
     const also = row.also ?? beforeOf(row)?.also;
-    const base = { ...row, name: nameOf(row), ...(also ? { also } : {}), home: undefined, ticked: undefined, settings: settingsAfter(row, answer, run) };
+    const { icon, maker, description } = beforeOf(row) ?? row;
+    const base = { ...row, icon: row.icon ?? icon, maker: row.maker ?? maker, description: row.description ?? description, name: nameOf(row), ...(also ? { also } : {}), home: undefined, ticked: undefined, settings: settingsAfter(row, answer, run) };
     if (['installed', 'present'].includes(action.status) && entriesOf(action).some(({ rebootRequired }) => rebootRequired)) return { ...base, group: 'restart', word: RESTART };
     if (action.status === 'installed') return { ...base, group: 'installed' };
     if (action.addedOnFailure && !run.dryRun) return { ...base, group: 'flawed', word: PROBLEM };

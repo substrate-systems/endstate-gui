@@ -5,6 +5,9 @@ import { formatCount } from '@/lib/pluralize';
 import { runningLine, wantsSave } from '@/lib/update-words';
 import { leftIn, type UpdateRun } from '@/lib/use-update-run';
 import { cn } from '@/lib/utils';
+import { GoButton as Main, SideButton as Other } from '../board/parts';
+
+const Quiet = (props: ButtonProps) => <Button variant="link" size="inline" className="text-sm font-normal text-muted-foreground hover:text-foreground" {...props} />;
 
 /** A question of the system may be over already, so it does not look like a warning. */
 const TONE = {
@@ -13,42 +16,53 @@ const TONE = {
   look: 'rounded-xl border border-warning/50 bg-warning/10 px-3.5 py-2 font-medium',
 };
 
-const Main = ({ className, ...props }: ButtonProps) =>
-  <Button className={cn('rounded-full bg-manage-solid px-6 text-white ring-0 hover:bg-manage-solid/90', className)} {...props} />;
-const Other = ({ className, ...props }: ButtonProps) => <Button variant="secondary" className={cn('rounded-full px-5', className)} {...props} />;
-
 function Foot({ children }: { children: ReactNode }) {
-  return <div data-testid="manage-actions" className="flex min-h-10 flex-wrap items-center justify-center gap-x-3 gap-y-2">{children}</div>;
+  return <div data-testid="manage-actions" className="mt-3 flex min-h-11 flex-wrap items-center justify-center gap-x-3 gap-y-2 lg:mt-4 lg:min-h-12">{children}</div>;
 }
 
 interface UpdateFootProps {
   /** How many apps can be updated. */
   count: number;
   onUpdate: () => void;
-  onPick: () => void;
+  /** Without a save of this computer. */
+  onSave?: () => void;
 }
 
-export function UpdateFoot({ count, onUpdate, onPick }: UpdateFootProps) {
+const SaveToo = ({ onSave }: Pick<UpdateFootProps, 'onSave'>) => onSave && <Other onClick={onSave}>Save this computer</Other>;
+
+export function UpdateFoot({ count, onUpdate, onSave }: UpdateFootProps) {
   return (
     <Foot>
       <Main onClick={onUpdate}>Update {formatCount(count, 'app')}</Main>
-      {count > 1 && <Other onClick={onPick}>Pick several</Other>}
+      <SaveToo onSave={onSave} />
     </Foot>
   );
 }
 
-interface PickFootProps extends UpdateFootProps {
+/** Nothing here waits for the person. */
+export const DoneFoot = ({ onDone, onSave }: Pick<UpdateFootProps, 'onSave'> & { onDone: () => void }) =>
+  <Foot><Main onClick={onDone}>Done</Main><SaveToo onSave={onSave} /></Foot>;
+
+interface PickFootProps {
+  /** How many apps can be updated. */
+  count: number;
   picked: number;
+  onUpdate: () => void;
+  onPick: () => void;
   onCancel: () => void;
 }
 
 export function PickFoot({ count, picked, onUpdate, onPick, onCancel }: PickFootProps) {
   return (
-    <Foot>
-      <Main disabled={picked === 0} onClick={onUpdate}>{picked === 0 ? 'Update' : `Update ${formatCount(picked, 'app')}`}</Main>
-      {picked < count && <Other onClick={onPick}>Pick all {count}</Other>}
-      <Other onClick={onCancel}>Cancel</Other>
-    </Foot>
+    <div data-testid="manage-actions">
+      <div className="mt-3 flex min-h-11 items-center justify-center lg:mt-4 lg:min-h-12">
+        <Main disabled={picked === 0} onClick={onUpdate}>{picked === 0 ? 'Update' : `Update ${formatCount(picked, 'app')}`}</Main>
+      </div>
+      <div className="mt-2.5 flex min-h-6 items-center justify-center gap-x-8 lg:mt-3">
+        {picked < count && <Quiet onClick={onPick}>Pick all {count}</Quiet>}
+        <Quiet onClick={onCancel}>Cancel</Quiet>
+      </div>
+    </div>
   );
 }
 

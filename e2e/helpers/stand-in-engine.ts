@@ -31,6 +31,8 @@ export async function installStandInEngine(
   await page.addInitScript(() => {
     const w = window as any;
     const envelopeOf = ({ data, error }: any) => ({ success: !error, ...(data ? { data } : {}), ...(error ? { error } : {}) });
+    // The app checks each field of this answer.
+    const inspected = (said: any) => ({ schemaVersion: '1.0', cliVersion: 'mock-1.0.0', command: 'profile', runId: 'r', timestampUtc: '2026-01-01T00:00:00Z', error: null, ...envelopeOf(said) });
     window.addEventListener('DOMContentLoaded', () => {
       const invoke = w.__TAURI__.core.invoke;
       w.__TAURI__.core.invoke = async (command: string, args: any) => {
@@ -42,7 +44,8 @@ export async function installStandInEngine(
     w.__ENDSTATE_MOCK_ENGINE__ = {
       runEndstateOnce: async (_settings: unknown, command: string, args: string[] = []) => {
         const said = await w.__answer(command, args);
-        return { success: !said.error, exitCode: said.error ? 1 : 0, stdout: JSON.stringify(envelopeOf(said)), stderr: '', envelope: envelopeOf(said) };
+        const envelope = command === 'profile' && args[0] === 'inspect' ? inspected(said) : envelopeOf(said);
+        return { success: !said.error, exitCode: said.error ? 1 : 0, stdout: JSON.stringify(envelope), stderr: '', envelope };
       },
       runEndstateStreaming: async (_settings: unknown, command: string, args: string[] = [], _onEvent: unknown, options: any) => {
         const said = await w.__answer(command, args);
