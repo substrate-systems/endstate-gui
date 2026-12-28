@@ -210,6 +210,7 @@ test('a program that its starter opened outside the sandbox is found, and an old
     { pid: 2, says: '/usr/lib/cog/cog-editor\0--new\0' },
     { pid: 3, says: 'grep\0cog\0' },
     { pid: 4, says: '' },
+    { pid: 5, says: '/usr/libexec/xdg-cog-portal\0' },
   ];
   assert.deepEqual(openedBy('org.example.Cog', [1], now), [2]);
 });
