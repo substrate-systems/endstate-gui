@@ -220,13 +220,12 @@ fn delete_file_silent(path: String) -> Result<(), String> {
     fs::remove_file(file_path).map_err(|e| format!("Failed to delete file: {}", e))
 }
 
-/// Clean up all files in the capture cache directory.
-/// Called on app startup to remove any leftover transient capture files.
+/// Removes the transient capture files of earlier runs, at the start of the app.
 ///
 /// # Returns
-/// * `Ok(())` - Cleanup completed (errors are logged but not fatal)
+/// The files that hold a recovery key. Those stay, and the app names them.
 #[tauri::command]
-fn cleanup_capture_cache() -> Result<(), String> {
+fn cleanup_capture_cache() -> Vec<String> {
     endstate_engine_core::cmd::cleanup_capture_cache()
 }
 

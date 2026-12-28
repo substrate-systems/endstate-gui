@@ -103,6 +103,7 @@ import { CopyButton } from './components/app/copy-button';
 import { copyText } from './lib/clipboard';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { LeaveGuard } from './components/leave-guard';
+import { unsavedRecoveryKeys } from './components/app/auth/auth-errors';
 import { AuthPane } from './components/app/auth/auth-pane';
 import {
   INITIAL_AUTH_SESSION_TRUTH,
@@ -1349,7 +1350,9 @@ function AppContent() {
     const initializeApp = async () => {
       // Clean up any leftover transient capture files from previous sessions. This goes before everything that waits:
       // later, the file of a capture that the person has just made could be among them.
-      invoke('cleanup_capture_cache').catch(() => {
+      invoke<string[] | null>('cleanup_capture_cache').then((keys) => {
+        if (keys?.length) showToast(unsavedRecoveryKeys(keys), 'warning', { id: 'unsaved-recovery-key', stays: true });
+      }).catch(() => {
         // Ignore cleanup errors - best effort only
       });
 

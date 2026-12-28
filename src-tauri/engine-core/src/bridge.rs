@@ -540,10 +540,9 @@ async fn handle_invoke(
                 Err(e) => err_response(e),
             }
         }
-        "cleanup_capture_cache" => match crate::cmd::cleanup_capture_cache() {
-            Ok(()) => ok_response(serde_json::json!(null)),
-            Err(e) => err_response(e),
-        },
+        "cleanup_capture_cache" => {
+            ok_response(serde_json::json!(crate::cmd::cleanup_capture_cache()))
+        }
         "stage_save_file" => {
             let source_path = text_arg(&req.args, "sourcePath", "source_path");
             let profiles_dir = text_arg(&req.args, "profilesDir", "profiles_dir");

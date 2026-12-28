@@ -78,7 +78,7 @@ describe('SubscriptionBanner', () => {
 
     renderWithProviders(<SubscriptionBanner status="grace" graceEndsAt={graceEndsAt} />);
 
-    expect(screen.getByText(`New backups are paused. Update your payment by ${date} to keep your subscription.`)).toBeInTheDocument();
+    expect(screen.getByText(`New backups are paused. You can still restore the ones you have. Update your payment by ${date} to keep your subscription.`)).toBeInTheDocument();
   });
 
   it.each([undefined, 'invalid'])('shows payment guidance when the deadline is %s', (graceEndsAt) => {

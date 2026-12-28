@@ -100,7 +100,7 @@ export function SubscriptionBanner({
         title="Payment failed"
         description={
           deadline
-            ? `New backups are paused. Update your payment by ${deadline} to keep your subscription.`
+            ? `New backups are paused. You can still restore the ones you have. Update your payment by ${deadline} to keep your subscription.`
             : 'Update your payment to resume backups.'
         }
         action={
