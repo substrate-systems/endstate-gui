@@ -12,6 +12,8 @@ export interface FoundApp {
   /** What its package manager calls it. */
   ref?: string;
   icon?: string;
+  /** No app of a person, see `app-part`. */
+  part?: boolean;
 }
 
 export interface AppsSoFar {
@@ -57,8 +59,11 @@ export function appsSoFar(known: KnownApps, programs: ReadonlyMap<string, string
   const came = found.slice(0, shown);
   const comes = shown < found.length;
   const newest = came[came.length - 1];
-  const item = ({ key, name, icon, ref }: FoundApp, look: BoardItem['look']): BoardItem =>
-    ({ key, name, spoken: name, look, icon: icon ?? iconOf({ refs: [ref], name }) ?? programs.get(name) });
+  const parts = new Set<string>();
+  const item = ({ key, name, icon, ref, part }: FoundApp, look: BoardItem['look']): BoardItem => {
+    if (part || isPart(undefined, name)) parts.add(key);
+    return { key, name, spoken: name, look, icon: icon ?? iconOf({ refs: [ref], name }) ?? programs.get(name) };
+  };
   const lookOf = (app: FoundApp): BoardItem['look'] => (comes && app === newest ? 'busy' : 'plain');
 
   let items: BoardItem[];
@@ -67,13 +72,13 @@ export function appsSoFar(known: KnownApps, programs: ReadonlyMap<string, string
     const byName = new Map(came.map((app) => [lower(app.name), app]));
     const here = new Set([...programs.keys()].map(lower));
     const used = new Set<FoundApp>();
-    items = known.apps.map(({ source, ref, name, icon }) => {
+    items = known.apps.map(({ source, ref, name, icon, part }) => {
       const app = byRef.get(lower(ref)) ?? byName.get(lower(name));
       if (app && !used.has(app)) {
         used.add(app);
-        return item({ ...app, icon: app.icon ?? icon }, lookOf(app));
+        return item({ ...app, icon: app.icon ?? icon, part }, lookOf(app));
       }
-      return item({ key: `known:${source}:${ref}`, ref, name, icon }, came.length === 0 && here.has(lower(name)) ? 'plain' : 'wait');
+      return item({ key: `known:${source}:${ref}`, ref, name, icon, part }, came.length === 0 && here.has(lower(name)) ? 'plain' : 'wait');
     });
     items.push(...came.filter((app) => !used.has(app)).map((app) => item(app, lookOf(app))));
   } else if (found.length > 0) {
@@ -84,7 +89,7 @@ export function appsSoFar(known: KnownApps, programs: ReadonlyMap<string, string
     items = [...programs].map(([name, icon]) => ({ key: `program:${name}`, name, icon })).sort(byName).map((app) => item(app, 'plain'));
   }
   return {
-    items: partsLast(items, ({ name }) => isPart(name)),
+    items: partsLast(items, ({ key }) => parts.has(key)),
     slots: known.apps.length > 0 ? items.length : all ? found.length : placesFor(Math.max(items.length, found.length)),
     found: came.length || null,
     newest: comes || !all ? newest?.name ?? null : null,

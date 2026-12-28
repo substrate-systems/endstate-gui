@@ -65,6 +65,18 @@ describe('opening Save', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Save 3 apps' })).toBeVisible();
   });
 
+  it('starts a new save without the search of the last one', async () => {
+    const onStartCapture = vi.fn().mockResolvedValueOnce(capture()).mockImplementation(never);
+    const { props, rerender } = await openSave({ onStartCapture });
+    await userEvent.setup().type(screen.getByRole('searchbox', { name: 'Find an app' }), 'mail');
+    expect(apps().some((tile) => tile.className.includes('opacity-20'))).toBe(true);
+    rerender(<SaveFlow {...props} open={false} />);
+    rested();
+    rerender(<SaveFlow {...props} asked={1} />);
+    await waitFor(() => expect(onStartCapture).toHaveBeenCalledTimes(2));
+    expect(apps().some((tile) => tile.className.includes('opacity-20'))).toBe(false);
+  });
+
   it('lets a look go that began before the person asked for a new save', async () => {
     const looks: Array<(result: ReturnType<typeof capture>) => void> = [];
     const onStartCapture = vi.fn(() => new Promise<ReturnType<typeof capture>>((resolve) => { looks.push(resolve); }));

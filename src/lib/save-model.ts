@@ -4,6 +4,7 @@
  */
 
 import type { CaptureConfigModule, CapturedApp, CaptureWarning, EndstateCaptureData } from '@/types';
+import { isPart } from './app-part';
 import { pngOnly } from './png-icon';
 import { appModuleKey, qualifiedModuleId, settingsKind, type SettingsKind } from './settings-kind';
 import { causeSaid, engineSentence } from './engine-sentence';
@@ -34,6 +35,8 @@ export interface SaveRow {
   preferences: readonly Preference[];
   /** The package that is on this computer. Absent for an app that no package manager has, and for settings. */
   package?: string;
+  /** No app of a person, see `app-part`. */
+  part?: boolean;
   source?: string;
   /** Where this computer has the app from. */
   foundBy?: string;
@@ -240,6 +243,7 @@ function readApp(app: CapturedApp): SaveRow {
     package: source && oneLine(packageOf(excludeId)), source,
     foundBy: [...new Set(managersOf([excludeId, ...names]).map(sourceName))].join(' and ') || 'Its program, not a package manager',
     maker: oneLine(app.maker) || undefined, version: oneLine(app.version) || undefined, icon: pngOnly(app.icon),
+    part: isPart((app as { kind?: unknown }).kind, app.name, packageOf(excludeId)) || undefined,
   };
 }
 

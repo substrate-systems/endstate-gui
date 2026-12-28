@@ -13,7 +13,6 @@ import { FilterChip } from '@/components/ui/filter-chip';
 import { Pill } from '@/components/ui/pill';
 import { Switch } from '@/components/ui/switch';
 import { appKey } from '@/lib/answer-shape';
-import { isPart } from '@/lib/app-part';
 import { useAppsSoFar, type FoundApp } from '@/lib/apps-so-far';
 import { hide, isHidden } from '@/lib/cut-off';
 import { isUnixHost, useHostOs } from '@/lib/host-os';
@@ -82,12 +81,12 @@ const HEAD_PILL = 'border-manage/60 bg-manage/[0.16] px-3 py-1 text-sm font-medi
 const ACTIONS: Record<HeadingAction, string> = { see_changes: 'See them', save: 'Save this computer', show_all: 'Show all' };
 
 const NO_ROWS: AppRow[] = [];
-const isPartRow = ({ name, ref }: AppRow) => isPart(name, ref);
+const isPartRow = ({ part }: AppRow) => !!part;
 /** The engine names the apps of a scan only in its answer. */
 const NONE_NAMED: FoundApp[] = [];
 
 /** The app without the answers of the last look. */
-const withoutAnswers = ({ key, source, ref, name, maker, icon }: AppRow): AppRow => ({ key, source, ref, name, maker, icon, manual: false, update: { kind: 'none' } });
+const withoutAnswers = ({ key, source, ref, name, maker, icon, part }: AppRow): AppRow => ({ key, source, ref, name, maker, icon, part, manual: false, update: { kind: 'none' } });
 
 /** The groups of the list while the last look does not hold. `states` are the apps of a run. */
 function bareGroups(rows: AppRow[], states: Map<string, RunState> | null, query: string): RowGroup[] {

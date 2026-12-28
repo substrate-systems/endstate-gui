@@ -8,7 +8,6 @@
  */
 
 import { appKey } from './answer-shape';
-import { isPart } from './app-part';
 import type { LongInstaller, Problem, Wait } from './ask-engine';
 import type { CutOff, ScanAnswer, ScannedApp, SourceAnswer, UpdatesAnswer, UpdatesSoFar } from './manage-answer';
 import { sourceName, wordFor } from './manage-names';
@@ -237,11 +236,10 @@ export type Group = 'updates' | 'restart' | 'cannot_start' | 'changed' | 'apps' 
 /** The one group of the list that has the app. */
 export function groupOf(row: AppRow): Group {
   if (row.update.kind === 'only_seen') return 'only_seen';
-  const isOfSystem = isPart(row.name, row.ref);
-  if (row.manual) return isOfSystem ? 'parts' : 'by_hand';
+  if (row.manual) return row.part ? 'parts' : 'by_hand';
   if (row.update.kind === 'available') return 'updates';
   if (row.update.kind === 'restart' || row.update.kind === 'cannot_start') return row.update.kind;
-  if (isOfSystem) return 'parts';
+  if (row.part) return 'parts';
   return hasChanged(row) ? 'changed' : 'apps';
 }
 

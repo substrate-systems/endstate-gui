@@ -1,7 +1,6 @@
 /** What stands on the board of a setup while Endstate looks at the computer, and while it installs. */
 
 import type { ReactNode } from 'react';
-import { isPart } from '@/lib/app-part';
 import type { AppEvent } from '@/lib/apply-utils';
 import { iconOf } from '@/lib/known-apps';
 import type { SaveContents } from '@/lib/save-contents';
@@ -28,7 +27,7 @@ function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[
   }
   const said = new Set(apps.flatMap(({ app, ref, name }) => [app, ref, name]).flatMap((text) => (text ? [lower(text)] : [])));
   const items = contents.apps
-    .map(({ key, name, icon, refs }): BoardItem & { part: boolean } => ({ part: isPart(name, ...refs), key, name, icon, spoken: name, look: [key, name, ...refs].some((text) => said.has(lower(text))) ? 'plain' : 'wait' }))
+    .map(({ key, name, icon, refs, part }): BoardItem & { part: boolean } => ({ part: !!part, key, name, icon, spoken: name, look: [key, name, ...refs].some((text) => said.has(lower(text))) ? 'plain' : 'wait' }))
     .sort((a, b) => Number(a.part) - Number(b.part) || byName(a, b));
   return { items, seen: items.filter(({ look }) => look === 'plain').length };
 }

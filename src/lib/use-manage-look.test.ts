@@ -152,6 +152,30 @@ describe('the look at this computer', () => {
     expect(result.current.look?.updates.phase).toBe('answered');
   });
 
+  const HALF = { ...SCAN, sources: [{ source: 'winget', status: 'failed', reason: 'stopped' }] };
+
+  it('scans again for a person who comes back after the scan gave way to a save', async () => {
+    const { set } = open();
+    set({ open: false });
+    await act(async () => calls[0].answer(HALF));
+    expect(calls).toHaveLength(1);
+    set({ open: true });
+    await next(2);
+    expect(calls[1].command).toBe('scan');
+  });
+
+  it('scans again at once when the screen is still open, three times at most', async () => {
+    const { result } = open();
+    for (let i = 0; i <= 3; i++) {
+      await next(i + 1);
+      expect(calls[i].command).toBe('scan');
+      await act(async () => calls[i].answer(HALF));
+    }
+    await next(5);
+    expect(calls[4].command).toBe('updates');
+    expect(result.current.look?.apps.phase).toBe('answered');
+  });
+
   it('goes on with the updates when the person comes back, not before', async () => {
     const { result, set } = open();
     await act(async () => calls[0].answer(SCAN));

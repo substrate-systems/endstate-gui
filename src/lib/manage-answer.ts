@@ -8,6 +8,7 @@
  * Names, makers and versions are text of other programs, so they come out on one line and short.
  */
 
+import { isPart } from './app-part';
 import type { Program } from './seen-programs';
 import { appKey, AnswerShapeError, fields, isCount, isFields, isTime, nameOf, rows, shown, time, word, type Fields } from './answer-shape';
 import { shortName } from './setup-text';
@@ -38,6 +39,8 @@ export interface ScannedApp {
   manual: boolean;
   /** A package manager that Endstate works with. */
   neededByEndstate?: boolean;
+  /** No app of a person, see `app-part`. */
+  part?: boolean;
   change?: AppChange;
   direction?: 'newer' | 'older';
   reason?: string;
@@ -176,6 +179,7 @@ export function parseScan(data: unknown): ScanAnswer {
         // `by_hand`: the save describes how a person installs the app, and no package manager has it.
         manual: row.group === 'manual' || row.source === 'by_hand',
         neededByEndstate: row.neededByEndstate === true || undefined,
+        part: isPart(row.kind, nameOf(row), word(row, 'ref')) || undefined,
         change: changes && change,
         direction: row.direction === 'newer' || row.direction === 'older' ? row.direction : undefined,
         reason: word(row, 'reason'),

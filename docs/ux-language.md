@@ -506,8 +506,8 @@ has every group with its words.
 - **Settings have the day of their save.** “The settings of 4 apps come back from the save of 14 Dec”, because they take
   the place of those of today. A save that was updated later can have older settings of some apps, so no line says of
   what day the settings are.
-- **“Parts and drivers”** are what a computer has beside apps, such as Windows updates. They stand after the apps, and
-  each says its state.
+- **“Tools, parts and drivers”** are what a computer has beside the apps that a person opens, such as a runtime, a
+  graphics driver or a Windows update. They stand after the apps, and each says its state.
 - **“Also on this computer”** are the programs that Windows names and that the answer of the engine does not have. They
   stand after everything else in Manage, are in no number, and their card says “Not checked”. When there are only these,
   the title is “No apps from a package manager”.

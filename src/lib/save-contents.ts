@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DiscoveredProfile } from '@/file-discovery';
 import type { ProfileInspectionData } from '../types';
+import { isPart } from './app-part';
 import { iconOf } from './known-apps';
 import { day } from './manage-model';
 import { pngOnly } from './png-icon';
@@ -15,6 +16,8 @@ export interface AppLook {
   maker?: string;
   /** What the app is, in one line. */
   description?: string;
+  /** No app of a person, see `app-part`. */
+  part?: boolean;
 }
 
 export interface SavedApp extends AppLook {
@@ -33,9 +36,9 @@ export interface SaveContents {
 
 /** Reads the fields that an engine sends beside a name. Older ones send none of them. */
 export function lookOf(row: object): AppLook {
-  const { icon, maker, description } = row as Record<string, unknown>;
+  const { icon, maker, description, kind } = row as Record<string, unknown>;
   const line = (value: unknown) => (typeof value === 'string' && oneLine(value)) || undefined;
-  return { icon: pngOnly(icon), maker: line(maker), description: line(description) };
+  return { icon: pngOnly(icon), maker: line(maker), description: line(description), ...(isPart(kind) ? { part: true } : {}) };
 }
 
 export function contentsOf(data: ProfileInspectionData): SaveContents {
@@ -46,7 +49,7 @@ export function contentsOf(data: ProfileInspectionData): SaveContents {
     apps: data.apps.map((app) => {
       const look = lookOf(app);
       const name = plainName(app.displayName, app.manifestAppId) || app.id;
-      return { ...look, key: app.id, name, refs: app.packageRefs, icon: look.icon ?? iconOf({ refs: app.packageRefs, name }) };
+      return { ...look, key: app.id, name, refs: app.packageRefs, ...(look.part || isPart(undefined, name, ...app.packageRefs) ? { part: true } : {}), icon: look.icon ?? iconOf({ refs: app.packageRefs, name }) };
     }),
   };
 }

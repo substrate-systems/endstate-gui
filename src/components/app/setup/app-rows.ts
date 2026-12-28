@@ -243,7 +243,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     const saved = looks?.(refs, name);
     return {
       icon: said.icon ?? saved?.icon ?? iconOf({ refs, name }), maker: said.maker ?? saved?.maker, description: said.description ?? saved?.description,
-      ...(isPart(name, ...refs) ? { part: true } : {}),
+      ...(said.part || saved?.part || isPart(undefined, name, ...refs) ? { part: true } : {}),
     };
   };
 

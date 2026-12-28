@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { isPart, PARTS_TITLE, partsLast } from '@/lib/app-part';
+import { PARTS_TITLE, partsLast } from '@/lib/app-part';
 import type { KnownRow, KnownSave } from '@/lib/save-known';
 import { keptOf, put, putSettings, type LeftOut } from '@/lib/save-choices';
 import type { SaveRowKind } from '@/lib/save-model';
@@ -56,7 +56,7 @@ const GROUPS: Array<{ id?: string; kind: SaveRowKind; title: string; isParts?: b
   { kind: 'settings-only', title: 'Settings on their own' },
   ...NON_APP_SETTINGS_KINDS.map((kind) => ({ kind, title: SETTINGS_GROUP_COPY[kind].heading })),
 ];
-const partOf = (row: KnownRow): boolean => row.kind === 'app' && isPart(row.name, row.package);
+const partOf = (row: KnownRow): boolean => row.kind === 'app' && !!row.part;
 const inTray = (row: KnownRow) => row.kind === 'app' || row.kind === 'settings-only';
 
 /** Settings that are not saved, or not all. */
@@ -89,6 +89,17 @@ export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, 
   const [search, setSearch] = useState('');
   const [chosen, setFilter] = useState<string | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // A new look is a new save, and what a person looked for in the last one is over.
+  const [wasLooking, setWasLooking] = useState(!!looking);
+  if (wasLooking !== !!looking) {
+    setWasLooking(!!looking);
+    if (looking) {
+      setView('icons');
+      setSearch('');
+      setFilter(null);
+      setOpenKey(null);
+    }
+  }
 
   // A filter ends when nothing is left in it, for example after everything came back.
   const filter = chosen && rows.some((row) => passes(chosen, row)) ? chosen : null;

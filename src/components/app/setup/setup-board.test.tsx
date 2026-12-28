@@ -93,7 +93,7 @@ describe('the setup before a run', () => {
     board({ rows: [setupRow('one', 'KB1234567', { part: true, group: 'here', ticked: undefined }), setupRow('two', 'KB7654321', { part: true }), setupRow('notes', 'Notes')] });
     await toList();
     expect(within(screen.getByRole('region', { name: 'Ready, 1' })).getAllByRole('listitem')).toHaveLength(1);
-    const parts = within(screen.getByRole('region', { name: 'Parts and drivers, 2' })).getAllByRole('listitem');
+    const parts = within(screen.getByRole('region', { name: 'Tools, parts and drivers, 2' })).getAllByRole('listitem');
     expect(parts.map((part) => part.textContent)).toEqual([expect.stringMatching(/KB1234567Already here$/), expect.stringMatching(/KB7654321Ready$/)]);
   });
 

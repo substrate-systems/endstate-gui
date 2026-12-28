@@ -5,6 +5,8 @@
  * dramatically reducing the number of state updates during streaming operations.
  */
 
+import { withoutIcons } from './lib/png-icon';
+
 const MAX_LOG_CHARS = 2 * 1024 * 1024; // 2MB cap
 
 export class LogBuffer {
@@ -21,11 +23,11 @@ export class LogBuffer {
   }
 
   /**
-   * Append a chunk of log data to the buffer.
+   * Append a chunk of log data to the buffer, without the bytes of icons: those of one look would fill the log.
    * Schedules a flush if not already scheduled.
    */
   append(chunk: string): void {
-    this.buffer += chunk;
+    this.buffer += withoutIcons(chunk);
 
     // Schedule flush if not already scheduled
     if (this.flushTimer === null && !this.isFlushing) {

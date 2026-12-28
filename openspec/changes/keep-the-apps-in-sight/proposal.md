@@ -33,5 +33,5 @@ Nothing moves for a person who prefers less motion.
 ## Impact
 
 - `src/components/app/board/`, `src/components/app/save/`, `src/components/app/setup/`, `src/components/app/manage/`
-- `src/lib/known-apps.ts` keeps the last look in a file of its own in the data folder of the app. It holds names, packages and icons of apps, and no settings.
+- `src/lib/known-apps.ts` keeps the last look in the database of the web view, which stays when the app closes. It holds names, packages and icons of apps, and no settings.
 - No change of the engine. Its new events and fields are optional.

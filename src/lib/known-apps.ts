@@ -4,11 +4,9 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import { Store } from '@tauri-apps/plugin-store';
 import { pngOnly } from './png-icon';
 import type { Program } from './seen-programs';
 import { oneLine } from './setup-text';
-import { isTauriRuntime } from './tauri-bridge';
 
 export interface KnownApp {
   source: string;
@@ -16,6 +14,8 @@ export interface KnownApp {
   ref: string;
   name: string;
   icon?: string;
+  /** No app of a person, see `app-part`. */
+  part?: boolean;
 }
 
 export interface KnownApps {
@@ -28,7 +28,8 @@ export interface KnownApps {
 const MOST = 1500;
 const LARGEST = 48_000;
 
-const FILE = 'known-apps.dat';
+const BASE = 'endstate-known-apps';
+const PLACE = 'looks';
 const KEY = 'last-look';
 
 const NOTHING: KnownApps = { apps: [], at: null };
@@ -41,10 +42,10 @@ const byName = (name: string) => `name:${name.toLowerCase()}`;
 
 function readApp(value: unknown): KnownApp[] {
   if (typeof value !== 'object' || value === null) return [];
-  const { source, ref, name, icon } = value as Record<string, unknown>;
+  const { source, ref, name, icon, part } = value as Record<string, unknown>;
   if (typeof source !== 'string' || typeof ref !== 'string' || typeof name !== 'string' || !ref || !oneLine(name)) return [];
   const picture = pngOnly(icon);
-  return [{ source, ref, name: oneLine(name), ...(picture && picture.length <= LARGEST ? { icon: picture } : {}) }];
+  return [{ source, ref, name: oneLine(name), ...(picture && picture.length <= LARGEST ? { icon: picture } : {}), ...(part === true ? { part } : {}) }];
 }
 
 function become(next: KnownApps) {
@@ -102,7 +103,18 @@ export function forgetPrograms(): void {
   for (const listener of listeners) listener();
 }
 
-const store = () => Store.load(FILE);
+/** The database of the web view stays when the app closes, and it has room for some hundred icons. */
+const askStore = <T,>(mode: IDBTransactionMode, what: (looks: IDBObjectStore) => IDBRequest<T>) => new Promise<T>((done, fail) => {
+  const opening = indexedDB.open(BASE, 1);
+  opening.onupgradeneeded = () => { opening.result.createObjectStore(PLACE); };
+  opening.onerror = () => fail(opening.error);
+  opening.onsuccess = () => {
+    const asked = what(opening.result.transaction(PLACE, mode).objectStore(PLACE));
+    asked.onsuccess = () => done(asked.result);
+    asked.onerror = () => fail(asked.error);
+    asked.transaction!.oncomplete = () => opening.result.close();
+  };
+});
 
 /** Keeps the apps of a whole look, in the place of those before. */
 export function rememberApps(looked: readonly unknown[], at = new Date().toISOString()): void {
@@ -113,7 +125,7 @@ export function rememberApps(looked: readonly unknown[], at = new Date().toISOSt
   programs = new Map();
   coming = null;
   become({ apps, at });
-  if (isTauriRuntime()) void store().then(async (file) => { await file.set(KEY, { apps, at }); await file.save(); }).catch(() => {});
+  askStore('readwrite', (looks) => looks.put({ apps, at }, KEY)).catch(() => {});
 }
 
 /** The icon that Endstate saw for this app: by its package, else by a name that only one app has. */
@@ -129,10 +141,10 @@ let isRead = false;
 
 /** Reads what an earlier start of the app kept. Without it, the first look begins with nothing. */
 export async function loadKnownApps(): Promise<void> {
-  if (isRead || !isTauriRuntime()) return;
+  if (isRead) return;
   isRead = true;
   try {
-    const { apps, at } = (await (await store()).get<{ apps?: unknown; at?: unknown }>(KEY)) ?? {};
+    const { apps, at } = ((await askStore('readonly', (looks) => looks.get(KEY))) ?? {}) as { apps?: unknown; at?: unknown };
     if (known === NOTHING && Array.isArray(apps) && typeof at === 'string' && !Number.isNaN(Date.parse(at))) become({ apps: apps.flatMap(readApp).slice(0, MOST), at });
   } catch {
     // It is only for the eye.

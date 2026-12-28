@@ -40,11 +40,14 @@ export interface Look {
   updates: LookForUpdates;
 }
 
-/** How often a look for updates starts again after another command stopped it. */
+/** How often a step of the look starts again after another command stopped it. */
 const STARTS_AGAIN = 3;
 
 /** The apps of a scan that is not older than this are the apps of now. The screen has the time, and a button for a new look. */
 const HOLDS_FOR = 120_000;
+
+/** Another command needed the package managers, so the answer lacks what they know. */
+const gaveWay = (sources: ReadonlyArray<{ status: string; reason?: string }>) => sources.some(({ status, reason }) => status === 'failed' && reason === 'stopped');
 
 const LOOKING: LookForUpdates = { phase: 'looking' };
 
@@ -119,12 +122,16 @@ export function useManageLook(input: ManageLookInput) {
         if (kept?.problem) save = '';
         else if (kept?.list?.compareWith) save = kept.list.compareWith.file;
         set({ kept, save });
-        const scanned = await scan(settings, save, (waiting) => set({ apps: { phase: 'scanning', waiting } }));
+        const scanNow = () => scan(settings, save, (waiting) => set({ apps: { phase: 'scanning', waiting } }));
+        const isStopped = (apps: LookAtApps) => apps.phase === 'answered' && gaveWay(apps.answer.sources);
+        let scanned = await scanNow();
+        for (let starts = 0; isStopped(scanned) && goesOn() && starts < STARTS_AGAIN; starts++) scanned = await scanNow();
         // Without the list nobody knows the save to compare with.
         // Shown before `rememberApps`, or the screen would go back to the apps of the last look for one frame.
         flushSync(() => set({ apps: scanned.phase === 'answered' && kept?.problem ? { ...scanned, saveError: kept.problem.message } : scanned }));
         if (scanned.phase !== 'answered') return;
-        scannedAt.current = Date.now();
+        // What gave way holds for nobody who comes back.
+        scannedAt.current = isStopped(scanned) ? 0 : Date.now();
         const { apps, sources } = scanned.answer;
         if (!sources.some(({ status }) => status === 'failed')) rememberApps(apps.filter(({ change }) => change !== 'gone'));
       }
@@ -135,7 +142,7 @@ export function useManageLook(input: ManageLookInput) {
           break;
         }
         const updates = await lookForUpdates(settings, (waiting) => set({ updates: { phase: 'looking', waiting } }), (soFar) => set({ updates: { phase: 'looking', soFar } }));
-        const isStopped = updates.phase === 'answered' && updates.answer.sources.some((source) => source.status === 'failed' && source.reason === 'stopped');
+        const isStopped = updates.phase === 'answered' && gaveWay(updates.answer.sources);
         // Another command needed the package managers. A new look for updates comes after it.
         if (!isStopped || starts === STARTS_AGAIN) set({ updates });
       }

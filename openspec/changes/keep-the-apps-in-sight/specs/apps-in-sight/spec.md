@@ -122,8 +122,12 @@ Manage SHALL show the apps by name until the first package manager has answered.
 
 ### Requirement: Parts of the system stand after the apps
 
-An entry that is no app of a person, but a part of the system or of other programs, SHALL stand after every app, and in the list in a group of its own where each says its state. It SHALL be saved and installed like an app, and every number SHALL count it as before. The GUI SHALL treat only what it can tell for certain as such a part.
+An entry that is no app of a person, but a part of the system or of other programs, SHALL stand after every app, and in the list in a group of its own where each says its state. It SHALL be saved and installed like an app, and every number SHALL count it as before. The GUI SHALL treat as such a part what the engine says is a tool, a library, a runtime or a driver, and by itself only what it can tell for certain.
 
 #### Scenario: A Windows update
 - **WHEN** a save holds a package whose whole name is the number of a Windows update
-- **THEN** it stands after the apps, under "Parts and drivers"
+- **THEN** it stands after the apps, under "Tools, parts and drivers"
+
+#### Scenario: A graphics driver
+- **WHEN** the engine says that an entry is a tool
+- **THEN** it stands after the apps, under "Tools, parts and drivers"

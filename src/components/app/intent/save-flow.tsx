@@ -191,7 +191,7 @@ function namedSoFar(events: readonly AppEvent[]): FoundApp[] {
 }
 
 /** The apps of an answer, for the next look and for the screens that have no icons of their own. */
-const appsOf = ({ rows }: KnownSave) => rows.flatMap(({ kind, excludeId, name, icon }) => (kind === 'app' && excludeId ? [{ source: excludeId.slice(0, excludeId.indexOf(':')), ref: packageOf(excludeId), name, icon }] : []));
+const appsOf = ({ rows }: KnownSave) => rows.flatMap(({ kind, excludeId, name, icon, part }) => (kind === 'app' && excludeId ? [{ source: excludeId.slice(0, excludeId.indexOf(':')), ref: packageOf(excludeId), name, icon, part }] : []));
 
 /** Where the name of the file and the button stand later. */
 const RoomForPlace = () => <div aria-hidden="true" className="mt-6 h-11 lg:mt-7 lg:h-12" />;
