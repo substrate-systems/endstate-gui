@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { isPart, PARTS_TITLE, partsLast } from '@/lib/app-part';
 import type { KnownRow, KnownSave } from '@/lib/save-known';
 import { keptOf, put, putSettings, type LeftOut } from '@/lib/save-choices';
 import type { SaveRowKind } from '@/lib/save-model';
@@ -49,11 +50,13 @@ interface SaveBoardProps {
   children?: ReactNode;
 }
 
-const GROUPS: Array<{ kind: SaveRowKind; title: string }> = [
+const GROUPS: Array<{ id?: string; kind: SaveRowKind; title: string; isParts?: boolean }> = [
   { kind: 'app', title: 'Apps' },
+  { id: 'parts', kind: 'app', title: PARTS_TITLE, isParts: true },
   { kind: 'settings-only', title: 'Settings on their own' },
   ...NON_APP_SETTINGS_KINDS.map((kind) => ({ kind, title: SETTINGS_GROUP_COPY[kind].heading })),
 ];
+const partOf = (row: KnownRow): boolean => row.kind === 'app' && isPart(row.name, row.package);
 const inTray = (row: KnownRow) => row.kind === 'app' || row.kind === 'settings-only';
 
 /** Settings that are not saved, or not all. */
@@ -106,25 +109,25 @@ export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, 
   const itemsOf = (some: KnownRow[]) => some.map((row) => items.get(row.key)!);
 
   // The tray holds the apps. Settings of the system come in when somebody asks for them, or when there is nothing else.
-  const apps = rows.filter(inTray);
+  const apps = partsLast(rows.filter(inTray), partOf);
   const asked = rows.filter((row) => !inTray(row) && narrowed && found.has(row.key));
   const onlyAsked = asked.length > 0 && !apps.some((row) => found.has(row.key));
   const tray = apps.length === 0 ? rows : onlyAsked ? asked : [...apps, ...asked];
 
-  const packs = packing ? itemsOf(rows.filter(isPacked)).map((item): BoardItem => (packing.packed.has(item.key) ? { ...item, look: 'ghost' } : item)) : [];
+  const packs = packing ? itemsOf(apps.filter(isPacked)).map((item): BoardItem => (packing.packed.has(item.key) ? { ...item, look: 'ghost' } : item)) : [];
 
   const setAll = (some: KnownRow[], on: boolean) => onLeftOut(some.filter((row) => row.leavable).reduce((ids, row) => put(ids, row.key, on), leftOut));
   const turn = (key: string) => onLeftOut(put(leftOut, key, leftOut.has(key)));
 
-  const groups: BoardGroup[] = GROUPS.flatMap(({ kind, title }) => {
-    const all = rows.filter((row) => row.kind === kind);
+  const groups: BoardGroup[] = GROUPS.flatMap(({ id, kind, title, isParts }) => {
+    const all = rows.filter((row) => row.kind === kind && (kind !== 'app' || partOf(row) === !!isParts));
     const some = all.filter((row) => found.has(row.key));
     if (some.length === 0) return [];
     const inSave = all.filter((row) => row.state === 'in').length;
     const every = inSave === all.length;
     const allOn = !all.some((row) => row.leavable && row.state === 'out');
     return [{
-      id: kind,
+      id: id ?? kind,
       title: narrowed ? `${title}, ${some.length}` : `${title}, ${every ? all.length : `${inSave} of ${all.length}`}`,
       items: itemsOf(some),
       all: !narrowed && all.some((row) => row.leavable) ? { label: allOn ? 'Turn all off' : 'Turn all on', onPress: () => setAll(all, !allOn) } : undefined,

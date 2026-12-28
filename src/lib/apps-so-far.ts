@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BoardItem } from '@/components/app/board/item';
+import { isPart, partsLast } from './app-part';
 import { iconOf, useKnownApps, useProgramsHere, type KnownApps } from './known-apps';
 import { motionAllowed } from './motion';
 
@@ -83,7 +84,7 @@ export function appsSoFar(known: KnownApps, programs: ReadonlyMap<string, string
     items = [...programs].map(([name, icon]) => ({ key: `program:${name}`, name, icon })).sort(byName).map((app) => item(app, 'plain'));
   }
   return {
-    items,
+    items: partsLast(items, ({ name }) => isPart(name)),
     slots: known.apps.length > 0 ? items.length : all ? found.length : placesFor(Math.max(items.length, found.length)),
     found: came.length || null,
     newest: comes || !all ? newest?.name ?? null : null,
