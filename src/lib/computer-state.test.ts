@@ -15,6 +15,14 @@ describe('the state of the computer', () => {
     expect(Date.parse(computerState().at!)).not.toBeNaN();
   });
 
+  it('is at work while a save looks, and changes when its file is there', async () => {
+    const before = computerState().changes;
+    await whileComputerChanges('capture', [], async () => { expect(computerState()).toMatchObject({ underWay: 1, changing: 0, changes: before }); });
+    expect(computerState()).toMatchObject({ underWay: 0, changes: before });
+    fileIsSaved('/home/example/my-pc.endstate');
+    expect(computerState().changes).toBe(before + 1);
+  });
+
   it.each([[['refresh', '--by-hand']], [['undo', '--id', 'a']], [['keep', '--from', 'a.endstate']]])('changes with saves %j, because the save is another one then', async (args) => {
     const before = computerState().changes;
     await whileComputerChanges('saves', args, async () => undefined);

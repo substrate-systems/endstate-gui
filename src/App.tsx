@@ -3472,6 +3472,7 @@ function AppContent() {
             <ManageScreen
               settings={settings}
               open={currentPage === 'manage'}
+              atStart={currentPage === 'landing'}
               canLookForUpdates={engineHasCommand(state.capabilities?.data, 'updates')}
               canUpdate={engineHasCommand(state.capabilities?.data, 'install-updates')}
               keepsSaves={engineHasCommand(state.capabilities?.data, 'saves')}

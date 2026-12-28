@@ -1,17 +1,16 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { prefersReducedMotion } from '@/lib/motion';
 import type { AppRow } from '@/lib/manage-known';
 import type { RunGroup } from '@/lib/update-words';
 import { cn } from '@/lib/utils';
+import { useRoom } from '../board/room';
 import { AppIcon } from './app-icon';
 import { MoreBelow, useMoreBelow } from './more-below';
 
 interface RunListProps {
   name: string;
-  /** The height of another line on the screen, such as a warning. */
-  taken: number;
   groups: RunGroup[];
   /** The row of an app from the last look, which has its icon. */
   rowOf: (app: RunGroup['apps'][number]['app']) => AppRow | undefined;
@@ -19,9 +18,10 @@ interface RunListProps {
 }
 
 /** The apps of a preview or of the results, each with a line that says what happens or happened to it. */
-export function RunList({ name, taken, groups, rowOf, onRepeat }: RunListProps) {
+export function RunList({ name, groups, rowOf, onRepeat }: RunListProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [opened, setOpened] = useState(false);
+  const { height } = useRoom();
   const { more, measure } = useMoreBelow(scroller);
   const showMore = () => {
     scroller!.scrollBy({ top: scroller!.clientHeight * 0.8, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
@@ -33,7 +33,7 @@ export function RunList({ name, taken, groups, rowOf, onRepeat }: RunListProps) 
     <div className="relative w-full overflow-hidden rounded-[20px] border-2 border-manage/30 bg-manage/[0.045] lg:rounded-[26px]">
       {/* As high as its apps, until it would push the buttons out of the window. Nothing in the list needs a stop
           of the Tab key, so the area itself has one to scroll with the keys. */}
-      <div ref={setScroller} onScroll={measure} role="region" aria-label={name} tabIndex={0} style={{ '--taken': `${taken}px` } as CSSProperties} className="max-h-[calc(100vh-244px-var(--taken))] space-y-5 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:max-h-[calc(100vh-310px-var(--taken))] lg:px-6 lg:py-5">
+      <div ref={setScroller} onScroll={measure} role="region" aria-label={name} tabIndex={0} style={{ maxHeight: height - 4 }} className="space-y-5 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:px-6 lg:py-5">
         {groups.map((group) => (
           <section key={group.id} aria-label={`${group.title}, ${group.apps.length}`}>
             <div className="mb-1.5 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1">

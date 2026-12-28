@@ -10,6 +10,7 @@
 
 import { appKey, AnswerShapeError, fields, isCount, isFields, isTime, nameOf, rows, shown, time, word, type Fields } from './answer-shape';
 import { shortName } from './setup-text';
+import type { UpdatesEvent } from './streaming-events';
 
 const CHANGES = ['gone', 'new', 'moved', 'same', 'left_out', 'not_checked'] as const;
 export type AppChange = (typeof CHANGES)[number];
@@ -122,6 +123,13 @@ export interface UpdatesAnswer {
   odd: boolean;
 }
 
+/** What the package managers have said while others still look. */
+export interface UpdatesSoFar {
+  answer: UpdatesAnswer;
+  /** The ones that still look. Absent when the engine does not name them. */
+  remaining?: string[];
+}
+
 export function parseSources(value: unknown): SourceAnswer[] {
   return rows(value, 'sources').map((row) => ({
     source: word(row, 'source') ?? '',
@@ -209,4 +217,24 @@ export function parseUpdates(data: unknown): UpdatesAnswer {
   if (answer.count !== counted.length) odd = true;
 
   return { checkedAt: answer.checkedAt, updates, notChecked, sources: parseSources(answer.sources), odd };
+}
+
+/** An event with a row that this app cannot read says nothing. The answer at the end says it all. */
+export function joinUpdates(before: UpdatesSoFar | undefined, { timestamp, sources, updates = [], notChecked = [], remaining }: UpdatesEvent): UpdatesSoFar | undefined {
+  try {
+    const more = parseUpdates({ checkedAt: timestamp, sources, updates, notChecked });
+    const known = new Set([...before?.answer.updates ?? [], ...before?.answer.notChecked ?? []].map(appKey));
+    const isNew = (app: { source: string; ref: string }) => !known.has(appKey(app));
+    return {
+      answer: {
+        ...more, odd: true,
+        updates: [...before?.answer.updates ?? [], ...more.updates.filter(isNew)],
+        notChecked: [...before?.answer.notChecked ?? [], ...more.notChecked.filter(isNew)],
+        sources: [...before?.answer.sources ?? [], ...more.sources],
+      },
+      ...(Array.isArray(remaining) ? { remaining: remaining.filter((source): source is string => typeof source === 'string') } : {}),
+    };
+  } catch {
+    return before;
+  }
 }

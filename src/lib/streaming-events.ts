@@ -320,6 +320,19 @@ export interface InstalledAppEvent extends BaseStreamingEvent {
 }
 
 /**
+ * A package manager has answered `updates`, and others may still look. The rows are those of the answer, and only the
+ * new ones. The answer at the end replaces them all.
+ */
+export interface UpdatesEvent extends BaseStreamingEvent {
+  event: 'updates';
+  sources: unknown[];
+  updates?: unknown[];
+  notChecked?: unknown[];
+  /** The package managers that still look. */
+  remaining?: unknown[];
+}
+
+/**
  * Union type for all streaming events
  */
 export type StreamingEvent =
@@ -334,7 +347,8 @@ export type StreamingEvent =
   | ConfigMigrationEvent
   | BackupChunkEvent
   | WaitingEvent
-  | InstalledAppEvent;
+  | InstalledAppEvent
+  | UpdatesEvent;
 
 /**
  * Type guards for event types
@@ -365,6 +379,10 @@ export function isWaitingEvent(event: StreamingEvent): event is WaitingEvent {
 
 export function isInstalledAppEvent(event: StreamingEvent): event is InstalledAppEvent {
   return event.event === 'installed-app';
+}
+
+export function isUpdatesEvent(event: StreamingEvent): event is UpdatesEvent {
+  return event.event === 'updates' && Array.isArray(event.sources);
 }
 
 export function isArtifactEvent(event: StreamingEvent): event is ArtifactEvent {
@@ -469,6 +487,7 @@ export function parseStreamingEvent(line: string, options: ParseOptions = {}): S
       'backup-chunk',
       'waiting',
       'installed-app',
+      'updates',
     ];
     if (!validEventTypes.includes(parsed.event)) {
       return null;

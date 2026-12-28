@@ -213,6 +213,10 @@ names the rules that a screen depends on, so that a change there is made here to
 - With `features.previewNetworkPaths`, `apply --dry-run --show-left-out` says all
   that `plan` says of a setup. The app then opens a save with that one command,
   without a list and without `--enable-restore`. An older engine gets `plan` first.
+- `updates` sends an `updates` event for each package manager that has answered,
+  with the rows of the answer and with the names of those that still look. The
+  app shows these rows at once and can give them to `install-updates`. The answer
+  replaces them. Without these events the app waits for the answer.
 - A value from a setup or a save reaches an option only through a function that
   refuses a comma or an option in it: `buildOnlyFlagValue`, `buildRestoreFilterValue`
   and `isModuleId`.

@@ -151,6 +151,8 @@ export const SENTENCES: Sentence[] = [
     holds: ({ app }, { version }) => app!.newest === version && app!.version !== version },
   { says: 'A new version is out', where: ['card'], when: 'The source of the app has a new version, and Endstate could not read which one', holds: ofApp((_, app) => !!app.unreadable && app.newest !== app.version) },
   { says: 'A new version is out', where: ['heading'], when: 'The person looks at the apps that can be updated', holds: ({ world, chosen }) => chosen === 'group' && count(world, isOffered) > 0 },
+  { says: 'Save this computer', where: ['foot'], when: 'There is no save of this computer to compare with. This is the button beside the one for the updates',
+    holds: ({ world }) => world.save === 'none' || world.save === 'older', must: ({ world }) => world.source === 'answers' && (world.save === 'none' || world.save === 'older') && count(world, isListed) > 0 },
   { says: 'Update {n} {app|apps}', where: ['foot'], when: 'A press updates so many apps', holds: number(isOffered), must: ({ world }) => count(world, isOffered) > 0 },
   { says: '{n} {app|apps} cannot be updated now', where: ['heading'], when: 'So many apps have an update that nobody can start, and none can be updated or waits for a restart',
     holds: (moment, said) => number(isStuck)(moment, said) && (!ofAll(moment) || (count(moment.world, isOffered) === 0 && count(moment.world, waits) === 0)) },
@@ -235,9 +237,9 @@ export const SENTENCES: Sentence[] = [
   { says: 'Save this computer again to decide', where: ['card'], when: 'After this, because neither the daily save nor “Save them” takes such an app', holds: ofApp((world, app) => saysWhy(world, app, 'may_be_left_out')) },
   { says: 'Keeps it on {version}', where: ['card'], when: 'The person keeps the app on this version, which the save has', holds: ({ world, app }, { version }) => compared(world) && !!app!.held && app!.base === version },
   { says: 'Your changes were not saved: {text}', where: ['notice'], when: '"Save what changed" is on, and the engine could not finish the save. It says why, what to do and the cause',
-    holds: ({ world }) => world.keeps && world.save === 'compared' && world.auto === 'fails', must: ({ world }) => world.keeps && world.save === 'compared' && world.auto === 'fails' },
+    holds: ({ world }) => world.keeps && world.save === 'compared' && world.auto === 'fails', must: ({ world }) => !world.looking && world.keeps && world.save === 'compared' && world.auto === 'fails' },
   { says: 'Endstate could not check {n} {new entry|new entries} in the list of installed apps', where: ['notice'], when: 'The engine cannot tell what so many new entries are, and it saved none of them',
-    holds: ({ world }, { n }) => savesByItself(world) && n === world.newEntries, must: ({ world }) => savesByItself(world) && !!world.newEntries },
+    holds: ({ world }, { n }) => savesByItself(world) && n === world.newEntries, must: ({ world }) => !world.looking && savesByItself(world) && !!world.newEntries },
 
   // A look without a save to compare with.
   { says: 'Save this computer, and you also see what changes', where: ['heading'], when: 'There is no save of this computer', holds: ({ world }) => world.save === 'none' },

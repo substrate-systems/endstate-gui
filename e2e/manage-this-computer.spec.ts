@@ -87,16 +87,16 @@ test('leads from the changes of the daily check to the apps', async ({ page }) =
   await expect(title(page)).toHaveText('7 apps can be updated');
 });
 
-test('looks again after a save, and shows nothing of the old look meanwhile', async ({ page }) => {
+test('has its last look at once for a person who only went to Save', async ({ page }) => {
   await start(page, 'scanning');
   await page.getByTestId('intent-manage').click();
   await page.evaluate(() => (window as any).__endstate_e2e_release());
   await expect(title(page)).toHaveText('7 apps can be updated');
   await page.keyboard.press('Escape');
-  // Save reads the computer now, so the look from before is old.
+  // Save reads the computer now, and changes nothing before its file is written.
   await openSaveScreen(page);
   await page.getByRole('button', { name: /back/i }).first().click();
   await page.getByTestId('intent-manage').click();
-  await expect(title(page)).toHaveText('Finding your apps');
-  await expect(page.locator('[data-app]')).toHaveCount(0);
+  await expect(title(page)).toHaveText('7 apps can be updated');
+  await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible();
 });

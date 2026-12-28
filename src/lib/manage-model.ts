@@ -3,11 +3,13 @@
  */
 
 import { appKey } from './answer-shape';
+import { PARTS_TITLE } from './app-part';
 import { problemText, type LongInstaller, type Wait } from './ask-engine';
 import type { CutOff, SourceAnswer } from './manage-answer';
 import { appsIn, groupOf, hasChanged, isUnchecked, whyFailed, type AppRow, type Group, type Known } from './manage-known';
 import { BY_HAND_COUNT, BY_HAND_GROUP, CANNOT_START, sourceInList, sourceName, wordFor } from './manage-names';
 import { formatCount } from './pluralize';
+import { joinPhrases } from './settings-kind';
 import { asLine, oneLine, quotedName, shortName } from './setup-text';
 
 export type Filter = 'all' | 'updates' | 'restart' | 'cannot_start' | 'held' | 'changed' | 'same' | 'apps' | 'by_hand' | 'unchecked';
@@ -65,6 +67,7 @@ export function groupRows({ rows, restartsUnsure }: Known, filter: Filter, shown
     changed: elsewhere(hasChanged, 'changed') ? 'Other changes' : 'Changed',
     apps: elsewhere((row) => !row.manual, 'apps') ? 'Other apps' : 'Apps',
     by_hand: BY_HAND_GROUP,
+    parts: PARTS_TITLE,
   };
   return (Object.keys(titles) as Group[])
     .map((id) => ({ id, title: titles[id], rows: shown.filter((row) => groupOf(row) === id) }))
@@ -152,6 +155,8 @@ export function headingFor(known: Known, { filter, query, now, windows = false }
 
   const changes = changesHeading(known, now);
   if (known.waiting) return { title: 'Checking for updates', sub: waitingLine(known.waiting, rows, now) };
+  // The updates of one package manager do not wait for the others. A line below says who still looks.
+  if (known.updates === 'looking' && counts.updates > 0) return { title: canBeUpdated(counts.updates), due: restartLine(known) || undefined, ...changes };
   if (known.updates === 'looking') {
     return { title: 'Checking for updates', ...(known.save === 'compared' ? { sub: 'You can already click any app' } : changes) };
   }
@@ -257,6 +262,10 @@ function named(sources: SourceAnswer[]): string {
     return why ? `${name} (${why})` : name;
   }).join(', ');
 }
+
+/** Who still looks for updates while others have answered, or null when nobody does. */
+export const stillLooksLine = ({ stillLooks = [] }: Known): string | null =>
+  (stillLooks.length === 0 ? null : `Still looking for updates from ${joinPhrases(stillLooks.map(sourceInList))}`);
 
 /** What failed, by name, or null when nothing did. */
 export function notReadLine({ saveError, unread, unasked, updates, updatesError, installer, keeping }: Known, now: Date): string | null {

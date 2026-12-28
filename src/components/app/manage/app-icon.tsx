@@ -74,16 +74,16 @@ function NotChecked({ size }: { size: number }) {
   );
 }
 
-/** The tick of an app that a person can pick. */
-function Tick({ on, size }: { on: boolean; size: number }) {
+/** The tick of an app that the person picked. */
+function Tick({ size }: { size: number }) {
   const mark = Math.max(16, Math.min(24, Math.round(size * 0.4)));
   return (
     <span
-      data-mark={on ? 'picked' : 'not-picked'}
-      className={cn('absolute flex items-center justify-center rounded-full border-2 border-foreground', on ? 'bg-foreground text-background' : 'bg-background/80')}
+      data-mark="picked"
+      className="absolute flex items-center justify-center rounded-full bg-tone-solid text-white ring-2 ring-background"
       style={{ width: mark, height: mark, right: -mark * 0.25, top: -mark * 0.25 }}
     >
-      {on && <Check style={{ width: mark * 0.68, height: mark * 0.68 }} strokeWidth={3.4} />}
+      <Check style={{ width: mark * 0.68, height: mark * 0.68 }} strokeWidth={3.4} />
     </span>
   );
 }
@@ -97,16 +97,21 @@ interface AppIconProps {
   run?: RunState;
   /** Whether the person picked the app. Absent when they cannot. */
   picked?: boolean;
+  /** Whether the icon shows the tick of a picked app. */
+  ticks?: boolean;
+  /** Endstate found the app before, and the engine has not named it in this look. */
+  waits?: boolean;
 }
 
 /** An app's icon with its marks. The marks have words in the name of the button around it, so all of this is hidden. */
-export const AppIcon = memo(function AppIcon({ row, size, marks = true, chosen = false, run, picked }: AppIconProps) {
+export const AppIcon = memo(function AppIcon({ row, size, marks = true, chosen = false, run, picked, ticks = true, waits }: AppIconProps) {
   const gone = row.change === 'gone';
   return (
     <span aria-hidden="true" className="relative block shrink-0" style={{ width: size, height: size }}>
       <span
         className={cn(
-          'block h-full w-full overflow-hidden rounded-[24%]',
+          'block h-full w-full overflow-hidden rounded-[24%] transition duration-[450ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none',
+          waits && 'opacity-30 saturate-[.3]',
           gone && 'opacity-40 grayscale',
           (run ? run === 'waits' || run === 'updating' : marks && hasChanged(row) && !gone) && 'shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_hsl(var(--phase-manage))]',
           (chosen || picked) && 'shadow-[0_0_0_3px_hsl(var(--background)),0_0_0_6px_hsl(var(--foreground))]',
@@ -118,7 +123,7 @@ export const AppIcon = memo(function AppIcon({ row, size, marks = true, chosen =
       {marks && <Mark row={row} size={size} run={run} />}
       {marks && !run && row.restart === 'maybe' && <Restart size={size} />}
       {marks && picked === undefined && !run && isUnchecked(row) && <NotChecked size={size} />}
-      {picked !== undefined && <Tick on={picked} size={size} />}
+      {picked && ticks && <Tick size={size} />}
     </span>
   );
 });

@@ -114,6 +114,10 @@ const turn = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 /** Lets every command end that the model answers. */
 const settle = () => act(async () => { for (let i = 0; i < 7; i++) await turn(); });
 
+const clock = Date.now;
+/** For how long the person was away, in all. */
+let away = 0;
+
 const said = new Set<Sentence>();
 const faults: string[] = [];
 
@@ -181,7 +185,7 @@ function Screens({ open, save, saveMark }: { open: boolean; save: string; saveMa
       {!open && <IntentLanding onSelectSave={nothing} onSelectSetup={nothing} onSelectManage={nothing} canManage lastUpdateCheck={check} updatingApps={running} restartLine={restarts} />}
       <div hidden={!open}>
         <ManageScreen
-          settings={{} as AppSettings} open={open} canLookForUpdates canUpdate keepsSaves={globals.__MODEL_KEEPS__} save={save} saveMark={saveMark} dailyCheck={null} saveSwitch={null}
+          settings={{} as AppSettings} open={open} atStart={!open} canLookForUpdates canUpdate keepsSaves={globals.__MODEL_KEEPS__} save={save} saveMark={saveMark} dailyCheck={null} saveSwitch={null}
           onChecked={setCheck} onRunning={setRunning} onRestarts={setRestarts} history={false} onHistory={nothing} onSave={nothing} onBack={nothing}
         />
       </div>
@@ -365,7 +369,7 @@ async function walk(seed: number, play?: Play) {
     const numbers = () => all('[aria-label="How many"] button', manage());
     // With the source silent, the title says something else first.
     judge('heading', heading(), { chosen: world.looking ? 'group' : undefined });
-    // The engine saves before it looks for updates.
+    // The engine saves after it looked for updates.
     judge('notice', [problem()?.replace(/ Check again$/, ''), manage().querySelector('[data-testid=manage-cut-off]')?.textContent?.replace(/ Hide$/, ''), manage().querySelector('[data-testid=manage-not-looked-at]')?.textContent]);
     if (!world.looking) judge('foot', buttons());
     judge('numbers', numbers().map((one) => one.textContent));
@@ -411,7 +415,7 @@ async function walk(seed: number, play?: Play) {
       }
       await press('Icons');
     }
-    const search = manage().querySelector<HTMLInputElement>('input[type=search]');
+    const search = manage().querySelector<HTMLInputElement>('[role=searchbox]');
     if (search && (play || chance(0.2))) {
       fireEvent.change(search, { target: { value: 'app' } });
       await settle();
@@ -472,6 +476,8 @@ async function walk(seed: number, play?: Play) {
 
   async function leave() {
     log.push('leave');
+    // The person stays away for so long that the last look says nothing of now.
+    away += 5 * 60_000;
     open = false;
     if (world.run && world.run.stage !== 'running') world.run = undefined;
     rerender(<Screens {...props()} />);
@@ -822,6 +828,7 @@ const PLAYS: Play[] = [
 beforeEach(() => {
   // The app writes to it what the engine did not answer.
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(Date, 'now').mockImplementation(() => clock() + away);
 });
 afterEach(() => {
   vi.restoreAllMocks();

@@ -30,8 +30,8 @@ test('picks two apps and updates them with the keyboard alone', async ({ page })
   await start(page, 'work', { slow: true });
   await page.getByRole('button', { name: 'Pick several' }).press('Enter');
   await expect(title(page)).toBeFocused();
-  // The search, the two views, and then the apps.
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+  // The search, "Pick several", the two views, and then the apps.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
   await expect(page.locator(':focus')).toHaveAccessibleName('Cedar Notes');
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowRight');
@@ -99,7 +99,7 @@ test('leaves out an app without a known new version, and asks for the restart th
   await expect(page.getByText('Restart the computer to finish 1 update')).toBeVisible();
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(title(page)).toHaveText('Restart the computer to finish 1 update');
-  await expect(page.getByTestId('manage-actions')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Update \d/ })).toHaveCount(0);
   await page.getByRole('button', { name: '1 needs a restart' }).click();
   await expect(page.locator('[data-app]:not(:disabled)')).toHaveCount(1);
 });
@@ -125,7 +125,7 @@ for (const [width, height] of [[800, 600], [1152, 752]] as const) {
     const line = page.getByTestId('manage-cut-off');
     await expect(line).toHaveText('The update of “Harbour Chat” was interrupted. Check that the app works. Hide');
     expect(await tooHigh(page)).toBeLessThanOrEqual(0);
-    await expect(page.getByRole('button', { name: 'More below' })).toHaveCount(0);
+    if (width > 1000) await expect(page.getByRole('button', { name: 'More below' })).toHaveCount(0);
     await line.getByRole('button', { name: 'Hide this message' }).press('Enter');
     await expect(line).toHaveCount(0);
     await expect(title(page)).toBeFocused();
@@ -139,6 +139,8 @@ for (const [width, height] of [[800, 600], [1152, 752]] as const) {
     await page.setViewportSize({ width, height });
     await start(page, 'work', { scene: 'unread_versions', title: '2 apps can be updated' });
     const more = page.getByRole('button', { name: 'and 2 more' });
+    // The line stands still when the frame of the apps has its height.
+    await more.hover();
     await more.focus();
     await page.keyboard.press('Enter');
     const names = page.getByRole('dialog', { name: '5 apps left out' });

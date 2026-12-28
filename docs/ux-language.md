@@ -1369,6 +1369,7 @@ each sentence to it. Change both together.
 | Version {version} is out | Card of an app | The source of the app has this version, and it is another one than on the computer |
 | A new version is out | Card of an app | The source of the app has a new version, and Endstate could not read which one |
 | A new version is out | Title and the line below it | The person looks at the apps that can be updated |
+| Save this computer | Buttons | There is no save of this computer to compare with. This is the button beside the one for the updates |
 | Update {n} {app\|apps} | Buttons | A press updates so many apps |
 | {n} {app\|apps} cannot be updated now | Title and the line below it | So many apps have an update that nobody can start, and none can be updated or waits for a restart |
 | {n} cannot be updated now | Numbers below the icons | So many apps have an update that nobody can start |

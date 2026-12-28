@@ -1,9 +1,10 @@
 /**
  * The look at this computer: `scan`, and then `updates`. An engine that keeps saves first says which save to
- * compare with, and puts what changed into the save in between.
+ * compare with, and at the end puts what changed into the save.
  *
  * It starts when a person opens the screen or asks again, and when the computer or its save changed while
- * the screen is open. Leaving the screen does not stop it, and coming back while it runs starts no second one.
+ * the screen is open. Each step asks the package managers, and every other command waits for that. So when the
+ * person leaves, the look ends behind the step that runs, and goes on from there when they come back soon.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,9 +12,11 @@ import type { AppSettings } from '../settings';
 import { askEngine, EngineSaidNo, problemOf, waitOf, type LongInstaller, type Wait } from './ask-engine';
 import { computerState, useComputerState } from './computer-state';
 import type { LastUpdateCheck } from './last-update-check';
-import { parseScan, parseUpdates, type ScanAnswer } from './manage-answer';
+import { forgetPrograms, noteProgram, rememberApps } from './known-apps';
+import { joinUpdates, parseScan, parseUpdates, type ScanAnswer, type UpdatesSoFar } from './manage-answer';
 import { whatIsKnown, type KeptSaves, type LookForUpdates } from './manage-known';
 import { oneLine } from './setup-text';
+import { isInstalledAppEvent, isUpdatesEvent, type StreamingEvent } from './streaming-events';
 import { listSaves, refreshSave } from './use-saves';
 
 export type LookAtApps =
@@ -38,6 +41,9 @@ export interface Look {
 /** How often a look for updates starts again after another command stopped it. */
 const STARTS_AGAIN = 3;
 
+/** The apps of a scan that is not older than this are the apps of now. The screen has the time, and a button for a new look. */
+const HOLDS_FOR = 120_000;
+
 const LOOKING: LookForUpdates = { phase: 'looking' };
 
 interface ManageLookInput {
@@ -52,6 +58,8 @@ interface ManageLookInput {
   saveMark: string | null;
   linux: boolean;
   open: boolean;
+  /** The person does nothing that waits for the engine: they look at the apps, or at the start screen. */
+  idle: boolean;
   /** `null` when the number that this look gave no longer holds. */
   onChecked: (check: LastUpdateCheck | null) => void;
 }
@@ -59,8 +67,8 @@ interface ManageLookInput {
 type OnWait = (wait: Wait) => void;
 
 /** `onWait` is called while another run of Endstate uses the package managers. */
-const ask = <T,>(settings: AppSettings, command: 'scan' | 'updates', args: string[], parse: (data: unknown) => T, onWait: OnWait) =>
-  askEngine(settings, command, args, parse, (event) => { if (event.event === 'waiting') onWait(waitOf(event)); });
+const ask = <T,>(settings: AppSettings, command: 'scan' | 'updates', args: string[], parse: (data: unknown) => T, onWait: OnWait, onEvent?: (event: StreamingEvent) => void) =>
+  askEngine(settings, command, args, parse, (event) => (event.event === 'waiting' ? onWait(waitOf(event)) : onEvent?.(event)));
 
 export function useManageLook(input: ManageLookInput) {
   const [{ look, last }, setLooks] = useState<{ look: Look | null; last: Look | null }>({ look: null, last: null });
@@ -76,57 +84,78 @@ export function useManageLook(input: ManageLookInput) {
   const subjectNow = useRef(() => JSON.stringify([now.current.save, saves.current.others, computerState().changes])).current;
   const subject = subjectNow();
   const running = useRef(false);
+  /** The look as it stands, because a step can end between two renders. */
+  const newestLook = useRef<Look | null>(null);
+  const scannedAt = useRef(0);
 
-  const lookAgain = useCallback(async () => {
+  /** `new`: also when the last look still holds. `rest`: only the steps that the last look did not come to. */
+  const go = useCallback(async (what: 'new' | 'open' | 'rest') => {
     // A command that changes the computer has the package managers now. The look comes after it.
     if (running.current || computerState().underWay > 0) return;
-    running.current = true;
     const of = subjectNow();
+    const before = newestLook.current?.of === of && newestLook.current.apps.phase === 'answered' ? newestLook.current : null;
+    const isOld = what === 'new' || !before || (what === 'open' && Date.now() - scannedAt.current > HOLDS_FOR);
+    if (isOld && what === 'rest') return;
+    running.current = true;
+    const holds = () => subjectNow() === of;
+    /** The person still waits for the next step, and nothing else does. */
+    const goesOn = () => now.current.open && holds() && computerState().underWay === 0;
     const { settings, canLookForUpdates, keepsSaves } = now.current;
-    let { save } = now.current;
-    const at = new Date().toISOString();
-    const set = (more: Partial<Look>) => setLooks((looks) => ({ ...looks, look: { ...looks.look!, ...more } }));
-    setLooks((looks) => ({
-      // The apps of the last look stay on the screen, unless they belong to another save or an older state.
-      last: looks.look?.apps.phase === 'answered' && looks.look.of === of ? looks.look : null,
-      look: { save, of, at, apps: { phase: 'scanning' }, updates: LOOKING },
-    }));
+    const set = (more: Partial<Look>) => {
+      newestLook.current = { ...newestLook.current!, ...more };
+      setLooks((looks) => ({ ...looks, look: newestLook.current }));
+    };
 
     try {
-      let kept = keepsSaves ? await keptSaves(settings) : undefined;
-      if (kept?.problem) save = '';
-      else if (kept?.list?.compareWith) save = kept.list.compareWith.file;
-      set({ kept, save });
-      const scanned = await scan(settings, save, (waiting) => set({ apps: { phase: 'scanning', waiting } }));
-      // Without the list nobody knows the save to compare with.
-      const apps = scanned.phase === 'answered' && kept?.problem ? { ...scanned, saveError: kept.problem.message } : scanned;
-      set({ apps });
-      // A command changed the computer or the save meanwhile. The next look scans again.
-      if (apps.phase !== 'answered' || subjectNow() !== of) return;
-      if (kept?.list?.newest) {
-        kept = await saveByItself(settings, kept);
-        set({ kept });
-        if (subjectNow() !== of) return;
+      if (isOld) {
+        let { save } = now.current;
+        newestLook.current = { save, of, at: new Date().toISOString(), apps: { phase: 'scanning' }, updates: LOOKING };
+        // The apps of the last look stay on the screen, unless they belong to another save or an older state.
+        setLooks({ last: before, look: newestLook.current });
+        forgetPrograms();
+        const kept = keepsSaves ? await keptSaves(settings) : undefined;
+        if (kept?.problem) save = '';
+        else if (kept?.list?.compareWith) save = kept.list.compareWith.file;
+        set({ kept, save });
+        const scanned = await scan(settings, save, (waiting) => set({ apps: { phase: 'scanning', waiting } }));
+        // Without the list nobody knows the save to compare with.
+        set({ apps: scanned.phase === 'answered' && kept?.problem ? { ...scanned, saveError: kept.problem.message } : scanned });
+        if (scanned.phase !== 'answered') return;
+        scannedAt.current = Date.now();
+        const { apps, sources } = scanned.answer;
+        if (!sources.some(({ status }) => status === 'failed')) rememberApps(apps.filter(({ change }) => change !== 'gone'));
       }
-      if (!canLookForUpdates) return set({ updates: { phase: 'unsupported' } });
 
-      for (let starts = 0; ; starts++) {
-        set({ updates: LOOKING });
-        const updates = await lookForUpdates(settings, (waiting) => set({ updates: { phase: 'looking', waiting } }));
-        const failed = updates.phase === 'answered' ? updates.answer.sources.filter((source) => source.status === 'failed') : [];
-        // Another command needed the package managers. A new look waits in line behind it.
-        if (failed.some((source) => source.reason === 'stopped') && now.current.open && subjectNow() === of && starts < STARTS_AGAIN) continue;
-        return set({ updates });
+      for (let starts = 0; goesOn() && newestLook.current!.updates.phase === 'looking'; starts++) {
+        if (!canLookForUpdates) {
+          set({ updates: { phase: 'unsupported' } });
+          break;
+        }
+        const updates = await lookForUpdates(settings, (waiting) => set({ updates: { phase: 'looking', waiting } }), (soFar) => set({ updates: { phase: 'looking', soFar } }));
+        const isStopped = updates.phase === 'answered' && updates.answer.sources.some((source) => source.status === 'failed' && source.reason === 'stopped');
+        // Another command needed the package managers. A new look for updates comes after it.
+        if (!isStopped || starts === STARTS_AGAIN) set({ updates });
+      }
+
+      // It looks at every app once more, so it is the last step and stands in nobody's way.
+      const { kept, updates } = newestLook.current!;
+      if (updates.phase !== 'looking' && kept?.list?.newest && !kept.refresh && !kept.notSaved && holds() && now.current.idle && computerState().underWay === 0) {
+        set({ kept: await saveByItself(settings, kept) });
       }
     } finally {
       running.current = false;
-      if (now.current.open && subjectNow() !== of) void lookAgain();
+      if (now.current.open && !holds()) void go('open');
     }
   }, [subjectNow]);
+  const lookAgain = useCallback(() => go('new'), [go]);
 
+  const held = state.underWay > 0;
   useEffect(() => {
-    if (input.open) void lookAgain();
-  }, [input.open, subject, lookAgain]);
+    if (input.open && !held) void go('open');
+  }, [input.open, held, subject, go]);
+  useEffect(() => {
+    if (input.idle && !held) void go('rest');
+  }, [input.idle, held, go]);
 
   // A look is about one save and one state of the computer. When one of them is another, nobody sees the look again.
   const current = (one: Look | null) => (one?.of === subject ? one : null);
@@ -145,7 +174,7 @@ export function useManageLook(input: ManageLookInput) {
     }
   }, [checkedAt, count, newest]);
 
-  return { look: newest, last: current(last), lookAgain, changedAt: state.at, held: state.underWay > 0 };
+  return { look: newest, last: current(last), lookAgain, changedAt: state.at, held };
 }
 
 /** The number for the start screen, or null when the look says none. No update while a source failed is no answer. */
@@ -175,7 +204,7 @@ async function saveByItself(settings: AppSettings, kept: KeptSaves): Promise<Kep
 }
 
 async function scan(settings: AppSettings, save: string, onWait: OnWait): Promise<LookAtApps> {
-  const run = (args: string[]) => ask(settings, 'scan', args, parseScan, onWait);
+  const run = (args: string[]) => ask(settings, 'scan', args, parseScan, onWait, (event) => { if (isInstalledAppEvent(event)) noteProgram(event); });
   const answered = (answer: ScanAnswer, saveError?: string): LookAtApps =>
     ({ phase: 'answered', answer, ...(saveError === undefined ? {} : { saveError }) });
   try {
@@ -192,9 +221,15 @@ async function scan(settings: AppSettings, save: string, onWait: OnWait): Promis
   }
 }
 
-async function lookForUpdates(settings: AppSettings, onWait: OnWait): Promise<LookForUpdates> {
+/** `onMore`: a package manager has answered, and others still look. */
+async function lookForUpdates(settings: AppSettings, onWait: OnWait, onMore: (soFar: UpdatesSoFar) => void): Promise<LookForUpdates> {
+  let soFar: UpdatesSoFar | undefined;
   try {
-    return { phase: 'answered', answer: await ask(settings, 'updates', [], parseUpdates, onWait) };
+    return { phase: 'answered', answer: await ask(settings, 'updates', [], parseUpdates, onWait, (event) => {
+      if (!isUpdatesEvent(event)) return;
+      soFar = joinUpdates(soFar, event);
+      if (soFar) onMore(soFar);
+    }) };
   } catch (err) {
     return { phase: 'failed', ...problemOf(err) };
   }
