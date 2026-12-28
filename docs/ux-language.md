@@ -112,6 +112,14 @@ Capture is indeterminate: the GUI never invents a percentage or estimates comple
 | `settings` | “Collecting settings…” (app settings and Windows settings) |
 | `packaging` | “Packaging your setup…” |
 
+The apps stand on the board while the engine looks, and stay there when the answer comes:
+
+- With an earlier look, its apps stand there at once, dim, and one line says **“You see what Endstate found at 15:04”**, with the day when it is not today. An app is bright as soon as the engine names it.
+- Without one, there is no frame until there is an app to put into it.
+- The programs that the engine names from the uninstall list, before the package managers answer, show with their icons and have no number.
+- The number is the one of the apps that the engine has named: **“64 found”**. What the engine has not said has no number, and no dash.
+- The name of the app that came last stands above the board while they come.
+
 Elapsed time is visual-only. At eight seconds the GUI adds: **“Still working — your package manager can take 20 seconds or more on systems with many apps.”** Only stage changes use a polite live region; elapsed seconds are not announced.
 
 Older engines without progress events remain on **“Starting capture…”** until their terminal envelope arrives. Unknown future stage keys are ignored without replacing the last recognized stage.
@@ -479,6 +487,8 @@ has every group with its words.
   changes” on the page with the saves.
 
 #### The Save screen (what is in the file)
+
+While Endstate writes the file, the title is **“Packing 108 apps”**, and the apps go from the board into the file. With something left out, the engine writes the file anew and names its apps, so the title counts them: **“Packing 58 of 108 apps”**.
 
 A group of settings is in the file or it is not. It has one switch, and every card
 that has the group shows it.

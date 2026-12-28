@@ -98,8 +98,8 @@ const DOTS: Record<LegendEntry['dot'], string> = {
 };
 
 /** What the tray holds, in numbers. A press shows only these apps. */
-export function Legend({ title, label = 'In this save', entries, chosen, onChoose, children }: { title?: string; /** Its name for a screen reader, when it has no title. */ label?: string; entries: LegendEntry[]; chosen: string | null; onChoose: (id: string | null) => void; children?: ReactNode }) {
-  if (entries.length === 0 && !children) return null;
+export function Legend({ title, label = 'In this save', entries, chosen, onChoose, keep, children }: { title?: string; /** Keeps its place while there is nothing to count. */ keep?: boolean; /** Its name for a screen reader, when it has no title. */ label?: string; entries: LegendEntry[]; chosen: string | null; onChoose: (id: string | null) => void; children?: ReactNode }) {
+  if (entries.length === 0 && !children) return keep ? <div className="mt-2 h-[30px] lg:mt-3 lg:h-[33px]" /> : null;
   const inside = (entry: LegendEntry) => (
     <>
       <span aria-hidden="true" className={cn('h-3 w-3 shrink-0 rounded-[4px]', DOTS[entry.dot])} />

@@ -1,0 +1,30 @@
+## Why
+
+A look at a computer can take half a minute. In that time Save showed an empty frame, Manage showed grey squares and Set up showed one line with a spinner. Then everything came at once on a page of another size, with letters that turned into icons. A person could not see that anything happened, and lost what the app knew already.
+
+Opening a saved file showed even less: its apps are in the file, with their names and icons, and the screen asked the package managers before it showed one of them.
+
+## What Changes
+
+- One board for the look and for its answer. An app keeps its tile from the first moment to the last, and moves to its new place when the board changes.
+- Endstate keeps the apps of its last look, with their icons. A new look begins with them, dim, and says when they were found. The engine lights them up.
+- The `installed-app` events of the engine show the programs of the uninstall list while the package managers work.
+- Saving shows the apps going into the file, and the file closes at the end.
+- A saved file opens on the board of Set up at once, with the names, makers and icons that it holds. The page "What's inside" goes away.
+- The places of Set up show small pictures of the apps in each save, its date and the number of its apps.
+- Manage and Save use one look: Manage starts none while Save looks, and it stops behind the step that runs when the person leaves.
+- The window has the colour of the app before the page is there.
+
+Nothing moves for a person who prefers less motion.
+
+## Capabilities
+
+### New Capabilities
+
+- `apps-in-sight`: what a screen shows of the apps while the engine works, and how it changes.
+
+## Impact
+
+- `src/components/app/board/`, `src/components/app/save/`, `src/components/app/setup/`, `src/components/app/manage/`
+- `src/lib/known-apps.ts` keeps the last look in a file of its own in the data folder of the app. It holds names, packages and icons of apps, and no settings.
+- No change of the engine. Its new events and fields are optional.

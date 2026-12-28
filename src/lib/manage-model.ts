@@ -86,6 +86,9 @@ export function clock(iso: string, now: Date): string {
   return isToday(iso, now) ? time : `${time} on ${day(iso, now)}`;
 }
 
+/** What stands on a screen before a new look has said anything. */
+export const seenBefore = (at: string, now: Date): string => `You see what Endstate found at ${clock(at, now)}`;
+
 function since(iso: string | undefined, now: Date): string {
   if (!iso) return 'since your last save';
   return isToday(iso, now) ? `since ${clock(iso, now)} today` : `since ${day(iso, now)}`;

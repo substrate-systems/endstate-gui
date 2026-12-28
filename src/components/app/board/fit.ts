@@ -11,9 +11,10 @@ export interface Fit {
   scrollHeight: number | null;
 }
 
-export function fitIcons(count: number, width: number, height: number, small: boolean): Fit {
+/** `dense`: all of them in sight, however small. */
+export function fitIcons(count: number, width: number, height: number, small: boolean, dense = false): Fit {
   const largest = small ? 52 : 72;
-  const smallest = small ? 26 : 30;
+  const smallest = dense ? 8 : small ? 26 : 30;
   let best: Fit & { score: number } = { size: 0, gap: 0, columns: 1, scrollHeight: null, score: -Infinity };
   for (let rows = 1; rows <= count; rows++) {
     const columns = Math.ceil(count / rows);

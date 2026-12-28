@@ -1,35 +1,8 @@
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { ArrowUp, Check, Ellipsis, Hand, LoaderCircle, Minus, RotateCw } from 'lucide-react';
 import { hasChanged, isUnchecked, type AppRow } from '@/lib/manage-known';
 import { cn } from '@/lib/utils';
-
-/** The letters for an app without an icon: of its first two words, or the first two of its name. */
-export function lettersOf(name: string): string {
-  const [first = ['?'], second] = (name.match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => Array.from(word));
-  return (second ? first[0] + second[0] : first.slice(0, 2).join('')).toUpperCase();
-}
-
-/** The same name always gets the same colour. */
-function hueOf(name: string): number {
-  let hash = 7;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  return hash % 360;
-}
-
-function Picture({ row, size }: { row: AppRow; size: number }) {
-  const [broken, setBroken] = useState(false);
-  if (row.icon && !broken) {
-    return <img src={row.icon} alt="" draggable={false} decoding="async" onError={() => setBroken(true)} className="h-full w-full object-contain" />;
-  }
-  return (
-    <span
-      className="flex h-full w-full items-center justify-center font-semibold text-white"
-      style={{ background: `hsl(${hueOf(row.name)} 26% 30%)`, fontSize: Math.round(size * 0.36) }}
-    >
-      {lettersOf(row.name)}
-    </span>
-  );
-}
+import { Face } from '../board/face';
 
 /**
  * Where an app is in a run that updates apps. `done`: the result says whether it needed a restart.
@@ -139,7 +112,7 @@ export const AppIcon = memo(function AppIcon({ row, size, marks = true, chosen =
           (chosen || picked) && 'shadow-[0_0_0_3px_hsl(var(--background)),0_0_0_6px_hsl(var(--foreground))]',
         )}
       >
-        <Picture row={row} size={size} />
+        <Face name={row.name} icon={row.icon} size={size} />
       </span>
       {marks && gone && <span className="absolute -inset-[3px] rounded-[26%] border-2 border-dashed border-manage" />}
       {marks && <Mark row={row} size={size} run={run} />}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { placeBeside } from '@/components/ui/anchored-dialog';
-import { lettersOf } from './app-icon';
+import { lettersOf } from '../board/face';
 import { fitIcons } from './fit';
 import { nextApp } from './move-between-apps';
 

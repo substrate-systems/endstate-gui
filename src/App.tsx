@@ -44,6 +44,7 @@ import { joinLocalPath } from './lib/local-path';
 import {
   isConfigMigrationEvent,
   isConfigResolutionEvent,
+  isInstalledAppEvent,
   isItemEvent,
   isArtifactEvent,
   isPhaseEvent,
@@ -56,6 +57,7 @@ import {
   type StreamingEvent,
 } from './lib/streaming-events';
 import { waitOf } from './lib/ask-engine';
+import { forgetPrograms, noteProgram } from './lib/known-apps';
 import { waitingLine } from './lib/manage-model';
 import { answerOf } from './lib/setup-look';
 import { scopeArgs } from './lib/setup-scope';
@@ -1984,6 +1986,7 @@ function AppContent() {
     // Track capture live activity via NDJSON events
     const overviewCaptureEvents: AppEvent[] = [];
     let overviewCapturePhase: EnginePhase = 'capture';
+    forgetPrograms();
     
     const captureResult = await runEngineStreaming(
       settings,
@@ -1998,6 +2001,8 @@ function AppContent() {
       {
         enableNdjsonEvents: true,
         onNdjsonEvent: (ndjsonEvent: StreamingEvent) => {
+          // These come while the run waits, so they say nothing about the wait.
+          if (isInstalledAppEvent(ndjsonEvent)) return noteProgram(ndjsonEvent);
           followWait(ndjsonEvent);
           if (isPhaseEvent(ndjsonEvent)) {
             overviewCapturePhase = ndjsonEvent.phase;

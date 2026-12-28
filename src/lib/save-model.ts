@@ -209,7 +209,7 @@ export function unreadBy(warning: Pick<CaptureWarning, 'code' | 'source' | 'driv
 /** One package manager has two sources, so a package keeps its name when it changes between them. */
 export const exact = (name: string) => name.replace(/^msstore:/, 'winget:');
 /** An `excludeId` without its source. The engine writes "%" and "," in it as `%25` and `%2C`. */
-const packageOf = (id: string) => id.slice(id.indexOf(':') + 1).replace(/%2C/g, ',').replace(/%25/g, '%');
+export const packageOf = (id: string) => id.slice(id.indexOf(':') + 1).replace(/%2C/g, ',').replace(/%25/g, '%');
 /** The managers whose names an app has. A name that no manager gives is of a program that Endstate knows. */
 const managersOf = (names: readonly string[]) => [...new Set(names.flatMap((name) => name.match(/^([^:]+):/)?.[1] ?? []))].filter((source) => source !== 'other' && source !== 'uninstall_list');
 const listed = (byModule: Record<string, string[]> | undefined): Preference[] => Object.entries(byModule ?? {}).flatMap(([module, ids]) => ids.map((id) => ({ module, id })));

@@ -1,13 +1,20 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, userEvent, waitFor, within } from '../../../test/test-utils';
 import { answerOf, app, module } from '../../../test/save-answer';
 import { capture, closeCard, openApp, openSave, renderSave, rested, saveButton, saveNow } from '../../../test/save-flow';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
+import { forgetKnownApps, rememberApps } from '@/lib/known-apps';
 import { SaveFlow } from './save-flow';
 
 const never = () => new Promise<never>(() => {});
 const heading = (name: string) => screen.getByRole('heading', { level: 1, name });
 const legend = (name: RegExp) => screen.getByRole('button', { name });
+const apps = () => Array.from(document.querySelectorAll<HTMLElement>('[data-app]'));
+const tiles = () => apps().map((tile) => tile.getAttribute('aria-label'));
+const looks = () => apps().map((tile) => tile.dataset.look);
+
+// The app keeps the apps of its last look for the next one.
+beforeEach(forgetKnownApps);
 
 describe('opening Save', () => {
   it('starts one look without a press', async () => {
@@ -74,14 +81,33 @@ describe('opening Save', () => {
     await waitFor(() => expect(saveButton()).toBeInTheDocument());
   }, 12_000);
 
-  it('shows the apps as the engine names them, and a dash for what it has not said', () => {
+  it('shows the apps as the engine names them, and no number that it has not said', () => {
     const event = (app: string, name: string) => ({ app, name, action: 'present' });
     renderSave({ onStartCapture: vi.fn(never), liveAppEvents: [event('Example.Notes', 'Notes'), event('Example.Notes', 'Notes'), event('Example.Mail', 'Mail')] });
     expect(heading('Finding your apps')).toBeVisible();
     const counts = screen.getByRole('group', { name: 'In this save' });
     expect(counts).toHaveTextContent('2 found');
-    expect(counts).toHaveTextContent('– with settings');
-    expect(counts).not.toHaveTextContent('0');
+    expect(counts).not.toHaveTextContent('settings');
+    expect(tiles()).toEqual(['Mail', 'Notes']);
+  });
+
+  it('has no frame while there is no app to put into it', () => {
+    renderSave({ onStartCapture: vi.fn(never) });
+    expect(heading('Finding your apps')).toBeVisible();
+    expect(document.querySelector('[data-tray]')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'In this save' })).toBeNull();
+  });
+
+  it('begins with the apps of the last look, says when that was, and lights up those that the engine names', () => {
+    rememberApps([{ source: 'winget', ref: 'Example.Mail', name: 'Mail' }, { source: 'winget', ref: 'Example.Notes', name: 'Notes' }], new Date(2026, 0, 2, 15, 4).toISOString());
+    const { props, rerender } = renderSave({ onStartCapture: vi.fn(never) });
+    expect(tiles()).toEqual(['Mail', 'Notes']);
+    expect(screen.getByText(/^You see what Endstate found at 15:04/)).toBeVisible();
+    expect(looks()).toEqual(['wait', 'wait']);
+    rerender(<SaveFlow {...props} liveAppEvents={[{ app: 'Example.Notes', name: 'Notes', action: 'present', driver: 'winget' }]} />);
+    expect(looks()).toEqual(['wait', 'plain']);
+    expect(screen.queryByText(/^You see what Endstate found/)).toBeNull();
+    expect(screen.getByRole('group', { name: 'In this save' })).toHaveTextContent('1 found');
   });
 
   it('says what went wrong, and looks again on request', async () => {
@@ -385,7 +411,9 @@ describe('the file', () => {
   it('cannot be left while it saves', async () => {
     await openSave({ onSaveToFile: vi.fn(never) });
     fireEvent.click(saveButton());
-    expect(await screen.findByRole('heading', { name: 'Saving 3 apps' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Packing 3 apps' })).toBeVisible();
+    expect(looks()).toEqual(['ghost', 'ghost', 'ghost']);
+    expect(screen.getByTestId('save-receipt-name')).toHaveTextContent(/\.endstate$/);
     expect(screen.queryByTestId('save-flow-back')).toBeNull();
   });
 });

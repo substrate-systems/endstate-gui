@@ -18,9 +18,11 @@ export interface CaptureProgressProps {
   waiting?: boolean;
   /** Another run of Endstate comes first: what this one waits for. */
   waitsFor?: string | null;
+  /** What the screen shows meanwhile, such as the app that came last. */
+  note?: string | null;
 }
 
-export function CaptureProgress({ stage, waiting, waitsFor }: CaptureProgressProps) {
+export function CaptureProgress({ stage, waiting, waitsFor, note }: CaptureProgressProps) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   useEffect(() => {
@@ -34,14 +36,17 @@ export function CaptureProgress({ stage, waiting, waitsFor }: CaptureProgressPro
 
   return (
     <div className="text-center">
-      <p className="inline-flex items-center gap-2.5 text-[15px] text-muted-foreground lg:text-[17px]">
+      <p className="mt-1.5 flex min-h-[1.4em] items-center justify-center gap-2.5 text-[15px] leading-snug text-muted-foreground lg:mt-3 lg:text-[17px] lg:leading-snug">
         <span role="progressbar" aria-label="Capture in progress" aria-valuetext={stageCopy} className="inline-flex">
           <Loader2 className="h-4 w-4 animate-spin text-tone motion-reduce:animate-none" aria-hidden="true" />
         </span>
         <span aria-live="polite">{stageCopy}</span>
         <span className="tabular-nums">Elapsed {elapsedSeconds}s</span>
       </p>
-      <p className="min-h-[20px] text-[13px] text-muted-foreground">{!waitsFor && elapsedSeconds >= 8 && SLOW_CAPTURE_REASSURANCE}</p>
+      <div className="mt-2 min-h-10 text-[13px] leading-5 text-muted-foreground lg:mt-3">
+        {note && <p className="truncate text-[15px] text-foreground">{note}</p>}
+        {!waitsFor && elapsedSeconds >= 8 && <p>{SLOW_CAPTURE_REASSURANCE}</p>}
+      </div>
     </div>
   );
 }

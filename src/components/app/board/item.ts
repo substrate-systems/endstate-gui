@@ -10,8 +10,12 @@ export type Look =
   | 'look'
   /** Went wrong, or cannot be done. */
   | 'bad'
-  /** Is at work. */
+  /** Is at work, or came just now. */
   | 'busy'
+  /** Known, and its turn comes later. */
+  | 'wait'
+  /** Gone from here to another place on the screen. */
+  | 'ghost'
   | 'done';
 
 export interface BoardItem {

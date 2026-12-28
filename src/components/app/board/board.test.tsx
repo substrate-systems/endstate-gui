@@ -5,7 +5,7 @@ import { fitIcons } from './fit';
 import type { BoardItem } from './item';
 import { nextApp } from './move-between-apps';
 import { StepHeading } from './parts';
-import { lettersOf } from './picture';
+import { lettersOf } from './face';
 import { Column } from './room';
 import { AppIcons, AppList } from './tray';
 

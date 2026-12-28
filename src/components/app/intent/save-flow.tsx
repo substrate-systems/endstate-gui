@@ -9,25 +9,27 @@ import { Cloud, HardDrive, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import type { AppEvent } from '@/lib/apply-utils';
+import { PACKED_AFTER, useAppsSoFar, useOneByOne, type FoundApp } from '@/lib/apps-so-far';
 import { whileWorkChanges } from '@/lib/computer-state';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
+import { rememberApps } from '@/lib/known-apps';
 import { DEFAULT_BUNDLE_EXTENSION } from '@/lib/profile-extensions';
 import { accept, compare, forget, newest, nextLook, NOTHING_SEEN, put, tableOf, withKept, type LeftOut, type Seen, type Table } from '@/lib/save-choices';
-import { isSure, namesOf, whatIsKnown, type SavedTo } from '@/lib/save-known';
-import { lacksOf } from '@/lib/save-model';
+import { isSure, namesOf, whatIsKnown, type KnownSave, type SavedTo } from '@/lib/save-known';
+import { exact, lacksOf, packageOf } from '@/lib/save-model';
+import { seenBefore } from '@/lib/manage-model';
+import { formatCount } from '@/lib/pluralize';
 import { cleanName, firstName, freeName, nameProblem } from '@/lib/save-name';
 import { joinPhrases } from '@/lib/settings-kind';
+import { motionAllowed } from '@/lib/motion';
 import { oneLine } from '@/lib/setup-text';
 import type { CaptureStage } from '@/lib/streaming-events';
 import { useOneRun } from '@/lib/use-one-run';
-import { cn } from '@/lib/utils';
 import type { EndstateCaptureData, SubscriptionStatus } from '@/types';
 import { FlowBar } from '../board/flow-bar';
-import type { BoardItem } from '../board/item';
-import { GoButton, Legend, StepHeading } from '../board/parts';
+import { GoButton, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
-import { AppsSoFar } from '../board/tray';
-import { SaveBoard } from '../save/save-board';
+import { isPacked, SaveBoard } from '../save/save-board';
 import { linesOf, SaveLines } from '../save/save-lines';
 import { SavePlaceRow, type CloudPlace, type SavePlace } from '../save/save-place';
 import { SaveReceipt } from '../save/save-receipt';
@@ -179,15 +181,20 @@ const messageOf = (error: unknown, fallback: string) => oneLine(error instanceof
 const endingOf = (result: CaptureResult | null) => (!result || (result.outputFormat === 'zip' && result.outputPath) ? DEFAULT_BUNDLE_EXTENSION : '.jsonc');
 
 /** The apps that the engine has named so far, once each. */
-function foundSoFar(events: AppEvent[]): BoardItem[] {
-  const found = new Map<string, BoardItem>();
+function namedSoFar(events: readonly AppEvent[]): FoundApp[] {
+  const found = new Map<string, FoundApp>();
   for (const event of events) {
     if ((event.kind && event.kind !== 'app') || found.has(event.app)) continue;
-    const name = oneLine(event.name) || oneLine(event.app);
-    found.set(event.app, { key: event.app, name, spoken: name, look: 'plain' });
+    found.set(event.app, { key: `app:${exact(`${event.driver}:${event.app}`)}`, ref: event.app, name: oneLine(event.name) || oneLine(event.app) });
   }
   return [...found.values()];
 }
+
+/** The apps of an answer, for the next look and for the screens that have no icons of their own. */
+const appsOf = ({ rows }: KnownSave) => rows.flatMap(({ kind, excludeId, name, icon }) => (kind === 'app' && excludeId ? [{ source: excludeId.slice(0, excludeId.indexOf(':')), ref: packageOf(excludeId), name, icon }] : []));
+
+/** Where the name of the file and the button stand later. */
+const RoomForPlace = () => <div aria-hidden="true" className="mt-6 h-11 lg:mt-7 lg:h-12" />;
 
 export function SaveFlow({
   open,
@@ -244,6 +251,8 @@ export function SaveFlow({
   const restsUntil = useRef(0);
   /** Which look an answer belongs to: an answer that comes after a new look is not about it. */
   const look = useRef(0);
+  /** The engine wrote the file, so all of its apps are in it. */
+  const [isWritten, setWritten] = useState(false);
   /** The person typed the name of the file. */
   const named = useRef(false);
 
@@ -355,6 +364,7 @@ export function SaveFlow({
       setLeftOut(kept.leftOut);
       setSeen(kept.seen);
       setResult(found);
+      rememberApps(appsOf(whatIsKnown(tableOf(kept.seen, new Set()))));
       setPhase('ready');
     } catch (failure) {
       setError({ message: messageOf(failure, 'Capture failed'), changed: false });
@@ -416,9 +426,15 @@ export function SaveFlow({
     if (!result || !known) return;
     setTaken(null);
     setError(null);
+    setWritten(isAsFound);
     setPhase('saving');
+    let packedAt = Date.now() + PACKED_AFTER;
     try {
       const held = isAsFound ? result : { ...(await capture(() => onCaptureWithout(table.ids, table.withoutKept))), ...(partial && { partial }) };
+      if (!isAsFound) {
+        setWritten(true);
+        packedAt = Date.now() + PACKED_AFTER;
+      }
       const written = compare(table, seen, held);
       const back = namesOf(written.back, known.labels);
       if (back.length > 0) return notSaved(`${joinPhrases(back)} ${back.length === 1 ? 'is' : 'are'} here again, and you left ${back.length === 1 ? 'it' : 'them'} out. ${NO_FILE}`, true);
@@ -426,6 +442,8 @@ export function SaveFlow({
       if (place === 'cloud') outcome = { saved: !!held.outputPath && await onPushToHostedBackup!(held.outputPath) };
       else outcome = await onSaveToFile(held, { fileName: as + ending, place });
       if (!outcome.saved) return goBack();
+      // The file is there. The person sees that all apps went into it.
+      if (motionAllowed()) await new Promise((resolve) => setTimeout(resolve, packedAt - Date.now()));
       // RECORD BEFORE PRESENT. The persisted flag is written synchronously,
       // ahead of every state update that could render the card, so a crash
       // mid-presentation leaves the invitation spent rather than pending.
@@ -490,7 +508,18 @@ export function SaveFlow({
   };
   const lookAgain = () => { onFlowReset?.(); void scan(); };
 
-  const live = useMemo(() => (phase === 'scanning' ? foundSoFar(liveAppEvents) : []), [phase, liveAppEvents]);
+  const soFar = useAppsSoFar(useMemo(() => (phase === 'scanning' && !resting ? namedSoFar(liveAppEvents) : []), [phase, resting, liveAppEvents]), captureStage === 'settings' || captureStage === 'packaging');
+  const saving = phase === 'saving';
+  const goesIn = useMemo(() => {
+    if (!saving || !known) return [];
+    const all = known.rows.filter(isPacked).map(({ key }) => key);
+    if (isWritten) return all;
+    const named = new Set(resting ? [] : namedSoFar(liveAppEvents).map(({ key }) => key));
+    return all.filter((key) => named.has(key));
+  }, [saving, known, isWritten, resting, liveAppEvents]);
+  const packedCount = useOneByOne(goesIn.length, true);
+  const packed = useMemo(() => new Set(goesIn.slice(0, packedCount)), [goesIn, packedCount]);
+  const lastIn = known?.rows.find(({ key }) => key === goesIn[packedCount - 1])?.name;
   const saved = receipt && phase === 'saved' ? receipt : null;
   const inFile = useMemo(() => (saved ? whatIsKnown(saved.table, saved.to) : null), [saved]);
   const said = phase === 'ready' ? heading ?? 'No apps found' : inFile?.title ?? '';
@@ -504,6 +533,7 @@ export function SaveFlow({
     onAccept: () => setSeen(accept(seen, leftOut)),
     onChoose: (keys, on) => choose(keys.reduce((out, key) => put(out, key, on), leftOut)),
   }) : [];
+  const looks = phase === 'idle' || phase === 'scanning';
   const nothing = !!known && known.rows.length === 0 && !known.contents;
 
   return (
@@ -511,24 +541,6 @@ export function SaveFlow({
       <FlowBar title="Save this computer" icon={HardDrive} onBack={back} backTestId="save-flow-back" tools={tools} />
       {banner && <div className="px-6 pt-4">{banner}</div>}
       <p role="status" className="sr-only">{said}</p>
-
-      {(phase === 'idle' || phase === 'scanning') && (
-        <Column>
-          <StepHeading step="scan">{engineConnected && !engineProblem ? 'Finding your apps' : 'Endstate can’t look yet'}</StepHeading>
-          <div className="mt-1.5 min-h-[48px] text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">
-            {phase === 'scanning' ? <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} /> : engineConnected && (engineProblem ?? (isRunning && 'Another run has to finish first'))}
-          </div>
-          <div data-tray className="mt-2.5"><AppsSoFar items={live} /></div>
-          <Legend
-            chosen={null}
-            onChoose={() => {}}
-            entries={[
-              { id: 'found', count: live.length || null, label: 'found', dot: 'solid', fixed: true },
-              { id: 'settings', count: null, label: 'with settings', dot: 'soft', fixed: true },
-            ]}
-          />
-        </Column>
-      )}
 
       {phase === 'scan-failed' && (
         <Column>
@@ -546,20 +558,35 @@ export function SaveFlow({
         </Column>
       )}
 
-      {phase === 'ready' && known && !nothing && (
+      {/* One board for the look and for its answer, so that each app stays where it came. */}
+      {(looks || ((phase === 'ready' || saving) && known && !nothing)) && (
         <SaveBoard
-          known={known}
+          known={looks ? null : known}
+          looking={looks ? {
+            title: engineConnected && !engineProblem ? 'Finding your apps' : 'Endstate can’t look yet',
+            soFar,
+            says: phase === 'scanning' ? <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} note={soFar.newest ?? (soFar.from && seenBefore(soFar.from, new Date()))} />
+              : engineConnected && (engineProblem ?? (isRunning && 'Another run has to finish first')) && <p className="mt-1.5 text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">{engineProblem ?? 'Another run has to finish first'}</p>,
+          } : undefined}
+          packing={saving && known ? {
+            // Only the engine knows how far it is. A copy of its file has no such number.
+            title: isAsFound || packed.size === 0 || packed.size === goesIn.length && isWritten ? `Packing ${known.contents}` : `Packing ${packed.size} of ${formatCount(known.counts.apps, 'app')}`,
+            packed,
+            says: isAsFound ? <p className="mt-1.5 truncate text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">{lastIn}</p>
+              : <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} note={lastIn} />,
+            name: place === 'cloud' ? cloudName : `${cleaned}${ending}`,
+          } : undefined}
           leftOut={leftOut}
           onLeftOut={choose}
           lines={lines}
         >
-          {error && (
+          {!saving && error && (
             <div role="alert" className="mx-auto mt-2 flex max-w-[640px] flex-wrap items-center justify-center gap-x-3 text-center text-[14px] text-status-danger" data-testid="save-flow-error">
               <span className="min-w-0 break-words"><b className="font-semibold">Not saved.</b> {error.message}</span>
               {error.changed && <Button variant="secondary" size="sm" className="rounded-full" onClick={lookAgain}>Look again</Button>}
             </div>
           )}
-          <SavePlaceRow
+          {looks ? <RoomForPlace /> : !saving && <SavePlaceRow
             name={name}
             ending={ending}
             onName={(next) => { named.current = true; setName(next); setTaken(null); }}
@@ -575,19 +602,8 @@ export function SaveFlow({
             onKeepBoth={() => void keepBoth()}
             onSave={() => void save()}
             disabled={!!problem || !heading || isRunning}
-          />
+          />}
         </SaveBoard>
-      )}
-
-      {phase === 'saving' && (
-        <Column>
-          <StepHeading step="saving">{heading?.replace(/^Save/, 'Saving') ?? 'Saving'}</StepHeading>
-          <div className="mt-1.5 min-h-[48px] lg:mt-3">{!isAsFound && <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} />}</div>
-          <div className={cn('mx-auto mt-4 flex max-w-[508px] items-center gap-3 rounded-[20px] border-2 border-dashed border-tone/60 px-4 py-6')}>
-            <HardDrive className="h-[18px] w-[18px] shrink-0 text-tone" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate font-semibold">{place === 'cloud' ? cloudName : `${cleaned}${ending}`}</span>
-          </div>
-        </Column>
       )}
 
       {saved && inFile && (

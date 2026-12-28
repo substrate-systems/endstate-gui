@@ -5,15 +5,42 @@ import { keptOf, put, putSettings, type LeftOut } from '@/lib/save-choices';
 import type { SaveRowKind } from '@/lib/save-model';
 import { NON_APP_SETTINGS_KINDS, SETTINGS_GROUP_COPY } from '@/lib/settings-kind';
 import { sourceName } from '@/lib/source-names';
+import type { AppsSoFar } from '@/lib/apps-so-far';
 import type { BoardGroup, BoardItem } from '../board/item';
 import { Legend, StepHeading, Tools, type LegendEntry, type View } from '../board/parts';
 import { Column } from '../board/room';
 import { AppIcons, AppList } from '../board/tray';
+import { SaveBox } from './save-box';
 import { SaveCard } from './save-card';
 import { MoreNotes, SaveLines, type Line } from './save-lines';
 
+/** What stands on the board while the engine looks. */
+export interface Looking {
+  title: string;
+  soFar: AppsSoFar;
+  /** What the engine does now, where a line and the search stand later. */
+  says: ReactNode;
+}
+
+/** What stands on the board while the file is written: the apps go from the tray into it. */
+export interface Packing {
+  title: string;
+  /** The apps that are in the file, by key. */
+  packed: ReadonlySet<string>;
+  /** The app that goes in, and what the engine does when it writes the save anew. */
+  says: ReactNode;
+  /** The name of the file, or of the online backup. */
+  name: string;
+}
+
+/** The apps that stand on the board, and later in the file. */
+export const isPacked = (row: KnownRow): boolean => row.state === 'in' && inTray(row);
+
 interface SaveBoardProps {
-  known: KnownSave;
+  /** Null while there is no answer. The board then shows what it can. */
+  known: KnownSave | null;
+  looking?: Looking;
+  packing?: Packing;
   leftOut: LeftOut;
   onLeftOut: (leftOut: LeftOut) => void;
   /** What the look could not say. */
@@ -44,9 +71,17 @@ function passes(filter: string, row: KnownRow): boolean {
   }
 }
 
-/** Everything that the save holds, and what the person can leave out of it. */
-export function SaveBoard({ known, leftOut, onLeftOut, lines, children }: SaveBoardProps) {
-  const { rows, counts, packages, notes } = known;
+const NOTHING: Pick<KnownSave, 'rows' | 'packages' | 'notes' | 'missingWords' | 'contents'> & { counts: Partial<KnownSave['counts']> } = { rows: [], counts: {}, packages: {}, notes: [], missingWords: '', contents: '' };
+const more = (count: number | undefined): boolean => (count ?? 0) > 0;
+
+/** What the file holds, in a few words. */
+export const holdsOf = ({ contents, besides }: Pick<KnownSave, 'contents' | 'besides'>): string => [contents, ...besides].filter(Boolean).join(', ');
+
+const foundSoFar = ({ found }: AppsSoFar): LegendEntry[] => (found === null ? [] : [{ id: 'found', count: found, label: 'found', dot: 'solid', fixed: true }]);
+
+/** Everything that the save holds, and what the person can leave out of it. The apps keep their place when the answer comes. */
+export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, children }: SaveBoardProps) {
+  const { rows, counts, packages, notes, missingWords, contents } = known ?? NOTHING;
   const [view, setView] = useState<View>('icons');
   const [search, setSearch] = useState('');
   const [chosen, setFilter] = useState<string | null>(null);
@@ -76,6 +111,8 @@ export function SaveBoard({ known, leftOut, onLeftOut, lines, children }: SaveBo
   const onlyAsked = asked.length > 0 && !apps.some((row) => found.has(row.key));
   const tray = apps.length === 0 ? rows : onlyAsked ? asked : [...apps, ...asked];
 
+  const packs = packing ? itemsOf(rows.filter(isPacked)).map((item): BoardItem => (packing.packed.has(item.key) ? { ...item, look: 'ghost' } : item)) : [];
+
   const setAll = (some: KnownRow[], on: boolean) => onLeftOut(some.filter((row) => row.leavable).reduce((ids, row) => put(ids, row.key, on), leftOut));
   const turn = (key: string) => onLeftOut(put(leftOut, key, leftOut.has(key)));
 
@@ -95,13 +132,13 @@ export function SaveBoard({ known, leftOut, onLeftOut, lines, children }: SaveBo
   });
 
   const legend: LegendEntry[] = [
-    ...(counts.apps > 0 ? [{ id: 'apps', count: counts.apps, label: 'to save', dot: 'solid' as const }] : []),
-    ...(rows.some(hasSettings) ? [{ id: 'settings', count: counts.withSettings, label: 'with settings', dot: 'soft' as const }] : []),
-    ...(counts.settingsOnly > 0 ? [{ id: 'settings-only', count: counts.settingsOnly, label: counts.settingsOnly === 1 ? 'group of settings' : 'groups of settings', dot: 'soft' as const }] : []),
-    ...NON_APP_SETTINGS_KINDS.filter((kind) => counts[kind] > 0).map((kind) => ({ id: kind, count: counts[kind], label: counts[kind] === 1 ? SETTINGS_GROUP_COPY[kind].singular : SETTINGS_GROUP_COPY[kind].plural, dot: 'soft' as const })),
+    ...(more(counts.apps) ? [{ id: 'apps', count: counts.apps!, label: 'to save', dot: 'solid' as const }] : []),
+    ...(rows.some(hasSettings) ? [{ id: 'settings', count: counts.withSettings!, label: 'with settings', dot: 'soft' as const }] : []),
+    ...(more(counts.settingsOnly) ? [{ id: 'settings-only', count: counts.settingsOnly!, label: counts.settingsOnly === 1 ? 'group of settings' : 'groups of settings', dot: 'soft' as const }] : []),
+    ...NON_APP_SETTINGS_KINDS.filter((kind) => more(counts[kind])).map((kind) => ({ id: kind, count: counts[kind]!, label: counts[kind] === 1 ? SETTINGS_GROUP_COPY[kind].singular : SETTINGS_GROUP_COPY[kind].plural, dot: 'soft' as const })),
     ...Object.entries(packages).map(([manager, count]) => ({ id: `packages:${manager}`, count, label: `${sourceName(manager)} ${count === 1 ? 'package' : 'packages'}`, dot: 'soft' as const, fixed: true })),
-    ...(missing > 0 ? [{ id: 'missing', count: missing, label: known.missingWords, dot: 'warn' as const }] : []),
-    ...(counts.leftOut > 0 ? [{ id: 'out', count: counts.leftOut, label: 'left out', dot: 'faded' as const }] : []),
+    ...(missing > 0 ? [{ id: 'missing', count: missing, label: missingWords, dot: 'warn' as const }] : []),
+    ...(more(counts.leftOut) ? [{ id: 'out', count: counts.leftOut!, label: 'left out', dot: 'faded' as const }] : []),
   ];
 
   const filtered = rows.filter((row) => found.has(row.key));
@@ -109,7 +146,7 @@ export function SaveBoard({ known, leftOut, onLeftOut, lines, children }: SaveBo
   const settingsOn = withSettings.some((row) => row.settings !== 'out');
   const canLeave = filtered.filter((row) => row.leavable && row.state === 'in');
   let sub: ReactNode = view === 'list' ? 'Click an app to open it. Its tick leaves it out or brings it back.' : 'Click an app to see what is saved';
-  if (rows.length === 0) sub = undefined;
+  if (looking || packing || rows.length === 0) sub = undefined;
   else if (words && found.size === 0) sub = 'No app has this name';
   else if (filter) {
     const press = filter === 'settings'
@@ -123,25 +160,24 @@ export function SaveBoard({ known, leftOut, onLeftOut, lines, children }: SaveBo
   const open = openKey === null ? undefined : rows.find((row) => row.key === openKey);
   return (
     <Column
+      top
       onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented && !open && filter) setFilter(null); }}
     >
-      <StepHeading step="ready" sub={sub}>{known.contents ? `Save ${known.contents}` : 'Nothing left to save'}</StepHeading>
-      {rows.length > 0 && (
-        <>
-          <Tools search={search} onSearch={setSearch} view={view} onView={setView} />
-          <div data-tray className="mt-2.5 lg:mt-3">
-            {view === 'icons'
-              ? <AppIcons items={itemsOf(tray)} shown={narrowed ? found : null} openKey={openKey} onOpen={setOpenKey} />
-              : <AppList groups={groups} openKey={openKey} onOpen={setOpenKey} onTick={turn} />}
-          </div>
-        </>
+      <StepHeading step={looking ? 'scan' : packing ? 'saving' : 'ready'} sub={sub}>{looking ? looking.title : packing ? packing.title : contents ? `Save ${contents}` : 'Nothing left to save'}</StepHeading>
+      {looking || packing ? <div className="flow-root h-[79px] lg:h-[96px]">{(looking ?? packing)!.says}</div> : rows.length > 0 && <Tools search={search} onSearch={setSearch} view={view} onView={setView} />}
+      {(looking ? looking.soFar.items : rows).length > 0 && (
+        <div data-tray className="mt-2.5 lg:mt-3">
+          {looking || packing || view === 'icons'
+            ? <AppIcons items={looking ? looking.soFar.items : packing ? packs : itemsOf(tray)} slots={looking ? looking.soFar.slots : packing && packs.length} dense={!!packing} shown={narrowed && !packing ? found : null} openKey={openKey} onOpen={setOpenKey} />
+            : <AppList groups={groups} openKey={openKey} onOpen={setOpenKey} onTick={turn} />}
+        </div>
       )}
-      <Legend entries={legend} chosen={filter} onChoose={setFilter}>
-        <MoreNotes lines={lines} notes={notes} />
-      </Legend>
-      <SaveLines lines={lines} />
+      {packing ? <div className="mt-4 lg:mt-5"><SaveBox name={packing.name} contents={holdsOf(known!)} items={packs} packed={packing.packed.size} /></div> : <Legend keep={!!looking} entries={looking ? foundSoFar(looking.soFar) : legend} chosen={filter} onChoose={setFilter}>
+        {!looking && <MoreNotes lines={lines} notes={notes} />}
+      </Legend>}
+      {!packing && <SaveLines lines={lines} />}
       {children}
-      {open && (
+      {open && !packing && (
         <SaveCard
           row={open}
           onToggle={(row) => turn(row.key)}

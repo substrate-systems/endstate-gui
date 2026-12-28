@@ -19,7 +19,7 @@ import { isUnixHost, useHostOs } from '@/lib/host-os';
 import type { LastUpdateCheck } from '@/lib/last-update-check';
 import type { OfferedUpdate } from '@/lib/manage-answer';
 import { whatIsKnown, type AppRow, type Known } from '@/lib/manage-known';
-import { clock, cutOffLine, filterRows, groupRows, headingFor, installerLine, leftOutOf, notLookedAtLine, notReadLine, restartLine, waitingLine, type Filter, type Heading, type HeadingAction, type RowGroup } from '@/lib/manage-model';
+import { clock, cutOffLine, filterRows, groupRows, headingFor, installerLine, leftOutOf, notLookedAtLine, notReadLine, restartLine, seenBefore, waitingLine, type Filter, type Heading, type HeadingAction, type RowGroup } from '@/lib/manage-model';
 import { BY_HAND, BY_HAND_COUNT, DAILY_CHECK_SWITCH } from '@/lib/manage-names';
 import { formatCount } from '@/lib/pluralize';
 import { onlyHereLine, stepLine, stepProblem, workingTitle } from '@/lib/save-words';
@@ -240,7 +240,7 @@ export function ManageScreen({ settings, open, canLookForUpdates, canUpdate, kee
     const waiting = look?.apps.phase === 'scanning' && look.apps.waiting ? look.apps.waiting : held && {};
     heading = {
       title: again || settling ? 'Checking again' : 'Finding your apps',
-      sub: done ? done.text : waiting ? waitingLine(waiting, lastRows.current, now) : again ? `You see what Endstate found at ${clock(shown!.at, now)}` : undefined,
+      sub: done ? done.text : waiting ? waitingLine(waiting, lastRows.current, now) : again ? seenBefore(shown!.at, now) : undefined,
     };
   }
 

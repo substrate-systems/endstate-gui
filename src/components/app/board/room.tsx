@@ -26,7 +26,7 @@ const heightWithMargins = (element: Element) => {
  * A page of one column that fits its window. The child marked `data-tray` gets what the others leave
  * over, so that the heading, the apps and the button are in sight together at each size.
  */
-export function Column({ children, className, tight = false, ...props }: HTMLAttributes<HTMLDivElement> & { /** In a small window the tray gives up room, because what stands below it needs an answer. */ tight?: boolean }) {
+export function Column({ children, className, tight = false, top = false, ...props }: HTMLAttributes<HTMLDivElement> & { /** In a small window the tray gives up room, because what stands below it needs an answer. */ tight?: boolean; /** The heading keeps its place while what stands below it changes. */ top?: boolean }) {
   const outer = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<Room>(USUAL);
@@ -75,7 +75,7 @@ export function Column({ children, className, tight = false, ...props }: HTMLAtt
   return (
     <RoomContext.Provider value={room}>
       <div {...props} ref={outer} onFocusCapture={(event) => { last.current = event.target; off.current = null; }} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-4 pt-3 lg:pb-6 lg:pt-4', className)}>
-        <div ref={column} className="mx-auto my-auto w-full max-w-[940px]">{children}</div>
+        <div ref={column} className={cn('mx-auto w-full max-w-[940px]', !top && 'my-auto')}>{children}</div>
       </div>
     </RoomContext.Provider>
   );

@@ -47,6 +47,9 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Whether something may move to show what happens. Not in a page that cannot say what the person prefers, such as a test. */
+export const motionAllowed = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !prefersReducedMotion();
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Transition helpers
 // ─────────────────────────────────────────────────────────────────────────────
