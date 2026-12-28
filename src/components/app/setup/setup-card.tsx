@@ -5,6 +5,7 @@ import { Switch } from '@/components/ui/switch';
 import { oneLine, quotedName } from '@/lib/setup-text';
 import { cn } from '@/lib/utils';
 import { Picture } from '../board/picture';
+import { WhatItIs } from '../board/what-it-is';
 import { CommandToCopy } from './command-to-copy';
 import { boardItem, replacementText, TAKE_BACK, tickLabel, type SetupRow } from './rows';
 import { optionTitle, SetupOptions } from './setup-option';
@@ -37,7 +38,7 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, anchor, onC
         </div>
       </div>
       <DialogDescription className="sr-only">{item.spoken}</DialogDescription>
-      {row.description && <p className="mt-3.5 text-[14px] leading-snug text-muted-foreground">{row.description}</p>}
+      <WhatItIs description={row.description} fromPackage={row.fromPackage} />
       {row.replacement && <p className="mt-3.5 text-[14px] [overflow-wrap:anywhere]">{replacementText(row)}</p>}
       {row.less && (
         <p className="mt-3.5 whitespace-pre-line text-[14px] [overflow-wrap:anywhere]">

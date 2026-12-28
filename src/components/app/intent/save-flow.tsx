@@ -572,7 +572,7 @@ export function SaveFlow({
           } : undefined}
           packing={saving && known ? {
             // Only the engine knows how far it is. A copy of its file has no such number.
-            title: isAsFound || packed.size === 0 || packed.size === goesIn.length && isWritten ? `Packing ${known.contents}` : `Packing ${Math.min(packed.size, known.counts.apps)} of ${formatCount(known.counts.apps, 'app')}`,
+            title: isAsFound || packed.size === 0 || known.counts.apps === 0 || packed.size === goesIn.length && isWritten ? `Packing ${known.contents}` : `Packing ${Math.min(packed.size, known.counts.apps)} of ${formatCount(known.counts.apps, 'app')}`,
             packed,
             says: isAsFound ? <p className="mt-1.5 truncate text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">{lastIn}</p>
               : <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} note={lastIn} />,

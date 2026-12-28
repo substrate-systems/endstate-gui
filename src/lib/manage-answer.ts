@@ -8,6 +8,7 @@
  * Names, makers and versions are text of other programs, so they come out on one line and short.
  */
 
+import { descriptionOf, lookOf } from './app-look';
 import { isPart } from './app-part';
 import type { Program } from './seen-programs';
 import { appKey, AnswerShapeError, fields, isCount, isFields, isTime, nameOf, rows, shown, time, word, type Fields } from './answer-shape';
@@ -31,6 +32,8 @@ export interface ScannedApp {
   ref: string;
   name: string;
   maker?: string;
+  description?: string;
+  fromPackage?: boolean;
   version?: string;
   icon?: string;
   /** Whether the app is on this computer. Absent when the engine cannot say. */
@@ -173,6 +176,7 @@ export function parseScan(data: unknown): ScanAnswer {
         ref: word(row, 'ref') ?? '',
         name: nameOf(row),
         maker: shown(row, 'maker'),
+        ...descriptionOf(lookOf(row)),
         version: shown(row, 'version'),
         icon: pngOnly(row.icon),
         installed: typeof row.installed === 'boolean' ? row.installed : undefined,

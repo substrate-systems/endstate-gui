@@ -5,6 +5,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import type { KnownRow } from '@/lib/save-known';
 import { Picture } from '../board/picture';
+import { WhatItIs } from '../board/what-it-is';
 
 interface SaveCardProps {
   row: KnownRow;
@@ -72,6 +73,7 @@ export function SaveCard({ row, onToggle, onToggleSettings, onToggleKept, anchor
         </div>
       </div>
       <DialogDescription className="sr-only">{inSave ? 'In this save' : row.state === 'out' ? 'Left out of this save' : 'Not in this save'}</DialogDescription>
+      <WhatItIs description={row.description} fromPackage={row.fromPackage} />
       <div className="mt-4">
         {row.leavable && (
           <Choice label={isApp ? 'Save this app' : 'Save these settings'} on={inSave} onChange={() => onToggle(row)} />

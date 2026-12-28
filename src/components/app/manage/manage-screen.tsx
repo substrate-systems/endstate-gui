@@ -86,7 +86,7 @@ const isPartRow = ({ part }: AppRow) => !!part;
 const NONE_NAMED: FoundApp[] = [];
 
 /** The app without the answers of the last look. */
-const withoutAnswers = ({ key, source, ref, name, maker, icon, part }: AppRow): AppRow => ({ key, source, ref, name, maker, icon, part, manual: false, update: { kind: 'none' } });
+const withoutAnswers = ({ key, source, ref, name, maker, description, fromPackage, icon, part }: AppRow): AppRow => ({ key, source, ref, name, maker, description, fromPackage, icon, part, manual: false, update: { kind: 'none' } });
 
 /** The groups of the list while the last look does not hold. `states` are the apps of a run. */
 function bareGroups(rows: AppRow[], states: Map<string, RunState> | null, query: string): RowGroup[] {

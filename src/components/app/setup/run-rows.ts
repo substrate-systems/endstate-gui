@@ -13,6 +13,7 @@ import { CLASH, type SetupAnswer, type SetupScreen } from '@/lib/setup-look';
 import { FIRST_START, FIRST_START_SAYS, folderNotes, folderNoteText, START_REASONS, STAYS_SAVED, twinsIn, versionQuestions, versionsAfter, type FolderNote } from '@/lib/saved-versions';
 import { causeSaid } from '@/lib/engine-sentence';
 import { restoresAny } from '@/lib/setup-scope';
+import { descriptionOf } from '@/lib/app-look';
 import { sourceName } from '@/lib/source-names';
 import { fitAdvice, knownReason, nextStep, reasonText } from '@/lib/setup-reasons';
 import { warningWords } from '@/lib/engine-warnings';
@@ -557,8 +558,8 @@ export function resultRows(before: readonly AppRow[], answer: SetupAnswer, run: 
     const { action } = row;
     // The setup says which apps come with this one, also when the engine leaves them out of its answer.
     const also = row.also ?? beforeOf(row)?.also;
-    const { icon, maker, description } = beforeOf(row) ?? row;
-    const base = { ...row, icon: row.icon ?? icon, maker: row.maker ?? maker, description: row.description ?? description, name: nameOf(row), ...(also ? { also } : {}), home: undefined, ticked: undefined, settings: settingsAfter(row, answer, run) };
+    const before = beforeOf(row);
+    const base = { ...row, icon: row.icon ?? before?.icon, maker: row.maker ?? before?.maker, ...descriptionOf(row, before), name: nameOf(row), ...(also ? { also } : {}), home: undefined, ticked: undefined, settings: settingsAfter(row, answer, run) };
     if (['installed', 'present'].includes(action.status) && entriesOf(action).some(({ rebootRequired }) => rebootRequired)) return { ...base, group: 'restart', word: RESTART };
     if (action.status === 'installed') return { ...base, group: 'installed' };
     if (action.addedOnFailure && !run.dryRun) return { ...base, group: 'flawed', word: PROBLEM };

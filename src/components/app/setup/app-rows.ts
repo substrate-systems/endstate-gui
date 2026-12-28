@@ -8,7 +8,7 @@ import { administratorStep, isSystemPackageReason, needsAdministrator, waitsForA
 import { formatAppIdentity } from '@/lib/app-identity';
 import { isPart } from '@/lib/app-part';
 import { iconOf } from '@/lib/known-apps';
-import { lookOf, type AppLook } from '@/lib/save-contents';
+import { descriptionOf, lookOf, type AppLook } from '@/lib/app-look';
 import { entriesOf, entriesOfApp, modulesOf, networkPlaceOf, waitsForYes, THIS_APP_TEXT } from '@/lib/join-apps';
 import { isPlainSet } from '@/lib/plain-files';
 import { appModuleKey } from '@/lib/settings-kind';
@@ -242,7 +242,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     const said = lookOf(row);
     const saved = looks?.(refs, name);
     return {
-      icon: said.icon ?? saved?.icon ?? iconOf({ refs, name }), maker: said.maker ?? saved?.maker, description: said.description ?? saved?.description,
+      icon: said.icon ?? saved?.icon ?? iconOf({ refs, name }), maker: said.maker ?? saved?.maker, ...descriptionOf(said, saved),
       ...(said.part || saved?.part || isPart(undefined, name, ...refs) ? { part: true } : {}),
     };
   };

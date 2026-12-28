@@ -325,6 +325,7 @@ export interface ProfileInspectionApp {
   maker?: string;
   /** What the app is, in one line. */
   description?: string;
+  descriptionBy?: 'endstate' | 'package';
 }
 
 /** One grouped, profile-owned app-settings row from the inspection. */
@@ -964,6 +965,7 @@ export interface ApplyAction {
   maker?: string;
   /** What the app is, in one line. */
   description?: string;
+  descriptionBy?: 'endstate' | 'package';
   /** The app is here, and works in full only after a restart of the computer. */
   rebootRequired?: boolean;
   /** The install failed and the package is there all the same. */

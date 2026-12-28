@@ -3,22 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DiscoveredProfile } from '@/file-discovery';
 import type { ProfileInspectionData } from '../types';
+import { lookOf, type AppLook } from './app-look';
 import { isPart } from './app-part';
 import { iconOf } from './known-apps';
 import { day } from './manage-model';
-import { pngOnly } from './png-icon';
 import { isBundlePath } from './profile-extensions';
-import { oneLine, plainName } from './setup-text';
-
-/** What a screen shows of an app beside its name. Each part is there only when the engine sent it. */
-export interface AppLook {
-  icon?: string;
-  maker?: string;
-  /** What the app is, in one line. */
-  description?: string;
-  /** No app of a person, see `app-part`. */
-  part?: boolean;
-}
+import { plainName } from './setup-text';
 
 export interface SavedApp extends AppLook {
   key: string;
@@ -32,13 +22,6 @@ export interface SaveContents {
   /** Null when the file does not say it. */
   savedAt: string | null;
   data: ProfileInspectionData;
-}
-
-/** Reads the fields that an engine sends beside a name. Older ones send none of them. */
-export function lookOf(row: object): AppLook {
-  const { icon, maker, description, kind } = row as Record<string, unknown>;
-  const line = (value: unknown) => (typeof value === 'string' && oneLine(value)) || undefined;
-  return { icon: pngOnly(icon), maker: line(maker), description: line(description), ...(isPart(kind) ? { part: true } : {}) };
 }
 
 export function contentsOf(data: ProfileInspectionData): SaveContents {

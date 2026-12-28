@@ -5,6 +5,7 @@ import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import type { AppRow, Known } from '@/lib/manage-known';
 import { sourceName } from '@/lib/manage-names';
 import { changeSentence, keepingSentence, placeOf, updateSentence } from '@/lib/manage-model';
+import { WhatItIs } from '../board/what-it-is';
 import { AppIcon, RUN_NOTE, type RunState } from './app-icon';
 
 interface AppCardProps extends CardFrameProps {
@@ -30,6 +31,7 @@ function CardFrame({ row, anchor, onClose, sub, children }: CardFrameProps & { s
           {sub && <p className="mt-1 break-words text-sm text-muted-foreground">{sub}</p>}
         </div>
       </div>
+      <WhatItIs description={row.description} fromPackage={row.fromPackage} />
       {children}
     </AnchoredDialog>
   );

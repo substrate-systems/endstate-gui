@@ -4,6 +4,7 @@
  */
 
 import type { CaptureConfigModule, CapturedApp, CaptureWarning, EndstateCaptureData } from '@/types';
+import { descriptionOf, lookOf } from './app-look';
 import { isPart } from './app-part';
 import { pngOnly } from './png-icon';
 import { appModuleKey, qualifiedModuleId, settingsKind, type SettingsKind } from './settings-kind';
@@ -41,6 +42,8 @@ export interface SaveRow {
   /** Where this computer has the app from. */
   foundBy?: string;
   maker?: string;
+  description?: string;
+  fromPackage?: boolean;
   version?: string;
   icon?: string;
 }
@@ -242,7 +245,7 @@ function readApp(app: CapturedApp): SaveRow {
     preferences: [...listed(app.settingIdsByModule), ...listed(app.keepsSettingIds)],
     package: source && oneLine(packageOf(excludeId)), source,
     foundBy: [...new Set(managersOf([excludeId, ...names]).map(sourceName))].join(' and ') || 'Its program, not a package manager',
-    maker: oneLine(app.maker) || undefined, version: oneLine(app.version) || undefined, icon: pngOnly(app.icon),
+    ...descriptionOf(lookOf(app)), maker: oneLine(app.maker) || undefined, version: oneLine(app.version) || undefined, icon: pngOnly(app.icon),
     part: isPart((app as { kind?: unknown }).kind, app.name, packageOf(excludeId)) || undefined,
   };
 }

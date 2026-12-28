@@ -83,6 +83,8 @@ export interface SetupRow {
   maker?: string;
   /** What the app is, in one line. */
   description?: string;
+  /** The description has the words of the package. */
+  fromPackage?: boolean;
   what?: string;
   /** No app of a person, but a part of the system or of other programs. */
   part?: boolean;
