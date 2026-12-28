@@ -130,8 +130,21 @@ try {
   await walk('save-write', () => press(session, 'Save'), async () => !!(await session.testId('save-receipt')));
   await backToStart();
   await walk('setup-start', () => pressTestId(session, 'intent-setup'), async () => (await namesOf(session, 'li[data-testid] button')).length > 0);
+  // What the board shows of the save. The answer of the engine must not take an app away.
+  const onBoard = () => session.read(`return [...document.querySelectorAll('[data-tray] [data-app]')].map((one) => ({ key: one.dataset.app, name: (one.getAttribute('aria-label') ?? one.textContent).trim() }));`);
+  let before = [];
   await walk('setup-look', async () => session.click(await session.findBy(`return [...document.querySelectorAll('li[data-testid] button')].find((one) => one.getClientRects().length) ?? null;`)),
-    looked);
+    async (heading) => {
+      if (await looked(heading)) return true;
+      const now = await onBoard();
+      if (now.length > before.length) before = now;
+      return false;
+    });
+  // Two packages of one app become one row with the answer, so each app that goes needs its other one on the board.
+  const after = await onBoard();
+  const lost = before.filter(({ key }) => !after.some((one) => one.key === key));
+  writeFileSync(join(options.out, 'lost.json'), JSON.stringify({ before: before.length, after: after.length, lost, whole: after }, null, 1));
+  console.log(`   gone with the answer: ${JSON.stringify(lost)}`);
 
   // The same save on a computer without the program and with other settings.
   await backToStart();
