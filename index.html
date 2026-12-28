@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<!-- The background is `--background` before the styles are there, and the window has it too. It is an attribute, because the
+     developer server would have to process a style element, and that fails while it starts again. -->
+<html lang="en" style="background: hsl(20 3% 6%)">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Endstate</title>
-    <!-- The colour of the app (`--background`) before its styles are there. The window has it too. -->
-    <style>html { background: hsl(20 3% 6%); }</style>
   </head>
   <body>
     <div id="root"></div>
