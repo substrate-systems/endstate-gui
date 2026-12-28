@@ -115,9 +115,43 @@ jobs:
           New-ItemProperty -Force $policy -Name 'endstate-gui.exe' -Value '--remote-debugging-port=0' | Out-Null
           "APP=$app" >> $env:GITHUB_ENV
 
+      - name: Have Windows write down each program that starts
+        shell: pwsh
+        run: |
+          auditpol /set /subcategory:"{0CCE922B-69AE-11D9-BED3-505054503030}" /success:enable
+          auditpol /set /subcategory:"{0CCE922C-69AE-11D9-BED3-505054503030}" /success:enable
+          reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
+          wevtutil sl Security /ms:268435456
+
       - name: Walk through the app
         shell: pwsh
         run: node scripts/move/walk-on-windows.mjs --app $env:APP --driver (Resolve-Path driver/msedgedriver.exe) --out walk
+
+      - name: List the programs that the app started
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          # When each one ran, from when to when, beside the steps in times.json.
+          $times = Get-Content walk/times.json -Raw | ConvertFrom-Json -DateKind String
+          $began = [datetimeoffset]::Parse($times.steps[0].began).UtcDateTime
+          $running = @{}
+          $rows = Get-WinEvent -Oldest -FilterHashtable @{ LogName = 'Security'; Id = 4688, 4689; StartTime = $began.ToLocalTime() } | ForEach-Object {
+            $at = [math]::Round(($_.TimeCreated.ToUniversalTime() - $began).TotalSeconds, 2)
+            $data = @{}
+            foreach ($field in ([xml]$_.ToXml()).Event.EventData.Data) { $data[$field.Name] = $field.'#text' }
+            if ($_.Id -eq 4688 -and $data.NewProcessName -match '\\(endstate[^\\]*|winget|choco|reg|powershell)\.exe$') {
+              $running[$data.NewProcessId] = [pscustomobject]@{ From = $at; To = $null; Command = $data.CommandLine }
+              $running[$data.NewProcessId]
+            } elseif ($_.Id -eq 4689 -and $running[$data.ProcessId]) {
+              $running[$data.ProcessId].To = $at
+              $running.Remove($data.ProcessId)
+            }
+          }
+          foreach ($step in $times.steps) {
+            $from = ([datetimeoffset]::Parse($step.began).UtcDateTime - $began).TotalSeconds
+            $rows += [pscustomobject]@{ From = [math]::Round($from, 2); To = [math]::Round($from + $step.done, 2); Command = "== $($step.name)" }
+          }
+          $rows | Sort-Object From | ForEach-Object { '{0,7:n2} {1,7:n2}  {2}' -f $_.From, $_.To, $_.Command } | Tee-Object walk/programs.txt
 
       - name: Keep the pictures and the times
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

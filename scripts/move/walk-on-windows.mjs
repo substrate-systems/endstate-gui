@@ -68,7 +68,7 @@ async function walk(name, start, done, { timeoutMs = 6 * MINUTE } = {}) {
   console.log(`== ${name}`);
   const began = Date.now();
   const seconds = () => Math.round((Date.now() - began) / 100) / 10;
-  const step = { name, headings: [] };
+  const step = { name, began: new Date(began).toISOString(), headings: [] };
   steps.push(step);
   await start();
   for (let picture = 0; ; picture++) {
