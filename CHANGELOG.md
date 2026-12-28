@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.21.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.20.0...gui-v3.21.0) (2026-12-28)
+
+
+### Features
+
+* show what stays behind and what a save keeps for itself, and ask before Chocolatey is set up ([#305](https://github.com/substrate-systems/endstate-gui/issues/305)) ([a92772a](https://github.com/substrate-systems/endstate-gui/commit/a92772abf44a3d20dc81f6982e7809ee405f88d3))
+
 ## [3.20.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.19.0...gui-v3.20.0) (2026-12-27)
 
 
