@@ -377,6 +377,8 @@ export function SetupFlow({
   const [finished, setApplyResult] = useState<ApplyResult | null>(null);
   // The answer to the one-time setup that the current run was started with.
   const [setupAnswer, setSetupAnswer] = useState<BackendSetupAnswer>();
+  /** The runs of this window with a yes to the one-time setup. The engine's history does not name it. */
+  const oneTimeSetups = useRef(new Set<string>());
   // After a no to it, the settings of an app that needs it stay behind with that app, as asked.
   const declined = useMemo(() => {
     if (setupAnswer !== 'decline' || !finished || !shown) return [];
@@ -752,6 +754,7 @@ export function SetupFlow({
     setStop(null);
     try {
       const result = await runSetup(options);
+      if (backendSetup === 'consent' && result.stateRunId) oneTimeSetups.current.add(result.stateRunId);
       setApplyResult({ ...result, scope, settingsStayedOff: !choices.restores && settings.some(({ works }) => works) });
       // What came after the covered result came before this one.
       setBehind((before) => (result.dryRun && before ? { ...before, since: since ?? before.since } : null));
@@ -874,7 +877,7 @@ export function SetupFlow({
       : await (passes ? passRestore : undoRunFiles)(revert, main.runId);
     const runId = finishes ? null : main.runId;
     const result = settings && undoResult({
-      settings, runId, nameOf, onWindows: hostOs === 'windows', homeManager: !finishes && activatedHome(main),
+      settings, runId, nameOf, onWindows: hostOs === 'windows', homeManager: !finishes && activatedHome(main), oneTimeSetup: !finishes && oneTimeSetups.current.has(main.runId ?? ''),
     });
     if (!result || (passes && result.title === 'Nothing was undone')) return lookForUndo(ownRunId);
     setUnfinishedRestore(result.unfinished ?? null);
@@ -1210,6 +1213,7 @@ export function SetupFlow({
             icons={savedIcons}
             settings={own?.settings}
             homeManager={activatedHome(main!)}
+            oneTimeSetup={oneTimeSetups.current.has(runId!)}
             onLeave={() => void goOn()}
           >
             {others.length > 0 && <OtherUndos others={others} disabled={cardUndoing} onShow={showOtherUndo} />}

@@ -24,7 +24,7 @@ The names come in one burst. The board lights them up in the order of their plac
 
 ### One place for every duration
 
-`src/lib/motion-tokens.json` has the durations and the curves, for the styles and for the scripts. Only the position, the size by a transform, and the opacity move. A page leaves the places of its tiles and its title behind for a few frames, so the next page moves them on from there. A move that a new state interrupts goes on from where the tile is. When many tiles move at one time, those that would go far dissolve instead, because 200 paths that cross say nothing.
+`src/lib/motion-tokens.json` has the durations and the curves of the boards, for the styles and for the scripts. Only transforms and the opacity change. A page leaves the places of its tiles and its title behind for a few frames: the tiles go on from there, and the old title fades there. A move that a new state interrupts goes on from where the tile is. When many tiles move at one time, those that would go far dissolve instead, because 200 paths that cross say nothing.
 
 ### Opening a save starts with a preview
 
@@ -50,4 +50,5 @@ A save with everything in it is a copy of the file that the look wrote, which ta
 ## Risks
 
 - A person can take the dim apps for the answer. The title says that Endstate still looks, the line says the time, and nothing can be pressed.
+- In Save, a program that the answer does not have goes without a word, so a person can believe that the save holds it. The list of the finished save shows what it has, and Manage names the others.
 - The file with the last look can grow with many icons. It holds at most 1500 apps, and no icon above 48 000 characters.

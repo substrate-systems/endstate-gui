@@ -34,6 +34,8 @@ export interface UndoAnswers {
   runId?: string | null;
   /** The run's own result says that it activated a Home Manager configuration, which no undo of a run takes back. */
   homeManager?: boolean;
+  /** The person said yes to the one-time setup of a package manager in this run. No answer of an undo names it, and no undo takes it back. */
+  oneTimeSetup?: boolean;
   onWindows?: boolean;
   /** Names a setup by its run, for a screen that does not name the setup of `runId` itself. */
   nameOf?: NameOf;
@@ -114,7 +116,7 @@ const failure = (part: string, answered: boolean, alone: boolean) =>
 /** What the confirmation of an undo says when the setup activated a Home Manager configuration. */
 export const HOME_MANAGER_NOT_BACK: UndoFact = { text: 'This undo does not bring back what Home Manager replaced.' };
 
-export function undoResult({ apps, settings, runId, homeManager, onWindows, nameOf, nameApp = (ref) => ref }: UndoAnswers): UndoResult {
+export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, onWindows, nameOf, nameApp = (ref) => ref }: UndoAnswers): UndoResult {
   const of = ownerIn(runId, nameOf);
   const facts: UndoFact[] = [];
   const say = (...texts: Array<string | false | null | undefined>) => texts.forEach((text) => text && facts.push({ text }));
@@ -230,13 +232,14 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
   say(
     !!copy && `A copy of the files is in: ${copy}`,
     changed && homeManager && 'Files that Home Manager placed stay as they are.',
+    changed && oneTimeSetup && 'What the one-time setup put on this computer stays.',
     changed && apps?.ran && !settings && 'If the setup also put back settings or files, they are not part of this undo.',
     apps === undefined && `This undo does not cover apps or app preferences. ${onWindows ? 'To remove an app, use Windows Settings.'
       : 'Undo changes on the page with your saves shows what else can be undone.'}`,
   );
   const title = failed ? 'Undo ran into a problem' : !changed ? 'Nothing was undone' : partly || homeManager ? 'Partly undone' // the files of Home Manager always stay
     // The other part of the setup stays, or can.
-    : apps === undefined || (!apps && !isWhole) ? 'The settings are back' : (apps && !settings) || !isWhole ? 'The apps are back to how they were' : 'Back to how it was';
+    : apps === undefined || (!apps && !isWhole) ? 'The settings are back' : (apps && !settings) || !isWhole || oneTimeSetup ? 'The apps are back to how they were' : 'Back to how it was';
   // Both commands can name the same interrupted restore.
   const once = facts.filter(({ text, notes }, at) => !!notes?.length || facts.findIndex((fact) => fact.text === text) === at);
   return { title, changed, facts: once, removed, apps: appsPart, settings: settingsPart, unfinished };

@@ -201,6 +201,7 @@ const SENTENCES: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
   [/^Endstate did not report what happened to apps and app preferences\.$/, () => 'apps no report'],
   [/^Endstate did not report what happened to the restored settings and files\.$/, () => 'settings no report'],
   [/^Files that Home Manager placed stay as they are\.$/, () => 'Home Manager files stay'],
+  [/^What the one-time setup put on this computer stays\.$/, () => 'one-time setup stays'],
   [/^If the setup also put back settings or files, they are not part of this undo\.$/, () => 'no settings'],
   [/^This undo does not cover apps or app preferences\. To remove an app, use Windows Settings\.$/, () => 'no apps, Windows'],
   [/^This undo does not cover apps or app preferences\. Undo changes on the page with your saves shows what else can be undone\.$/, () => 'no apps, list'],
@@ -215,7 +216,7 @@ const claimOf = (text: string) => {
 };
 
 /** What the fields allow. */
-function rule({ apps, settings, runId, homeManager, onWindows, nameOf }: UndoAnswers) {
+function rule({ apps, settings, runId, homeManager, oneTimeSetup, onWindows, nameOf }: UndoAnswers) {
   const claims: string[] = [];
   let changed = false;
   let partly = false;
@@ -323,16 +324,17 @@ function rule({ apps, settings, runId, homeManager, onWindows, nameOf }: UndoAns
     if (!data?.results) count('left,', 'without a name', data?.skipCount);
   }
   if (homeManager && changed) claims.push('Home Manager files stay');
+  if (oneTimeSetup && changed) claims.push('one-time setup stays');
   if (apps?.ran && !settings && changed) claims.push('no settings');
   if (!apps) claims.push(onWindows ? 'no apps, Windows' : 'no apps, list');
-  const title = failed ? 'Undo ran into a problem' : !changed ? 'Nothing was undone' : partly || homeManager ? 'Partly undone' : !apps ? 'The settings are back' : !settings || stays ? 'The apps are back to how they were' : 'Back to how it was';
+  const title = failed ? 'Undo ran into a problem' : !changed ? 'Nothing was undone' : partly || homeManager ? 'Partly undone' : !apps ? 'The settings are back' : !settings || stays || oneTimeSetup ? 'The apps are back to how they were' : 'Back to how it was';
   return { claims: claims.sort(), changed, title };
 }
 
 const seen = new Set<string>();
 
-/** Each answer meets a screen that names no other setup, one that does, a run with Home Manager, and Windows. */
-const SCREENS: Array<Partial<UndoAnswers>> = [{}, { nameOf: (id) => `<${id}>`, homeManager: true }, { onWindows: true }];
+/** Each answer meets a screen that names no other setup, one that does, a run with Home Manager, one with a one-time setup, and Windows. */
+const SCREENS: Array<Partial<UndoAnswers>> = [{}, { nameOf: (id) => `<${id}>`, homeManager: true }, { oneTimeSetup: true }, { onWindows: true }];
 
 /** The engine's advice up to the sentence with an option for a terminal, which no window has. */
 const forWindow = (remediation: string | null | undefined): string => (remediation ?? '').split(/ (?=[^.]* --[a-z])/)[0];

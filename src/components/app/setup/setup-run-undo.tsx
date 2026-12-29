@@ -43,6 +43,8 @@ interface SetupRunUndoProps {
   settings?: PortableSettingResult[];
   /** The run activated a Home Manager configuration. */
   homeManager?: boolean;
+  /** The person said yes to the one-time setup of a package manager in this run. */
+  oneTimeSetup?: boolean;
   /** The previews that the look for this undo made. */
   initialRollback?: CheckResult<EndstateRollbackData>;
   initialRevert?: RevertResult;
@@ -52,7 +54,7 @@ interface SetupRunUndoProps {
 }
 
 /** The undo of one whole setup: its apps, and the settings and files that it brought. */
-export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = false, onUndone, onUndoing, actions, earlierActions, icons, settings, homeManager, initialRollback, initialRevert, children, onLeave }: SetupRunUndoProps) {
+export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = false, onUndone, onUndoing, actions, earlierActions, icons, settings, homeManager, oneTimeSetup, initialRollback, initialRevert, children, onLeave }: SetupRunUndoProps) {
   const [pending, setPending] = useState('');
   /** The part of the undo at work. The engine says nothing of single apps while it undoes, so nor does the page. */
   const [doing, setDoing] = useState<'apps' | 'files' | null>(null);
@@ -87,7 +89,7 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
   const resultOf = (answer: typeof rollback, ran: boolean, part: FilesUndo | null, confirmed: boolean) => undoResult({
     apps: answer && (ran || (confirmed && !appsNone)) ? { answer, ran } : null,
     settings: confirmed || part?.state === 'ran' ? part : part && { state: part.state },
-    runId, homeManager, nameApp: packageName,
+    runId, homeManager, oneTimeSetup, nameApp: packageName,
   });
   const shown = (packages: UndoResult['removed']): UndoApp[] => packages.map(({ ref, id }) => {
     const name = packageName(ref, id);

@@ -472,6 +472,7 @@ The GUI SHALL turn the live answers of `rollback` and `revert` into the result o
 - **AND** otherwise it is "The settings are back" when the undo was only about settings, because the apps stay
 - **AND** otherwise it is "The apps are back to how they were" when nothing says whether the setup also put back settings or files, and the result says that these are not part of the undo
 - **AND** it is that title too when a part that a package manager added along with an app can stay, or when a folder of the setup stays because it holds other files
+- **AND** it is that title too, with a sentence that the one-time setup stays, when the user said yes to that setup in the undone run and the window is still open
 - **AND** otherwise it is "Back to how it was"
 - **AND** an undo that was asked for no setup counts every entry that waits, and may name any run
 - **AND** an answer without one of its lists gives the title that its other fields support
