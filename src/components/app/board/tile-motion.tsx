@@ -71,6 +71,15 @@ function restInSight(scroller: HTMLElement, area: HTMLElement, tile: HTMLElement
   if (!isInSight) scroller.scrollTop = top - (scroller.clientHeight - tile.offsetHeight) / 2;
 }
 
+/** Top and bottom of the place where a tile comes to rest. On its way it is seen somewhere else. */
+export function restOf(tile: HTMLElement): { top: number; bottom: number } {
+  const { top, bottom, height } = tile.getBoundingClientRect();
+  if (!tile.getAnimations?.().length) return { top, bottom };
+  const seen = new DOMMatrixReadOnly(getComputedStyle(tile).transform).f;
+  const rests = top - seen + new DOMMatrixReadOnly(tile.style.transform).f;
+  return { top: rests, bottom: rests + (tile.offsetHeight || height) };
+}
+
 /** Where an icon starts. One that moves already can be half seen. */
 interface From extends Place { size: number; opacity?: number }
 

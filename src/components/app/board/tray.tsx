@@ -15,7 +15,7 @@ import { nextApp } from './move-between-apps';
 import { Picture } from './picture';
 import { placesOf, tileKeys, type TileShape } from './places';
 import { useDrawn, useIsOldRoom, useRoom } from './room';
-import { closeEdge, TileMotion } from './tile-motion';
+import { closeEdge, restOf, TileMotion } from './tile-motion';
 import { useFrameMotion } from './frame-motion';
 
 export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background';
@@ -220,7 +220,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, m
     closeEdge(scroller);
     const keys = new Set(lit.split('\n'));
     const area = scroller.getBoundingClientRect();
-    const found = tiles().filter((tile) => keys.has(tile.dataset.app!)).map((tile) => tile.getBoundingClientRect());
+    const found = tiles().filter((tile) => keys.has(tile.dataset.app!)).map(restOf);
     if (found.length === 0 || found.some((tile) => tile.top >= area.top && tile.bottom <= area.bottom)) return;
     scroller.scrollBy({ top: found[0].top - area.top - 24 });
   }, [lit, scroller, tiles]);
@@ -229,7 +229,8 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, m
   useLayoutEffect(() => {
     if (!follow || !scroller) return;
     closeEdge(scroller);
-    const tile = Array.from(scroller.querySelectorAll<HTMLElement>('[data-app]')).find(({ dataset }) => dataset.app === follow)?.getBoundingClientRect();
+    const followed = Array.from(scroller.querySelectorAll<HTMLElement>('[data-app]')).find(({ dataset }) => dataset.app === follow);
+    const tile = followed && restOf(followed);
     const area = scroller.getBoundingClientRect();
     if (tile && (tile.top < area.top || tile.bottom > area.bottom)) scroller.scrollBy({ top: tile.top - area.top - area.height / 2, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }, [follow, scroller]);
