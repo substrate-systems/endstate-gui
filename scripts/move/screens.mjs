@@ -170,7 +170,7 @@ export async function answerQuestions(session, start, answerFor) {
     const options = await session.read(`${HELPERS} return all(arguments[0]).map((one) => ({ name: named(one), marked: one.getAttribute('aria-pressed') === 'true', says: flat(one.innerText) }));`, OPTIONS);
     const answer = answerFor(name);
     const taken = answer instanceof RegExp ? options.find((option) => answer.test(option.name)) : undefined;
-    asked.push({ name, licence: options.some(({ says }) => /licence/.test(says)), marked: options.filter(({ marked }) => marked).map((option) => option.name), says: taken?.says ?? '' });
+    asked.push({ name, licence: options.some(({ says }) => /You accept its maker/.test(says)), marked: options.filter(({ marked }) => marked).map((option) => option.name), says: taken?.says ?? '' });
     if (!answer) {
       while (QUESTION.test(await headingOf(session))) await press(session, /^(Previous|Overview)$/);
       break;

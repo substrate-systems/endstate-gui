@@ -9,7 +9,7 @@ import { isPart } from './app-part';
 import { pngOnly } from './png-icon';
 import { appModuleKey, qualifiedModuleId, settingsKind, type SettingsKind } from './settings-kind';
 import { causeSaid, engineSentence } from './engine-sentence';
-import { oneLine } from './setup-text';
+import { inBrief, oneLine } from './setup-text';
 import type { SourceInventoryCounts } from './source-inventory';
 import { sourceName } from './source-names';
 import { ownEntry } from './own-entry';
@@ -279,7 +279,7 @@ export function readAnswer(answer: SaveAnswer): Look {
     return isThere ? [{ key: `settings:${id}`, kind: kind === 'app' ? 'settings-only' : kind, name: kind === 'app' ? `Settings of ${name}` : name, letters: name, excludeId: id, names: [], modules: [id], preferences }] : [];
   });
 
-  const rows = [...apps.values(), ...settings];
+  const rows = [...inBrief([...apps.values()]), ...settings];
   const withPreferences = new Set(rows.flatMap((row) => row.preferences.map((preference) => preference.module)));
   const here = new Set(rows.flatMap((row) => row.modules).filter((id) => {
     const { held, why } = modules.get(id)!;

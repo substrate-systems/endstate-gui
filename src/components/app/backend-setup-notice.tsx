@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
+import { Lock } from 'lucide-react';
 import { CommandWarningDetails } from '@/components/app/command-warning-list';
 import { CopyButton } from '@/components/app/copy-button';
 import { messageParts, setupMessage, waitingPrograms, type BackendSetup } from '@/lib/backend-setup';
+import { cn } from '@/lib/utils';
 import { SeeThem, type SetupPartInfo } from './setup/setup-part';
 
 type Shown = Parameters<typeof waitingPrograms>[0];
@@ -51,7 +53,7 @@ export function passwordPart(setup: BackendSetup, shown: Shown): SetupPartInfo |
 export function BackendSetupNotice({ setup, shown, brief, children }: {
   setup: BackendSetup;
   shown: Shown;
-  /** A button beside it does what the message asks for, so its first sentence is enough. The rest stands behind "See them". */
+  /** A line of what is left, not a box: the button in it does what the message asks for, so its first sentence is enough. The rest stands behind "See them". */
   brief?: boolean;
   children?: ReactNode;
 }) {
@@ -60,9 +62,10 @@ export function BackendSetupNotice({ setup, shown, brief, children }: {
   const end = brief && shown.length > 0 ? parts[0].text.indexOf('. ') : -1;
 
   return (
-    <section aria-label="One-time setup" className="mx-auto max-w-[760px] rounded-2xl border border-warning/40 bg-warning/10 px-4 py-1.5 text-[14px] leading-snug text-foreground">
+    <section aria-label="One-time setup" className={cn('text-[14px] leading-snug text-foreground', !brief && 'mx-auto max-w-[760px] rounded-2xl border border-warning/40 bg-warning/10 px-4 py-1.5')}>
       <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
-        <div className="min-w-0 flex-1 basis-[320px] break-words">
+        {brief && <span className="grid h-[34px] w-[34px] shrink-0 place-items-center"><Lock className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" /></span>}
+        <div className={cn('min-w-0 flex-1 break-words', brief ? 'basis-[240px]' : 'basis-[320px]')}>
           {end < 0 ? <MessageWords parts={parts} /> : parts[0].text.slice(0, end + 1)}
         </div>
         {shown.length > 0 && (

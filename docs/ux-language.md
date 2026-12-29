@@ -838,8 +838,10 @@ table.
 | Select all apps | Buttons | Only the files of the setup are ticked, and the engine writes those only together with an app or with settings |
 | Install {n} {app\|apps} | Buttons | A press installs so many apps. An app that nobody could look at is one of them |
 | Set up and install {n} {app\|apps} | Buttons | The same, and one of them needs the one-time setup. A press says yes to that setup |
-| Install {n} without it | Buttons | A press says no to the one-time setup, and installs so many other apps |
-| Go on without it | Buttons | A press says no to the one-time setup. It installs no app, and can still bring settings, write files or check places |
+| Install {n} without a password | Buttons | A press says no to the one-time setup that needs the password, and installs so many other apps |
+| Go on without a password | Buttons | A press says no to the one-time setup. It installs no app, and can still bring settings, write files or check places |
+| Install {n} without it | Buttons | The same, when the page asks a question about the one-time setup and not only for the password |
+| Go on without it | Buttons | The same without an app, below such a question |
 | Bring back the settings | Buttons | A press installs no app, and brings settings |
 | Bring back some settings | Buttons | The same, when the run brings only a part of the settings of each app |
 | Write the files | Buttons | A press only writes the files of the setup |

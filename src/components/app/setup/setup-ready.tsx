@@ -414,6 +414,7 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
       onStart={blocked || failed ? undefined : () => onStart(asksForSetup ? 'consent' : undefined)}
       oneTime={asksForSetup ? {
         waiting: waiting.filter(isInRun).length,
+        isPassword: !!password,
         onWithout: hasOther && !blocked && !failed ? () => onStart('decline') : undefined,
       } : undefined}
     >

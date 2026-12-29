@@ -1,5 +1,5 @@
 /** Each thing that is left for the person, before a setup and after it. */
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { quotedName } from '@/lib/setup-text';
 import { iconOf } from '@/lib/known-apps';
@@ -47,7 +47,7 @@ export interface LeftRow {
 }
 
 /** On the page of the result there is no room for the steps. The card of the app has them, and so has the whole list. */
-const BY_HAND = 'You install it yourself, with the administrator password. “Open” shows how';
+const BY_HAND = 'You install it yourself. “Open” shows how';
 
 export const appKey = (key: string): string => `app ${key}`;
 export const settingsKey = (module: string): string => `settings ${module}`;
@@ -78,10 +78,12 @@ interface LeftForYouProps {
   onOpen: (key: string) => void;
   /** All rows in a place of their own that scrolls. */
   whole?: boolean;
+  /** A row of its own kind, before all others. */
+  lead?: ReactNode;
 }
 
 /** Each thing that is left, with its button beside it. The row stays while Endstate works on it, and goes when nothing is left. */
-export function LeftForYou({ title = 'Left for you', rows, tries = NOTHING_TRIED, blocked, onTryAgain, onOpen, whole }: LeftForYouProps) {
+export function LeftForYou({ title = 'Left for you', rows, tries = NOTHING_TRIED, blocked, onTryAgain, onOpen, whole, lead }: LeftForYouProps) {
   const { small, height } = useRoom();
   const list = useRef<HTMLUListElement>(null);
   // The row of the button that the person pressed goes when its work is done. The focus goes on to the one in its place.
@@ -95,7 +97,8 @@ export function LeftForYou({ title = 'Left for you', rows, tries = NOTHING_TRIED
   return (
     <section aria-label={title} className={whole ? undefined : 'mx-auto mt-2 max-w-[640px] lg:mt-3'}>
       {!whole && !small && <h2 className="mb-1 px-1 text-[14px] font-semibold">{title}</h2>}
-      <ul ref={list} className={cn(whole && 'overflow-y-auto rounded-[20px] border-2 border-tone/30 bg-tone/[0.045] px-3 py-1.5 lg:rounded-[26px] lg:px-[18px] lg:py-2')} style={whole ? { maxHeight: height } : undefined}>
+      {lead && <div className={cn('px-1 py-1.5', rows.length > 0 && 'border-b border-border')}>{lead}</div>}
+      {rows.length > 0 && <ul ref={list} className={cn(whole && 'overflow-y-auto rounded-[20px] border-2 border-tone/30 bg-tone/[0.045] px-3 py-1.5 lg:rounded-[26px] lg:px-[18px] lg:py-2')} style={whole ? { maxHeight: height } : undefined}>
         {rows.map((left, at) => {
           const { key, name, row, press } = left;
           const busy = tries.working.get(key);
@@ -115,7 +118,7 @@ export function LeftForYou({ title = 'Left for you', rows, tries = NOTHING_TRIED
             </li>
           );
         })}
-      </ul>
+      </ul>}
     </section>
   );
 }

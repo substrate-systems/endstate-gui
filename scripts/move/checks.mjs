@@ -250,7 +250,7 @@ export function sameProblems({ fresh, after, before, now, when }) {
 // `ends`: the title of the end of each undo.
 export function undoProblems(ends) {
   if (ends.length === 0) return ['nothing was undone'];
-  return ends.flatMap((end) => headingProblems(end, /^Undo finished$/));
+  return ends.flatMap((end) => headingProblems(end, /^Back to how it was$/));
 }
 
 // ── The start of a program ─────────────────────────────────────────────────────────────────────────────────────
