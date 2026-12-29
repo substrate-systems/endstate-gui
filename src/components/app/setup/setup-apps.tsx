@@ -5,7 +5,7 @@ import { useRoom } from '../board/room';
 import { AppIcons, AppList, isFew } from '../board/tray';
 import { PARTS_TITLE } from '@/lib/app-part';
 import type { BoardGroup, BoardItem } from '../board/item';
-import { appCount, appDifferences, boardItem, groupTitle, countsOf, isCounted, listItem, listOrder, LIST_ORDER, placeOf, trayOrder, type CountId, type SetupGroup, type SetupRow } from './rows';
+import { appCount, appDifferences, boardItem, groupTitle, countsOf, isCounted, listItem, listOrder, LIST_ORDER, placeOf, trayOrder, type CountId, type SetupRow } from './rows';
 import { SetupCard } from './setup-card';
 
 /** What a count is about, and what a press leads to. Each is true before a run and after it. */

@@ -8,7 +8,7 @@ import type { AppEvent } from '../../../lib/apply-utils';
 import type { ProfileInspectionData } from '../../../types';
 import { looks } from '../../../test/fake-look';
 import { aboutSave, bringSettings, openAbout, openSetup, rowOf, showList, startButton } from '../../../test/setup-flow';
-import { act, renderWithProviders, screen, userEvent, waitFor, within } from '../../../test/test-utils';
+import { renderWithProviders, screen, userEvent, waitFor, within } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 
 const PNG = 'data:image/png;base64,AAAA';

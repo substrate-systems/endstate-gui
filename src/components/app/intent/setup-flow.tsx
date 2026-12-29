@@ -483,7 +483,6 @@ export function SetupFlow({
     setBehind(null);
     setStep('board');
     setPicks(new Map());
-    setIsAboutOpen(false);
     setPhase('browse');
   }, [leaveLook]);
 
@@ -747,7 +746,6 @@ export function SetupFlow({
       ...(backendSetup ? { backendSetup } : {}),
     };
     setSetupAnswer(backendSetup);
-    setIsAboutOpen(false);
     setPhase('applying');
     setApplyResult(null);
     setStop(null);

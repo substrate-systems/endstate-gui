@@ -12,7 +12,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, screen } from '../../../test/test-utils';
 import { looks } from '../../../test/fake-look';
-import { bringSettings, counts, install, openSetup, settingsSwitch } from '../../../test/setup-flow';
+import { counts, install, openSetup, settingsSwitch } from '../../../test/setup-flow';
 import { SetupFlow } from './setup-flow';
 
 const mockProfile = {

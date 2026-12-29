@@ -17,7 +17,7 @@ import App from './App';
 const app = (name: string, rest: Partial<ApplyAction> = {}): ApplyAction =>
   ({ id: name.toLowerCase(), ref: `Example.${name}`, driver: 'winget', name, status: 'to_install', reason: 'missing', ...rest });
 const here = (name: string) => app(name, { status: 'present', reason: 'already_installed' });
-const manual = (name: string) => app(name, { ref: null, driver: 'manual', status: 'skipped', reason: 'manual_required', manual: { instructions: `Download ${name} from its maker, and open the file.`, launch: `https://${name.toLowerCase()}.example/download` } });
+const manual = (name: string) => app(name, { ref: null, driver: 'manual', status: 'skipped', reason: 'manual_required', manual: { verifyPath: `C:\\Programs\\${name}.exe`, instructions: `Download ${name} from its maker, and open the file.`, launch: `https://${name.toLowerCase()}.example/download` } });
 const mapped = (name: string, mapping: Record<string, unknown>, rest: Partial<ApplyAction> = {}) =>
   app(name, { ref: null, driver: 'nix', status: 'skipped', reason: mapping.reason as string, mapping: { sourceId: `winget:Example.${name}`, ...mapping } as ApplyAction['mapping'], ...rest });
 const licensed = (name: string) => mapped(name, { class: 'exact', requiresUnfree: true, reason: 'unfree_consent_required' }, { ref: `Example.${name}` });
