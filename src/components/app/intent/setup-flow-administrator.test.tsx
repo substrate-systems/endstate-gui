@@ -114,7 +114,7 @@ describe('a program that needs the administrator password', () => {
     expect(await screen.findByRole('heading', { name: 'Setting up this computer' })).toBeVisible();
     expect(screen.getByText('“Glass” needs the administrator password. You install it yourself after this setup, and Endstate shows you how.')).toBeVisible();
     end();
-    expect(await screen.findByTestId('setup-result')).toHaveTextContent(step('glass'));
+    expect(await screen.findByTestId('setup-result')).toHaveTextContent('You chose “Glass”. You install it yourself, with the administrator password. “Open” shows how');
   });
 
   it('still gives the line after the run, with a look that finds the program', async () => {
@@ -127,8 +127,12 @@ describe('a program that needs the administrator password', () => {
     await closeDialog();
     await install();
     const left = within(await screen.findByTestId('setup-result')).getByRole('region', { name: 'Left for you' });
-    expect(left).toHaveTextContent(`You chose “Glass”. ${step('glass')}`);
-    expect(await copiedIn(left)).toEqual(['sudo dnf install glass', 'sudo dnf install glass']);
+    // One line on the page, and the steps with their command in the card.
+    await userEvent.click(within(left).getByRole('button', { name: 'Open “Snap”' }));
+    const card = await screen.findByRole('dialog');
+    expect(card).toHaveTextContent(step('glass'));
+    expect(await copiedIn(card)).toEqual(['sudo dnf install glass', 'sudo dnf install glass']);
+    await closeDialog();
     isHere = true;
     await userEvent.click(within(left).getByRole('button', { name: 'Check again: Snap' }));
     await waitFor(() => expect(screen.getByRole('button', { name: /^Snap, already here/ })).toBeVisible());
