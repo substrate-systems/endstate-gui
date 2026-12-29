@@ -61,11 +61,12 @@ jobs:
             sleep $((i > 5 ? 12 : 5))
             screencapture -x "shots/start-$i.png" || true
           done
-          pgrep -lf Endstate || true
-          osascript -e 'tell application "System Events" to get {name, position, size} of windows of (first process whose name contains "ndstate")' || true
-          osascript -e 'tell application "System Events" to tell (first process whose name contains "ndstate") to get entire contents of window 1' 2>&1 | head -c 6000 || true
-          /Applications/Endstate.app/Contents/MacOS/endstate capabilities --json 2>&1 | head -c 1500 || true
-          log show --last 3m --style compact --predicate 'process CONTAINS[c] "endstate"' 2>/dev/null | tail -40 || true
+          /Applications/Endstate.app/Contents/MacOS/endstate capabilities --json > shots/capabilities.json 2>&1 || true
+      - name: Walk through it
+        run: |
+          brew list --versions | head -5
+          osascript scripts/mac-walk.applescript 2>&1 | tee shots/walk.txt || true
+          ls -laR ~/Documents ~/Library/Application\ Support/Endstate 2>/dev/null | head -60 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
