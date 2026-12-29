@@ -201,7 +201,10 @@ export function headingOf(rows: readonly SetupRow[], other?: OtherWork, isHeld =
   if (unchecked > 0) return `${appCount(unchecked)} could not be checked`;
   if (rows.length === 0) return 'This setup has no apps';
   if (out > 0) return 'Choose what to set up';
-  return here === rows.length ? 'Every app is already here' : 'Nothing is ready to install yet';
+  if (here === rows.length) return 'Every app is already here';
+  // With so much here, "nothing" would sound as if the setup had failed. The counts below say what is left.
+  if (here * 10 >= rows.length * 9) return 'Almost every app is already here';
+  return here * 2 > rows.length ? 'Most apps are already here' : 'Nothing is ready to install yet';
 }
 
 export function startLabelOf(rows: readonly SetupRow[], other?: OtherWork): string {

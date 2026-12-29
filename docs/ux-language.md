@@ -640,7 +640,9 @@ table.
 | {n} {app\|apps} could not be checked | Title | The look failed at so many apps, and nothing else is ready |
 | Every app is already here | Title | This computer has every app of the setup, and the run brings nothing else |
 | Choose what to set up | Title | The person left out an app, and nothing that is ticked can start. That is also so for the files of the setup alone |
-| Nothing is ready to install yet | Title | A run would install no app and bring nothing else, the person left out none, and an app is not here |
+| Nothing is ready to install yet | Title | A run would install no app and bring nothing else, the person left out none, and half of the apps or more are not here |
+| Most apps are already here | Title | The same, and more than half of the apps are here |
+| Almost every app is already here | Title | The same, and at least nine of ten apps are here |
 | This setup has no apps | Title | The setup names no app, and the run brings nothing |
 | From {name} | Line below the title | The setup comes from this save |
 | Setting up this computer | Title | A run works. The line below it counts its apps |
