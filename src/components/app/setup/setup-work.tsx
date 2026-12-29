@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { AppEvent } from '@/lib/apply-utils';
 import { iconOf } from '@/lib/known-apps';
 import type { SaveContents } from '@/lib/save-contents';
+import { settingsKind } from '@/lib/settings-kind';
 import { plainName } from '@/lib/setup-text';
 import type { BoardItem } from '../board/item';
 import { Legend, StepButtons } from '../board/parts';
@@ -15,21 +16,40 @@ import { isFinished, NowCard, runItem, Steps, type RunRow } from './setup-progre
 const lower = (text: string) => text.toLowerCase();
 const byName = (a: BoardItem, b: BoardItem) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
 
-/** The apps of the save. Each is dim until the engine said something about it. Without the save there are only those of the engine. */
-function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[]): { items: BoardItem[]; seen: number } {
+/** What the save calls the settings of an app that it does not have. The engine makes an app of most of them. */
+const groupsOf = ({ data }: SaveContents): Array<{ key: string; name: string }> => data.settingsApps
+  .filter(({ associationStatus, moduleIds }) => associationStatus === 'not_in_profile' && moduleIds.some((id) => settingsKind(id) === 'app'))
+  .map(({ id, displayName, moduleIds }) => ({ key: id, name: plainName(displayName, moduleIds[0]) }));
+
+/**
+ * The apps of the save. Each is dim until the engine said something about it. Without the save there are only those of
+ * the engine. The engine also looks for the apps that the save has only settings of, so these stand here from the
+ * start, and count as soon as it names them.
+ */
+function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[]): { items: BoardItem[]; seen: number; total: number } {
   const apps = events.filter(({ kind }) => !kind || kind === 'app');
+  // The one that the engine told of last has the ring.
+  const last = apps[apps.length - 1];
   if (!contents) {
     const items = new Map(apps.map(({ app, ref, name }): [string, BoardItem] => {
       const shown = plainName(name, app);
-      return [app, { key: app, name: shown, spoken: shown, look: 'plain', icon: iconOf({ refs: [ref, app], name: shown }) }];
+      return [app, { key: app, name: shown, spoken: shown, look: app === last.app ? 'busy' : 'plain', icon: iconOf({ refs: [ref, app], name: shown }) }];
     }));
-    return { items: [...items.values()], seen: items.size };
+    return { items: [...items.values()], seen: items.size, total: 0 };
   }
   const said = new Set(apps.flatMap(({ app, ref, name }) => [app, ref, name]).flatMap((text) => (text ? [lower(text)] : [])));
+  const newest = new Set(last ? [last.app, last.ref, last.name].flatMap((text) => (text ? [lower(text)] : [])) : []);
+  const isIn = (set: ReadonlySet<string>, names: readonly string[]) => names.some((text) => set.has(lower(text)));
+  const lookOf = (names: readonly string[]) => (!isIn(said, names) ? 'wait' : isIn(newest, names) ? 'busy' : 'plain');
   const items = contents.apps
-    .map(({ key, name, icon, refs, part }): BoardItem & { part: boolean } => ({ part: !!part, key, name, icon, spoken: name, look: [key, name, ...refs].some((text) => said.has(lower(text))) ? 'plain' : 'wait' }))
-    .sort((a, b) => Number(a.part) - Number(b.part) || byName(a, b));
-  return { items, seen: items.filter(({ look }) => look === 'plain').length };
+    .map(({ key, name, icon, refs, part }): BoardItem & { part: boolean } => ({ part: !!part, key, name, icon, spoken: name, look: lookOf([key, name, ...refs]) }));
+  const groups = groupsOf(contents)
+    .map(({ key, name }): BoardItem & { part: boolean } => ({ part: false, key, name, icon: iconOf({ refs: [], name }), spoken: name, look: lookOf([name]) }));
+  return {
+    items: [...items, ...groups].sort((a, b) => Number(a.part) - Number(b.part) || byName(a, b)),
+    seen: [...items, ...groups].filter(({ look }) => look !== 'wait').length,
+    total: items.length + groups.filter(({ look }) => look !== 'wait').length,
+  };
 }
 
 interface LookingAt {
@@ -45,8 +65,7 @@ interface LookingAt {
 
 /** The apps of the save at once, and how far the look at this computer is. */
 export function lookingWork({ sub, contents, events, waitsFor, about }: LookingAt): BoardWork {
-  const { items, seen } = lookedAt(contents, events);
-  const total = contents ? items.length : 0;
+  const { items, seen, total } = lookedAt(contents, events);
   return {
     step: 'looking', title: 'Looking at this computer', sub, items,
     says: <p role="status" className="break-words text-[15px] text-muted-foreground">{waitsFor ?? 'Finding out what is here already'}</p>,

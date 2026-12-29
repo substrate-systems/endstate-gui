@@ -118,15 +118,17 @@ describe('the board of a save', () => {
   };
   const event = (app: string): AppEvent => ({ app, action: 'To install', statusKey: 'to_install' });
 
-  it('has all apps at once, and each becomes bright when the engine looked at it', async () => {
+  it('has all apps at once, and each becomes bright when the engine looked at it. The newest has the ring', async () => {
     const { end, at, view } = await open();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Looking at this computer');
     expect(screen.getByText('From “desk”, saved 14 Dec')).toBeVisible();
     expect(looksOf()).toEqual({ Mixer: 'wait', Notes: 'wait' });
     expect(tiles().every((tile) => (tile as HTMLButtonElement).disabled)).toBe(true);
     view.rerender(<SetupFlow {...at} liveAppEvents={[event('Example.Notes')]} />);
-    expect(looksOf()).toEqual({ Mixer: 'wait', Notes: 'plain' });
+    expect(looksOf()).toEqual({ Mixer: 'wait', Notes: 'busy' });
     expect(screen.getByText('of 2 apps looked at')).toHaveTextContent('1 of 2 apps looked at');
+    view.rerender(<SetupFlow {...at} liveAppEvents={[event('Example.Notes'), event('Example.Mixer')]} />);
+    expect(looksOf()).toEqual({ Mixer: 'busy', Notes: 'plain' });
     const tile = tiles()[0];
     end();
     await startButton();
@@ -142,7 +144,7 @@ describe('the board of a save', () => {
     await openSetup('desk.endstate');
     expect(tiles()).toEqual([]);
     rerender(<SetupFlow {...at} liveAppEvents={[{ ...event('Example.Notes'), name: 'Notes' }]} />);
-    expect(looksOf()).toEqual({ Notes: 'plain' });
+    expect(looksOf()).toEqual({ Notes: 'busy' });
   });
 
   it('has the icons of the save, then those that Endstate saw on this computer', async () => {

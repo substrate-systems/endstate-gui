@@ -72,6 +72,8 @@ const textsIn = ({ id, ref, name, source, otherSource, version, manual, mapping,
  * marks. One plain word needs none: it says nothing by itself, and the engine can use it as its own.
  */
 export function withQuotedTexts<T extends string | null | undefined>(message: string | null | undefined, app: SetupTexts, read: (text: string) => T): T {
+  // Most apps have no sentence, and the pattern below is not free: with some hundred apps it held up the page.
+  if (!message) return read('');
   const texts = [...new Set(textsIn(app))].filter((text) => /[^\p{L}\p{N}_-]/u.test(text)).sort((a, b) => b.length - a.length);
   const bare = (message ?? '').replace(/[\uE000\uE001]/g, '');
   const pattern = texts.map((text) => text.replace(/[\uE000\uE001]/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean).join('|');
