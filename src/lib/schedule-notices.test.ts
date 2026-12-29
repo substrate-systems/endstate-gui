@@ -62,13 +62,13 @@ describe('lines about the daily check and the uploads', () => {
     const data = status(drifted, { pendingUpload: { pending: true, lastOutcome: 'auth_required' } });
     expect(scheduleNotices(data, MANAGED)).toEqual([
       { id: 'changes', tone: 'warn', text: 'The daily check found 3 changes', at: AT, act: 'manage' },
-      { id: 'upload', tone: 'warn', text: 'Sign in required to upload', at: AT, act: 'sign-in' },
+      { id: 'upload', tone: 'warn', text: 'Sign in to upload your save', at: AT, act: 'sign-in' },
     ]);
   });
 
   it('shows a failed check and a waiting upload, one line each', () => {
     const data = status({ status: 'failed' }, { pendingUpload: { pending: true, count: 2, lastOutcome: 'auth_required' } });
-    expect(texts(data)).toEqual(['The daily check did not finish', 'Sign in required to upload 2 versions']);
+    expect(texts(data)).toEqual(['The daily check did not finish', 'Sign in to upload 2 saves']);
   });
 
   it('does not guess about uploads when the check failed and the engine does not report them', () => {

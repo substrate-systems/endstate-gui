@@ -1,5 +1,5 @@
-import { onTestFinished, vi } from 'vitest';
-import { fireEvent, renderWithProviders, screen, within } from './test-utils';
+import { expect, onTestFinished, vi } from 'vitest';
+import { fireEvent, renderWithProviders, screen, waitFor, within } from './test-utils';
 import { answerOf, app, lost, module } from './save-answer';
 import { SaveFlow, type CaptureResult, type SaveFlowProps } from '../components/app/intent/save-flow';
 
@@ -48,10 +48,16 @@ export function renderSave(more: Partial<SaveFlowProps> = {}) {
 
 export const saveButton = () => screen.getByRole('button', { name: 'Save' });
 
+/** Waits until the look is over. Save stands there before that, and cannot be pressed. */
+export async function looked() {
+  await screen.findByRole('button', { name: 'Save' });
+  await waitFor(() => expect(screen.queryByRole('heading', { name: /^(Finding your apps|Looking at this computer)$/ })).toBeNull());
+}
+
 /** Opens Save and waits until the scan is over. */
 export async function openSave(more: Partial<SaveFlowProps> = {}) {
   const view = renderSave(more);
-  await screen.findByRole('button', { name: 'Save' });
+  await looked();
   return view;
 }
 

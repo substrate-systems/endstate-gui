@@ -6,7 +6,7 @@
 
 import { readerOf, type Said, type Words } from './sentences';
 
-export const SAVE_PLACES = { line: 'Line above the name of the file', card: 'On the card of an app' } as const;
+export const SAVE_PLACES = { line: 'Line below the title, or behind the button with the notes', card: 'On the card of an app' } as const;
 
 export interface SaveSentence extends Words<keyof typeof SAVE_PLACES> {
   /** What the judge asks about it. `lost`: a loss. `away`: left out, and not in the look. `out` and `in`: a look took it out of the file, or put it in. `inside`: a left-out app is a part of a saved one. `shared`: one switch for more apps. `with`: another app keeps the settings in the file. */

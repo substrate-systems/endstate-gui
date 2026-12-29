@@ -140,8 +140,8 @@ const MAYBE = 'A restart may still be needed';
 
 export const SENTENCES: Sentence[] = [
   // What can be updated.
-  { says: '{n} {app|apps} can be updated', where: ['door'], when: 'The last look for updates found so many updates that a person can start, and no update began since',
-    holds: ({ world }, { n }) => n === world.counted, must: ({ world }) => !!world.counted },
+  { says: '{n} {app|apps} can be updated', where: ['door'], when: 'The last look for updates found so many updates that a person can start, no update began since, and none waits for a restart',
+    holds: ({ world }, { n }) => n === world.counted && !world.door?.restarts, must: ({ world }) => !!world.counted && !world.door?.restarts },
   { says: '{n} {app|apps} can be updated', where: ['heading'], when: 'So many apps have an update that a person can start. An app that waits for a restart is not one of them',
     holds: number(isOffered), must: (moment) => ofAll(moment) && count(moment.world, isOffered) > 0 },
   { says: '{n} can be updated', where: ['numbers'], when: 'As in the title', holds: number(isOffered), must: ({ world }) => count(world, isOffered) > 0 },
@@ -173,7 +173,7 @@ export const SENTENCES: Sentence[] = [
   { says: '{n} {app|apps} found', where: ['heading'], when: 'The search found so many apps', holds: ({ chosen, under }, { n }) => chosen === 'search' && n === under!.length },
 
   // A restart. The engine keeps it until the computer started again, also when Endstate was closed.
-  { says: RESTART, where: ['door'], when: 'As the last look found it. While apps are updated, nobody should restart the computer, so it says nothing until the next look',
+  { says: 'Restart to finish {n} {update|updates}', where: ['door'], when: 'As the last look found it. While apps are updated, nobody should restart the computer, so it says nothing until the next look',
     holds: ({ world }, { n }) => !!world.door && !world.door.unsure && n === world.door.restarts, must: ({ world }) => !!world.door?.restarts && !world.door.unsure },
   { says: RESTART, where: ['heading'], when: 'So many apps have an update that needs a restart', holds: number(isDue), must: (moment) => ofAll(moment) && anyDue(moment) },
   { says: MAYBE, where: ['door'], when: 'As the last look found it', holds: ({ world }) => !!world.door?.restarts && world.door.unsure, must: ({ world }) => !!world.door?.restarts && world.door.unsure },
@@ -241,7 +241,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'It can be an app that you left out', where: ['card'], when: 'The app is new, and the engine cannot tell whether the person left it out', holds: ofApp((world, app) => saysWhy(world, app, 'may_be_left_out')) },
   { says: 'Save this computer again to decide', where: ['card'], when: 'After this, because neither the daily save nor “Save them” takes such an app', holds: ofApp((world, app) => saysWhy(world, app, 'may_be_left_out')) },
   { says: 'Keeps it on {version}', where: ['card'], when: 'The person keeps the app on this version, which the save has', holds: ({ world, app }, { version }) => compared(world) && !!app!.held && app!.base === version },
-  { says: 'Your changes were not saved: {text}', where: ['notice'], when: '"Save what changed" is on, and the engine could not finish the save. It says why, what to do and the cause',
+  { says: 'Your changes were not saved: {text}', where: ['notice'], when: '"Keep it up to date" is on, and the engine could not finish the save. It says why, what to do and the cause',
     holds: ({ world }) => world.keeps && world.save === 'compared' && world.auto === 'fails', must: ({ world }) => !world.looking && world.keeps && world.save === 'compared' && world.auto === 'fails' },
   { says: 'Endstate could not check {n} {new entry|new entries} in the list of installed apps', where: ['notice'], when: 'The engine cannot tell what so many new entries are, and it saved none of them',
     holds: ({ world }, { n }) => savesByItself(world) && n === world.newEntries, must: ({ world }) => !world.looking && savesByItself(world) && !!world.newEntries },
