@@ -345,6 +345,8 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await expect(card).toContainText('295 apps');
     await card.getByRole('button').first().click();
     await setupIsReady(page);
+    // The place is noted once in a frame, and the next one can still be to come.
+    await page.waitForFunction(() => (window as any).__places.at(-1)?.looks === false);
     const places: Array<{ looks: boolean; x: number; y: number }> = await page.evaluate(() => (window as any).__places);
     const during = places.filter(({ looks }) => looks).slice(-1)[0];
     const after = places.slice(-1)[0];
