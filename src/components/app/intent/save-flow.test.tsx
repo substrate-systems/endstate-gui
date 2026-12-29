@@ -117,9 +117,13 @@ describe('opening Save', () => {
     expect(screen.getByText(/^You see what Endstate found at 15:04/)).toBeVisible();
     expect(looks()).toEqual(['wait', 'wait']);
     rerender(<SaveFlow {...props} liveAppEvents={[{ app: 'Example.Notes', name: 'Notes', action: 'present', driver: 'winget' }]} />);
-    expect(looks()).toEqual(['wait', 'plain']);
+    // The newest one has the ring.
+    expect(looks()).toEqual(['wait', 'busy']);
     expect(screen.queryByText(/^You see what Endstate found/)).toBeNull();
     expect(screen.getByRole('group', { name: 'In this save' })).toHaveTextContent('1 found');
+    rerender(<SaveFlow {...props} liveAppEvents={[{ app: 'Example.Notes', name: 'Notes', action: 'present', driver: 'winget' }, { app: 'Example.Mail', name: 'Mail', action: 'present', driver: 'winget' }]} />);
+    expect(looks()).toEqual(['busy', 'plain']);
+    expect(screen.getByRole('group', { name: 'In this save' })).toHaveTextContent('2 found');
   });
 
   it.each([

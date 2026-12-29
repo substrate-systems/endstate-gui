@@ -186,7 +186,7 @@ export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, 
             : <AppList groups={groups} openKey={openKey} onOpen={setOpenKey} onTick={turn} />}
         </div>
       )}
-      {packing ? <div className="mt-4 lg:mt-5"><SaveBox name={packing.name} contents={holdsOf(known!)} items={packs} packed={packing.packed.size} /></div> : <Legend keep={!!looking} entries={looking ? foundSoFar(looking.soFar) : legend} chosen={filter} onChoose={setFilter}>
+      {packing ? <div className="mt-4 lg:mt-5"><SaveBox name={packing.name} contents={holdsOf(known!)} items={packs} packed={packing.packed} /></div> : <Legend keep={!!looking} entries={looking ? foundSoFar(looking.soFar) : legend} chosen={filter} onChoose={setFilter}>
         {!looking && <MoreNotes lines={lines} notes={notes} />}
       </Legend>}
       {!packing && <SaveLines lines={lines} />}

@@ -5,7 +5,7 @@ import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { openExternal } from '@/lib/tauri-bridge';
 import { cn } from '@/lib/utils';
 import { NOT_IN_A_SAVE, type KnownSave, type Loss } from '@/lib/save-known';
-import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
+import { ARRIVES_LATE, GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { holdsOf, isPacked } from './save-board';
 import { SaveBox } from './save-box';
 import { notesTitle, SaveNotes } from './save-notes';
@@ -74,7 +74,7 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, backup, onS
       {problem && <p role="status" className="mx-auto mt-2 max-w-[508px] break-words text-center text-[14px] text-status-warning" data-testid="save-problem">{problem}</p>}
       <div className="mt-4 lg:mt-8"><SaveBox name={fileName} contents={holdsOf(known)} items={known.rows.filter(isPacked)} whole={known.whole} /></div>
 
-      <section aria-label="Not in this file" className="mx-auto mt-3 max-w-[508px] rounded-2xl border border-border px-4 text-[14px]">
+      <section aria-label="Not in this file" className={cn('mx-auto mt-3 max-w-[508px] rounded-2xl border border-border px-4 text-[14px]', ARRIVES_LATE)}>
         <p className="flex flex-wrap justify-between gap-x-4 py-2.5"><span className="font-medium">Not in this file</span><span className="text-muted-foreground">{NOT_IN_A_SAVE[0].toUpperCase() + NOT_IN_A_SAVE.slice(1)}</span></p>
         <SaveUnknown known={known}>
           <Button variant="secondary" size="sm" className="rounded-full border border-foreground/15" onClick={onLookAgain}>Look again</Button>
@@ -95,13 +95,13 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, backup, onS
         )}
       </section>
       {stillIn.length > 0 && (
-        <section aria-label="Left out, and still in the file" className="mx-auto mt-3 max-w-[508px] rounded-2xl border border-warning/60 px-4 text-[14px]">
+        <section aria-label="Left out, and still in the file" className={cn('mx-auto mt-3 max-w-[508px] rounded-2xl border border-warning/60 px-4 text-[14px]', ARRIVES_LATE)}>
           <More label={`${things(stillIn.length)} that you left out ${stillIn.length === 1 ? 'is' : 'are'} still in the file`} open><Losses losses={stillIn} /></More>
         </section>
       )}
 
       {known.holdsFiles && (
-        <p data-testid="save-typed-logins" className="mx-auto mt-3 max-w-[508px] text-balance text-center text-[13px] text-muted-foreground">
+        <p data-testid="save-typed-logins" className={cn('mx-auto mt-3 max-w-[508px] text-balance text-center text-[13px] text-muted-foreground', ARRIVES_LATE)}>
           Keep the file private: a password or key in your settings can be in it.{' '}
           <Button variant="link" size="inline" className="text-[13px] text-foreground underline" onClick={() => void openExternal(WHAT_CAN_HOLD_A_LOGIN)}>Which apps?</Button>
         </p>

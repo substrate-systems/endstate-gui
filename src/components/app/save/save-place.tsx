@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { GoButton, SideButton } from '../board/parts';
+import { ARRIVES, GoButton, SideButton } from '../board/parts';
 
 export type SavePlace = 'folder' | 'elsewhere' | 'cloud';
 
@@ -74,7 +74,7 @@ export function SavePlaceRow({
   );
 
   return (
-    <div className="relative mt-6 lg:mt-7">
+    <div className={`relative mt-6 lg:mt-7 ${ARRIVES}`}>
       {/* It stands in the space above the row, so that nothing moves when it comes and goes. */}
       <p role="status" className="absolute inset-x-0 bottom-full mb-1 truncate text-center text-[13px] text-status-warning">
         {problem ?? (taken ? `${name}${ending} is already there` : '')}

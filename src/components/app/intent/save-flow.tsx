@@ -509,7 +509,7 @@ export function SaveFlow({
   };
   const lookAgain = () => { onFlowReset?.(); void scan(); };
 
-  const soFar = useAppsSoFar(useMemo(() => (phase === 'scanning' && !resting ? namedSoFar(liveAppEvents) : []), [phase, resting, liveAppEvents]), captureStage === 'settings' || captureStage === 'packaging');
+  const soFar = useAppsSoFar(useMemo(() => (phase === 'scanning' && !resting ? namedSoFar(liveAppEvents) : []), [phase, resting, liveAppEvents]), { all: captureStage === 'settings' || captureStage === 'packaging' });
   const saving = phase === 'saving';
   const goesIn = useMemo(() => {
     if (!saving || !known) return [];
@@ -518,7 +518,7 @@ export function SaveFlow({
     const named = new Set(resting ? [] : namedSoFar(liveAppEvents).map(({ key }) => key));
     return all.filter((key) => named.has(key));
   }, [saving, known, isWritten, resting, liveAppEvents]);
-  const packedCount = useOneByOne(goesIn.length, true);
+  const packedCount = useOneByOne(goesIn.length);
   const packed = useMemo(() => new Set(goesIn.slice(0, packedCount)), [goesIn, packedCount]);
   const lastIn = known?.rows.find(({ key }) => key === goesIn[packedCount - 1])?.name;
   const saved = receipt && phase === 'saved' ? receipt : null;

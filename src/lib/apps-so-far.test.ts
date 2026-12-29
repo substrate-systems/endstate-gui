@@ -8,37 +8,53 @@ const found = (...names: string[]): FoundApp[] => names.map((name) => ({ key: `a
 const programs = (...names: string[]) => new Map<string, string | undefined>(names.map((name) => [name, `icon of ${name}`]));
 const looks = ({ items }: { items: { name: string; look: string }[] }) => items.map(({ name, look }) => `${name} ${look}`);
 
+const SO_FAR = { all: false };
+const ALL = { all: true };
+
 describe('the apps while the engine looks', () => {
   it('stand as the last look had them, with its time, until the engine names one', () => {
-    const before = appsSoFar(LAST, new Map(), [], 0, false);
+    const before = appsSoFar(LAST, new Map(), [], SO_FAR);
     expect(looks(before)).toEqual(['Mail wait', 'Notes wait', 'Paint wait']);
     expect(before).toMatchObject({ found: null, newest: null, from: LAST.at, slots: 3 });
-    const after = appsSoFar(LAST, new Map(), found('Notes', 'Zip'), 2, true);
+    const after = appsSoFar(LAST, new Map(), found('Notes', 'Zip'), ALL);
     expect(looks(after)).toEqual(['Mail wait', 'Notes plain', 'Paint wait', 'Zip plain']);
     expect(after).toMatchObject({ found: 2, from: null });
   });
 
-  it('come one after the other, and the last one is marked', () => {
-    const now = appsSoFar(NONE, new Map(), found('Mail', 'Notes', 'Paint'), 2, false);
+  it('light up together when the engine names several, and the last one is marked while it goes on', () => {
+    const now = appsSoFar(NONE, new Map(), found('Mail', 'Notes'), SO_FAR);
     expect(looks(now)).toEqual(['Mail plain', 'Notes busy']);
     expect(now).toMatchObject({ found: 2, newest: 'Notes' });
+    expect(looks(appsSoFar(NONE, new Map(), found('Mail', 'Notes'), ALL))).toEqual(['Mail plain', 'Notes plain']);
   });
 
-  it('keep the size of the tray while others can come, and take their own when all are named', () => {
-    expect(appsSoFar(NONE, new Map(), found('Mail', 'Notes'), 2, false).slots).toBe(40);
-    expect(appsSoFar(NONE, new Map(), found('Mail', 'Notes'), 2, true).slots).toBe(2);
+  it('stay all through one look, with the size of the tray, and only those that the engine named count', () => {
+    const seen = programs('Driver', 'Mail', 'Notes', 'Paint');
+    const steps = [
+      appsSoFar(NONE, seen, [], SO_FAR),
+      appsSoFar(NONE, seen, found('Paint'), SO_FAR),
+      appsSoFar(NONE, seen, found('Paint', 'Mail'), SO_FAR),
+      appsSoFar(NONE, seen, found('Paint', 'Mail'), ALL),
+    ];
+    for (const { items, slots } of steps) {
+      expect(items.map(({ name }) => name)).toEqual(['Driver', 'Mail', 'Notes', 'Paint']);
+      expect(slots).toBe(40);
+    }
+    expect(steps.map((step) => step.found)).toEqual([null, 1, 2, 2]);
+    expect(looks(steps[0])).toEqual(['Driver wait', 'Mail wait', 'Notes wait', 'Paint wait']);
+    expect(looks(steps[3])).toEqual(['Driver wait', 'Mail plain', 'Notes wait', 'Paint plain']);
+    expect(steps[3].items.map(({ icon }) => icon)).toEqual(['Driver', 'Mail', 'Notes', 'Paint'].map((name) => `icon of ${name}`));
   });
 
-  it('counts no program that only the uninstall list names, and drops it when the engine names the apps', () => {
-    const early = appsSoFar(NONE, programs('Paint', 'Driver'), [], 0, false);
-    expect(looks(early)).toEqual(['Driver plain', 'Paint plain']);
-    expect(early.found).toBeNull();
-    const now = appsSoFar(NONE, programs('Paint', 'Driver'), found('Mail', 'Paint'), 0, true);
-    expect(looks(now)).toEqual(['Paint plain']);
-    expect(now.items[0].icon).toBe('icon of Paint');
+  it('never get fewer or larger while a long list becomes named', () => {
+    const names = Array.from({ length: 168 }, (_, i) => `App ${i}`);
+    const seen = programs(...names);
+    const sizes = [0, 1, 40, 109, 168].map((count) => { const { items, slots } = appsSoFar(NONE, seen, found(...names.slice(0, count)), { all: count === 168 }); return [items.length, slots]; });
+    expect(new Set(sizes.map(String))).toEqual(new Set(['168,180']));
   });
 
-  it('light up when the uninstall list names them, and stay from the last look', () => {
-    expect(looks(appsSoFar(LAST, programs('Mail'), [], 0, false))).toEqual(['Mail plain', 'Notes wait', 'Paint wait']);
+  it('are bright by the list of programs alone where the look says nothing else before its end', () => {
+    expect(looks(appsSoFar(LAST, programs('Mail'), [], { all: false, bySight: true }))).toEqual(['Mail plain', 'Notes wait', 'Paint wait']);
+    expect(looks(appsSoFar(NONE, programs('Mail'), [], { all: false, bySight: true }))).toEqual(['Mail plain']);
   });
 });

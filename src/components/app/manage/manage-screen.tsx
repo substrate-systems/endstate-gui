@@ -155,7 +155,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   const bare = progress !== null || settling;
   /** Before the answer: the apps of the last look, and those that the engine has seen in this one. */
   const isComing = open && showsApps && !known && !bare && look?.apps.phase !== 'failed';
-  const soFar = useAppsSoFar(NONE_NAMED, false);
+  const soFar = useAppsSoFar(NONE_NAMED, { all: false, bySight: true });
   const come = useMemo(() => (isComing ? {
     slots: soFar.slots,
     waits: new Set(soFar.items.filter((item) => item.look === 'wait').map(({ key }) => key)),
