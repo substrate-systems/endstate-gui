@@ -114,6 +114,7 @@ export function runWork({ title, rows, others = [], order, now, atApps, steps, c
   const items = new Map([...rows.map(runItem), ...others].map((item) => [item.key, item]));
   return {
     step: 'working', title, busy: busy?.key, readable: true,
+    progress: { done: rows.filter(isFinished).length, total: rows.length, isAtWork: !!busy },
     sub: rows.length > 0 ? <span className="tabular-nums">{rows.filter(isFinished).length} of {appCount(rows.length)}</span> : undefined,
     items: order ? order.flatMap((key) => items.get(key) ?? []) : [...items.values()],
     below: (

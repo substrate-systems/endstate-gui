@@ -8,6 +8,7 @@ import type { BoardItem } from '../board/item';
 import { appDifferences, boardItem, GROUP_IDS, groupTitle, legendOf, listOrder, placeOf, trayOrder, type SetupGroup, type SetupRow } from './rows';
 import { SetupCard } from './setup-card';
 import { SetupList, type SetupListGroup } from './setup-list';
+import { ProgressLine } from './progress-line';
 
 /** What a count is about, and what a press leads to. Each is true before a run and after it. */
 const ABOUT: Partial<Record<SetupGroup, { text: (system: string) => string; press?: string }>> = {
@@ -85,6 +86,8 @@ export interface AppsAtWork {
   readable?: boolean;
   /** In the place of the search. */
   says?: ReactNode;
+  /** How many of the apps the engine has finished. */
+  progress?: { done: number; total: number; isAtWork: boolean };
 }
 
 interface SetupAppsProps {
@@ -126,8 +129,8 @@ export function SetupApps({ rows, apps, work, label, busy, onTick, onChoose, onO
   if (work) {
     return (
       <>
-        {work.says ? <div className="mt-3 flex h-10 items-center justify-center text-center lg:mt-5">{work.says}</div> : <div className="h-[18px] lg:h-[26px]" />}
-        <div data-tray className="mt-2.5 lg:mt-3">{work.items.length > 0 && <AppIcons height={height} items={work.items} slots={work.items.length} readable={work.readable} follow={work.busy} shown={null} openKey={null} onOpen={() => {}} />}</div>
+        {work.says ? <div className="mt-3 flex h-10 items-center justify-center text-center lg:mt-5">{work.says}</div> : <div className="flex h-[18px] items-end justify-center lg:h-[26px]">{work.progress && work.progress.total > 0 && <ProgressLine {...work.progress} />}</div>}
+        <div data-tray className="mt-2.5 lg:mt-3">{work.items.length > 0 && <AppIcons height={height} items={work.items} slots={work.items.length} dense={!!work.progress} readable={work.readable} follow={work.busy} shown={null} openKey={null} onOpen={() => {}} />}</div>
       </>
     );
   }

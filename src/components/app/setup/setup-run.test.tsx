@@ -30,6 +30,17 @@ describe('a run at work', () => {
     ]);
   });
 
+  it('has a line that is as full as what the engine finished, and says nothing of its own', () => {
+    const { rerender } = render(<Page rows={rows} />);
+    const line = screen.getByTestId('run-line');
+    expect(line).toHaveAttribute('aria-hidden', 'true');
+    expect(line.querySelector('[data-done]')).toHaveStyle({ transform: 'scaleX(0.5)' });
+    // Between two apps nothing is at work, and the line is as full as before.
+    rerender(<Page rows={rows.map((row) => (row.state === 'busy' ? { ...row, state: 'waiting' as const } : row))} />);
+    expect(screen.getByTestId('run-line').children).toHaveLength(1);
+    expect(screen.getByTestId('run-line').querySelector('[data-done]')).toHaveStyle({ transform: 'scaleX(0.5)' });
+  });
+
   it('never calls an app done that the engine passed', () => {
     render(<Page rows={[...rows, { key: 'e', name: 'Photo Box', state: 'skipped' }]} />);
     expect(screen.getByRole('button', { name: /^Photo Box/ })).toHaveAccessibleName('Photo Box, not installed');
