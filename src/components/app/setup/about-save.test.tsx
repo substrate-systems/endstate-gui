@@ -30,7 +30,7 @@ const dataOf = (more: Partial<ProfileInspectionData> = {}): ProfileInspectionDat
 const about = async (data: ProfileInspectionData | null, more: Partial<Parameters<typeof AboutSave>[0]> = {}) => {
   function Page() {
     const [open, setOpen] = useState(true);
-    return <AboutSave name="desk" path="C:\Setups\desk.endstate" contents={data ? contentsOf(data) : undefined} actions={[]} open={open} onClose={() => setOpen(false)} {...more} />;
+    return <AboutSave name="desk" path="C:\Setups\desk.endstate" contents={data ? contentsOf(data) : undefined} actions={[]} open={open} onClose={() => setOpen(false)} anchor={() => null} {...more} />;
   }
   render(<Page />);
   return screen.findByRole('dialog', { name: 'desk' });

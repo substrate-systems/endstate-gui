@@ -30,7 +30,7 @@ describe('the apps of a run', () => {
     const { rows } = before();
     expect(progressRows(rows, []).map(({ key, state }) => [key, state])).toEqual([['notes', 'waiting'], ['mail', 'waiting']]);
     const now = progressRows(rows, [event('notes', 'installed'), event('mail', 'installing')]);
-    expect(now).toMatchObject([{ key: 'notes', state: 'done', word: 'Installed' }, { key: 'mail', state: 'busy', word: 'Installing from Winget' }]);
+    expect(now).toMatchObject([{ key: 'notes', state: 'done', word: 'Installed' }, { key: 'mail', state: 'busy', word: 'Installing from Winget. Windows may ask for your yes' }]);
     expect(progressRows(rows, [event('mail', 'failed', { secondary: 'The download stopped' })])[1]).toMatchObject({ state: 'failed', word: 'The download stopped' });
     expect(progressRows(rows, [event('mail', 'skipped', { app: 'mail' })])[1].state).toBe('skipped');
   });
@@ -84,7 +84,7 @@ describe('the apps after a run', () => {
 
   it('did not get the yes of the person, for each code of the engine, and are not called failed', () => {
     const ends = [{ status: 'failed', reason: 'cancelled_by_user', message: 'You closed the question of Windows.' }, { status: 'skipped', reason: 'user_denied' }];
-    for (const end of ends) expect(after([app('notes', { status: 'installed' }), app('mail', end)])[1]).toMatchObject({ group: 'noyes', word: undefined });
+    for (const end of ends) expect(after([app('notes', { status: 'installed' }), app('mail', end)])[1]).toMatchObject({ group: 'noyes', word: 'It did not get your yes' });
   });
 
   it('need a restart when the engine says so, and are then not installed like the others', () => {

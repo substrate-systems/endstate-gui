@@ -155,7 +155,6 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     await install();
     // The run was to write settings, and nobody knows whether it did.
     expect(await screen.findByRole('button', { name: 'Undo changes' })).toBeEnabled();
-    expect(screen.queryByText(/You can undo this at any time/)).toBeNull();
   });
 
   it('offers no undo of a run that changed nothing, and has one when nobody knows', async () => {

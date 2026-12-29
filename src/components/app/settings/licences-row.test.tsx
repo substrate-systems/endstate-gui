@@ -1,13 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { LicencesLink } from './licences-link';
+import { LicencesRow } from './licences-row';
 import { isTauriRuntime, licencesFolder, openFolder } from '@/lib/tauri-bridge';
 
 vi.mock('@/lib/tauri-bridge', () => ({ isTauriRuntime: vi.fn(), licencesFolder: vi.fn(), openFolder: vi.fn() }));
 
 const FOLDER = 'C:\\Apps\\Endstate\\licences';
-const link = () => screen.getByRole('button', { name: 'Open-source licences' });
+const link = () => screen.getByRole('button', { name: 'Open the folder' });
 
 beforeEach(() => {
   vi.mocked(isTauriRuntime).mockReturnValue(true);
@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 it('opens the folder with the licences of the installed app', async () => {
-  render(<LicencesLink />);
+  render(<LicencesRow />);
   await userEvent.click(link());
   expect(openFolder).toHaveBeenCalledExactlyOnceWith(FOLDER);
   expect(screen.queryByRole('alert')).toBeNull();
@@ -24,7 +24,7 @@ it('opens the folder with the licences of the installed app', async () => {
 
 it('names the folder when it does not open, until it does', async () => {
   vi.mocked(openFolder).mockRejectedValueOnce(new Error('no file manager'));
-  render(<LicencesLink />);
+  render(<LicencesRow />);
   await userEvent.click(link());
   expect(await screen.findByRole('alert')).toHaveTextContent(`Could not open ${FOLDER}`);
   await userEvent.click(link());
@@ -33,6 +33,6 @@ it('names the folder when it does not open, until it does', async () => {
 
 it('is not there in a browser, which has no such folder', () => {
   vi.mocked(isTauriRuntime).mockReturnValue(false);
-  render(<LicencesLink />);
+  render(<LicencesRow />);
   expect(screen.queryByRole('button')).toBeNull();
 });

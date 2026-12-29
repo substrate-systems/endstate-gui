@@ -132,7 +132,7 @@ describe('SetupFlow config generations', () => {
     await startButton();
 
     expect(onPreview).toHaveBeenCalledWith(profile, {});
-    expect(screen.getAllByText(/Bring settings for 2 apps/)).toHaveLength(1);
+    expect(screen.getAllByText(/Bring back the settings of 2 apps/)).toHaveLength(1);
     expect(await settingsSwitch()).not.toBeChecked();
     await openSettings();
     expect(screen.queryByTestId('config-resolution-photoshop-disabled')).not.toBeInTheDocument();
@@ -810,7 +810,7 @@ describe('SetupFlow config generations', () => {
     await screen.findByRole('button', { name: 'Done' });
     // The page says it once, in its first line. The words of the engine are for the details.
     expect(screen.getByRole('listitem')).toHaveTextContent('PhotoshopIts settings are not in. Endstate put back what was there before.Try again');
-    expect(screen.queryByRole('button', { name: /^See them/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^See (them|the settings)/ })).toBeNull();
     expect(screen.queryByText('Engine final rollback')).toBeNull();
     expect(screen.queryByText('Transient migration completed')).toBeNull();
   });
@@ -852,7 +852,7 @@ describe('SetupFlow config generations', () => {
     await install();
 
     await screen.findByRole('group', { name: 'The result' });
-    expect(screen.queryByRole('button', { name: /^See them: .*settings/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^See (them|the settings): .*settings/i })).toBeNull();
     expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['Vendor.Alpha'], everyApp: true, manifestHash: 'the-file', selectedModules: [] });
     expect(screen.queryByTestId('config-resolution-folded')).not.toBeInTheDocument();
     expect(screen.queryByTestId('config-resolution-group-migrate')).not.toBeInTheDocument();

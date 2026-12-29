@@ -47,8 +47,8 @@ describe('the setup before a run', () => {
   });
 
   it('opens what stands behind a part with the focus on its heading, and not on a control that changes a choice', async () => {
-    board({ parts: [{ id: 'settings', text: 'Bring settings for 2 apps', label: 'Bring the settings', details: { title: 'Settings', content: <Button>Leave all out</Button> } }] });
-    const opener = screen.getByRole('button', { name: 'See them: Bring settings for 2 apps' });
+    board({ parts: [{ id: 'settings', text: 'The settings of 2 apps can’t come along', label: 'Settings', details: { title: 'Settings', content: <Button>Leave all out</Button> } }] });
+    const opener = screen.getByRole('button', { name: 'See them: The settings of 2 apps can’t come along' });
     await userEvent.click(opener);
     expect(screen.getByRole('heading', { name: 'Settings' })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
@@ -57,8 +57,8 @@ describe('the setup before a run', () => {
 
   it('keeps each tick, switch and answer in its place while the engine looks, and takes no press', async () => {
     const onChange = vi.fn();
-    const { props } = board({ busy: true, parts: [{ id: 'settings', text: 'Settings', label: 'Bring the settings', onChange }] });
-    const bring = screen.getByRole('switch', { name: 'Bring the settings' });
+    const { props } = board({ busy: true, parts: [{ id: 'settings', text: 'Settings', label: 'Bring back the settings of 2 apps', onChange }] });
+    const bring = screen.getByRole('switch', { name: /^Bring back / });
     await userEvent.click(bring);
     expect(bring).toHaveFocus();
     expect(bring).toHaveAttribute('aria-disabled', 'true');
@@ -228,8 +228,8 @@ describe('the card of an app', () => {
 
 describe('settings and what the setup writes itself', () => {
   const parts = (on: boolean, onChange = vi.fn()): SetupBoardProps['parts'] => [
-    { id: 'settings', text: '1 app can bring its settings', label: 'Bring back settings', on, onChange, details: { title: 'Settings', content: <p>The settings list</p> } },
-    { id: 'own', text: 'This setup writes 2 files itself', label: 'Write the files of this setup', on: false, onChange: vi.fn(), details: { title: 'What this setup writes', content: <p>/home/example/a.conf</p> } },
+    { id: 'settings', text: '1 app can bring its settings', label: 'Bring back settings', on, onChange, details: { title: 'Settings', see: 'See the settings', content: <p>The settings list</p> } },
+    { id: 'own', text: 'This setup writes 2 files itself', label: 'Write the files of this setup', on: false, onChange: vi.fn(), details: { title: 'What this setup writes', see: 'See the files', content: <p>/home/example/a.conf</p> } },
   ];
 
   it('are off, each with its own switch and list', async () => {
@@ -238,7 +238,7 @@ describe('settings and what the setup writes itself', () => {
     expect(screen.getAllByRole('switch').map((control) => control.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     await userEvent.click(screen.getByRole('switch', { name: 'Bring back settings' }));
     expect(onChange).toHaveBeenCalledWith(true);
-    await userEvent.click(screen.getByRole('button', { name: 'See them: This setup writes 2 files itself' }));
+    await userEvent.click(screen.getByRole('button', { name: 'See the files: This setup writes 2 files itself' }));
     expect(screen.getByRole('dialog', { name: 'What this setup writes' })).toHaveTextContent('/home/example/a.conf');
   });
 

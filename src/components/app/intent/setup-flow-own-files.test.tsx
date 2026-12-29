@@ -72,8 +72,8 @@ describe('SetupFlow — files that a setup writes itself', () => {
     expect(screen.queryByText(/Home Manager/)).not.toBeInTheDocument();
     await bringSettings();
     // It is no setting that counts.
-    expect(screen.getByText(/^Bring settings for 1 app/)).toBeVisible();
-    await openPart(/settings for 1 app/);
+    expect(screen.getByText(/^Bring back the settings of 1 app/)).toBeVisible();
+    await openPart(/the settings of 1 app/);
     // It stands with the settings, because Undo does not bring it back.
     const also = screen.getByRole('group', { name: 'Also part of these settings' });
     expect(screen.getAllByText('Home Manager')).toEqual([within(also).getByText('Home Manager')]);
@@ -98,7 +98,7 @@ describe('SetupFlow — files that a setup writes itself', () => {
     // Only a row with a target writes a whole folder there.
     expect(within(group).getAllByText('The whole folder')).toHaveLength(1);
     await closeDialog();
-    await openPart(/settings for 1 app/);
+    await openPart(/the settings of 1 app/);
     expect(screen.getByRole('checkbox', { name: /^Demo settings/ })).toBeChecked();
   });
 
@@ -108,7 +108,7 @@ describe('SetupFlow — files that a setup writes itself', () => {
   });
 
   it('promises a full undo only while no row that says otherwise is ticked', async () => {
-    const all = 'Yours are kept, so you can undo it';
+    const all = 'Yours are kept for undo';
     const notAll = 'Settings are backed up first. Undo does not bring back everything';
     const { user } = await open([OF_AN_APP, OWN[0][0], OWN[4][0]]);
     await bringSettings();
@@ -116,7 +116,7 @@ describe('SetupFlow — files that a setup writes itself', () => {
     await user.click(ownSwitch());
     // The settings all come back, so only the line of the setup's own files leads to its list.
     expect(screen.getByText(notAll)).toBeVisible();
-    expect(screen.getByText('Undo does not bring back everything here. “See them” says what')).toBeVisible();
+    expect(screen.getByText('Undo does not bring back everything here. “See the files” says what')).toBeVisible();
     expect(screen.queryByText(new RegExp(all))).not.toBeInTheDocument();
     await openPart(/This setup writes/);
     expect(within(screen.getByRole('dialog')).getAllByRole('listitem')[0]).toHaveTextContent(/Undo (does|may) not bring/);
@@ -128,14 +128,14 @@ describe('SetupFlow — files that a setup writes itself', () => {
   it('says it beside the own files when the setup has no settings', async () => {
     const { user } = await open([OWN[4][0]]);
     await user.click(ownSwitch());
-    expect(screen.getByText('Settings are backed up first. Undo does not bring back everything. “See them” says what')).toBeVisible();
+    expect(screen.getByText('Settings are backed up first. Undo does not bring back everything. “See the files” says what')).toBeVisible();
   });
 
   it('keeps the promise of a full undo when the ticked files all come back', async () => {
     const { user } = await open([OF_AN_APP, OWN[0][0]]);
     await bringSettings();
     await user.click(ownSwitch());
-    expect(screen.getByText(/Yours are kept, so you can undo it/)).toBeVisible();
+    expect(screen.getByText(/Yours are kept for undo/)).toBeVisible();
   });
 
   it('stays out of the preview and the run without the tick', async () => {
@@ -154,7 +154,7 @@ describe('SetupFlow — files that a setup writes itself', () => {
 
   it('has its own switch in a setup without any settings, and stays out until the person turns it on', async () => {
     const { user, applied, onPreview } = await open([OWN[0][0]]);
-    expect(screen.queryByRole('switch', { name: 'Bring the settings' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: /^Bring back / })).toBeNull();
     expect(ownSwitch()).not.toBeChecked();
     await user.click(ownSwitch());
     expect(ownSwitch()).toBeChecked();

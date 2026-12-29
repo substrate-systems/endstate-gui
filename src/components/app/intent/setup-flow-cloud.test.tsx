@@ -41,7 +41,7 @@ describe('SetupFlow: the saves that are online', () => {
   it('asks a person who is signed out to sign in, and names no save', async () => {
     const onOpenHostedBackup = vi.fn();
     renderWithProviders(flow({ hostedBackupSignedIn: false, onOpenHostedBackup }));
-    expect(place().getByText('You are not signed in')).toBeVisible();
+    expect(place().getByText('Sign in to see your saves')).toBeVisible();
     expect(place().queryByRole('listitem')).toBeNull();
     await userEvent.click(place().getByRole('button', { name: 'Sign in' }));
     expect(onOpenHostedBackup).toHaveBeenCalledTimes(1);

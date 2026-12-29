@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderWithProviders, screen, userEvent, within } from '../../../test/test-utils';
-import { aboutSave, openSetup, pageStands, startButton } from '../../../test/setup-flow';
+import { aboutSave, openAbout } from '../../../test/setup-flow';
 import { looks } from '../../../test/fake-look';
 import { SetupFlow } from './setup-flow';
 import type { BackupListItem } from '../../../types';
@@ -49,13 +49,8 @@ const signedIn = {
 };
 /** What the person can do with this save, besides opening it. */
 async function offers(name: string): Promise<string[]> {
-  await openSetup(name);
-  await startButton();
-  await pageStands();
-  await userEvent.click(await screen.findByRole('button', { name: 'About this save' }));
-  const labels = within(screen.getByRole('dialog')).getAllByRole('button').map((button) => button.textContent!);
+  const labels = within(await openAbout(name)).getAllByRole('button').map((button) => button.textContent!);
   await userEvent.keyboard('{Escape}');
-  await userEvent.click(screen.getByTestId('setup-flow-back'));
   return labels.filter((label) => label !== 'Close');
 }
 
@@ -82,20 +77,14 @@ describe('SetupFlow: a copy of a save goes online', () => {
   ])('sends %s with its path and the name that the person reads', async (name, path, shown) => {
     const onPushProfileToCloud = vi.fn();
     renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPushProfileToCloud={onPushProfileToCloud} />);
-    await openSetup(name);
-    await startButton();
-    await pageStands();
-    await aboutSave('Copy it to Endstate Cloud');
+    await aboutSave(name, 'Copy it to Endstate Cloud');
     expect(onPushProfileToCloud.mock.calls).toEqual([[path, shown]]);
   });
 
   it('needs no plan for a service of your own, and names it so', async () => {
     const onPushProfileToCloud = vi.fn();
     renderWithProviders(<SetupFlow {...baseProps} {...signedIn} hostedBackupProviderKind="self-hosted" hostedBackupSubscriptionStatus="none" onPushProfileToCloud={onPushProfileToCloud} />);
-    await openSetup('local-pc');
-    await startButton();
-    await pageStands();
-    await aboutSave('Copy it to your own service');
+    await aboutSave('local-pc', 'Copy it to your own service');
     expect(onPushProfileToCloud).toHaveBeenCalledWith('C:\\profiles\\local-pc.jsonc', 'local-pc');
   });
 });

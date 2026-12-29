@@ -87,8 +87,16 @@ describe('what stays in the save after a run', () => {
 
   it('is said of files that a save only keeps after every run, also one without settings', () => {
     for (const run of [{}, { scope }]) {
-      finished({ ...run, staying: [stay('apps.chat', 'a.xml', 'kept_only')] });
-      expect(line(/^See them: Keep this save: it has files of .* that a setup does not bring back/)).toBeVisible();
+      const chat = { ...app('installed'), name: 'Chat Room' };
+      finished({ ...run, staying: [stay('apps.chat', 'a.xml', 'kept_only')] }, undefined, [chat], undefined, { settings: [{ id: 'apps.chat', owners: ['installed'] }] });
+      const row = within(screen.getByRole('region', { name: 'Left for you' })).getByRole('listitem');
+      expect(row).toHaveTextContent('Chat RoomKeep this save: it has files of this app that a setup does not bring back');
+      expect(within(row).queryByRole('button')).toBeNull();
+      // Nothing is left to do, and nothing was asked for that did not come.
+      expect(screen.getByText('The setup did all that you asked')).toBeVisible();
+      cleanup();
+      finished({ ...run, staying: [stay('apps.chat', 'a.xml', 'kept_only'), stay('apps.map', 'b.xml', 'kept_only')] });
+      expect(line(/^See them: Keep this save: it has files of some apps that a setup does not bring back/)).toBeVisible();
       cleanup();
     }
   });
@@ -116,10 +124,10 @@ it('has no line for settings when the run left out all of them', () => {
   expect(screen.queryByRole('button', { name: /^See them: / })).toBeNull();
 });
 
-it('says that the settings stayed off when the run was about none', () => {
+it('says nothing of the settings when the run was about none', () => {
   const settings = [{ id: 'text-size', moduleId: 'apps.notes', status: 'skipped', reason: 'restore_disabled' }] as unknown as ApplyResult['settings'];
   const { unmount } = finished({ settings }, undefined, [], []);
-  expect(screen.getByRole('button', { name: 'See them: The settings stayed off' })).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/settings/i);
   unmount();
   finished({ settings });
   expect(screen.getByRole('button', { name: 'See them: What happened to the settings' })).toBeVisible();
@@ -153,8 +161,8 @@ it.each<[string, Partial<ApplyResult>, AppRow['group'][], string]>([
   ['Endstate put a setting back after a problem', { configResolutions: [set('apps.notes', 'rolled_back')] }, ['installed'], 'Some settings did not come back'],
   ['the engine left settings out because their app was open, and another app is left', { settings: [{ id: 'text-size', moduleId: 'apps.notes', status: 'skipped', reason: 'app_running' }] as unknown as ApplyResult['settings'] }, ['installed', 'self'], 'Some settings did not come back'],
   ['an installer reported a problem, and the app is here', {}, ['installed', 'flawed'], 'Installed with a problem'],
-  ['an app waits for a restart', {}, ['installed', 'restart'], 'Needs a restart'],
-  ['the person said no to an installer', {}, ['installed', 'noyes'], 'Waits for your yes'],
+  ['an app waits for a restart', {}, ['installed', 'restart'], 'Restart the computer to finish 1 app'],
+  ['the person said no to an installer', {}, ['installed', 'noyes'], '1 did not get your yes'],
   ['nobody knows how one app ended', {}, ['installed', 'unclear'], 'Without an answer'],
   ['nobody knows the end', { outcome: 'unknown' }, ['installed'], 'A part of it may be done'],
 ])('claims no complete setup when %s', (_, result, groups, says) => {
@@ -197,7 +205,7 @@ it('did all that was asked when the engine passed only what comes with another a
   expect(screen.getByText('example get flatpak').tagName).toBe('CODE');
   cleanup();
   finished({ outcome: 'partial', actions }, undefined, [app('installed'), app('failed'), app('self'), { ...behind, group: 'unknown' }]);
-  expect(screen.getByText('1 thing is left for you')).toBeVisible();
+  expect(screen.getByText('1 didn’t install', { selector: 'p' })).toBeVisible();
   expect(screen.getByRole('button', { name: '1 stays behind' })).toBeVisible();
   cleanup();
   // What the person left out was not asked for.
@@ -317,11 +325,6 @@ describe('the way back from a run', () => {
   it('is the page that looks at every setup, and promises nothing of this one', () => {
     expect(way(['installed'], { undoes: 'page' })).toEqual(['Undo changes', null]);
     expect(way(['installed'], { undoes: 'page', ...WINDOWS })).toEqual(['Undo changes', 'The apps stay, and you can remove them in the Windows settings']);
-    for (const [undoes, promises] of [['run', true], ['page', false]] as const) {
-      const { unmount } = finished({ outcome: 'complete' }, undefined, [app('installed')], [], { onUndo: vi.fn(), undoes });
-      expect(!!screen.queryByText(/You can undo this at any time/)).toBe(promises);
-      unmount();
-    }
   });
 });
 

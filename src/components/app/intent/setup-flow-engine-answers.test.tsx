@@ -118,7 +118,7 @@ describe('the page of a setup', () => {
     await screen.findByTestId('step-buttons');
     await pageStands();
     // The files of the setup have a line of their own, and the list behind it has each of them.
-    expect(!!screen.queryByRole('button', { name: /^See them: This setup writes / }), 'a line for the files of the setup').toBe(own.length > 0);
+    expect(!!screen.queryByRole('button', { name: /^See (?:them|the files): This setup writes / }), 'a line for the files of the setup').toBe(own.length > 0);
     if (own.length > 0) {
       await openPart(/This setup writes/);
       for (const row of own) expect(screen.getByRole('dialog').textContent).toContain(entryText(row).place);

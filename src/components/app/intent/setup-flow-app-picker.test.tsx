@@ -369,7 +369,7 @@ describe('SetupFlow — apps of another source', () => {
     expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
 
     await userEvent.click(box());
-    await userEvent.click(await screen.findByRole('button', { name: 'Set up and install 1 app' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Install 1 app' }));
     expect(onApply).toHaveBeenCalledWith(mockProfile, { onlyAppIds: ['tools'], everyApp: true, manifestHash: 'the-file', selectedModules: [], backendSetup: 'consent' });
   });
 });

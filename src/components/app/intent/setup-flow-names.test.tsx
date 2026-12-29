@@ -49,10 +49,10 @@ const openDetails = async (user: ReturnType<typeof userEvent.setup>) => {
   for (const button of screen.queryAllByRole('button', { name: /details/i, expanded: false })) await user.click(button);
 };
 
-/** Everything that a page says, with what is behind each "See them", and each name on a row of its own. */
+/** Everything that a page says, with what is in each list of it, and each name on a row of its own. */
 async function readPage(user: ReturnType<typeof userEvent.setup>): Promise<string[]> {
   const texts = shownTexts();
-  for (const { name } of screen.getAllByRole('button', { name: /^See them: / }).map((button) => ({ name: button.getAttribute('aria-label')! }))) {
+  for (const { name } of screen.getAllByRole('button', { name: /^See (?:them|the settings|the files|the places): / }).map((button) => ({ name: button.getAttribute('aria-label')! }))) {
     await user.click(screen.getByRole('button', { name }));
     await openDetails(user);
     expectUncut();
@@ -226,7 +226,7 @@ describe('a name that a setup holds', () => {
   it('is one clean line in the look into the file', async () => {
     const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 });
     const contents = await inspected();
-    renderWithProviders(<AboutSave name={plainName(odd('profile-name'))} path={inspection.profile.manifestPath} contents={contentsOf(contents)} actions={[]} open onClose={vi.fn()} />);
+    renderWithProviders(<AboutSave name={plainName(odd('profile-name'))} path={inspection.profile.manifestPath} contents={contentsOf(contents)} actions={[]} open onClose={vi.fn()} anchor={() => null} />);
     await openDetails(user);
     expectUncut();
     expectClean(shownTexts(), 'profile-name', 'inspected-app', 'inspected-settings', 'inspected-app-ref', 'inspected-settings-ref', 'from-inspection', 'inspected-app-id', 'inspected-code', 'inspected-diagnostic', 'inspected-incomplete');

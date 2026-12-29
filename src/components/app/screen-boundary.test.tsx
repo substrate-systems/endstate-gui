@@ -2,6 +2,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderWithProviders, screen, userEvent } from '@/test/test-utils';
 import { fileIsSaved, whileComputerChanges, whileWorkChanges } from '@/lib/computer-state';
+import { Button } from '@/components/ui/button';
 import { Page, ScreenBoundary } from './screen-boundary';
 
 let isBroken = true;
@@ -20,12 +21,12 @@ describe('a screen that breaks', () => {
   });
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it('says that it stopped and that nothing changes, and leads back to the start', async () => {
+  it('screen-stopped: says that it stopped and that nothing changes, and leads back to the start', async () => {
     const onStart = vi.fn();
     renderWithProviders(<><ScreenBoundary onStart={onStart}><Screen /></ScreenBoundary><p>Another screen</p></>);
 
     expect(screen.getByRole('alert')).toHaveTextContent(NOTHING);
-    expect(screen.getByRole('heading', { name: 'This view stopped' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'This screen stopped working' })).toHaveFocus();
     expect(screen.getByText('Another screen')).toBeInTheDocument();
     // The words of the fault mean nothing to a person. They are in the log.
     expect(screen.queryByText(/a fault in this screen/)).toBeNull();
@@ -36,6 +37,32 @@ describe('a screen that breaks', () => {
     expect(onStart).toHaveBeenCalledTimes(1);
     expect(screen.getByText('The screen')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('screen-stopped: keeps the bar of the screen, and its Back leads to the start', async () => {
+    const onStart = vi.fn();
+    renderWithProviders(<ScreenBoundary onStart={onStart} bar={(leave) => <Button onClick={leave}>Back</Button>}><Screen /></ScreenBoundary>);
+    expect(screen.getByRole('alert')).toHaveTextContent(`The rest of Endstate works. ${NOTHING}`);
+    isBroken = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('The screen')).toBeInTheDocument();
+  });
+
+  it('screen-stopped: copies what happened, and says whether it did', async () => {
+    vi.stubGlobal('__APP_VERSION__', '9.9.9');
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('no'));
+    renderWithProviders(<ScreenBoundary onStart={() => {}}><Screen /></ScreenBoundary>);
+    await user.click(screen.getByRole('button', { name: 'Copy what happened' }));
+    await user.click(await screen.findByRole('button', { name: 'It could not be copied' }));
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    const text = writeText.mock.lastCall![0];
+    expect(text).toMatch(/^Endstate 9\.9\.9\n/);
+    expect(text).toContain('a fault in this screen');
+    // Which part of the app it was.
+    expect(text).toMatch(/at Screen\b/);
+    vi.unstubAllGlobals();
   });
 
   it('says that a run may still go on for as long as one does', async () => {
@@ -101,7 +128,8 @@ describe('a screen that breaks', () => {
     const run = whileWorkChanges('apply', () => new Promise<void>((resolve) => { end = resolve; }));
     renderWithProviders(<ScreenBoundary><Screen /></ScreenBoundary>);
     expect(screen.getByRole('alert')).toHaveTextContent(MAY_GO_ON);
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back to the start' })).toBeNull();
+    expect(screen.queryByText(/The rest of Endstate works/)).toBeNull();
     cleanup();
 
     // Beside a window that is still there, a screen may be left. The window starts nothing else meanwhile.
@@ -116,6 +144,6 @@ describe('a screen that breaks', () => {
 
   it('is also there for a page that breaks while it is built', () => {
     renderWithProviders(<ScreenBoundary><Page render={() => { throw new Error('a fault while it is built'); }} /></ScreenBoundary>);
-    expect(screen.getByRole('heading', { name: 'This view stopped' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'This screen stopped working' })).toBeInTheDocument();
   });
 });

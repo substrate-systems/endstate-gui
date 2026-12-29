@@ -141,7 +141,6 @@ describe('a result after an undo that started, whatever came of it', () => {
     await press(way);
     await isResult('Undo changes');
     expect(since()).toBe(UNDONE);
-    expect(document.body.textContent).not.toContain('You can undo this at any time');
   };
   const REFUSED = { code: 'INTERNAL_ERROR', message: 'Endstate did nothing, because its folder is read-only.' };
   const EDITED: Run = { apps: { Reader: 'installed', Player: 'installed' }, holds: { preferences: true, preferenceEdited: true } };
@@ -154,7 +153,6 @@ describe('a result after an undo that started, whatever came of it', () => {
   ])('says that it may no longer be true, and leads to “Undo changes”: %s', async (_, run, fails, end) => {
     const { engine } = await setUp([run]);
     await isResult('Undo');
-    expect(document.body.textContent).toContain('You can undo this at any time');
     await press('Undo');
     Object.assign(engine.fails, fails);
     await press(/^Undo (this setup|\d apps?)$/);
@@ -191,7 +189,8 @@ describe('a result after an undo that started, whatever came of it', () => {
 describe('a new run or a new look, which covers a result', () => {
   const ONE_WAITS: Run = { apps: { Reader: 'installed', Player: 'waits' } };
   const SET_UP: Run = { apps: { Player: 'installed' } };
-  const DECLINE = 'Install 1 without a password';
+  /** The question about the one-time setup stays open, so this run does not do it. */
+  const DECLINE = 'Install 1 app';
 
   it.each<[string, Run, string | undefined, string]>([
     ['“Set up and install”', ONE_WAITS, DECLINE, 'Set up and install'],
@@ -254,8 +253,7 @@ describe('a new run or a new look, which covers a result', () => {
     await setUp([ONE_WAITS, { ...SET_UP, isLost: true }, { ...SET_UP, isPreview: true }], { start: DECLINE });
     await press('Set up and install');
     await press('Back to your choices');
-    await press(/^Set up and install/);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Set up and install/ })).toBeNull());
+    await userEvent.click(await startButton());
     await isResult(null);
     expect(since()).toBeNull();
     await back();
@@ -352,7 +350,6 @@ describe('a result with more than one run', () => {
     await isResult('Undo');
     await tryPlayerAgain();
     await isResult('Undo changes');
-    expect(document.body.textContent).not.toContain('You can undo this at any time');
     await press('Undo changes');
     await screen.findByRole('button', { name: 'Undo 1 app' });
     // It goes by the history of the engine, and by no order that this app remembers.
@@ -415,7 +412,9 @@ describe('a run whose answer was lost', () => {
     await startButton();
     await install();
     await waitFor(() => expect(title()).toBe('The setup did not finish'));
-    expect(screen.getByTestId('way-back')).toHaveTextContent('“Undo changes”, on the page with your saves, shows what can go back');
+    await press('See what happened');
+    expect(screen.getByTestId('way-back')).toHaveTextContent('A part of it may be done. “Undo changes” shows what can go back');
+    await userEvent.keyboard('{Escape}');
     await press('Back to your choices');
     await startButton();
     await back();
