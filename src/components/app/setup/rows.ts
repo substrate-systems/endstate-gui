@@ -129,29 +129,29 @@ interface GroupInfo {
   /** Where more than five counts stand in one line. */
   short?: string;
   look: Look;
-  dot: LegendEntry['dot'];
+  mark: LegendEntry['mark'];
 }
 
 const GROUPS: Record<SetupGroup, GroupInfo> = {
-  ready: { title: 'Ready', one: 'ready', many: 'ready', look: 'plain', dot: 'solid' },
-  installed: { title: 'Installed', one: 'installed', many: 'installed', look: 'plain', dot: 'done' },
-  here: { title: 'Already here', one: 'already here', many: 'already here', look: 'plain', dot: 'soft' },
-  failed: { title: 'Didn’t install', one: 'didn’t install', many: 'didn’t install', look: 'bad', dot: 'warn' },
-  noyes: { title: 'Wait for your yes', one: 'waits for your yes', many: 'wait for your yes', look: 'ask', dot: 'ring' },
-  unclear: { title: 'Without an answer', one: 'without an answer', many: 'without an answer', look: 'look', dot: 'warn' },
-  restart: { title: 'Need a restart', one: 'needs a restart', many: 'need a restart', look: 'plain', dot: 'ring' },
-  flawed: { title: 'Installed with a problem', one: 'installed with a problem', many: 'installed with a problem', look: 'look', dot: 'warn' },
-  look: { title: 'To look at first', one: 'to look at first', many: 'to look at first', look: 'look', dot: 'warn' },
-  replace: { title: 'Need a replacement', one: 'needs a replacement', many: 'need a replacement', short: 'to replace', look: 'ask', dot: 'ring' },
-  licence: { title: 'Licences to accept', one: 'licence to accept', many: 'licences to accept', short: 'licences', look: 'ask', dot: 'ring' },
-  setup: { title: 'Need the one-time setup', one: 'needs the one-time setup', many: 'need the one-time setup', short: 'one-time setup', look: 'ask', dot: 'ring' },
-  self: { title: 'Get these yourself', one: 'to get yourself', many: 'to get yourself', look: 'out', dot: 'dashed' },
-  behind: { title: 'Stay behind', one: 'stays behind', many: 'stay behind', look: 'out', dot: 'faded' },
-  unknown: { title: 'Not known yet', one: 'not known yet', many: 'not known yet', look: 'out', dot: 'faded' },
-  absent: { title: 'Stay behind', one: 'stays behind', many: 'stay behind', look: 'out', dot: 'faded' },
-  out: { title: 'Turned off', one: 'turned off', many: 'turned off', look: 'off', dot: 'faded' },
+  ready: { title: 'Ready', one: 'ready', many: 'ready', look: 'plain', mark: 'solid' },
+  installed: { title: 'Installed', one: 'installed', many: 'installed', look: 'plain', mark: 'done' },
+  here: { title: 'Already here', one: 'already here', many: 'already here', look: 'plain', mark: 'done' },
+  failed: { title: 'Didn’t install', one: 'didn’t install', many: 'didn’t install', look: 'bad', mark: 'warn' },
+  noyes: { title: 'Wait for your yes', one: 'waits for your yes', many: 'wait for your yes', look: 'ask', mark: 'ring' },
+  unclear: { title: 'Without an answer', one: 'without an answer', many: 'without an answer', look: 'look', mark: 'warn' },
+  restart: { title: 'Need a restart', one: 'needs a restart', many: 'need a restart', look: 'plain', mark: 'restart' },
+  flawed: { title: 'Installed with a problem', one: 'installed with a problem', many: 'installed with a problem', look: 'look', mark: 'warn' },
+  look: { title: 'To look at first', one: 'to look at first', many: 'to look at first', look: 'look', mark: 'warn' },
+  replace: { title: 'Need a replacement', one: 'needs a replacement', many: 'need a replacement', short: 'to replace', look: 'ask', mark: 'ring' },
+  licence: { title: 'Licences to accept', one: 'licence to accept', many: 'licences to accept', short: 'licences', look: 'ask', mark: 'ring' },
+  setup: { title: 'Need the one-time setup', one: 'needs the one-time setup', many: 'need the one-time setup', short: 'one-time setup', look: 'ask', mark: 'ring' },
+  self: { title: 'Get these yourself', one: 'to get yourself', many: 'to get yourself', look: 'out', mark: 'dashed' },
+  behind: { title: 'Stay behind', one: 'stays behind', many: 'stay behind', look: 'out', mark: 'faded' },
+  unknown: { title: 'Not known yet', one: 'not known yet', many: 'not known yet', look: 'out', mark: 'faded' },
+  absent: { title: 'Stay behind', one: 'stays behind', many: 'stay behind', look: 'out', mark: 'faded' },
+  out: { title: 'Turned off', one: 'turned off', many: 'turned off', look: 'off', mark: 'faded' },
   // Nothing went wrong with the app. Its source did not answer.
-  unchecked: { title: 'Not checked', one: 'not checked', many: 'not checked', look: 'out', dot: 'dashed' },
+  unchecked: { title: 'Not checked', one: 'not checked', many: 'not checked', look: 'out', mark: 'dashed' },
 };
 
 /** In the order of the counts. */
@@ -179,8 +179,8 @@ export function legendOf(rows: readonly SetupRow[], keep: SetupGroup | null = nu
   const counts = countRows(rows);
   const shown = GROUP_IDS.filter((group) => counts[group] > 0 || group === keep);
   return shown.map((group) => {
-    const { one, many, short, dot } = GROUPS[group];
-    return { id: group, count: counts[group], label: shown.length > 5 && short && counts[group] !== 1 ? short : counts[group] === 1 ? one : many, dot };
+    const { one, many, short, mark } = GROUPS[group];
+    return { id: group, count: counts[group], label: shown.length > 5 && short && counts[group] !== 1 ? short : counts[group] === 1 ? one : many, mark };
   });
 }
 

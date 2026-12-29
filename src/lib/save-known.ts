@@ -47,7 +47,7 @@ export interface Note {
 export type SettingsState = 'none' | 'in' | 'part' | 'missing' | 'out';
 
 /** The daily check with an upload makes a save of its own, and it knows no choice of this screen. The other daily save copies the settings of the last save. */
-const WITHOUT_KEPT = 'This save will not have them. A daily upload to your backup, when you have it on, makes its own save, which can still have them.';
+const WITHOUT_KEPT = 'A daily upload to your backup, when you have it on, makes its own save, which can still have them.';
 
 export interface KnownRow extends TableRow {
   /** `gone`: the person wanted it, and the file does not have it. `lost`: settings that are there and cannot be saved. */
@@ -93,6 +93,8 @@ export interface KnownSave {
   contents: string | null;
   /** The rest of what it holds: "12 with settings", "3 system settings". */
   besides: string[];
+  /** The most of it, for the line beside the name of the file. */
+  inBox: string;
   /** Settings that are on this computer and not, or not all, in the file. */
   missing: Loss[];
   /** The number of `missing`, in words that fit each of them. */
@@ -117,7 +119,7 @@ export interface KnownSave {
   /** Files of settings are in it, and the engine saves some of these as they are, with a login that the person typed into one. */
   holdsFiles: boolean;
   title: string;
-  /** All that the person wants is in the file, and nothing else is. */
+  /** The file has a tick. Settings that another try can bring have a row of their own below it. */
   whole: boolean;
   where: string | null;
 }
@@ -134,6 +136,9 @@ const isNoted = (warning: CaptureWarning): boolean => unreadBy(warning) === null
 const UNREAD_APP = 'capture_app_unreadable';
 /** A value that nobody set is no loss, and nothing follows from it. The engine has no code for this note, only the sentence. */
 const isNoLoss = (text: string): boolean => / is not set on this PC, so restore leaves it unchanged\.?$/.test(text);
+const PROBLEM = 'Endstate had a problem with some settings';
+/** The save has less than it should, and no row of an app says it. */
+export const isLack = ({ text, warning }: Note): boolean => text === PROBLEM || NOT_WHOLE.has(warning?.code ?? '');
 const NOT_WHOLE = new Set([
   'historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', UNREAD_APP, 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP,
   'settings_not_saved', 'settings_path_unavailable', 'settings_path_unreadable', 'settings_path_unsafe', 'settings_content_unsupported', 'config_secret_scope_conflict',
@@ -189,7 +194,7 @@ const whyLost = (reasons: readonly Reason[], isGone: boolean): readonly Reason[]
 const countOf = (count: number, one: string, many: string) => (count > 0 ? [`${count} ${count === 1 ? one : many}`] : []);
 
 function amountOf(kind: SaveRowKind, pieces: readonly Piece[], filesOf: (piece: Piece) => number): string {
-  const entry = kind === 'app' || kind === 'settings-only' ? { singular: 'file', plural: 'files' } : SETTINGS_GROUP_COPY[kind].entry;
+  const entry = kind === 'app' || kind === 'settings-only' ? { singular: 'file or folder', plural: 'files and folders' } : SETTINGS_GROUP_COPY[kind].entry;
   return [...countOf(pieces.reduce((total, piece) => total + filesOf(piece), 0), entry.singular, entry.plural), ...countOf(pieces.filter((piece) => piece.kind === 'preference').length, 'preference', 'preferences')].join(', ');
 }
 
@@ -385,7 +390,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
   const namedUnread = new Set<string>();
   const notes: Note[] = [
     // No row names a loss for it, and still something failed.
-    ...(answer.problems.length > 0 && missing.length === 0 && gone.length === 0 ? [{ text: 'Endstate had a problem with some settings' }] : []),
+    ...(answer.problems.length > 0 && missing.length === 0 && gone.length === 0 ? [{ text: PROBLEM }] : []),
     ...answer.warnings.filter((warning) => isNoted(warning) && !(warning.code === 'excluded_settings_kept' && said.has(warning.moduleId ?? '')) && !(warning.code === SAME_APP && gone.length > 0 && table.lost.some(({ row, module }) => !module && isAbout(warning, row)))).map((warning) => ({
       text: textOf(warning, joinPhrases(ownersOf(warning.moduleId)) || rows.find((row) => isAbout(warning, row))?.name || (warning.code.startsWith('earlier_settings_') && warning.moduleId ? moduleName(warning.moduleId) : undefined), rows.some((row) => !row.on && isAbout(warning, row))), warning,
     })),
@@ -397,19 +402,24 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     namedUnread.add(note.text);
     return true;
   });
-  const incomplete = [gone, missing, answer.unread, answer.problems].some((list) => list.length > 0)
-    || notes.some((note) => NOT_WHOLE.has(note.warning?.code ?? ''));
-
+  const isCut = gone.length > 0 || answer.unread.length > 0 || notes.some(isLack);
+  const rowOf = (loss: Loss) => rows.find((row) => row.key === loss.key && row.kind === 'app');
+  // An app whose settings can come with another try has its row on the receipt, so the title does not say it.
+  const isAllInRows = missing.every((loss) => loss.broke && rowOf(loss));
   // Every app is in it, and some came without their settings. Then the title says just that.
-  const onlySettings = missing.length > 0 && [gone, answer.unread].every((list) => list.length === 0) && !notes.some((note) => NOT_WHOLE.has(note.warning?.code ?? ''))
-    && missing.every((loss) => rows.some((row) => row.key === loss.key && row.kind === 'app' && row.settings === 'missing'));
+  const lacks = missing.every((loss) => rowOf(loss)?.settings === 'missing') && `Saved, but ${missing.length} ${missing.length === 1 ? 'app' : 'apps'} without settings`;
+  const title = isCut ? 'Saved, but not everything' : !isAllInRows ? lacks || 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved';
+  const contents = contentsOf(counts, answer.packages);
+  const ofApps = [
+    ...(counts.apps > 0 && counts.withSettings > 0 ? [`${counts.withSettings} with settings`] : []),
+    ...(counts.apps > 0 ? packageCountPhrases(answer.packages) : []),
+  ];
 
   return {
     rows, counts, packages: answer.packages, labels,
-    contents: contentsOf(counts, answer.packages),
+    contents, inBox: [contents, ...ofApps].filter(Boolean).join(', '),
     besides: [
-      ...(counts.apps > 0 && counts.withSettings > 0 ? [`${counts.withSettings} with settings`] : []),
-      ...(counts.apps > 0 ? packageCountPhrases(answer.packages) : []),
+      ...ofApps,
       ...(counts.apps > 0 && counts.settingsOnly > 0 ? [groupsOf(counts.settingsOnly)] : []),
       ...(counts.apps > 0 && system > 0 ? [`${system} system ${system === 1 ? 'setting' : 'settings'}`] : []),
     ],
@@ -417,8 +427,8 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     unreadWords: answer.unread.length > 0 ? `Endstate couldn't read ${joinPhrases([...answer.unread])}` : null,
     unsure, notes, problems: answer.problems,
     holdsFiles: [...answer.modules.values()].some(({ id, held, files }) => held === 'yes' && files > 0 && settingsKind(id) !== 'windows'),
-    title: onlySettings ? `Saved, but ${missing.length} ${missing.length === 1 ? 'app' : 'apps'} without settings` : incomplete ? 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved',
-    whole: !incomplete && [stays, stillIn, unsure].every((list) => list.length === 0),
+    title,
+    whole: title === 'Saved' && stillIn.length === 0,
     where: to ? whereIs(to) : null,
   };
 }
@@ -475,5 +485,5 @@ function wordsFor(missing: readonly Loss[], rows: readonly KnownRow[]): string {
 function whereIs({ place, path, onThisDisk }: SavedTo): string {
   if (place === 'cloud') return 'Sign in to Endstate on any computer and it’s there';
   if (!path) return 'Your browser chose the folder';
-  return `In ${folderInWords(path.replace(/[\\/][^\\/]*$/, ''))}${onThisDisk ? '. Copy it off before you wipe this computer.' : ''}`;
+  return `In ${folderInWords(path.replace(/[\\/][^\\/]*$/, ''))}${onThisDisk ? '. Copy it off before you wipe this computer' : ''}`;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Pill } from '@/components/ui/pill';
-import { HEAD_PILL, KindChips, Legend, StepHeading, Tools, type Kind, type View } from '../board/parts';
+import { FactLine } from '../board/fact-line';
+import { KindChips, Legend, StepHeading, Tools, type Kind, type View } from '../board/parts';
 import { useRoom } from '../board/room';
 import { AppIcons, AppList, isFew } from '../board/tray';
 import { PARTS_TITLE } from '@/lib/app-part';
@@ -104,14 +104,12 @@ export function AppsHeading({ apps, rows, sub, system, step, crowded, onTurnOn, 
     const names = rows.filter(({ key }) => found.has(key)).map(({ name }) => name);
     line = names.length === 0 ? `No app called “${search.trim()}” here` : `${appCount(names.length)} found${names.length <= MANY_FOUND ? `: ${names.join(', ')}` : ''}`;
   } else if (filter) {
-    line = (
-      <>
-        {ABOUT[filter]?.text(system) ?? sub}{' '}
-        {off.length > 0
-          ? <Pill className={HEAD_PILL} onClick={() => { apps.set({ filter: null }); onTurnOn!(off); }}>{off.length === 1 ? 'Turn it back on' : 'Turn them back on'}</Pill>
-          : <Pill className={HEAD_PILL} onClick={() => apps.set({ topic: filter })}>{ABOUT[filter]?.press ?? 'See them as a list'}</Pill>}
-      </>
-    );
+    line = <FactLine
+      text={ABOUT[filter]?.text(system) ?? sub}
+      act={off.length > 0
+        ? { label: off.length === 1 ? 'Turn it back on' : 'Turn them back on', onPress: () => { apps.set({ filter: null }); onTurnOn!(off); } }
+        : { label: ABOUT[filter]?.press ?? 'See them as a list', onPress: () => apps.set({ topic: filter }) }}
+    />;
   } else if (apps.view === 'list') line = rows.some(({ ticked }) => ticked !== undefined) ? 'Click an app to open it. Its tick turns it off or on' : 'Click an app to open it';
   return (
     <StepHeading step={step} sub={line} small={crowded && small}>{children}</StepHeading>

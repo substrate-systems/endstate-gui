@@ -1,16 +1,22 @@
-import type { ReactNode } from 'react';
-import { Check, ChevronRight, Cloud } from 'lucide-react';
+import { useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { Check, ChevronRight, Cloud, X } from 'lucide-react';
+import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { Button } from '@/components/ui/button';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
-import { Switch } from '@/components/ui/switch';
-import { SAVE_CHANGES_SWITCH } from '@/lib/manage-names';
+import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { KEPT_BY_ITSELF, SAVE_CHANGES_SWITCH } from '@/lib/manage-names';
 import { openExternal } from '@/lib/tauri-bridge';
 import { cn } from '@/lib/utils';
-import { NOT_IN_A_SAVE, type KnownSave, type Loss } from '@/lib/save-known';
+import { isLack, NOT_IN_A_SAVE, type KnownSave, type Loss } from '@/lib/save-known';
+import { NOT_READABLE } from '@/lib/save-model';
 import type { SaveSwitch } from '../manage/daily-panel';
-import { ARRIVES_LATE, GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
+import { FactButton, FactLine, type Fact } from '../board/fact-line';
+import { LeftForYou, MoreForYou, ROWS_IN_SIGHT, type LeftThing } from '../board/left-for-you';
+import { ARRIVES_LATE, GoButton, LowButton, SideButton, StepButtons, StepHeading, WorkingButton } from '../board/parts';
 import { Picture } from '../board/picture';
-import { holdsOf, isPacked } from './save-board';
+import { SwitchBox } from '../board/switch-box';
+import { WorkRing } from '../board/work-ring';
+import { isPacked } from './save-board';
 import { SaveBox } from './save-box';
 import { notesTitle, SaveNotes } from './save-notes';
 import { SaveUnknown } from './save-unknown';
@@ -32,7 +38,7 @@ function More({ label, children, open }: { label: string; children: ReactNode; o
   );
 }
 
-function missingLabel({ missing, rows }: Pick<KnownSave, 'missing' | 'rows'>): string {
+function missingLabel({ missing, rows }: { missing: readonly Loss[]; rows: KnownSave['rows'] }): string {
   const them = missing.map((loss) => rows.find((row) => row.key === loss.key));
   if (them.some((row) => row?.kind !== 'app')) return `Settings are missing in ${missing.length} ${missing.length === 1 ? 'place' : 'places'}`;
   return `${them.some((row) => row?.settings === 'part') ? 'Some settings' : 'Settings'} of ${missing.length} ${missing.length === 1 ? 'app' : 'apps'} are missing`;
@@ -43,19 +49,20 @@ interface SaveReceiptProps {
   fileName: string;
   /** What the file holds, and what it does not. */
   known: KnownSave;
-  /** What failed after the file was saved, in one sentence. */
-  problem?: string;
+  /** What failed after the file was saved. It takes the place of the line that says where the file is. */
+  problem?: Fact | null;
   onLookAgain: () => void;
   /** The daily check that adds to this save, when the engine has one. */
   dailySave?: SaveSwitch | null;
   /** How far the automatic copy of this save is. */
   backup: OnlineCopy | null;
+  /** Shown once, to a person who has no account yet. */
+  invitation?: { onOpen: () => void; onClose: () => void } | null;
   onShowFile?: () => void;
   /** The name of the online backup, and the push. */
   copyTo?: { name: string; onCopy: () => void };
   onSaveAnother: () => void;
   onDone: () => void;
-  children?: ReactNode;
 }
 
 export interface OnlineCopy {
@@ -72,21 +79,35 @@ const COPY_WORDS = {
   paused: 'The automatic backup is paused until you sign in again',
 };
 
-/** The copy that goes online by itself, below the file. */
-function OnlineCopyRow({ copy }: { copy: OnlineCopy }) {
+/** One quiet row about the online copy, below the file. */
+function CloudRow({ name, says, children, ...props }: { name: string; says: ReactNode; children?: ReactNode } & HTMLAttributes<HTMLDivElement>) {
   return (
-    <div data-testid="save-online-copy" className={cn('mx-auto mt-3 flex max-w-[640px] items-center gap-4 border-y border-border py-2.5', ARRIVES_LATE)}>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-tone/25"><Cloud className="h-5 w-5" aria-hidden="true" /></span>
-      <div className="min-w-0 flex-1 break-words">
-        <p className="text-[15px] font-semibold leading-snug">{copy.name}</p>
-        <p role="status" className="text-[13px] leading-snug text-muted-foreground">{COPY_WORDS[copy.state]}</p>
+    <div {...props} className={cn('mx-auto mt-3 flex min-h-[54px] w-full max-w-[600px] items-center gap-3.5 border-y border-border py-1.5', ARRIVES_LATE)}>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-tone/25"><Cloud className="h-[18px] w-[18px]" aria-hidden="true" /></span>
+      <div className="min-w-0 flex-1 break-words leading-snug">
+        <p className="text-[15px] font-semibold">{name}</p>
+        <p className="text-[13px] text-muted-foreground">{says}</p>
       </div>
-      {copy.state === 'backing-up' && <span aria-hidden="true" className="h-5 w-5 shrink-0 animate-[spin_.8s_linear_infinite] rounded-full border-2 border-tone/30 border-t-tone motion-reduce:animate-[spin_2.4s_linear_infinite]" />}
-      {copy.state === 'backed-up' && <Check aria-hidden="true" className="h-5 w-5 shrink-0 text-tone" />}
-      {copy.state === 'paused' && copy.onSignIn && <Button variant="secondary" size="sm" className="shrink-0 rounded-full border border-foreground/15" onClick={copy.onSignIn}>Sign in</Button>}
+      {children}
     </div>
   );
 }
+
+/** The copy that goes online by itself. */
+const OnlineCopyRow = ({ copy }: { copy: OnlineCopy }) => (
+  <CloudRow data-testid="save-online-copy" name={copy.name} says={<span role="status">{COPY_WORDS[copy.state]}</span>}>
+    {copy.state === 'backing-up' && <WorkRing />}
+    {copy.state === 'backed-up' && <Check aria-hidden="true" className="h-5 w-5 shrink-0 text-tone" />}
+    {copy.state === 'paused' && copy.onSignIn && <WorkingButton working={false} onClick={copy.onSignIn}>Sign in</WorkingButton>}
+  </CloudRow>
+);
+
+const Invitation = ({ onOpen, onClose }: { onOpen: () => void; onClose: () => void }) => (
+  <CloudRow role="status" aria-live="polite" data-testid="save-flow-cloud-invitation" name="Keep an encrypted copy in Endstate Cloud" says="It is then there on any computer where you sign in">
+    <WorkingButton working={false} onClick={onOpen}>Open Endstate Cloud</WorkingButton>
+    <Button variant="ghost" size="icon" aria-label="Dismiss Endstate Cloud invitation" className="h-9 w-9 shrink-0 rounded-full text-muted-foreground" onClick={onClose}><X className="h-4 w-4" aria-hidden="true" /></Button>
+  </CloudRow>
+);
 
 function Losses({ losses }: { losses: readonly Loss[] }) {
   return (
@@ -98,47 +119,20 @@ function Losses({ losses }: { losses: readonly Loss[] }) {
   );
 }
 
-/** So many apps have room below the file. The others stand in the list. */
-const MOST_ROWS = 3;
-
 const things = (count: number) => `${count} ${count === 1 ? 'thing' : 'things'}`;
 
-/** What was saved, where it is, what is not in it, and the next step. */
-export function SaveReceipt({ fileName, known, problem, onLookAgain, dailySave, backup, onShowFile, copyTo, onSaveAnother, onDone, children }: SaveReceiptProps) {
-  const { gone, stays, stillIn, leftOut, notes, problems } = known;
-  // An app that can bring its settings the next time stands under the file with its picture, and in no list again.
-  const again = known.missing.filter((loss) => loss.broke).flatMap((loss) => known.rows.filter((row) => row.key === loss.key && row.kind === 'app').map((row) => ({ row, why: loss.why }))).slice(0, MOST_ROWS);
-  const missing = known.missing.filter((loss) => !again.some(({ row }) => row.key === loss.key));
-  const hasMore = !!known.unreadWords || known.unsure.length > 0 || [gone, missing, stays, leftOut, notes, problems].some((list) => list.length > 0);
-
+/** What the person did not ask about. It stands in a card, behind the line that says what no save holds. */
+function WhatElse({ known: { stays, leftOut, notes: all, problems } }: { known: KnownSave }) {
+  const notes = all.filter((note) => !isLack(note));
+  const button = useRef<HTMLButtonElement>(null);
+  const [isOpen, setOpen] = useState(false);
+  if ([stays, leftOut, notes, problems].every((list) => list.length === 0)) return null;
   return (
-    <div data-testid="save-receipt">
-      <StepHeading step="saved" sub={known.where}>{known.title}</StepHeading>
-      {problem && <p role="status" className="mx-auto mt-2 max-w-[508px] break-words text-center text-[14px] text-status-warning" data-testid="save-problem">{problem}</p>}
-      <div className={cn('mt-4', again.length === 0 && 'lg:mt-8')}><SaveBox name={fileName} contents={holdsOf(known)} items={known.rows.filter(isPacked)} whole={known.whole} low={again.length > 0} foot={<><span className="font-semibold text-foreground">Not in this file:</span> {NOT_IN_A_SAVE}</>} /></div>
-
-      {backup && <OnlineCopyRow copy={backup} />}
-
-      {again.length > 0 && (
-        <ul aria-label="Apps without all of their settings" className={cn('mx-auto mt-3 max-w-[640px] divide-y divide-border border-y border-border', ARRIVES_LATE)}>
-          {again.map(({ row, why }) => (
-            <li key={row.key} data-key={row.key} className="flex items-center gap-4 py-2.5">
-              <Picture item={{ name: row.name, letters: row.letters, icon: row.icon, look: 'plain' }} size={40} marks={false} />
-              <div className="min-w-0 break-words">
-                <p className="text-[15px] font-semibold leading-snug">{row.name}</p>
-                <p className="text-[13px] leading-snug text-status-warning">{why}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {hasMore && <section aria-label="Not in this file" className={cn('mx-auto mt-3 max-w-[508px] rounded-2xl border border-border px-4 text-[14px]', ARRIVES_LATE)}>
-        <SaveUnknown known={known}>
-          <Button variant="secondary" size="sm" className="rounded-full border border-foreground/15" onClick={onLookAgain}>Look again</Button>
-        </SaveUnknown>
-        {gone.length > 0 && <More label={`${things(gone.length)} that Endstate found before ${gone.length === 1 ? 'is' : 'are'} not in it`} open><Losses losses={gone} /></More>}
-        {missing.length > 0 && <More label={missingLabel({ missing, rows: known.rows })} open={missing.some((loss) => loss.broke)}><Losses losses={missing} /></More>}
+    <>
+      <FactButton ref={button} aria-haspopup="dialog" className="text-[13px]" onClick={() => setOpen(true)}>What else?</FactButton>
+      <AnchoredDialog open={isOpen} onClose={() => setOpen(false)} anchor={() => button.current} side="above" className="tone-save w-[480px] px-5 pb-3 pt-4 text-[14px]">
+        <DialogTitle className="mb-2 pr-8 text-[16px] font-semibold tracking-normal">Not in this file</DialogTitle>
+        <DialogDescription className="sr-only">What stays on this computer, and what you left out</DialogDescription>
         {stays.length > 0 && <More label={`Settings of ${stays.length} ${stays.length === 1 ? 'app' : 'apps'} stay on this computer`}><Losses losses={stays} /></More>}
         {leftOut.length > 0 && (
           <More label={`You left out ${leftOut.length}`}>
@@ -151,40 +145,69 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, dailySave, 
             <ul className="space-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{problems.map((text) => <li key={text}>{text}</li>)}</ul>
           </DetailsDisclosure>
         )}
+      </AnchoredDialog>
+    </>
+  );
+}
+
+/** What was saved, where it is, what is not in it, and the next step. */
+export function SaveReceipt({ fileName, known, problem, onLookAgain, dailySave, backup, invitation, onShowFile, copyTo, onSaveAnother, onDone }: SaveReceiptProps) {
+  const { gone, stillIn } = known;
+  // An app that can bring its settings the next time stands under the file with its picture, and in no list again.
+  const again = known.missing.flatMap((loss): LeftThing[] => {
+    const row = loss.broke && known.rows.find((one) => one.key === loss.key && one.kind === 'app');
+    return !row ? [] : [{
+      key: loss.key, name: row.name, picture: <Picture item={{ name: row.name, letters: row.letters, icon: row.icon, look: 'plain' }} size={36} marks={false} />, warns: true,
+      says: row.settings === 'missing' ? loss.why.replace(NOT_READABLE, 'Its settings could not be read, so only the app is saved') : loss.why,
+      act: <WorkingButton working={false} aria-label={`Try again: ${row.name}`} onClick={onLookAgain}>Try again</WorkingButton>,
+    }];
+  });
+  const missing = known.missing.filter((loss) => !again.some(({ key }) => key === loss.key));
+  const unsure = [...known.unsure, ...known.notes.filter(isLack)];
+
+  return (
+    <div data-testid="save-receipt">
+      <StepHeading step="saved" sub={problem ? <span role="status" data-testid="save-problem"><FactLine {...problem} /></span> : known.where}>{known.title}</StepHeading>
+      <div className={cn('mt-4', again.length < 2 && 'lg:mt-7')}><SaveBox name={fileName} contents={known.inBox} items={known.rows.filter(isPacked)} whole={known.whole} low={again.length > 1} /></div>
+
+      <LeftForYou title="Apps without all of their settings" isBare things={again.slice(0, ROWS_IN_SIGHT)} />
+
+      {(!!known.unreadWords || unsure.length + gone.length + missing.length > 0) && <section aria-label="What this save may lack" className={cn('mx-auto mt-3 max-w-[508px] rounded-[14px] border border-border px-4 text-[14px]', ARRIVES_LATE)}>
+        <SaveUnknown known={{ ...known, unsure }}><FactButton className="ml-0" onClick={onLookAgain}>Look again</FactButton></SaveUnknown>
+        {gone.length > 0 && <More label={`${things(gone.length)} that Endstate found before ${gone.length === 1 ? 'is' : 'are'} not in it`} open><Losses losses={gone} /></More>}
+        {missing.length > 0 && <More label={missingLabel({ missing, rows: known.rows })} open={missing.some((loss) => loss.broke)}><Losses losses={missing} /></More>}
       </section>}
       {stillIn.length > 0 && (
-        <section aria-label="Left out, and still in the file" className={cn('mx-auto mt-3 max-w-[508px] rounded-2xl border border-warning/60 px-4 text-[14px]', ARRIVES_LATE)}>
+        <section aria-label="Left out, and still in the file" className={cn('mx-auto mt-3 max-w-[508px] rounded-[14px] border border-warning/60 px-4 text-[14px]', ARRIVES_LATE)}>
           <More label={`${things(stillIn.length)} that you left out ${stillIn.length === 1 ? 'is' : 'are'} still in the file`} open><Losses losses={stillIn} /></More>
         </section>
       )}
 
-      {known.holdsFiles && (
-        <p data-testid="save-typed-logins" className={cn('mx-auto mt-3 max-w-[508px] text-balance text-center text-[13px] text-muted-foreground', ARRIVES_LATE)}>
-          Keep the file private: a password or key in your settings can be in it.{' '}
-          <Button variant="link" size="inline" className="text-[13px] text-foreground underline" onClick={() => void openExternal(WHAT_CAN_HOLD_A_LOGIN)}>Which apps?</Button>
-        </p>
-      )}
-      {dailySave && dailySave.on !== null && again.length === 0 && (
-        <label className={cn('mx-auto mt-3 flex max-w-[508px] cursor-pointer items-center justify-between gap-4 rounded-2xl border border-border px-4 py-2.5', ARRIVES_LATE)}>
-          <span className="min-w-0 text-[14px] font-medium">
-            {SAVE_CHANGES_SWITCH}
-            <span className="block text-[13px] font-normal text-muted-foreground">Once a day, to the save on this computer. Settings are saved when you save by hand</span>
-          </span>
-          <Switch checked={dailySave.on} disabled={dailySave.busy} onCheckedChange={dailySave.onChange} className="data-[state=checked]:bg-tone-solid" />
-        </label>
+      {backup && <OnlineCopyRow copy={backup} />}
+      {invitation && <Invitation {...invitation} />}
+      {dailySave && dailySave.on !== null && (
+        <SwitchBox title={SAVE_CHANGES_SWITCH} says={KEPT_BY_ITSELF} on={dailySave.on} busy={dailySave.busy} onChange={dailySave.onChange} className={ARRIVES_LATE} />
       )}
       <StepButtons
         low={<>
-          {copyTo && again.length > 0 && <LowButton onClick={copyTo.onCopy}>Copy to {copyTo.name}</LowButton>}
+          <MoreForYou things={again.slice(ROWS_IN_SIGHT)} title="Apps without all of their settings" tone="tone-save" />
           <LowButton onClick={onSaveAnother}>Save another copy</LowButton>
-          {(onShowFile || again.length > 0) && <LowButton onClick={onDone}>Done</LowButton>}
+          {onShowFile && <LowButton onClick={onDone}>Done</LowButton>}
         </>}
       >
-        {again.length > 0 && <GoButton onClick={onLookAgain}>Save again</GoButton>}
-        {onShowFile ? again.length > 0 ? <SideButton onClick={onShowFile}>Show the file</SideButton> : <GoButton onClick={onShowFile}>Show the file</GoButton> : again.length === 0 && <GoButton onClick={onDone}>Done</GoButton>}
-        {copyTo && again.length === 0 && <SideButton onClick={copyTo.onCopy}>Copy to {copyTo.name}</SideButton>}
+        {onShowFile ? <GoButton onClick={onShowFile}>Show the file</GoButton> : <GoButton onClick={onDone}>Done</GoButton>}
+        {copyTo && <SideButton onClick={copyTo.onCopy}>Copy to {copyTo.name}</SideButton>}
       </StepButtons>
-      {children}
+      {/* Above the empty edge of the buttons, which covers what goes under them. */}
+      <div className="relative z-10 mt-2 space-y-1.5 text-balance text-center text-[13px] leading-snug text-muted-foreground lg:mt-3">
+        <section aria-label="Not in this file" data-testid="save-never-in">Not in this file: {NOT_IN_A_SAVE} <WhatElse known={known} /></section>
+        {known.holdsFiles && (
+          <p data-testid="save-typed-logins">
+            Keep the file private: a password or key in your settings can be in it{' '}
+            <FactButton className="text-[13px]" onClick={() => void openExternal(WHAT_CAN_HOLD_A_LOGIN)}>Which apps?</FactButton>
+          </p>
+        )}
+      </div>
     </div>
   );
 }

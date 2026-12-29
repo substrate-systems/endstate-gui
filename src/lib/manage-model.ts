@@ -90,6 +90,12 @@ export function clock(iso: string, now: Date): string {
   return isToday(iso, now) ? time : `${time} on ${day(iso, now)}`;
 }
 
+/** "today at 15:55", or "on 14 Dec at 15:55". */
+export function momentOf(iso: string, now: Date): string {
+  const at = new Date(iso);
+  return `${isToday(iso, now) ? 'today' : `on ${day(iso, now)}`} at ${clock(iso, at)}`;
+}
+
 /** What stands on a screen before a new look has said anything. */
 export const seenBefore = (at: string, now: Date): string => `You see what Endstate found at ${clock(at, now)}`;
 
@@ -133,6 +139,9 @@ const MAY_NEED_RESTART = 'A restart may still be needed';
 /** What the look knows about a restart of the computer, or null when none is due. */
 export const restartLine = ({ counts, restartsUnsure }: Pick<Known, 'counts' | 'restartsUnsure'>): string | null =>
   (counts.restart === 0 ? null : restartsUnsure ? MAY_NEED_RESTART : needRestart(counts.restart));
+/** The same on the door of the start screen, where there is little room. */
+export const restartOnDoor = ({ counts, restartsUnsure }: Pick<Known, 'counts' | 'restartsUnsure'>): string | null =>
+  (counts.restart === 0 ? null : restartsUnsure ? MAY_NEED_RESTART : `Restart to finish ${formatCount(counts.restart, 'update')}`);
 
 /** The title of the updates that nobody can start now, or null without any. */
 const waitingUpdates = (known: Known): string | null => restartLine(known) ?? (known.counts.cannotStart > 0 ? cannotBeUpdated(known.counts.cannotStart) : null);

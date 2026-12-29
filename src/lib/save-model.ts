@@ -101,6 +101,9 @@ export interface Reason {
   of?: Reason;
 }
 
+/** Settings that are on this computer, and that nobody could read. */
+export const NOT_READABLE = 'They are there, but could not be read';
+
 /**
  * The engine's reasons (cli-json-contract.md, "Why settings were not saved"), and the codes of the
  * discovery on Linux.
@@ -110,7 +113,7 @@ export const REASONS: Record<string, Reason> = {
   duplicate_settings: { word: 'Saved with another app', is: 'with' },
   no_restore: { word: 'Endstate could not put them back', is: 'stays' },
   not_found: { word: 'None found on this computer', is: 'none' },
-  not_readable: { word: 'They are there, but could not be read', is: 'missing', broke: true },
+  not_readable: { word: NOT_READABLE, is: 'missing', broke: true },
   required_file_missing: { word: 'A file that they need is missing', is: 'missing' },
   unsafe_location: { word: 'Endstate does not read them where they are, for example because they are a link', is: 'missing' },
   too_large: { word: 'One of their files is too large for Endstate', is: 'missing' },
@@ -132,7 +135,7 @@ export const REASONS: Record<string, Reason> = {
   app_migration_pending: { word: 'Open the app once, so that Endstate can read its preferences', is: 'missing', broke: true },
   settings_linux_variant_missing: { word: "Endstate can't save them on Linux yet", is: 'missing' },
   settings_content_unsupported: { word: "They hold something that Endstate can't save yet", is: 'missing' },
-  settings_path_unreadable: { word: 'They are there, but could not be read', is: 'missing', broke: true },
+  settings_path_unreadable: { word: NOT_READABLE, is: 'missing', broke: true },
   settings_path_unsafe: { word: 'They are a link, not an ordinary file, or too large for Endstate', is: 'missing' },
 };
 /** A reason that this app has no words for. The engine has a sentence for one that is a warning of the save too. */

@@ -3,8 +3,10 @@
 @tailwind utilities;
 
 @layer base {
-  /* Default theme = DARK (Anthracite Copper) */
+  /* Dark (Anthracite Copper), and light below */
   :root {
+    color-scheme: light dark;
+
     /* Surfaces */
     --background: 20 3% 6%;
     --foreground: 20 4% 92%;
@@ -52,6 +54,7 @@
     --phase-setup: 142 71% 45%;   /* green (matches success) */
     --phase-verify: 38 92% 50%;   /* amber (matches warning) */
     --phase-manage: 262 83% 74%;  /* purple: text, lines and icons */
+    --phase-none: 20 4% 70%;      /* gray: what belongs to no part of Endstate */
     --manage-solid: 262 83% 58%;  /* purple under white text, in both themes */
 
     /* "Action required" — stronger than info, not error */
@@ -68,57 +71,53 @@
     --status-detected: 172 66% 50%;
   }
 
-  /* Light theme overrides */
-  .light {
-    /* Surfaces */
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
-    --panel: 210 40% 98%;
-    --card: 0 0% 100%;
+  /* The light colours, as soon as the computer is set to them. A colour that is not here is the same in both. */
+  @media (prefers-color-scheme: light) {
+    :root {
+      /* Surfaces */
+      --background: 0 0% 100%;
+      --foreground: 222 47% 11%;
+      --panel: 210 40% 98%;
+      --card: 0 0% 100%;
 
-    /* Neutrals */
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
+      /* Neutrals */
+      --muted: 210 40% 90%;
+      --muted-foreground: 215 16% 40%;
 
-    /* Popover */
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+      /* Popover */
+      --popover: 0 0% 100%;
+      --popover-foreground: 222 47% 11%;
 
-    /* Borders / inputs */
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
+      /* Borders / inputs */
+      --border: 214 32% 88%;
+      --input: 214 32% 88%;
 
-    /* Brand */
-    --primary: 217 91% 52%;
-    --primary-foreground: 0 0% 100%;
-    --accent: 198 88% 40%;
-    --accent-foreground: 0 0% 100%;
-    --ring: 217 91% 52%;
+      /* Secondary */
+      --secondary: 210 40% 94%;
+      --secondary-foreground: 222 47% 11%;
 
-    /* Secondary */
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
+      /* Semantic: the marks and the words of a problem have the same colour. */
+      --success: 142 72% 26%;
+      --success-foreground: 0 0% 100%;
+      --warning: 26 90% 33%;
+      --warning-foreground: 0 0% 100%;
+      --danger: 0 74% 42%;
+      --danger-foreground: 0 0% 100%;
 
-    /* Semantic */
-    --success: 142 71% 40%;
-    --success-foreground: 144 61% 20%;
+      /* Status text: at least 4.5:1 (WCAG AA) on white, the panel, the muted
+         surface and a 10% status tint. Ratios in docs/ux-language.md. */
+      --status-success: 142 72% 26%;
+      --status-warning: 26 90% 33%;
+      --status-danger: 0 74% 42%;
+      --status-info: 224 76% 48%;
+      --status-action: 221 83% 45%;
+      --status-detected: 175 77% 23%;
 
-    --warning: 38 92% 45%;
-    --warning-foreground: 48 96% 89%;
-
-    --danger: 0 84% 55%;
-    --danger-foreground: 0 0% 100%;
-
-    /* Status text: at least 4.5:1 (WCAG AA) on white, the panel, the muted
-       surface and a 10% status tint. Ratios in docs/ux-language.md. */
-    --status-success: 142 72% 26%;
-    --status-warning: 26 90% 33%;
-    --status-danger: 0 74% 42%;
-    --status-info: 224 76% 48%;
-    --status-action: 221 83% 45%;
-    --status-detected: 175 77% 26%;
-
-    --phase-manage: 262 70% 50%;
+      --phase-capture: 221 83% 53%;
+      --phase-setup: 142 72% 29%;
+      --phase-manage: 262 70% 50%;
+      --phase-none: 215 16% 40%;
+    }
   }
 
   .tone-save {
@@ -140,7 +139,7 @@
   }
 
   .tone-history {
-    --tone: var(--foreground);
+    --tone: var(--phase-none);
     --tone-solid: var(--secondary);
     --tone-deep: var(--secondary);
   }
@@ -193,11 +192,17 @@
   -ms-user-select: none;
 }
 
-/* Force brand CSS variables to win over Sonner defaults */
+/* Force brand CSS variables to win over Sonner defaults. They follow the computer, so Sonner needs no theme of its own. */
 .endstate-sonner [data-sonner-toast] {
+  --normal-bg: hsl(var(--popover));
+  --normal-text: hsl(var(--popover-foreground));
   background-color: hsl(var(--popover)) !important;
   color: hsl(var(--popover-foreground)) !important;
   border-color: hsl(var(--border)) !important;
+}
+
+.endstate-sonner [data-sonner-toast] [data-cancel] {
+  background: hsl(var(--muted)) !important;
 }
 
 /* Toasts with action+cancel buttons: wrap buttons below text content */

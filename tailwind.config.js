@@ -1,3 +1,4 @@
+import plugin from 'tailwindcss/plugin';
 import tokens from './src/lib/motion-tokens.json';
 
 const { easing, ms } = tokens;
@@ -36,6 +37,7 @@ export default {
         panel: {
           DEFAULT: 'hsl(var(--panel))',
         },
+        card: 'hsl(var(--card))',
         popover: {
           DEFAULT: 'hsl(var(--popover))',
           foreground: 'hsl(var(--popover-foreground))',
@@ -107,5 +109,6 @@ export default {
       },
     },
   },
-  plugins: [],
+  // The computer chooses the light colours, see `src/styles/globals.css`.
+  plugins: [plugin(({ addVariant }) => addVariant('light', '@media (prefers-color-scheme: light)'))],
 }

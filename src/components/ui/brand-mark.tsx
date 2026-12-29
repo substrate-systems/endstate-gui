@@ -6,8 +6,8 @@ import { cn } from '@/lib/utils';
 export function BrandMark({ className }: { className: string }) {
   return (
     <>
-      <img src={markUrl} className={cn(className, '[.light_&]:hidden')} alt="" aria-hidden="true" />
-      <img src={darkMarkUrl} className={cn(className, 'hidden [.light_&]:block')} alt="" aria-hidden="true" />
+      <img src={markUrl} className={cn(className, 'light:hidden')} alt="" aria-hidden="true" />
+      <img src={darkMarkUrl} className={cn(className, 'hidden light:block')} alt="" aria-hidden="true" />
     </>
   );
 }

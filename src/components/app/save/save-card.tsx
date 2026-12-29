@@ -17,31 +17,19 @@ interface SaveCardProps {
   onClose: () => void;
 }
 
-/** A long note stands beside the switch and not in its name, and a click on it changes nothing. */
-function KeptChoice({ note, on, onChange }: { note: string; on: boolean; onChange: () => void }) {
-  const id = useId();
-  return (
-    <div className="border-t border-border py-3">
-      <label className="flex cursor-pointer items-center justify-between gap-4">
-        <span className="min-w-0 text-[15px] font-medium">Keep a copy of files that a setup does not bring back</span>
-        <Switch checked={on} onCheckedChange={onChange} aria-describedby={id} className="data-[state=checked]:bg-tone-solid" />
-      </label>
-      <p id={id} className="mt-1 break-words text-[13px] text-muted-foreground">{note}</p>
-    </div>
-  );
-}
-
+/** What stands below the words describes the switch, and is no part of its name. */
 function Choice({ label, note, shared, on, isSome, onChange }: { label: string; note?: string; shared?: string | null; on: boolean; isSome?: boolean; onChange: () => void }) {
+  const id = useId();
+  const says = [note, shared].filter(Boolean);
   return (
     <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-border py-3">
       <span className="min-w-0 text-[15px] font-medium">
-        {label}
-        {note && <span className="block text-[13px] font-normal text-muted-foreground">{note}</span>}
-        {shared && <span className="block text-[13px] font-normal text-muted-foreground">{shared}</span>}
+        <span id={`${id}-label`} className="block">{label}</span>
+        {says.length > 0 && <span id={`${id}-says`}>{says.map((text) => <span key={text} className="block text-[13px] font-normal text-muted-foreground">{text}</span>)}</span>}
       </span>
       <Switch
-        checked={on && !isSome} onCheckedChange={onChange}
-        {...(isSome && { 'aria-label': [label, note, shared].filter(Boolean).join(', '), 'data-some': true })}
+        checked={on && !isSome} onCheckedChange={onChange} aria-labelledby={`${id}-label`} aria-describedby={says.length > 0 ? `${id}-says` : undefined}
+        {...(isSome && { 'data-some': true })}
         className={cn('data-[state=checked]:bg-tone-solid', isSome && 'data-[state=unchecked]:bg-tone/50 [&>span]:data-[state=unchecked]:translate-x-2.5')}
       />
     </label>
@@ -60,9 +48,11 @@ export function SaveCard({ row, onToggle, onToggleSettings, onToggleKept, anchor
   if (isApp) {
     if (!switchable || (holds ? row.word !== 'Saved' : row.word.includes('another app'))) facts.push(['Settings', holds && row.word === 'Saved' && row.amount ? `Saved, ${row.amount}` : row.word]);
   } else facts.push(row.state === 'out' ? ['Left out', row.word.replace(/^Left out(, |$)/, '') || 'Yes'] : ['Saved', holds && row.word === 'Saved' ? row.amount || 'Yes' : row.word]);
-  if (isApp && row.foundBy) facts.push(['Found by', row.foundBy]);
-  if (row.package && row.package !== row.name) facts.push(['Package', row.package]);
+  const own = row.package !== row.name && row.package;
+  if (isApp && (row.foundBy || own)) facts.push(['Found by', [row.foundBy, own].filter(Boolean).join(', ')]);
   if (row.kind === 'settings-only') facts.push(['Used by', 'Not known. Endstate names no app of this list.']);
+
+  const remarks = [...(inSave && holds && row.kept?.note ? [row.kept.note] : []), ...row.remarks];
 
   return (
     <AnchoredDialog open onClose={onClose} anchor={anchor} className="tone-save w-[372px] p-5">
@@ -83,7 +73,7 @@ export function SaveCard({ row, onToggle, onToggleSettings, onToggleKept, anchor
           <Choice label="Save its settings" note={[row.isSome && 'Some of them', row.amount].filter(Boolean).join(', ') || undefined} shared={row.shared} on={row.settings !== 'out'} isSome={row.isSome} onChange={() => onToggleSettings(row)} />
         )}
         {inSave && holds && row.kept && (
-          <KeptChoice note={row.kept.note} on={row.kept.on} onChange={() => onToggleKept(row)} />
+          <Choice label="Keep a copy of files that a setup does not bring back" note={row.kept.on ? 'They stay in the save, only for you' : 'This save will not have them'} on={row.kept.on} onChange={() => onToggleKept(row)} />
         )}
       </div>
       <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-2 border-t border-border pt-3.5 text-sm">
@@ -94,9 +84,9 @@ export function SaveCard({ row, onToggle, onToggleSettings, onToggleKept, anchor
           </div>
         ))}
       </dl>
-      {row.remarks.length > 0 && (
+      {remarks.length > 0 && (
         <ul aria-label="Notes" className="mt-3 space-y-1 border-t border-border pt-3 text-[13px] text-muted-foreground">
-          {row.remarks.map((text, index) => <li key={index} className="break-words">{text}</li>)}
+          {remarks.map((text, index) => <li key={index} className="break-words">{text}</li>)}
         </ul>
       )}
     </AnchoredDialog>

@@ -72,7 +72,7 @@ export function lookingWork({ sub, contents, events, waitsFor, about }: LookingA
     // As high as what comes in their place, so that the apps keep their size.
     below: (
       <>
-        <Legend keep chosen={null} onChoose={() => {}} entries={seen > 0 ? [{ id: 'seen', count: seen, label: total > 0 ? `of ${appCount(total)} looked at` : 'looked at', dot: 'solid', fixed: true }] : []} />
+        <Legend keep chosen={null} onChoose={() => {}} entries={seen > 0 ? [{ id: 'seen', count: seen, label: total > 0 ? `of ${appCount(total)} looked at` : 'looked at', mark: 'solid', fixed: true }] : []} />
         {!!contents?.data.settingsApps.length && <div className="mt-2 h-11 lg:mt-3" />}
         <StepButtons low={about && <div data-stays>{about}</div>}>
           {/* As large as the button that comes here. Its words are no text of the page. */}
@@ -154,8 +154,8 @@ export function stoppedWork({ title, sub, rows, ran, children }: Stopped): Board
           <Legend
             label="What came before it stopped" chosen={null} onChoose={() => {}}
             entries={[
-              { id: 'installed', count: installed, label: 'installed', dot: 'solid', fixed: true },
-              ...(runs.size > installed ? [{ id: 'open', count: runs.size - installed, label: 'not installed yet', dot: 'soft' as const, fixed: true }] : []),
+              { id: 'installed', count: installed, label: 'installed', mark: 'solid', fixed: true },
+              ...(runs.size > installed ? [{ id: 'open', count: runs.size - installed, label: 'not installed yet', mark: 'soft' as const, fixed: true }] : []),
             ]}
           />
         )}

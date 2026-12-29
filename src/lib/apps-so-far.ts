@@ -25,8 +25,10 @@ export interface AppsSoFar {
   found: number | null;
   /** The app that the engine named last, while it still names them. */
   newest: string | null;
-  /** When Endstate found the apps that stand there, while the engine has said nothing of its own. */
+  /** When Endstate found the apps that stand there, or null when it never looked before. */
   from: string | null;
+  /** How many of those the engine has named again. */
+  again: number;
 }
 
 const STEP = 45;
@@ -91,7 +93,8 @@ export function appsSoFar(known: KnownApps, programs: ReadonlyMap<string, string
     slots: isKnown ? items.length : placesFor(items.length),
     found: found.length || null,
     newest: newest?.name ?? null,
-    from: found.length === 0 && isKnown ? known.at : null,
+    from: isKnown ? known.at : null,
+    again: isKnown ? used.size : 0,
   };
 }
 

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { cn } from '@/lib/utils';
-import { HistoryButton, SettingsButton } from '@/components/app/board/flow-bar';
+import { BackButton, HistoryButton, SettingsButton } from '@/components/app/board/flow-bar';
 import { Button } from '@/components/ui/button';
 
 interface NavIndicator {
@@ -74,7 +74,6 @@ export function AppShell({
   const showSidebar = sidebarVisible && !isIntentPage;
   // These flows draw their own bar, because their way back depends on the step.
   const ownBar = currentPage === 'save' || currentPage === 'setup';
-  const wholeArea = ownBar || currentPage === 'manage';
 
   const navItems = [
     { id: 'landing' as const, label: 'Home', icon: Home },
@@ -159,7 +158,7 @@ export function AppShell({
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {!ownBar && (
-          <header className="relative h-14 shrink-0 border-b border-border bg-panel px-6 flex items-center justify-between">
+          <header className={cn('relative h-14 shrink-0 border-b border-border bg-panel flex items-center justify-between', isIntentPage ? 'px-3.5' : 'px-6')}>
             <div className="flex items-center gap-4">
               {/* Back button - shown when navigated from Overview */}
               {!showSidebar && !isIntentPage && previousPage && onBack && (
@@ -200,10 +199,7 @@ export function AppShell({
               {/* Manage has its way back in the bar, and its name in the middle. */}
               {currentPage === 'manage' && (
                 <>
-                  <Button variant="ghost" size="sm" onClick={() => (historyOpen ? history!.onOpenChange(false) : onNavigate('landing'))} className="-ml-3 gap-2" data-testid="manage-back">
-                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                    <span className="text-sm">Back</span>
-                  </Button>
+                  <BackButton onClick={() => (historyOpen ? history!.onOpenChange(false) : onNavigate('landing'))} data-testid="manage-back" />
                   <div className="pointer-events-none absolute inset-x-0 flex items-center justify-center gap-2.5 font-semibold">
                     {historyOpen ? <History className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" /> : <MonitorCheck className="h-[18px] w-[18px] text-manage" aria-hidden="true" />}
                     {historyOpen ? 'History' : pageTitle}
@@ -220,10 +216,10 @@ export function AppShell({
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className={cn('flex items-center', isIntentPage ? 'gap-1' : 'gap-2')}>
               {actions}
-              {isIntentPage && <SettingsButton onClick={() => onNavigate('settings')} />}
               {isIntentPage && history && !historyOpen && <HistoryButton ref={historyButton} onClick={() => history.onOpenChange(true)} />}
+              {isIntentPage && !historyOpen && <SettingsButton onClick={() => onNavigate('settings')} />}
               {!isIntentPage && <Button
                 variant="ghost"
                 size="sm"
@@ -242,15 +238,7 @@ export function AppShell({
 
         {/* Content Area */}
         <main className="flex-1 overflow-auto">
-          <div className={
-            wholeArea ? 'h-full'
-              : currentPage === 'landing' ? 'max-w-5xl mx-auto p-6'
-              : isIntentPage ? 'max-w-4xl mx-auto p-6' : 'max-w-3xl mx-auto p-6'
-          }>
-            <div className={wholeArea ? 'h-full' : undefined}>
-              {children}
-            </div>
-          </div>
+          <div className={isIntentPage ? 'h-full' : 'mx-auto max-w-3xl p-6'}>{children}</div>
         </main>
       </div>
     </div>
