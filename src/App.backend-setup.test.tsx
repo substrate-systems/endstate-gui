@@ -86,7 +86,7 @@ describe('An app that waits for the one-time setup', () => {
     expect(screen.queryByRole('region', { name: 'One-time setup' })).toBeNull();
 
     await tick(user, 'editor');
-    expect(screen.getByText('1 program needs a setup that happens once on this computer.')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'One-time setup' })).toHaveTextContent(oneTime === 'works' ? 'Your password, onceAt the start. 1 of these apps needs it' : '1 program needs a setup that happens once on this computer.');
     expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent(oneTime === 'works' ? 'Set up and install 2 apps' : 'Install 1 app');
   });
 
@@ -102,16 +102,18 @@ describe('An app that waits for the one-time setup', () => {
       await user.keyboard('{Escape}');
       return items;
     };
-    expect(question()).toHaveTextContent('3 programs need a setup');
+    expect(question()).toHaveTextContent(oneTime === 'works' ? '3 of these apps need it' : '3 programs need a setup');
     if (oneTime === 'terminal') expect(counts()).toHaveTextContent('3 need the one-time setup');
     expect(await listed()).toEqual(['“editor”', '“painter”', '“player”']);
 
     // Endstate has not looked since this tick, so the number of the engine is about one more app.
     await tick(user, 'editor');
-    expect(question()).toHaveTextContent('Some apps here need a setup that happens once on this computer and needs the administrator password.');
-    expect(question()).not.toHaveTextContent(/\d/);
-    if (oneTime === 'terminal') expect(counts()).toHaveTextContent('2 need the one-time setup');
-    else expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent('Set up and install 3 apps');
+    if (oneTime === 'terminal') {
+      expect(question()).toHaveTextContent('Some apps here need a setup that happens once on this computer and needs the administrator password.');
+      expect(question()).not.toHaveTextContent(/\d/);
+      expect(counts()).toHaveTextContent('2 need the one-time setup');
+    } else expect(question()).toHaveTextContent('2 of these apps need it');
+    if (oneTime === 'works') expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent('Set up and install 3 apps');
     expect(await listed()).toEqual(['“painter”', '“player”']);
   });
 
@@ -175,7 +177,7 @@ describe('An app that waits for the one-time setup', () => {
     await switchSettingsOn(user);
     expect(screen.queryByRole('button', { name: 'Go on without it' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Set up and install 1 app' })).toBeEnabled();
-    expect(screen.getByText('Choose “Set up and install” to continue.')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'One-time setup' })).toBeVisible();
   });
 
   it('offers to go on without the setup once a setting that needs no app is ticked', async () => {
@@ -184,7 +186,6 @@ describe('An app that waits for the one-time setup', () => {
     await switchSettingsOn(user);
     await tickSettings(user, 'Clock');
     expect(await screen.findByRole('button', { name: 'Go on without it' })).toBeEnabled();
-    expect(screen.queryByText('Choose “Set up and install” to continue.')).toBeNull();
   });
 
   it('does not say that nothing was installed when the setup was, and no app came', async () => {

@@ -95,6 +95,8 @@ export function SetupBoard(props: SetupBoardProps) {
   const canChoose = !(isNeeded && unchecked > 0 && canGo);
   const ChoiceButton = canGo || isNeeded ? SideButton : GoButton;
   const AgainButton = canGo || !isNeeded ? SideButton : GoButton;
+  // It only finds what the person installed since, so it stands below the ways on.
+  const isAside = canGo && !!again?.isExtra;
   const label = startLabelOf(rows, other);
   const without = comes - (oneTime?.waiting ?? 0);
   /** A tick or an answer stays in its place while the engine looks, and takes no press. Turned off, it would lose the focus. */
@@ -128,17 +130,18 @@ export function SetupBoard(props: SetupBoardProps) {
         className={crowded ? 'max-lg:[&_[data-row]]:gap-2 max-lg:[&_[data-row]>button]:h-10 max-lg:[&_[data-row]>button]:px-3 max-lg:[&_[data-row]>button]:text-[14px] max-lg:[&>div:first-child]:mb-1.5 max-lg:[&_[data-low]]:mt-0 max-lg:[&_[data-low]]:min-h-7 max-lg:[&_[data-low]_button]:h-7' : undefined}
         above={<>{children}{obstacle && <p role="alert" className="mx-auto max-w-[680px] break-words text-center text-[14px] text-status-warning">{obstacle}</p>}</>}
         low={<>
+          {oneTime?.onWithout && <LowButton onClick={oneTime.onWithout} disabled={busy || !!obstacle}>{without > 0 ? `Install ${without} without it` : 'Go on without it'}</LowButton>}
+          {again && isAside && <LowButton onClick={again.onPress} disabled={busy}>Check again</LowButton>}
           {about && <div data-stays>{about}</div>}
           {onRestart && <LowButton onClick={onRestart} disabled={busy}>Start the choices again</LowButton>}
         </>}
       >
         {isDone && <GoButton onClick={onDone} disabled={busy}>Done</GoButton>}
         {canGo && <GoButton onClick={onStart} disabled={busy || !onStart || !!obstacle} data-testid="setup-flow-apply">{oneTime ? `Set up and ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label}</GoButton>}
-        {again && <AgainButton onClick={again.onPress} disabled={busy}>Check again</AgainButton>}
+        {again && !isAside && <AgainButton onClick={again.onPress} disabled={busy}>Check again</AgainButton>}
         {/* Nobody could look at these apps. The run can try them, but it is not what the screen leads to. */}
         {!canGo && !again?.instead && comes > 0 && <SideButton onClick={onStart} disabled={busy || !onStart} data-testid="setup-flow-apply">{label}</SideButton>}
         {obstacle && onSelectAll && <SideButton onClick={onSelectAll} disabled={busy}>Select all apps</SideButton>}
-        {oneTime?.onWithout && <SideButton onClick={oneTime.onWithout} disabled={busy || !!obstacle}>{without > 0 ? `Install ${without} without it` : 'Go on without it'}</SideButton>}
         {canChoose && replace + licences > 0 && <ChoiceButton onClick={() => onWalk(replace > 0 ? 'replace' : 'licence')} disabled={busy}>{choiceLabel}</ChoiceButton>}
         {canChoose && replace > 1 && <SideButton onClick={onChoices} disabled={busy}>Let Endstate choose</SideButton>}
         {!canGo && replace + licences === 0 && look > 0 && <ChoiceButton onClick={() => apps.set({ topic: 'look' })} disabled={busy}>{look === 1 ? 'Look at 1 app' : `Look at ${look} apps`}</ChoiceButton>}

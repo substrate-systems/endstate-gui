@@ -277,7 +277,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       above={<>
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
         {setup.state !== 'none' && (
-          <BackendSetupNotice setup={setup} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
+          <BackendSetupNotice setup={setup} brief={CAN_RETRY.has(setup.state)} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
             {CAN_RETRY.has(setup.state) && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Try again</Button>}
             {(setup.state === 'needs-terminal' || setup.state === 'blocked') && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={onLookAgain}>Check again</Button>}
           </BackendSetupNotice>

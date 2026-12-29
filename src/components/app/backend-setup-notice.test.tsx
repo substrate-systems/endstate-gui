@@ -1,33 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { renderWithProviders, screen, userEvent, within } from '../../test/test-utils';
-import { BackendSetupNotice } from './backend-setup-notice';
+import { passwordPart } from './backend-setup-notice';
+import type { BackendSetup } from '@/lib/backend-setup';
 
-const message = 'Two programs need a one-time setup that asks for the administrator password.';
-const setup = { state: 'can-set-up' as const, warning: { code: 'backend_setup_required', message, driver: 'nix' } };
-const waits = (name: string) => ({ id: name, name });
-/** The names are behind the button beside the sentence. */
-const seeThem = () => userEvent.setup().click(screen.getByRole('button', { name: `See them: ${message}` }));
+const NEEDS = '2 programs need a setup that happens once on this computer and needs the administrator password.';
+const RIGHT = 'Your account also gets the lasting right to use the service that this sets up.';
+const setup = (message: string, driver = 'nix', state: 'can-set-up' | 'blocked' = 'can-set-up'): BackendSetup => ({ state, warning: { code: 'backend_setup_required', message, driver } });
+const waiting = [{ id: 'editor', name: 'Editor' }, { id: 'player', name: 'Player' }];
 
-describe('BackendSetupNotice', () => {
-  it('lists the waiting programs apart from the sentence, each one quoted, in full and on one line', async () => {
-    renderWithProviders(<BackendSetupNotice setup={setup} shown={[waits('Photo\n\u202Eeditor'), waits('P'.repeat(300))]} />);
-    expect(screen.getByText(message).textContent).toBe(message);
-    await seeThem();
-    const names = within(screen.getByRole('list', { name: 'Programs that wait for the setup' })).getAllByRole('listitem');
-    expect(names.map(name => name.textContent)).toEqual(['“Photo editor”', `“${'P'.repeat(300)}”`]);
+describe('The one-time setup as one line', () => {
+  it('counts the apps that need the password', () => {
+    expect(passwordPart(setup(NEEDS), waiting)?.note).toBe('At the start. 2 of these apps need it');
+    expect(passwordPart(setup(NEEDS), waiting.slice(1))?.note).toBe('At the start. 1 of these apps needs it');
+    expect(passwordPart(setup(NEEDS), [])?.note).toBe('At the start. Some settings need it');
   });
 
-  it('counts the names that it leaves out in a line of their own', async () => {
-    renderWithProviders(<BackendSetupNotice setup={setup} shown={Array.from({ length: 11 }, (_, index) => waits(`App ${index + 1}`))} />);
-    await seeThem();
-    const items = screen.getAllByRole('listitem');
-    expect(items).toHaveLength(9);
-    expect(items[8]).toHaveTextContent('and 3 more');
+  it('says a lasting right in sight, and not only behind a button', () => {
+    expect(passwordPart(setup(`${NEEDS} ${RIGHT}`), waiting)?.note).toBe(`At the start. 2 of these apps need it. ${RIGHT}`);
+    expect(passwordPart(setup(`${NEEDS} ${RIGHT}`), waiting.slice(1))?.note).toContain(RIGHT);
   });
 
-  it('shows no list when the screen counts no app', () => {
-    renderWithProviders(<BackendSetupNotice setup={setup} shown={[]} />);
-    expect(screen.queryByRole('list')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
+  it('leaves the question for Chocolatey, and a setup that cannot run, to the box', () => {
+    expect(passwordPart(setup('This app comes from Chocolatey.', 'chocolatey'), waiting)).toBeNull();
+    expect(passwordPart(setup(NEEDS, 'nix', 'blocked'), waiting)).toBeNull();
+    expect(passwordPart({ state: 'none' }, waiting)).toBeNull();
   });
 });

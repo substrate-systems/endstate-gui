@@ -58,6 +58,12 @@ describe('the group of an app', () => {
     });
   });
 
+  it('shows the picture of a replacement, and that of the app itself for a part of it', () => {
+    const [own, other] = ['data:image/png;base64,iVBORw0KGgo=', 'data:image/png;base64,iVBORw0KGgoA'];
+    const row = one({ ...elsewhere('notes', { reason: 'consent_required', suggestions: [suggestion('desk', { icon: other }), suggestion('shelf')] }), icon: own } as ApplyAction);
+    expect(row.choice?.options.map(({ id, icon }) => [id, icon])).toEqual([[expect.any(String), own], [expect.stringContaining('desk'), other], [expect.stringContaining('shelf'), undefined]]);
+  });
+
   it('says once that an app waits for the one-time setup, and keeps what else is said of it', () => {
     const waits = app('notes', { driver: 'nix', status: 'skipped', reason: 'backend_unavailable' });
     const [row] = rowsOf({ apps: [waits, app('desk')], warnings: setupWarning('backend_setup_required') });

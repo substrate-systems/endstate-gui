@@ -38,6 +38,8 @@ interface SetupRunUndoProps {
   actions?: ApplyAction[];
   /** The apps of setups this screen ran earlier. This undo may belong to any of them, so only a package's ref names it from here. */
   earlierActions?: ApplyAction[];
+  /** The icons of the save, by the id of the app. A run gives none. */
+  icons?: ReadonlyMap<string, string>;
   settings?: PortableSettingResult[];
   /** The run activated a Home Manager configuration. */
   homeManager?: boolean;
@@ -50,7 +52,7 @@ interface SetupRunUndoProps {
 }
 
 /** The undo of one whole setup: its apps, and the settings and files that it brought. */
-export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = false, onUndone, onUndoing, actions, earlierActions, settings, homeManager, initialRollback, initialRevert, children, onLeave }: SetupRunUndoProps) {
+export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = false, onUndone, onUndoing, actions, earlierActions, icons, settings, homeManager, initialRollback, initialRevert, children, onLeave }: SetupRunUndoProps) {
   const [pending, setPending] = useState('');
   /** The part of the undo at work. The engine says nothing of single apps while it undoes, so nor does the page. */
   const [doing, setDoing] = useState<'apps' | 'files' | null>(null);
@@ -89,7 +91,8 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
   });
   const shown = (packages: UndoResult['removed']): UndoApp[] => packages.map(({ ref, id }) => {
     const name = packageName(ref, id);
-    return { key: ref, name, icon: runEntries?.find((action) => action.ref === ref)?.icon ?? iconOf({ refs: [ref, id], name }) };
+    const action = runEntries?.find((entry) => entry.ref === ref);
+    return { key: ref, name, icon: action?.icon ?? icons?.get(action?.id ?? id ?? '') ?? iconOf({ refs: [ref, id], name }) };
   });
   const result = resultOf(rollback, appsTried, files, !previewed);
   // A part that the engine has closed is not asked for again.

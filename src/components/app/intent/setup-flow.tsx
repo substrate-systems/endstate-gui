@@ -431,6 +431,7 @@ export function SetupFlow({
     screen: shown, setup: setupIn(shown.backendSetup, !dryRun), answer: look.answer, matches: look.answer.destinationChoices, looks, system, restores: choices.restores,
   }) : []), [look, shown, dryRun, looks, system, choices.restores]);
   const pickedRows = useMemo(() => withPicks(rows, picks), [rows, picks]);
+  const savedIcons = useMemo(() => new Map(rows.flatMap(({ icon, action }) => (icon ? entriesOf(action).map(({ id }) => [id, icon] as const) : []))), [rows]);
   const ranRows = useMemo(() => (look && applyResult ? resultRows(rows, look.answer, applyResult, system) : []), [look, applyResult, rows, system]);
   const from = [saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save', savedOn(contents, new Date())].filter(Boolean).join(', ');
   // The settings that this run was about.
@@ -1136,6 +1137,7 @@ export function SetupFlow({
             onUndoing={setCardUndoing}
             actions={own?.actions}
             earlierActions={appliedActions}
+            icons={savedIcons}
             settings={own?.settings}
             homeManager={activatedHome(main!)}
             onLeave={before && undoneRun === runId ? () => void handleUndoRun(before) : leaveUndo}

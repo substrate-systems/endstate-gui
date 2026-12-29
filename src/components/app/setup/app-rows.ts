@@ -54,6 +54,11 @@ const factsOf = (facts: MappingFacts | undefined): Partial<SetupOption> => ({
 /** The question of the engine for an app whose name is all that fits. It has no field for that. */
 const BY_NAME = /^Is this the app that you had\? */;
 
+/** A part of the app, or the app from another place, has the picture that the app itself has. */
+const withPicture = (choice: SetupChoice, icon: string | undefined): SetupChoice => (!icon ? choice : {
+  ...choice, options: choice.options.map((option) => (!option.icon && (option.same || option.part || option.licence) ? { ...option, icon } : option)),
+});
+
 /** What a person can choose for an app, and the question that it answers. */
 interface Question { group: 'replace' | 'licence' | 'self' | 'out'; choice: SetupChoice }
 
@@ -65,6 +70,7 @@ function questionOf(row: ApplyAction, name: string, saved: DestinationChoice | u
   const doubts = ({ sameApp, note: why }: { sameApp?: boolean; note?: string }) => code === 'no_package_identity' && !!sameApp && !!oneLine(why);
   const options: SetupOption[] = (mapping.suggestions ?? []).map((other) => ({
     id: `${OTHER}${other.id}`, name: oneLine(other.name) || other.id,
+    icon: lookOf(other).icon ?? iconOf({ refs: other.install?.ref ? [other.install.ref] : [], name: oneLine(other.name) }),
     ...(doubts(other) ? { doubt: oneLine(oneLine(other.note).replace(BY_NAME, '')), ...(BY_NAME.test(oneLine(other.note)) ? { byName: true } : {}) } : { note: oneLine(other.note) || undefined }),
     ...factsOf(other.facts), ...(other.sameApp ? { same: true } : {}), ...(other.installed ? { here: true } : needsAdministrator(other.install) ? { administrator: true } : {}),
   }));
@@ -288,9 +294,10 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     // Everything else that the run asks for shows its tick, also when it cannot come yet.
     const canTick = home === 'look' || (home === 'here' ? !!box && (isOff || !box.startsTicked) : isOff || !question);
     const also = (row.carried ?? []).map((carried) => carriedRow(carried, group));
+    const look = lookOfRow(row, name);
     return {
       key: count === 1 ? row.id : `${row.id} ${count}`,
-      action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId, ...lookOfRow(row, name),
+      action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId, ...look,
       ...((group === 'ready' || group === 'here' || (live && row.addedOnFailure)) && appDifference(row, answer.savedApps, live)),
       what: oneLine(mapping?.facts?.what) || undefined,
       word: row.thisApp ? THIS_APP_TEXT.replace(/\.$/, '') : isBehindSetup && home === 'ready' ? 'Needs the one-time setup first'
@@ -305,7 +312,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
       ],
       settings: settingsWord(row, answer, screen.settings, restores),
       ticked: showsBox && canTick ? !isOff : undefined,
-      choice: question?.choice,
+      choice: question && withPicture(question.choice, look.icon),
       note: note.length > 0 ? note.join('\n') : undefined,
       ...(step ? { command: step.command, checksAgain: true } : {}),
       link: pageOf(row.manual?.launch),
