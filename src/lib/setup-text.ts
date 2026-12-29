@@ -36,6 +36,31 @@ export function plainName(...names: Array<string | null | undefined>): string {
   return '';
 }
 
+/** What an installer adds to the name of its app: for whom, for which processor, and which version. */
+const ADDED = [
+  /\s*\((?:x64|x86|arm64|amd64|(?:32|64)-?bit|user|current user|all users|machine)(?:[ ,][^()]*)?\)/gi,
+  /\s+(?:version\s+|release\s+)?v?\d+(?:\.\d+)+(?:-x64|-x86)?$/i,
+  /\s+(?:x64|x86|arm64|amd64|(?:32|64)-?bit)$/i,
+];
+
+/** The name of an app as its maker writes it: "7-Zip" for "7-Zip 25.01 (x64)". */
+export function briefName(name: string): string {
+  let brief = name;
+  for (let before = ''; before !== brief;) {
+    before = brief;
+    for (const added of ADDED) brief = brief.replace(added, '').trim() || brief;
+  }
+  return brief;
+}
+
+/** Each of these names in brief, and in full where two would then be the same. */
+export function briefNames(names: readonly string[]): string[] {
+  const count = new Map<string, number>();
+  const brief = names.map(briefName);
+  for (const name of brief) count.set(name.toLowerCase(), (count.get(name.toLowerCase()) ?? 0) + 1);
+  return brief.map((name, at) => (count.get(name.toLowerCase()) === 1 ? name : names[at]));
+}
+
 /** The most characters that a name takes where many apps stand close together. Real names of packages stay below it. */
 const NAME_LENGTH = 80;
 

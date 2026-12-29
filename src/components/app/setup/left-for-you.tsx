@@ -46,6 +46,9 @@ export interface LeftRow {
   press?: { label: string; what: TryAgain };
 }
 
+/** On the page of the result there is no room for the steps. The card of the app has them, and so has the whole list. */
+const BY_HAND = 'You install it yourself, with the administrator password. “Open” shows how';
+
 export const appKey = (key: string): string => `app ${key}`;
 export const settingsKey = (module: string): string => `settings ${module}`;
 
@@ -97,18 +100,18 @@ export function LeftForYou({ title = 'Left for you', rows, tries = NOTHING_TRIED
           const { key, name, row, press } = left;
           const busy = tries.working.get(key);
           const said = tries.said.get(key);
-          const says = busy ?? said ?? left.says;
+          const isBrief = !whole && !!left.command && !!row;
+          const says = busy ?? said ?? (isBrief ? `${/^You chose “[^”]+”\. /.exec(left.says)?.[0] ?? ''}${BY_HAND}` : left.says);
           return (
             <li key={key} data-row={key} aria-busy={busy !== undefined || undefined} className="flex min-h-[52px] items-center gap-3 border-t border-border px-1 py-1.5 first:border-t-0">
               <Picture item={{ ...(row ? boardItem(row) : { name, icon: iconOf({ name }) }), look: busy === undefined || tries.isDone ? 'plain' : 'busy' }} size={34} />
               <span className="min-w-0 flex-1 break-words text-[14.5px] font-semibold leading-snug">
                 {name}
                 <span role={busy !== undefined || said ? 'status' : undefined} className={cn('block text-[13px] font-normal', busy !== undefined ? 'text-muted-foreground' : left.warns ? 'text-status-warning' : left.mustRead ? 'text-foreground/85' : 'text-muted-foreground')}><WithCommands text={says} /></span>
-                {left.command && <CommandToCopy command={left.command} />}
+                {left.command && !isBrief && <CommandToCopy command={left.command} />}
               </span>
-              {press && onTryAgain
-                ? <WorkingButton working={busy !== undefined} done={tries.isDone} disabled={blocked} aria-label={`${press.label}: ${name}`} onClick={() => { pressed.current = at; onTryAgain(press.what); }}>{press.label}</WorkingButton>
-                : row && <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-foreground/75" aria-haspopup="dialog" aria-label={`Open ${quotedName(name)}`} data-left={row.key} onClick={() => onOpen(row.key)}>Open</Button>}
+              {row && (isBrief || !press || !onTryAgain) && <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-foreground/75" aria-haspopup="dialog" aria-label={`Open ${quotedName(name)}`} data-left={row.key} onClick={() => onOpen(row.key)}>Open</Button>}
+              {press && onTryAgain && <WorkingButton working={busy !== undefined} done={tries.isDone} disabled={blocked} aria-label={`${press.label}: ${name}`} onClick={() => { pressed.current = at; onTryAgain(press.what); }}>{press.label}</WorkingButton>}
             </li>
           );
         })}
