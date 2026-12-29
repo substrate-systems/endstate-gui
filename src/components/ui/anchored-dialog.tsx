@@ -1,6 +1,7 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { MS, play } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 const EDGE = 12;
@@ -70,6 +71,17 @@ export function AnchoredDialog({ open, onClose, anchor, side = 'beside', classNa
       observer?.disconnect();
     };
   }, [content, side]);
+
+  // It grows out of what opened it.
+  const grown = React.useRef<HTMLDivElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (!content || !place || grown.current === content) return;
+    grown.current = content;
+    const rect = anchorRef.current()?.getBoundingClientRect();
+    if (!rect) return;
+    const transformOrigin = `${(rect.left + rect.right) / 2 - place.left}px ${(rect.top + rect.bottom) / 2 - place.top}px`;
+    play(content, [{ opacity: 0, transform: 'scale(.86)', transformOrigin }, { opacity: 1, transform: 'none', transformOrigin }], { ms: MS.peek });
+  }, [content, place]);
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>

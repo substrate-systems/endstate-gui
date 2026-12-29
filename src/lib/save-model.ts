@@ -4,11 +4,12 @@
  */
 
 import type { CaptureConfigModule, CapturedApp, CaptureWarning, EndstateCaptureData } from '@/types';
+import { descriptionOf, lookOf } from './app-look';
 import { isPart } from './app-part';
 import { pngOnly } from './png-icon';
 import { appModuleKey, qualifiedModuleId, settingsKind, type SettingsKind } from './settings-kind';
 import { causeSaid, engineSentence } from './engine-sentence';
-import { oneLine } from './setup-text';
+import { inBrief, oneLine } from './setup-text';
 import type { SourceInventoryCounts } from './source-inventory';
 import { sourceName } from './source-names';
 import { ownEntry } from './own-entry';
@@ -41,6 +42,8 @@ export interface SaveRow {
   /** Where this computer has the app from. */
   foundBy?: string;
   maker?: string;
+  description?: string;
+  fromPackage?: boolean;
   version?: string;
   icon?: string;
 }
@@ -124,7 +127,7 @@ export const REASONS: Record<string, Reason> = {
   setting_unreadable: { word: 'A preference could not be read', is: 'missing', broke: true },
   setting_unavailable: { word: 'A preference is not there for this system', is: 'missing' },
   setting_owner_unavailable: { word: 'Endstate could not tell which copy of the app they belong to', is: 'missing', broke: true },
-  app_identity_unavailable: { word: 'Endstate could not tell which app they belong to', is: 'missing' },
+  app_identity_unavailable: { word: 'Not saved, because Endstate does not know where this app came from. Set them again on the new computer', is: 'missing' },
   app_version_unsupported: { word: 'This version of the app is too old for its preferences', is: 'missing' },
   app_migration_pending: { word: 'Open the app once, so that Endstate can read its preferences', is: 'missing', broke: true },
   settings_linux_variant_missing: { word: "Endstate can't save them on Linux yet", is: 'missing' },
@@ -242,7 +245,7 @@ function readApp(app: CapturedApp): SaveRow {
     preferences: [...listed(app.settingIdsByModule), ...listed(app.keepsSettingIds)],
     package: source && oneLine(packageOf(excludeId)), source,
     foundBy: [...new Set(managersOf([excludeId, ...names]).map(sourceName))].join(' and ') || 'Its program, not a package manager',
-    maker: oneLine(app.maker) || undefined, version: oneLine(app.version) || undefined, icon: pngOnly(app.icon),
+    ...descriptionOf(lookOf(app)), maker: oneLine(app.maker) || undefined, version: oneLine(app.version) || undefined, icon: pngOnly(app.icon),
     part: isPart((app as { kind?: unknown }).kind, app.name, packageOf(excludeId)) || undefined,
   };
 }
@@ -276,7 +279,7 @@ export function readAnswer(answer: SaveAnswer): Look {
     return isThere ? [{ key: `settings:${id}`, kind: kind === 'app' ? 'settings-only' : kind, name: kind === 'app' ? `Settings of ${name}` : name, letters: name, excludeId: id, names: [], modules: [id], preferences }] : [];
   });
 
-  const rows = [...apps.values(), ...settings];
+  const rows = [...inBrief([...apps.values()]), ...settings];
   const withPreferences = new Set(rows.flatMap((row) => row.preferences.map((preference) => preference.module)));
   const here = new Set(rows.flatMap((row) => row.modules).filter((id) => {
     const { held, why } = modules.get(id)!;

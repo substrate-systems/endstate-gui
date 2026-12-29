@@ -48,7 +48,7 @@ const REASONS = new Map([...kindReasons('app'), ...Object.entries({
   user_denied: 'It did not get your yes.',
   // Engine reason on an install row whose package is not on this computer yet.
   missing: 'Not installed on this computer yet.',
-  no_package_identity: 'This save has no package ID for this app.',
+  no_package_identity: 'The save does not say where to get this app.',
   conflicting_install_claim: 'The catalogue lists conflicting packages.',
   ambiguous_install: 'The catalogue lists several possible installers.',
   consent_required: 'This match needs your approval.',
@@ -113,6 +113,7 @@ const REASONS = new Map([...kindReasons('app'), ...Object.entries({
   install_failed: 'It could not be installed.',
   reboot_required: 'The computer has to restart first.',
   version_drift: 'Another version is installed.',
+  version_unknown: 'Endstate could not read which version is installed.',
   not_found: 'Its source has no package with this name.',
   unavailable: 'Its source has no package for this system.',
   unfree: 'This package needs approval for non-free software.',
@@ -219,12 +220,12 @@ export const programNames = (actions: ApplyAction[] | undefined) =>
 
 /**
  * Why the plan skips a program, one line per statement: the reason, then the engine's note. A note
- * on a program with no install here already says so, and better, so it stands alone.
+ * on a program with no install here, or on one that only the person can confirm, already says so, and better, so it stands alone.
  */
 export function skippedReason(action: ApplyAction, actions: ApplyAction[] | undefined, needsSetup = false): string[] {
   const note = engineNote(action, programNames(actions));
   const code = action.mapping?.reason ?? action.reason;
-  const reason = note && code?.startsWith('unsupported_on_') ? null : rowReason(action, programIdentity(action).noun, needsSetup);
+  const reason = note && (code === 'no_package_identity' || code?.startsWith('unsupported_on_')) ? null : rowReason(action, programIdentity(action).noun, needsSetup);
   return [reason, note].filter(line => line !== null);
 }
 

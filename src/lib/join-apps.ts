@@ -70,11 +70,28 @@ export function sourcesOf(row: ApplyAction): string[] {
   }))];
 }
 
+/** The rows of each name, for a list that is asked about each of its rows. */
+const namesakes = new WeakMap<readonly ApplyAction[], Map<string, ApplyAction[]>>();
+function sameName(name: string, rows: readonly ApplyAction[]): readonly ApplyAction[] {
+  let all = namesakes.get(rows);
+  if (!all) {
+    all = new Map();
+    for (const row of rows) {
+      const own = plainName(row.name);
+      all.set(own, [...(all.get(own) ?? []), row]);
+    }
+    namesakes.set(rows, all);
+  }
+  return all.get(name) ?? [];
+}
+
 /** The sources of a row, when another row has the same name and other sources: only they tell the two apps apart. */
 export function namesakeSources(row: ApplyAction, rows: readonly ApplyAction[]): string[] {
   const name = plainName(row.name);
+  const all = name ? sameName(name, rows) : [];
+  if (all.length === 0 || (all.length === 1 && all[0] === row)) return [];
   const sources = sourcesOf(row);
-  return name && rows.some(other => plainName(other.name) === name && sourcesOf(other).join() !== sources.join()) ? sources : [];
+  return all.some(other => sourcesOf(other).join() !== sources.join()) ? sources : [];
 }
 
 /** The package managers of a row, unless each is the usual one of this system. */

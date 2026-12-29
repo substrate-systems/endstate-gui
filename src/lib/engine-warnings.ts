@@ -84,7 +84,7 @@ const WORDS: Record<string, Words> = {
   apps_wait: 'At least one app of this setup waits, because it can be a program that was left out of the save. This run does not install it.',
   two_copies_installed: said('An app is here from two sources.'),
   module_catalog_unavailable: NO_CATALOGUE,
-  app_facts_unreadable: 'Endstate could not read a part of its notes about apps. What it installs stays the same.',
+  app_facts_unreadable: 'Endstate could not read a part of its notes about apps. An app that was installed by hand can wait for your choice because of that.',
   package_catalog_unavailable: 'Endstate could not open its own list of apps, so it does not know which of them another computer can get.',
   include_outside_setup: ({ message }) => outsideFiles(message),
   network_path_not_checked: 'This setup checks places on your network. Endstate looks at them only in the run.',

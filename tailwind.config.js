@@ -1,3 +1,7 @@
+import tokens from './src/lib/motion-tokens.json';
+
+const { easing, ms } = tokens;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ['class'],
@@ -77,12 +81,24 @@ export default {
         // The file of a save closes: it gives a little, and comes back.
         shut: { '0%': { transform: 'scale(1)' }, '45%': { transform: 'scale(.955)' }, '75%': { transform: 'scale(1.015)' }, '100%': { transform: 'scale(1)' } },
         tick: { from: { opacity: '0', transform: 'scale(.3)' }, '70%': { opacity: '1', transform: 'scale(1.12)' } },
+        ring: { from: { opacity: '0', transform: 'scale(1.3)' } },
+        arrive: { from: { opacity: '0', transform: 'translateY(6px)' } },
+        breathe: { from: { opacity: '.25' }, to: { opacity: '.7' } },
       },
+      transitionDuration: { state: `${ms.state}ms`, touch: `${ms.touch}ms`, vanish: `${ms.vanish}ms` },
+      transitionTimingFunction: { soft: easing.soft },
       animation: {
-        'fade-in': 'fade-in .45s ease-out',
-        'fade-out': 'fade-out .45s ease-out forwards',
-        shut: 'shut .5s cubic-bezier(.2,.7,.2,1)',
-        tick: 'tick .35s cubic-bezier(.2,.7,.2,1) .25s backwards',
+        'fade-in': `fade-in ${ms.state}ms ease-out`,
+        'fade-out': `fade-out ${ms.state}ms ease-out forwards`,
+        shut: `shut ${ms.shut}ms ${easing.soft}`,
+        tick: `tick ${ms.tick}ms ${easing.soft} .25s backwards`,
+        // A mark on an icon comes when the icon changes, see `tile-motion.tsx`.
+        mark: `tick ${ms.tick}ms ${easing.soft} var(--late, 0ms) backwards`,
+        ring: `ring ${ms.enter}ms ${easing.soft} var(--late, 0ms) backwards`,
+        arrive: `arrive ${ms.enter}ms ${easing.soft}`,
+        // After something else has come to its place.
+        'arrive-late': `arrive ${ms.enter}ms ${easing.soft} ${ms.enter}ms backwards`,
+        breathe: `breathe ${ms.breathe}ms ease-in-out infinite alternate`,
       },
       borderRadius: {
         lg: 'var(--radius)',

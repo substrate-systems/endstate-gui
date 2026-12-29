@@ -8,10 +8,12 @@
  * Names, makers and versions are text of other programs, so they come out on one line and short.
  */
 
+import { descriptionOf, lookOf } from './app-look';
 import { isPart } from './app-part';
 import type { Program } from './seen-programs';
 import { appKey, AnswerShapeError, fields, isCount, isFields, isTime, nameOf, rows, shown, time, word, type Fields } from './answer-shape';
-import { shortName } from './setup-text';
+import { pngOnly } from './png-icon';
+import { inBrief, shortName } from './setup-text';
 import type { UpdatesEvent } from './streaming-events';
 
 const CHANGES = ['gone', 'new', 'moved', 'same', 'left_out', 'not_checked'] as const;
@@ -31,6 +33,8 @@ export interface ScannedApp {
   ref: string;
   name: string;
   maker?: string;
+  description?: string;
+  fromPackage?: boolean;
   version?: string;
   icon?: string;
   /** Whether the app is on this computer. Absent when the engine cannot say. */
@@ -150,11 +154,6 @@ function parseSaved(value: unknown): SavedApp | undefined {
   return { version: shown(value, 'version'), held: value.held === true || undefined, source: word(value, 'source') };
 }
 
-/** Icons are data of other programs. Only a PNG data address reaches an image on the screen. */
-function pngOnly(value: unknown): string | undefined {
-  return typeof value === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : undefined;
-}
-
 function parseCutOff(value: unknown): CutOff | undefined {
   if (value === undefined) return undefined;
   const row = fields(value, 'interrupted');
@@ -166,13 +165,14 @@ export function parseScan(data: unknown): ScanAnswer {
   const answer = fields(data, 'data');
   const changes = answer.changes === undefined ? undefined : fields(answer.changes, 'changes');
   return {
-    apps: rows(answer.apps, 'apps').map((row): ScannedApp => {
+    apps: inBrief(rows(answer.apps, 'apps').map((row): ScannedApp => {
       const change = CHANGES.find((known) => known === row.change) ?? 'not_checked';
       return {
         source: word(row, 'source') ?? '',
         ref: word(row, 'ref') ?? '',
         name: nameOf(row),
         maker: shown(row, 'maker'),
+        ...descriptionOf(lookOf(row)),
         version: shown(row, 'version'),
         icon: pngOnly(row.icon),
         installed: typeof row.installed === 'boolean' ? row.installed : undefined,
@@ -186,7 +186,7 @@ export function parseScan(data: unknown): ScanAnswer {
         saved: parseSaved(row.saved),
         inNewestSave: typeof row.inNewestSave === 'boolean' ? row.inNewestSave : undefined,
       };
-    }),
+    })),
     changes: changes && { savedAt: time(changes, 'savedAt'), sameComputer: typeof changes.sameComputer === 'boolean' ? changes.sameComputer : undefined },
     sources: parseSources(answer.sources),
     systemPackages: isCount(answer.systemPackages) ? answer.systemPackages : undefined,
@@ -223,7 +223,7 @@ export function parseUpdates(data: unknown): UpdatesAnswer {
   const counted = ((answer.updates ?? []) as unknown[]).filter((row) => !isFields(row) || (row.held !== true && row.neededByEndstate !== true && word(row, 'reason') === undefined));
   if (answer.count !== counted.length) odd = true;
 
-  return { checkedAt: answer.checkedAt, updates, notChecked, sources: parseSources(answer.sources), odd };
+  return { checkedAt: answer.checkedAt, updates: inBrief(updates), notChecked: inBrief(notChecked), sources: parseSources(answer.sources), odd };
 }
 
 /** An event with a row that this app cannot read says nothing. The answer at the end says it all. */

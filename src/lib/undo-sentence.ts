@@ -31,6 +31,7 @@ export function undoWords({ rows, modules, ownPart, homeManager, unverified }: R
   if (homeManager && ![...own, ...ofApps].some(({ type }) => type === 'home-manager')) ofApps.unshift({ type: 'home-manager' });
   const stays = own.length > 0 || ofApps.length > 0;
   const backup = unverified ? 'Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces' : 'Settings are backed up first';
-  const end = stays ? '. Undo does not bring back everything.' : unverified ? ', and Undo brings it back.' : ', and Undo brings them back.';
+  if (!unverified && !stays) return { sentence: 'Yours are kept, so you can undo it.', rows: ofApps };
+  const end = stays ? '. Undo does not bring back everything.' : ', and Undo brings it back.';
   return { sentence: `${backup}${end}`, rows: ofApps };
 }
