@@ -313,21 +313,21 @@ describe('what the engine says in its field `warning`', () => {
 });
 
 describe('a run with the one-time setup of a package manager', () => {
-  const STAYS = 'What the one-time setup put on this computer stays.';
+  const STAYS = 'What the one-time setup put on this computer stays';
   const ONE_WAITS: Run = { apps: { Reader: 'installed', Player: 'waits' } };
   const DECLINE = 'Install 1 without a password';
 
-  it.each<[string, string | undefined, string | undefined, string, number]>([
-    ['ran', undefined, undefined, 'The apps are back to how they were', 1],
-    ['failed and may have left a part', undefined, 'failed', 'The apps are back to how they were', 1],
-    ['was cancelled at the password', undefined, 'cancelled', 'Back to how it was', 0],
-    ['got a no', DECLINE, undefined, 'Back to how it was', 0],
-  ])('says after the undo what stays of a setup that %s', async (_, start, code, heading, times) => {
+  it.each<[string, string | undefined, string | undefined, number]>([
+    ['ran', undefined, undefined, 1],
+    ['failed and may have left a part', undefined, 'failed', 1],
+    ['was cancelled at the password', undefined, 'cancelled', 0],
+    ['got a no', DECLINE, undefined, 0],
+  ])('says after the undo what stays of a setup that %s', async (_, start, code, times) => {
     await setUp([{ ...ONE_WAITS, ...(code ? { warnings: oneTimeSetup(code) } : {}) }], { start });
     await isResult('Undo');
     await press('Undo');
     await pressUndo();
-    await waitFor(() => expect(title()).toBe(heading));
+    await waitFor(() => expect(title()).toBe('The apps are back to how they were'));
     expect(screen.queryAllByText(STAYS)).toHaveLength(times);
   });
 

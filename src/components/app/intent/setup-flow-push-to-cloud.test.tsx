@@ -83,6 +83,8 @@ describe('SetupFlow: a copy of a save goes online', () => {
     const onPushProfileToCloud = vi.fn();
     renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPushProfileToCloud={onPushProfileToCloud} />);
     await openSetup(name);
+    await startButton();
+    await pageStands();
     await aboutSave('Copy it to Endstate Cloud');
     expect(onPushProfileToCloud.mock.calls).toEqual([[path, shown]]);
   });
@@ -91,6 +93,8 @@ describe('SetupFlow: a copy of a save goes online', () => {
     const onPushProfileToCloud = vi.fn();
     renderWithProviders(<SetupFlow {...baseProps} {...signedIn} hostedBackupProviderKind="self-hosted" hostedBackupSubscriptionStatus="none" onPushProfileToCloud={onPushProfileToCloud} />);
     await openSetup('local-pc');
+    await startButton();
+    await pageStands();
     await aboutSave('Copy it to your own service');
     expect(onPushProfileToCloud).toHaveBeenCalledWith('C:\\profiles\\local-pc.jsonc', 'local-pc');
   });

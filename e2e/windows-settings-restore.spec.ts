@@ -67,6 +67,7 @@ test('a chosen Windows setting reaches the engine by full ID and its results hav
 
         return kit.result({
           dryRun: isDryRun,
+          ...(isDryRun ? {} : { stateRunId: 'setup-run' }),
           summary: { total: 1, success: isDryRun ? 0 : 1, skipped: 0, failed: 0 },
           actions: [
             { id: 'windirstat', ref: 'WinDirStat.WinDirStat', driver: 'winget', name: 'WinDirStat', status: isDryRun ? 'to_install' : 'installed', reason: isDryRun ? 'would_install' : '', message: '', version: '', manual: null },

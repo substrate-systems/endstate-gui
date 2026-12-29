@@ -102,6 +102,7 @@ async function installRestoreMock(page: Page, options: { dryRunSetting: boolean 
 
         return kit.result({
           dryRun: isDryRun,
+          ...(isDryRun ? {} : { stateRunId: 'setup-run' }),
           summary: { total: 1, success: isDryRun ? 0 : 1, skipped: 0, failed: 0 },
           actions: [
             { id: 'windirstat', ref: 'WinDirStat.WinDirStat', driver: 'winget', name: 'WinDirStat', status: isDryRun ? 'to_install' : 'installed', reason: isDryRun ? 'would_install' : '', message: isDryRun ? '' : 'Installed successfully', version: '2.7.0', manual: null },
