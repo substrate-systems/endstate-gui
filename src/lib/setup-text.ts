@@ -9,13 +9,17 @@ import type { ApplyAction } from '@/types';
 /** The most marks that one letter keeps. Real words need up to three. */
 const MARKS = 4;
 
+/** Most names are this already, and a screen asks for hundreds of them again and again. */
+const IS_PLAIN = /^[!-~]+(?: [!-~]+)*$/;
+
 /**
  * A text on one line, without the characters that show nothing or turn the reading direction, and with
  * no letter below a pile of marks. The two joiners stay: some scripts and emoji need them. Empty for a
  * text that the engine did not send.
  */
 export function oneLine(text: string | null | undefined): string {
-  return (text ?? '')
+  if (!text || IS_PLAIN.test(text)) return text ?? '';
+  return text
     .replace(/[\s\p{Zl}\p{Zp}]+/gu, ' ')
     .replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu, (mark) => (mark === '\u200C' || mark === '\u200D' ? mark : ''))
     .replace(/(?:\p{M}[\u200C\u200D]*)+/gu, (marks) => marks.match(/\p{M}[\u200C\u200D]*/gu)!.slice(0, MARKS).join(''))

@@ -10,10 +10,12 @@ interface Words { step: string; lines: Line[] }
 const FAR = 120;
 const before = leftBehind<Words>();
 
+/** Where the lines rest, also while they still come. */
 function linesOf(root: HTMLElement): Line[] {
+  const { top: start } = root.getBoundingClientRect();
   return [...root.children].filter((line) => !(line instanceof HTMLElement && line.dataset.was)).map((line) => {
-    const { left: x, top, width } = line.getBoundingClientRect();
-    return { text: line.textContent ?? '', className: line.className, left: x, top, width };
+    const { left: x, width } = line.getBoundingClientRect();
+    return { text: line.textContent ?? '', className: line.className, left: x, top: start + (line as HTMLElement).offsetTop, width };
   });
 }
 
@@ -48,9 +50,13 @@ export function useHeadingMotion(step: string): RefObject<HTMLDivElement> {
     }
   }, [step]);
 
-  // After each render, because the words of a step can change while it is there.
+  // After each render, because the words of a step can change while it is there. In the next frame, because the board
+  // has just written its tiles, and a read would make the browser lay the page out one more time.
   useLayoutEffect(() => {
-    if (root.current && motionAllowed()) shown.current = { step, lines: linesOf(root.current) };
+    const element = root.current;
+    if (!element || !motionAllowed()) return;
+    const frame = requestAnimationFrame(() => { shown.current = { step, lines: linesOf(element) }; });
+    return () => cancelAnimationFrame(frame);
   });
   useLayoutEffect(() => () => { if (shown.current) before.leave(shown.current); }, []);
   return root;

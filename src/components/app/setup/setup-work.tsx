@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import type { AppEvent } from '@/lib/apply-utils';
+import { byName } from '@/lib/by-name';
 import { iconOf } from '@/lib/known-apps';
 import type { SaveContents } from '@/lib/save-contents';
 import { settingsKind } from '@/lib/settings-kind';
@@ -14,7 +15,6 @@ import type { BoardWork } from './setup-board';
 import { isFinished, NowCard, runItem, Steps, type RunRow } from './setup-progress';
 
 const lower = (text: string) => text.toLowerCase();
-const byName = (a: BoardItem, b: BoardItem) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
 
 /** What the save calls the settings of an app that it does not have. The engine makes an app of most of them. */
 const groupsOf = ({ data }: SaveContents): Array<{ key: string; name: string }> => data.settingsApps

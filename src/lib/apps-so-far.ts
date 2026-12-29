@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BoardItem } from '@/components/app/board/item';
 import { isPart, partsLast } from './app-part';
+import { byName } from './by-name';
 import { iconOf, useKnownApps, useProgramsHere, type KnownApps } from './known-apps';
 import { motionAllowed, MS } from './motion';
 
@@ -50,9 +51,6 @@ export function useOneByOne(total: number): number {
 const placesFor = (count: number): number => Math.max(40, Math.ceil(count / 20) * 20);
 
 const lower = (text: string) => text.toLowerCase();
-
-/** The order that a list of apps has everywhere in the app. */
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
 
 interface How {
   /** The engine has named each app, and goes on with something else. */

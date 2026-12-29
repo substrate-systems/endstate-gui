@@ -6,6 +6,7 @@
 import type { BoardItem, Look } from '../board/item';
 import type { LegendEntry } from '../board/parts';
 import { partsLast } from '@/lib/app-part';
+import { byName } from '@/lib/by-name';
 import { quotedName } from '@/lib/setup-text';
 
 /** The state of an app. Each app has exactly one, before a run and after it. */
@@ -161,8 +162,6 @@ export function legendOf(rows: readonly SetupRow[], keep: SetupGroup | null = nu
     id: group, count: counts[group], label: counts[group] === 1 ? GROUPS[group].one : GROUPS[group].many, dot: GROUPS[group].dot,
   }));
 }
-
-const byName = (a: SetupRow, b: SetupRow) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
 
 export const trayOrder = (rows: readonly SetupRow[]): SetupRow[] =>
   partsLast(GROUP_IDS.flatMap((group) => rows.filter((row) => row.group === group).sort(byName)), ({ part }) => part);
