@@ -129,9 +129,7 @@ describe('SetupFlow one-time setup', () => {
   it('asks before the run, and sends consent with one click', async () => {
     const { onApply } = await openPreview();
 
-    expect(setupRegion()).toHaveTextContent(REQUIRED);
-    // What a yes means is in sight wherever its button is.
-    expect(screen.getByTestId('step-buttons')).toContainElement(setupRegion());
+    expect(setupRegion()).toHaveTextContent('Your password, onceAt the start. 2 of these apps need it');
     expect(screen.getByTestId('step-buttons')).toContainElement(await startButton());
     // One press away the programs that the sentence counts; on each of their rows, why they wait.
     expect(await waitingPrograms()).toEqual(['“Editor”', '“Player”']);
@@ -316,16 +314,19 @@ describe('SetupFlow one-time setup', () => {
 
     await install();
     await screen.findByRole('group', { name: 'The result' });
-    expect(setupRegion()).toHaveTextContent(message.split('`')[0].trim());
+    // “Try again” is the way on, so the rest of the message stands behind the button that also names the programs.
+    expect(setupRegion()).toHaveTextContent(message.slice(0, message.indexOf('. ') + 1));
     expect(screen.getByTestId('step-buttons')).toContainElement(setupRegion());
     expect(await waitingPrograms()).toEqual(['“Editor”', '“Player”']);
     await showList();
     expect(stillWaiting()).toEqual(['Editor', 'Player']);
     expect(screen.queryByText(/notes? about this setup/i)).not.toBeInTheDocument();
+    noButton('Copy command');
     if (message.includes('`')) {
-      expect(within(setupRegion()).getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
-    } else {
-      noButton('Copy command');
+      await userEvent.click(within(setupRegion()).getByRole('button', { name: /^See them: / }));
+      expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
+      expect(within(screen.getByRole('dialog')).getByText('example-tool setup').tagName).toBe('CODE');
+      await closeDialog();
     }
 
     await userEvent.click(button('Try again'));

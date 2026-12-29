@@ -23,6 +23,8 @@ export interface SetupPartInfo {
   busy?: boolean;
   /** Something that the system asks of the person. */
   isLock?: boolean;
+  /** Its name as a place of the page, for a part that a person looks for. */
+  place?: string;
   details?: { title: string; content: ReactNode };
 }
 
@@ -58,7 +60,7 @@ const LONG = 62;
 function SetupPart({ part }: { part: SetupPartInfo }) {
   const note = part.note?.replace(/\.$/, '');
   return (
-    <div data-part={part.id} className={cn('flex min-h-11 items-center gap-3', Math.max(part.text.length, note?.length ?? 0) > LONG ? 'max-w-[720px]' : 'max-w-[440px]')}>
+    <div data-part={part.id} role={part.place && 'region'} aria-label={part.place} className={cn('flex min-h-11 items-center gap-3', Math.max(part.text.length, note?.length ?? 0) > LONG ? 'max-w-[720px]' : 'max-w-[440px]')}>
       {part.onChange && <Switch aria-label={part.label} checked={!!part.on} onCheckedChange={(on) => { if (!part.busy) part.onChange!(on); }} aria-disabled={part.busy || undefined} className="shrink-0 aria-disabled:opacity-50 data-[state=checked]:bg-tone-solid" />}
       {part.isLock && <Lock className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />}
       <span className="min-w-0 text-[14.5px] font-semibold leading-snug [overflow-wrap:anywhere]">

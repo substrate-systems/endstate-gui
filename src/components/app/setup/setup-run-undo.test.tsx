@@ -340,3 +340,9 @@ describe('a run undo that covers rollback and revert', () => {
     expect(confirmButton()).toBeInTheDocument();
   });
 });
+
+it('shows the icon that the save has, because a run gives none', async () => {
+  const icon = 'data:image/png;base64,iVBORw0KGgo=';
+  await openRunUndo({ runId: RUN, onRollback: async (dryRun) => rollbackOk(dryRun), actions: installed as never, icons: new Map([['editor', icon]]) });
+  expect(document.querySelector('[data-testid="undo-apps"] img')).toHaveAttribute('src', icon);
+});

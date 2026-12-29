@@ -1,7 +1,7 @@
 import { memo, useDeferredValue, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ApplyAction, CommandWarning, DestinationChoice, DestinationChoices, EndstateError, RestoreEntryRow, SaveUnread, StayingItem } from '@/types';
-import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
+import { BackendSetupNotice, passwordPart } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import { ConfigModuleSelector } from '@/components/app/overview/components/config-module-selector';
 import { administratorNews } from '@/lib/administrator-step';
@@ -385,7 +385,9 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
     });
   const wantsSetup = waiting.length === 0 || waiting.some(({ ticked }) => ticked);
   const asksForSetup = props.asksForSetup && wantsSetup;
-  const asksAboutSetup = backendSetup.state !== 'none' && wantsSetup;
+  const shownWaiting = waiting.filter(({ ticked }) => ticked !== false).map(({ action, name }) => ({ id: action.id, name }));
+  const password = asksForSetup && !blocked && !failed ? passwordPart(backendSetup, shownWaiting) : null;
+  const asksAboutSetup = backendSetup.state !== 'none' && wantsSetup && !password;
   return (
     <SetupBoard
       rows={rows}
@@ -393,7 +395,7 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
       system={system}
       other={other}
       looks={looks}
-      parts={[...partsOf(props), ...(forAdministrator ? [{ id: 'administrator', label: 'The administrator password', isLock: true, ...inTwo(forAdministrator) }] : [])]}
+      parts={[...partsOf(props), ...(password ? [password] : []), ...(forAdministrator ? [{ id: 'administrator', label: 'The administrator password', isLock: true, ...inTwo(forAdministrator) }] : [])]}
       bringOf={bringOf}
       onRestart={props.onRestart}
       onTopic={props.onTopic}
@@ -423,7 +425,7 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
       ))}
       {answer.error && <Said><p role="alert" className="text-status-danger">{answer.error.message}</p>{answer.error.remediation && <p className="text-muted-foreground">{answer.error.remediation}</p>}</Said>}
       {asksAboutSetup && (
-        <BackendSetupNotice setup={backendSetup} shown={waiting.filter(({ ticked }) => ticked !== false).map(({ action, name }) => ({ id: action.id, name }))}>
+        <BackendSetupNotice setup={backendSetup} shown={shownWaiting}>
           {asksForSetup && !hasOther && !blocked && !failed && <p>Choose “Set up and install” to continue.</p>}
           {/* The button below does the same. */}
           {(backendSetup.state === 'needs-terminal' || backendSetup.state === 'blocked') && !canCheck && <Button variant="secondary" size="sm" className="rounded-full" disabled={busy || blocked} onClick={onLookAgain}>Check again</Button>}
