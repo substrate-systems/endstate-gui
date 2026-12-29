@@ -22,7 +22,8 @@ function More({ label, children, open }: { label: string; children: ReactNode; o
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
         {label}
       </summary>
-      <div className="max-h-48 overflow-y-auto pb-3 pl-6">{children}</div>
+      {/* As long as it is: the page scrolls, and no list scrolls inside of it. */}
+      <div className="pb-3 pl-6">{children}</div>
     </details>
   );
 }
