@@ -153,7 +153,7 @@ it.each<[string, Partial<ApplyResult>, AppRow['group'][], string]>([
   ['the engine left settings out because their app was open, and another app is left', { settings: [{ id: 'text-size', moduleId: 'apps.notes', status: 'skipped', reason: 'app_running' }] as unknown as ApplyResult['settings'] }, ['installed', 'self'], 'Some settings did not come back'],
   ['an installer reported a problem, and the app is here', {}, ['installed', 'flawed'], 'Installed with a problem'],
   ['an app waits for a restart', {}, ['installed', 'restart'], 'Needs a restart'],
-  ['the person said no to an installer', {}, ['installed', 'noyes'], 'Did not get your yes'],
+  ['the person said no to an installer', {}, ['installed', 'noyes'], 'Waits for your yes'],
   ['nobody knows how one app ended', {}, ['installed', 'unclear'], 'Without an answer'],
   ['nobody knows the end', { outcome: 'unknown' }, ['installed'], 'A part of it may be done'],
 ])('claims no complete setup when %s', (_, result, groups, says) => {

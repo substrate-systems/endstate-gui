@@ -296,7 +296,7 @@ class Computer {
     const pair = [sets[twin], sets[this.modules.findIndex(({ id }) => id === TWIN.collides)]];
     if (twin >= 0 && pair.every((set) => set?.ticked && set.comes !== 'none')) for (const set of pair) Object.assign(set, { comes: 'none', clashes: true, lost: true, lostPart: false } satisfies Partial<ModelSet>);
     const setUp = when === 'after' && seen.setUp === 'yes' ? { setUp: this.oneTime === 'works' } : {};
-    return { ...setUp, when, from: '“fresh-pc”', system: this.windows ? 'Windows' : 'Linux', windows: this.windows, apps, sets, restores: seen.restores, own: this.own.map(this.fileOf), ownTicked: seen.own, unclear: this.breaks === 'unclear', stopped: this.breaks === 'stopped' };
+    return { ...setUp, when, from: 'fresh-pc', system: this.windows ? 'Windows' : 'Linux', windows: this.windows, apps, sets, restores: seen.restores, own: this.own.map(this.fileOf), ownTicked: seen.own, unclear: this.breaks === 'unclear', stopped: this.breaks === 'stopped' };
   }
 }
 
@@ -359,11 +359,12 @@ function leftRows(): Claim[] {
   const rows = all('section[aria-label="Left for you"] li');
   if (said) expect(rows).toHaveLength(Number(said[1]));
   const claims = rows.flatMap((row): Claim[] => {
-    const press = row.querySelector('button')!.textContent!;
+    // A row that only tells something has no button.
+    const press = row.querySelector('button')?.textContent;
     const module = /^settings (.*)$/.exec(row.dataset.row!)?.[1];
     const name = ALL_MODULES.find(({ id }) => id === module)?.name;
     const says = row.querySelector('.break-words > span')!.textContent!;
-    return [...(press === 'Open' ? [] : [{ where: 'left' as const, text: press }]), ...(name ? [{ where: 'left' as const, text: withStop(`${name}: ${says}`) }] : [])];
+    return [...(!press || press === 'Open' ? [] : [{ where: 'left' as const, text: press }]), ...(name ? [{ where: 'left' as const, text: withStop(`${name}: ${says}`) }] : [])];
   });
   if (more) fireEvent.click(button('Done')!);
   return claims;
@@ -574,12 +575,12 @@ class Walk {
   async change() {
     const { chance, pick, computer } = this;
     const ticks = all('[data-tick]');
-    const cards = all('[data-app]').filter((one) => computer.entries.some(({ asks, row }) => asks && one.textContent!.startsWith(row.name!)));
+    const cards = all('[data-app]').filter((one) => computer.entries.some(({ asks, row }) => asks && one.getAttribute('aria-label')!.startsWith(row.name!)));
     const own = switchOf('Write the files of the setup');
     const settings = switchOf('Bring the settings');
     if (cards.length > 0 && chance(0.35)) {
       const card = pick(cards);
-      const name = card.textContent!;
+      const name = card.getAttribute('aria-label')!.split(', ')[0];
       const option = await this.inDialog(card, (box) => {
         const options = [...all('[role=radio]', box).filter((one) => !isOn(one)), ...all('button', box).filter((one) => one.textContent === 'Take this choice back')];
         if (options.length === 0) return '';
@@ -803,13 +804,19 @@ describe('a run does what the screen shows at the press', () => {
     // are in `App.setup-own-files.test.tsx` too, and those about a first start in `App.setup-versions.test.tsx`. That all
     // apps can be ticked at once when only the files of the setup are is rare by chance: walk 70049 has it. The setups
     // of these walks have too few apps for the two headings about most of them: they are in `components/app/setup/rows.test.ts`.
+    // What the row of an app says about its settings is in `components/app/setup/settings-left.test.ts` and
+    // `App.setup-try-again.test.tsx`. The reasons that a row has now stand in the list of all settings only when more is to
+    // read about one app. Each run here can be undone, so the two about a run without an undo are in `components/app/setup/setup-run.test.tsx`.
     expect(SENTENCES.filter((sentence) => !readSentences.has(sentence)).map(({ where, says }) => `${where}: ${says}`)).toEqual([
       'app: In place of “{name}”',
       'app: Comes without something the original had',
       'heading: Some settings of {name} are ready',
       'heading: Most apps are already here',
       'heading: Almost every app is already here',
+      'line: The setup did all that you asked',
+      'line: {n} {app|apps} did not come',
       'line: Endstate did not say how some settings ended',
+      'count: {n} licences',
       'settings: Some settings of {name} come along',
       'settings: The settings of {name} wait for a start of {the app|these apps}',
       'settings: Some settings of {name} wait for a start of {the app|these apps}',
@@ -829,17 +836,32 @@ describe('a run does what the screen shows at the press', () => {
       'settings: Settings of {names} did not come back, because {its app was|their apps were} not in this run',
       'settings: To bring them back, set up again with every app',
       'settings: Settings of {names} did not come back, because Endstate did not find where they go. Set up again to try once more.',
+      'settings: Settings of {names} did not come back, because {its app|their apps} could not be installed. Try installing {it|them} again.',
+      'settings: Some settings of {names} did not come back, because {its app|their apps} could not be installed. Try installing {it|them} again.',
       'settings: The save does not have {files}',
       'settings: Use another save, or make a new one',
       'settings: The save does not have these files. Use another save, or make a new one.',
       'settings: Endstate did not say whether the settings of {names} came back. Look at them in the app.',
+      'settings: Close the app, then try again',
       'settings: The settings of an app of this setup go to the same place, and they come first',
       'settings: Another part of this setup writes to the same place, and Endstate writes neither',
       'settings: Its settings can come back only after a start of the app. Start it once, then set up again.',
       'settings: Their settings can come back only after a start of these apps. Start them once, then set up again.',
       'settings: This version of Endstate cannot put these settings back here',
+      'settings: Another part of this setup writes the same files. Set up again and leave one of them out.',
+      'settings: Endstate could not write all the files',
+      'settings: Endstate could not apply or verify this setting',
+      'settings: Endstate put back what was there before',
+      'settings: Endstate could not put back what was there before, so look at them in the app',
       'button: Select all apps',
       'button: Bring back some settings',
+      'left: Check again',
+      'left: Put settings in',
+      'left: {name}: It was open, so some of its settings are not in yet. Close it first',
+      'left: {name}: Open it once and close it. Then put its settings in',
+      'left: {name}: Open it once and close it. Then put some of its settings in',
+      'left: {name}: Some of its settings are not in',
+      'left: Close the app',
     ]);
   });
 });

@@ -23,6 +23,7 @@ import { ConfigResolutionList } from '../intent/config-resolution-list';
 import { SetupSettingResults } from '../intent/destination-setup-details';
 import { EntryRows, SettingsUndoLeaves, SetupOwnFiles } from '../intent/setup-own-files';
 import { CLASHES_WITH_SETUP, comesAlong, comesInPart, isUnseen, needsSetup, waitsForClose, type AppRow } from './app-rows';
+import { lookFirst, needsALook } from './look-first';
 import { heldFile, isBesideAnApp } from './run-rows';
 import { appCount, isInRun, isLookedFor, type OtherWork, type SetupRow } from './rows';
 import { SetupBoard, type BoardWork, type SetupBoardProps } from './setup-board';
@@ -210,7 +211,7 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
   const { settings, own, undo } = screen;
   // What stands above the buttons is no note as well.
   const above = blockedBy(props.rows).map(asLine);
-  const warnings = screen.warnings.filter((warning) => !above.includes(warningTexts({ warnings: [warning], actions: answer.actions, moduleNames: answer.moduleNames })[0]));
+  const warnings = screen.warnings.filter((warning) => !needsALook(warning) && !above.includes(warningTexts({ warnings: [warning], actions: answer.actions, moduleNames: answer.moduleNames })[0]));
   const available = settings.filter(({ works }) => works);
   const chosen = choices.restores ? settings.filter(comesAlong) : [];
   const whole = chosen.filter((row) => !comesInPart(row));
@@ -351,6 +352,8 @@ export function SetupReady(props: SetupReadyProps | { work: BoardWork }) {
     : chosen.length > 0 ? { text: someOf(chosen), label: 'Bring back some settings' }
     : doesOwn ? { text: writes ? 'the files of this setup' : 'the places of this setup', label: writes ? 'Write the files' : 'Check the places' } : undefined;
   const failed = answer.success === false;
+  // About settings that stay in the save there is nothing to look at.
+  const looks = choices.restores ? lookFirst(screen.warnings, { rows, moduleNames: props.moduleNames, settings: screen.settings }).filter(({ module }) => !screen.settings.some(({ id, ticked, works }) => appModuleKey(id) === appModuleKey(module) && !(ticked && works))) : [];
   // No ticked app waits for the one-time setup, so this run does not ask for it. A setup that no app waits for is for the settings.
   const waiting = rows.filter(needsSetup);
   // What the look could not find out, or found in the way, the next one can answer.
@@ -382,6 +385,7 @@ export function SetupReady(props: SetupReadyProps | { work: BoardWork }) {
       sub={busy ? waitsFor ?? 'Endstate looks at this computer again' : `From ${from}`}
       system={system}
       other={other}
+      looks={looks}
       parts={[...partsOf(props), ...(forAdministrator ? [{ id: 'administrator', label: 'The administrator password', isLock: true, ...inTwo(forAdministrator) }] : [])]}
       bringOf={bringOf}
       onRestart={props.onRestart}

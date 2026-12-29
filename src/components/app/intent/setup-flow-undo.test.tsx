@@ -184,7 +184,7 @@ describe('SetupFlow — Undo settings', () => {
 
     // Buttons
     expect(screen.getByRole('button', { name: UNDO })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Keep everything' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 
   it('shows undo-empty when no history found', async () => {

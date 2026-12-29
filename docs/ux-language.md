@@ -430,7 +430,7 @@ has every group with its words.
   The line below it reads “The setup did all that you asked” only when every app
   of the run and every ticked setting came, and every other app is here or was left
   out by the person. Otherwise it says how many apps did not come, each of them has a
-  row with its reason below, and before the run “Look again” is there when another
+  row with its reason below, and before the run “Check again” is there when another
   look can help. A try, an error and an unknown end
   have words of their own.
 - **An app is judged by what the run was asked to do.** An app that the person
@@ -443,8 +443,8 @@ has every group with its words.
   another computer, so a run does not bring them. The engine’s sentence about them
   stands there before and after the run, whatever has a tick. When the person
   chose their app, the run did not do all that was asked.
-- **What is not known is said to be not known.** “Could not be checked” is an app
-  that nobody could look at. The run tries it, so the button counts it, and “Look
+- **What is not known is said to be not known.** “Not checked” is an app
+  that nobody could look at. The run tries it, so the button counts it, and “Check
   again” stands beside it. “Endstate did not say how this ended” is an app of
   which the engine says nothing after a run.
 - **A tick says what it does.** “Install Notes” installs it. “Look for Notes” only
@@ -452,18 +452,30 @@ has every group with its words.
 - **Two apps that lead to the same package are one:** one tile, one tick, and the
   search finds it by both names.
 - **What is left stands in one list, “Left for you”.** Apps that failed come
-  first, with “Try again”. Those that did not get a yes have “Ask again”. The
-  title is “Left for you, and did not come” when apps that the run could not
-  bring stand in the list too, and “Did not come” when nothing else does.
-- **An app that did not come has one name after a run:** “did not come”, in the
-  count, on its tile and in its details. The words “stays behind” and “not known
-  yet” belong to the screen before the run.
+  first, with “Try again”. Those that did not get a yes have “Ask again”. Then
+  settings that are not in: “Open it once and close it. Then put its settings in”
+  with “Put settings in”, or “It was open, so its settings are not in yet. Close
+  it first” with “Try again”. The button works in its place, and its row says how
+  it ended. Settings that only wait are no failure, so nothing there is amber.
+- **What can do harm stands in sight.** Some settings are safe to bring and not safe
+  to use before a person looked at them, such as the folder pairs of a sync. The
+  engine's sentence about them (`settings_need_a_look`) stands beside the icon of
+  the app, under “Left for you after the setup” before the run and under “Left for
+  you” after it. It is never one of the “notes about this setup”, and never behind
+  “Show 2 more for you”.
+- **What waits did not fail.** An app that waits for a yes of the person or for a
+  restart is not amber. Its row says what it waits for.
+- **An app that cannot come has one name before and after a run:** “stays behind”,
+  in the count, on its tile and in its details. After a run an app that was “not
+  known yet” is one of them.
+- **An app whose name alone fits is a question:** “Is this the app that you had?”.
+  “It’s the same app” is only for an app that the engine knows.
 - **A failed app has a reason in plain words** (`src/lib/setup-reasons.ts`), such
   as “Couldn’t download or build this app”. The words of its installer can name
   paths, so they stand in the details of the app.
 - **One main button.** It says how much it does: “Install 3 apps”, “Bring back
   the settings”. With nothing ready it leads to the next choice, such as “Choose
-  for 2 apps”. When every look failed it is “Look again”. With nothing left
+  2 replacements”. When every look failed it is “Check again”. With nothing left
   to do it is “Done”.
 - **A program that needs the administrator password has a way on**
   (`src/lib/administrator-step.ts`). Endstate never asks for that password and never
@@ -477,7 +489,7 @@ has every group with its words.
   only letters, digits and `.`, `_`, `+` or `-` and does not end as a file does, and no other package is in the way. Else
   the row says “Its package is called “{package}”. Install it with the software
   centre of this system.” “Check again” looks once more, before a run and after
-  it, and takes the place of “Look again”. Before a run a line beside
+  it. Before a run a line beside
   the apps says “{name} needs the administrator password. Press {name} to see how you
   install it.”, or how many do. During a run it ends with “You install it yourself after
   this setup, and Endstate shows you how.”
@@ -727,9 +739,9 @@ table.
 | {n} didn’t install | Counts below the apps | So many apps are in this state: the run was to install it, and the engine says that this failed |
 | Didn’t install, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | didn’t install | Below an app, on its card and for a screen reader | The run was to install it, and the engine says that this failed |
-| {n} did not get your yes | Counts below the apps | So many apps are in this state: the run was to install it, and its installer got a no or no answer |
-| Did not get your yes, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
-| did not get your yes | Below an app, on its card and for a screen reader | The run was to install it, and its installer got a no or no answer |
+| {n} {waits\|wait} for your yes | Counts below the apps | So many apps are in this state: the run was to install it, and its installer got a no or no answer |
+| Wait for your yes, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
+| waits for your yes | Below an app, on its card and for a screen reader | The run was to install it, and its installer got a no or no answer |
 | {n} without an answer | Counts below the apps | So many apps are in this state: the run was to install it, and the engine says nothing of how that ended |
 | Without an answer, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | without an answer | Below an app, on its card and for a screen reader | The run was to install it, and the engine says nothing of how that ended |
@@ -783,7 +795,7 @@ table.
 | {n} more things to know | Line of the settings | The result has more than two of these lines, so this one stands for all after the first. Its list has each of them |
 | The settings stayed off | Line of the settings | The run was about no settings |
 | To bring them, set up again with “Bring the settings” on. | Line of the settings | The switch was available and stayed off for a real run |
-| Not everything came back: {names} | Line of the settings | There is more than a person reads at once, so one line has the names, and a list the sentences of this table |
+| Not everything came back: {names} | Line of the settings | There is more than a person reads at once, so one line has the names without those that have a row of their own, and a list the sentences of this table |
 | The list says why, and what to do | Line of the settings | After this |
 | Endstate did not say whether everything came back: {names} | Line of the settings | The same, when the answer has another word for each of them than the ends of a run |
 | Settings of {names} did not come back, because you left {that app\|those apps} out. To bring them back, set up again with {it\|those apps}. | Line of the settings | They were ticked, and their app had no tick |

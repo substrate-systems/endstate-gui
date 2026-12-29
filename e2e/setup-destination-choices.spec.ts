@@ -203,7 +203,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
 
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('alternate-editor')).toBeVisible();
-  await page.getByRole('button', { name: 'Keep everything' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('button', { name: 'Undo 1 app' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByRole('button', { name: 'Undo 1 app' }).click();

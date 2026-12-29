@@ -11,7 +11,7 @@ import type { ApplyResult, SetupPreviewOptions } from '../intent/setup-flow';
 import { comesAlong, waitsForClose, type AppRow } from './app-rows';
 import { progressRows } from './run-rows';
 import { afterBoth, offerNow, partOf, scopeOf, withNews, type SecondTry } from './second-try';
-import { appKey, settingsKey, type TryAgain, type TryState } from './setup-result';
+import { appKey, settingsKey, type TryAgain, type TryState } from './left-for-you';
 
 /** So long "Installed" stands in the row before it goes, so that a person can read it. */
 const READ_MS = 1100;

@@ -1,18 +1,23 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { askingRows, countRows, headingOf, isInRun, isLookedFor, isOpen, startLabelOf, uncheckedText, type OtherWork, type SetupRow } from './rows';
+import { LeftForYou, lookRows } from './left-for-you';
+import type { LookFirst } from './look-first';
 import { AppsHeading, SetupApps, useAppsView, type AppsAtWork } from './setup-apps';
 import { SetupParts, type SetupPartInfo } from './setup-part';
+import { Steps } from './setup-progress';
 import { SetupTopic } from './setup-topic';
 
 /** What stands on the board while the engine looks or installs. */
 export interface BoardWork extends AppsAtWork {
-  step: 'looking' | 'working';
+  step: 'looking' | 'working' | 'error';
   title: string;
   sub?: ReactNode;
   /** In the place of the counts and the buttons. */
   below?: ReactNode;
+  /** What the engine says, step by step, for a person who asks for it. */
+  steps?: ReactNode;
 }
 
 export interface SetupBoardProps {
@@ -25,6 +30,8 @@ export interface SetupBoardProps {
   /** What the run does besides apps. */
   other?: OtherWork;
   parts: readonly SetupPartInfo[];
+  /** What the person must look at in an app before they use the settings that come. */
+  looks?: readonly LookFirst[];
   /** Why no run can start with these choices. */
   obstacle?: string;
   /** Ticks every app. `obstacle` asks for it. */
@@ -69,8 +76,9 @@ export function choicesLeft(rows: readonly SetupRow[]): { replace: number; licen
 
 /** Everything that a setup does here, before it does anything. */
 export function SetupBoard(props: SetupBoardProps) {
-  const { work, rows, sub, system, other, parts, obstacle, busy = false, children, crowded, onTick, onChoose, onOpenLink, bringOf, onWalk, onChoices, onRestart, onStart, oneTime, onDone, onSelectAll, again, about } = props;
+  const { work, rows, sub, system, other, parts, looks = [], obstacle, busy = false, children, crowded, onTick, onChoose, onOpenLink, bringOf, onWalk, onChoices, onRestart, onStart, oneTime, onDone, onSelectAll, again, about } = props;
   const apps = useAppsView(rows, props.onTopic);
+  const [hasSteps, setHasSteps] = useState(false);
   const { replace, licences, label: choiceLabel } = choicesLeft(rows);
   const { ready, look, unchecked } = countRows(rows);
   const comes = rows.filter(isInRun).length;
@@ -89,13 +97,15 @@ export function SetupBoard(props: SetupBoardProps) {
   const whenIdle = <A extends unknown[]>(run?: (...args: A) => void) => run && ((...args: A) => { if (!busy) run(...args); });
 
   if (work) {
+    const isLow = hasSteps && !!work.steps;
     return (
-      <Column top aria-busy="true">
+      <Column top aria-busy={work.step !== 'error'}>
         {/* Without a search below it, the heading stands lower, and the apps stay where they are. */}
-        <div className={work.says ? undefined : 'pt-[34px]'}><StepHeading step={work.step} sub={work.sub}>{work.title}</StepHeading></div>
+        <div className={work.says || isLow ? undefined : 'pt-[34px]'}><StepHeading small={isLow} step={work.step} sub={work.sub}>{work.title}</StepHeading></div>
         {/* The second child here and below, so that it is the same one. */}
-        <SetupApps rows={rows} apps={apps} work={work} label="In this setup" />
+        <SetupApps rows={rows} apps={apps} work={isLow ? { ...work, isLow } : work} label="In this setup" />
         {work.below}
+        {work.steps && <Steps open={hasSteps} onOpen={setHasSteps}>{work.steps}</Steps>}
       </Column>
     );
   }
@@ -107,6 +117,7 @@ export function SetupBoard(props: SetupBoardProps) {
     <Column top onKeyDown={apps.onKeyDown} aria-busy={busy} tight={crowded && apps.view === 'icons'}>
       <AppsHeading apps={apps} rows={rows} sub={(!busy && uncheckedText(rows)) || sub} system={system} step="ready" crowded={crowded} onTurnOn={onTick && whenIdle((some: SetupRow[]) => onTick(some, true))}>{headingOf(rows, other, !!obstacle)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="In this setup" busy={busy} onTick={whenIdle(onTick)} onChoose={whenIdle(onChoose)} onOpenLink={onOpenLink} onCheckAgain={onCheckAgain} bringOf={bringOf} />
+      {looks.length > 0 && <LeftForYou title="Left for you after the setup" rows={lookRows(looks)} onOpen={(key) => apps.set({ open: { key, at: 'left' } })} />}
       <SetupParts parts={busy ? parts.map((part) => ({ ...part, busy })) : parts} />
       <StepButtons
         // One row of buttons in a small window, so that the line of the settings stays in sight above them.

@@ -54,7 +54,9 @@ it.each([
   // The button and the title are about the app alone.
   await user.click(screen.getByRole('button', { name: 'Install 1 app' }));
   await finished();
-  expect(screen.getByText(`Settings of ${app} did not come back. Its settings can come back only after a start of the app. ${START_ONCE}.`)).toBeVisible();
+  expect(screen.getByText(/^Open it once and close it\. Then put its settings in$/)).toBeVisible();
+  expect(screen.getByRole('button', { name: `Put settings in: ${app}` })).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/did not come back/);
   expect(document.body).not.toHaveTextContent(/stay as they are|things to know/);
 
   await user.click(screen.getByRole('button', { name: 'Check it' }));

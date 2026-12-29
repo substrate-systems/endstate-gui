@@ -31,7 +31,7 @@ import { ownEntry, plainList } from '@/lib/own-entry';
 import { saidSettings } from '@/lib/setup-reasons';
 import { profileKeyFor } from '@/lib/profile-key';
 import { findIn, savedOn, saveNames, useSaveContents } from '@/lib/save-contents';
-import { asLine, plainName, quotedName } from '@/lib/setup-text';
+import { asLine, plainName, quotedName, saveNameIn } from '@/lib/setup-text';
 import type { SourceInventory } from '@/lib/source-inventory';
 import { SYSTEM_NAMES, useHostOs } from '@/lib/host-os';
 import { openExternal } from '@/lib/tauri-bridge';
@@ -52,23 +52,23 @@ import { HOME_MANAGER_NOT_BACK, problem, settingFacts, undoResult, type UndoResu
 import { useOneRun } from '@/lib/use-one-run';
 import { computerState } from '@/lib/computer-state';
 import { FlowBar } from '../board/flow-bar';
-import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
+import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { appRows, matchOf, needsSetup, setupIn, withPicks } from '../setup/app-rows';
-import { askingRows, isOpen, trayOrder, withAlso, type SetupRow } from '../setup/rows';
+import { appCount, askingRows, isOpen, trayOrder, withAlso, type SetupRow } from '../setup/rows';
 import { asLeftOut, progressRows, resultRows, stayedOut, versionNews, wasPassed } from '../setup/run-rows';
 import { SetupChoiceList } from '../setup/setup-choice-list';
 import { SetupFinished } from '../setup/setup-finished';
 import { useSecondTry } from '../setup/use-second-try';
 import { isLeftByRun, noAnswer } from '../setup/way-back';
 import { AboutButton, AboutSave } from '../setup/about-save';
-import { SetupProgress } from '../setup/setup-progress';
+import { isFinished, SetupProgress } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
 import { SetupStart, type CloudSaves } from '../setup/setup-start';
 import { ReplacesFiles, UndoButton, UndoPage } from '../setup/setup-undo';
 import { SetupWalk } from '../setup/setup-walk';
-import { besideRun, lookingWork, runWork } from '../setup/setup-work';
+import { besideRun, lookingWork, runWork, stoppedWork } from '../setup/setup-work';
 import { ConfigMigrationProgress } from './config-migration-progress';
 import { SetupSteps } from '../setup/setup-steps';
 import { UndoFacts } from './undo-facts';
@@ -377,7 +377,7 @@ export function SetupFlow({
     if (named.length) setAppliedActions(earlier => [...named, ...earlier.filter(old => !named.some(action => action.ref === old.ref))]);
   }, [applyResult]);
   // What stopped a look or a run, and the button that looks again.
-  const [stop, setStop] = useState<{ message: string; remediation?: string; again: string; mayBeDone?: boolean } | null>(null);
+  const [stop, setStop] = useState<{ title: string; message?: string; remediation?: string; again: string; isRun: boolean; isFileChanged: boolean } | null>(null);
   // The step of the choices before a run, and what the person picked there. One look covers all of them.
   const [step, setStep] = useState<'board' | 'replace' | 'licence' | 'list' | 'leaving'>('board');
   const [picks, setPicks] = useState<ReadonlyMap<string, string>>(new Map());
@@ -415,7 +415,7 @@ export function SetupFlow({
   }) : []), [look, shown, dryRun, looks, system, choices.restores]);
   const pickedRows = useMemo(() => withPicks(rows, picks), [rows, picks]);
   const ranRows = useMemo(() => (look && applyResult ? resultRows(rows, look.answer, applyResult, system) : []), [look, applyResult, rows, system]);
-  const from = [quotedName(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save', savedOn(contents, new Date())].filter(Boolean).join(', ');
+  const from = [saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save', savedOn(contents, new Date())].filter(Boolean).join(', ');
   // The settings that this run was about.
   const runSettings = [...applyResult?.settings ?? [], ...applyResult?.configResolutions ?? []];
   const selectedModules = applyResult?.scope?.selectedModules ?? [];
@@ -470,9 +470,10 @@ export function SetupFlow({
   }, [resetKey, forget]);
 
   const stopWith = (error: unknown, otherwise: string, again: string, isRun = false) => {
-    const problem = problemOf(error, otherwise);
+    const { message, remediation } = problemOf(error, otherwise);
     // The engine compares the file before it changes anything. After every other error a part of a run can be done.
-    setStop({ ...problem, again, mayBeDone: isRun && problem.message !== FILE_CHANGED });
+    const isFileChanged = message === FILE_CHANGED;
+    setStop({ title: isFileChanged ? 'Nothing was done' : otherwise, message: message === otherwise ? undefined : message, remediation, again, isRun: isRun && !isFileChanged, isFileChanged });
     setPhase('error');
   };
 
@@ -891,7 +892,8 @@ export function SetupFlow({
       return (
         <SetupReady
           work={runWork({
-            title: 'Setting up this computer',
+            title: waitsFor ? 'Waiting for another installation' : 'Setting up this computer',
+            sub: waitsFor && running.length > 0 ? `${running.filter(isFinished).length} of ${appCount(running.length)} are done. The rest goes on by itself` : undefined,
             rows: running,
             others: rows.filter(({ key }) => !running.some((row) => row.key === key)).map(besideRun),
             order: trayOrder(rows).map(({ key }) => key),
@@ -901,12 +903,13 @@ export function SetupFlow({
               : lastEvent && lastEvent.kind === 'restore' ? `Settings: ${lastEvent.name}`
                 // The line at the top counts the apps, so the counts of the app do not stand beside it.
                 : setupProgress?.message || 'Getting ready',
-            steps: <><SetupSteps events={liveAppEvents} /><ConfigMigrationProgress events={liveConfigEvents} /></>,
+            steps: <><SetupSteps newestFirst events={liveAppEvents} /><ConfigMigrationProgress events={liveConfigEvents} /></>,
             children: forAdministrator && <p className="mx-auto mt-3 max-w-[520px] break-words text-center text-[14px] text-muted-foreground">{forAdministrator}</p>,
           })}
         />
       );
     }
+    if (phase === 'error' && stop) return <SetupReady work={stoppedWork({ title: stop.title, sub: stop.message, rows, ran: stop.isRun ? running : undefined, children: stopped })} />;
     if (!isBoard) return <SetupReady work={lookingWork({
       sub: `From ${from}`, contents, about,
       // Until the last look ends, what the engine says is about that one.
@@ -975,6 +978,19 @@ export function SetupFlow({
   const running = progressRows(setupAnswer === 'decline' ? rows.filter((row) => !needsSetup(row)) : rows, liveAppEvents);
   const forAdministrator = administratorNews(rows, true);
   const lastEvent = liveAppEvents[liveAppEvents.length - 1];
+  // After a first look that failed there are no apps to show.
+  const stopKeepsBoard = !!stop && !!shown && rows.length > 0;
+  const stopped = stop && (
+    <>
+      {stop.remediation && <p className="mx-auto mt-2 max-w-[600px] break-words text-center text-[14px] text-muted-foreground">{stop.remediation}</p>}
+      {stop.isRun && <p data-testid="way-back" className="mx-auto mt-3 max-w-[600px] break-words text-center text-[14px]">{asLine(`A part of it may be done. ${noAnswer(hostOs === 'windows')}`)}</p>}
+      <StepButtons low={<><LowButton onClick={handleBackToProfiles}>Choose another save</LowButton>{about}</>}>
+        {/* The ticks stay. The next look at the computer shows what a run changed, if anything. */}
+        <GoButton onClick={() => void checkAgain()}>{stop.again}</GoButton>
+        {selectedProfile && choices.restores && !stop.isFileChanged && <SideButton onClick={() => chooseSettings(selectedProfile, false)}>Go on without the settings</SideButton>}
+      </StepButtons>
+    </>
+  );
 
   return (
     <div className="tone-setup flex h-full flex-col" data-testid="setup-flow">
@@ -1017,7 +1033,7 @@ export function SetupFlow({
         />
       )}
 
-      {(isBoard || phase === 'previewing' || phase === 'applying') && board()}
+      {(isBoard || phase === 'previewing' || phase === 'applying' || (phase === 'error' && stopKeepsBoard)) && board()}
       {selectedProfile && aboutSave(selectedProfile)}
 
       {phase === 'apply-done' && applyResult && look && (
@@ -1032,6 +1048,7 @@ export function SetupFlow({
           ownLeft={applyResult.scope && restoresAny(applyResult.scope) && !applyResult.scope.ownWord ? ownFiles : []}
           left={shown ? stayedOut(shown, { ...applyResult, rows: ranRows, ownModules }, ranModules) : []}
           versions={shown ? versionNews(applyResult, shown.settings) : []}
+          settings={shown?.settings}
           moduleNames={moduleDisplayNames}
           fileModuleNames={look.answer.moduleNames}
           isNews={shown?.isNews ?? (() => true)}
@@ -1131,7 +1148,7 @@ export function SetupFlow({
             step="undo-confirm"
             heading="Undo the settings?"
             sub={settingsPhrase(items.length, setup)}
-            buttons={<><UndoButton onClick={handleExecuteUndo}>{items.length === 1 ? 'Undo 1 setting' : `Undo ${items.length} settings`}</UndoButton><SideButton onClick={leaveUndo}>Keep everything</SideButton></>}
+            buttons={<><UndoButton onClick={handleExecuteUndo}>{items.length === 1 ? 'Undo 1 setting' : `Undo ${items.length} settings`}</UndoButton><SideButton onClick={leaveUndo}>Cancel</SideButton></>}
           >
             <ul aria-label="Settings that go back" className="max-h-48 space-y-1 overflow-y-auto">
               {items.map((item, index) => <li key={`${item.id}-${index}`} className="[overflow-wrap:anywhere]">{item.targetPath}</li>)}
@@ -1178,19 +1195,10 @@ export function SetupFlow({
         );
       })()}
 
-      {phase === 'error' && stop && (
+      {phase === 'error' && stop && !stopKeepsBoard && (
         <Column>
-          {/* A file that changed is no fault. The engine compares it before it does anything. */}
-          <StepHeading step="error" sub={stop.message}>{stop.message === FILE_CHANGED ? 'Nothing was done' : 'Something went wrong'}</StepHeading>
-          {stop.remediation && <p className="mx-auto mt-2 max-w-[600px] break-words text-center text-[14px] text-muted-foreground">{stop.remediation}</p>}
-          {stop.mayBeDone && <p data-testid="way-back" className="mx-auto mt-3 max-w-[600px] break-words text-center text-[14px]">{asLine(`A part of it may be done. ${noAnswer(hostOs === 'windows')}`)}</p>}
-          <StepButtons>
-            {/* The ticks stay. The next look at the computer shows what a run changed, if anything. */}
-            <GoButton onClick={() => void checkAgain()}>{stop.again}</GoButton>
-            {selectedProfile && choices.restores && stop.message !== FILE_CHANGED && <SideButton onClick={() => chooseSettings(selectedProfile, false)}>Go on without the settings</SideButton>}
-            <SideButton onClick={handleBackToProfiles}>Choose another save</SideButton>
-            {about}
-          </StepButtons>
+          <StepHeading step="error" sub={stop.message}>{stop.title}</StepHeading>
+          {stopped}
         </Column>
       )}
     </div>

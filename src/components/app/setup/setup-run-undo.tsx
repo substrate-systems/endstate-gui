@@ -180,7 +180,7 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
       buttons={canConfirm ? (
         <>
           <UndoButton onClick={() => void undo(false)}>{leaves.length > 0 ? `Undo ${appCount(leaves.length)}` : 'Undo this setup'}</UndoButton>
-          <SideButton onClick={beforePreview.current ? cancel : onLeave}>Keep everything</SideButton>
+          <SideButton onClick={beforePreview.current ? cancel : onLeave}>Cancel</SideButton>
         </>
       ) : (
         <>

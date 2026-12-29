@@ -22,15 +22,13 @@ function acceptedProfileTypes(): string {
 }
 
 /**
- * Message for a drop or pick that holds no file Endstate can import, naming
+ * Message for a drop or pick that holds no file Endstate can open, naming
  * the files it refused and the types it accepts.
  */
 export function unsupportedProfileFilesMessage(fileNames: readonly string[]): string {
-  const accepted = `Use a ${acceptedProfileTypes()} file.`;
-  if (fileNames.length === 0) {
-    return `That drop didn't include a file Endstate can import. ${accepted}`;
-  }
-  return `Endstate can't import ${fileNames.map((name) => quotedName(name)).join(', ')}. ${accepted}`;
+  const accepted = `Pick one that ends in ${acceptedProfileTypes()}.`;
+  if (fileNames.length === 0) return `There is no setup file in that. ${accepted}`;
+  return `${fileNames.map((name) => quotedName(name)).join(', ')} ${fileNames.length === 1 ? 'is not a setup file' : 'are no setup files'}. ${accepted}`;
 }
 
 /** Message for saves that a file manager handed over by an address, such as `smb://server/work.endstate`. */
@@ -117,11 +115,11 @@ export function friendlyImportError(fileName: string, err: unknown): string {
   // The engine's message and its advice for a save file that it does not take, both whole: they are written for a
   // person, and the limit of length below is for the words of anything else.
   if (err instanceof SaveRefused) {
-    return `We couldn't import ${file}: ${[oneLine(err.message), oneLine(err.advice)].filter(Boolean).join(' ')}`;
+    return `${file} can’t be opened: ${[oneLine(err.message), oneLine(err.advice)].filter(Boolean).join(' ')}`;
   }
 
   if (OVERSIZE_PATTERNS.some((re) => re.test(raw))) {
-    return `${file} is too large to import. Try a smaller bundle, or open the folder and add it directly.`;
+    return `${file} is too large to open here. Open the folder of your saves, and put it in there.`;
   }
 
   // The transport prefix is noise; what it wraps may be the actual reason.
@@ -131,15 +129,15 @@ export function friendlyImportError(fileName: string, err: unknown): string {
   // Nothing survived the unwrap, or what did is still transport plumbing →
   // generic, safe copy (never echo it).
   if (!clean || JARGON_PATTERNS.some((re) => re.test(clean))) {
-    return `We couldn't import ${file}. Please try again.`;
+    return `${file} can’t be opened. Please try again.`;
   }
 
   // A single-line engine/CLI message can be shown. The cap admits a full
   // validation sentence (which names a field and a path) while still rejecting
   // multi-line blobs and stack traces that read as raw output.
   if (clean.length <= 200 && !clean.includes('\n')) {
-    return `We couldn't import ${file}: ${clean}`;
+    return `${file} can’t be opened: ${clean}`;
   }
 
-  return `We couldn't import ${file}. The file may be damaged or in an unexpected format.`;
+  return `${file} can’t be opened. It may be damaged. Pick another copy of it.`;
 }

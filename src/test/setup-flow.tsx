@@ -42,6 +42,8 @@ export function rowsBy(isWanted: (count: string) => boolean = () => true): HTMLE
       if (way) { fireEvent.click(way); break; }
       fireEvent.click(count);
     }
+    // Every app is turned off, and that count has no page.
+    if (!screen.queryByRole('group', { name: 'What to show' })) return [];
     const pages = inGroup('What to show').getAllByRole('button').map((one) => one.textContent!).filter(isWanted);
     const rows = pages.flatMap((page) => {
       fireEvent.click(inGroup('What to show').getByRole('button', { name: page }));

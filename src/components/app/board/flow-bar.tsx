@@ -15,7 +15,7 @@ interface FlowBarProps {
 /** The bar of a flow: the way back, its name, and the tools of the app. */
 export function FlowBar({ title, icon: Icon, onBack, backTestId, tools }: FlowBarProps) {
   return (
-    <header className="relative flex h-16 shrink-0 items-center justify-between border-b border-border bg-panel px-6">
+    <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-border bg-panel px-6">
       <div>
         {onBack && (
           <Button variant="ghost" size="sm" onClick={onBack} className="-ml-3 gap-2" data-testid={backTestId}>

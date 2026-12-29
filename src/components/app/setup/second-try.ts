@@ -6,6 +6,7 @@ import type { SetupAnswer } from '@/lib/setup-look';
 import type { SettingsRow } from '@/lib/setup-settings';
 import type { ApplyResult } from '../intent/setup-flow';
 import type { AppRow } from './app-rows';
+import { needsALook } from './look-first';
 
 export interface SecondTry {
   /** The apps to install, by the ids of the setup. */
@@ -83,7 +84,8 @@ export function afterBoth(first: ApplyResult, again: ApplyResult, { ids, modules
     const came = (now ?? []).filter(({ moduleId }) => isIn(modules, moduleId));
     return old || came.length > 0 ? [...(old ?? []).filter(({ moduleId }) => !came.some((row) => isSame(row.moduleId)(moduleId))), ...came] : undefined;
   };
-  const warnings = [...(first.warnings ?? []).filter(({ moduleId, ref }) => !isIn(modules, moduleId) && !(ref && refs.has(ref))),
+  // The settings that are in already need a look all the same, and the second run says nothing of them.
+  const warnings = [...(first.warnings ?? []).filter(({ code, moduleId, ref }) => needsALook({ code }) || (!isIn(modules, moduleId) && !(ref && refs.has(ref)))),
     ...(again.warnings ?? []).filter(({ code, message }) => !first.warnings?.some((old) => old.code === code && old.message === message))];
   const both: ApplyResult = {
     ...rows,

@@ -55,6 +55,12 @@ export function quotedName(...names: Array<string | null | undefined>): string {
   return name && `“${name.replace(QUOTATION_MARKS, "'")}”`;
 }
 
+/** The name of a save. A person gives it, so it can read as words of the sentence. One that looks like a file name needs no marks. */
+export function saveNameIn(...names: Array<string | null | undefined>): string {
+  const name = plainName(...names);
+  return /^[\p{L}\p{N}]+([-_.][\p{L}\p{N}]+)*$/u.test(name) ? name : quotedName(name);
+}
+
 /** The name of a package manager. A setup can write any text where one stands, so what is not one word is in quotation marks. */
 export const managerName = (name: string | null | undefined): string => {
   const text = plainName(name);

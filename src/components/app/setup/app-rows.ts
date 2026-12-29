@@ -17,6 +17,7 @@ import type { SettingsLine, SetupAnswer, SetupScreen } from '@/lib/setup-look';
 import { cannotSeeWhether, engineNote, programIdentity, programNames, NEEDS_SETUP, skippedReason } from '@/lib/setup-reasons';
 import { appDifference, type AppLine } from '@/lib/setup-rows';
 import { asLine, oneLine, plainName, quotedName, withQuotedTexts } from '@/lib/setup-text';
+import { NO_REASON } from '@/lib/engine-sentence';
 import { LEAVE_OUT, type SetupChoice, type SetupGroup, type SetupLine, type SetupOption, type SetupRow, TAKE_BACK } from './rows';
 import { ownEntry } from '@/lib/own-entry';
 
@@ -278,7 +279,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     const why = !isAsked ? said : isSystemPackageReason(mapping?.reason ?? row.reason ?? undefined) ? said.slice(0, 1) : [];
     const note = [
       // The step says the reason itself, at the end, where its command follows.
-      ...why.slice(step ? 1 : 0).filter((text) => !isBehindSetup || text !== NEEDS_SETUP),
+      ...why.slice(step ? 1 : 0).filter((text) => (!isBehindSetup || text !== NEEDS_SETUP) && !(home === 'self' && text === NO_REASON && (mapping?.facts?.do || row.manual?.instructions))),
       ...(home === 'self' ? [oneLine(mapping?.facts?.do), plainName(row.manual?.instructions) && `The setup says: ${quotedName(row.manual?.instructions)}`] : []),
       ...(goesWith(first, row)),
       step?.text,

@@ -263,7 +263,7 @@ const STATES: Array<[State, string, string, string]> = [
   ['restart', '{needs|need} a restart', 'Need a restart', 'It is installed, and it needs a restart of the computer'],
   ['flawed', 'installed with a problem', 'Installed with a problem', 'Its installer reported a problem, and the engine found the app here afterwards'],
   ['failed', 'didn’t install', 'Didn’t install', 'The run was to install it, and the engine says that this failed'],
-  ['noyes', 'did not get your yes', 'Did not get your yes', 'The run was to install it, and its installer got a no or no answer'],
+  ['noyes', '{waits|wait} for your yes', 'Wait for your yes', 'The run was to install it, and its installer got a no or no answer'],
   ['unclear', 'without an answer', 'Without an answer', 'The run was to install it, and the engine says nothing of how that ended'],
 ];
 
@@ -415,7 +415,7 @@ export const SENTENCES: Sentence[] = [
   { says: '{n} more things to know', where: 'settings', when: 'The result has more than two of these lines, so this one stands for all after the first. Its list has each of them', holds: (w, { n }) => isAfter(w) && n > 1 },
   { says: 'The settings stayed off', where: 'settings', when: 'The run was about no settings', holds: (w) => isAfter(w) && !wantsSettings(w) },
   { says: 'To bring them, set up again with “Bring the settings” on.', where: 'settings', when: 'The switch was available and stayed off for a real run', holds: (w) => isAfter(w) && !w.restores && usable(w).length > 0 },
-  { says: 'Not everything came back: {names}', where: 'settings', when: 'There is more than a person reads at once, so one line has the names, and a list the sentences of this table', holds: (w, { names }) => countNamed(names) === allLost(w).length && names.every((name) => /^\d+ others$/.test(name) || allLost(w).includes(name)) },
+  { says: 'Not everything came back: {names}', where: 'settings', when: 'There is more than a person reads at once, so one line has the names without those that have a row of their own, and a list the sentences of this table', holds: (w, { names }) => countNamed(names) <= allLost(w).length && names.every((name) => /^\d+ others$/.test(name) || allLost(w).includes(name)) },
   { says: 'The list says why, and what to do', where: 'settings', when: 'After this', holds: notAllBack },
   { says: 'Endstate did not say whether everything came back: {names}', where: 'settings', when: 'The same, when the answer has another word for each of them than the ends of a run', holds: () => false },
   { says: 'Settings of {names} did not come back, because you left {that app|those apps} out. To bring them back, set up again with {it|those apps}.', where: 'settings', when: 'They were ticked, and their app had no tick', holds: areLeft((set) => !!set.noTick) },

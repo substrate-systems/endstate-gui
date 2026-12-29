@@ -74,12 +74,11 @@ export function NowCard({ busy: atWork, last, text = 'Working' }: { busy?: RunRo
 }
 
 /** What the engine says, line by line, for a person who asks for it. */
-export function Steps({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function Steps({ open, onOpen, children }: { open: boolean; onOpen: (open: boolean) => void; children: ReactNode }) {
   return (
     <>
-      <div className="mt-4 flex justify-center lg:mt-6"><SideButton aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the steps' : 'Show the steps'}</SideButton></div>
-      {open && <div className="mx-auto mt-3 max-h-56 max-w-[640px] overflow-y-auto rounded-2xl border border-border px-4 py-3 text-[13px]" tabIndex={0} role="region" aria-label="Steps">{children}</div>}
+      {open && <div className={cn('mx-auto mt-2.5 h-[132px] w-full max-w-[720px] overflow-y-auto border-y border-border text-[13.5px] lg:h-[208px]', ARRIVES)} tabIndex={0} role="region" aria-label="Steps">{children}</div>}
+      <div className="mt-4 flex justify-center lg:mt-6"><SideButton aria-expanded={open} onClick={() => onOpen(!open)}>{open ? 'Hide the steps' : 'Show the steps'}</SideButton></div>
     </>
   );
 }

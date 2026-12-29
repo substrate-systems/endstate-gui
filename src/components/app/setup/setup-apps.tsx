@@ -24,7 +24,7 @@ export const ABOUT: Partial<Record<SetupGroup, { text: (system: string) => strin
   out: { text: () => 'You turned these off' },
   installed: { text: () => 'Installed and checked' },
   failed: { text: () => 'These didn’t install. Try them again', press: 'See why' },
-  noyes: { text: () => 'They were not installed. Their installer needs your yes' },
+  noyes: { text: () => 'You said no, so they were not installed. Endstate can ask again' },
   unclear: { text: () => 'Endstate did not say how these ended. They can be here or not' },
   flawed: { text: () => 'They are here, but their installer reported a problem', press: 'See why' },
   restart: { text: () => 'They are installed. Restart the computer to finish' },
@@ -126,6 +126,8 @@ export interface AppsAtWork {
   readable?: boolean;
   /** In the place of the search. */
   says?: ReactNode;
+  /** The list of the steps is open, and takes a part of the room. */
+  isLow?: boolean;
   /** How many of the apps the engine has finished. */
   progress?: { done: number; total: number; isAtWork: boolean };
 }
@@ -147,6 +149,10 @@ interface SetupAppsProps {
   /** The switch for the settings of one app, in its card. */
   bringOf?: (row: SetupRow) => { on: boolean; onChange: (on: boolean) => void } | undefined;
 }
+
+/** What the open list of the steps takes of the frame, and how much stays for the apps in any case. */
+const STEPS_HEIGHT = 96;
+const LOW_TRAY = 112;
 
 /**
  * The height of the frame. While Endstate works it does not change, so that no app moves. On the board it is always
@@ -170,7 +176,8 @@ function useKeptHeight(isBoard: boolean) {
 export function SetupApps({ rows, apps, work, label, busy, atWork, onTick, onChoose, onOpenLink, onCheckAgain, bringOf }: SetupAppsProps) {
   const { view, kind, filter, found, set } = apps;
   const items = useMemo(() => trayOrder(rows).map(boardItem).map((item): BoardItem => (atWork?.has(item.key) ? { ...item, look: 'busy' } : item)), [rows, atWork]);
-  const height = useKeptHeight(!work && view === 'icons');
+  const kept = useKeptHeight(!work && view === 'icons');
+  const height = work?.isLow && kept !== undefined ? Math.max(LOW_TRAY, kept - STEPS_HEIGHT) : kept;
   const { small } = useRoom();
   if (work) {
     return (

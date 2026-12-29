@@ -121,7 +121,7 @@ describe('the board of a save', () => {
   it('has all apps at once, and each becomes bright when the engine looked at it. The newest has the ring', async () => {
     const { end, at, view } = await open();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Looking at this computer');
-    expect(screen.getByText('From “desk”, saved 14 Dec')).toBeVisible();
+    expect(screen.getByText('From desk, saved 14 Dec')).toBeVisible();
     expect(looksOf()).toEqual({ Mixer: 'wait', Notes: 'wait' });
     expect(tiles().every((tile) => (tile as HTMLButtonElement).disabled)).toBe(true);
     view.rerender(<SetupFlow {...at} liveAppEvents={[event('Example.Notes')]} />);
@@ -135,7 +135,7 @@ describe('the board of a save', () => {
     expect(looksOf()).toEqual({ Mixer: 'plain', Notes: 'plain' });
     // The same element, so that nothing on the board flashes or jumps.
     expect(tiles()[0]).toBe(tile);
-    expect(screen.getByText('From “desk”, saved 14 Dec')).toBeVisible();
+    expect(screen.getByText('From desk, saved 14 Dec')).toBeVisible();
   });
 
   it('shows the apps as the engine names them when nobody could read the save', async () => {
@@ -219,7 +219,7 @@ describe('the board of a save', () => {
     end();
     await startButton();
     expect(onPreview).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('From “laptop”, saved 14 Dec')).toBeVisible();
+    expect(screen.getByText('From laptop, saved 14 Dec')).toBeVisible();
   });
 
   it('starts no look for a save that the person left before its turn', async () => {

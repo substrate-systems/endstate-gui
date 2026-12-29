@@ -10,9 +10,9 @@ import { plainName } from '@/lib/setup-text';
 import type { BoardItem } from '../board/item';
 import { Legend, StaysInRow, StepButtons } from '../board/parts';
 import { needsSetup, type AppRow } from './app-rows';
-import { appCount, boardItem, isInRun } from './rows';
+import { appCount, boardItem, isInRun, trayOrder } from './rows';
 import type { BoardWork } from './setup-board';
-import { isFinished, NowCard, runItem, Steps, type RunRow } from './setup-progress';
+import { isFinished, NowCard, runItem, type RunRow } from './setup-progress';
 
 const lower = (text: string) => text.toLowerCase();
 
@@ -92,6 +92,8 @@ export function besideRun(row: AppRow): BoardItem {
 
 interface Run {
   title: string;
+  /** In the place of how many apps are done. */
+  sub?: string;
   /** The apps that the run installs. */
   rows: readonly RunRow[];
   /** The other apps of the setup, in their places on the board. */
@@ -108,20 +110,55 @@ interface Run {
 }
 
 /** How far a run is. Every number and state is what the engine said, and nothing is guessed. */
-export function runWork({ title, rows, others = [], order, now, atApps, steps, children }: Run): BoardWork {
+export function runWork({ title, sub, rows, others = [], order, now, atApps, steps, children }: Run): BoardWork {
   const ended = atApps ? rows.filter((row) => isFinished(row) && row.at !== undefined && row.word) : [];
   const busy = rows.find(({ state }) => state === 'busy');
   const items = new Map([...rows.map(runItem), ...others].map((item) => [item.key, item]));
   return {
     step: 'working', title, busy: busy?.key, readable: true,
     progress: { done: rows.filter(isFinished).length, total: rows.length, isAtWork: !!busy },
-    sub: rows.length > 0 ? <span className="tabular-nums">{rows.filter(isFinished).length} of {appCount(rows.length)}</span> : undefined,
+    sub: sub ?? (rows.length > 0 ? <span className="tabular-nums">{rows.filter(isFinished).length} of {appCount(rows.length)}</span> : undefined),
     items: order ? order.flatMap((key) => items.get(key) ?? []) : [...items.values()],
+    steps,
     below: (
       <>
         <NowCard busy={busy} last={ended.sort((a, b) => b.at! - a.at!)[0]} text={now} />
         {children}
-        {steps && <Steps>{steps}</Steps>}
+      </>
+    ),
+  };
+}
+
+interface Stopped {
+  title: string;
+  /** Why, in the words of the engine. */
+  sub?: string;
+  /** Every app of the setup. */
+  rows: readonly AppRow[];
+  /** The apps of the run that stopped, as far as the engine told of them. Absent when none began. */
+  ran?: readonly RunRow[];
+  children: ReactNode;
+}
+
+/** The board after a look or a run that did not go through. No app leaves its place, and what is installed keeps its tick. */
+export function stoppedWork({ title, sub, rows, ran, children }: Stopped): BoardWork {
+  const runs = new Map(ran?.map((row) => [row.key, row.state === 'busy' ? { ...row, state: 'waiting' as const } : row]));
+  const installed = [...runs.values()].filter(({ state }) => state === 'done').length;
+  return {
+    step: 'error', title, sub,
+    items: trayOrder(rows).map((row) => { const own = runs.get(row.key); return own ? runItem(own) : ran ? besideRun(row as AppRow) : boardItem(row); }),
+    below: (
+      <>
+        {installed > 0 && (
+          <Legend
+            label="What came before it stopped" chosen={null} onChoose={() => {}}
+            entries={[
+              { id: 'installed', count: installed, label: 'installed', dot: 'solid', fixed: true },
+              ...(runs.size > installed ? [{ id: 'open', count: runs.size - installed, label: 'not installed yet', dot: 'soft' as const, fixed: true }] : []),
+            ]}
+          />
+        )}
+        {children}
       </>
     ),
   };

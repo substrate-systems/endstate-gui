@@ -24,10 +24,14 @@ The first screen SHALL list the saves in the folder of Endstate and, when the en
 
 ### Requirement: Every app of the setup is in exactly one group
 
-The screen SHALL put each app into one group: ready, could not be checked, already here, needs a choice, licence to accept, to look at first, needs the one-time setup, to get yourself, stays behind, or not known yet. An app that the person left out SHALL be in the group "left out". The numbers of all groups SHALL add up to the apps in the setup, and the heading, the counts, the list and the button SHALL use the same numbers.
+The screen SHALL put each app into one group: ready, not checked, already here, needs a replacement, licence to accept, to look at first, needs the one-time setup, to get yourself, stays behind, or not known yet. An app that the person turned off SHALL be in the group "turned off". The numbers of all groups SHALL add up to the apps in the setup, and the heading, the counts, the list and the button SHALL use the same numbers.
+
+#### Scenario: The person presses a count
+- **WHEN** the person presses the number of a group
+- **THEN** its apps are marked, and a button beside the heading leads to a page with each of them, its reason and what the person can do
 
 #### Scenario: The person chooses a replacement
-- **GIVEN** an app that needs a choice
+- **GIVEN** an app that needs a replacement
 - **WHEN** the person chooses one
 - **THEN** the app moves to "ready" and the heading, the counts and the button change together
 
@@ -64,9 +68,9 @@ What the engine does not know, or could not find out, SHALL read as not known. N
 
 #### Scenario: The look at an app failed
 - **WHEN** the dry run answers `failed` for an app
-- **THEN** the app is in "could not be checked" with the reason, and no text says that it was not installed or is not here
+- **THEN** the app is in "not checked" with the reason, the line below the heading names it and says that the setup tries it all the same, and no text says that it was not installed or is not here
 - **AND** the button counts it while its box is ticked, because the run gets it
-- **AND** "Look again" is there, as the main button when no app is ready
+- **AND** "Check again" is there, as the main button when no app is ready
 
 #### Scenario: The engine does not know an app
 - **WHEN** the outcome of an app is `unknown`
@@ -113,11 +117,20 @@ An app from another source and an app with a place on a network SHALL stand in "
 
 ### Requirement: A choice says what the person gets and loses
 
-For an app without its own version here, the card SHALL name each option with what it is, and with what the person loses, needs and does when the engine says it. It SHALL show the engine's whole note for the chosen option. "Leave it out" SHALL always be an option, and no option SHALL be chosen beforehand, also when there is only one and also in the list of all choices. A licence SHALL only be accepted by the person, app by app.
+For an app without its own version here, the card SHALL name each option with what it is, and with what the person loses, needs and does when the engine says it. It SHALL show the engine's whole note for the chosen option. "Don’t install" SHALL always be an option, and no option SHALL be chosen beforehand, also when there is only one and also in the list of all choices. A licence SHALL only be accepted by the person, app by app.
 
 #### Scenario: Only a part of an app runs here
 - **WHEN** the outcome is `partial`
 - **THEN** the card says "Only part of it runs here" and what is lost
+
+#### Scenario: Only the name of an app fits
+- **WHEN** the engine offers an app and asks whether it is the one that the person had
+- **THEN** the title asks the same, and the reason of the engine stands there before the person chooses
+- **AND** no text says that it is the same app
+
+#### Scenario: The save has only the settings of an app
+- **WHEN** the engine offers the app of settings that the save holds without it
+- **THEN** the reason of the engine stands there before the person chooses, and no other reason beside it
 
 #### Scenario: The option is here already
 - **WHEN** the engine sends `installed` for an option
@@ -131,7 +144,7 @@ For an app without its own version here, the card SHALL name each option with wh
 
 ### Requirement: A person can go through the choices, or see them in one list
 
-"Choose for N apps" SHALL show one app at a time with its options. Leaving SHALL keep every choice, and coming back SHALL start at the first app without one. A list of all choices SHALL show the old app, the options, what is lost and the choice, on one screen.
+"Choose N replacements" SHALL show one app at a time with its options. Leaving SHALL keep every choice, and coming back SHALL start at the first app without one. A list of all choices SHALL show the old app, the options, what is lost and the choice, on one screen.
 
 #### Scenario: The person stops half way
 - **GIVEN** three of ten choices are made
@@ -214,7 +227,7 @@ After a run each app SHALL be installed, waiting for a restart, installed with a
 
 #### Scenario: An app needs a restart
 - **WHEN** an app was installed with `rebootRequired`
-- **THEN** the app and the line at the top say "Restart the computer to finish", and no count calls the app ready to use
+- **THEN** the row of the app says "Restart the computer to finish", and no count calls the app ready to use
 
 #### Scenario: An installer reports a problem, and the app is here
 - **WHEN** an app failed with `addedOnFailure`
@@ -223,6 +236,17 @@ After a run each app SHALL be installed, waiting for a restart, installed with a
 #### Scenario: The person says no to an installer
 - **WHEN** the engine answers `cancelled_by_user` or `user_denied` for an app
 - **THEN** the app reads "Did not get your yes", with the button "Ask again", and is not called failed
+
+#### Scenario: Several things are left
+- **WHEN** an app failed and the settings of another one are not in
+- **THEN** each has a row of its own, with a button that does the next thing
+
+#### Scenario: The person tries one app again
+- **WHEN** the person presses "Try again" in the row of an app
+- **THEN** the row stays in its place and its button shows that it works, while the rest of the result stays as it is
+- **AND** the run gets that app with its settings, and nothing else
+- **AND** the row then goes, or says how it ended this time
+- **AND** when the engine would install another package than the person approved, no run starts and the person sees the setup again
 
 #### Scenario: Nobody knows how an app ended
 - **WHEN** the run was to install an app and its answer does not say how that ended
@@ -234,7 +258,7 @@ The words at the top SHALL NOT say that all is done while an app or a setting fa
 
 #### Scenario: Every app came, and a setting did not
 - **WHEN** the run failed to bring one setting back, or put it back as it was after a problem
-- **THEN** the line below the heading says that some settings did not come back, also while an app is left for the person
+- **THEN** the settings have a row under "Left for you" with the reason, or the line below the heading says that some settings did not come back
 
 #### Scenario: Apps stayed behind
 - **WHEN** the run brought every app that it was to bring, and other apps stay behind or are not known yet
@@ -248,8 +272,17 @@ Everything that the person ticked and that did not come back SHALL be named afte
 #### Scenario: The app of ticked settings is not on this computer
 - **WHEN** the engine passes ticked settings because it did not find their app
 - **THEN** the result names them, and says to install the app, to start it once and to set up again
-- **AND** the line below the heading says that some settings did not come back
 - **AND** when the app is here and only the place of its settings was not found, the sentence says to start the app, and not to install it
+
+#### Scenario: An app has to start once first
+- **WHEN** the engine passes ticked settings because their app was never started
+- **THEN** the row says to open the app once and to close it, and "Put settings in" brings them
+- **AND** no text calls it a failure or a loss
+
+#### Scenario: The app of the settings was open during the run
+- **WHEN** the engine passes ticked settings because their app was open
+- **THEN** the row says to close the app first, and "Try again" brings them
+- **AND** when it is still open, the row says that
 
 #### Scenario: The person left out the app of ticked settings
 - **WHEN** settings had a tick, and the lists of the run left them out with their app

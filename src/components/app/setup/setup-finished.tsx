@@ -29,7 +29,9 @@ import { countRows, LEFT } from './rows';
 import { useSetupCheck } from './setup-check';
 import { BRING_SETTINGS_LABEL, SetupParts, type SetupPartInfo } from './setup-part';
 import { settingsLeft } from './settings-left';
-import { SetupResult, type TryAgain, type TryState } from './setup-result';
+import type { TryAgain, TryState } from './left-for-you';
+import { lookFirst, needsALook } from './look-first';
+import { SetupResult } from './setup-result';
 import { SetupSteps } from './setup-steps';
 import { wayBack } from './way-back';
 
@@ -178,7 +180,7 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
     });
   }
   // The line about these settings has the words of the engine already.
-  const notes = withoutBackendSetup(warnings).filter((warning) => isNews(warning) && !isToldAsLoss(warning, left, [...ranModules, ...ownModules]));
+  const notes = withoutBackendSetup(warnings).filter((warning) => !needsALook(warning) && isNews(warning) && !isToldAsLoss(warning, left, [...ranModules, ...ownModules]));
   if (notes.length > 0) {
     const [first, ...more] = warningTexts({ warnings: notes, actions, moduleNames: fileModuleNames });
     (notes.some((warning) => isInPart(warning, result.staying !== undefined)) ? troubles : facts).push({
@@ -210,6 +212,8 @@ interface SetupFinishedProps {
   /** What there is to say of the versions of settings that came. */
   versions?: readonly VersionNews[];
   moduleNames: ReadonlyMap<string, string>;
+  /** The settings of the setup, with the apps that they belong to. */
+  settings?: ReadonlyArray<{ id: string; owners?: readonly string[] }>;
   fileModuleNames?: Readonly<Record<string, string>>;
   /** Whether a warning of the run says something that the screen does not say in its own place. */
   isNews: (warning: CommandWarning) => boolean;
@@ -253,6 +257,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       rows={rows}
       system={system}
       settings={left.own}
+      looks={lookFirst(result.warnings, { rows, moduleNames: props.moduleNames, settings: props.settings })}
       {...verdictOf(rows, result, props.ranModules, left.rest, props.versions, left.own.length > 0 || left.rest.length < (props.left?.length ?? 0))}
       tries={props.tries}
       onTryAgain={props.onTryAgain}
@@ -266,8 +271,9 @@ export function SetupFinished(props: SetupFinishedProps) {
       onDone={onDone}
       blocked={blocked}
       extra={onVerify && check.button}
+      checked={check.result}
       crowded={setup.state !== 'none' || declinedSetup}
-      reminder={result.showMoveReminder && <p className="mx-auto mt-2 max-w-[920px] text-balance break-words text-center text-[13px] leading-snug text-muted-foreground lg:mt-2.5">Not in a save: your {NOT_IN_A_SAVE}. Copy them before you erase the old computer</p>}
+      reminder={result.showMoveReminder && <p className="mx-auto mt-2 max-w-[920px] text-balance break-words text-center text-[13px] leading-snug text-muted-foreground lg:mt-2.5">Not in a save: your {NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again</p>}
       above={<>
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
         {setup.state !== 'none' && (
@@ -292,7 +298,6 @@ export function SetupFinished(props: SetupFinishedProps) {
         </div>
       )}
       <SetupParts parts={partsOf({ ...props, rest: left.rest }, showDetails)} />
-      {check.result}
     </SetupResult>
   );
 }

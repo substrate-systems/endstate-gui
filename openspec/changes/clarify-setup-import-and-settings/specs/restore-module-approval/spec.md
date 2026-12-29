@@ -17,7 +17,7 @@ When the user turns **Bring the settings** on, the GUI SHALL request a fresh res
 
 #### Scenario: The settings are looked at again
 - **GIVEN** the user unchecked one of two modules, and the preview completed with errors
-- **WHEN** the user presses "Look again"
+- **WHEN** the user presses "Check again"
 - **THEN** the other module is still checked and the first one is still unchecked
 - **AND** a module that the earlier preview did not offer is checked
 

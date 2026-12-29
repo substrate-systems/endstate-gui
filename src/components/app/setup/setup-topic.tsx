@@ -10,7 +10,7 @@ import { SetupList, type RowActions, type SetupListGroup } from './setup-list';
 const TITLES: Partial<Record<Topic, string>> = {
   ready: 'Ready to install', here: 'Already here', unchecked: 'Not checked', look: 'Look at these first', replace: 'Need a replacement', licence: 'Licences to accept', setup: 'Need the one-time setup',
   self: 'Get these yourself', behind: 'These stay behind', absent: 'These stay behind', unknown: 'Not known yet', out: 'Turned off', installed: 'Installed', failed: 'Didn’t install',
-  noyes: 'Did not get your yes', unclear: 'Without an answer', restart: 'Need a restart', flawed: 'Installed with a problem', left: 'Left for you',
+  noyes: 'These wait for your yes', unclear: 'Without an answer', restart: 'Need a restart', flawed: 'Installed with a problem', left: 'Left for you',
 };
 
 /** What a person can do about every app of the list at once stands beside its heading. */

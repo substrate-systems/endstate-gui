@@ -499,7 +499,7 @@ describe('App native profile drag ownership', () => {
     await waitFor(() => expect(invoked().slice(invoked().indexOf('keep_staged_save'))).toContain('list_manifest_files'));
     // What the list says is its own. Nothing takes back that the file was added.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    expect(screen.queryByText(/We couldn't import/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/can’t be opened/)).not.toBeInTheDocument();
     expect(importCommands().filter((command) => !/dir/.test(command))).toEqual(['stage_save_file', 'keep_staged_save']);
   });
 
@@ -537,7 +537,7 @@ describe('App native profile drag ownership', () => {
     saveFileRefusal = { code: 'MANIFEST_PARSE_ERROR', message: 'The stand-in engine does not take this file.', remediation: 'Give the stand-in engine another file.' };
     await dropSaveFile();
 
-    expect(await screen.findByText("We couldn't import “capture.endstate”: The stand-in engine does not take this file. Give the stand-in engine another file.")).toBeInTheDocument();
+    expect(await screen.findByText("“capture.endstate” can’t be opened: The stand-in engine does not take this file. Give the stand-in engine another file.")).toBeInTheDocument();
     expect(importCommands().filter((command) => !/dir/.test(command))).toEqual(['stage_save_file', 'discard_staged_save']);
     expect(saveFileQuestions()).toEqual([['inspect', SAVE_COPY]]);
     expect(screen.queryByTestId('profile-card-capture_1.endstate')).not.toBeInTheDocument();
