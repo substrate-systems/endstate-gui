@@ -148,8 +148,6 @@ jobs:
         run: npm run engine:test-resources
 
       - name: Stage and validate engine resources
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run engine:stage
 
       # The real bundler — MSI + NSIS, updater artifacts off (no signing key

@@ -9,7 +9,7 @@ import test from 'node:test';
 
 import * as installerAudit from './audit-windows-installer.mjs';
 import {
-  PACKAGED_ENGINE_NOTICES, PACKAGED_LICENCES, requiredLicences, stageDescriptions, stageEngineResources, stageLicences, validateEngineResources,
+  PACKAGED_ENGINE_NOTICES, PACKAGED_LICENCES, requiredLicences, requireDescriptions, restoreDescriptions, stageDescriptions, stageEngineResources, stageLicences, validateEngineResources,
 } from './engine-resources.mjs';
 
 const { auditInventory } = installerAudit;
@@ -66,7 +66,8 @@ test('resource staging copies the shipped catalog and excludes captured payloads
 
 test('the packages take the descriptions from the engine release', async (t) => {
   const destination = await mkdtemp(join(tmpdir(), 'endstate-engine-stage-'));
-  t.after(() => rm(destination, { recursive: true, force: true }));
+  const keptRoot = await mkdtemp(join(tmpdir(), 'endstate-engine-kept-'));
+  t.after(() => Promise.all([destination, keptRoot].map((folder) => rm(folder, { recursive: true, force: true }))));
   const file = join(destination, 'catalog', 'app-descriptions.json');
   mkdirSync(join(destination, 'catalog'));
   writeFileSync(file, '{"winget":{"Example.Paint":"Paints"}}');
@@ -79,7 +80,7 @@ test('the packages take the descriptions from the engine release', async (t) => 
     const archive = readFileSync(join(folder, 'endstate-linux-amd64.tar.gz'));
     writeFileSync(join(folder, 'endstate-linux-amd64.tar.gz.sha256'), `${checksum ?? createHash('sha256').update(archive).digest('hex')}  endstate-linux-amd64.tar.gz\n`);
   };
-  const stage = (download) => stageDescriptions({ destinationRoot: destination, engineVersion: '9.9.9', download });
+  const stage = (download) => stageDescriptions({ destinationRoot: destination, engineVersion: '9.9.9', keptRoot, download });
 
   const list = '{"winget":{"Example.Paint":"Paints"},"brew":{"cask:paint":"Paints"}}';
   await assert.rejects(stage(releaseWith(list, '0'.repeat(64))), /checksum/);
@@ -88,6 +89,18 @@ test('the packages take the descriptions from the engine release', async (t) => 
   assert.equal(await readFile(file, 'utf8'), '{"winget":{"Example.Paint":"Paints"}}');
   assert.equal(await stage(releaseWith(list)), 2);
   assert.equal(await readFile(file, 'utf8'), list);
+
+  // The build of the app stages the source again, and the list of the release has to be back after it.
+  const restore = (engineVersion) => restoreDescriptions({ destinationRoot: destination, engineVersion, keptRoot });
+  writeFileSync(file, '{}');
+  assert.equal(await restore('9.9.8'), false);
+  assert.throws(() => requireDescriptions(destination, 2), /package has 0 app descriptions/);
+  assert.equal(await restore('9.9.9'), true);
+  assert.equal(requireDescriptions(destination, 2), 2);
+
+  // A list that failed its check does not stay from an earlier one.
+  await assert.rejects(stage(releaseWith(list, '0'.repeat(64))), /checksum/);
+  assert.equal(await restore('9.9.9'), false);
 });
 
 test('installer inventory rejects a two-executable package', () => {

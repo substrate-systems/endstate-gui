@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
 
 import engineTargets from './engine-target.cjs';
-import { pinnedEngineVersion, requiredLicences, validateEngineResources } from './engine-resources.mjs';
+import { pinnedEngineVersion, requiredLicences, requireDescriptions, validateEngineResources } from './engine-resources.mjs';
 import {
   isMainModule, parseAuditArguments, parseSuccessfulEnvelope, reportAuditResult, run, runCatalogSmokeApply,
   validateCatalogMappingEnvelope, validateScheduleRegistration,
@@ -187,6 +187,7 @@ async function auditArtifact(artifact, { productName, stageRoot, target }) {
   try {
     const root = await extractPackage(artifact, workDirectory);
     const staged = validateEngineResources(stageRoot);
+    requireDescriptions(join(root, 'usr', 'lib', productName, 'engine'));
     const inspection = inspectPackageTree(root, {
       productName,
       sidecarName: target.installed,
@@ -233,6 +234,7 @@ async function auditInstalled({ productName, target }) {
     const sidecar = join('/usr', 'bin', target.installed);
     const engineRoot = join('/usr', 'lib', productName, 'engine');
     const catalogue = validateEngineResources(engineRoot);
+    requireDescriptions(engineRoot);
     const missing = missingLicences(join('/usr', 'lib', productName));
     if (missing.length > 0) return { artifact: sidecar, errors: missing };
     const smoke = await smokePackagedSidecar({ sidecar, engineRoot, workDirectory });

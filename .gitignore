@@ -65,6 +65,8 @@ playwright-report/
 
 # Bundled engine (resolved at build time from sibling repo)
 src-tauri/engine/
+# The app descriptions of the engine release (kept by scripts/engine-resources.mjs)
+src-tauri/engine-release/
 # The licence files of the app and the engine (staged by scripts/engine-resources.mjs)
 src-tauri/licences/
 

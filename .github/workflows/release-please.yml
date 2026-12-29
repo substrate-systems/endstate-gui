@@ -234,8 +234,6 @@ jobs:
         run: npm run engine:test-resources
 
       - name: Stage and validate engine resources
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run engine:stage
 
       # The command that bundle-check runs on a pull request. It gets neither the

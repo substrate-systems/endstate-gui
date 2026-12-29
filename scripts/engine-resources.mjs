@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { cp, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { cp, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const MIN_MODULE_COUNT = 300;
@@ -119,31 +119,71 @@ export async function stageLicences({ sourceRoot, guiRoot, destinationRoot, engi
 const ARCHIVE = 'endstate-linux-amd64.tar.gz';
 const DESCRIPTIONS = 'catalog/app-descriptions.json';
 
-function downloadArchive(version, folder) {
-  execFileSync('gh', ['release', 'download', `v${version}`, '--repo', 'substrate-systems/endstate',
-    '--pattern', ARCHIVE, '--pattern', `${ARCHIVE}.sha256`, '--dir', folder], { stdio: 'inherit' });
+// A package with fewer lines has the short list of the engine's source.
+const MIN_DESCRIPTION_COUNT = 2000;
+
+/** The files of a release are public, so this needs no token: the job that builds a release has one that can write. */
+async function downloadArchive(version, folder) {
+  for (const name of [ARCHIVE, `${ARCHIVE}.sha256`]) {
+    const url = `https://github.com/substrate-systems/endstate/releases/download/v${version}/${name}`;
+    for (let tries = 3; ; tries -= 1) {
+      try {
+        const answer = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+        if (!answer.ok) throw new Error(`${answer.status} ${answer.statusText}`);
+        await writeFile(join(folder, name), Buffer.from(await answer.arrayBuffer()));
+        break;
+      } catch (error) {
+        if (tries === 1) throw new Error(`could not download ${url}: ${error.message}`, { cause: error });
+      }
+    }
+  }
 }
 
-/** The release of the engine has a line for nearly every app. Its source has only those of a few. Returns the number of lines. */
-export async function stageDescriptions({ destinationRoot, engineVersion, download = downloadArchive } = {}) {
+function countDescriptions(file) {
+  const { winget = {}, brew = {} } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  return Object.keys(winget).length + Object.keys(brew).length;
+}
+
+/** Fails for a package without the descriptions of the engine release. */
+export function requireDescriptions(engineRoot, minimum = MIN_DESCRIPTION_COUNT) {
+  const count = countDescriptions(join(engineRoot, DESCRIPTIONS));
+  if (count < minimum) throw new Error(`package has ${count} app descriptions; expected at least ${minimum}`);
+  return count;
+}
+
+const keptDescriptions = (engineVersion, keptRoot) =>
+  join(keptRoot ?? fileURLToPath(new URL('../src-tauri/engine-release', import.meta.url)), engineVersion ?? pinnedEngineVersion(), DESCRIPTIONS);
+
+/** Puts the descriptions that `stageDescriptions` kept into resources that were staged again from the source. */
+export async function restoreDescriptions({ destinationRoot, engineVersion, keptRoot } = {}) {
+  const kept = keptDescriptions(engineVersion, keptRoot);
+  if (!existsSync(kept)) return false;
+  await copyFile(kept, join(destinationRoot, DESCRIPTIONS));
+  return true;
+}
+
+/**
+ * The release of the engine has a line for nearly every app. Its source has only those of a few. Returns the number of
+ * lines. The build of the app stages the source again (scripts/rebuild-engine.cjs), so the list is kept outside of it.
+ */
+export async function stageDescriptions({ destinationRoot, engineVersion, keptRoot, download = downloadArchive } = {}) {
+  const kept = keptDescriptions(engineVersion, keptRoot);
+  await rm(kept, { force: true });
   const work = await mkdtemp(join(tmpdir(), 'endstate-descriptions-'));
   try {
-    download(engineVersion ?? pinnedEngineVersion(), work);
+    await download(engineVersion ?? pinnedEngineVersion(), work);
     const expected = readFileSync(join(work, `${ARCHIVE}.sha256`), 'utf8').trim().split(/\s+/)[0].toLowerCase();
     if (createHash('sha256').update(readFileSync(join(work, ARCHIVE))).digest('hex') !== expected) {
       throw new Error(`the checksum of ${ARCHIVE} is wrong`);
     }
     // In the folder itself, because some versions of tar take the C: of a path for another computer.
     execFileSync('tar', ['-xzf', ARCHIVE, `./${DESCRIPTIONS}`], { cwd: work });
-    const linesOf = (file) => {
-      const { winget = {}, brew = {} } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-      return Object.keys(winget).length + Object.keys(brew).length;
-    };
-    const staged = join(destinationRoot, DESCRIPTIONS);
-    const lines = linesOf(join(work, DESCRIPTIONS));
+    const lines = countDescriptions(join(work, DESCRIPTIONS));
     // A release that was built without the public catalogues carries the short list of the source.
-    if (lines <= linesOf(staged)) throw new Error('the engine release has no descriptions beyond those of its source');
-    await copyFile(join(work, DESCRIPTIONS), staged);
+    if (lines <= countDescriptions(join(destinationRoot, DESCRIPTIONS))) throw new Error('the engine release has no descriptions beyond those of its source');
+    await mkdir(dirname(kept), { recursive: true });
+    await copyFile(join(work, DESCRIPTIONS), kept);
+    await restoreDescriptions({ destinationRoot, engineVersion, keptRoot });
     return lines;
   } finally {
     await rm(work, { recursive: true, force: true });
