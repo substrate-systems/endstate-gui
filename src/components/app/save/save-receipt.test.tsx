@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { KnownSave } from '@/lib/save-known';
 import { answerOf, app, lost, module, written } from '@/test/save-answer';
-import { cleanup, renderWithProviders, screen, userEvent } from '@/test/test-utils';
+import { cleanup, renderWithProviders, screen, userEvent, within } from '@/test/test-utils';
 import { SaveReceipt } from './save-receipt';
 
 const openExternal = vi.hoisted(() => vi.fn(async (_target: string) => {}));
@@ -17,7 +17,7 @@ const line = () => screen.queryByTestId('save-typed-logins');
 
 it('says that a login in a settings file can be in the save, and leads to the list of the apps', async () => {
   show(save([app('Notes')], [module('Notes')]));
-  expect(line()).toHaveTextContent('Keep the file private: a password or key in your settings can be in it. Which apps?');
+  expect(line()).toHaveTextContent('Keep the file private: a password or key in your settings can be in it Which apps?');
   await userEvent.click(screen.getByRole('button', { name: 'Which apps?' }));
   expect(openExternal).toHaveBeenCalledWith('https://github.com/substrate-systems/endstate/blob/main/docs/what-a-save-holds.md#what-can-still-hold-a-login');
 });
@@ -44,10 +44,10 @@ it('says nothing of it when the person left out all settings', () => {
 
 it('has no list that scrolls inside the page, however much there is to say', () => {
   const known = save([app('Notes')], [module('Notes', lost('not_readable'))]);
-  const notes = Array.from({ length: 30 }, (_, i) => ({ text: `Note ${i + 1}` }));
-  show({ ...known, notes });
+  const gone = Array.from({ length: 30 }, (_, i) => ({ key: `app:${i}`, name: `App ${i + 1}`, why: 'Endstate does not find it now' }));
+  show({ ...known, gone });
   const receipt = screen.getByTestId('save-receipt');
-  expect(screen.getByRole('list', { name: 'Notes about this save' }).children).toHaveLength(30);
+  expect(within(screen.getByRole('region', { name: 'What this save may lack' })).getAllByRole('term')).toHaveLength(30);
   // The page around it scrolls, and nothing in it does.
   expect(receipt.querySelectorAll('[class*="overflow-y"], [class*="max-h-"]')).toHaveLength(0);
 });

@@ -202,14 +202,14 @@ describe('files that a save only keeps', () => {
   it('are no loss when the person left them out, and another file is', () => {
     const table = after(without(), file(5));
     expect(table).toMatchObject({ whole: true, gone: [], missing: [] });
-    expect(table.rows.find(({ name }) => name === 'Notes')).toMatchObject({ settings: 'in', amount: '5 files', remarks: ['You left them out.'] });
+    expect(table.rows.find(({ name }) => name === 'Notes')).toMatchObject({ settings: 'in', amount: '5 files and folders', remarks: ['You left them out.'] });
     for (const files of [4, 0]) expect(after(without(), file(files)).whole).toBe(false);
   });
 
   it('have one note on the card, and it follows the switch', () => {
     const row = (table: ReturnType<typeof without>) => whatIsKnown(table).rows.find(({ name }) => name === 'Notes');
     expect(row(tableOf(seen, leaving(look)))).toMatchObject({ remarks: [], kept: { on: true, note: 'The save keeps them for you.' } });
-    expect(row(without())).toMatchObject({ remarks: [], kept: { on: false, note: expect.stringMatching(/^This save will not have them/) } });
+    expect(row(without())).toMatchObject({ remarks: [], kept: { on: false, note: expect.stringMatching(/^A daily upload to your backup/) } });
     expect(row(without('Settings of Notes'))!.kept).toBeNull();
   });
 

@@ -26,7 +26,7 @@ import { ManageScreen } from './manage-screen';
 
 /**
  * What happens more often in a walk, so that a few walks reach the rare sentences too. `calm`: nearly everything is
- * as in the save. `kept`: the newest save has most of the changes. `auto`: "Save what changed" is on. `foreign`: the
+ * as in the save. `kept`: the newest save has most of the changes. `auto`: "Keep it up to date" is on. `foreign`: the
  * save is from elsewhere, and few of its apps are here. `restarts` and `repeats`: every app can be updated, and most
  * updates need one. `rare`: a computer of the list below.
  */
@@ -317,7 +317,7 @@ async function walk(seed: number, play?: Play) {
 
   function judgeDoor() {
     const door = document.querySelector<HTMLElement>('[data-testid=intent-manage]')!;
-    judge('door', [door.querySelector('#door-manage-chip')?.textContent, ...all('#door-manage-note p', door).map((one) => one.textContent)]
+    judge('door', ['#door-manage-more', '#door-manage-spoken'].map((part) => door.querySelector(part)?.textContent)
       .map((text) => text ?? undefined));
   }
 
@@ -796,7 +796,7 @@ const PLAYS: Play[] = [
     { world: { apps: appsWith(CURRENT), save, keeps: false } },
     { world: { apps: appsWith({ here: false, waits: true }), save, keeps: false } },
   ]),
-  // "Save what changed" is on, and each app that it leaves out has another reason.
+  // "Keep it up to date" is on, and each app that it leaves out has another reason.
   ...(['on', 'fails'] as const).map((auto): Play => ({ world: { apps: appsWith({ base: '0.5', saved: '0.5' }, { ...NEW, asks: 'may_be_left_out' }, { base: '0.5', saved: '0.5', asks: 'undone' }, { base: '0.5', saved: '0.5', held: true }), auto, newEntries: 1 } })),
   // A restart that is due, that may be, and an update that was cut off.
   ...[false, true].map((noStartTime): Play => ({ world: { apps: appsWith({ waits: true }, { waits: true, ...CURRENT }, {}), noStartTime, cutOff: { app: appNo(2), since: '2031-05-04T08:00:00Z' } }, steps: ['away', 'all'], runs: [{ ends: [UPDATED] }] })),
@@ -826,6 +826,8 @@ const PLAYS: Play[] = [
   { world: { apps: appsWith({ ...CURRENT, base: '0.5' }, { here: false }, { ...CURRENT, base: undefined }) } },
   { world: { apps: appsWith({ here: false, waits: true, leftOut: true }) } },
   { world: { apps: appsWith({ here: false }), save: 'none' } },
+  // Back on the start screen, with updates and no restart: the door has the number.
+  { world: { apps: appsWith({}, {}) }, steps: ['away'] },
 ];
 
 beforeEach(() => {

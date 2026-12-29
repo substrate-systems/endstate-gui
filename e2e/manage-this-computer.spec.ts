@@ -81,8 +81,8 @@ test('offers a save before the first one', async ({ page }) => {
 
 test('leads from the changes of the daily check to the apps', async ({ page }) => {
   await start(page, 'check_found');
-  const lines = page.getByTestId('schedule-notices').getByRole('listitem');
-  await expect(lines).toHaveText([/The daily check found 3 changes/, /Sign in required to upload/]);
+  const lines = page.getByTestId('start-lines').getByRole('listitem');
+  await expect(lines).toHaveText([/The daily check found 3 changes/, /Sign in to upload your save/]);
   await lines.first().getByRole('button', { name: 'See them' }).click();
   await expect(title(page)).toHaveText('7 apps can be updated');
 });

@@ -82,10 +82,10 @@ if (process.env.DEMO_WITH_CAPTURE === '1') {
   // streaming real detections, then return — the setup flow is the main act.
   await page.getByRole('button', { name: /Save this computer/i }).click();
   // The scan starts by itself when the screen opens.
-  await page.getByText('Finding your apps').waitFor({ timeout: 30_000 });
+  await page.getByRole('heading', { name: /^(Finding your apps|Looking at this computer)$/ }).waitFor({ timeout: 30_000 });
   // Let the whole real scan play out, then dwell on the results and walk
   // them as a list — the found apps with their settings are the payoff.
-  await page.getByRole('button', { name: 'Save', exact: true }).waitFor({ timeout: 180_000 });
+  await page.getByRole('heading', { name: /^Save \d/ }).waitFor({ timeout: 180_000 });
   await hold(1_200);
   await page.getByRole('button', { name: 'List', exact: true }).click();
   await page.locator('[data-app]').first().hover();

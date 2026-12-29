@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { AppChange, OfferedUpdate, ScanAnswer, ScannedApp, UncheckedApp, UpdatesAnswer } from './manage-answer';
 import { appKey } from './answer-shape';
 import { whatIsKnown, type KeptSaves, type Known, type LookForUpdates, type Looked } from './manage-known';
-import { changeSentence, cutOffLine, filterRows, groupRows, groupTitle, headingFor, installerLine, keepingSentence, leftOutOf, notLookedAtLine, notReadLine, restartLine, rowNote, spokenRow, updateSentence } from './manage-model';
+import { changeSentence, cutOffLine, filterRows, groupRows, groupTitle, headingFor, installerLine, keepingSentence, leftOutOf, momentOf, notLookedAtLine, notReadLine, restartLine, restartOnDoor, rowNote, spokenRow, updateSentence } from './manage-model';
 import type { SaveChange } from './saves-answer';
 
 const NOW = new Date('2031-05-20T12:00:00Z');
@@ -491,11 +491,18 @@ describe('the words of one app', () => {
     expect(groupRows(known, 'restart', filterRows(known.rows, 'restart', '')).map(groupTitle)).toEqual(['Need a restart, 2']);
   });
 
+  it('home-waiting: says a restart in a few words on the door, and nothing without one', () => {
+    const known = know({ ...scan([app('A', { change: 'same' }), app('B', { change: 'same' })]), ...dueFor('A', 'B') }, found());
+    expect(restartOnDoor(known)).toBe('Restart to finish 2 updates');
+    expect(restartOnDoor(know(scan([app('A', { change: 'same' })]), found()))).toBeNull();
+  });
+
   it('says that a restart may be needed when the engine cannot tell whether it is over', () => {
     const known = know({ ...scan([app('A', { change: 'same' }), app('B', { change: 'same' })]), ...maybeFor('A', 'B') }, found({ updates: [offer('A', { available: '3.0' })] }));
     const [offered, other] = known.rows;
     expect(headingFor(known, { filter: 'all', query: '', now: NOW })).toMatchObject({ title: '1 app can be updated', due: 'A restart may still be needed' });
     expect(restartLine(known)).toBe('A restart may still be needed');
+    expect(restartOnDoor(known)).toBe('A restart may still be needed');
     expect([offered, other].map(rowNote)).toEqual(['New version, may need a restart', 'May need a restart']);
     expect(spokenRow(offered)).toBe('A, can be updated, may need a restart');
     expect(updateSentence(offered)).toBe('Version 3.0 is out. A restart may still be needed.');
@@ -679,4 +686,10 @@ describe('the changes and the save that the engine keeps', () => {
     expect(heading(answer, found(), {}, kept([], [], { refresh: { status: 'computer_unknown', notSaved: [] } })))
       .toMatchObject({ sub: 'Endstate cannot tell whether your save is of this computer. Save again to see changes.', action: 'save' });
   });
+});
+
+it('names a moment by its day, unless it is today', () => {
+  const now = new Date(2026, 1, 14, 18, 0);
+  expect(momentOf(new Date(2026, 1, 14, 14, 2).toISOString(), now)).toBe('today at 14:02');
+  expect(momentOf(new Date(2026, 1, 12, 9, 5).toISOString(), now)).toBe('on 12 Feb at 09:05');
 });

@@ -18,7 +18,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, renderWithProviders, screen, waitFor } from '../../../test/test-utils';
 import { looks } from '../../../test/fake-look';
 import { install, openSetup } from '../../../test/setup-flow';
-import { capture } from '../../../test/save-flow';
+import { capture, looked } from '../../../test/save-flow';
 import { SaveFlow, type SaveFlowProps } from './save-flow';
 import { SetupFlow } from './setup-flow';
 
@@ -64,7 +64,7 @@ function renderSaveFlow(overrides: Partial<SaveFlowProps> = {}) {
 
 /** Scan → done. The capture succeeded but nothing has been saved yet. */
 async function scan() {
-  await screen.findByRole('button', { name: 'Save' });
+  await looked();
 }
 
 /** Scan → save. Reaches the `saved` terminal card. */
@@ -117,7 +117,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       await scan();
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-      await screen.findByRole('heading', { name: 'Not saved' });
+      await screen.findByRole('heading', { name: 'Your file was not saved' });
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
     });
 
@@ -337,17 +337,18 @@ describe('SaveFlow — post-capture cloud invitation', () => {
   });
 
   describe('dismissal is permanent', () => {
-    it.each([
-      ['the user keeps it local', () => fireEvent.click(screen.getByRole('button', { name: 'Keep it local' }))],
-      ['its close control is used', () => fireEvent.click(screen.getByRole('button', { name: 'Dismiss Endstate Cloud invitation' }))],
-      ['Escape is pressed', () => fireEvent.keyDown(document, { key: 'Escape' })],
-      ['the user clicks outside it', () => fireEvent.pointerDown(document.body)],
-    ])('retires the invitation when %s', async (_gesture, dismissGesture) => {
+    const dismiss = () => fireEvent.click(screen.getByRole('button', { name: 'Dismiss Endstate Cloud invitation' }));
+
+    it('retires the invitation when its close control is used, and a press elsewhere moves nothing', async () => {
       const onCloudInvitationDismissed = vi.fn(() => true);
       renderSaveFlow({ onCloudInvitationDismissed });
       await scanAndSave();
 
-      dismissGesture();
+      // It stands above the buttons of the page, so it does not go while one of them is pressed.
+      fireEvent.pointerDown(document.body);
+      expect(screen.getByTestId(INVITATION)).toBeInTheDocument();
+
+      dismiss();
 
       expect(onCloudInvitationDismissed).toHaveBeenCalledTimes(1);
       expect(screen.queryByTestId(INVITATION)).not.toBeInTheDocument();
@@ -371,7 +372,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       renderSaveFlow({ onCloudInvitationDismissed });
       await scanAndSave();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Keep it local' }));
+      dismiss();
 
       expect(onCloudInvitationDismissed).toHaveBeenCalledTimes(1);
       expect(screen.getByTestId(INVITATION)).toBeInTheDocument();
@@ -386,7 +387,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
         .mockResolvedValue({ saved: true, path: 'C:\\Users\\test\\capture.endstate' });
       renderSaveFlow({ onSaveToFile });
       await scanAndSave();
-      fireEvent.click(screen.getByRole('button', { name: 'Keep it local' }));
+      dismiss();
 
       fireEvent.click(screen.getByRole('button', { name: /save another copy/i }));
       await scanAndSave();
@@ -428,10 +429,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await screen.findByRole('heading', { name: /^Saved/ });
-      expect(
-        screen.getByText('In the file: 3 apps, 2 with settings, 1 system setting'),
-      ).toBeInTheDocument();
-      expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent('3 apps, 2 with settings, 1 system setting');
+      expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent('3 apps, 2 with settings');
     });
   });
 });

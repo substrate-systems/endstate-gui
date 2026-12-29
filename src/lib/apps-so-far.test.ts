@@ -13,13 +13,13 @@ const SO_FAR = { all: false };
 const ALL = { all: true };
 
 describe('the apps while the engine looks', () => {
-  it('stand as the last look had them, with its time, until the engine names one', () => {
+  it('save-looking-again: stand as the last look had them, with its time, and light up one after the other', () => {
     const before = appsSoFar(LAST, new Map(), [], SO_FAR);
     expect(looks(before)).toEqual(['Mail wait', 'Notes wait', 'Paint wait']);
     expect(before).toMatchObject({ found: null, newest: null, from: LAST.at, slots: 3 });
     const after = appsSoFar(LAST, new Map(), found('Notes', 'Zip'), ALL);
     expect(looks(after)).toEqual(['Mail wait', 'Notes plain', 'Paint wait', 'Zip plain']);
-    expect(after).toMatchObject({ found: 2, from: null });
+    expect(after).toMatchObject({ found: 2, again: 1, from: LAST.at });
   });
 
   it('light up together when the engine names several, and the last one is marked while it goes on', () => {

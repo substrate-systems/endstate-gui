@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   friendlyBackupError,
   isNetworkErrorCode,
+  isStorageFull,
   type FriendlyBackupErrorCtaAction,
 } from './backup-errors';
 import { BackupCommandError } from './backup-bridge';
@@ -258,4 +259,9 @@ describe('isNetworkErrorCode', () => {
     expect(isNetworkErrorCode(undefined)).toBe(false);
     expect(isNetworkErrorCode('SOMETHING_ELSE')).toBe(false);
   });
+});
+
+it('knows a copy that was refused because there is no room, and nothing else as that', () => {
+  expect(isStorageFull(new BackupCommandError({ code: 'STORAGE_QUOTA_EXCEEDED', message: 'no room' }))).toBe(true);
+  for (const other of [new BackupCommandError({ code: 'BACKEND_UNREACHABLE', message: 'offline' }), new Error('STORAGE_QUOTA_EXCEEDED'), null]) expect(isStorageFull(other)).toBe(false);
 });

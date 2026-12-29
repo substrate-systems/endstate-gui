@@ -6,15 +6,19 @@ const ofSystem = (words: string) => new Error(`Tauri invoke failed for 'copy_fil
 
 describe('why a save was not written', () => {
   it.each([
-    ['Failed to copy the save: Es steht nicht genug Speicherplatz auf dem Datenträger zur Verfügung. (os error 112)', 'Not saved, the disk is full', true],
-    ['Failed to copy the save: No space left on device (os error 28)', 'Not saved, the disk is full', true],
-    ['Failed to create destination directory: Access is denied. (os error 5)', 'Not saved', true],
-    ['Failed to copy the save: Permission denied (os error 13)', 'Not saved', true],
-    ['Failed to copy the save: The device is not ready. (os error 21)', 'Not saved', false],
+    ['Failed to copy the save: Es steht nicht genug Speicherplatz auf dem Datenträger zur Verfügung. (os error 112)', 'Your file was not saved', true],
+    ['Failed to copy the save: No space left on device (os error 28)', 'Your file was not saved', true],
+    ['Failed to create destination directory: Access is denied. (os error 5)', 'Your file was not saved', true],
+    ['Failed to copy the save: Permission denied (os error 13)', 'Your file was not saved', true],
+    ['Failed to copy the save: The device is not ready. (os error 21)', 'Your file was not saved', false],
   ])('comes from the number of the system: %s', (words, title, elsewhere) => {
     const failure = saveFailure(ofSystem(words));
     expect(failure).toMatchObject({ title, elsewhere });
     expect(failure.message).not.toMatch(/os error|copy_file|Failed to|Speicherplatz/);
+  });
+
+  it('says that the disk is full, and that another place helps', () => {
+    expect(saveFailure(ofSystem('No space left on device (os error 28)'))).toMatchObject({ message: 'The disk is full. Make room on it, or choose another place. Nothing is lost', elsewhere: true });
   });
 
   it('has no words of the system when its number is not known', () => {

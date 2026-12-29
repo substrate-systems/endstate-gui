@@ -448,7 +448,7 @@ describe('the run', () => {
       await press('Check again');
     }
     await waitFor(() => expect(onChecked).toHaveBeenLastCalledWith(expect.objectContaining({ count: 0 })));
-    expect(onRestarts).toHaveBeenLastCalledWith('Restart the computer to finish 1 update');
+    expect(onRestarts).toHaveBeenLastCalledWith('Restart to finish 1 update');
   });
 
   it('has the restart of an earlier run in the overview, and not in the results of the next run', async () => {
@@ -461,7 +461,7 @@ describe('the run', () => {
     await heading('Restart the computer to finish 1 update');
     await press('Done');
     await heading('6 apps can be updated');
-    await waitFor(() => expect(onRestarts).toHaveBeenLastCalledWith('Restart the computer to finish 1 update'));
+    await waitFor(() => expect(onRestarts).toHaveBeenLastCalledWith('Restart to finish 1 update'));
 
     globals.__ENDSTATE_E2E_UPDATES__ = 'work';
     globals.__ENDSTATE_E2E_STEPS__ = true;
@@ -476,7 +476,7 @@ describe('the run', () => {
     expect(screen.getByTestId('manage-screen')).not.toHaveTextContent(/restart/i);
     await press('Done');
     await heading('Restart the computer to finish 1 update');
-    expect(onRestarts).toHaveBeenLastCalledWith('Restart the computer to finish 1 update');
+    expect(onRestarts).toHaveBeenLastCalledWith('Restart to finish 1 update');
   });
 
   it('says of the save what is true of the list below, also after a repeat', async () => {
@@ -554,7 +554,7 @@ describe('the run', () => {
     expect(tile('Cedar Notes').querySelector('[class*=rotate]')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Update \d/ })).not.toBeInTheDocument();
     expect(onChecked).toHaveBeenLastCalledWith(expect.objectContaining({ count: 0 }));
-    expect(onRestarts).toHaveBeenLastCalledWith('Restart the computer to finish 1 update');
+    expect(onRestarts).toHaveBeenLastCalledWith('Restart to finish 1 update');
     await userEvent.click(tile('Cedar Notes'));
     const card = screen.getByRole('dialog');
     expect(card).toHaveTextContent('Version 40.0 waits for a restart of the computer');
@@ -564,7 +564,7 @@ describe('the run', () => {
   it('knows a restart that was due before Endstate was opened, and picks the app for no update', async () => {
     const { onRestarts, onChecked } = open('work', { scene: 'restart_due' });
     await heading('6 apps can be updated');
-    expect(onRestarts).toHaveBeenLastCalledWith('Restart the computer to finish 1 update');
+    expect(onRestarts).toHaveBeenLastCalledWith('Restart to finish 1 update');
     expect(onChecked).toHaveBeenLastCalledWith(expect.objectContaining({ count: 6 }));
     await press('Pick several');
     await heading('Pick some apps');

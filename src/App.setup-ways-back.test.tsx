@@ -182,21 +182,21 @@ it('keeps the choices when an undo from the list of commands changed nothing', a
   expect(screen.getByRole('switch', { name: 'Bring the settings' })).toBeChecked();
 });
 
-it('leads back from the first screen to a setup that ran, until the person ends it', async () => {
+it('home-waiting: leads back from the first screen to a setup that ran, until the person ends it', async () => {
   const user = await openSetup(App);
   await user.click(startButton());
   const done = await screen.findByRole('button', { name: 'Done' });
   const title = screen.getByRole('heading', { level: 1 }).textContent;
 
   await user.click(back());
-  const bar = await screen.findByTestId('carry-on');
-  expect(bar).toHaveTextContent(/^Carry on with \S.*2 installed/);
-  await user.click(bar);
+  // Nothing of it waits for a choice, so there is nothing to carry on with.
+  const door = await screen.findByRole('button', { name: 'Set up this computer Results ready' });
+  expect(screen.queryByTestId('carry-on')).toBeNull();
+  await user.click(door);
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title!);
 
   await user.click(done);
-  expect(await screen.findByTestId('intent-setup')).toBeVisible();
-  expect(screen.queryByTestId('carry-on')).toBeNull();
+  expect(await screen.findByRole('button', { name: 'Set up this computer' })).toBeVisible();
   await user.click(screen.getByTestId('intent-setup'));
   expect(await screen.findByRole('heading', { name: 'Set up from what?' })).toBeVisible();
 });

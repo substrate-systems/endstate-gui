@@ -14,7 +14,7 @@ it('counts an app with settings once, whatever module or preference brings them'
   await openSave({ onStartCapture: vi.fn().mockResolvedValue(result) });
   expect(screen.getByRole('button', { name: /3\s*with settings/ })).toBeVisible();
   const card = openApp('Notes');
-  expect(card.getByText('3 files, 3 preferences')).toBeVisible();
+  expect(card.getByText('3 files and folders, 3 preferences')).toBeVisible();
   closeCard();
   expect(screen.queryByText('editor.fontSize')).toBeNull();
 });
@@ -25,7 +25,7 @@ it('says that the engine names no app for some settings, and not that an app is 
   expect(screen.getByRole('button', { name: /1\s*group of settings/ })).toBeVisible();
   const card = openApp('Settings of Studio');
   expect(card.getByText('Not known. Endstate names no app of this list.')).toBeVisible();
-  expect(card.getByText('2 files')).toBeVisible();
+  expect(card.getByText('2 files and folders')).toBeVisible();
 });
 
 describe('SaveFlow completion', () => {

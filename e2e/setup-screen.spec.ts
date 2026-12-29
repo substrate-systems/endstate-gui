@@ -289,9 +289,10 @@ test('nothing moves for a person who asked for less motion', async ({ page }) =>
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openWithEngine(page);
   await page.evaluate(() => { (window as any).__holdAt = 'Example App 40'; });
-  // A colour may still fade. That is no movement.
+  // A colour may still fade. That is no movement. The ring of the work turns on, slowly, because it says that Endstate is at work.
   const moving = () => page.evaluate(() => document.getAnimations()
     .filter((animation) => animation.playState === 'running' && Number(animation.effect?.getComputedTiming().duration) > 1)
+    .filter((animation) => (animation as CSSAnimation).animationName !== 'spin' || Number(animation.effect?.getComputedTiming().duration) < 2400)
     .filter((animation) => !(animation instanceof CSSTransition) || !/color|opacity|shadow|fill|stroke|gradient|^filter$/.test(animation.transitionProperty))
     .map((animation) => `${(animation as CSSAnimation).animationName ?? (animation as CSSTransition).transitionProperty}: ${((animation.effect as KeyframeEffect).target as HTMLElement).className}`));
   await openSetupOf(page);

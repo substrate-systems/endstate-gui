@@ -120,6 +120,7 @@ test('a save without an app comes from its own capture', async ({ page }) => {
   await leaveOut(page, 'Example App 2');
   await saveCapture(page);
   await expect(page.getByTestId('save-receipt-contents')).toHaveText('2 apps');
+  await page.getByRole('button', { name: 'What else?' }).click();
   await expect(page.getByText('You left out 1')).toBeVisible();
   expect(walk.captures()).toHaveLength(2);
   expect(listOf(walk.captures()[1], '--exclude')).toEqual(['winget:Example.App2']);
@@ -127,19 +128,23 @@ test('a save without an app comes from its own capture', async ({ page }) => {
 });
 
 for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) {
-  test(`the buttons of the receipt cover no line that has the focus at ${size.width} by ${size.height}`, async ({ page }) => {
+  test(`the buttons of the receipt cover nothing that has the focus at ${size.width} by ${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
     await openSave(page, lockedWith(30), { native: true });
     await leaveOut(page, 'Example App 2');
+    // Settings without an app are missing too, and no row says that.
     await saveCapture(page, 'Saved, but not everything');
     await expect(page.getByTestId('save-receipt-name')).toBeVisible();
-    const line = page.locator('summary, button').filter({ hasText: 'You left out 1' });
-    const buttons = page.getByTestId('step-buttons');
+    const last = page.getByRole('button', { name: 'What else?' });
     await page.getByRole('heading', { level: 1 }).focus();
-    for (let i = 0; i < 8 && !await line.evaluate((element) => element === document.activeElement); i++) await page.keyboard.press('Tab');
-    await expect(line).toBeFocused();
-    const [its, theirs] = [(await line.boundingBox())!, (await buttons.boundingBox())!];
-    expect(its.y + its.height).toBeLessThanOrEqual(theirs.y);
+    for (let i = 0; i < 20 && !await last.evaluate((element) => element === document.activeElement); i++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => {
+        const { left, top, width, height } = document.activeElement!.getBoundingClientRect();
+        return document.activeElement!.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      })).toBe(true);
+    }
+    await expect(last).toBeFocused();
   });
 }
 
@@ -170,7 +175,7 @@ test('a name that is taken is never written over without a word', async ({ page 
   await openSave(page, windowsWith(numbered(3)), { native: true });
   await page.getByRole('textbox', { name: 'Name of the file' }).fill('laptop');
   await saveButton(page).click();
-  await expect(page.getByText('laptop.endstate is already there')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'laptop is already there' })).toBeVisible();
   expect(await copies(page)).toEqual([]);
   // The keyboard goes on from here, with the answer that writes over nothing.
   await expect(page.getByRole('button', { name: 'Keep both' })).toBeFocused();

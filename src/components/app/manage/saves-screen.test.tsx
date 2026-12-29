@@ -154,9 +154,9 @@ describe('the panel "Daily check"', () => {
     await says('7 apps can be updated', /./);
     await press('Daily check');
     const panel = screen.getByRole('dialog', { name: 'Daily check' });
-    const theSwitch = within(panel).getByRole('switch', { name: 'Save what changed' });
+    const theSwitch = within(panel).getByRole('switch', { name: 'Keep it up to date' });
     expect(theSwitch).toBeChecked();
-    expect(theSwitch).toHaveAccessibleDescription('Settings are saved when you save by hand');
+    expect(theSwitch).toHaveAccessibleDescription('Versions, and apps you add. Settings only when you save');
     expect(within(panel).getAllByRole('switch')).toHaveLength(1);
     await userEvent.click(theSwitch);
     expect(onChange).toHaveBeenCalledWith(false);

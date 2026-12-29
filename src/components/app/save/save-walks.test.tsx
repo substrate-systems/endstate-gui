@@ -1,6 +1,5 @@
-import { fireEvent } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { alertText, backToTiles, button, card, flip, lines, lookAgain, offers, receipt, save, tiles } from '@/test/save-page';
+import { alertText, backToTiles, button, card, flip, lines, lookAgain, offers, pressLine, receipt, save, tiles } from '@/test/save-page';
 import type { Computer, Settings } from '@/test/save-engine/stand-in';
 import { openOn } from '@/test/save-engine/walk';
 
@@ -82,7 +81,7 @@ describe('a choice stays with its app', () => {
     // Its settings stand on their own now, and the person left out only the app.
     expect(tiles().get('Settings of Example Editor')).toMatchObject({ isIn: true });
     expect(lines()).toContain('Settings of Example Editor are in the save now. Before, they were left out with Example Editor.');
-    fireEvent.click(button('Leave them out')!);
+    pressLine(/^Leave them out$/);
     expect(tiles().get('Settings of Example Editor')).toMatchObject({ isIn: false });
     expect(await save()).toBe(true);
     expect(last(walk.sent)).toEqual(['apps.example-editor']);

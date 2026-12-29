@@ -52,7 +52,7 @@ export const titleOf = (session) => session.read(`${HELPERS} const title = all('
 const statusOf = (session) => session.read(`${HELPERS} return all('[role=status]').map((element) => flat(element.textContent)).join(' | ');`);
 
 // The headings of a page on which the app gave up.
-const STOPPED = /went wrong|Nothing was done|couldn.t look|could not look|did not finish|^Not saved/i;
+const STOPPED = /went wrong|Nothing was done|couldn.t look|could not look|did not finish|was not saved/i;
 const stopped = async (session) => Object.assign(new Error(`the app says: ${(await session.pageText()).slice(0, 1500)}`), { final: true });
 
 // Waits for one of the headings, and ends at once at one that says that the app stopped.

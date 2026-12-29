@@ -165,9 +165,12 @@ for (const [width, height] of [[800, 600], [1152, 752]] as const) {
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(title(page)).toHaveText('6 apps can be updated');
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('manage-update-count')).toContainText('6 apps can be updated');
-    await expect(page.getByTestId('intent-manage')).toBeInViewport({ ratio: 1 });
+    // The restart is the next step, so it stands in the place of the number until Endstate starts again.
+    await expect(page.getByTestId('intent-manage').getByText('Restart to finish 1 update')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('manage-update-count')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    await page.reload();
+    await expect(page.getByTestId('manage-update-count')).toContainText('6 apps can be updated');
   });
 
   test(`says a restart that is due on the start screen at ${width} by ${height}`, async ({ page }) => {
@@ -179,7 +182,7 @@ for (const [width, height] of [[800, 600], [1152, 752]] as const) {
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(title(page)).toHaveText('Restart the computer to finish 1 update');
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('intent-manage').getByText('Restart the computer to finish 1 update')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('intent-manage').getByText('Restart to finish 1 update')).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('manage-update-count')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
     // The app still knows it when the person comes back.

@@ -1,6 +1,6 @@
-import { fireEvent } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { alertText, backToTiles, button, card, flip, forgetWaiting, lines, lookAgain, receipt, save, tiles } from '@/test/save-page';
+import { screen, within } from '@/test/test-utils';
+import { alertText, backToTiles, button, card, flip, forgetWaiting, lineButtons, lines, lookAgain, pressLine, receipt, save, tiles } from '@/test/save-page';
 import type { Answer, Computer, Listed } from '@/test/save-engine/stand-in';
 import { openOn, standIn, type Engine } from '@/test/save-engine/walk';
 
@@ -14,13 +14,14 @@ const linux = (names: string[], there: string[] = [], more: Partial<Computer> = 
 const STUDIO = { apt: ['example-studio'] };
 /** A look with nothing unread has no button for it, so the person comes to it through a refused save. */
 const next = async () => { if (!button('Look again')) { expect(await save()).toBe(false); expect(alertText()).toMatch(/have changed|here again/); } await lookAgain(); };
-const press = (name: string) => fireEvent.click(button(name)!);
+/** The button of a line, also of one behind the button with the notes. */
+const press = (name: string) => expect(pressLine(new RegExp(`^${name}$`))).toBeDefined();
 
 describe('a wanted thing that is gone at the next look', () => {
   const all = linux(['Mail', 'Notes', 'Suite', 'Paint'], ['notes']);
   const LOST = 'Endstate found Example Notes and its settings before';
 
-  it('is named on the board and on the receipt, until the person says that it is right', async () => {
+  it('save-gone: is named on the board and on the receipt, until the person says that it is right', async () => {
     const walk = await openOn(all, standIn);
     flip('Example Paint');
     walk.change(linux(['Mail', 'Suite']));
@@ -64,6 +65,20 @@ describe('a wanted thing that is gone at the next look', () => {
     walk.change(linux([]));
     await next();
     expect(lines()).toEqual(['Endstate found Example Notes and Example Mail before, and does not find them now']);
+  });
+
+  it('stands below the title with the first names and a new look, and with all names behind the notes', async () => {
+    const names = ['Mail', 'Notes', 'Paint', 'Radio', 'Suite'];
+    const walk = await openOn(linux([...names, 'Tool'], [], { fails: ['apt'] }), standIn);
+    walk.change(linux(['Tool'], [], { fails: ['apt'] }));
+    await next();
+    const [lead] = screen.getAllByRole('note');
+    expect(lead).toHaveTextContent('Endstate found Example Mail, Example Notes and 3 more before, and does not find them now');
+    expect(within(lead).getByRole('button', { name: 'Look again' })).toBeVisible();
+    const all = 'Endstate found Example Mail, Example Notes, Example Paint, Example Radio and Example Suite before, and does not find them now';
+    expect(lineButtons()).toMatchObject({ [all]: 'That’s right' });
+    press('That’s right');
+    expect(lines().join()).not.toContain('Example Mail');
   });
 
   it('is what the person takes back while it is not here', async () => {
@@ -208,7 +223,7 @@ it('keeps the choice for each group of settings when their app is found', async 
   walk.change(all);
   await next();
   expect(tiles().get('Example Suite')).toMatchObject({ isIn: true, note: 'with some settings' });
-  expect(card('Example Suite')).toMatchObject({ settings: 'some', amount: ', Some of them, 1 file' });
+  expect(card('Example Suite')).toMatchObject({ settings: 'some', amount: 'Some of them, 1 file or folder' });
   expect(await save()).toBe(true);
   expect(walk.sent[walk.sent.length - 1]).toEqual(['apps.example-suite']);
   expect(receipt()).toMatchObject({ leftOut: ['Some settings of Example Suite'], gone: {}, missing: {}, hasTick: true });
@@ -216,7 +231,7 @@ it('keeps the choice for each group of settings when their app is found', async 
   // The first press brings the rest, the next one leaves all of them out.
   await backToTiles();
   card('Example Suite', 'settings');
-  expect(card('Example Suite')).toMatchObject({ settings: true, amount: '3 files, 1 preference' });
+  expect(card('Example Suite')).toMatchObject({ settings: true, amount: '3 files and folders, 1 preference' });
   card('Example Suite', 'settings');
   expect(card('Example Suite')).toMatchObject({ settings: false });
 });
