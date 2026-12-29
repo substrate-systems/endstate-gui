@@ -61,7 +61,8 @@ const Row = memo(function Row({ row, stop, busy, onOpen, onTick, onChoose, onOpe
           className="z-10 h-[22px] w-[22px] shrink-0 rounded-full border-2 aria-disabled:opacity-50 border-muted-foreground data-[state=checked]:border-tone-solid data-[state=checked]:bg-tone-solid data-[state=checked]:text-white"
         />
       )}
-      <Picture item={item} size={40} />
+      {/* The title of the list says what is the matter with all of them, so each keeps its colours. */}
+      <Picture item={item.look === 'out' ? { ...item, look: 'plain' } : item} size={40} />
       <span className="min-w-0 flex-1 text-[13.5px] leading-snug">
         {/* eslint-disable-next-line react/forbid-elements -- the name of a row opens its card and covers the row; no primitive has this shape */}
         <button

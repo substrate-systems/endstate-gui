@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { quotedName } from '@/lib/setup-text';
 import { iconOf } from '@/lib/known-apps';
-import { LeftForYou as Rows, LeftRows, type LeftThing } from '../board/left-for-you';
+import { LeftForYou as Rows, LeftRows, MoreForYou, type LeftThing } from '../board/left-for-you';
 import { WorkingButton } from '../board/parts';
 import { Picture } from '../board/picture';
 import { useRoom } from '../board/room';
@@ -27,10 +27,6 @@ export interface TryState {
 }
 export const NOTHING_TRIED: TryState = { working: new Map(), said: new Map() };
 
-/** These wait for the person, and nothing went wrong with them. */
-// nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
-const WAITS: ReadonlySet<SetupGroup> = new Set(['noyes', 'restart']);
-
 /** The words that start the same again for an app. Endstate looks at the computer first. */
 const AGAIN: Partial<Record<SetupGroup, string>> = { failed: 'Try again', noyes: 'Ask again' };
 
@@ -43,6 +39,8 @@ export interface LeftRow {
   /** The person must read it, so it is not in the quiet colour of a note. */
   mustRead?: boolean;
   command?: string;
+  /** The person can do nothing about it here, so it has no button. */
+  isFact?: boolean;
   press?: { label: string; what: TryAgain };
 }
 
@@ -57,11 +55,11 @@ export function leftRows(rows: readonly SetupRow[], settings: readonly SettingsR
   const apps = trayOrder([...rows]).filter((row) => OPEN_ENDS.has(row.group) || row.checksAgain);
   return [
     ...apps.map((row): LeftRow => ({
-      key: appKey(row.key), name: row.name, row, says: (row.word ?? row.note ?? boardItem(row).note) ?? '', warns: OPEN_ENDS.has(row.group) && !WAITS.has(row.group), command: row.command,
+      key: appKey(row.key), name: row.name, row, says: (row.word ?? row.note ?? boardItem(row).note) ?? '', warns: OPEN_ENDS.has(row.group), command: row.command,
       press: AGAIN[row.group] ? { label: AGAIN[row.group]!, what: { apps: [row] } } : row.checksAgain ? { label: 'Check again', what: { apps: [row] } } : undefined,
     })),
-    ...settings.map(({ module, name, app, says, warns, press }): LeftRow => ({
-      key: settingsKey(module), name, row: app, says, warns, press: press ? { label: press, what: { modules: [module] } } : undefined,
+    ...settings.map(({ module, name, app, says, warns, press, isFact }): LeftRow => ({
+      key: settingsKey(module), name, row: app, says, warns, isFact, press: press ? { label: press, what: { modules: [module] } } : undefined,
     })),
   ];
 }
@@ -94,10 +92,15 @@ function thingOf(left: LeftRow, { tries, blocked, onTryAgain, onOpen, whole }: P
     picture: <Picture item={{ ...(row ? boardItem(row) : { name, icon: iconOf({ name }) }), look: busy === undefined || tries.isDone ? 'plain' : 'busy' }} size={36} />,
     below: left.command && !isBrief && <CommandToCopy command={left.command} />,
     act: <>
-      {row && (isBrief || !press || !onTryAgain) && <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-foreground/75" aria-haspopup="dialog" aria-label={`Open ${quotedName(name)}`} data-left={row.key} onClick={() => onOpen(row.key)}>Open</Button>}
+      {row && !left.isFact && (isBrief || !press || !onTryAgain) && <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-foreground/75" aria-haspopup="dialog" aria-label={`Open ${quotedName(name)}`} data-left={row.key} onClick={() => onOpen(row.key)}>Open</Button>}
       {press && onTryAgain && <WorkingButton working={busy !== undefined} done={tries.isDone} disabled={blocked} aria-label={`${press.label}: ${name}`} onClick={() => onTryAgain(press.what)}>{press.label}</WorkingButton>}
     </>,
   };
+}
+
+/** The rows without room on the page, behind one button. */
+export function MoreLeft({ rows, tries = NOTHING_TRIED, blocked, onTryAgain, onOpen }: Pick<LeftForYouProps, 'rows' | 'tries' | 'blocked' | 'onTryAgain' | 'onOpen'>) {
+  return <MoreForYou tone="tone-setup" things={rows.map((left) => thingOf(left, { tries, blocked, onTryAgain, onOpen, whole: true }))} />;
 }
 
 /** Each thing that is left, with its button beside it. */

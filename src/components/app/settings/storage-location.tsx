@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { RowButton } from './setting-rows';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { browseStorageFolder, getProfilesDirectory, invoke } from '@/lib/tauri-bridge';
 import { isUnixHost, useHostOs } from '@/lib/host-os';
 import { PROVIDER_NAMES, isWithinWindowsPath, syncDestination, unsupportedSyncFolders, type StorageDestination, type SyncProviderDiscovery } from '@/lib/storage-destination';
 
-export function StorageLocation({ destination, onChange }: {
+/** Below the row "Where they are kept", while the person chooses another folder. */
+export function StorageLocation({ destination, onChange, onRefused }: {
   destination: StorageDestination | null;
   onChange: (destination: StorageDestination | null) => void;
+  /** The folder that the person typed or picked cannot be used, and the reason stands here now. */
+  onRefused?: () => void;
 }) {
   const hostOs = useHostOs();
   const [providers, setProviders] = useState<SyncProviderDiscovery[]>([]);
   const [defaultPath, setDefaultPath] = useState('');
-  const [error, setError] = useState('');
+  const [error, setErrorText] = useState('');
+  const setError = (text: string) => { setErrorText(text); if (text) onRefused?.(); };
   const folderInput = useRef<HTMLInputElement>(null);
   // Typed text stays a draft until blur or Enter. Committing each keystroke
   // would list every partial path ("D:", "D:\S") and toast its errors.
@@ -62,13 +65,8 @@ export function StorageLocation({ destination, onChange }: {
   // provider answers "unsupported" with the same text: show it once, unlabelled.
   const discoveryUnsupported = isUnixHost(hostOs) && providers.length > 0 && providers.every(p => p.status === 'unsupported');
   const syncedDefault = providers.find(p => p.provider === 'onedrive')?.locations.some(l => isWithinWindowsPath(defaultPath, l.path));
-  return <Card>
-    <CardHeader>
-      <CardTitle>Storage location</CardTitle>
-      <CardDescription>Choose where Endstate reads and saves your setups.</CardDescription>
-    </CardHeader>
-    <CardContent className="space-y-4">
-      <RadioGroup aria-label="Storage location" value={selected}
+  return <div className="space-y-4">
+      <RadioGroup aria-label="Where your saves are kept" value={selected}
         onKeyDown={() => { selectedByKey.current = true; }}
         onPointerDown={() => { selectedByKey.current = false; }}
         onValueChange={value => {
@@ -105,12 +103,12 @@ export function StorageLocation({ destination, onChange }: {
         </div>
       </RadioGroup>
       <div className="flex gap-2">
-        <Input ref={folderInput} aria-label="Custom storage folder" value={draft}
+        <Input ref={folderInput} className="rounded-xl border-foreground/[0.28] px-3.5" aria-label="Custom storage folder" value={draft}
           placeholder="Enter a folder path"
           onChange={e => { setError(''); setDraft(e.target.value); }}
           onBlur={commitDraft}
           onKeyDown={e => { if (e.key === 'Enter') commitDraft(); }} />
-        <Button variant="secondary" onClick={async () => {
+        <RowButton className="h-10" onClick={async () => {
           try {
             const folder = await browseStorageFolder();
             // Cancelling the picker changes nothing: a refused typed path keeps its alert, so the field
@@ -124,10 +122,9 @@ export function StorageLocation({ destination, onChange }: {
             setDraft(destination?.path || '');
             setError(String(e));
           }
-        }}>Browse</Button>
+        }}>Browse</RowButton>
       </div>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-status-warning">{error}</p>}
       <p className="text-xs text-muted-foreground">Files in this location sync as-is and aren&apos;t encrypted by Endstate.</p>
-    </CardContent>
-  </Card>;
+  </div>;
 }

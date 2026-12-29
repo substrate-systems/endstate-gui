@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { isTauriRuntime, licencesFolder, openFolder } from '@/lib/tauri-bridge';
+import { RowButton, SettingRow } from './setting-rows';
 
 /** Opens the folder with the licences of the app, of its engine and of the software in both. */
-export function LicencesLink() {
+export function LicencesRow() {
   const [failure, setFailure] = useState<string>();
   // Only an installed app has the folder.
   if (!isTauriRuntime()) return null;
@@ -18,10 +18,9 @@ export function LicencesLink() {
       setFailure(`Could not open ${folder}`);
     }
   };
-  return <>
-    <Button variant="link" size="inline" className="text-xs text-muted-foreground underline" onClick={() => void open()}>
-      Open-source licences
-    </Button>
-    {failure && <span role="alert" className="text-xs text-danger">{failure}</span>}
-  </>;
+  return (
+    <SettingRow title="Open-source licences" says={failure ? <span role="alert">{failure}</span> : 'Of Endstate, its engine, and the software in both'} warns={!!failure}>
+      <RowButton onClick={() => void open()}>Open the folder</RowButton>
+    </SettingRow>
+  );
 }

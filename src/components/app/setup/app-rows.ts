@@ -9,7 +9,7 @@ import { formatAppIdentity } from '@/lib/app-identity';
 import { isPart } from '@/lib/app-part';
 import { iconOf } from '@/lib/known-apps';
 import { descriptionOf, lookOf, type AppLook } from '@/lib/app-look';
-import { entriesOf, entriesOfApp, modulesOf, networkPlaceOf, waitsForYes, THIS_APP_TEXT } from '@/lib/join-apps';
+import { entriesOf, entriesOfApp, modulesOf, networkPlaceOf, sourcesOf, waitsForYes, THIS_APP_TEXT } from '@/lib/join-apps';
 import { isPlainSet } from '@/lib/plain-files';
 import { appModuleKey } from '@/lib/settings-kind';
 import { waitsForSetup, type AppBox } from '@/lib/setup-choices';
@@ -241,6 +241,10 @@ export interface AppRowsInput {
   live?: boolean;
 }
 
+/** The groups of the apps that a package manager has. */
+// nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
+const FROM_A_SOURCE: ReadonlySet<SetupGroup> = new Set(['ready', 'look', 'here', 'unchecked', 'setup']);
+
 /** What the one-time setup means for a run that changes nothing, or that can ask for it. */
 export const setupIn = ({ state }: SetupScreen['backendSetup'], canAsk = true): AppRowsInput['setup'] =>
   (state === 'none' ? 'none' : state === 'can-set-up' && canAsk ? 'asked' : 'waits');
@@ -317,6 +321,8 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
       ...(step ? { command: step.command, checksAgain: true } : {}),
       link: pageOf(row.manual?.launch),
       ...(home === 'behind' && mapping?.outcome === 'not_needed' ? { needless: true } : {}),
+      ...(home === 'behind' && mapping?.outcome === 'no_match' ? { unmade: true } : {}),
+      ...(FROM_A_SOURCE.has(home) ? { source: sourcesOf(row).join(' and ') || undefined } : {}),
       ...(isOnlyLookedFor(row) ? { looksFor: true } : {}),
       ...(also.length > 0 ? { also } : {}),
     };

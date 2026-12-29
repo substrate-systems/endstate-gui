@@ -62,7 +62,8 @@ import { SetupChoiceList } from '../setup/setup-choice-list';
 import { SetupFinished } from '../setup/setup-finished';
 import { useSecondTry } from '../setup/use-second-try';
 import { isLeftByRun, noAnswer, REMOVE_APPS } from '../setup/way-back';
-import { AboutButton, AboutSave } from '../setup/about-save';
+import { UNDO_LABEL } from '@/lib/undo-copy';
+import { AboutSave } from '../setup/about-save';
 import { isFinished, SetupProgress } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
@@ -123,8 +124,6 @@ function moduleDisplayNameMap(
 export interface ApplyResult {
   /** What this run was about. "Verify setup" checks the same. */
   scope?: RunScope;
-  /** The preview offered to bring settings and the switch was off when the run started. */
-  settingsStayedOff?: boolean;
   /** This real run was about more than one app. */
   showMoveReminder?: boolean;
   success?: boolean;
@@ -180,8 +179,7 @@ export interface SetupFlowProps {
   /** Native Tauri drag acceptance owned by App. */
   /** Native file browse (Tauri mode only) */
   onBrowse?: () => void;
-  /** `onGoes`: the person said yes, and the file goes now. */
-  onDeleteProfile: (path: string, displayName: string, onGoes?: () => void) => void;
+  onDeleteProfile: (path: string, displayName: string) => void;
   // Apply flow props
   isRunning: boolean;
   setupProgress: { message: string; detail?: string } | null;
@@ -363,8 +361,8 @@ export function SetupFlow({
   // The person left a look, and the engine still answers it. Another look can only start after it.
   const [isEndingLook, setIsEndingLook] = useState(false);
   // The dialog about the save. It stays open when the look ends.
-  const [isAboutOpen, setIsAboutOpen] = useState(false);
-  const aboutButton = useRef<HTMLButtonElement>(null);
+  /** The save whose card is open, and the button that opened it. */
+  const [aboutOf, setAboutOf] = useState<{ profile: DiscoveredProfile; button: HTMLElement } | null>(null);
   const [arrived, setArrived] = useState<DiscoveredProfile | null>(null);
   // The last look: what is on screen, and the lists that the engine had for it.
   const [look, setLook] = useState<Look<PreviewResult> | null>(null);
@@ -416,7 +414,7 @@ export function SetupFlow({
   const [since, setSince] = useState<'undone' | 'lost' | null>(null);
   // The result that a new look at the setup covers, so that Back leads to it again.
   const [behind, setBehind] = useState<{ look: typeof look; choices: SetupChoices; result: ApplyResult; setupAnswer: typeof setupAnswer; since?: typeof since } | null>(null);
-  // The state of the computer when the person left a review for an undo. The review still holds when nothing changed since.
+  // The state of the computer when the person left a review, or a run that stopped, for an undo. That page still holds when nothing changed since.
   const leftReviewAt = useRef<number | null>(null);
   // Counts the looks, so that the answer of an earlier one changes nothing.
   const lookRef = useRef(0);
@@ -437,7 +435,8 @@ export function SetupFlow({
   const pickedRows = useMemo(() => withPicks(rows, picks), [rows, picks]);
   const savedIcons = useMemo(() => new Map(rows.flatMap(({ icon, action }) => (icon ? entriesOf(action).map(({ id }) => [id, icon] as const) : []))), [rows]);
   const ranRows = useMemo(() => (look && applyResult ? resultRows(rows, look.answer, applyResult, system) : []), [look, applyResult, rows, system]);
-  const from = [saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save', savedOn(contents, new Date())].filter(Boolean).join(', ');
+  const saveName = saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save';
+  const from = [saveName, savedOn(contents, new Date())].filter(Boolean).join(', ');
   // The settings that this run was about.
   const runSettings = [...applyResult?.settings ?? [], ...applyResult?.configResolutions ?? []];
   const selectedModules = applyResult?.scope?.selectedModules ?? [];
@@ -755,7 +754,7 @@ export function SetupFlow({
     try {
       const result = await runSetup(options);
       if (backendSetup === 'consent' && result.stateRunId && ['none', 'failed'].includes(readBackendSetup(result.warnings).state)) oneTimeSetups.current.add(result.stateRunId);
-      setApplyResult({ ...result, scope, settingsStayedOff: !choices.restores && settings.some(({ works }) => works) });
+      setApplyResult({ ...result, scope });
       // What came after the covered result came before this one.
       setBehind((before) => (result.dryRun && before ? { ...before, since: since ?? before.since } : null));
       setSince(null);
@@ -833,7 +832,7 @@ export function SetupFlow({
   const handleStartUndo = (ownRunId?: string, goesOn?: boolean) => oneRun(async () => {
     // A second undo beside a running one could revert a restore that the first one is about to reach.
     if (!onUndoDryRun || isRunning || cardUndoing) return;
-    leftReviewAt.current = phase === 'preview-done' ? computerState().changes : null;
+    leftReviewAt.current = phase === 'preview-done' || (phase === 'error' && stop?.isRun) ? computerState().changes : null;
     await lookForUndo(ownRunId, goesOn);
   });
 
@@ -888,15 +887,6 @@ export function SetupFlow({
     onUndoComplete?.(result);
   });
 
-  // The person deleted the save that is open, so there is nothing left to set up from.
-  const deleting = useRef<string | null>(null);
-  useEffect(() => {
-    if (!selectedProfile || deleting.current !== selectedProfile.path || profiles.some(({ path }) => path === selectedProfile.path)) return;
-    deleting.current = null;
-    if (phase === 'preview-done' || phase === 'previewing' || phase === 'error') handleBackToProfiles();
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each list
-  }, [profiles]);
-
   // Auto-start undo when triggered from Command Palette
   useEffect(() => {
     if (pendingUndo && onUndoDryRun) {
@@ -926,7 +916,7 @@ export function SetupFlow({
   const leaveUndo = () => {
     leaveLook();
     setUndo(null);
-    if (look && leftReviewAt.current === computerState().changes) setPhase('preview-done');
+    if (look && leftReviewAt.current === computerState().changes) setPhase(stop?.isRun ? 'error' : 'preview-done');
     else if (applyResult) setPhase('apply-done');
     else if (behind) showResultAgain();
     else handleBackToProfiles();
@@ -957,12 +947,8 @@ export function SetupFlow({
         : isUndo ? () => void goOn() : onPark && ((phase === 'apply-done' && !covers) || (phase === 'error' && stop?.isRun)) ? onPark
           : covers ? showResultAgain : handleBackToProfiles;
 
-  // A look only reads, so it stands in the way of nothing that a person does with the file.
-  const about = selectedProfile && <AboutButton ref={aboutButton} disabled={profileImportActive || (isRunning && phase !== 'previewing')} onClick={() => setIsAboutOpen(true)} />;
-  /** The person said yes. The look at a file that goes now is for nobody. */
-  const leaveDeleted = () => { if (looksOn.current > 0) handleBackToProfiles(); };
-  /** What a person can do with the file itself. */
-  const aboutSave = (profile: DiscoveredProfile) => {
+  /** What a save is, and what a person can do with the file itself. */
+  const aboutSave = ({ profile, button }: NonNullable<typeof aboutOf>) => {
     const { path, displayName, name } = profile;
     const online = cloudStorageKnown ? cloudBackupIndex?.get(profileKeyFor(profile)) : undefined;
     const canCopy = hostedBackupSignedIn && cloudStorageKnown && !online && !!onPushProfileToCloud && (hostedBackupProviderKind === 'self-hosted' || hostedBackupSubscriptionStatus === 'active');
@@ -970,15 +956,15 @@ export function SetupFlow({
       <AboutSave
         name={names.get(path) ?? plainName(displayName, name)}
         path={path}
-        contents={contents}
+        contents={contentsOf(profile) || undefined}
         onReadPackages={onReadProfilePackages}
         online={online}
-        button={aboutButton}
-        open={isAboutOpen}
-        onClose={() => setIsAboutOpen(false)}
+        anchor={() => button}
+        open
+        onClose={() => setAboutOf(null)}
         actions={[
           ...(canCopy ? [{ id: 'push', label: hostedBackupProviderKind === 'endstate-cloud' ? 'Copy it to Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Copy it to your own service' : 'Copy it online', onPress: () => onPushProfileToCloud!(path, displayName || name) }] : []),
-          { id: 'delete', label: 'Delete it', danger: true, onPress: () => { deleting.current = path; onDeleteProfile(path, displayName || name, leaveDeleted); } },
+          { id: 'delete', label: 'Delete it', danger: true, onPress: () => onDeleteProfile(path, displayName || name) },
         ]}
       />
     );
@@ -1007,9 +993,29 @@ export function SetupFlow({
         />
       );
     }
-    if (phase === 'error' && stop) return <SetupReady work={stoppedWork({ title: stop.title, sub: stop.message, rows, ran: stop.isRun ? running : undefined, children: stopped })} />;
+    if (phase === 'error' && stop?.isRun) {
+      const canUndo = !dryRun && !!onUndoDryRun && (!!onRollbackRun || runs.some(({ restores }) => restores));
+      return (
+        <SetupReady
+          stopped={{
+            title: stop.title, rows, ran: running, system, message: stop.message, remediation: stop.remediation,
+            wayBack: asLine(`A part of it may be done. ${noAnswer(hostOs === 'windows', canUndo)}`),
+            steps: liveAppEvents.length > 0 && <SetupSteps newestFirst events={liveAppEvents} />,
+            blocked: interactionBlocked,
+            onCarryOn: () => void handleApply(setupAnswer),
+            onChoices: () => void checkAgain(),
+            onWithoutSettings: selectedProfile && choices.restores ? () => chooseSettings(selectedProfile, false) : undefined,
+            onOther: handleBackToProfiles,
+            onUndo: canUndo ? { label: UNDO_LABEL, onPress: () => void handleStartUndo() } : undefined,
+            onOpenLink: (link) => void openExternal(link),
+            onTopic,
+          }}
+        />
+      );
+    }
+    if (phase === 'error' && stop) return <SetupReady work={stoppedWork({ title: stop.title, sub: stop.message, rows, children: stopped })} />;
     if (!isBoard) return <SetupReady work={lookingWork({
-      sub: `From ${from}`, contents, about,
+      sub: `From ${from}`, contents,
       // Until the last look ends, what the engine says is about that one.
       ...(isEndingLook ? { events: [], waitsFor: 'Endstate still ends the last look' } : { events: liveAppEvents, waitsFor }),
     })} />;
@@ -1035,8 +1041,8 @@ export function SetupFlow({
     return (
       <SetupReady
         from={from}
+        saveName={saveName}
         savedAt={contents?.savedAt}
-        about={about}
         system={system}
         rows={pickedRows}
         screen={shown}
@@ -1095,9 +1101,7 @@ export function SetupFlow({
   const stopped = stop && (
     <>
       {stop.remediation && <p className="mx-auto mt-2 max-w-[600px] break-words text-center text-[14px] text-muted-foreground">{stop.remediation}</p>}
-      {stop.isRun && <p data-testid="way-back" className="mx-auto mt-3 max-w-[600px] break-words text-center text-[14px]">{asLine(`A part of it may be done. ${noAnswer(hostOs === 'windows')}`)}</p>}
-      <StepButtons low={<><LowButton onClick={handleBackToProfiles}>Choose another save</LowButton>{about}</>}>
-        {/* The ticks stay. The next look at the computer shows what a run changed, if anything. */}
+      <StepButtons low={<LowButton onClick={handleBackToProfiles}>Choose another save</LowButton>}>
         <GoButton onClick={() => void checkAgain()}>{stop.again}</GoButton>
         {selectedProfile && choices.restores && !stop.isFileChanged && <SideButton onClick={() => chooseSettings(selectedProfile, false)}>Go on without the settings</SideButton>}
       </StepButtons>
@@ -1128,6 +1132,7 @@ export function SetupFlow({
           contentsOf={contentsOf}
           onSelect={handleSelectProfile}
           onDelete={onDeleteProfile}
+          onAbout={(profile, button) => setAboutOf({ profile, button })}
           onFileDrop={onFileDrop}
           onUnsupportedFiles={onUnsupportedFiles}
           refusedFiles={refusedFiles}
@@ -1146,9 +1151,9 @@ export function SetupFlow({
           onOpenCloudSave={onGetCloudSave && ((id) => void openCloudSave(id))}
         />
       )}
+      {phase === 'browse' && aboutOf && aboutSave(aboutOf)}
 
       {(isBoard || phase === 'previewing' || phase === 'applying' || (phase === 'error' && stopKeepsBoard)) && board()}
-      {selectedProfile && aboutSave(selectedProfile)}
 
       {phase === 'apply-done' && applyResult && look && (
         <SetupFinished

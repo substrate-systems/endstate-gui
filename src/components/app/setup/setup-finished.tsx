@@ -8,7 +8,7 @@ import { isAppEvent } from '@/lib/app-event-kind';
 import { readBackendSetup, withoutBackendSetup, type BackendSetupState } from '@/lib/backend-setup';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { homeManagerOutcome } from '@/lib/home-manager-item';
-import { allEntries } from '@/lib/join-apps';
+import { allEntries, entriesOf } from '@/lib/join-apps';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
 import { claimedApps, claimedPhrase, countOfEntries, entryText } from '@/lib/restore-entries';
 import { NOT_IN_A_SAVE } from '@/lib/save-known';
@@ -28,8 +28,9 @@ import { cameBack, cameBackText, hasPlainEnd, sameTogether } from './came-back';
 import { isLost, isToldAsLoss, lostSettings, MANY, OWN_FILES, settingsNews, stayedAfter, type NewsLine, type StayedOut, type VersionNews } from './run-rows';
 import { countRows, LEFT } from './rows';
 import { useSetupCheck } from './setup-check';
-import { BRING_SETTINGS_LABEL, SetupParts, type SetupPartInfo } from './setup-part';
-import { settingsLeft } from './settings-left';
+import { SetupParts, type SetupPartInfo } from './setup-part';
+import { settingsLeft, type SettingsRowLeft } from './settings-left';
+import { appModuleKey } from '@/lib/settings-kind';
 import type { TryAgain, TryState } from './left-for-you';
 import { lookFirst, needsALook } from './look-first';
 import { SetupResult } from './setup-result';
@@ -108,7 +109,7 @@ function theRest(parts: readonly SetupPartInfo[]): SetupPartInfo {
 }
 
 /** What happened to the settings, and to what Home Manager placed. A person reads two lines of it at once. */
-function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleNames, fileModuleNames, isNews, left = [], rest = left, versions = [] }: { /** Those of `left` without a row of their own. */ rest?: readonly StayedOut[] } & Pick<SetupFinishedProps, 'result' | 'ranModules' | 'ownModules' | 'ownLeft' | 'moduleNames' | 'fileModuleNames' | 'isNews' | 'left' | 'versions'>, showDetails: boolean): SetupPartInfo[] {
+function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleNames, fileModuleNames, isNews, left = [], rest = left, versions = [], isKeptTold }: { /** Those of `left` without a row of their own. */ rest?: readonly StayedOut[]; /** A row below the apps says what stays in the save. */ isKeptTold?: boolean } & Pick<SetupFinishedProps, 'result' | 'ranModules' | 'ownModules' | 'ownLeft' | 'moduleNames' | 'fileModuleNames' | 'isNews' | 'left' | 'versions'>, showDetails: boolean): SetupPartInfo[] {
   const { appEvents, dryRun, configResolutions = [], warnings, actions } = result;
   /** What did not work as asked, and what there is to know besides. */
   const [troubles, facts, counted]: SetupPartInfo[][] = [[], [], []];
@@ -125,17 +126,16 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   const list = cameBack({ events, sets: resolutions, names, isTry: !!dryRun, isLossTold });
   const isTold = (row: ConfigResolution) => hasPlainEnd(row, !!dryRun) || (isLossTold && isLost(row, dryRun)) || (STAYS_SAVED.has(row.reason) && versions.length > 0);
   const hasSettingsDetails = list.length + settings.length > 0 || resolutions.some((row) => !isTold(row)) || (showDetails && events.length + resolutions.length > 0);
-  const settingsOff = result.settingsStayedOff && 'The settings stayed off';
-  if (hasSettingsDetails || settingsOff) {
+  // A run that brought no settings, as asked, says nothing of them.
+  if (hasSettingsDetails && ranModules.length + ownModules.length + events.length > 0) {
     // The names of apps say more than a count, as long as the list has nothing but these.
     const isAll = ownModules.length === 0 && settings.length === 0 && events.every(({ module }) => module) && resolutions.every(isTold);
     const words = isLossTold ? '' : formatRestoreCounts(counts, { preview: dryRun });
     counted.push({
       id: 'settings', label: 'Settings',
-      text: settingsOff || (isLossTold ? 'What happened to the other settings'
-        : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : ranModules.length > 0 ? 'What happened to the settings' : 'The settings stayed off')),
-      note: settingsOff && !dryRun ? `To bring them, set up again with “${BRING_SETTINGS_LABEL}” on` : undefined,
-      details: hasSettingsDetails ? {
+      text: isLossTold ? 'What happened to the other settings'
+        : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : 'What happened to the settings'),
+      details: {
         title: 'Settings after this setup',
         content: (
           <div className="space-y-3 text-[13.5px]">
@@ -145,11 +145,11 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
             {events.length > 0 && <DetailsDisclosure title="Every file"><SetupSteps events={sortFailedFirst(events)} /></DetailsDisclosure>}
           </div>
         ),
-      } : undefined,
+      },
     });
   }
   const staying = stayedAfter(result, ranModules);
-  if (staying.length > 0) {
+  if (staying.length > 0 && !isKeptTold) {
     const stays = staysList(staying, names);
     (staying.some(isLeftToDo) ? troubles : facts).push({
       id: 'stays', label: 'What stays in the save',
@@ -249,12 +249,24 @@ interface SetupFinishedProps {
   onLater?: () => void;
 }
 
+/** The save of one app has files that no setup brings back, so the save is still of use. That is one row, and for more apps a line with their list. */
+function keptRow({ rows, result, ranModules, moduleNames, settings = [] }: SetupFinishedProps, own: readonly SettingsRowLeft[]): SettingsRowLeft | null {
+  const staying = stayedAfter(result, ranModules);
+  const names = staysList(staying, moduleNames);
+  const module = staying[0]?.moduleId;
+  if (names.length !== 1 || !module || staying.some(({ reason }) => reason !== 'kept_only') || own.some((row) => appModuleKey(row.module) === appModuleKey(module))) return null;
+  const owners = settings.find(({ id }) => appModuleKey(id) === appModuleKey(module))?.owners ?? [];
+  const app = rows.find(({ action }) => entriesOf(action).some(({ id }) => owners.includes(id)));
+  return { module, name: app?.name ?? names[0].name, app, says: 'Keep this save: it has files of this app that a setup does not bring back', warns: false, isFact: true };
+}
+
 /** What a run did, app by app, with what the engine says besides. */
 export function SetupFinished(props: SetupFinishedProps) {
   const { rows, system, result, declinedSetup, blocked, onVerify, onApply, onLookAgain, onUndo, undoes, onWindows, canRemoveApps, onDone } = props;
   const showDetails = useShowDetails();
   const setup = readBackendSetup(result.warnings);
   const left = result.dryRun ? { own: [], rest: props.left ?? [] } : settingsLeft(props.left ?? [], rows);
+  const kept = result.dryRun ? null : keptRow(props, left.own);
   const check = useSetupCheck({ onVerify: onVerify ?? (async () => { throw new Error(); }), actions: result.actions, settings: result.settings, disabled: blocked });
   const notice = setup.state !== 'none' && (
     <BackendSetupNotice setup={setup} brief={CAN_RETRY.has(setup.state)} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
@@ -266,7 +278,7 @@ export function SetupFinished(props: SetupFinishedProps) {
     <SetupResult
       rows={rows}
       system={system}
-      settings={left.own}
+      settings={kept ? [...left.own, kept] : left.own}
       looks={lookFirst(result.warnings, { rows, moduleNames: props.moduleNames, settings: props.settings })}
       {...verdictOf(rows, result, props.ranModules, left.rest, props.versions, left.own.length > 0 || left.rest.length < (props.left?.length ?? 0))}
       tries={props.tries}
@@ -306,7 +318,7 @@ export function SetupFinished(props: SetupFinishedProps) {
           {result.error.remediation && <p className="text-muted-foreground">{result.error.remediation}</p>}
         </div>
       )}
-      <SetupParts parts={partsOf({ ...props, rest: left.rest }, showDetails)} />
+      <SetupParts parts={partsOf({ ...props, rest: left.rest, isKeptTold: !!kept }, showDetails)} />
     </SetupResult>
   );
 }

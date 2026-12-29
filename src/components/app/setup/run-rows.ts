@@ -17,6 +17,7 @@ import { descriptionOf } from '@/lib/app-look';
 import { sourceName } from '@/lib/source-names';
 import { fitAdvice, knownReason, nextStep, reasonText } from '@/lib/setup-reasons';
 import { warningWords } from '@/lib/engine-warnings';
+import { SYSTEM_NAMES } from '@/lib/host-os';
 export { heldFile } from '@/lib/engine-warnings';
 import { appBlocks } from '@/lib/setup-rows';
 import { adviceBeforeCommand, asLine, briefName, oneLine, plainSentences, quotedName, withQuotedTexts } from '@/lib/setup-text';
@@ -38,7 +39,10 @@ export function progressRows(rows: readonly AppRow[], events: readonly AppEvent[
   return comes.map(({ key, name, icon, also, action }) => {
     const event = last.get(action);
     const state = (event && STATES[deriveStatusKey(event)]) ?? 'waiting';
-    return { key, name, icon, also, state, at: event && at.get(event), word: state === 'done' ? (event!.statusKey === 'present' ? 'Already here' : 'Installed') : state === 'busy' ? (action.driver ? `Installing from ${sourceName(action.driver)}` : 'Installing') : state === 'failed' ? event?.secondary : undefined };
+    const wasHere = state === 'done' && event!.statusKey === 'present';
+    // Only these installers have windows, and Windows can ask before each.
+    const hasWindow = action.driver === 'winget' || action.driver === 'chocolatey';
+    return { key, name, icon, also, state, at: event && at.get(event), ...(state === 'busy' ? { since: event!.timestamp, hasWindow } : {}), ...(wasHere ? { wasHere } : {}), word: state === 'done' ? (wasHere ? 'Already here' : 'Installed') : state === 'busy' ? (action.driver ? `Installing from ${sourceName(action.driver)}${hasWindow ? '. Windows may ask for your yes' : ''}` : 'Installing') : state === 'failed' ? event?.secondary : undefined };
   });
 }
 
@@ -579,7 +583,7 @@ export function resultRows(before: readonly AppRow[], answer: SetupAnswer, run: 
     if (['installed', 'present'].includes(action.status) && entriesOf(action).some(({ rebootRequired }) => rebootRequired)) return { ...base, group: 'restart', word: RESTART };
     if (action.status === 'installed') return { ...base, group: 'installed' };
     if (action.addedOnFailure && !run.dryRun) return { ...base, group: 'flawed', word: PROBLEM };
-    if (NO_YES.has(action.reason)) return { ...base, group: 'noyes', word: undefined, note: undefined };
+    if (NO_YES.has(action.reason)) return { ...base, group: 'noyes', word: `It did not get your yes${system === SYSTEM_NAMES.windows ? ' in Windows' : ''}`, note: undefined };
     // The words of a look, as "could not check", are those of a try, and not of a run.
     if (row.group === 'unchecked' && !run.dryRun) {
       // What an installer says is one of its lines, whatever the word says. For every other cause the engine has the sentence.

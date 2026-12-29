@@ -110,12 +110,16 @@ export interface SetupRow {
   note?: string;
   /** It stays behind because the system here does the same itself. */
   needless?: boolean;
+  /** It stays behind because Endstate knows that nobody makes it for the system here. */
+  unmade?: boolean;
   /** The line for a terminal that `note` ends with. The person runs it, and Endstate never does. */
   command?: string;
   /** The person installs it as `note` says. Another look then finds it. */
   checksAgain?: boolean;
   /** Where a person gets it. */
   link?: string;
+  /** Where the run gets it, for example "Winget". */
+  source?: string;
   /** No run installs it. A tick lets the run look at its place on a network. */
   looksFor?: boolean;
   /** Other apps of the setup that lead to the same package. They come with this one, or not at all. */
@@ -134,12 +138,12 @@ interface GroupInfo {
 
 const GROUPS: Record<SetupGroup, GroupInfo> = {
   ready: { title: 'Ready', one: 'ready', many: 'ready', look: 'plain', mark: 'solid' },
-  installed: { title: 'Installed', one: 'installed', many: 'installed', look: 'plain', mark: 'done' },
-  here: { title: 'Already here', one: 'already here', many: 'already here', look: 'plain', mark: 'done' },
+  installed: { title: 'Installed', one: 'installed', many: 'installed', look: 'done', mark: 'done' },
+  here: { title: 'Already here', one: 'already here', many: 'already here', look: 'plain', mark: 'soft' },
   failed: { title: 'Didn’t install', one: 'didn’t install', many: 'didn’t install', look: 'bad', mark: 'warn' },
-  noyes: { title: 'Wait for your yes', one: 'waits for your yes', many: 'wait for your yes', look: 'ask', mark: 'ring' },
+  noyes: { title: 'Did not get your yes', one: 'did not get your yes', many: 'did not get your yes', look: 'look', mark: 'warn' },
   unclear: { title: 'Without an answer', one: 'without an answer', many: 'without an answer', look: 'look', mark: 'warn' },
-  restart: { title: 'Need a restart', one: 'needs a restart', many: 'need a restart', look: 'plain', mark: 'restart' },
+  restart: { title: 'Need a restart', one: 'needs a restart', many: 'need a restart', look: 'ask', mark: 'restart' },
   flawed: { title: 'Installed with a problem', one: 'installed with a problem', many: 'installed with a problem', look: 'look', mark: 'warn' },
   look: { title: 'To look at first', one: 'to look at first', many: 'to look at first', look: 'look', mark: 'warn' },
   replace: { title: 'Need a replacement', one: 'needs a replacement', many: 'need a replacement', short: 'to replace', look: 'ask', mark: 'ring' },
@@ -172,6 +176,33 @@ export function countRows(rows: readonly SetupRow[]): Record<SetupGroup, number>
   const counts = Object.fromEntries(GROUP_IDS.map((group) => [group, 0])) as Record<SetupGroup, number>;
   for (const { group } of rows) counts[group] += 1;
   return counts;
+}
+
+/** What did not end well, or nobody knows how. More than one kind of these has one count, so that no number is small print. */
+// nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
+const MISSED: ReadonlySet<SetupGroup> = new Set(['failed', 'noyes', 'unclear', 'flawed']);
+/** The filter of a count: the apps of one group, or all that did not end well. */
+export type CountId = SetupGroup | 'left';
+export const isCounted = ({ group }: SetupRow, id: CountId | null): boolean => (id === 'left' ? MISSED.has(group) : group === id);
+const missedIn = (rows: readonly SetupRow[]): SetupGroup[] => GROUP_IDS.filter((group) => MISSED.has(group) && rows.some((row) => row.group === group));
+
+/** "1 didn’t install, 1 did not get your yes". */
+export const missedText = (rows: readonly SetupRow[]): string => missedIn(rows).map((group) => {
+  const { length } = rows.filter((row) => row.group === group);
+  return `${length} ${length === 1 ? GROUPS[group].one : GROUPS[group].many}`;
+}).join(', ');
+
+/** The counts below the apps of a result. */
+export function countsOf(rows: readonly SetupRow[], keep: CountId | null = null): LegendEntry[] {
+  const entries = legendOf(rows, keep === 'left' ? null : keep);
+  const missed = missedIn(rows);
+  if (missed.length < 2 && keep !== 'left') return entries;
+  const isOwn = ({ id }: LegendEntry) => !MISSED.has(id as SetupGroup);
+  const at = entries.findIndex((entry) => !isOwn(entry));
+  const others = entries.filter(isOwn);
+  // Where the first of them would stand.
+  others.splice(at < 0 ? others.length : at, 0, { id: 'left', count: rows.filter((row) => isCounted(row, 'left')).length, label: 'left for you', mark: 'warn' });
+  return others;
 }
 
 /** `keep`: the count that the person chose. It stays there at 0, so that a press can end the filter. */
@@ -254,9 +285,9 @@ export function resultHeadingOf(rows: readonly SetupRow[]): string {
 /** What the person can still do something about. What stays behind asks nothing. */
 // nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
 export const LEFT: ReadonlySet<SetupGroup> = new Set(['failed', 'noyes', 'unclear', 'restart', 'flawed', 'unchecked', 'look', 'replace', 'licence', 'setup', 'self']);
-/** Of these, what the run was to bring and did not, or not in full. The rest was never in it. */
+/** Of these, what the run was to bring and did not, or not in full, and that has a row of its own. A restart is for all that need it, so a line says it. */
 // nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
-export const OPEN_ENDS: ReadonlySet<SetupGroup> = new Set(['failed', 'noyes', 'unclear', 'restart', 'flawed']);
+export const OPEN_ENDS: ReadonlySet<SetupGroup> = MISSED;
 
 /** What is not here after a run, and nothing on the screen can bring. The person did not leave it out. */
 const NOT_COME: ReadonlySet<SetupGroup> = new Set(['behind', 'unknown']);
@@ -329,7 +360,8 @@ export function boardItem(row: SetupRow): BoardItem {
     key: row.key, name: row.name, seat: seatOf(row), turn: row.choice?.chosen ?? undefined, icon: row.icon, look,
     note: more ?? one.charAt(0).toUpperCase() + one.slice(1),
     iconNote: !more && replacement ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : undefined,
-    spoken: [spokenNames(row), one, more && lowerFirst(more), replacement, row.less?.text].filter(Boolean).join(', '),
+    // What says more has the words of the state in it already, for example "It did not get your yes in Windows".
+    spoken: [spokenNames(row), !more?.includes(one) && one, more && lowerFirst(more), replacement, row.less?.text].filter(Boolean).join(', '),
     tick: row.ticked === undefined ? undefined : { on: row.ticked, label: tickLabel(row) },
   };
 }

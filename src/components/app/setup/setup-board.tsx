@@ -55,10 +55,8 @@ export interface SetupBoardProps {
   onRestart?: () => void;
   /** Absent when no run can start. */
   onStart?: () => void;
-  /** This run also asks for the one-time setup of a package manager. `onWithout` is the same run without it, and `isPassword` when the page asks for it as the password. */
-  oneTime?: { waiting: number; isPassword?: boolean; onWithout?: () => void };
-  /** Below the buttons: what the save is. */
-  about?: ReactNode;
+  /** This run also does the one-time setup of a package manager. */
+  setsUp?: boolean;
   /** Leaves the setup when there is nothing to do and nothing to choose. */
   onDone?: () => void;
   /** Another look can answer more. `instead`: no run can start before it. `isExtra`: it only finds what the person installed since, so it is never the way on. */
@@ -76,7 +74,7 @@ export function choicesLeft(rows: readonly SetupRow[]): { replace: number; licen
 
 /** Everything that a setup does here, before it does anything. */
 export function SetupBoard(props: SetupBoardProps) {
-  const { work, rows, sub, system, other, parts, looks = [], obstacle, busy = false, children, crowded, onTick, onChoose, onOpenLink, bringOf, onWalk, onChoices, onRestart, onStart, oneTime, onDone, onSelectAll, again, about } = props;
+  const { work, rows, sub, system, other, parts, looks = [], obstacle, busy = false, children, crowded, onTick, onChoose, onOpenLink, bringOf, onWalk, onChoices, onRestart, onStart, setsUp = false, onDone, onSelectAll, again } = props;
   const apps = useAppsView(rows, props.onTopic);
   const [hasSteps, setHasSteps] = useState(false);
   const isAtWork = !!work;
@@ -86,19 +84,19 @@ export function SetupBoard(props: SetupBoardProps) {
   const { replace, licences, label: choiceLabel } = choicesLeft(rows);
   const { ready, look, unchecked } = countRows(rows);
   const comes = rows.filter(isInRun).length;
-  const hasWork = ready > 0 || !!other || rows.some(isLookedFor);
+  const isForApps = ready > 0 || !!other || rows.some(isLookedFor);
+  const hasWork = isForApps || setsUp;
   const isNeeded = !!again && !again.isExtra;
-  const isDone = !hasWork && !obstacle && !isNeeded && replace + licences + look === 0 && !!onDone && !oneTime;
+  const isDone = !hasWork && !obstacle && !isNeeded && replace + licences + look === 0 && !!onDone;
   // With nothing to install before the first choice, the choice is the way on, and no button stands here that cannot be pressed.
-  const canGo = !again?.instead && (hasWork || !!oneTime || !!obstacle);
+  const canGo = !again?.instead && (hasWork || !!obstacle);
   // Sources that do not answer come first. The choices wait behind their count.
   const canChoose = !(isNeeded && unchecked > 0 && canGo);
   const ChoiceButton = canGo || isNeeded ? SideButton : GoButton;
   const AgainButton = canGo || !isNeeded ? SideButton : GoButton;
   // It only finds what the person installed since, so it stands below the ways on.
   const isAside = canGo && !!again?.isExtra;
-  const label = startLabelOf(rows, other);
-  const without = comes - (oneTime?.waiting ?? 0);
+  const label = setsUp && !isForApps && comes === 0 ? 'Do the one-time setup' : startLabelOf(rows, other);
   /** A tick or an answer stays in its place while the engine looks, and takes no press. Turned off, it would lose the focus. */
   const whenIdle = <A extends unknown[]>(run?: (...args: A) => void) => run && ((...args: A) => { if (!busy) run(...args); });
 
@@ -107,7 +105,7 @@ export function SetupBoard(props: SetupBoardProps) {
     return (
       <Column top page={work.step} aria-busy={work.step !== 'error'}>
         {/* Without a search below it, the heading stands lower, and the apps stay where they are. */}
-        <div className={work.says || isLow ? undefined : 'pt-[34px]'}><StepHeading small={isLow} step={work.step} sub={work.sub}>{work.title}</StepHeading></div>
+        <div className={work.canSearch || isLow ? undefined : 'pt-[34px]'}><StepHeading question={isLow} step={work.step} sub={work.sub}>{work.title}</StepHeading></div>
         {/* The second child here and below, so that it is the same one. */}
         <SetupApps rows={rows} apps={apps} work={isLow ? { ...work, isLow } : work} label="In this setup" />
         {work.below}
@@ -130,15 +128,13 @@ export function SetupBoard(props: SetupBoardProps) {
         className={crowded ? 'max-lg:[&_[data-row]]:gap-2 max-lg:[&_[data-row]>button]:h-10 max-lg:[&_[data-row]>button]:px-3 max-lg:[&_[data-row]>button]:text-[14px] max-lg:[&>div:first-child]:mb-1.5 max-lg:[&_[data-low]]:mt-0 max-lg:[&_[data-low]]:min-h-7 max-lg:[&_[data-low]_button]:h-7' : undefined}
         above={<>{children}{obstacle && <p role="alert" className="mx-auto max-w-[680px] break-words text-center text-[14px] text-status-warning">{obstacle}</p>}</>}
         low={<>
-          {oneTime?.onWithout && <LowButton onClick={oneTime.onWithout} disabled={busy || !!obstacle}>{`${without > 0 ? `Install ${without}` : 'Go on'} without ${oneTime.isPassword ? 'a password' : 'it'}`}</LowButton>}
           {again && isAside && <LowButton onClick={again.onPress} disabled={busy}>Check again</LowButton>}
           <LowParts parts={parts} />
-          {about && <div data-stays>{about}</div>}
           {onRestart && <LowButton onClick={onRestart} disabled={busy}>Start the choices again</LowButton>}
         </>}
       >
         {isDone && <GoButton onClick={onDone} disabled={busy}>Done</GoButton>}
-        {canGo && <GoButton onClick={onStart} disabled={busy || !onStart || !!obstacle} data-testid="setup-flow-apply">{oneTime ? `Set up and ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label}</GoButton>}
+        {canGo && <GoButton onClick={onStart} disabled={busy || !onStart || !!obstacle} data-testid="setup-flow-apply">{label}</GoButton>}
         {again && !isAside && <AgainButton onClick={again.onPress} disabled={busy}>Check again</AgainButton>}
         {/* Nobody could look at these apps. The run can try them, but it is not what the screen leads to. */}
         {!canGo && !again?.instead && comes > 0 && <SideButton onClick={onStart} disabled={busy || !onStart} data-testid="setup-flow-apply">{label}</SideButton>}
