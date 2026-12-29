@@ -16,6 +16,7 @@ import { NOT_IN_THE_SAVE, SAVE_AGAIN, unreadInSave } from '@/lib/save-unread';
 import { STAYS_SAVED } from '@/lib/saved-versions';
 import { isLeftToDo, staysList } from '@/lib/settings-staying';
 import { openExternal } from '@/lib/tauri-bridge';
+import { UNDO_LABEL } from '@/lib/undo-copy';
 import { asLine } from '@/lib/setup-text';
 import { useShowDetails } from '@/lib/use-show-details';
 import { ConfigResolutionList } from '../intent/config-resolution-list';
@@ -28,9 +29,12 @@ import { isLost, isToldAsLoss, lostSettings, MANY, OWN_FILES, settingsNews, stay
 import { countRows, LEFT } from './rows';
 import { useSetupCheck } from './setup-check';
 import { BRING_SETTINGS_LABEL, SetupParts, type SetupPartInfo } from './setup-part';
+import { settingsLeft } from './settings-left';
+import type { TryAgain, TryState } from './left-for-you';
+import { lookFirst, needsALook } from './look-first';
 import { SetupResult } from './setup-result';
 import { SetupSteps } from './setup-steps';
-import { wayBack } from './way-back';
+import { wayBack, type Undoes } from './way-back';
 
 /** The outcomes of a one-time setup after which the same consent can simply be given again. */
 // nosemgrep: ep-word-set-hint-js -- states of the one-time setup, not free text
@@ -44,7 +48,7 @@ const isInPart = ({ code }: CommandWarning, hasStaying: boolean): boolean => IN_
  * The engine passed only apps that came with another one, or that stay behind or are not known yet, or saved versions
  * of settings beside the one that came, as the screen says. That is why it calls the run done in part.
  */
-function isTold(rows: AppRow[], { actions, warnings = [], staying: all }: ApplyResult, hasVersions: boolean, staying: readonly StayingItem[]): boolean {
+function isWhyInPart(rows: AppRow[], { actions, warnings = [], staying: all }: ApplyResult, hasVersions: boolean, staying: readonly StayingItem[]): boolean {
   const behind = new Set(rows.filter(({ group }) => group === 'behind' || group === 'unknown').map(({ action }) => action.id));
   const passed = (allEntries(actions) ?? []).filter(({ status, reason }) => status === 'skipped' && reason !== 'excluded_by_profile');
   const hasStaying = all !== undefined;
@@ -52,15 +56,17 @@ function isTold(rows: AppRow[], { actions, warnings = [], staying: all }: ApplyR
 }
 
 /** What a run says at the top when the count of apps does not say it. */
-function verdictOf(rows: AppRow[], result: ApplyResult, ranModules: readonly string[], left: readonly StayedOut[] = [], versions: readonly VersionNews[] = []): { heading?: string; trouble?: string } {
+function verdictOf(rows: AppRow[], result: ApplyResult, ranModules: readonly string[], left: readonly StayedOut[] = [], versions: readonly VersionNews[] = [], /** The rows below the apps say what is not in. */ isTold = false): { heading?: string; trouble?: string } {
   const { outcome, dryRun, error, success, appEvents } = result;
   const { installed, restart, flawed, failed, noyes, unclear, unchecked } = countRows(rows);
-  const settingsFailed = left.length > 0 || countRestoreOutcomes(appEvents).failed > 0 || lostSettings(result, ranModules);
+  // What waits for a first start or for a press is no loss, and its row says so.
+  const isLossTold = isTold && left.length === 0;
+  const settingsFailed = left.length > 0 || (!isLossTold && (countRestoreOutcomes(appEvents).failed > 0 || lostSettings(result, ranModules)));
   const stopped = success === false || !!error || outcome === 'failed';
   if (isUnknownApplyOutcome(outcome)) return { heading: 'Endstate did not say how this ended', trouble: 'A part of it may be done' };
   if (dryRun) return { heading: stopped || settingsFailed || failed + unchecked > 0 ? 'This was only a try, and it found problems' : 'This was only a try, so nothing was installed', trouble: '' };
   // The apps below say themselves what is left of a setup that is done in part.
-  const untold = outcome === 'partial' && !rows.some(({ group }) => LEFT.has(group)) && !isTold(rows, result, versions.some(({ left: others }) => others.length > 0), stayedAfter(result, ranModules));
+  const untold = outcome === 'partial' && !isLossTold && !rows.some(({ group }) => LEFT.has(group)) && !isWhyInPart(rows, result, versions.some(({ left: others }) => others.length > 0), stayedAfter(result, ranModules));
   const trouble = settingsFailed ? left.length > 0 && left.every(({ isUnsure }) => isUnsure) ? 'Endstate did not say how some settings ended' : 'Some settings did not come back' : stopped || untold ? 'Not all of it is done' : undefined;
   return { heading: installed + restart + flawed + failed + noyes + unclear === 0 && stopped ? 'The setup did not finish' : undefined, trouble };
 }
@@ -102,7 +108,7 @@ function theRest(parts: readonly SetupPartInfo[]): SetupPartInfo {
 }
 
 /** What happened to the settings, and to what Home Manager placed. A person reads two lines of it at once. */
-function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleNames, fileModuleNames, isNews, left = [], versions = [] }: Pick<SetupFinishedProps, 'result' | 'ranModules' | 'ownModules' | 'ownLeft' | 'moduleNames' | 'fileModuleNames' | 'isNews' | 'left' | 'versions'>, showDetails: boolean): SetupPartInfo[] {
+function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleNames, fileModuleNames, isNews, left = [], rest = left, versions = [] }: { /** Those of `left` without a row of their own. */ rest?: readonly StayedOut[] } & Pick<SetupFinishedProps, 'result' | 'ranModules' | 'ownModules' | 'ownLeft' | 'moduleNames' | 'fileModuleNames' | 'isNews' | 'left' | 'versions'>, showDetails: boolean): SetupPartInfo[] {
   const { appEvents, dryRun, configResolutions = [], warnings, actions } = result;
   /** What did not work as asked, and what there is to know besides. */
   const [troubles, facts, counted]: SetupPartInfo[][] = [[], [], []];
@@ -119,8 +125,7 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   const list = cameBack({ events, sets: resolutions, names, isTry: !!dryRun, isLossTold });
   const isTold = (row: ConfigResolution) => hasPlainEnd(row, !!dryRun) || (isLossTold && isLost(row, dryRun)) || (STAYS_SAVED.has(row.reason) && versions.length > 0);
   const hasSettingsDetails = list.length + settings.length > 0 || resolutions.some((row) => !isTold(row)) || (showDetails && events.length + resolutions.length > 0);
-  const settingsOff = result.settingsStayedOff && (dryRun ? 'The settings stayed off'
-    : `The settings stayed off. To bring them, set up again with “${BRING_SETTINGS_LABEL}” on.`);
+  const settingsOff = result.settingsStayedOff && 'The settings stayed off';
   if (hasSettingsDetails || settingsOff) {
     // The names of apps say more than a count, as long as the list has nothing but these.
     const isAll = ownModules.length === 0 && settings.length === 0 && events.every(({ module }) => module) && resolutions.every(isTold);
@@ -129,6 +134,7 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
       id: 'settings', label: 'Settings',
       text: settingsOff || (isLossTold ? 'What happened to the other settings'
         : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : ranModules.length > 0 ? 'What happened to the settings' : 'The settings stayed off')),
+      note: settingsOff && !dryRun ? `To bring them, set up again with “${BRING_SETTINGS_LABEL}” on` : undefined,
       details: hasSettingsDetails ? {
         title: 'Settings after this setup',
         content: (
@@ -175,7 +181,7 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
     });
   }
   // The line about these settings has the words of the engine already.
-  const notes = withoutBackendSetup(warnings).filter((warning) => isNews(warning) && !isToldAsLoss(warning, left, [...ranModules, ...ownModules]));
+  const notes = withoutBackendSetup(warnings).filter((warning) => !needsALook(warning) && isNews(warning) && !isToldAsLoss(warning, left, [...ranModules, ...ownModules]));
   if (notes.length > 0) {
     const [first, ...more] = warningTexts({ warnings: notes, actions, moduleNames: fileModuleNames });
     (notes.some((warning) => isInPart(warning, result.staying !== undefined)) ? troubles : facts).push({
@@ -184,7 +190,7 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
     });
   }
   const others = troubles.length + facts.length + counted.length;
-  const news = settingsNews(left, versions, !!dryRun, others);
+  const news = settingsNews(rest, versions, !!dryRun, others);
   const isLoss = ({ id }: NewsLine) => id.startsWith('left-');
   const parts = [...news.filter(isLoss).map(newsPart), ...troubles, ...news.filter((line) => !isLoss(line)).map(newsPart), ...facts, ...counted];
   return parts.length > MANY ? [parts[0], theRest(parts.slice(1))] : parts;
@@ -207,6 +213,8 @@ interface SetupFinishedProps {
   /** What there is to say of the versions of settings that came. */
   versions?: readonly VersionNews[];
   moduleNames: ReadonlyMap<string, string>;
+  /** The settings of the setup, with the apps that they belong to. */
+  settings?: ReadonlyArray<{ id: string; owners?: readonly string[] }>;
   fileModuleNames?: Readonly<Record<string, string>>;
   /** Whether a warning of the run says something that the screen does not say in its own place. */
   isNews: (warning: CommandWarning) => boolean;
@@ -223,13 +231,22 @@ interface SetupFinishedProps {
   onApply: (setup: 'consent') => void;
   /** What the setup would do now. */
   onLookAgain: () => void;
-  /** Undoes the run. `undoes` says what of it. */
+  tries?: TryState;
+  /** A part of the run once more. The result stays in sight. */
+  onTryAgain: (what: TryAgain) => void;
+  /** To the choices that are left. */
+  onChooseMore: (what: 'replace' | 'licence' | 'list') => void;
+  onTopic?: (leave: (() => void) | null) => void;
+  /** Undoes the run, or leads to the page that can. `undoes` says which. */
   onUndo?: () => void;
-  undoes: 'run' | 'settings' | null;
+  undoes: Undoes;
+  /** What happened after this result, so that it can be out of date: an undo started, whatever came of it, or a run gave no answer. */
+  since?: 'undone' | 'lost' | null;
   onWindows: boolean;
   /** The engine here can take apps back, when it knows their run. */
   canRemoveApps: boolean;
   onDone: () => void;
+  onLater?: () => void;
 }
 
 /** What a run did, app by app, with what the engine says besides. */
@@ -237,33 +254,43 @@ export function SetupFinished(props: SetupFinishedProps) {
   const { rows, system, result, declinedSetup, blocked, onVerify, onApply, onLookAgain, onUndo, undoes, onWindows, canRemoveApps, onDone } = props;
   const showDetails = useShowDetails();
   const setup = readBackendSetup(result.warnings);
+  const left = result.dryRun ? { own: [], rest: props.left ?? [] } : settingsLeft(props.left ?? [], rows);
   const check = useSetupCheck({ onVerify: onVerify ?? (async () => { throw new Error(); }), actions: result.actions, settings: result.settings, disabled: blocked });
+  const notice = setup.state !== 'none' && (
+    <BackendSetupNotice setup={setup} brief={CAN_RETRY.has(setup.state)} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
+      {CAN_RETRY.has(setup.state) && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Try again</Button>}
+      {(setup.state === 'needs-terminal' || setup.state === 'blocked') && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={onLookAgain}>Check again</Button>}
+    </BackendSetupNotice>
+  );
   return (
     <SetupResult
       rows={rows}
       system={system}
-      {...verdictOf(rows, result, props.ranModules, props.left, props.versions)}
-      onRetry={onLookAgain}
-      onCheckAgain={onLookAgain}
-      onChooseMore={onLookAgain}
+      settings={left.own}
+      looks={lookFirst(result.warnings, { rows, moduleNames: props.moduleNames, settings: props.settings })}
+      {...verdictOf(rows, result, props.ranModules, left.rest, props.versions, left.own.length > 0 || left.rest.length < (props.left?.length ?? 0))}
+      tries={props.tries}
+      onTryAgain={props.onTryAgain}
+      onChooseMore={props.onChooseMore}
+      onTopic={props.onTopic}
       onUndo={onUndo}
       wayBack={wayBack({
-        rows, dryRun: result.dryRun, oneTime: !props.askedSetup ? undefined : setup.state === 'none' ? 'done' : setup.state === 'failed' ? 'unknown' : undefined, isUnclear: isUnknownApplyOutcome(result.outcome), onWindows, canRemoveApps, undoesRun: undoes === 'run', undoesSettings: undoes === 'settings',
+        rows, dryRun: result.dryRun, oneTime: !props.askedSetup ? undefined : setup.state === 'none' ? 'done' : setup.state === 'failed' ? 'unknown' : undefined, isUnclear: isUnknownApplyOutcome(result.outcome), onWindows, canRemoveApps, undoes,
       })}
       onOpenLink={(link) => void openExternal(link)}
       onDone={onDone}
+      onLater={props.onLater}
       blocked={blocked}
       extra={onVerify && check.button}
-      crowded={setup.state !== 'none' || declinedSetup}
-      reminder={result.showMoveReminder && <p className="mx-auto mt-2 max-w-[760px] break-words text-center text-[13px] leading-snug text-muted-foreground lg:mt-3">Moving from another computer? Endstate does not bring your {NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again.</p>}
+      checked={check.result}
+      crowded={(setup.state !== 'none' && !CAN_RETRY.has(setup.state)) || declinedSetup}
+      lead={CAN_RETRY.has(setup.state) && notice}
+      reminder={result.showMoveReminder && <p className="mx-auto mt-2 max-w-[920px] text-balance break-words text-center text-[13px] leading-snug text-muted-foreground lg:mt-2.5">Not in a save: your {NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again</p>}
       above={<>
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
-        {setup.state !== 'none' && (
-          <BackendSetupNotice setup={setup} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
-            {CAN_RETRY.has(setup.state) && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Try again</Button>}
-            {(setup.state === 'needs-terminal' || setup.state === 'blocked') && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={onLookAgain}>Check again</Button>}
-          </BackendSetupNotice>
-        )}
+        {props.since && <p data-testid="since" className="text-center text-[14px] font-medium">{props.since === 'lost' ? 'One run of this setup ended without an answer, so this may no longer be true'
+          : `You started an undo since, so this may no longer be true${undoes ? `. “${UNDO_LABEL}” shows what can still go back.` : ''}`}</p>}
+        {!CAN_RETRY.has(setup.state) && notice}
         {declinedSetup && (
           <div className="mx-auto flex max-w-[680px] flex-wrap items-center justify-center gap-3 text-[14px]">
             <p>The one-time setup was not run. Everything that needs it was left out.{props.declinedSettings && <> Some settings stayed in the save.</>}</p>
@@ -279,8 +306,7 @@ export function SetupFinished(props: SetupFinishedProps) {
           {result.error.remediation && <p className="text-muted-foreground">{result.error.remediation}</p>}
         </div>
       )}
-      <SetupParts parts={partsOf(props, showDetails)} />
-      {check.result}
+      <SetupParts parts={partsOf({ ...props, rest: left.rest }, showDetails)} />
     </SetupResult>
   );
 }
