@@ -1,9 +1,10 @@
 import { forwardRef, type ReactNode } from 'react';
 import type { ButtonProps } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { GoButton, StepButtons, StepHeading } from '../board/parts';
+import { ARRIVES, GoButton, StepButtons, StepHeading } from '../board/parts';
 import { Picture } from '../board/picture';
 import { Column } from '../board/room';
+import { NowCard } from './setup-progress';
 
 interface UndoApp { key: string; name: string; icon?: string }
 
@@ -46,18 +47,21 @@ interface UndoPageProps {
   /** The apps that leave this computer. */
   apps?: UndoApp[];
   busy?: boolean;
+  /** What Endstate does now, while the undo runs. */
+  now?: string;
   /** What comes back, what stays, and what may stay, one line each. */
   children?: ReactNode;
   buttons?: ReactNode;
 }
 
 /** One step of an undo: before it, while it runs and after it. */
-export function UndoPage({ step, heading, sub, apps = [], busy, children, buttons }: UndoPageProps) {
+export function UndoPage({ step, heading, sub, apps = [], busy, now, children, buttons }: UndoPageProps) {
   return (
     <Column aria-busy={busy}>
       <StepHeading step={step} sub={sub}>{heading}</StepHeading>
       {apps.length > 0 && <Apps apps={apps} />}
-      {children && <div className="mx-auto mt-3 max-w-[600px] space-y-2 rounded-[20px] border border-border bg-card px-4 py-3 text-[14px] empty:hidden lg:mt-5 lg:px-5 lg:py-4">{children}</div>}
+      {now && <NowCard text={now} />}
+      {children && <div className={cn('mx-auto mt-3 max-w-[600px] space-y-2 rounded-[20px] border border-border bg-card px-4 py-3 text-[14px] empty:hidden lg:mt-5 lg:px-5 lg:py-4', ARRIVES)}>{children}</div>}
       {buttons && <StepButtons>{buttons}</StepButtons>}
     </Column>
   );

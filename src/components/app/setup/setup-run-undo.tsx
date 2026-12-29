@@ -51,6 +51,9 @@ interface SetupRunUndoProps {
 /** The undo of one whole setup: its apps, and the settings and files that it brought. */
 export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = false, onUndone, onUndoing, actions, earlierActions, settings, homeManager, initialRollback, initialRevert, children, onLeave }: SetupRunUndoProps) {
   const [pending, setPending] = useState('');
+  /** The part of the undo at work. The engine says nothing of single apps while it undoes, so nor does the page. */
+  const [doing, setDoing] = useState<'apps' | 'files' | null>(null);
+  const [leaving, setLeaving] = useState<Array<{ key: string; name: string }>>([]);
   const oneRun = useOneRun();
   const working = pending !== '';
   const [rollback, setRollback] = useState<CheckResult<EndstateRollbackData> | null>(initialRollback ?? null);
@@ -96,6 +99,7 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
     : !rollback && !files ? 'Undo a setup'
     : !appsHeld && !homeManagerStays && files?.state !== 'held' ? 'Nothing to undo'
     : 'Endstate can’t undo this now';
+  const leaves = appsPreview && data ? removedPackages(data).map(({ ref, id }) => ({ key: ref, name: packageName(ref, id) })) : [];
   // Packages and preferences first, so that no app being removed writes over what `revert` puts back.
   // A part that is already undone is not asked for again, and one part failing does not stop the other.
   const undo = (dryRun: boolean) => oneRun(async () => {
@@ -105,6 +109,7 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
     setRollback(null);
     setFiles(null);
     setPreviewed(dryRun);
+    setLeaving(dryRun ? [] : leaves);
     if (!dryRun) onUndoing?.(true);
     let nextRollback = dryRun && !appsDone ? null : rollback;
     let nextTried = dryRun ? appsDone && appsTried : appsTried;
@@ -112,9 +117,11 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
     try {
       if (dryRun ? !appsDone : appsReady) {
         nextTried = !dryRun;
+        setDoing('apps');
         nextRollback = await asked(() => onRollback(dryRun));
       }
       if (onRevert && runId && (dryRun ? !filesDone : files?.state === 'ready')) {
+        setDoing('files');
         nextFiles = dryRun ? previewRunFiles(await asked(() => onRevert(true)), runId, restored, nextRollback) : await undoRunFiles(onRevert, runId);
       } else if (!dryRun && files?.refusal && finishesRestore(nextRollback)) {
         // The answer that held the files back is out of date now.
@@ -143,9 +150,20 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
   };
 
   const fileFacts = filesPreview?.data ? settingFacts(filesPreview.data, runId) : [];
-  const leaves = appsPreview && data ? removedPackages(data).map(({ ref, id }) => ({ key: ref, name: packageName(ref, id) })) : [];
   const isOpen = result.apps === 'open' || result.settings === 'open';
-  if (working) return <UndoPage step={`undo-${pending}`} heading={pending} sub={previewed ? undefined : 'This can take a few minutes'} busy />;
+  if (working) {
+    return (
+      <UndoPage
+        step={`undo-${pending}`}
+        heading={pending}
+        sub={previewed ? undefined : 'This can take a few minutes'}
+        // They leave together: what is still here, only the answer says.
+        apps={doing === 'apps' ? leaving : []}
+        now={previewed ? undefined : doing === 'apps' && leaving.length > 0 ? `Removing ${appCount(leaving.length)}` : 'Putting your settings back'}
+        busy
+      />
+    );
+  }
   return (
     <UndoPage
       step={canConfirm ? 'undo' : previewed ? 'undo-none' : 'undone'}

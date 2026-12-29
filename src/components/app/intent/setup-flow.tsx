@@ -1104,7 +1104,7 @@ export function SetupFlow({
         );
       })()}
 
-      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Undoing the setup" sub="Your settings go back to how they were" busy />}
+      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Undoing the setup" sub="Your settings go back to how they were" now="Putting your settings back" busy />}
 
       {/* The result, or why the engine refuses the undo before it starts. */}
       {(phase === 'undo-done' || phase === 'undo-error') && undo && (() => {

@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { confirmButton, confirmUndo, lookAgainButton, openRunUndo } from '../../../test/setup-run';
-import { screen, userEvent } from '../../../test/test-utils';
+import { act, screen, userEvent, waitFor } from '../../../test/test-utils';
 import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../../../types';
 import { leaving } from '../../../test/undo-page';
 
@@ -61,6 +61,26 @@ async function setup({ rollback = rollbackOk as Answer, revertAnswer = revert as
 const lookAgain = () => userEvent.click(lookAgainButton()!);
 
 describe('a run undo that covers rollback and revert', () => {
+  it('keeps the apps that leave on the page while it removes them, and says which part is at work', async () => {
+    let removed = () => {};
+    let restored = () => {};
+    await setup({
+      rollback: ((dryRun: boolean) => (dryRun ? rollbackOk(true) : new Promise((end) => { removed = () => end(rollbackOk(false)); }))) as Answer,
+      revertAnswer: ((dryRun: boolean) => (dryRun ? revert(true) : new Promise((end) => { restored = () => end(revert(false)); }))) as Answer,
+    });
+    await screen.findByRole('heading', { name: 'Undo this setup?' });
+    await confirmUndo();
+    expect(await screen.findByRole('heading', { name: 'Undoing the setup' })).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('Removing 1 app');
+    expect(leaving()).toContain('Editor');
+    removed();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Putting your settings back'));
+    expect(screen.queryByText('Editor')).toBeNull();
+    await act(async () => { await Promise.resolve(); });
+    restored();
+    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+  });
+
   it('previews both, then rolls back, checks the revert again and reverts', async () => {
     const { calls, onUndone } = await setup();
     expect(await screen.findByRole('heading', { name: 'Undo this setup?' })).toBeVisible();
