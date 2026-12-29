@@ -2,7 +2,7 @@
 
 ### Requirement: A person can leave out files that a save only keeps
 
-For an app in the save whose settings have `keptOnly`, the card of the app SHALL show the engine's message with a switch. The switch SHALL be on at the start of each save. While it is off, the card SHALL say that this save will not have the files, and that a daily upload, when it is on, makes its own save, which can still have them.
+For an app in the save whose settings have `keptOnly`, the card of the app SHALL show the engine's message and a switch. The switch SHALL be on at the start of each save. While it is off, the card SHALL say that this save will not have the files, and that a daily upload, when it is on, makes its own save, which can still have them.
 
 #### Scenario: The switch is off
 

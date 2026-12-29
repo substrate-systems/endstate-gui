@@ -393,18 +393,18 @@ When `scan` has `interrupted`, the overview SHALL say in one line that the updat
 
 ### Requirement: The start screen says a restart that is due
 
-The door of Manage SHALL say in one line what the last look of this session knows about a restart, also without a number of updates. While apps are updated, it SHALL say that instead, because nobody should restart the computer then. The number of updates on the door SHALL NOT count an update that waits for a restart.
+The door of Manage SHALL say in a few words what the last look of this session knows about a restart. These words SHALL stand in the place of the number of updates. While apps are updated, the door SHALL say that instead, because nobody should restart the computer then. The number of updates SHALL NOT count an update that waits for a restart.
 
 #### Scenario: Back at the start screen
 
 - **GIVEN** an update that needs a restart, and a look after it
 - **WHEN** the person goes back to the start screen
-- **THEN** the door of Manage says "Restart the computer to finish 1 update"
+- **THEN** the door of Manage says "Restart to finish 1 update", and shows no number
 
 #### Scenario: The update that waits is still offered
 
 - **GIVEN** 7 updates, and one of them now waits for a restart while its package manager still offers it
-- **WHEN** the person goes back to the start screen
+- **WHEN** Endstate starts again and shows the start screen
 - **THEN** the door of Manage says that 6 apps can be updated
 
 ### Requirement: The words about the save are about the list below them
@@ -491,7 +491,7 @@ When a preview finds that an app has its new version already, or is no longer as
 
 ### Requirement: The walks let other programs work
 
-In the walks of that test, other programs SHALL update, install and remove apps at any time, also during a run and while its result is open. A part of the walks SHALL have "Save what changed" switched on.
+In the walks of that test, other programs SHALL update, install and remove apps at any time, also during a run and while its result is open. A part of the walks SHALL have "Keep it up to date" switched on.
 
 #### Scenario: A sentence that a later look makes false
 

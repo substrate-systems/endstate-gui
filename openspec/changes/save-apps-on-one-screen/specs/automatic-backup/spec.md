@@ -86,5 +86,10 @@ instead. A successful apply SHALL NOT trigger an automatic backup.
 
 #### Scenario: Inline status during background push
 - **WHEN** a background auto-push is in flight
-- **THEN** the receipt shows a subtle "Backing up…" indicator
-- **AND** on success it shows "Backed up" without opening a dialog
+- **THEN** the receipt has one quiet row with the name of the service, which says that it copies the save
+- **AND** on success the row says that the save is there on any computer where the person signs in, and no dialog opens
+
+#### Scenario: The online backup has no room
+- **WHEN** a copy of the save is refused with `STORAGE_QUOTA_EXCEEDED`, by itself or after the person asked for it
+- **THEN** the line below the title of the receipt says that the service is full, with a button that leads to the saves
+- **AND** the receipt does not offer the copy that was just refused

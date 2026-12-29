@@ -24,7 +24,7 @@
 - [x] `role="status"`, `aria-live="polite"`, `data-testid="save-flow-cloud-invitation"`
 - [x] Actions use `ui/button.tsx` (focus-visible ring from the primitive; native `button` is forbidden outside `src/components/ui/**`)
 - [x] Reduced-motion respected via the existing `prefersReducedMotion()`-derived transition
-- [x] Exact copy, no price, accessible close, Escape, and outside-pointer dismissal
+- [x] Exact copy, no price, accessible close
 
 ### Task 5: Single settings count
 **File**: `src/components/app/intent/save-flow.tsx`

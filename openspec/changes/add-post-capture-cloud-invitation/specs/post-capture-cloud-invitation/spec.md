@@ -115,13 +115,7 @@ The GUI SHALL persist the invitation's shown-at timestamp before the invitation 
 
 ### Requirement: Any answer retires the invitation permanently
 
-The GUI SHALL treat the primary action, the secondary action, the accessible close control, Escape, and outside-pointer dismissal as equivalent: each SHALL persist a dismissed flag that permanently prevents automatic presentation. Endstate Cloud SHALL remain reachable from the existing sidebar entry regardless.
-
-#### Scenario: User keeps it local
-
-- **WHEN** the user activates the secondary action
-- **THEN** the dismissed flag is persisted
-- **AND** the invitation is removed from the completion state
+The primary action and the accessible close control SHALL each persist a dismissed flag that permanently prevents automatic presentation. A press elsewhere and Escape SHALL leave the invitation where it is, because it stands above the buttons of the page. Endstate Cloud SHALL remain reachable from the settings regardless.
 
 #### Scenario: User accepts the invitation
 
@@ -129,11 +123,16 @@ The GUI SHALL treat the primary action, the secondary action, the accessible clo
 - **THEN** the dismissed flag is persisted
 - **AND** the GUI routes to the existing hosted-backup pane rather than an external checkout
 
-#### Scenario: Passive dismissal
+#### Scenario: User dismisses the invitation
 
-- **WHEN** the user activates `Dismiss Endstate Cloud invitation`, presses Escape, or clicks outside the invitation
+- **WHEN** the user activates `Dismiss Endstate Cloud invitation`
 - **THEN** the dismissed flag is persisted
 - **AND** the invitation is removed from the completion state
+
+#### Scenario: User presses another button of the page
+
+- **WHEN** the user activates another control of the completion state
+- **THEN** the invitation stays, and nothing below it moves
 
 #### Scenario: Decision survives a reload
 
@@ -142,13 +141,7 @@ The GUI SHALL treat the primary action, the secondary action, the accessible clo
 
 ### Requirement: Invitation content is descriptive, not commercial
 
-The invitation SHALL state `Your setup is saved locally`, report the captured application and settings counts from the canonical capture envelope, use the heading `Keep an encrypted version with Endstate Cloud`, use the description `Store protected versions of this setup without managing the backup location yourself.`, use primary action `Open Endstate Cloud` and secondary action `Keep it local`, and SHALL NOT display a price. It SHALL be announced politely to assistive technology, use the shared UI button primitives, and respect the reduced-motion preference.
-
-#### Scenario: Counts come from the capture envelope
-
-- **WHEN** the invitation is displayed
-- **THEN** the application count is the canonical `appsIncluded` count
-- **AND** the settings count is the same captured-settings count the capture summary displays
+The invitation SHALL be one quiet row of the receipt, with the words `Keep an encrypted copy in Endstate Cloud` and `It is then there on any computer where you sign in`, and the primary action `Open Endstate Cloud`. It SHALL NOT display a price. The receipt gives the counts of the save, so the invitation has none. It SHALL be announced politely to assistive technology, use the shared UI button primitives, and respect the reduced-motion preference.
 
 #### Scenario: No price is shown
 

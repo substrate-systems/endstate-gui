@@ -22,6 +22,27 @@ ticked, it reads “Choose what to set up”.
 
 ---
 
+## The Parts That Every Flow Has
+
+These parts are in `src/components/app/board/`. Each flow uses the same one, so the same thing looks and reads the same.
+
+- **The line below the title** has one fact, and at most one small button that acts on it. It is grey. It is amber when
+  something went wrong or could not be read, and the words say so too, because colour alone tells nobody.
+- **"Left for you"** has a row for each thing that only the person can do: its picture, its name, one sentence, and one
+  button. Two rows are in sight. "Show 3 more for you" opens the others.
+- **The counts** below the apps have a mark in front of the number, in the colour of the flow. A full circle is here
+  already or can be updated, an outline needs an answer or has changed, a dashed one is for the person to get, and amber
+  went wrong. "–" stands for a number that is not known, never 0.
+- **The switch in a box** has its name, and below it what it does now.
+- **The card of the app at work** has its picture, its name, what happens to it, and a ring that turns. The ring turns
+  slowly for a person who asked for less motion, and nothing else moves then.
+
+The history and the settings are at the end of the bar at the top, in this order, on every screen that a person can leave,
+except the history itself.
+The colours are light or dark as the computer is set, and change with it at once. Endstate has no setting for it.
+
+---
+
 ## Canonical UI Labels
 
 ### Preview (decision states: “what will happen if you apply?”)
@@ -116,10 +137,10 @@ Capture is indeterminate: the GUI never invents a percentage or estimates comple
 
 The apps stand on the board while the engine looks, and stay there when the answer comes:
 
-- With an earlier look, its apps stand there at once, dim, and one line says **“You see what Endstate found at 15:04”**, with the day when it is not today. An app is bright as soon as the engine names it.
-- Without one, there is no frame until there is an app to put into it.
+- With an earlier look, the title is **“Looking at this computer”**. Its apps stand there at once, dim, and the line below the title says **“You see what Endstate found at 15:04”**, with the day when it is not today. An app is bright as soon as the engine names it. The count says **“64 found again”**, and an app that the earlier look did not have counts as “new”. The person can search, and can type the name of the file. Save waits for the end of the look.
+- Without one, the title is **“Finding your apps”**, and there is no frame until there is an app to put into it.
 - The programs that the engine names from the uninstall list, before the package managers answer, show with their icons and have no number.
-- The number is the one of the apps that the engine has named: **“64 found”**. What the engine has not said has no number, and no dash.
+- The number is the one of the apps that the engine has named: **“64 found”** without an earlier look. What the engine has not said has no number, and no dash.
 - The name of the app that came last stands above the board while they come, in the place of the stage. A screen reader still gets the stage.
 
 At eight seconds the GUI adds **“Still looking. With many apps this takes longer.”** with the elapsed time. That time is visual-only. Only stage changes use a polite live region; elapsed seconds are not announced.
@@ -224,8 +245,8 @@ Status text reads its colour from the `--status-*` tokens in
 `src/styles/globals.css` (through `getColorClasses`), not from the shared
 semantic fills. In the light theme every coloured status reaches WCAG AA, at
 least 4.5:1, on white, the panel, the muted surface and a chip's 10% tint;
-muted status text uses the shared muted grey, which reaches AA on white and
-the panel. The dark theme keeps the colours these rows had before, except DETECTED, which
+muted status text uses the shared muted grey, which reaches AA on the same
+surfaces. The dark theme keeps the colours these rows had before, except DETECTED, which
 moves from teal-600 to teal-400, the shade its class already asked for. Ratios on white
 (light) and on the dark background (dark):
 
@@ -236,8 +257,8 @@ moves from teal-600 to teal-400, the shade its class already asked for. Ratios o
 | error | FAILED | 6.41 | 5.06 |
 | action | TO INSTALL, TO RESTORE | 6.77 | 5.27 |
 | info | INSTALLING, CHECKING | 6.65 | 7.58 |
-| detected | DETECTED | 5.52 | 10.23 |
-| muted | PRESENT, UP TO DATE, NOT IN SETUP | 4.72 | 6.07 |
+| detected | DETECTED | 6.64 | 10.23 |
+| muted | PRESENT, UP TO DATE, NOT IN SETUP | 6.08 | 6.07 |
 
 `src/lib/status-contrast.test.ts` checks these from the stylesheet.
 
@@ -540,9 +561,49 @@ that has the group shows it.
 - **A line gives the true reason**, from what the engine says and what the person did.
 - The switch of the settings stays in sight at 800 by 600. The icons give up room for it when the one-time setup asks
   for something.
-- The line about a loss stays in sight at 800 by 600. Other lines can be behind the
-  button with the notes.
+- **One line stands below the title**, with its button. The others, and the notes of the engine, are behind the button
+  “3 notes”. A thing that was in the save and is not found now comes first, then a place that could not be read. So the
+  line about a loss stays in sight at 800 by 600. While a place could not be read, its button is “Look again”, and
+  “That's right” is behind the button with the notes.
+- A line with more than three names has the first two of them, and “and 28 more”. All of them are behind the button.
 - A line names a thing once. It has a button only when the button does something.
+
+What a person reads around the board:
+
+| Situation | Words |
+|-----------|-------|
+| Nothing to say | “Click an app to see what is saved” |
+| A place could not be read | “Endstate couldn't read Winget, so some apps or settings may be missing”, with the button “Look again” |
+| No app was found | Title “No apps found”. Below it what could not be read, and “Nothing on this computer has changed”. The only button is “Look again” |
+| The name is in the folder already | A question in the middle of the page: “my-computer is already there”, and below it “It was saved today at 14:02.”, or “A file with this name is in the folder.” when nobody knows the time. The answers are “Keep both”, which has the focus and writes over nothing, “Replace it”, and “Cancel” |
+| The file could not be written | Title “Your file was not saved”. The line below it says why, and what helps. The file is there with an amber dashed edge. The buttons are “Try again” and “Save to another place”, each only when it can help |
+| The disk is full | “The disk is full. Make room on it, or choose another place. Nothing is lost” |
+
+On the card of an app the switches are “Save this app”, “Save its settings” and, when the engine names such files, “Keep a
+copy of files that a setup does not bring back”. Files are counted as “3 files and folders”, because the engine counts
+entries, and one of them can be a folder.
+
+**The receipt.** The title is “Saved”. The line below it says where the file is, and “Copy it off before you wipe this
+computer” when it is on the disk of this computer.
+
+- **“Saved” has a tick, and promises what is in the file, and nothing more.** An app that is in the file without its
+  settings has its own row below the file, so the title does not say it a second time. What was there at the look and is
+  not in the file changes the title: “Saved, but not everything”, “Saved, but not everything is known”, or “Saved, but 1 app
+  without settings” when another try cannot help. Then there is no tick.
+- A row of “Left for you” names each app whose settings can come with another try: “Its settings could not be read, so
+  only the app is saved”, with the button “Try again”.
+- “Keep it up to date” is the switch of the daily check, with “Versions, and apps you add. Settings only when you save”.
+- The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. Below them are “Save another copy”
+  and “Done”.
+- When the online backup has no room, the line below the title is amber: “Endstate Cloud is full, so the file is only on this
+  computer”, with the button “See your saves”. “Copy to Endstate Cloud” is not there then, because it was just refused.
+- **Two small lines stand at the end of every receipt that they are true for:** “Not in this file: documents, photos, mail,
+  browser bookmarks, browser passwords and app licences”, and “Keep the file private: a password or key in your settings
+  can be in it”, with the button “Which apps?”. No receipt says that a file has no password in it.
+- The button “What else?” opens a card with what stays on this computer by a rule, what the person left out, and the notes
+  of the engine. It is there only when it has something to say.
+- The offer to keep an encrypted copy online is one quiet row, once in the life of an installation. It goes away with its
+  own button alone, because the buttons of the page stand below it and would move under the pointer.
 
 #### What a setup does (setup preview)
 
@@ -611,18 +672,18 @@ the engine says itself, are not in the table.
 
 | Sentence | Where | True when |
 |----------|-------|-----------|
-| Endstate found {names} before, and does not find {it\|them} now | Line above the name of the file | It was in the save, and this look does not have it. The button is “That’s right” |
-| Endstate found {names} before. {It is\|They are} no longer on this computer. | Line above the name of the file | The same, and the look proves it for each thing in the line |
-| You left out {names}. Endstate can’t say if {it is\|they are} still on this computer. If {it comes\|they come} back, {it stays\|they stay} left out. | Line above the name of the file | This look does not have it, and a list could not be read. The button is “Save it if it comes back” |
-| You left out {names}. {It is\|They are} no longer on this computer. | Line above the name of the file | This look does not have it, and proves that it is gone. A look never proves that a preference is gone |
-| {names} {is\|are} left out | Line above the name of the file | Its settings are here, and only an app that the person left out has them. The button is “Save it” |
-| {names} is back and stays left out | Line above the name of the file | A left-out app is here as another. The button is “Save it” |
-| {from} is back as {names}. They stay left out. | Line above the name of the file | A left-out app is here as more than one other. The button is “Save them” |
-| , so {its\|their} settings are not in the file any more | Line above the name of the file | After one of these three: the settings left the file with this look |
-| , so some of {its\|their} settings are not in the file any more | Line above the name of the file | The same, and other settings of it are in the file |
-| Settings of {names} are in the save now. Before, they were left out with {from}. | Line above the name of the file | The person left out only the app, and the settings are here without it. The button is “Leave them out”, and there is none when its switch also counts for settings that were in the save |
-| Some settings of {names} are in the save now. Before, they were left out with {from}. | Line above the name of the file | The same for a part of them |
-| {from} is in the save now, as a part of {names}. Before, you left it out. | Line above the name of the file | The person left out only this app, and a saved app that was there before has it as a part now. The button is “Leave both out” |
+| Endstate found {names} before, and does not find {it\|them} now | Line below the title, or behind the button with the notes | It was in the save, and this look does not have it. The button is “That’s right” |
+| Endstate found {names} before. {It is\|They are} no longer on this computer. | Line below the title, or behind the button with the notes | The same, and the look proves it for each thing in the line |
+| You left out {names}. Endstate can’t say if {it is\|they are} still on this computer. If {it comes\|they come} back, {it stays\|they stay} left out. | Line below the title, or behind the button with the notes | This look does not have it, and a list could not be read. The button is “Save it if it comes back” |
+| You left out {names}. {It is\|They are} no longer on this computer. | Line below the title, or behind the button with the notes | This look does not have it, and proves that it is gone. A look never proves that a preference is gone |
+| {names} {is\|are} left out | Line below the title, or behind the button with the notes | Its settings are here, and only an app that the person left out has them. The button is “Save it” |
+| {names} is back and stays left out | Line below the title, or behind the button with the notes | A left-out app is here as another. The button is “Save it” |
+| {from} is back as {names}. They stay left out. | Line below the title, or behind the button with the notes | A left-out app is here as more than one other. The button is “Save them” |
+| , so {its\|their} settings are not in the file any more | Line below the title, or behind the button with the notes | After one of these three: the settings left the file with this look |
+| , so some of {its\|their} settings are not in the file any more | Line below the title, or behind the button with the notes | The same, and other settings of it are in the file |
+| Settings of {names} are in the save now. Before, they were left out with {from}. | Line below the title, or behind the button with the notes | The person left out only the app, and the settings are here without it. The button is “Leave them out”, and there is none when its switch also counts for settings that were in the save |
+| Some settings of {names} are in the save now. Before, they were left out with {from}. | Line below the title, or behind the button with the notes | The same for a part of them |
+| {from} is in the save now, as a part of {names}. Before, you left it out. | Line below the title, or behind the button with the notes | The person left out only this app, and a saved app that was there before has it as a part now. The button is “Leave both out” |
 | Shared with {names}: the switch counts for {both\|all of them} | On the card of an app | Below the switch for settings: these apps have the same settings |
 | Some are shared with {names}: the switch counts for {both\|all of them} | On the card of an app | The same, and the app also has settings of its own |
 | Saved with {names} | On the card of an app | The app is left out, and these apps in the save have its settings. Also on a saved app, when only these bring what is saved of the group |
@@ -1182,14 +1243,17 @@ settings of an app, and each place with apps. The words are in `src/lib/save-unr
 
 Some files are in a save for the person alone: a setup never uses them. The engine names them in
 `configModules[].keptOnly`. The card of the app has the switch **Keep a copy of files that a setup does not bring
-back**, with the sentence of the engine below it. The switch is on at the start of each save, so that nobody loses the
+back**. With it on, the line below it is “They stay in the save, only for you”, and the sentence of the engine stands at
+the end of the card. The switch is on at the start of each save, so that nobody loses the
 files by an earlier choice. A daily check with an upload makes its own save, which can still have them, and the card says so
 when the switch is off. Without these files a save still counts as the whole computer, and the receipt says that they were left out.
 
 The result of a setup names them after every run, also after one without settings: “Keep this save: it has files of
 MSI Afterburner that a setup does not bring back”. A person who throws the save away loses them.
 
-## Start Screen: the Daily Check and the Uploads
+## Start Screen
+
+### The daily check and the uploads
 
 The start screen reports the last daily check below the doors, from the engine's `schedule status` document
 alone. The mapping is `scheduleNotices()` in `src/lib/schedule-notices.ts`. The GUI computes no changes.
@@ -1202,7 +1266,7 @@ The check, what it found and the upload are separate facts. **MUST rule:** each 
 | Changes | `lastRun.verify` counts failures, and the run did not fail | "The daily check found 3 changes" | warn (amber) | "See them" opens Manage. Without that door, "Save this computer" |
 | Check | `lastRun.status` is `running` or an unknown word | "The daily check is running", and no other line, because earlier results no longer count | muted (gray) | |
 | Upload | pending upload with no more specific outcome | "Upload pending" | muted (gray) | |
-| Upload | outcome `auth_required` | "Sign in required to upload" | warn (amber) | Sign in |
+| Upload | outcome `auth_required` | "Sign in to upload your save", or "Sign in to upload 2 saves" | warn (amber) | Sign in |
 | Upload | outcome `subscription_required` | "Subscription required to upload" for Endstate Cloud; otherwise that the service restricts the upload | warn (amber) | Open backup |
 | Upload | outcome `setup_required` | "Open Endstate Cloud and save your first Cloud version" for Endstate Cloud; otherwise that the service needs a first version | warn (amber) | Open backup |
 | Upload | outcome `upload_uncertain` | The service may have saved the version; check it, or save a new one manually. Automatic retry is paused to avoid duplicates. | warn (amber) | Open backup |
@@ -1213,25 +1277,52 @@ The check, what it found and the upload are separate facts. **MUST rule:** each 
 With the schedule off, without a last run, and after a run without a problem there is no line. No line does not
 mean that all is well, and no line says so.
 
+### A line about Endstate itself
+
+Below the lines of the daily check, in the same look: grey, or amber when something is wrong, with at most one button.
+The words are in `src/lib/own-update.ts`. A person who pressed "Check for updates" in the settings also gets them in a toast.
+
+| Line | When | Color | Button |
+|------|------|-------|--------|
+| "Endstate cannot use its engine. The settings say why" | The engine did not answer at the start, or not as this version needs it. No door can be used. It is the first line | warn (amber) | Try again |
+| "A new version of Endstate is ready" | The check at the start found one | muted (gray) | "Restart to update", or "Download" where the person installs it |
+| "Downloading the new version of Endstate: 19.0 of 60.0 MB" | After the press. Without "of 60.0" when the size is not known | muted (gray) | |
+| "Installing the new version of Endstate" | The download is there. Endstate starts again after it | muted (gray) | |
+| "The new version of Endstate is installed. Close Endstate and open it again" | Endstate could not start itself again | muted (gray) | |
+| "The new version of Endstate could not be downloaded" | The download or its signature failed | warn (amber) | Try again |
+| "The new version of Endstate could not be installed. Download it instead" | The download was good, and the install failed | warn (amber) | Download |
+
+### The doors
+
+| Door | Text |
+|------|------|
+| Save this computer | "On your old PC: scan your apps and settings, then save everything as a portable file" |
+| Set up this computer | "On your new PC: import the saved setup or choose an existing profile to install your apps" |
+| Manage this computer | "Update your apps, and keep your save up to date" |
+
 ### Number on the door
 
 The door "Manage this computer" shows how many updates the last check found. There is no number before the
 first check, and none when the check found no update. A check that found nothing while a source failed does
-not replace the earlier number, because it does not know. The time of a check before today is a line on the door, and not a tooltip. A check of today has no line, and a screen reader still gets its time.
+not replace the earlier number, because it does not know. A screen reader gets the time of the check with the number,
+and Manage shows it to everybody.
 
 ### Work behind a door
 
-"Save this computer" says "Ready to look at" when a look at this computer ended while the person was on the start
-screen. These words hide no line below the doors, and no line hides them. They stand on the edge of the door, so they
-never meet the icon in a small window. Their colour is the one of the door, dark enough for white words in both themes.
+A few words on the edge of a door say what waits behind it. They stand in the place of the number, in the colour of the
+door, dark enough for white words in light and in dark. They hide no line below the doors, and no line hides them.
 
-A setup that the person left has a bar of its own below the doors: "Carry on with work-laptop", and below it what is done
-and what waits, such as "32 installed, 32 ready to install". A press goes back to it as it was. The bar has the green of Set up.
+| Door | Words | When |
+|------|-------|------|
+| Save | "Ready to look at" | A look at this computer ended while the person was on the start screen |
+| Set up | "Results ready" | A setup ran, and nothing of it waits for a choice |
+| Manage | "Restart to finish 1 update" | An update waits for a restart, as the last look of this session found. Nothing before the first look |
+| Manage | "A restart may still be needed" | The engine cannot tell whether the restart is over |
+| Manage | "Updating 2 apps" | Apps are updated now. Nobody should restart the computer then, so it goes before a restart |
 
-When an update waits for a restart, the door says "Restart the computer to finish 1 update", also without a number
-and beside one. It says what the last look of this session found, so it says nothing before the first look. When the
-engine cannot tell whether the restart is over, the door says "A restart may still be needed".
-While apps are updated it says "Updating 2 apps" instead, because nobody should restart the computer then.
+A setup that still waits for a choice has a bar of its own below the doors: "Carry on with work-laptop", and below it what
+is done and what waits, such as "32 installed, 32 ready to install". A press goes back to it as it was. The bar has the
+green of Set up.
 
 ---
 
@@ -1420,7 +1511,7 @@ each sentence to it. Change both together.
 
 | Sentence | Where | True when |
 |----------|-------|-----------|
-| {n} {app\|apps} can be updated | Start screen | The last look for updates found so many updates that a person can start, and no update began since |
+| {n} {app\|apps} can be updated | Start screen | The last look for updates found so many updates that a person can start, no update began since, and none waits for a restart |
 | {n} {app\|apps} can be updated | Title and the line below it | So many apps have an update that a person can start. An app that waits for a restart is not one of them |
 | {n} can be updated | Numbers below the icons | As in the title |
 | Can be updated, {n} | Title of a group of apps | The apps below it have such an update, and no other app has one |
@@ -1444,7 +1535,7 @@ each sentence to it. Change both together.
 | Click an app to manage it, or tick several | Title and the line below it | As before, and more than one app can be updated |
 | No answer about updates | Title and the line below it | Nobody could say anything about updates, and no app waits for a restart. The reason stands below it |
 | {n} {app\|apps} found | Title and the line below it | The search found so many apps |
-| Restart the computer to finish {n} {update\|updates} | Start screen | As the last look found it. While apps are updated, nobody should restart the computer, so it says nothing until the next look |
+| Restart to finish {n} {update\|updates} | Start screen | As the last look found it. While apps are updated, nobody should restart the computer, so it says nothing until the next look |
 | Restart the computer to finish {n} {update\|updates} | Title and the line below it | So many apps have an update that needs a restart |
 | A restart may still be needed | Start screen | As the last look found it |
 | A restart may still be needed | Title and the line below it | An update needs a restart, and nobody can tell whether the computer started since |
@@ -1499,7 +1590,7 @@ each sentence to it. Change both together.
 | It can be an app that you left out | Card of an app | The app is new, and the engine cannot tell whether the person left it out |
 | Save this computer again to decide | Card of an app | After this, because neither the daily save nor “Save them” takes such an app |
 | Keeps it on {version} | Card of an app | The person keeps the app on this version, which the save has |
-| Your changes were not saved: {text} | What nobody could read or save | "Save what changed" is on, and the engine could not finish the save. It says why, what to do and the cause |
+| Your changes were not saved: {text} | What nobody could read or save | "Keep it up to date" is on, and the engine could not finish the save. It says why, what to do and the cause |
 | Endstate could not check {n} {new entry\|new entries} in the list of installed apps | What nobody could read or save | The engine cannot tell what so many new entries are, and it saved none of them |
 | Save this computer, and you also see what changes | Title and the line below it | There is no save of this computer |
 | Your save is from an older Endstate | Title and the line below it | The save has too little to compare with |

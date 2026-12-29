@@ -80,8 +80,8 @@ After the first signed release:
 
 1. Install the published build on a test machine.
 2. Publish a bumped release (e.g., 1.7.0 → 1.7.1) through the release workflow.
-3. Open the test-machine build. An "Endstate 1.7.1 is available" toast should appear within a second or two.
-4. Click **Install and restart**. Confirm the app relaunches on the new version.
+3. Open the test-machine build. The start screen should say "A new version of Endstate is ready" within a second or two.
+4. Click **Restart to update**. Confirm the app relaunches on the new version.
 
 If verification fails silently, check the app's log / devtools console — signature failures are logged but do not surface a user-facing error.
 
