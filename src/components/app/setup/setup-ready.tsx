@@ -434,7 +434,8 @@ const ReadyBoard = memo(function ReadyBoard(props: (SetupReadyProps | { work: Bo
       system={system}
       other={other}
       looks={looks}
-      parts={[...partsOf(props, held), ...(oneTime ? [oneTime] : []), ...(forAdministrator ? [{ id: 'administrator', label: 'The administrator password', isLock: true, ...inTwo(forAdministrator) }] : [])]}
+      // First what the run asks of the person: a small window can hide a later line.
+      parts={[...(oneTime ? [oneTime] : []), ...partsOf(props, held), ...(forAdministrator ? [{ id: 'administrator', label: 'The administrator password', isLock: true, ...inTwo(forAdministrator) }] : [])]}
       bringOf={bringOf}
       onRestart={props.onRestart}
       onTopic={props.onTopic}
@@ -447,7 +448,7 @@ const ReadyBoard = memo(function ReadyBoard(props: (SetupReadyProps | { work: Bo
       onChoices={props.onChoices}
       onDone={props.onDone}
       onSelectAll={props.onSelectAll}
-      crowded={asksAboutSetup || isOpenQuestion || !!news}
+      crowded={asksAboutSetup || isOpenQuestion || !!oneTime || !!news}
       again={canCheck ? { onPress: onLookAgain, instead: failed, isExtra: !canAnswerMore } : undefined}
       onStart={blocked || failed ? undefined : () => onStart(!asksForSetup ? undefined : isOpenQuestion ? 'decline' : 'consent')}
       setsUp={asksForSetup && !isOpenQuestion}

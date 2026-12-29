@@ -492,7 +492,7 @@ test.describe('capture artifact flow regression', () => {
 
     await importedCard.getByRole('button', { name: /Just opened/ }).click();
     await setupIsReady(page);
-    await expect(page.getByTestId('setup-flow')).toContainText('From capture-v2');
+    await expect(page.getByTestId('setup-flow')).toContainText('This computer has the app from capture-v2');
 
     const applyCalls = await page.evaluate(() => (window as any).__test_applyCalls as string[][]);
     expect(applyCalls).toEqual([[

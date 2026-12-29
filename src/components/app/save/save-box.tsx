@@ -39,7 +39,12 @@ export function SaveBox({ name, contents, items, packed, whole, isStopped = fals
     left = null;
     if (before && performance.now() - before.at < 200) {
       const now = element.getBoundingClientRect();
-      play(element, [{ transform: `translate(${before.rect.left - now.left}px, ${before.rect.top - now.top}px)` }, { transform: 'none' }], { ms: MS.travel });
+      const way = play(element, [{ transform: `translate(${before.rect.left - now.left}px, ${before.rect.top - now.top}px)` }, { transform: 'none' }], { ms: MS.travel });
+      // On its way it passes over the rows and the buttons below, and takes no press that is for them.
+      if (way) {
+        element.style.pointerEvents = 'none';
+        way.onfinish = way.oncancel = () => { element.style.pointerEvents = ''; };
+      }
     }
     return () => { if (open) left = { rect: element.getBoundingClientRect(), at: performance.now() }; };
   }, [open]);

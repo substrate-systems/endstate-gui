@@ -118,6 +118,8 @@ class Computer {
   files: Record<string, FileEnd>;
   /** The run ends with an error, without an answer or with one, or with a word that says nothing of how it went. */
   breaks: (typeof BREAKS)[number];
+  /** The error comes when so many apps have ended and the next one is at work. The engine tells nothing after it. */
+  stopsAfter?: number;
   /** The one-time setup that the vault needs: the person does it in a terminal, or a run does it and that works or not. */
   readonly oneTime: NonNullable<FakeSetup['oneTime']>;
   readonly shape: (typeof SHAPES)[number];
@@ -204,9 +206,10 @@ class Computer {
   /** While the person looks at the run, it can still be at work. What it does after that comes with the end of the wait. */
   tellOf(events: Array<Record<string, unknown>>, isHeld: boolean): Array<Record<string, unknown>> {
     const items = events.filter(({ event, name }) => event === 'item' && this.entries.length > 0 && name !== 'home-manager');
-    const at = isHeld && this.reached !== undefined ? items.slice(this.reached).find(({ status }) => status === 'installed' || status === 'failed') : undefined;
+    const from = this.stopsAfter ?? (isHeld ? this.reached : undefined);
+    const at = from !== undefined ? items.slice(from).find(({ status }) => status === 'installed' || status === 'failed') : undefined;
     const shown = at ? [...events.slice(0, events.indexOf(at)), { ...at, status: 'installing', reason: null }] : events;
-    engine.later = at ? events.slice(events.indexOf(at)) : [];
+    engine.later = at && this.stopsAfter === undefined ? events.slice(events.indexOf(at)) : [];
     this.told = new Map(shown.filter((event) => items.includes(event) || event.status === 'installing').map(({ name, status }) => [name as string, status === 'installing' ? 'busy' : status === 'present' ? 'here' : 'ended']));
     return shown;
   }
@@ -832,6 +835,22 @@ describe('a run does what the screen shows at the press', () => {
     expect(counted.runs - before.runs).toBeGreaterThan(2);
   }, 120_000);
 
+  // Chance makes it too rarely that an error comes while apps still wait.
+  it.each([1, 2])('and says what waits when the run stops after %i of 3 apps', async (stopsAfter) => {
+    const never = () => false;
+    const { pick } = numbers(stopsAfter);
+    const walk = new Walk(new Computer(0, never, pick), never, pick);
+    walk.computer.entries = POOL.filter(({ row }) => ['browser', 'notes', 'paint'].includes(row.id));
+    walk.computer.breaks = 'error';
+    walk.computer.stopsAfter = stopsAfter;
+    walk.tell(`3 apps, and the run stops after ${stopsAfter}`);
+    const before = counted.broken;
+    await walk.open();
+    await walk.press();
+    expect(counted.broken - before).toBe(1);
+    cleanup();
+  });
+
   it('and the walks reached each part of a setup, and each sentence', () => {
     // Other walks reach other parts and other sentences.
     if (process.env.FIRST_WALK) return;
@@ -854,14 +873,20 @@ describe('a run does what the screen shows at the press', () => {
     // The one-time setup as the only work is in `components/app/setup/setup-board.test.tsx`. An app that got no yes always
     // has the longer word of its row. A save with files that no setup brings back, and an end without an undo beside it,
     // are in `components/app/setup/setup-finished.test.tsx`. Each run here can be undone, so the two about a run without an
-    // undo are in `components/app/setup/setup-run.test.tsx`.
+    // undo are in `components/app/setup/setup-run.test.tsx`, with the one that counts what is left when nothing went wrong.
+    // Only one app of these walks is here from the start, so the line about all of several is in
+    // `App.setup-states.test.tsx`. Only one needs the one-time setup, so the button for several is in
+    // `components/app/intent/setup-flow-backend-setup.test.tsx`. A run that did that setup and brought no app is in
+    // `App.backend-setup.test.tsx`.
     expect(SENTENCES.filter((sentence) => !readSentences.has(sentence)).map(({ where, says }) => `${where}: ${says}`)).toEqual([
       'app: In place of “{name}”',
       'app: Comes without something the original had',
       'heading: Some settings of {name} are ready',
       'heading: Most apps are already here',
       'heading: Almost every app is already here',
+      'line: This computer has all {n} {app|apps} from {name}',
       'line: Endstate did not say how some settings ended',
+      'line: {n} {thing is|things are} left for you',
       'count: {n} licences',
       'app: did not get your yes',
       'settings: The ones from {day}',
@@ -904,6 +929,7 @@ describe('a run does what the screen shows at the press', () => {
       'settings: Endstate put back what was there before',
       'settings: Endstate could not put back what was there before, so look at them in the app',
       'button: Select all apps',
+      'button: Leave these apps out',
       'button: Do the one-time setup',
       'button: See the places',
       'button: Bring back some settings',
@@ -915,6 +941,7 @@ describe('a run does what the screen shows at the press', () => {
       'left: {name}: Some of its settings are not in',
       'left: Close the app',
       'left: {name}: Keep this save: it has files of this app that a setup does not bring back',
+      'way: No app was installed, so there is none to undo. The one-time setup stays on this computer.',
       'way: “Undo changes”, on the page with your saves, shows what can go back',
     ]);
   });

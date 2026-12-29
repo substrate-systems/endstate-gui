@@ -261,7 +261,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await settings.hover();
     await page.mouse.wheel(0, 2000);
     await expectWholeInSight(own);
-    await expectWholeInSight(button(page, 'See the files: This setup writes 1 file itself'));
+    await expectWholeInSight(button(page, 'See them: This setup writes 1 file itself'));
     state = 'needed';
     await region.getByRole('button', { name: 'Check again' }).click();
 

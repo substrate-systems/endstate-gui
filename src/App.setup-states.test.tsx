@@ -96,6 +96,8 @@ describe('until Install', () => {
     expect(card).toHaveTextContent('Shows pages');
     expect(card).toHaveTextContent('Winget');
     await user.click(within(card).getByRole('switch', { name: 'Install this app' }));
+    // The rest of the page is behind the card.
+    await user.keyboard('{Escape}');
     expect(heading()).toBe('1 app is ready to install');
   });
 

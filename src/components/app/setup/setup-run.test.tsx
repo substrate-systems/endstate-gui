@@ -133,6 +133,15 @@ describe('the result', () => {
     expect(onTryAgain).toHaveBeenLastCalledWith({ apps: [rows[1]] });
   });
 
+  it('counts what is left when nothing went wrong', () => {
+    const waits = (module: string, name: string) => ({ module, name, says: 'Open it once and close it', warns: false, press: 'Put settings in' });
+    const { unmount } = render(<SetupResult system="Linux" rows={[rows[0]]} settings={[waits('apps.chat', 'Chat Room'), waits('apps.map', 'Map Room')]} onDone={vi.fn()} />);
+    expect(screen.getByText('2 things are left for you')).toBeVisible();
+    unmount();
+    render(<SetupResult system="Linux" rows={[rows[0]]} settings={[waits('apps.chat', 'Chat Room')]} onDone={vi.fn()} />);
+    expect(screen.getByText('1 thing is left for you')).toBeVisible();
+  });
+
   it('has a row for every app that the run was to bring and did not, and no other', () => {
     const isListed = (group: SetupGroup) => {
       const { unmount } = render(<SetupResult system="Linux" rows={[rows[0], setupRow('x', 'Photo Box', { group, ticked: undefined })]} onDone={vi.fn()} />);
