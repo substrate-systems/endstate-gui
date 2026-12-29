@@ -195,8 +195,8 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await expect(installButton(page)).toHaveText('Install 1 app');
   await runSetup(page);
   await expect(page.getByRole('region', { name: 'Left for you' })).toBeVisible();
-  await expect((await openSetupPart(page, /ettings/)).getByRole('region', { name: 'Settings outcomes' })).toContainText('text-size');
-  await close();
+  // The settings were off for this run, so it says nothing of them.
+  await expect(page.getByRole('button', { name: /^See .*ettings/ })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Check it' }).click();
   await expect(page.getByText('Alternate Editor · Check failed')).toBeVisible();
