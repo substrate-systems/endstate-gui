@@ -75,7 +75,7 @@ import { SetupSteps } from '../setup/setup-steps';
 import { UndoFacts } from './undo-facts';
 
 /** A setup that the person left: where it comes from, and how far it is. */
-export interface OpenWork { title: string; text: string }
+export interface OpenWork { title: string; text: string; /** It ran, and nothing of it waits for a choice. The door says so, and no bar offers to carry on. */ isOver?: boolean }
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
   | 'undo-checking' | 'undo-passing' | 'undo-confirm' | 'undo-rollback' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
@@ -1084,11 +1084,12 @@ export function SetupFlow({
   }
   const isLeftOpen = !!shown && ['preview-done', 'apply-done', 'error'].includes(phase);
   const openText = [
-    openCounts.installed > 0 && `${openCounts.installed} installed`, openCounts.ready > 0 && `${openCounts.ready} ${stop?.isRun ? 'not installed yet' : 'ready to install'}`,
+    openCounts.installed > 0 && `${openCounts.installed} installed`, openCounts.ready > 0 && `${openCounts.ready} ready to install`,
     openCounts.replace > 0 && `${openCounts.replace} to replace`, openCounts.licence > 0 && `${openCounts.licence} ${openCounts.licence === 1 ? 'licence' : 'licences'} to accept`,
   ].filter(Boolean).join(', ');
   const openTitle = isLeftOpen ? `Carry on with ${saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'your setup'}` : '';
-  useEffect(() => { onOpenWork?.(openTitle ? { title: openTitle, text: openText } : null); }, [onOpenWork, openTitle, openText]);
+  const isOver = phase === 'apply-done' && openCounts.ready + openCounts.replace + openCounts.licence === 0;
+  useEffect(() => { onOpenWork?.(openTitle ? { title: openTitle, text: openText, isOver } : null); }, [onOpenWork, openTitle, openText, isOver]);
   // After a first look that failed there are no apps to show.
   const stopKeepsBoard = !!stop && !!shown && rows.length > 0;
   const stopped = stop && (
@@ -1105,7 +1106,7 @@ export function SetupFlow({
 
   return (
     <div className={cn('flex h-full flex-col', isUndo ? 'tone-history' : 'tone-setup')} data-testid="setup-flow">
-      <FlowBar title={isUndo ? 'History' : 'Set up this computer'} icon={isUndo ? History : Download} onBack={back} backTestId="setup-flow-back" tools={tools} onHistory={isUndo ? undefined : onHistory} />
+      <FlowBar title={isUndo ? 'History' : 'Set up this computer'} icon={isUndo ? History : Download} onBack={back} backTestId="setup-flow-back" tools={isUndo ? undefined : tools} onHistory={isUndo ? undefined : onHistory} />
       {banner && <div className="px-6 pt-4">{banner}</div>}
       {/* With `aria-live` said, an open card does not hide it from a screen reader. */}
       <p role="status" aria-live="polite" className="sr-only">{phase === 'previewing' ? 'Endstate looks at this computer' : phase === 'preview-done' && step === 'board' ? 'The setup is ready to look at' : ''}</p>

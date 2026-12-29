@@ -33,7 +33,7 @@ function Mark({ look, size }: { look: Look; size: number }) {
   const Icon = look === 'done' ? Check : look === 'off' ? Minus : X;
   return (
     <span
-      className={cn('absolute flex animate-mark items-center justify-center rounded-full ring-2 ring-background motion-reduce:animate-none', look === 'done' ? 'bg-tone-solid text-white' : look === 'off' ? 'bg-foreground/80 text-background' : 'bg-warning text-black')}
+      className={cn('absolute flex animate-mark items-center justify-center rounded-full ring-2 ring-background motion-reduce:animate-none', look === 'done' ? 'bg-tone-solid text-white' : look === 'off' ? 'bg-foreground/80 text-background' : 'bg-warning text-background')}
       style={{ width: mark, height: mark, right: -mark * 0.25, bottom: -mark * 0.25 }}
     >
       <Icon style={{ width: mark * 0.68, height: mark * 0.68 }} strokeWidth={3.2} />

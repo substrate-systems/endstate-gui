@@ -5,8 +5,8 @@
  */
 
 import { asLine } from '@/lib/setup-text';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowUp, CircleHelp, LoaderCircle, RotateCw, TriangleAlert } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import type { AppSettings } from '@/settings';
 import { Button } from '@/components/ui/button';
 import { FilterChip } from '@/components/ui/filter-chip';
@@ -20,7 +20,7 @@ import { useKeptOrder } from '@/lib/kept-order';
 import type { LastUpdateCheck } from '@/lib/last-update-check';
 import type { OfferedUpdate } from '@/lib/manage-answer';
 import { saidOf, whatIsKnown, type AppRow, type Known, type LookForUpdates } from '@/lib/manage-known';
-import { clock, cutOffLine, filterRows, groupRows, headingFor, installerLine, leftOutOf, notLookedAtLine, notReadLine, restartLine, seenBefore, stillLooksLine, waitingLine, type Filter, type Heading, type HeadingAction, type RowGroup } from '@/lib/manage-model';
+import { clock, cutOffLine, filterRows, groupRows, headingFor, installerLine, leftOutOf, notLookedAtLine, notReadLine, restartOnDoor, seenBefore, stillLooksLine, waitingLine, type Filter, type Heading, type HeadingAction, type RowGroup } from '@/lib/manage-model';
 import { BY_HAND, BY_HAND_COUNT, DAILY_CHECK_SWITCH } from '@/lib/manage-names';
 import { formatCount } from '@/lib/pluralize';
 import { onlyHereLine, stepLine, stepProblem, workingTitle } from '@/lib/save-words';
@@ -30,7 +30,8 @@ import { useSaveSteps } from '@/lib/use-saves';
 import { isNews, knowsEnd } from '@/lib/update-answer';
 import { useUpdateRun, type RunProgress } from '@/lib/use-update-run';
 import { cn } from '@/lib/utils';
-import { GoButton, Tools } from '../board/parts';
+import { FactButton } from '../board/fact-line';
+import { GoButton, Legend, Tools, type LegendEntry } from '../board/parts';
 import { Column } from '../board/room';
 import { AppIcons, AppList, type Picking } from './app-area';
 import { AppCard, RunCard } from './app-card';
@@ -61,7 +62,7 @@ export interface ManageScreenProps {
   saveMark: string | null;
   /** The switch of the daily check, or null where the engine cannot run one. */
   dailyCheck: { on: boolean; busy: boolean; onChange: (on: boolean) => void } | null;
-  /** The switch "Save what changed", or null for an engine without it. It takes the place of the one above. */
+  /** The switch "Keep it up to date", or null for an engine without it. It takes the place of the one above. */
   saveSwitch: SaveSwitch | null;
   /** The number of the last look, or null when it no longer holds. */
   onChecked: (check: LastUpdateCheck | null) => void;
@@ -76,7 +77,6 @@ export interface ManageScreenProps {
   onBack: () => void;
 }
 
-const HEAD_PILL = 'border-manage/60 bg-manage/[0.16] px-3 py-1 text-sm font-medium text-foreground hover:bg-manage/25';
 
 const ACTIONS: Record<HeadingAction, string> = { see_changes: 'See them', save: 'Save this computer', show_all: 'Show all' };
 
@@ -224,7 +224,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
     tell.current.onRestarts(null);
   }, [runningApps]);
   // Without a look, what the last one said about a restart still holds: a restart of the computer ends this app.
-  const restart = known && !updating ? restartLine(known) : undefined;
+  const restart = known && !updating ? restartOnDoor(known) : undefined;
   useEffect(() => { if (restart !== undefined) tell.current.onRestarts(restart); }, [restart]);
 
   /** Looks again when the person asks for it. The button goes away until the answer is there. */
@@ -368,15 +368,13 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
             {heading.title}
           </h1>
           {(heading.due || heading.sub || (heading.action && !savesFirst) || bare) && (
-            <div className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[15px] text-muted-foreground lg:text-[17px]">
+            <div className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-x-1 gap-y-1.5 text-[15px] text-muted-foreground lg:text-[17px]">
               {(bare || (busy && known && !stillLooks)) && <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-manage motion-reduce:hidden" aria-hidden="true" />}
               {(heading.due || heading.sub) && <p className="min-w-0 break-words">{asLine([heading.due, heading.sub].filter(Boolean).join('. '))}</p>}
-              {done?.undo && heading.sub === done.text && <Pill onClick={() => then(() => void undo(done.undo!))} className={HEAD_PILL}>Undo</Pill>}
-              {heading.keep && <Pill onClick={() => then(() => void saveChanges())} className={HEAD_PILL}>{heading.keep}</Pill>}
+              {done?.undo && heading.sub === done.text && <FactButton onClick={() => then(() => void undo(done.undo!))}>Undo</FactButton>}
+              {heading.keep && <FactButton onClick={() => then(() => void saveChanges())}>{heading.keep}</FactButton>}
               {heading.action && !savesFirst && (
-                <Pill onClick={() => act(heading.action!)} className={HEAD_PILL}>
-                  {ACTIONS[heading.action]}
-                </Pill>
+                <FactButton onClick={() => act(heading.action!)}>{ACTIONS[heading.action]}</FactButton>
               )}
             </div>
           )}
@@ -463,7 +461,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
         {/* What stands below the apps has one height in each state, so that no app moves when a button comes or goes. */}
         <div className={cn('flow-root', showsApps && (view === 'icons' || picking || bare) && 'min-h-[126px] lg:min-h-[148px]')}>
           {/* The list has a number at each group already. */}
-          {showsApps && view === 'icons' && !coming && area.rows.length > 0 && (known && !bare ? <Numbers known={known} filter={filter} onChoose={setFilter} /> : <div className={NUMBERS} />)}
+          {showsApps && view === 'icons' && !coming && area.rows.length > 0 && (known && !bare ? <Numbers known={known} filter={filter} onChoose={setFilter} /> : <Legend keep entries={[]} chosen={null} onChoose={() => {}} />)}
 
           {picking && (
             <PickFoot
@@ -560,41 +558,17 @@ function Chips({ filter, counts, onChoose }: { filter: Filter; counts: Known['co
   );
 }
 
-/** One row, also when it is wider than the apps. */
-const NUMBERS = 'mx-auto mt-2 flex min-h-7 flex-wrap justify-center gap-x-1 lg:relative lg:left-1/2 lg:mx-0 lg:mt-3 lg:min-h-8 lg:w-max lg:max-w-[calc(100vw-48px)] lg:-translate-x-1/2';
-
-/** What each mark means and how many apps have it. A press shows only these apps. */
+/** How many apps have each state. A press shows only these apps. */
 function Numbers({ known: { counts, restartsUnsure }, filter, onChoose }: { known: Known; filter: Filter; onChoose: (filter: Filter) => void }) {
-  const dot = 'h-3 w-3 shrink-0';
-  const keys: Array<[Filter, number, string, ReactNode]> = [
-    ['updates', counts.updates, 'can be updated', <span className={cn(dot, 'rounded-full bg-manage')} />],
-    ['restart', counts.restart, restartsUnsure ? 'may need a restart' : counts.restart === 1 ? 'needs a restart' : 'need a restart', <RotateCw className="h-3.5 w-3.5 text-manage" strokeWidth={2.6} />],
-    ['cannot_start', counts.cannotStart, 'cannot be updated now', <ArrowUp className="h-3.5 w-3.5 rounded-full border border-manage text-manage" strokeWidth={2.6} />],
-    ['changed', counts.changed, 'changed', <span className={cn(dot, 'rounded-[4px] border-2 border-manage')} />],
-    ['held', counts.held, counts.held === 1 ? 'stays on its version' : 'stay on their version', <span className={cn(dot, 'rounded-full border-2 border-manage')} />],
-    ['same', counts.same, counts.same === 1 ? 'as you saved it' : 'as you saved them', <span className={cn(dot, 'rounded-[4px] bg-manage')} />],
-    ['by_hand', counts.byHand, BY_HAND_COUNT, <span className={cn(dot, 'rounded-[4px] border-2 border-dashed border-muted-foreground')} />],
-    ['unchecked', counts.unchecked, 'not checked', <CircleHelp className="h-3.5 w-3.5 text-muted-foreground" />],
+  const all: Array<LegendEntry & { id: Filter }> = [
+    { id: 'updates', count: counts.updates, label: 'can be updated', mark: 'done' },
+    { id: 'restart', count: counts.restart, label: restartsUnsure ? 'may need a restart' : counts.restart === 1 ? 'needs a restart' : 'need a restart', mark: 'restart' },
+    { id: 'cannot_start', count: counts.cannotStart, label: 'cannot be updated now', mark: 'blocked' },
+    { id: 'changed', count: counts.changed, label: 'changed', mark: 'ring' },
+    { id: 'held', count: counts.held, label: counts.held === 1 ? 'stays on its version' : 'stay on their version', mark: 'kept' },
+    { id: 'same', count: counts.same, label: counts.same === 1 ? 'as you saved it' : 'as you saved them', mark: 'solid' },
+    { id: 'by_hand', count: counts.byHand, label: BY_HAND_COUNT, mark: 'dashed' },
+    { id: 'unchecked', count: counts.unchecked, label: 'not checked', mark: 'unknown' },
   ];
-  const some = keys.filter(([, count]) => count > 0);
-  if (some.length === 0) return <div className={NUMBERS} />;
-  return (
-    <div role="group" aria-label="How many" className={NUMBERS}>
-      {some.map(([id, count, text, mark]) => {
-        const on = filter === id;
-        const inside = (
-          <>
-            <span aria-hidden="true" className="flex">{mark}</span>
-            <span><b className="mr-0.5 font-semibold tabular-nums text-foreground">{count}</b> {text}</span>
-          </>
-        );
-        const shape = 'flex h-7 items-center gap-2 rounded-full px-2 text-[13px] text-muted-foreground lg:h-8 lg:px-2.5 lg:text-[15px]';
-        return (
-          <FilterChip key={id} pressed={on} onClick={() => onChoose(on ? 'all' : id)} className={cn(shape, on ? 'bg-manage/[0.18] text-foreground' : 'hover:bg-foreground/[0.07] hover:text-foreground', FOCUS)}>
-            {inside}
-          </FilterChip>
-        );
-      })}
-    </div>
-  );
+  return <Legend keep label="How many" entries={all.filter(({ count }) => count! > 0)} chosen={filter} onChoose={(id) => onChoose((id ?? 'all') as Filter)} />;
 }

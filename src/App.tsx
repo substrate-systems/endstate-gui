@@ -24,7 +24,7 @@ import { loadDraft, clearDraft } from './lib/draft-store';
 import { resolveDraftContent } from './lib/draft-content-resolver';
 import { isConfigOnlyApp } from './lib/app-event-kind';
 import { NAME_IN_USE } from './lib/save-failure';
-import { askAboutSaves, discoverProfiles, describeSkippedProfiles, describeUnreadableProfilesFolder, forgetSaveFileAnswers, validateProfile, DiscoveredProfile } from './file-discovery';
+import { askAboutSaves, discoverProfiles, describeSkippedProfiles, describeUnreadableProfilesFolder, forgetSaveFileAnswers, validateProfile, writtenAt, DiscoveredProfile } from './file-discovery';
 import { findImportedProfile, profilePathKey } from './lib/profile-import';
 import { createNativeProfileDropHandler, createProfileImportCoordinator } from './lib/native-profile-drop';
 import { createOpenedFilesHandler, OPENED_FILES_EVENT } from './lib/opened-profile-files';
@@ -105,6 +105,7 @@ import { InlineFeedbackPopover } from './components/ui/inline-feedback-popover';
 import { CopyButton } from './components/app/copy-button';
 import { copyText } from './lib/clipboard';
 import { UpdatePrompt } from './components/UpdatePrompt';
+import { useOwnUpdate } from './lib/own-update';
 import { LeaveGuard } from './components/leave-guard';
 import { unsavedRecoveryKeys } from './components/app/auth/auth-errors';
 import { AuthPane } from './components/app/auth/auth-pane';
@@ -236,6 +237,7 @@ function AppContent() {
   const [lastUpdateCheck, setLastUpdateCheck] = useState(loadLastUpdateCheck);
   const [updatingApps, setUpdatingApps] = useState(0);
   const [restartLine, setRestartLine] = useState<string | null>(null);
+  const ownUpdate = useOwnUpdate();
   const [cameFromManage, setCameFromManage] = useState(false);
   // Navigation handler
   const handleNavigate = async (page: PageType) => {
@@ -456,7 +458,7 @@ function AppContent() {
   const [renameSupported, setRenameSupported] = useState(false);
   // Gates explicit capture-to-target choices; dark unless advertised.
   const [autoBackupChip, setAutoBackupChip] =
-    useState<'idle' | 'backing-up' | 'backed-up' | 'paused'>('idle');
+    useState<'idle' | 'backing-up' | 'backed-up' | 'paused' | 'full'>('idle');
   const [autoBackupAuthPaused, setAutoBackupAuthPaused] = useState(false);
   const [autoBackupConsentOpen, setAutoBackupConsentOpen] = useState(false);
   // One auth-failure toast per session (no repeats); a ref so it never re-renders.
@@ -1734,9 +1736,8 @@ function AppContent() {
         }
         break;
       case 'quota-exceeded':
-        // Persistent surface is the quota notice in the Backup pane; refresh
-        // status so it reflects the full quota.
-        setAutoBackupChip('idle');
+        // The receipt of the save says it, and the Backup pane has a notice: the new status brings the full quota there.
+        setAutoBackupChip('full');
         void readAndApplyBackupStatus('background').catch(() => {});
         break;
       case 'error':
@@ -3170,10 +3171,8 @@ function AppContent() {
                           void cloudBackupIndex.refresh();
                           resolve(true);
                         } catch (err) {
-                          const msg =
-                            err instanceof Error ? err.message : String(err);
-                          showToast(`Push failed — ${msg}`, 'error');
-                          reject(new Error(msg));
+                          // The screen of the save says it, where the person looks.
+                          reject(err);
                         } finally {
                           setPushDialogOpen(false);
                         }
@@ -3188,6 +3187,10 @@ function AppContent() {
               onIsTaken={isTauriRuntime() ? async (fileName) => {
                 const storageDir = await getProfilesDirectory(settingsRef.current.storageDestination);
                 return invoke<boolean>('check_file_exists', { path: joinLocalPath(storageDir, fileName) });
+              } : undefined}
+              onWrittenAt={isTauriRuntime() ? async (fileName) => {
+                const storageDir = await getProfilesDirectory(settingsRef.current.storageDestination);
+                return writtenAt(storageDir, joinLocalPath(storageDir, fileName));
               } : undefined}
               onSaveToFile={async (captureResult, { fileName, place }) => {
                 const isZip = captureResult.outputFormat === 'zip' && captureResult.outputPath;
@@ -3569,24 +3572,23 @@ function AppContent() {
     switch (currentPage) {
       case 'landing':
         return (
-          <div>
-            {errorBanner}
-            <IntentLanding
-              onSelectSave={() => { setActiveFlowPage('save'); setCurrentPage('save'); }}
-              onSelectSetup={() => { setActiveFlowPage('setup'); setCurrentPage('setup'); }}
-              engineConnected={state.status !== 'error'}
-              saveHasSession={flowHasWork.save}
-              openSetup={flowHasWork.setup ? openSetup : null}
-              onSelectManage={() => void handleNavigate('manage')}
-              canManage={canManage}
-              lastUpdateCheck={lastUpdateCheck}
-              updatingApps={updatingApps}
-              restartLine={restartLine}
-              cameFrom={cameFromManage ? 'manage' : null}
-              notices={scheduleNotices(scheduleStatusData, { managed: backupProviderKind === 'endstate-cloud', providerKind: backupProviderKind, canManage })}
-              onNoticeAct={(act) => void handleNavigate(act === 'sign-in' ? 'auth' : act)}
-            />
-          </div>
+          <IntentLanding
+            onSelectSave={() => { setActiveFlowPage('save'); setCurrentPage('save'); }}
+            onSelectSetup={() => { setActiveFlowPage('setup'); setCurrentPage('setup'); }}
+            engineConnected={state.status !== 'error'}
+            onTryEngineAgain={isAtWork ? undefined : () => void loadInitialData()}
+            ownUpdate={ownUpdate}
+            saveHasSession={flowHasWork.save}
+            openSetup={flowHasWork.setup ? openSetup : null}
+            onSelectManage={() => void handleNavigate('manage')}
+            canManage={canManage}
+            lastUpdateCheck={lastUpdateCheck}
+            updatingApps={updatingApps}
+            restartLine={restartLine}
+            cameFrom={cameFromManage ? 'manage' : null}
+            notices={scheduleNotices(scheduleStatusData, { managed: backupProviderKind === 'endstate-cloud', providerKind: backupProviderKind, canManage })}
+            onNoticeAct={(act) => void handleNavigate(act === 'sign-in' ? 'auth' : act)}
+          />
         );
 
       // Save, Setup and Manage are always mounted via renderPersistentFlows — skip here

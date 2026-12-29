@@ -912,6 +912,7 @@ pub fn run() {
                 .title("Endstate")
                 // The size of the design. On a smaller screen the window gets as much as there is.
                 .inner_size(1152.0, 752.0)
+                .min_inner_size(800.0, 600.0)
                 .prevent_overflow()
                 .resizable(true)
                 .fullscreen(false)

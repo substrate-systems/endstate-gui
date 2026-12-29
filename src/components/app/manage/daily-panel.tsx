@@ -4,7 +4,7 @@ import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { DAILY_CHECK, SAVE_CHANGES_SWITCH } from '@/lib/manage-names';
+import { DAILY_CHECK, KEPT_BY_ITSELF, SAVE_CHANGES_SWITCH } from '@/lib/manage-names';
 import { dailyLine } from '@/lib/save-words';
 import type { ScheduleDailyRun } from '@/types';
 import { OnlyHere } from './only-here';
@@ -40,7 +40,7 @@ export function DailyPanel({ on, busy, onChange, daily, onLook, hasSave, onlyHer
         <div className="mt-4 flex items-center justify-between gap-5">
           <div className="min-w-0">
             <label htmlFor="manage-save-changes" className="text-[15px]">{SAVE_CHANGES_SWITCH}</label>
-            <DialogDescription id="manage-save-changes-note" className="text-[13px] leading-snug text-muted-foreground">Settings are saved when you save by hand</DialogDescription>
+            <DialogDescription id="manage-save-changes-note" className="text-[13px] leading-snug text-muted-foreground">{KEPT_BY_ITSELF}</DialogDescription>
           </div>
           <Switch
             id="manage-save-changes"

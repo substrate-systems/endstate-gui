@@ -1,6 +1,7 @@
 /**
- * UpdatePrompt — side-effect component that surfaces Tauri auto-updates as
- * Sonner toasts. Mounted once at the app root; renders nothing.
+ * UpdatePrompt — side-effect component that looks for a new version of Endstate
+ * once. Mounted at the app root; renders nothing. The start screen shows what it
+ * finds, see `lib/own-update.ts`. A check from the settings also answers in a toast.
  *
  * Outside Tauri runtime (web preview, tests) this is a no-op — the plugin
  * modules are dynamically imported so the bundle still builds for web.
@@ -9,6 +10,7 @@
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { isTauriRuntime, openExternal } from '../lib/tauri-bridge';
+import { ownUpdateLine, ownUpdateNow, setOwnUpdate, type OwnUpdate } from '../lib/own-update';
 import { mayLeave } from './leave-guard';
 import { RELEASES_URL, updateSupport, type UpdateSupport } from '../lib/update-support';
 
@@ -44,116 +46,69 @@ function openReleasePage(): void {
   void openExternal(RELEASES_URL).catch((openError) => console.error('[updater] could not open the release page:', openError));
 }
 
+const TOAST = 'endstate-update';
+/** The person asked for the check in the settings, so the answer comes to them there too. */
+let isAsked = false;
+
+/** Says how far the new version is, on the start screen and, after a check that the person asked for, in a toast. */
+function say(update: OwnUpdate, onPress: () => void = () => {}): void {
+  setOwnUpdate({ update, onPress });
+  if (!isAsked) return;
+  const { text, warns, press } = ownUpdateLine(update);
+  (warns ? toast.error : toast)(text, {
+    id: TOAST,
+    duration: Infinity,
+    // An option that is left out keeps its value from the toast before.
+    action: press ? { label: press, onClick: (event) => { event.preventDefault(); onPress(); } } : undefined,
+    cancel: press ? { label: 'Later', onClick: () => { isAsked = false; } } : undefined,
+  });
+}
+
 async function downloadAndInstall(update: AvailableUpdate): Promise<void> {
-  const progressId = toast.loading('Downloading update…', { duration: Infinity });
-  let contentLength = 0;
-  let downloaded = 0;
+  let of = 0;
+  let done = 0;
+  say({ at: 'downloading', done, of });
 
   // Download and install run as two steps so a failure to install, which the person can
   // work around by installing by hand, is told apart from a failure to download.
   try {
     await update.download((event) => {
-      switch (event.event) {
-        case 'Started':
-          contentLength = event.data.contentLength ?? 0;
-          toast.loading(
-            contentLength > 0
-              ? `Downloading update (0 / ${formatBytes(contentLength)})…`
-              : 'Downloading update…',
-            { id: progressId, duration: Infinity },
-          );
-          break;
-        case 'Progress':
-          downloaded += event.data.chunkLength;
-          toast.loading(
-            contentLength > 0
-              ? `Downloading update (${formatBytes(downloaded)} / ${formatBytes(contentLength)})…`
-              : `Downloading update (${formatBytes(downloaded)})…`,
-            { id: progressId, duration: Infinity },
-          );
-          break;
-        case 'Finished':
-          toast.loading('Installing update…', { id: progressId, duration: Infinity });
-          break;
-      }
+      if (event.event === 'Started') of = event.data.contentLength ?? 0;
+      else if (event.event === 'Progress') done += event.data.chunkLength;
+      say({ at: 'downloading', done, of });
     });
   } catch (err) {
-    reportUpdateFailure(progressId, err);
+    console.error('[updater] download failed:', err);
+    say({ at: 'not-downloaded' }, () => void downloadAndInstall(update));
     return;
   }
 
-  toast.dismiss(progressId);
   await installAndRestart(update);
 }
 
 /** Installs what is downloaded. On Windows the installer ends the app at once, so the question comes before it. */
 async function installAndRestart(update: AvailableUpdate): Promise<void> {
   if (!await mayLeave('restart')) {
-    toast(`Endstate ${update.version} is ready to install`, {
-      description: 'Install it when Endstate is done.',
-      duration: Infinity,
-      action: { label: 'Install and restart', onClick: () => { void installAndRestart(update); } },
-      cancel: { label: 'Later', onClick: () => {} },
-    });
+    say({ at: 'found', installs: true }, () => void installAndRestart(update));
     return;
   }
-  const progressId = toast.loading('Installing update…', { duration: Infinity });
+  say({ at: 'installing' });
   try {
     await update.install();
   } catch (err) {
     // An AppImage that could not be rewritten after all, on a full disk for example, ends
     // here. The update is not retried: the person installs it.
-    toast.dismiss(progressId);
     console.error('[updater] install failed:', err);
-    toast.error('Update could not be installed. Download the new version instead.', {
-      duration: 15_000,
-      action: {
-        label: 'Download',
-        onClick: openReleasePage,
-      },
-    });
+    say({ at: 'not-installed' }, openReleasePage);
     return;
   }
 
-  toast.dismiss(progressId);
   try {
-    const proc = await loadProcess();
-    if (proc) {
-      await proc.relaunch();
-    }
+    await (await loadProcess())?.relaunch();
   } catch (err) {
-    reportUpdateFailure(progressId, err);
+    console.error('[updater] relaunch failed:', err);
+    say({ at: 'installed' });
   }
-}
-
-function reportUpdateFailure(progressId: string | number, err: unknown): void {
-  toast.dismiss(progressId);
-  const msg = err instanceof Error ? err.message : String(err);
-  toast.error('Update failed', { description: msg });
-  console.error('[updater] update failed:', err);
-}
-
-function promptForUpdate(
-  update: AvailableUpdate,
-  support: Exclude<UpdateSupport, 'none'>,
-): void {
-  const title = `Endstate ${update.version} is available`;
-  const installs = support === 'install';
-  const description = update.body?.trim() || (installs ? 'A new version is ready to install.' : 'A new version is ready to download.');
-
-  toast(title, {
-    description,
-    duration: Infinity,
-    action: installs
-      ? { label: 'Install and restart', onClick: () => { void downloadAndInstall(update); } }
-      : { label: 'Download', onClick: openReleasePage },
-    cancel: {
-      label: 'Later',
-      onClick: () => {
-        // dismiss only — next launch will re-check
-      },
-    },
-  });
 }
 
 export interface UpdateCheckOptions {
@@ -175,6 +130,13 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
     return;
   }
 
+  const under = ownUpdateNow()?.update;
+  if (under?.at === 'downloading' || under?.at === 'installing') {
+    isAsked ||= manual;
+    say(under);
+    return;
+  }
+
   const loaded = await loadUpdater();
   if (!loaded) {
     if (manual) toast.error('Update check unavailable');
@@ -189,7 +151,9 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
     if (checkingId !== null) toast.dismiss(checkingId);
 
     if (update) {
-      promptForUpdate(update, support);
+      isAsked = manual;
+      const installs = support === 'install';
+      say({ at: 'found', installs }, installs ? () => void downloadAndInstall(update) : openReleasePage);
     } else if (manual) {
       toast.success('Endstate is up to date');
     }
@@ -202,12 +166,6 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
       console.warn('[updater] silent check failed:', msg);
     }
   }
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 export function UpdatePrompt(): null {

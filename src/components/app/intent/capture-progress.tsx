@@ -38,12 +38,12 @@ export function CaptureProgress({ stage, waiting, waitsFor, note }: CaptureProgr
 
   return (
     <div className="text-center">
-      <p className="mt-1.5 min-h-[1.4em] truncate text-[15px] leading-snug text-muted-foreground lg:mt-3 lg:text-[17px] lg:leading-snug">
+      <p className="mt-1.5 min-h-[1.4em] truncate text-[15px] leading-snug text-muted-foreground lg:mt-2.5 lg:text-[17px] lg:leading-snug">
         <span role="progressbar" aria-label="At work" aria-valuetext={stageCopy} />
         <span aria-live="polite" className={cn(line !== stageCopy && 'sr-only')}>{stageCopy}</span>
         {line !== stageCopy && <span>{line}</span>}
       </p>
-      {!waitsFor && elapsedSeconds >= 8 && <p className="mt-1 text-[13px] leading-5 text-muted-foreground lg:mt-2">{SLOW_CAPTURE_REASSURANCE} <span className="tabular-nums">{elapsedSeconds} s</span></p>}
+      {!waitsFor && elapsedSeconds >= 8 && <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">{SLOW_CAPTURE_REASSURANCE} <span className="tabular-nums">{elapsedSeconds} s</span></p>}
     </div>
   );
 }

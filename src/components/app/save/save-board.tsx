@@ -1,5 +1,4 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pill } from '@/components/ui/pill';
 import { PARTS_TITLE, partsLast } from '@/lib/app-part';
 import type { KnownRow, KnownSave } from '@/lib/save-known';
 import { keptOf, put, putSettings, type LeftOut } from '@/lib/save-choices';
@@ -7,20 +6,24 @@ import type { SaveRowKind } from '@/lib/save-model';
 import { NON_APP_SETTINGS_KINDS, SETTINGS_GROUP_COPY } from '@/lib/settings-kind';
 import { settingsGlyph } from '@/lib/settings-glyph';
 import { sourceName } from '@/lib/source-names';
+import { cn } from '@/lib/utils';
 import type { AppsSoFar } from '@/lib/apps-so-far';
 import type { BoardGroup, BoardItem } from '../board/item';
-import { HEAD_PILL, KindChips, Legend, StepHeading, Tools, type Kind, type LegendEntry, type View } from '../board/parts';
+import { FactLine } from '../board/fact-line';
+import { KindChips, Legend, StepHeading, Tools, type Kind, type LegendEntry, type ToolsProps, type View } from '../board/parts';
 import { Column, useRoom } from '../board/room';
 import { AppIcons, AppList, isFew } from '../board/tray';
 import { SaveBox } from './save-box';
 import { SaveCard } from './save-card';
-import { MoreNotes, SaveLines, type Line } from './save-lines';
+import { LeadLine, MoreNotes, withLead, type Line } from './save-lines';
 
 /** What stands on the board while the engine looks. */
 export interface Looking {
   title: string;
+  /** The apps of the last look stand there, and a person can search them. */
+  isAgain: boolean;
   soFar: AppsSoFar;
-  /** What the engine does now, where a line and the search stand later. */
+  /** What the engine does now. */
   says: ReactNode;
 }
 
@@ -85,7 +88,17 @@ const more = (count: number | undefined): boolean => (count ?? 0) > 0;
 /** What the file holds, in a few words. */
 export const holdsOf = ({ contents, besides }: Pick<KnownSave, 'contents' | 'besides'>): string => [contents, ...besides].filter(Boolean).join(', ');
 
-const foundSoFar = ({ found }: AppsSoFar): LegendEntry[] => (found === null ? [] : [{ id: 'found', count: found, label: 'found', dot: 'solid', fixed: true }]);
+/** The apps of the last look are found again. Those that are new since then have a count of their own. */
+const foundSoFar = ({ found, from, again }: AppsSoFar): LegendEntry[] => (found === null ? [] : from === null ? [{ id: 'found', count: found, label: 'found', mark: 'solid', fixed: true }] : [
+  { id: 'found', count: again, label: 'found again', mark: 'solid', fixed: true },
+  ...(found > again ? [{ id: 'new', count: found - again, label: 'new', mark: 'soft' as const, fixed: true }] : []),
+]);
+
+/** The search and the view. Where each app has its name in sight, nobody has to search. */
+function BoardTools({ count, search, onSearch, ...props }: Omit<ToolsProps, 'onSearch'> & { count: number; onSearch: (value: string) => void }) {
+  const { small } = useRoom();
+  return <Tools {...props} search={search} onSearch={isFew(count, small) && !search ? undefined : onSearch} />;
+}
 
 /** Everything that the save holds, and what the person can leave out of it. The apps keep their place when the answer comes. */
 export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, children }: SaveBoardProps) {
@@ -94,7 +107,6 @@ export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, 
   const [search, setSearch] = useState('');
   const [chosen, setFilter] = useState<string | null>(null);
   const [kind, setKind] = useState<Kind>('all');
-  const { small } = useRoom();
   const [openKey, setOpenKey] = useState<string | null>(null);
   // A new look is a new save, and what a person looked for in the last one is over.
   const [wasLooking, setWasLooking] = useState(!!looking);
@@ -129,6 +141,10 @@ export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, 
   })), [rows]);
   const itemsOf = (some: KnownRow[]) => some.map((row) => items.get(row.key)!);
 
+  const isAgain = !!looking?.isAgain;
+  const come = looking?.soFar.items ?? [];
+  const named = isAgain && words ? new Set(come.filter(({ name }) => name.toLowerCase().includes(words)).map(({ key }) => key)) : null;
+
   // The tray holds the apps. Settings of the system come in when somebody asks for them, or when there is nothing else.
   const apps = partsLast(rows.filter(inTray), partOf);
   const asked = rows.filter((row) => !inTray(row) && narrowed && found.has(row.key));
@@ -139,7 +155,7 @@ export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, 
   const trayBox = useRef<HTMLDivElement>(null);
   const [appsHeight, setAppsHeight] = useState(0);
   const isOfApps = view === 'icons' && !looking && !packing && !onlyAsked && !filter;
-  useLayoutEffect(() => { if (isOfApps) setAppsHeight(trayBox.current?.querySelector<HTMLElement>('[role=group]')?.offsetHeight ?? 0); }, [isOfApps, rows.length, small]);
+  useLayoutEffect(() => { if (isOfApps) setAppsHeight(trayBox.current?.querySelector<HTMLElement>('[role=group]')?.offsetHeight ?? 0); }, [isOfApps, rows.length]);
 
   const packs = packing ? itemsOf(apps.filter(isPacked)).map((item): BoardItem => (packing.packed.has(item.key) ? { ...item, look: 'ghost' } : item)) : [];
 
@@ -161,19 +177,22 @@ export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, 
   });
 
   const legend: LegendEntry[] = [
-    ...(more(counts.apps) ? [{ id: 'apps', count: counts.apps!, label: 'to save', dot: 'solid' as const }] : []),
-    ...(rows.some(hasSettings) ? [{ id: 'settings', count: counts.withSettings!, label: 'with settings', dot: 'soft' as const }] : []),
-    ...(more(counts.settingsOnly) ? [{ id: 'settings-only', count: counts.settingsOnly!, label: counts.settingsOnly === 1 ? 'group of settings' : 'groups of settings', dot: 'soft' as const }] : []),
-    ...NON_APP_SETTINGS_KINDS.filter((kind) => more(counts[kind])).map((kind) => ({ id: kind, count: counts[kind]!, label: counts[kind] === 1 ? SETTINGS_GROUP_COPY[kind].singular : SETTINGS_GROUP_COPY[kind].plural, dot: 'soft' as const })),
-    ...Object.entries(packages).map(([manager, count]) => ({ id: `packages:${manager}`, count, label: `${sourceName(manager)} ${count === 1 ? 'package' : 'packages'}`, dot: 'soft' as const, fixed: true })),
-    ...(missing > 0 ? [{ id: 'missing', count: missing, label: missingWords, dot: 'warn' as const }] : []),
-    ...(more(counts.leftOut) ? [{ id: 'out', count: counts.leftOut!, label: 'turned off', dot: 'faded' as const }] : []),
+    ...(more(counts.apps) ? [{ id: 'apps', count: counts.apps!, label: 'to save', mark: 'solid' as const }] : []),
+    ...(rows.some(hasSettings) ? [{ id: 'settings', count: counts.withSettings!, label: 'with settings', mark: 'soft' as const }] : []),
+    ...(more(counts.settingsOnly) ? [{ id: 'settings-only', count: counts.settingsOnly!, label: counts.settingsOnly === 1 ? 'group of settings' : 'groups of settings', mark: 'soft' as const }] : []),
+    ...NON_APP_SETTINGS_KINDS.filter((kind) => more(counts[kind])).map((kind) => ({ id: kind, count: counts[kind]!, label: counts[kind] === 1 ? SETTINGS_GROUP_COPY[kind].singular : SETTINGS_GROUP_COPY[kind].plural, mark: 'soft' as const })),
+    ...Object.entries(packages).map(([manager, count]) => ({ id: `packages:${manager}`, count, label: `${sourceName(manager)} ${count === 1 ? 'package' : 'packages'}`, mark: 'soft' as const, fixed: true })),
+    ...(missing > 0 ? [{ id: 'missing', count: missing, label: missingWords, mark: 'warn' as const }] : []),
+    ...(more(counts.leftOut) ? [{ id: 'out', count: counts.leftOut!, label: 'turned off', mark: 'faded' as const }] : []),
   ];
 
   const filtered = rows.filter((row) => found.has(row.key));
   const withSettings = filtered.filter((row) => row.state === 'in' && row.settingsLeavable);
   const settingsOn = withSettings.some((row) => row.settings !== 'out');
   const canLeave = filtered.filter((row) => row.leavable && row.state === 'in');
+  /** The line below the title is for what the person asked for, else for the most important thing about this look. */
+  const { lead, behind } = withLead(lines);
+  let isAboutLook = false;
   let sub: ReactNode = view === 'list' ? 'Click an app to open it. Its tick leaves it out or brings it back' : 'Click an app to see what is saved';
   if (looking || packing || rows.length === 0) sub = undefined;
   else if (words && (!filter || found.size === 0)) {
@@ -189,33 +208,41 @@ export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, 
     const says = filter === 'out' ? `Turned off, so ${filtered.length === 1 ? 'it' : 'they'} won’t be saved`
       : filter === 'windows' ? 'What Windows remembers for you. Click one to see it'
         : filter === 'settings' ? settingsOn ? `${filtered.length === 1 ? 'This app brings its' : `These ${filtered.length} apps bring their`} settings along` : 'Their settings stay here' : sub;
-    sub = press ? <>{says}{' '}<Pill className={HEAD_PILL} onClick={press.run}>{press.label}</Pill></> : says;
+    sub = press ? <FactLine text={says} act={{ label: press.label, onPress: press.run }} /> : says;
+  }
+  else if (lines.length > 0) {
+    isAboutLook = true;
+    sub = <LeadLine line={lead!} />;
   }
 
   const open = openKey === null ? undefined : rows.find((row) => row.key === openKey);
   return (
     <Column
-      top
+      top={!packing}
       page={looking ? 'looking' : packing ? 'packing' : 'ready'}
       onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented && !open && filter) setFilter(null); }}
     >
-      <StepHeading step={looking ? 'scan' : packing ? 'saving' : 'ready'} sub={sub}>{looking ? looking.title : packing ? packing.title : contents ? `Save ${contents}` : 'Nothing left to save'}</StepHeading>
-      {looking || packing ? <div className="flow-root h-[79px] lg:h-[96px]">{(looking ?? packing)!.says}</div> : rows.length > 0 && (
-        <Tools search={search} onSearch={isFew((apps.length > 0 ? apps : rows).length, small) && !search ? undefined : setSearch} view={view} onView={setView}>
-          {view === 'list' && kinds.length > 1 && <KindChips kind={only} onKind={setKind} has={kinds} />}
-        </Tools>
+      <StepHeading step={looking ? 'scan' : packing ? 'saving' : 'ready'} middle={!!packing} sub={sub}>{looking ? looking.title : packing ? packing.title : contents ? `Save ${contents}` : 'Nothing left to save'}</StepHeading>
+      {/* It keeps its height, so that a second line in it moves nothing. */}
+      {(looking || packing) && <div className={cn('flow-root', isAgain ? 'h-[27px] lg:h-[36px]' : packing ? 'h-[46px] lg:h-[52px]' : 'h-[50px] lg:h-[58px]')}>{(looking ?? packing)!.says}</div>}
+      {!packing && (looking ? isAgain && come.length > 0 : rows.length > 0) && (
+        <BoardTools count={looking ? come.length : (apps.length > 0 ? apps : rows).length} search={search} onSearch={setSearch} view={view} onView={setView}>
+          {!looking && view === 'list' && kinds.length > 1 && <KindChips kind={only} onKind={setKind} has={kinds} />}
+        </BoardTools>
       )}
-      {(looking ? looking.soFar.items : rows).length > 0 && (
+      {(looking ? come : rows).length > 0 && (
         <div ref={trayBox} data-tray className="mt-2.5 lg:mt-3">
-          {looking || packing || view === 'icons'
-            ? <AppIcons items={looking ? looking.soFar.items : packing ? packs : itemsOf(tray)} slots={looking ? looking.soFar.slots : packing && packs.length} dense={!!packing} atLeast={onlyAsked ? appsHeight : undefined} shown={narrowed && !packing ? found : null} openKey={openKey} onOpen={setOpenKey} />
-            : <AppList groups={groups} openKey={openKey} onOpen={setOpenKey} onTick={turn} />}
+          {looking && view === 'list' && isAgain
+            ? <AppList groups={[{ id: 'app', title: `Apps, ${named?.size ?? come.length}`, items: named ? come.filter(({ key }) => named.has(key)) : come }]} openKey={null} />
+            : looking ? <AppIcons items={come} slots={looking.soFar.slots} share="board" shown={named} openKey={null} />
+              : packing ? <AppIcons items={packs} slots={packs.length} dense share="packing" shown={null} openKey={null} />
+                : view === 'icons' ? <AppIcons items={itemsOf(tray)} share="board" wide={onlyAsked || apps.length === 0} atLeast={onlyAsked ? appsHeight : undefined} shown={narrowed ? found : null} openKey={openKey} onOpen={setOpenKey} />
+                  : <AppList groups={groups} openKey={openKey} onOpen={setOpenKey} onTick={turn} />}
         </div>
       )}
-      {packing ? <div className="mt-4 lg:mt-5"><SaveBox name={packing.name} contents={holdsOf(known!)} items={packs} packed={packing.packed} /></div> : <Legend keep={!!looking} entries={looking ? foundSoFar(looking.soFar) : legend} chosen={filter} onChoose={setFilter}>
-        {!looking && <MoreNotes lines={lines} notes={notes} />}
+      {packing ? <div className="mt-3 lg:mt-4"><SaveBox name={packing.name} contents={known!.inBox} items={packs} packed={packing.packed} /></div> : <Legend keep={!!looking} entries={looking ? foundSoFar(looking.soFar) : legend} chosen={filter} onChoose={setFilter}>
+        {!looking && <MoreNotes lines={isAboutLook ? behind : lines} notes={notes} />}
       </Legend>}
-      {!packing && <SaveLines lines={lines} />}
       {children}
       {open && !packing && (
         <SaveCard
