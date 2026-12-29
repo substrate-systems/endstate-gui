@@ -35,6 +35,12 @@ interface Memory {
   isOpen: boolean;
 }
 
+/** What gives an open frame its edge back, by the element that scrolls. */
+const open = new WeakMap<Element, () => void>();
+
+/** Before anything scrolls the apps: without its edge the frame has nothing to scroll. */
+export const closeEdge = (scroller: Element): void => open.get(scroller)?.();
+
 /**
  * On a new page the frame can be smaller than its apps, and then it cuts them off. While they are on their way it does
  * not, so that none is gone at once. True for those that end beyond the edge.
@@ -44,11 +50,25 @@ function openEdge(area: HTMLElement): (y: number) => boolean {
   const around = scroller?.parentElement;
   if (!scroller || !around || scroller.scrollTop > 0 || scroller.scrollHeight - scroller.clientHeight < 8) return () => false;
   const edge = scroller.clientHeight - area.offsetTop;
-  for (const element of [scroller, around]) {
-    element.style.overflow = 'visible';
-    setTimeout(() => { element.style.overflow = ''; }, MS.travel);
-  }
+  const both = [scroller, around];
+  const close = () => {
+    clearTimeout(timer);
+    scroller.removeEventListener('wheel', close);
+    open.delete(scroller);
+    for (const element of both) element.style.overflow = '';
+  };
+  const timer = setTimeout(close, MS.travel);
+  for (const element of both) element.style.overflow = 'visible';
+  scroller.addEventListener('wheel', close, { passive: true });
+  open.set(scroller, close);
   return (y) => y >= edge;
+}
+
+/** Scrolls to where a tile comes to rest. */
+function restInSight(scroller: HTMLElement, area: HTMLElement, tile: HTMLElement) {
+  const top = area.offsetTop + new DOMMatrixReadOnly(tile.style.transform).f;
+  const isInSight = top >= scroller.scrollTop && top + tile.offsetHeight <= scroller.scrollTop + scroller.clientHeight;
+  if (!isInSight) scroller.scrollTop = top - (scroller.clientHeight - tile.offsetHeight) / 2;
 }
 
 /** Where an icon starts. One that moves already can be half seen. */
@@ -203,12 +223,25 @@ export function TileMotion({ area, keys, places, shape, looks = [], turns = [], 
   });
 
   useLayoutEffect(() => {
-    const scroller = area.current?.parentElement;
-    if (!scroller) return;
+    // Not `area`: it is not there yet when this mounts, because it stands around it.
+    const element = layer.current?.parentElement;
+    const scroller = element?.parentElement;
+    if (!element || !scroller) return;
     const note = () => { memory.current.scrolled = scroller.scrollTop; };
+    // A browser scrolls to where the tile is seen on its way, so this comes after it.
+    const onFocus = ({ target }: FocusEvent) => {
+      const tile = [...memory.current.tiles.values()].find(({ node }) => node === target);
+      if (!tile || !(open.has(scroller) || isMoving(tile.move))) return;
+      closeEdge(scroller);
+      requestAnimationFrame(() => restInSight(scroller, element, tile.node));
+    };
     scroller.addEventListener('scroll', note, { passive: true });
-    return () => scroller.removeEventListener('scroll', note);
-  }, [area]);
+    scroller.addEventListener('focusin', onFocus);
+    return () => {
+      scroller.removeEventListener('scroll', note);
+      scroller.removeEventListener('focusin', onFocus);
+    };
+  }, []);
 
   // The next page takes the apps from where they are seen now.
   useLayoutEffect(() => () => {

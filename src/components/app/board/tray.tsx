@@ -15,7 +15,7 @@ import { nextApp } from './move-between-apps';
 import { Picture } from './picture';
 import { placesOf, tileKeys, type TileShape } from './places';
 import { useRoom } from './room';
-import { TileMotion } from './tile-motion';
+import { closeEdge, TileMotion } from './tile-motion';
 import { useFrameMotion } from './frame-motion';
 
 export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background';
@@ -210,6 +210,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
   const lit = shown && [...shown].join('\n');
   useLayoutEffect(() => {
     if (lit === null || !scroller) return;
+    closeEdge(scroller);
     const keys = new Set(lit.split('\n'));
     const area = scroller.getBoundingClientRect();
     const found = tiles().filter((tile) => keys.has(tile.dataset.app!)).map((tile) => tile.getBoundingClientRect());
@@ -220,6 +221,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
   // Only the area moves, never the page.
   useLayoutEffect(() => {
     if (!follow || !scroller) return;
+    closeEdge(scroller);
     const tile = Array.from(scroller.querySelectorAll<HTMLElement>('[data-app]')).find(({ dataset }) => dataset.app === follow)?.getBoundingClientRect();
     const area = scroller.getBoundingClientRect();
     if (tile && (tile.top < area.top || tile.bottom > area.bottom)) scroller.scrollBy({ top: tile.top - area.top - area.height / 2, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
@@ -248,6 +250,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
 
   const showMore = () => {
     if (!scroller) return;
+    closeEdge(scroller);
     const edge = scroller.getBoundingClientRect().bottom;
     // The first app that is not wholly in sight. It is the next stop of the Tab key.
     const next = tiles().find((tile) => tile.getBoundingClientRect().bottom > edge);
