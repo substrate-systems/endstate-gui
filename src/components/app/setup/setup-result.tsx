@@ -43,6 +43,8 @@ interface SetupResultProps {
   /** Another quiet button, and what it found. */
   extra?: ReactNode;
   checked?: ReactNode;
+  /** The one-time setup that somebody can try again. It is the first thing that is left. */
+  lead?: ReactNode;
   /** What is left before all of it can come, right above the buttons. */
   above?: ReactNode;
   /** What is good to know after all of it. It scrolls with the page, so that it lies over no app. */
@@ -52,7 +54,7 @@ interface SetupResultProps {
 }
 
 /** One state for each app after a run, what is left for the person, and the undo of the whole setup. */
-export function SetupResult({ rows: before, settings = [], looks = [], system, heading, trouble, children, tries = NOTHING_TRIED, onTryAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, onTopic, blocked, extra, checked, above, reminder, crowded }: SetupResultProps) {
+export function SetupResult({ rows: before, settings = [], looks = [], system, heading, trouble, children, tries = NOTHING_TRIED, onTryAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, onTopic, blocked, extra, checked, lead, above, reminder, crowded }: SetupResultProps) {
   const { small } = useRoom();
   const rows = useMemo(() => asResult(before), [before]);
   const apps = useAppsView(rows, onTopic);
@@ -77,10 +79,10 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
   ].filter(Boolean).join('. '));
   // A small window has room for one row beside the settings and the buttons.
   // What can do harm when nobody reads it is always in sight, and never behind a button.
-  const shown = left.slice(0, Math.max(first.length, small || crowded ? 1 : 2));
+  const shown = left.slice(0, Math.max(first.length, small || crowded || lead ? 1 : 2));
   const again = left.flatMap(({ press }) => (press?.label === 'Try again' ? [press.what] : []));
   const openCard = (key: string) => apps.set({ open: { key, at: 'left' } });
-  const list = (whole: boolean, some = whole ? left : shown) => <LeftForYou whole={whole} rows={some} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />;
+  const list = (whole: boolean, some = whole ? left : shown) => <LeftForYou whole={whole} lead={whole ? undefined : lead} rows={some} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />;
 
   if (apps.topic) {
     return (
@@ -99,7 +101,7 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
     <Column tight onKeyDown={apps.onKeyDown} data-testid="setup-result">
       <AppsHeading apps={apps} rows={rows} sub={sub} system={system} step="result" crowded={crowded}>{heading ?? resultHeadingOf(rows)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} atWork={atWork} label="The result" onOpenLink={onOpenLink} />
-      {apps.view === 'icons' ? left.length > 0 && list(false) : first.length > 0 && list(false, first)}
+      {apps.view === 'icons' ? (left.length > 0 || lead) && list(false) : (first.length > 0 || lead) && list(false, first)}
       {apps.view === 'icons' && children}
       {checked}
       {apps.view === 'icons' && reminder}

@@ -92,7 +92,7 @@ const CHECKS = {
   'the same disk': [() => sameProblems({ fresh, after, before: fresh, now: fresh, when: 'later' }), {
     'a setup that brought nothing': () => sameProblems({ fresh, after: fresh, before: fresh, now: fresh, when: 'later' }),
   }],
-  undo: [() => undoProblems(['Undo finished']), { 'no undo': () => undoProblems([]), 'an undo without an end': () => undoProblems([undefined]) }],
+  undo: [() => undoProblems(['Back to how it was']), { 'no undo': () => undoProblems([]), 'an undo without an end': () => undoProblems([undefined]) }],
   start: [() => startProblems(started), {
     'a program that did not start': () => startProblems({ name: 'cog', asked: false, code: null, signal: 'spawn sh ENOENT' }),
     'a command that is not there': () => startProblems({ name: 'cog', asked: false, code: 127, signal: null }),

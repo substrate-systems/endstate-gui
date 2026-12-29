@@ -252,6 +252,12 @@ export function SetupFinished(props: SetupFinishedProps) {
   const setup = readBackendSetup(result.warnings);
   const left = result.dryRun ? { own: [], rest: props.left ?? [] } : settingsLeft(props.left ?? [], rows);
   const check = useSetupCheck({ onVerify: onVerify ?? (async () => { throw new Error(); }), actions: result.actions, settings: result.settings, disabled: blocked });
+  const notice = setup.state !== 'none' && (
+    <BackendSetupNotice setup={setup} brief={CAN_RETRY.has(setup.state)} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
+      {CAN_RETRY.has(setup.state) && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Try again</Button>}
+      {(setup.state === 'needs-terminal' || setup.state === 'blocked') && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={onLookAgain}>Check again</Button>}
+    </BackendSetupNotice>
+  );
   return (
     <SetupResult
       rows={rows}
@@ -272,16 +278,12 @@ export function SetupFinished(props: SetupFinishedProps) {
       blocked={blocked}
       extra={onVerify && check.button}
       checked={check.result}
-      crowded={setup.state !== 'none' || declinedSetup}
+      crowded={(setup.state !== 'none' && !CAN_RETRY.has(setup.state)) || declinedSetup}
+      lead={CAN_RETRY.has(setup.state) && notice}
       reminder={result.showMoveReminder && <p className="mx-auto mt-2 max-w-[920px] text-balance break-words text-center text-[13px] leading-snug text-muted-foreground lg:mt-2.5">Not in a save: your {NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again</p>}
       above={<>
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
-        {setup.state !== 'none' && (
-          <BackendSetupNotice setup={setup} brief={CAN_RETRY.has(setup.state)} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
-            {CAN_RETRY.has(setup.state) && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Try again</Button>}
-            {(setup.state === 'needs-terminal' || setup.state === 'blocked') && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={onLookAgain}>Check again</Button>}
-          </BackendSetupNotice>
-        )}
+        {!CAN_RETRY.has(setup.state) && notice}
         {declinedSetup && (
           <div className="mx-auto flex max-w-[680px] flex-wrap items-center justify-center gap-3 text-[14px]">
             <p>The one-time setup was not run. Everything that needs it was left out.{props.declinedSettings && <> Some settings stayed in the save.</>}</p>

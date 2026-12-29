@@ -55,8 +55,8 @@ export interface SetupBoardProps {
   onRestart?: () => void;
   /** Absent when no run can start. */
   onStart?: () => void;
-  /** This run also asks for the one-time setup of a package manager. `onWithout` is the same run without it. */
-  oneTime?: { waiting: number; onWithout?: () => void };
+  /** This run also asks for the one-time setup of a package manager. `onWithout` is the same run without it, and `isPassword` when the page asks for it as the password. */
+  oneTime?: { waiting: number; isPassword?: boolean; onWithout?: () => void };
   /** Below the buttons: what the save is. */
   about?: ReactNode;
   /** Leaves the setup when there is nothing to do and nothing to choose. */
@@ -130,7 +130,7 @@ export function SetupBoard(props: SetupBoardProps) {
         className={crowded ? 'max-lg:[&_[data-row]]:gap-2 max-lg:[&_[data-row]>button]:h-10 max-lg:[&_[data-row]>button]:px-3 max-lg:[&_[data-row]>button]:text-[14px] max-lg:[&>div:first-child]:mb-1.5 max-lg:[&_[data-low]]:mt-0 max-lg:[&_[data-low]]:min-h-7 max-lg:[&_[data-low]_button]:h-7' : undefined}
         above={<>{children}{obstacle && <p role="alert" className="mx-auto max-w-[680px] break-words text-center text-[14px] text-status-warning">{obstacle}</p>}</>}
         low={<>
-          {oneTime?.onWithout && <LowButton onClick={oneTime.onWithout} disabled={busy || !!obstacle}>{without > 0 ? `Install ${without} without it` : 'Go on without it'}</LowButton>}
+          {oneTime?.onWithout && <LowButton onClick={oneTime.onWithout} disabled={busy || !!obstacle}>{`${without > 0 ? `Install ${without}` : 'Go on'} without ${oneTime.isPassword ? 'a password' : 'it'}`}</LowButton>}
           {again && isAside && <LowButton onClick={again.onPress} disabled={busy}>Check again</LowButton>}
           <LowParts parts={parts} />
           {about && <div data-stays>{about}</div>}

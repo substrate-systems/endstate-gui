@@ -144,7 +144,7 @@ const GROUPS: Record<SetupGroup, GroupInfo> = {
   look: { title: 'To look at first', one: 'to look at first', many: 'to look at first', look: 'look', dot: 'warn' },
   replace: { title: 'Need a replacement', one: 'needs a replacement', many: 'need a replacement', short: 'to replace', look: 'ask', dot: 'ring' },
   licence: { title: 'Licences to accept', one: 'licence to accept', many: 'licences to accept', short: 'licences', look: 'ask', dot: 'ring' },
-  setup: { title: 'Need the one-time setup', one: 'needs the one-time setup', many: 'need the one-time setup', look: 'ask', dot: 'ring' },
+  setup: { title: 'Need the one-time setup', one: 'needs the one-time setup', many: 'need the one-time setup', short: 'one-time setup', look: 'ask', dot: 'ring' },
   self: { title: 'Get these yourself', one: 'to get yourself', many: 'to get yourself', look: 'out', dot: 'dashed' },
   behind: { title: 'Stay behind', one: 'stays behind', many: 'stay behind', look: 'out', dot: 'faded' },
   unknown: { title: 'Not known yet', one: 'not known yet', many: 'not known yet', look: 'out', dot: 'faded' },

@@ -61,6 +61,12 @@ export function briefNames(names: readonly string[]): string[] {
   return brief.map((name, at) => (count.get(name.toLowerCase()) === 1 ? name : names[at]));
 }
 
+/** These rows with their names as `briefNames` has them. */
+export function inBrief<Row extends { name: string }>(rows: readonly Row[]): Row[] {
+  const names = briefNames(rows.map(({ name }) => name));
+  return rows.map((row, at) => ({ ...row, name: names[at] }));
+}
+
 /** The most characters that a name takes where many apps stand close together. Real names of packages stay below it. */
 const NAME_LENGTH = 80;
 

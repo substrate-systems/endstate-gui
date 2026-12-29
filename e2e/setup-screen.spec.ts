@@ -251,7 +251,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await setupIsReady(page);
     for (const part of [region, region.getByText('example-tool setup --once', { exact: true }), region.getByRole('button', { name: 'Copy command' }), installButton(page), settings]) await expectWholeInSight(part);
     // The question and the count below the apps are about the same apps.
-    const waiting = Number(/(\d+) need the one-time setup/.exec(await setupCounts(page).innerText())![1]);
+    const waiting = Number(/(\d+) (?:need the )?one-time setup/.exec(await setupCounts(page).innerText())![1]);
     await expect(region).toContainText(`${waiting} programs need`);
     // What stands below the settings can be scrolled past the buttons, all of it.
     const own = page.locator('[data-part=own]');
@@ -264,7 +264,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await region.getByRole('button', { name: 'Check again' }).click();
 
     const go = button(page, /^Set up and install \d+ apps$/);
-    for (const part of [region, go, button(page, /^Install \d+ without it$/), settings]) await expectWholeInSight(part);
+    for (const part of [region, go, button(page, /^Install \d+ without a password$/), settings]) await expectWholeInSight(part);
     await expect(region).toContainText(`${waiting} of these apps need it`);
     await region.getByRole('button', { name: 'See them: Your password, once' }).click();
     await expect(page.getByRole('dialog', { name: 'Programs that wait for the setup' }).getByRole('listitem')).toHaveCount(9);
