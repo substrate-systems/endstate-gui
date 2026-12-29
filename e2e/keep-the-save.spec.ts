@@ -131,7 +131,7 @@ test('a file that the engine refuses is no save for Manage, and the earlier ones
 test('the engine hears nothing of a file that was not written', async ({ page }) => {
   await start(page, 'off');
   await saveByHand(page, { copies: false });
-  await expect(page.getByText(/disk is full/i)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not saved' })).toBeVisible();
   expect(await notes(page)).toEqual([]);
 });
 

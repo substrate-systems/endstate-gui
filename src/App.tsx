@@ -2,7 +2,7 @@ import { LicencesLink } from './components/app/settings/licences-link';
 import { StorageLocation } from './components/app/settings/storage-location';
 import { UpdatesCard } from './components/app/settings/updates-card';
 import { HostOsContext, hostOsFromCapabilities, isUnixHost } from './lib/host-os';
-import { useEffect, useState, useRef, useMemo } from 'react';
+import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   EndstateEnvelope,
@@ -23,6 +23,7 @@ import { AppSettings, loadCloudInvitationConsumption, loadSettings, resetAppSett
 import { loadDraft, clearDraft } from './lib/draft-store';
 import { resolveDraftContent } from './lib/draft-content-resolver';
 import { isConfigOnlyApp } from './lib/app-event-kind';
+import { NAME_IN_USE } from './lib/save-failure';
 import { askAboutSaves, discoverProfiles, describeSkippedProfiles, describeUnreadableProfilesFolder, forgetSaveFileAnswers, validateProfile, DiscoveredProfile } from './file-discovery';
 import { findImportedProfile, profilePathKey } from './lib/profile-import';
 import { createNativeProfileDropHandler, createProfileImportCoordinator } from './lib/native-profile-drop';
@@ -66,15 +67,16 @@ import { EngineEnvelopeError } from './lib/engine-envelope-error';
 import { loadLastRunForCommand, migrateLegacyLastRun, type LastRunData } from './lib/last-run';
 import { loadLifecycleState, recordLifecycleEvent, formatRelativeTime, type LifecycleState, type LifecycleEvent } from './lib/lifecycle-state';
 import { loadSidebarVisible, saveSidebarVisible } from './lib/ui-mode';
-import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow, type SetupPreviewOptions } from './components/app/intent';
+import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow, type OpenWork, type SetupPreviewOptions } from './components/app/intent';
 import type { CaptureResult } from './components/app/intent/save-flow';
-import { FlowTools } from './components/app/board/flow-bar';
+import { SettingsButton } from './components/app/board/flow-bar';
 import { folderInWords, isOnOwnDisk } from './lib/save-name';
 import { ManageScreen } from './components/app/manage';
 import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
 import { engineHasCommand, engineTakes } from './lib/manage-capabilities';
 import { noteSave } from './lib/use-saves';
 import { SAVE_CHANGES_SWITCH } from './lib/manage-names';
+import type { SaveSwitch } from './components/app/manage/daily-panel';
 import { scheduleNotices } from './lib/schedule-notices';
 import { getProfilesDirectory, ensureDirectory, isLinuxRuntime, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
@@ -200,6 +202,8 @@ function AppContent() {
   );
   const cloudInvitationConsumptionRef = useRef(cloudInvitationConsumption);
   const [currentPage, setCurrentPage] = useState<PageType>('landing');
+  const currentPageRef = useRef(currentPage);
+  currentPageRef.current = currentPage;
   const [previousPage, setPreviousPage] = useState<PageType | null>(null);
   const [activeFlowPage, setActiveFlowPage] = useState<'save' | 'setup' | null>(null);
   const [flowHasWork, setFlowHasWork] = useState<Record<'save' | 'setup', boolean>>({ save: false, setup: false });
@@ -213,6 +217,10 @@ function AppContent() {
   }, [settings.storageDestination, currentPage]);
   const [setupFlowResetKey, setSetupFlowResetKey] = useState(0);
   const [isProfileImporting, setIsProfileImportingState] = useState(false);
+  /** Why the files that the person just gave were not taken, a sentence for each. */
+  const [refusedFiles, setRefusedFiles] = useState<readonly string[]>([]);
+  const saysRefused = useRef(false);
+  useEffect(() => { if (currentPage !== 'setup') setRefusedFiles((all) => (all.length > 0 ? [] : all)); }, [currentPage]);
   const isProfileImportingRef = useRef(isProfileImporting);
   isProfileImportingRef.current = isProfileImporting;
   const setIsProfileImporting = (importing: boolean) => {
@@ -233,7 +241,7 @@ function AppContent() {
   const handleNavigate = async (page: PageType) => {
     if (page !== 'setup' && blockProfileImportNavigation()) return;
     // Remember flow page for direct back-navigation from settings/reports
-    if ((currentPage === 'save' || currentPage === 'setup' || currentPage === 'manage')
+    if ((currentPage === 'landing' || currentPage === 'save' || currentPage === 'setup' || currentPage === 'manage')
       && page !== 'landing' && page !== 'save' && page !== 'setup' && page !== 'manage') {
       setPreviousPage(currentPage);
     }
@@ -737,6 +745,16 @@ function AppContent() {
   
   
   // Go back to previous page
+  /** The page from which the person opened the history. The way back leads there. */
+  const historyFrom = useRef<PageType>('manage');
+  const keepsHistory = engineHasCommand(state.capabilities?.data, 'saves');
+  const showHistory = (open: boolean) => {
+    if (open) historyFrom.current = currentPage;
+    setHistoryOpen(open);
+    setCurrentPage(open ? 'manage' : historyFrom.current);
+  };
+  const openHistory = keepsHistory ? () => showHistory(true) : undefined;
+  const [openSetup, setOpenSetup] = useState<OpenWork | null>(null);
   const handleBack = () => {
     if (blockProfileImportNavigation()) return;
     if (previousPage) {
@@ -915,11 +933,22 @@ function AppContent() {
     }
   };
 
+  /** Says why a file was not taken: on the page where the person opens files, else beside whatever page is there. */
+  const refuseFile = (why: string) => {
+    if (saysRefused.current && currentPageRef.current === 'setup') setRefusedFiles((others) => [...others.filter((other) => other !== why), why]);
+    else showToast(why, 'error');
+  };
+  const onSaysRefused = useCallback((says: boolean) => {
+    saysRefused.current = says;
+    if (!says) setRefusedFiles([]);
+  }, []);
+
   /**
    * Browse, drop and double-click bring a file in the same way. A file comes as a path in the desktop app, and as a
    * DOM File without one in a browser or over the dev bridge.
    */
   const importSources = async (sources: ImportSource[]) => {
+    setRefusedFiles([]);
     // Resolve profiles directory on-demand if startup init hasn't completed yet
     const dir = (await loadProfilesDirectory()) || '';
     if (dir) setProfilesDirectory(dir);
@@ -944,7 +973,7 @@ function AppContent() {
           await finishProfileImport(dir, importedPath);
         }
       } catch (err) {
-        showToast(friendlyImportError(importedFileName(source), err), 'error');
+        refuseFile(friendlyImportError(importedFileName(source), err));
       }
     }
   };
@@ -1060,8 +1089,10 @@ function AppContent() {
     },
     onBlocked: () => showToast(PROFILE_IMPORT_BUSY_MESSAGE, 'error'),
   };
-  const showUnsupportedProfileFiles = (fileNames: string[]) =>
-    showToast(unsupportedProfileFilesMessage(fileNames), 'error');
+  const showUnsupportedProfileFiles = (fileNames: string[]) => {
+    setRefusedFiles([]);
+    refuseFile(unsupportedProfileFilesMessage(fileNames));
+  };
   const nativeProfileDropHandler = createNativeProfileDropHandler({
     ...profileImportDependencies,
     setDragAccepted: setNativeDragAccepted,
@@ -3019,6 +3050,14 @@ function AppContent() {
   };
 
   // Always-mounted flow pages — hidden via CSS when not active to preserve internal state
+  const saveSwitch: SaveSwitch | null = engineTakes(state.capabilities?.data, 'schedule', '--save-changes') ? {
+    on: scheduleStatusData ? scheduleStatusData.saveChanges === true : null,
+    busy: scheduleBusy,
+    onChange: (on) => void handleSaveChangesToggle(on),
+    daily: scheduleRegistrationBlocked ? { registered: false, ...scheduleRegistrationBlocked } : scheduleStatusData?.daily,
+    onLook: () => { if (scheduleStatusData?.daily?.reason === 'NOT_KNOWN') void refreshScheduleStatus(); },
+  } : null;
+
   const renderPersistentFlows = () => {
     const errorBanner = renderErrorBanner();
     const leaveSave = () => { setActiveFlowPage(null); setCurrentPage('landing'); };
@@ -3032,10 +3071,12 @@ function AppContent() {
               asked={saveAsked}
               banner={errorBanner}
               // The hidden page must not hold a second pair of the tools that the open one shows.
-              tools={currentPage === 'save' && <FlowTools onOpenSettings={() => handleNavigate('settings')} onOpenCommandPalette={() => setCommandPaletteOpen(true)} />}
+              tools={currentPage === 'save' && <SettingsButton onClick={() => void handleNavigate('settings')} />}
+              onHistory={openHistory}
               onBack={leaveSave}
               onFlowReset={() => { setCaptureStage(null); setFlowHasWork(prev => ({ ...prev, save: false })); setSaveFlowCompleted(false); }}
               onSaved={() => setSaveFlowCompleted(true)}
+              dailySave={saveSwitch}
               engineConnected={state.status !== 'error'}
               engineProblem={saveBlock(state.capabilities?.data, settings.engineMode === 'path')}
               isRunning={isRunning}
@@ -3168,7 +3209,7 @@ function AppContent() {
                   if (!savePath) return { saved: false };
                   const baselines = [scheduleStatusData?.manifest, settingsRef.current.scheduleManifestPath];
                   if (captureResult.partial && baselines.some(path => path && profilePathKey(path) === profilePathKey(savePath))) {
-                    throw new Error('Scheduled checks use this file. Choose another name for this save.');
+                    throw new Error(NAME_IN_USE);
                   }
                   savedPath = savePath;
                   if (isZip) {
@@ -3264,7 +3305,10 @@ function AppContent() {
             <SetupFlow
               banner={errorBanner}
               // The hidden page must not hold a second pair of the tools that the open one shows.
-              tools={currentPage === 'setup' && <FlowTools onOpenSettings={() => handleNavigate('settings')} onOpenCommandPalette={() => setCommandPaletteOpen(true)} />}
+              tools={currentPage === 'setup' && <SettingsButton onClick={() => void handleNavigate('settings')} />}
+              onHistory={openHistory}
+              onPark={() => setCurrentPage('landing')}
+              onOpenWork={setOpenSetup}
               folder={saveFolder && folderInWords(saveFolder)}
               cloudSaves={{ state: cloudBackupIndex.authoritative ? 'known' : cloudBackupIndex.error ? 'unreachable' : 'looking', items: [...cloudBackupIndex.byId.values()] }}
               onGetCloudSave={getCloudSave}
@@ -3352,6 +3396,8 @@ function AppContent() {
               profilesFolderMissing={profilesFolderMissing}
               onFileDrop={handleFileDrop}
               onUnsupportedFiles={showUnsupportedProfileFiles}
+              refusedFiles={refusedFiles}
+              onSaysRefused={onSaysRefused}
               profileImportActive={isProfileImporting}
               onBrowse={isTauriRuntime() ? handleBrowseFiles : undefined}
               onDeleteProfile={(path: string, displayName: string, onGoes?: () => void) => {
@@ -3488,16 +3534,10 @@ function AppContent() {
               dailyCheck={scheduleSupported && !scheduleRegistrationBlocked
                 ? { on: settings.scheduleEnabled, busy: scheduleBusy, onChange: (on) => void handleScheduleToggle(on) }
                 : null}
-              saveSwitch={engineTakes(state.capabilities?.data, 'schedule', '--save-changes') ? {
-                on: scheduleStatusData ? scheduleStatusData.saveChanges === true : null,
-                busy: scheduleBusy,
-                onChange: (on) => void handleSaveChangesToggle(on),
-                daily: scheduleRegistrationBlocked ? { registered: false, ...scheduleRegistrationBlocked } : scheduleStatusData?.daily,
-                onLook: () => { if (scheduleStatusData?.daily?.reason === 'NOT_KNOWN') void refreshScheduleStatus(); },
-              } : null}
+              saveSwitch={saveSwitch}
               onChecked={(check) => { saveLastUpdateCheck(check); setLastUpdateCheck(check); }}
               history={historyOpen}
-              onHistory={setHistoryOpen}
+              onHistory={showHistory}
               onSave={() => { setSaveAsked((times) => times + 1); void handleNavigate('save'); }}
               onBack={() => void handleNavigate('landing')}
             />
@@ -3536,7 +3576,7 @@ function AppContent() {
               onSelectSetup={() => { setActiveFlowPage('setup'); setCurrentPage('setup'); }}
               engineConnected={state.status !== 'error'}
               saveHasSession={flowHasWork.save}
-              setupHasSession={flowHasWork.setup}
+              openSetup={flowHasWork.setup ? openSetup : null}
               onSelectManage={() => void handleNavigate('manage')}
               canManage={canManage}
               lastUpdateCheck={lastUpdateCheck}
@@ -4434,7 +4474,7 @@ function AppContent() {
         onNavigate={handleNavigate}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         pageTitle={getPageTitle()}
-        history={engineHasCommand(state.capabilities?.data, 'saves') ? { open: historyOpen, onOpenChange: setHistoryOpen } : undefined}
+        history={keepsHistory ? { open: historyOpen, onOpenChange: showHistory } : undefined}
         navIndicators={navIndicators}
         sidebarVisible={sidebarVisible}
         onToggleSidebar={handleToggleSidebar}

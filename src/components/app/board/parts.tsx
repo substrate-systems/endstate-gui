@@ -21,7 +21,8 @@ export function StepHeading({ children, sub, afterSub, step, small = false }: { 
   return (
     <div ref={root} className="relative text-center">
       <h1 ref={heading} tabIndex={-1} className={cn('break-words font-semibold tracking-[-0.032em] outline-none', small ? 'text-[24px] leading-[1.12] lg:text-[30px] lg:leading-[1.12]' : 'text-[34px] leading-[1.12] lg:text-[46px] lg:leading-[1.12]')}>{children}</h1>
-      {sub !== undefined && <p className={cn('mx-auto min-h-[1.4em] max-w-[720px] text-balance text-muted-foreground', small ? 'mt-0.5 text-[14px] leading-snug lg:mt-1 lg:text-[15px] lg:leading-snug' : 'mt-1.5 text-[15px] leading-snug lg:mt-3 lg:text-[17px] lg:leading-snug')}>{sub}</p>}
+      {/* A button in this line does not make it higher, so nothing below it moves when the button comes and goes. */}
+      {sub !== undefined && <p className={cn('mx-auto min-h-[1.4em] max-w-[720px] text-balance text-muted-foreground [&_button]:-my-1.5', small ? 'mt-0.5 text-[14px] leading-snug lg:mt-1 lg:text-[15px] lg:leading-snug' : 'mt-1.5 text-[15px] leading-snug lg:mt-3 lg:text-[17px] lg:leading-snug')}>{sub}</p>}
       {afterSub}
     </div>
   );
@@ -187,9 +188,6 @@ export const SideButton = forwardRef<HTMLButtonElement, ButtonProps>(({ classNam
   <Button ref={ref} variant="secondary" {...props} className={cn('h-11 rounded-full border border-foreground/15 px-6 text-[15px] font-semibold focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:h-12', className)} />
 ));
 SideButton.displayName = 'SideButton';
-
-/** A button of the row that the step before has in the same place, so it does not come again. */
-export const StaysInRow = ({ children }: { children: ReactNode }) => <div data-stays className="flex justify-center lg:basis-full">{children}</div>;
 
 /**
  * The buttons of a step. They stay whole at the lower edge of the window when what is above them is

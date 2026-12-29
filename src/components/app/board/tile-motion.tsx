@@ -92,6 +92,8 @@ interface TileMotionProps {
   turns?: ReadonlyArray<string | undefined>;
   /** The page has its size, so the places are the ones that a person sees. */
   isReady: boolean;
+  /** The same moment brings another size, so this pass moves nothing. */
+  isOld: { readonly current: boolean };
 }
 
 const at = (x: number, y: number, scale = 1) => `translate(${x}px, ${y}px)${scale === 1 ? '' : ` scale(${scale})`}`;
@@ -126,7 +128,7 @@ export function land(tile: Element, isGood: boolean): void {
   else ring.remove();
 }
 
-export function TileMotion({ area, keys, places, shape, looks = [], turns = [], isReady }: TileMotionProps) {
+export function TileMotion({ area, keys, places, shape, looks = [], turns = [], isReady, isOld }: TileMotionProps) {
   const memory = useRef<Memory>({ tiles: new Map(), left: 0, top: 0, scrolled: 0, frame: null, isOpen: false });
   const layer = useRef<HTMLSpanElement>(null);
   const { size, width } = shape;
@@ -134,7 +136,7 @@ export function TileMotion({ area, keys, places, shape, looks = [], turns = [], 
 
   useLayoutEffect(() => {
     const element = area.current;
-    if (!element || !isReady) return;
+    if (!element || !isReady || isOld.current) return;
     const last = memory.current;
     const nodes = keys.map((_, i) => element.children[i] as HTMLElement);
     const moves = motionAllowed() && typeof element.animate === 'function';
@@ -176,7 +178,9 @@ export function TileMotion({ area, keys, places, shape, looks = [], turns = [], 
     });
     const stays = new Set(keys);
     const gone = moves ? [...last.tiles].filter(([key]) => !stays.has(key)).map(([, was]) => ({ node: was.node, ...seen(was), inset: insetOf(was), full: was.size })) : [];
-    const middle = { x: element.offsetWidth / 2 - width / 2, y: element.offsetHeight / 2 - size / 2 };
+    // Read here once: a read between two writes would make the browser work out the styles again for each tile.
+    const across = element.offsetWidth;
+    const middle = { x: across / 2 - width / 2, y: element.offsetHeight / 2 - size / 2 };
 
     const travels = keys.filter((_, i) => from[i] && (Math.abs(from[i]!.x - left - places[i].x - inset) >= 1 || Math.abs(from[i]!.y - top - places[i].y) >= 1 || Math.abs(from[i]!.size - size) >= 1)).length;
     const comes = from.filter((place) => !place).length;
@@ -206,7 +210,7 @@ export function TileMotion({ area, keys, places, shape, looks = [], turns = [], 
         const delay = isMoving(was?.move) ? 0 : waveDelay(travelling++, travels, 'travel');
         was?.move?.cancel();
         const starts = { transform: at(start.x - left - inset * scale, start.y - top, scale), ...(start.opacity === undefined ? {} : { opacity: start.opacity }) };
-        const isFar = travels > MANY && Math.abs(start.x - now.x) > element.offsetWidth * FAR;
+        const isFar = travels > MANY && Math.abs(start.x - now.x) > across * FAR;
         now.move = play(node, isBeyond(y) ? [{ ...starts, opacity: 1 }, { ...rests, opacity: 0 }]
           : isFar ? [starts, { ...starts, opacity: 0, offset: AWAY }, { ...rests, opacity: 0, offset: AWAY }, rests]
             : [starts, rests], { ms: MS.travel, delay });

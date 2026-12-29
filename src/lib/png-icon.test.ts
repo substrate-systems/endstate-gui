@@ -14,6 +14,13 @@ it.each([
   expect(pngOnly(value)).toBeUndefined();
 });
 
+it('says the same about an icon each time', () => {
+  for (let i = 0; i < 3; i++) {
+    expect(pngOnly(`${PNG.slice(0, -2)}==`)).toBe(PNG);
+    expect(pngOnly(`${PNG} `)).toBeUndefined();
+  }
+});
+
 describe('withoutIcons', () => {
   it('leaves no icon in a text, and everything else as it is', () => {
     const answer = { data: { appsIncluded: [{ id: 'a', icon: PNG, name: 'data:image/png is a word' }, { id: 'b' }, { id: 'c', icon: 'data:image/svg+xml;base64,PHN2Zz4=' }] } };

@@ -9,7 +9,7 @@ import { appKey } from '@/lib/answer-shape';
 import type { AppRow } from '@/lib/manage-known';
 import { groupTitle, rowNote, spokenRow, type RowGroup } from '@/lib/manage-model';
 import { cn } from '@/lib/utils';
-import { useRoom } from '../board/room';
+import { useDrawn, useRoom } from '../board/room';
 import { AppArea, useTray } from '../board/tray';
 import { AppIcon, RUN_NOTE, type RunState } from './app-icon';
 
@@ -126,7 +126,11 @@ interface AppsProps extends TileModes {
   coming?: { slots: number; waits: ReadonlySet<string> };
 }
 
-export function AppIcons({ rows, shown, openKey, onOpen, coming, ...modes }: AppsProps) {
+export function AppIcons(props: AppsProps) {
+  return useDrawn(<Icons {...props} />, <Icons {...props} rows={[]} />);
+}
+
+function Icons({ rows, shown, openKey, onOpen, coming, ...modes }: AppsProps) {
   const names = useMemo(() => rows.map(({ name }) => name), [rows]);
   const looks = rows.map((row) => (coming?.waits.has(row.key) ? 'wait' : 'plain'));
   const { size, keys, area, places, label, box, frame, motion } = useTray({ names, looks, slots: coming?.slots });

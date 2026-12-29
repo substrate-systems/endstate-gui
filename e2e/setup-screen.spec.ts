@@ -158,7 +158,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await press(setupCounts(page).getByRole('button', { name: '1 to look at first' }));
     await press(button(page, 'List'));
     const fromElsewhere = page.getByRole('checkbox', { name: 'Install “Example App 4”', exact: true });
-    await expect(page.getByRole('listitem').filter({ has: fromElsewhere })).toContainText('https://apps.example/list');
+    await expect(page.getByRole('region', { name: 'To look at first, 1' })).toContainText('From apps.example');
     await press(fromElsewhere, 'Space');
     await setupIsReady(page);
     await expect(fromElsewhere).toBeChecked();
@@ -178,23 +178,16 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
 
     // One app at a time: a replacement, then none for the second one.
     await press(button(page, 'Choose 2 replacements'));
-    await expect(heading(page, 'What replaces “Example Draw”?')).toBeFocused();
-    await tabTo(page, page.getByRole('radio', { name: 'Other App 1.1' }));
-    await page.keyboard.press('Space');
-    // As long as a finger holds it: the choice moves with the key that is down.
-    await page.keyboard.press('ArrowRight', { delay: 80 });
-    await expect(page.getByRole('radio', { name: 'Other App 1.2' })).toBeChecked();
-    await press(button(page, 'Use Other App 1.2'));
-    await expect(heading(page, 'What replaces “Example Notes”?')).toBeFocused();
+    await expect(heading(page, 'What should replace Example Draw?')).toBeFocused();
+    // One press takes an option. Then the question about the next app has the focus, so that a second press takes nothing.
+    await press(button(page, 'Other App 1.2'));
+    await expect(heading(page, 'What should replace Example Notes?')).toBeFocused();
     await press(button(page, 'Don’t install'));
     await setupIsReady(page);
     await expectFocusInSight(page);
-    await press(button(page, 'Look at 1 licence'));
-    await expect(heading(page, 'Accept the licence of “Example App 3”?')).toBeFocused();
-    // Nothing is marked for the person, also when there is only one thing to say yes to.
-    await expect(button(page, 'Choose one first')).toBeDisabled();
-    await press(page.getByRole('radio', { name: 'Example App 3' }), 'Space');
-    await press(button(page, 'Accept the licence and install'));
+    await press(button(page, 'Go through 1 licence'));
+    await expect(heading(page, 'Install Example App 3?')).toBeFocused();
+    await press(button(page, 'Accept and install'));
     await setupIsReady(page);
 
     // A choice in the card of an app. The engine looks again, and the person is where they were.
@@ -220,7 +213,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     expect(run).toHaveLength(1);
     expect(run[0][run[0].indexOf('--only') + 1].split(',').filter((id) => setupWith({}).apps.some((app) => app.id === id && app.status !== 'present'))).toHaveLength(Number(count));
 
-    await press(button(page, 'Undo this setup'));
+    await press(button(page, 'Undo'));
     await expect(heading(page, /Undo/)).toBeFocused();
     await press(page.getByTestId('step-buttons').getByRole('button', { name: /^Undo/ }));
     await expect(button(page, 'Done')).toBeVisible({ timeout: 15_000 });
@@ -280,7 +273,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await go.click();
     await expect(setupResult(page)).toBeVisible({ timeout: 20_000 });
     await expect(region).toContainText('was cancelled');
-    for (const part of [region, region.getByRole('button', { name: 'Try again' }), button(page, 'Done')]) await expectWholeInSight(part);
+    for (const part of [region, region.getByRole('button', { name: 'Try again' }), button(page, 'Later')]) await expectWholeInSight(part);
     await region.getByRole('button', { name: 'Try again' }).click();
     await expect(setupResult(page)).toBeVisible({ timeout: 20_000 });
     await expect(region).toHaveCount(0);

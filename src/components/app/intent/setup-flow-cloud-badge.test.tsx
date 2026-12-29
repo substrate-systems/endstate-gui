@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { looks } from '../../../test/fake-look';
-import { openSetup } from '../../../test/setup-flow';
+import { openSetup, pageStands, startButton } from '../../../test/setup-flow';
 import { renderWithProviders, screen, userEvent } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 import type { BackupListItem } from '../../../types';
@@ -126,6 +126,8 @@ describe('SetupFlow — cloud-backed badge', () => {
     );
     expect(screen.getByTestId('profile-card-work-laptop-cloud-badge')).toHaveTextContent(/^Backed up 10 May/);
     await openSetup('work-laptop');
+    await startButton();
+    await pageStands();
     await userEvent.click(await screen.findByRole('button', { name: 'About this save' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Online2 versions, backed up 10 May');
   });

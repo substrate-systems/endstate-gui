@@ -4,16 +4,17 @@
  * Three doors: "Save this computer", "Set up this computer" and "Manage this computer". Below them stand
  * lines about the daily check and about uploads, when there is something to say.
  *
- * No sidebar, no navigation chrome. Full immersive viewport.
+ * No sidebar. The bar at the top has only what every screen has: the settings and the history.
  */
 
 import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import { motion } from 'framer-motion';
 import { BrandMark } from '@/components/ui/brand-mark';
-import { HardDrive, Download, MonitorCheck, TriangleAlert, Info, type LucideIcon } from 'lucide-react';
+import { ChevronRight, HardDrive, Download, MonitorCheck, TriangleAlert, Info, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { prefersReducedMotion, DURATIONS, EASING } from '@/lib/motion';
 import { formatCount } from '@/lib/pluralize';
+import { cn } from '@/lib/utils';
 import type { LastUpdateCheck } from '@/lib/last-update-check';
 import { clock } from '@/lib/manage-model';
 import type { ScheduleNotice } from '@/lib/schedule-notices';
@@ -32,7 +33,8 @@ interface IntentLandingProps {
   restartLine?: string | null;
   engineConnected?: boolean;
   saveHasSession?: boolean;
-  setupHasSession?: boolean;
+  /** The setup that the person left open, with how far it is. */
+  openSetup?: { title: string; text: string } | null;
   /** What the daily check and the upload of a saved version report. */
   notices?: ScheduleNotice[];
   onNoticeAct?: (act: NonNullable<ScheduleNotice['act']>) => void;
@@ -52,16 +54,20 @@ const DOORS = {
   manage: { Icon: MonitorCheck, frame: 'border-manage/30 hover:border-manage hover:shadow-manage/10 focus-visible:ring-manage/50', tile: 'bg-manage/[0.13] group-hover:bg-manage/25', icon: 'text-manage' },
 } satisfies Record<string, { Icon: LucideIcon; frame: string; tile: string; icon: string }>;
 
-function Door({ kind, place, title, text, notes = [], disabled, onSelect, focusRef, children }: {
+function Door({ kind, place, title, text, notes = [], spokenNote, disabled, onSelect, focusRef, badge, children }: {
   kind: keyof typeof DOORS;
   place: number;
   title: string;
   text: string;
   /** Short lines about what is behind the door. */
   notes?: string[];
+  /** The last of the notes, when only a screen reader needs it. */
+  spokenNote?: string;
   disabled: boolean;
   onSelect: () => void;
   focusRef?: Ref<HTMLButtonElement>;
+  /** On the corner of the picture. */
+  badge?: ReactNode;
   children?: ReactNode;
 }) {
   const { Icon, frame, tile, icon } = DOORS[kind];
@@ -83,21 +89,24 @@ function Door({ kind, place, title, text, notes = [], disabled, onSelect, focusR
       }`}
       data-testid={`intent-${kind}`}
     >
-      <div className={`p-5 rounded-2xl transition-colors duration-200 ${disabled ? 'bg-muted' : tile}`}>
+      <div className={`relative p-5 rounded-2xl transition-colors duration-200 ${disabled ? 'bg-muted' : tile}`}>
         <Icon className={`h-10 w-10 ${disabled ? 'text-muted-foreground' : icon}`} aria-hidden="true" />
+        {badge}
       </div>
       <div className="space-y-2">
         <h2 id={`door-${kind}-title`} className="text-[17px] lg:text-xl font-semibold">{title}</h2>
         <p id={`door-${kind}-text`} className="text-sm text-muted-foreground leading-relaxed max-w-[240px]">{text}</p>
-        {notes.length > 0 && <div id={`door-${kind}-note`} className="text-balance text-[13px] tabular-nums">{notes.map((note) => <p key={note}>{note}</p>)}</div>}
+        {notes.length > 0 && <div id={`door-${kind}-note`} className={cn('text-balance text-[13px] tabular-nums', notes.every((note) => note === spokenNote) && 'sr-only')}>{notes.map((note) => <p key={note} className={cn(note === spokenNote && 'sr-only')}>{note}</p>)}</div>}
       </div>
       {children}
     </motion.button>
   );
 }
 
+const isToday = (at: string) => new Date(at).toDateString() === new Date().toDateString();
+
 /** Says on a door that work waits behind it. It stands on the edge, as the number of Manage does, so it never meets the icon. */
-function WorkChip({ kind, className, children }: { kind: 'save' | 'setup'; className: string; children: string }) {
+function WorkChip({ kind, className, children }: { kind: 'save'; className: string; children: string }) {
   return (
     <span id={`door-${kind}-chip`} className={`absolute -top-2.5 right-3 inline-flex h-5 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-medium text-white ${className}`}>
       {children}
@@ -115,7 +124,7 @@ export function IntentLanding({
   restartLine = null,
   engineConnected = true,
   saveHasSession,
-  setupHasSession,
+  openSetup,
   notices = [],
   onNoticeAct,
   cameFrom,
@@ -123,13 +132,14 @@ export function IntentLanding({
   const reduced = prefersReducedMotion();
   const disabled = !engineConnected;
   const manageDoor = useRef<HTMLButtonElement>(null);
+  const checked = lastUpdateCheck?.count ? `Checked at ${clock(lastUpdateCheck.checkedAt, new Date())}` : undefined;
 
   useEffect(() => {
     if (cameFrom === 'manage') manageDoor.current?.focus({ preventScroll: true });
   }, [cameFrom]);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[calc(100vh-4rem)]">
+    <div className="flex flex-col items-center justify-center min-h-[calc(100vh-7rem)]">
       {/* Title */}
       <motion.div
         initial={{ opacity: 0, y: reduced ? 0 : -12 }}
@@ -165,9 +175,7 @@ export function IntentLanding({
           text="Choose a save, from this computer or another one, to get its apps and settings here."
           disabled={disabled}
           onSelect={onSelectSetup}
-        >
-          {setupHasSession && <WorkChip kind="setup" className="bg-green-700">Results ready</WorkChip>}
-        </Door>
+        />
 
         {canManage && (
           <Door
@@ -178,24 +186,43 @@ export function IntentLanding({
             // Nobody should restart the computer while apps are updated.
             notes={updatingApps ? [`Updating ${formatCount(updatingApps, 'app')}`] : [
               ...(restartLine ? [restartLine] : []),
-              ...(lastUpdateCheck?.count ? [`Checked at ${clock(lastUpdateCheck.checkedAt, new Date())}`] : []),
+              ...(checked ? [checked] : []),
             ]}
+            // The number is of today, so the door has no word about it. An older one says from when it is.
+            spokenNote={lastUpdateCheck && isToday(lastUpdateCheck.checkedAt) ? checked : undefined}
             disabled={disabled}
             onSelect={onSelectManage}
             focusRef={manageDoor}
-          >
-            {!!lastUpdateCheck?.count && (
+            badge={!!lastUpdateCheck?.count && (
               <span
-                className="absolute -top-2.5 -right-2.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-manage-solid px-2 text-[15px] font-bold tabular-nums text-white"
+                className="absolute -right-2.5 -top-2.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-manage-solid px-2 text-[15px] font-bold tabular-nums text-white"
                 data-testid="manage-update-count"
               >
                 <span aria-hidden="true">{lastUpdateCheck.count}</span>
                 <span id="door-manage-chip" className="sr-only">{formatCount(lastUpdateCheck.count, 'app')} can be updated</span>
               </span>
             )}
-          </Door>
+          />
         )}
       </div>
+
+      {openSetup && (
+        <motion.button
+          initial={{ opacity: 0, y: reduced ? 0 : 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={reduced ? { duration: 0.01 } : { duration: DURATIONS.normal, ease: EASING.easeInOut, delay: 0.3 }}
+          onClick={onSelectSetup}
+          disabled={disabled}
+          data-testid="carry-on"
+          className="mt-5 flex w-full max-w-[672px] cursor-pointer items-center gap-4 rounded-2xl border-2 border-green-500/50 bg-green-500/[0.07] px-5 py-4 text-left outline-none transition-colors hover:bg-green-500/[0.13] focus-visible:ring-2 focus-visible:ring-green-500/50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <span className="min-w-0 flex-1 break-words">
+            <span className="block text-[15px] font-semibold leading-snug">{openSetup.title}</span>
+            {openSetup.text && <span className="block text-[13px] tabular-nums text-muted-foreground">{openSetup.text}</span>}
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+        </motion.button>
+      )}
 
       {notices.length > 0 && (
         <ul className="mt-6 lg:mt-8 flex max-w-[720px] flex-col gap-2 text-sm" data-testid="schedule-notices">

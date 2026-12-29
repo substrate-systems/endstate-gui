@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, userEvent, waitFor, within } from '../../../test/test-utils';
 import { answerOf, app, module } from '../../../test/save-answer';
-import { capture, closeCard, openApp, openSave, renderSave, rested, saveButton, saveNow } from '../../../test/save-flow';
+import { capture, captureOfMany, closeCard, openApp, openSave, renderSave, rested, saveButton, saveNow } from '../../../test/save-flow';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
 import { forgetKnownApps, rememberApps } from '@/lib/known-apps';
 import { SaveFlow } from './save-flow';
@@ -66,7 +66,7 @@ describe('opening Save', () => {
   });
 
   it('starts a new save without the search of the last one', async () => {
-    const onStartCapture = vi.fn().mockResolvedValueOnce(capture()).mockImplementation(never);
+    const onStartCapture = vi.fn().mockResolvedValueOnce(captureOfMany()).mockImplementation(never);
     const { props, rerender } = await openSave({ onStartCapture });
     await userEvent.setup().type(screen.getByRole('searchbox', { name: 'Find an app' }), 'mail');
     expect(apps().some((tile) => tile.className.includes('opacity-20'))).toBe(true);
@@ -150,7 +150,7 @@ describe('opening Save', () => {
 
   it('says that a computer has no apps, and offers no Save', async () => {
     renderSave({ onStartCapture: vi.fn().mockResolvedValue(capture(answerOf([]))) });
-    expect(await screen.findByRole('heading', { name: 'No apps found' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Nothing to save yet' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Look again' })).toBeVisible();
   });
@@ -179,14 +179,20 @@ describe('the apps', () => {
     expect(openApp('Taskbar').getByText('4 values')).toBeVisible();
   });
 
-  it('finds an app by its name and by its package', async () => {
+  it('has no search on a page of few apps', async () => {
     await openSave();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('finds an app by its name and by its package', async () => {
+    await openSave({ onStartCapture: vi.fn().mockResolvedValue(captureOfMany()) });
     const search = screen.getByRole('searchbox', { name: 'Find an app' });
     await userEvent.type(search, 'example.pa');
     expect(screen.getByRole('button', { name: /^Paint/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /^Notes/ })).toBeDisabled();
+    expect(screen.getByText('1 app found: Paint')).toBeVisible();
     await userEvent.type(search, 'x');
-    expect(screen.getByText('No app has this name')).toBeVisible();
+    expect(screen.getByText('No app called “example.pax” on this computer')).toBeVisible();
     await userEvent.keyboard('{Escape}');
     expect(search).toHaveValue('');
   });
@@ -194,8 +200,11 @@ describe('the apps', () => {
   it('groups the list, with settings of the system under their own heading', async () => {
     await openSave();
     fireEvent.click(screen.getByRole('button', { name: 'List' }));
-    expect(screen.getByRole('region', { name: 'Apps, 3' })).toBeVisible();
-    expect(within(screen.getByRole('region', { name: 'Windows settings, 1' })).getByRole('button', { name: 'Taskbar' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Apps, 3 of 3' })).toBeVisible();
+    expect(within(screen.getByRole('region', { name: 'Windows settings, 1 of 1' })).getByRole('button', { name: 'Taskbar' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'System settings' }));
+    expect(screen.queryByRole('region', { name: /^Apps/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Taskbar' })).toBeVisible();
   });
 
   it('opens a card that says why settings are missing and where the app is from', async () => {
@@ -251,7 +260,7 @@ describe('leaving things out', () => {
     expect(heading('Save 2 apps')).toBeVisible();
     fireEvent.click(openApp('Mail').getByRole('switch', { name: /Save its settings/ }));
     closeCard();
-    expect(legend(/1\s*left out/)).toBeVisible();
+    expect(legend(/1\s*turned off/)).toBeVisible();
 
     rested();
     await saveNow();
@@ -307,7 +316,7 @@ describe('leaving things out', () => {
   it('leaves a group out with one press, and says when nothing is left', async () => {
     await openSave({ onCaptureWithout: vi.fn() });
     fireEvent.click(screen.getByRole('button', { name: 'List' }));
-    fireEvent.click(within(screen.getByRole('region', { name: 'Apps, 3' })).getByRole('button', { name: 'Turn all off' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Apps, 3 of 3' })).getByRole('button', { name: 'Turn all off' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Save Taskbar' }));
     expect(heading('Nothing left to save')).toBeVisible();
     expect(saveButton()).toBeDisabled();
@@ -382,7 +391,7 @@ describe('the file', () => {
     expect(await screen.findByText('laptop.endstate is already there')).toBeVisible();
     expect(props.onSaveToFile).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Keep both' }));
-    await screen.findByRole('heading', { name: 'Saved, but not everything' });
+    await screen.findByRole('heading', { name: /^Saved/ });
     expect(props.onSaveToFile).toHaveBeenCalledWith(expect.anything(), { fileName: 'laptop-2.endstate', place: 'folder' });
   });
 
@@ -391,7 +400,7 @@ describe('the file', () => {
     fireEvent.change(nameField(), { target: { value: 'laptop' } });
     fireEvent.click(saveButton());
     fireEvent.click(await screen.findByRole('button', { name: 'Replace it' }));
-    await screen.findByRole('heading', { name: 'Saved, but not everything' });
+    await screen.findByRole('heading', { name: /^Saved/ });
     expect(props.onSaveToFile).toHaveBeenCalledWith(expect.anything(), { fileName: 'laptop.endstate', place: 'folder' });
   });
 
@@ -402,7 +411,7 @@ describe('the file', () => {
     expect(props.onSaveToFile).toHaveBeenCalledWith(expect.anything(), { fileName: 'laptop.jsonc', place: 'folder' });
   });
 
-  const choosePlace = (name: RegExp) => {
+  const choosePlace = (name: string) => {
     fireEvent.click(screen.getByRole('button', { name: /^to/ }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Where should it go?' })).getByRole('button', { name }));
   };
@@ -410,7 +419,9 @@ describe('the file', () => {
   it('leads to the page of the backup when that place is not ready, and does not choose it', async () => {
     const onOpenHostedBackup = vi.fn();
     await openSave({ hostedBackupSupported: true, onOpenHostedBackup });
-    choosePlace(/Endstate Cloud.*Sign in first/);
+    fireEvent.click(screen.getByRole('button', { name: /^to/ }));
+    expect(screen.getByRole('button', { name: 'Endstate Cloud' })).toHaveAccessibleDescription('Sign in first');
+    fireEvent.click(screen.getByRole('button', { name: 'Endstate Cloud' }));
     expect(onOpenHostedBackup).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: /^to\s*This computer/ })).toBeVisible();
   });
@@ -418,7 +429,7 @@ describe('the file', () => {
   it('sends the save to the online backup, and says when the person stopped it', async () => {
     const onPushToHostedBackup = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
     const { props } = await openSave({ hostedBackupSupported: true, hostedBackupSignedIn: true, hostedBackupSubscriptionStatus: 'active', onOpenHostedBackup: vi.fn(), onPushToHostedBackup });
-    choosePlace(/Endstate Cloud/);
+    choosePlace('Endstate Cloud');
     fireEvent.click(saveButton());
     await waitFor(() => expect(onPushToHostedBackup).toHaveBeenCalledWith('C:\\cache\\capture.endstate'));
     await screen.findByRole('button', { name: 'Save' });
@@ -430,7 +441,7 @@ describe('the file', () => {
 
   it('does not send a save with something left out to the online backup', async () => {
     await openSave({ hostedBackupSupported: true, hostedBackupSignedIn: true, hostedBackupSubscriptionStatus: 'active', onOpenHostedBackup: vi.fn(), onPushToHostedBackup: vi.fn(), onCaptureWithout: vi.fn() });
-    choosePlace(/Endstate Cloud/);
+    choosePlace('Endstate Cloud');
     fireEvent.click(openApp('Notes').getByRole('switch', { name: 'Save this app' }));
     closeCard();
     expect(screen.getByText(/Endstate Cloud holds the whole computer/)).toBeVisible();
@@ -454,10 +465,11 @@ describe('the receipt', () => {
     expect(screen.getByText('In Documents › Endstate › Profiles. Copy it off before you wipe this computer.')).toBeVisible();
     expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('my-computer.endstate');
     expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent('3 apps, 2 with settings, 1 system setting');
-    const missing = screen.getByRole('region', { name: 'Not in this file' });
-    expect(missing).toHaveTextContent('Documents, photos, mail, browser bookmarks, browser passwords and app licences');
-    expect(missing).toHaveTextContent('Settings of 1 app are missing');
-    expect(missing).toHaveTextContent('Paint: They are there, but could not be read');
+    expect(screen.getByTestId('save-receipt')).toHaveTextContent('Not in this file: documents, photos, mail, browser bookmarks, browser passwords and app licences');
+    // It can work the next time, so it has its picture and the button.
+    expect(screen.getByRole('heading', { level: 1, name: 'Saved, but 1 app without settings' })).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Apps without all of their settings' })).toHaveTextContent('PaintThey are there, but could not be read');
+    expect(screen.getByRole('button', { name: 'Save again' })).toBeVisible();
     expect(props.onSaved).toBeUndefined();
   });
 

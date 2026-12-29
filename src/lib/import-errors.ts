@@ -13,20 +13,17 @@
  */
 
 import { EngineTooOld, SaveRefused } from './dropped-profile-import';
-import { PROFILE_EXTENSIONS, extensionListPhrase } from './profile-extensions';
 import { oneLine, quotedName } from './setup-text';
 
-/** ".endstate, .zip, .json, .jsonc or .json5", from the one extension list. */
-function acceptedProfileTypes(): string {
-  return extensionListPhrase(PROFILE_EXTENSIONS);
-}
+/** The two endings that Endstate gives a save. It opens the older ones too, and a list of all five says less. */
+const ENDINGS = '.endstate or .jsonc';
 
 /**
  * Message for a drop or pick that holds no file Endstate can open, naming
  * the files it refused and the types it accepts.
  */
 export function unsupportedProfileFilesMessage(fileNames: readonly string[]): string {
-  const accepted = `Pick one that ends in ${acceptedProfileTypes()}.`;
+  const accepted = `Pick one that ends in ${ENDINGS}.`;
   if (fileNames.length === 0) return `There is no setup file in that. ${accepted}`;
   return `${fileNames.map((name) => quotedName(name)).join(', ')} ${fileNames.length === 1 ? 'is not a setup file' : 'are no setup files'}. ${accepted}`;
 }

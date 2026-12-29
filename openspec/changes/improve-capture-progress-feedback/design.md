@@ -43,9 +43,9 @@ The stage copy will be:
 
 - `inventory`: “Checking installed apps…”
 - `settings`: “Collecting settings…”
-- `packaging`: “Packaging your setup…”
+- `packaging`: “Packing your save…”
 
-Before the first stage event, including with an older engine, the GUI will show “Starting capture…”. Item events will update activity rows without overwriting the current stage.
+Before the first stage event, including with an older engine, the GUI will show “Starting…”. Item events will update activity rows without overwriting the current stage.
 
 ### Put the experience in the Save flow
 
@@ -71,7 +71,7 @@ An unavailable optional package backend is normal capability absence, not partia
 
 ## Risks / Trade-offs
 
-- **[Risk] New GUI with old engine never receives a stage event** → The immediate “Starting capture…” state, elapsed time, and delayed reassurance remain visible for the full run.
+- **[Risk] New GUI with old engine never receives a stage event** → The immediate “Starting…” state, elapsed time, and delayed reassurance remain visible for the full run.
 - **[Risk] New engine adds another stage** → The parser ignores unknown stages without breaking the run; support can be added intentionally with UX copy.
 - **[Risk] Per-second state updates cause announcement noise** → Only the stage copy is live-region content; elapsed time is visually updated but not announced each second.
 - **[Risk] An older engine silently omits Store packages** → Do not fabricate coverage; bundled-engine versioning and the paired engine release provide the behavior change.

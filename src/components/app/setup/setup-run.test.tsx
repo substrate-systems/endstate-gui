@@ -31,6 +31,11 @@ describe('a run at work', () => {
     ]);
   });
 
+  it('says that the app at work waits, and does not say that it is being installed', () => {
+    render(<Page rows={rows} waits="Waiting for another run of Endstate to finish" />);
+    expect(screen.getByRole('status')).toHaveTextContent('Sound DeskWaiting for another run of Endstate to finish');
+  });
+
   it('has a line that is as full as what the engine finished, and says nothing of its own', () => {
     const { rerender } = render(<Page rows={rows} />);
     const line = screen.getByTestId('run-line');

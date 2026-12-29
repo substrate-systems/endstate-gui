@@ -212,8 +212,11 @@ describe('what nobody checked', () => {
 
   it('keeps the apps when nobody could look for updates', async () => {
     const props = open('updates_fail');
-    await heading('108 apps on this computer');
-    expect(screen.getByTestId('manage-problem')).toHaveTextContent('Updates were not checked: The package managers could not be asked.');
+    await heading('No answer about updates');
+    expect(screen.getByText('The package managers could not be asked')).toBeInTheDocument();
+    expect(screen.queryByTestId('manage-problem')).not.toBeInTheDocument();
+    expect(numberOf('not checked')).toBeGreaterThan(50);
+    expect(screen.getByRole('button', { name: 'Ask again' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /can be updated/ })).not.toBeInTheDocument();
     expect(props.onChecked).not.toHaveBeenCalled();
   });
@@ -328,7 +331,7 @@ describe('the list', () => {
     await heading('No app found');
     expect(apps()).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Clear the search' }));
-    await heading('7 apps can be updated');
+    await heading('Your 108 apps');
     expect(screen.getByRole('searchbox')).toHaveFocus();
   });
 });
@@ -445,7 +448,7 @@ describe('the keyboard', () => {
     expect(apps().slice(-1)[0]).toHaveFocus();
   });
 
-  it.each(['Icons', 'List'])('stays on its app when the answer about updates moves it (%s)', async (view) => {
+  it.each([['Icons', '7 apps can be updated'], ['List', 'Your 108 apps']])('stays on its app when the answer about updates moves it (%s)', async (view, title) => {
     open('checking');
     await heading('Checking for updates');
     await userEvent.click(screen.getByRole('button', { name: view }));
@@ -453,7 +456,7 @@ describe('the keyboard', () => {
     // The app that comes first once the updates are known, and does not before.
     const before = apps().map(key);
     await release();
-    await heading('7 apps can be updated');
+    await heading(title);
     const first = apps().map(key)[0];
     expect(before.indexOf(first)).toBeGreaterThan(0);
     cleanup();
@@ -463,7 +466,7 @@ describe('the keyboard', () => {
     await userEvent.click(screen.getByRole('button', { name: view }));
     act(() => apps().find((app) => key(app) === first)!.focus());
     await release();
-    await heading('7 apps can be updated');
+    await heading(title);
     expect(key(document.activeElement as HTMLElement)).toBe(first);
   });
 

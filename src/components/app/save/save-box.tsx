@@ -19,14 +19,20 @@ interface SaveBoxProps {
   packed?: ReadonlySet<string>;
   /** All that the person wanted is in the file, and nothing else is. */
   whole?: boolean;
+  /** Nothing was written, so it stays open. */
+  isOpen?: boolean;
+  /** Other things need the room below it. */
+  low?: boolean;
+  /** What is not in it, in one line. */
+  foot?: ReactNode;
 }
 
 const fromTheBoard = (key: string) => tileOf(key)?.getBoundingClientRect();
 
 /** The file of a save with the apps in it. It is open while they go in, and closes at the end. */
-export function SaveBox({ name, contents, items, packed, whole }: SaveBoxProps) {
+export function SaveBox({ name, contents, items, packed, whole, isOpen, low, foot }: SaveBoxProps) {
   const { small } = useRoom();
-  const open = packed !== undefined;
+  const open = packed !== undefined || !!isOpen;
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = box.current;
@@ -55,9 +61,10 @@ export function SaveBox({ name, contents, items, packed, whole }: SaveBoxProps) 
         </div>
         {items.length > 0 && (
           <div className="border-t border-tone/25 px-4 py-3 lg:py-4">
-            <Mini items={items} inside={packed} from={fromTheBoard} width={small ? 400 : 440} rows={small ? 5 : 6} largest={small ? 14 : 20} />
+            <Mini items={items} inside={packed} from={fromTheBoard} width={small ? 400 : 440} rows={small ? 5 : 6} largest={small || low ? 14 : 20} />
           </div>
         )}
+        {foot && <p className="mx-4 mb-3 rounded-lg bg-foreground/[0.07] px-3 py-2 text-[13px] leading-snug text-muted-foreground">{foot}</p>}
       </div>
     </div>
   );

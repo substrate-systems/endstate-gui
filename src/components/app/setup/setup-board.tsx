@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { askingRows, countRows, headingOf, isInRun, isLookedFor, isOpen, startLabelOf, uncheckedText, type OtherWork, type SetupRow } from './rows';
@@ -79,6 +79,10 @@ export function SetupBoard(props: SetupBoardProps) {
   const { work, rows, sub, system, other, parts, looks = [], obstacle, busy = false, children, crowded, onTick, onChoose, onOpenLink, bringOf, onWalk, onChoices, onRestart, onStart, oneTime, onDone, onSelectAll, again, about } = props;
   const apps = useAppsView(rows, props.onTopic);
   const [hasSteps, setHasSteps] = useState(false);
+  const isAtWork = !!work;
+  // A card that was open before a stop or a run does not come back by itself after it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once at the start of the work
+  useEffect(() => { if (isAtWork && apps.open) apps.set({ open: null }); }, [isAtWork]);
   const { replace, licences, label: choiceLabel } = choicesLeft(rows);
   const { ready, look, unchecked } = countRows(rows);
   const comes = rows.filter(isInRun).length;
@@ -99,7 +103,7 @@ export function SetupBoard(props: SetupBoardProps) {
   if (work) {
     const isLow = hasSteps && !!work.steps;
     return (
-      <Column top aria-busy={work.step !== 'error'}>
+      <Column top page={work.step} aria-busy={work.step !== 'error'}>
         {/* Without a search below it, the heading stands lower, and the apps stay where they are. */}
         <div className={work.says || isLow ? undefined : 'pt-[34px]'}><StepHeading small={isLow} step={work.step} sub={work.sub}>{work.title}</StepHeading></div>
         {/* The second child here and below, so that it is the same one. */}
@@ -114,14 +118,14 @@ export function SetupBoard(props: SetupBoardProps) {
     return <SetupTopic apps={apps} topic={apps.topic} rows={rows} system={system} busy={busy} onTick={whenIdle(onTick)} onChoose={whenIdle(onChoose)} onOpenLink={onOpenLink} onCheckAgain={onCheckAgain} bringOf={bringOf} onChoices={onChoices} />;
   }
   return (
-    <Column top onKeyDown={apps.onKeyDown} aria-busy={busy} tight={crowded && apps.view === 'icons'}>
+    <Column top page="ready" onKeyDown={apps.onKeyDown} aria-busy={busy} tight={crowded && apps.view === 'icons'}>
       <AppsHeading apps={apps} rows={rows} sub={(!busy && uncheckedText(rows)) || sub} system={system} step="ready" crowded={crowded} onTurnOn={onTick && whenIdle((some: SetupRow[]) => onTick(some, true))}>{headingOf(rows, other, !!obstacle)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="In this setup" busy={busy} onTick={whenIdle(onTick)} onChoose={whenIdle(onChoose)} onOpenLink={onOpenLink} onCheckAgain={onCheckAgain} bringOf={bringOf} />
       {looks.length > 0 && <LeftForYou title="Left for you after the setup" rows={lookRows(looks)} onOpen={(key) => apps.set({ open: { key, at: 'left' } })} />}
       <SetupParts parts={busy ? parts.map((part) => ({ ...part, busy })) : parts} />
       <StepButtons
         // One row of buttons in a small window, so that the line of the settings stays in sight above them.
-        className={crowded ? 'max-lg:[&_[data-row]]:gap-2 max-lg:[&_[data-row]>button]:h-10 max-lg:[&_[data-row]>button]:px-3 max-lg:[&_[data-row]>button]:text-[14px]' : undefined}
+        className={crowded ? 'max-lg:[&_[data-row]]:gap-2 max-lg:[&_[data-row]>button]:h-10 max-lg:[&_[data-row]>button]:px-3 max-lg:[&_[data-row]>button]:text-[14px] max-lg:[&>div:first-child]:mb-1.5 max-lg:[&_[data-low]]:mt-0 max-lg:[&_[data-low]]:min-h-7 max-lg:[&_[data-low]_button]:h-7' : undefined}
         above={<>{children}{obstacle && <p role="alert" className="mx-auto max-w-[680px] break-words text-center text-[14px] text-status-warning">{obstacle}</p>}</>}
         low={<>
           {about && <div data-stays>{about}</div>}

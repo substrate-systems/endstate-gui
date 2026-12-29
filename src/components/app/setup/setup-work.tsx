@@ -8,7 +8,7 @@ import type { SaveContents } from '@/lib/save-contents';
 import { settingsKind } from '@/lib/settings-kind';
 import { plainName } from '@/lib/setup-text';
 import type { BoardItem } from '../board/item';
-import { Legend, StaysInRow, StepButtons } from '../board/parts';
+import { Legend, StepButtons } from '../board/parts';
 import { needsSetup, type AppRow } from './app-rows';
 import { appCount, boardItem, isInRun, trayOrder } from './rows';
 import type { BoardWork } from './setup-board';
@@ -73,11 +73,10 @@ export function lookingWork({ sub, contents, events, waitsFor, about }: LookingA
     below: (
       <>
         <Legend keep chosen={null} onChoose={() => {}} entries={seen > 0 ? [{ id: 'seen', count: seen, label: total > 0 ? `of ${appCount(total)} looked at` : 'looked at', dot: 'solid', fixed: true }] : []} />
-        {!!contents?.data.settingsApps.length && <div className="mt-2 h-[46px] lg:mt-3.5" />}
-        <StepButtons>
+        {!!contents?.data.settingsApps.length && <div className="mt-2 h-11 lg:mt-3" />}
+        <StepButtons low={about && <div data-stays>{about}</div>}>
           {/* As large as the button that comes here. Its words are no text of the page. */}
           <span aria-hidden="true" data-label={`Install ${appCount(total)}`} className="invisible inline-flex h-11 px-7 text-[16px] font-semibold before:content-[attr(data-label)] lg:h-12" />
-          {about && <StaysInRow>{about}</StaysInRow>}
         </StepButtons>
       </>
     ),
@@ -102,6 +101,8 @@ interface Run {
   order?: readonly string[];
   /** What happens when no app is at work, for example "Getting ready". */
   now?: string;
+  /** What the engine waits for. The app at work waits too, and its line says so. */
+  waits?: string | null;
   /** The engine is still at the apps, so between two of them the last one stands there. */
   atApps?: boolean;
   /** What the engine says, line by line. */
@@ -110,7 +111,7 @@ interface Run {
 }
 
 /** How far a run is. Every number and state is what the engine said, and nothing is guessed. */
-export function runWork({ title, sub, rows, others = [], order, now, atApps, steps, children }: Run): BoardWork {
+export function runWork({ title, sub, rows, others = [], order, now, waits, atApps, steps, children }: Run): BoardWork {
   const ended = atApps ? rows.filter((row) => isFinished(row) && row.at !== undefined && row.word) : [];
   const busy = rows.find(({ state }) => state === 'busy');
   const items = new Map([...rows.map(runItem), ...others].map((item) => [item.key, item]));
@@ -122,7 +123,7 @@ export function runWork({ title, sub, rows, others = [], order, now, atApps, ste
     steps,
     below: (
       <>
-        <NowCard busy={busy} last={ended.sort((a, b) => b.at! - a.at!)[0]} text={now} />
+        <NowCard busy={busy && waits ? { ...busy, word: waits } : busy} last={ended.sort((a, b) => b.at! - a.at!)[0]} text={now} />
         {children}
       </>
     ),

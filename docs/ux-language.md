@@ -104,13 +104,13 @@ Emitted in `phase` events:
 
 ### Capture Progress
 
-Capture is indeterminate: the GUI never invents a percentage or estimates completion from time or item counts. Before the first supported engine stage, the Save flow displays **“Starting capture…”**. Supported capture progress stages use GUI-owned copy:
+Capture is indeterminate: the GUI never invents a percentage or estimates completion from time or item counts. Before the first supported engine stage, the Save flow displays **“Starting…”**. Supported capture progress stages use GUI-owned copy:
 
 | Engine stage | GUI copy |
 |--------------|----------|
 | `inventory` | “Checking installed apps…” |
 | `settings` | “Collecting settings…” (app settings and Windows settings) |
-| `packaging` | “Packaging your setup…” |
+| `packaging` | “Packing your save…” |
 
 The apps stand on the board while the engine looks, and stay there when the answer comes:
 
@@ -118,11 +118,11 @@ The apps stand on the board while the engine looks, and stay there when the answ
 - Without one, there is no frame until there is an app to put into it.
 - The programs that the engine names from the uninstall list, before the package managers answer, show with their icons and have no number.
 - The number is the one of the apps that the engine has named: **“64 found”**. What the engine has not said has no number, and no dash.
-- The name of the app that came last stands above the board while they come.
+- The name of the app that came last stands above the board while they come, in the place of the stage. A screen reader still gets the stage.
 
-Elapsed time is visual-only. At eight seconds the GUI adds: **“Still looking. With many apps this takes longer.”** Only stage changes use a polite live region; elapsed seconds are not announced.
+At eight seconds the GUI adds **“Still looking. With many apps this takes longer.”** with the elapsed time. That time is visual-only. Only stage changes use a polite live region; elapsed seconds are not announced.
 
-Older engines without progress events remain on **“Starting capture…”** until their terminal envelope arrives. Unknown future stage keys are ignored without replacing the last recognized stage.
+Older engines without progress events remain on **“Starting…”** until their terminal envelope arrives. Unknown future stage keys are ignored without replacing the last recognized stage.
 
 ### Capture Compatibility and Package Sources
 
@@ -683,6 +683,7 @@ table.
 | {n} {thing is\|things are} left for you | Line below the title | So many rows below the apps are left for the person |
 | {n} {other is\|others are} left for you | Line below the title | The run did all of its own part, and no choice waits. So many apps are to get yourself, need the one-time setup or were not looked at |
 | You can undo this at any time | Line below the title | Nothing is left, and the engine can take back what the run changed |
+| {n} {other needs\|others need} the one-time setup first | Line below the title | The run did all of its own part, and so many apps wait for the one-time setup |
 | The other one waits here until you choose | Line below the title | One app waits for a choice |
 | The other {n} wait here until you choose | Line below the title | So many apps wait for a choice |
 | {n} to replace | Counts below the apps | The same as “need a replacement”, where more than five counts stand in one line |
@@ -1200,14 +1201,16 @@ mean that all is well, and no line says so.
 
 The door "Manage this computer" shows how many updates the last check found. There is no number before the
 first check, and none when the check found no update. A check that found nothing while a source failed does
-not replace the earlier number, because it does not know. The time of the check is a line on the door, and not a tooltip.
+not replace the earlier number, because it does not know. The time of a check before today is a line on the door, and not a tooltip. A check of today has no line, and a screen reader still gets its time.
 
 ### Work behind a door
 
 "Save this computer" says "Ready to look at" when a look at this computer ended while the person was on the start
-screen. "Set up this computer" says "Results ready". These words hide no line below the doors, and no line hides them.
-They stand on the edge of the door, as the number of Manage does, so they never meet the icon in a small window. Their
-colour is the one of the door, dark enough for white words in both themes.
+screen. These words hide no line below the doors, and no line hides them. They stand on the edge of the door, so they
+never meet the icon in a small window. Their colour is the one of the door, dark enough for white words in both themes.
+
+A setup that the person left has a bar of its own below the doors: "Carry on with work-laptop", and below it what is done
+and what waits, such as "32 installed, 32 ready to install". A press goes back to it as it was. The bar has the green of Set up.
 
 When an update waits for a restart, the door says "Restart the computer to finish 1 update", also without a number
 and beside one. It says what the last look of this session found, so it says nothing before the first look. When the
@@ -1283,6 +1286,11 @@ The words are in `src/lib/update-words.ts`. They follow the status of each app i
 | `present` | "Up to date already" | "Up to date already" |
 | No answer about the app, or a status that the app does not know | | "Not known", with "It was not clear whether it was updated" |
 | An app of `alsoChanged` | | "Also new in your save", with "3.1 to 3.2". With more than three apps, the group opens with a press. An app that has a row already is not in the group: its row adds "Version 3.3 was saved" when the save has another version than the row |
+
+The first group that a press can repeat has its button below the list, and "Done" stands beside it. For "Not updated" the
+button counts: "Try both again", "Try all 3 again", or "Try 2 apps again" when it cannot repeat all of them. With several
+such apps, each of them also has "Try again" beside its reason. When an app did not update, the title says so first, and
+the line below it says how many did.
 
 The results are a record of the run, in the past tense. Nothing that happens later changes them. Only the overview says how the computer is now.
 
@@ -1383,6 +1391,7 @@ It does not have the sentences for:
 - other sources than Winget, a source that is not read, and other systems than Windows
 - a save that cannot be read, and an engine that lost the mark of this computer
 - the updates that the button for all updates leaves out
+- an Endstate whose engine cannot look for updates: the title is "108 apps on this computer"
 - an installer that does not end
 - "Save them" and "Undo", the history, the panel of the daily check, and the notices on the start screen
 
@@ -1414,7 +1423,10 @@ each sentence to it. Change both together.
 | Nothing to update | Title and the line below it | Every app was looked at, and only apps that stay on their version have a new one |
 | No updates found | Title and the line below it | No app has a known update. An app without an answer can have one |
 | No apps found | Title and the line below it | The engine found no app, and the save has none |
-| {n} {app\|apps} on this computer | Title and the line below it | The engine found so many apps |
+| Your {n} {app\|apps} | Title and the line below it | The person looks at the list of all apps, and so many are on this computer |
+| Click an app to manage it | Title and the line below it | Below that title |
+| Click an app to manage it, or tick several | Title and the line below it | As before, and more than one app can be updated |
+| No answer about updates | Title and the line below it | Nobody could say anything about updates, and no app waits for a restart. The reason stands below it |
 | {n} {app\|apps} found | Title and the line below it | The search found so many apps |
 | Restart the computer to finish {n} {update\|updates} | Start screen | As the last look found it. While apps are updated, nobody should restart the computer, so it says nothing until the next look |
 | Restart the computer to finish {n} {update\|updates} | Title and the line below it | So many apps have an update that needs a restart |
@@ -1526,8 +1538,9 @@ each sentence to it. Change both together.
 | {n} left | While apps are updated | So many of them have no result yet |
 | Nothing was updated | Results | The engine said no before it updated anything |
 | {n} {app\|apps} updated | Results | The run brought a new version to so many of the apps below |
+| {n} {app\|apps} did not update | Results | The update of so many of the apps below did not work, or did not start for a reason |
 | Restart the computer to finish {n} {update\|updates} | Results | So many of the updates below needed a restart. Endstate itself closes with the restart |
-| No app was updated | Results | The run brought no new version to the apps below |
+| No app was updated | Results | The run brought no new version to the apps below, and none of them failed |
 | Up to date already | Results | All of the apps below had the new version before the update |
 | The update ended without a clear result | Results | Nobody knows what became of an app below, or a new version was there and the engine did not call it updated |
 | The new {version was\|versions were} saved | Results | At the end of the run, the save had every new version in the list below |

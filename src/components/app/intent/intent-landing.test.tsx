@@ -42,9 +42,15 @@ describe('the doors of the start screen', () => {
   });
 
   it('says that work waits behind a door', () => {
-    renderLanding({ saveHasSession: true, setupHasSession: true });
+    renderLanding({ saveHasSession: true });
     expect(screen.getByRole('button', { name: 'Save this computer Ready to look at' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Set up this computer Results ready' })).toBeInTheDocument();
+  });
+
+  it('leads back to a setup that the person left open, and says how far it is', async () => {
+    const onSelectSetup = vi.fn();
+    renderLanding({ onSelectSetup, openSetup: { title: 'Carry on with desk', text: '3 installed, 2 ready to install' } });
+    await userEvent.click(screen.getByRole('button', { name: /^Carry on with desk/ }));
+    expect(onSelectSetup).toHaveBeenCalledTimes(1);
   });
 
   it('gives the focus back to the door that the person comes from', () => {
@@ -60,6 +66,12 @@ describe('the number of updates on the door of Manage', () => {
     // The time is a text and no tooltip, so nobody needs a mouse for it.
     expect(screen.getByText(/^Checked at \d\d:\d\d on 4 May 2031$/)).toBeVisible();
     expect(screen.getByTestId('intent-manage')).toHaveAccessibleDescription(/Checked at .+ on 4 May 2031/);
+  });
+
+  it('has no line for the time of a look of today, and still tells it to a screen reader', () => {
+    renderLanding({ lastUpdateCheck: { checkedAt: new Date().toISOString(), count: 3 } });
+    expect(screen.getByText(/^Checked at \d\d:\d\d$/)).toHaveClass('sr-only');
+    expect(screen.getByTestId('intent-manage')).toHaveAccessibleDescription(/Checked at \d\d:\d\d$/);
   });
 
   it.each([null, { checkedAt: '2031-05-04T09:10:00Z', count: 0 }])('shows no number and no zero for %j', (lastUpdateCheck) => {
@@ -131,9 +143,9 @@ describe('the lines about the daily check and uploads', () => {
 
 describe('the start screen', () => {
   it.each<HostOs | null>(['windows', 'linux', null])('says in plain words what Save and Set up do (%s)', (os) => {
-    renderWithProviders(<HostOsContext.Provider value={os}><IntentLanding onSelectSave={vi.fn()} onSelectSetup={vi.fn()} onSelectManage={vi.fn()} canManage saveHasSession setupHasSession /></HostOsContext.Provider>);
+    renderWithProviders(<HostOsContext.Provider value={os}><IntentLanding onSelectSave={vi.fn()} onSelectSetup={vi.fn()} onSelectManage={vi.fn()} canManage saveHasSession /></HostOsContext.Provider>);
     expect(screen.getByTestId('intent-save')).toHaveTextContent('Save this computer' + 'Put your apps and their settings in one file. You can set up another computer from it.' + 'Ready to look at');
-    expect(screen.getByTestId('intent-setup')).toHaveTextContent('Set up this computer' + 'Choose a save, from this computer or another one, to get its apps and settings here.' + 'Results ready');
+    expect(screen.getByTestId('intent-setup')).toHaveTextContent('Set up this computer' + 'Choose a save, from this computer or another one, to get its apps and settings here.');
     expect(document.body).not.toHaveTextContent(/\b(import|profile|scan|capture|PC|Windows)\b/i);
   });
 

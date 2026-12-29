@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Minus, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Face } from './face';
 import type { BoardItem, Look } from './item';
@@ -14,6 +14,7 @@ export const CHOSEN = 'shadow-[0_0_0_3px_hsl(var(--background)),0_0_0_6px_hsl(va
 
 const LOOKS: Partial<Record<Look, string>> = {
   out: 'opacity-35 grayscale',
+  off: 'opacity-35 grayscale',
   wait: 'opacity-30 saturate-[.3]',
   busy: 'scale-110',
   // It goes at once, because it is on its way to another place already.
@@ -27,12 +28,12 @@ export const Ring = ({ shadow }: { shadow: string }) => <span className={cn('abs
 export const SLOWLY = 'transition-[opacity,transform,filter] [transition-duration:theme(transitionDuration.state),theme(transitionDuration.state),0s] ease-soft [transition-delay:var(--late,0ms)] motion-reduce:transition-none';
 
 function Mark({ look, size }: { look: Look; size: number }) {
-  if (look !== 'done' && look !== 'bad') return null;
+  if (look !== 'done' && look !== 'bad' && look !== 'off') return null;
   const mark = Math.max(14, Math.min(22, Math.round(size * 0.36)));
-  const Icon = look === 'done' ? Check : X;
+  const Icon = look === 'done' ? Check : look === 'off' ? Minus : X;
   return (
     <span
-      className={cn('absolute flex animate-mark items-center justify-center rounded-full ring-2 ring-background motion-reduce:animate-none', look === 'done' ? 'bg-tone-solid text-white' : 'bg-warning text-black')}
+      className={cn('absolute flex animate-mark items-center justify-center rounded-full ring-2 ring-background motion-reduce:animate-none', look === 'done' ? 'bg-tone-solid text-white' : look === 'off' ? 'bg-foreground/80 text-background' : 'bg-warning text-black')}
       style={{ width: mark, height: mark, right: -mark * 0.25, bottom: -mark * 0.25 }}
     >
       <Icon style={{ width: mark * 0.68, height: mark * 0.68 }} strokeWidth={3.2} />
@@ -41,7 +42,7 @@ function Mark({ look, size }: { look: Look; size: number }) {
 }
 
 /** The icon with its state. The button around it says all of this in words, so it is hidden from a screen reader. */
-export const Picture = memo(function Picture({ item, size, chosen = false, marks = true }: { item: Pick<BoardItem, 'name' | 'letters' | 'icon' | 'look'>; size: number; chosen?: boolean; marks?: boolean }) {
+export const Picture = memo(function Picture({ item, size, chosen = false, marks = true }: { item: Pick<BoardItem, 'name' | 'letters' | 'icon' | 'glyph' | 'look'>; size: number; chosen?: boolean; marks?: boolean }) {
   return (
     <span aria-hidden="true" className="relative block shrink-0" style={{ width: size, height: size }}>
       <span
@@ -51,7 +52,7 @@ export const Picture = memo(function Picture({ item, size, chosen = false, marks
           LOOKS[item.look],
         )}
       >
-        <Face name={item.letters ?? item.name} icon={item.icon} size={size} />
+        <Face name={item.letters ?? item.name} icon={item.icon} glyph={item.glyph} size={size} />
       </span>
       {chosen ? <Ring shadow={CHOSEN} /> : marks && RING[item.look] && <Ring key={item.look} shadow={RING[item.look]!} />}
       {marks && <Mark look={item.look} size={size} />}

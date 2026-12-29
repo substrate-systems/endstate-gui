@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cleanup, renderWithProviders, screen, userEvent, waitFor, within } from '@/test/test-utils';
 import { looks } from '@/test/fake-look';
-import { bringSettings, closeDialog, factsOf, inSettings, install, openSetup, openSettings, rowOf, settingsSwitch, showList, tickOf } from '@/test/setup-flow';
+import { bringSettings, closeDialog, factsOf, inSettings, install, openSetup, openSettings, pageStands, rowOf, settingsSwitch, showList, tickOf } from '@/test/setup-flow';
 import { itemEventToAppEvent, reconcileLiveActivity } from '@/lib/apply-utils';
 import { joinAppActions, joinAppEvents } from '@/lib/join-apps';
 import type { ApplyAction, RestoreEntryRow } from '@/types';
@@ -50,7 +50,7 @@ async function open(look: Look, props: Record<string, unknown> = {}) {
   );
   const { rerender } = renderWithProviders(flow());
   await openSetup('example');
-  const ready = async () => { await screen.findByRole('group', { name: 'In this setup' }); await showList(); };
+  const ready = async () => { await screen.findByText('The setup is ready to look at'); await pageStands(); await showList(); };
   await ready();
   const apply = async () => {
     await install();

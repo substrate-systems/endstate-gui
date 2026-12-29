@@ -86,7 +86,7 @@ test('a chosen Windows setting reaches the engine by full ID and its results hav
 
   await bringSettings(page);
   // The settings of an app come with the choice. Settings that change this computer itself wait for a tick.
-  await openSetupPart(page, /ettings of /);
+  await openSetupPart(page, /ettings for /);
   await page.getByTestId('config-module-toggle-all').first().click();
   const windowsChoices = page.locator('[data-testid="config-module-selector-windows"]');
   await expect(windowsChoices.getByRole('checkbox', { checked: true })).toHaveCount(0);

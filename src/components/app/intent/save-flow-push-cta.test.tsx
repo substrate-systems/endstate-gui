@@ -38,7 +38,7 @@ describe('the copy to the online backup, from the receipt', () => {
   });
 
   // The automatic backup already covers this save, and the receipt says so.
-  it.each([['backing-up', 'Backing up…'], ['backed-up', 'Backed up']] as const)('gives way to the automatic backup while it is "%s"', async (autoBackupState, words) => {
+  it.each([['backing-up', 'Copying this save'], ['backed-up', 'This save is there on any computer where you sign in']] as const)('gives way to the automatic backup while it is "%s"', async (autoBackupState, words) => {
     await saved({ onPushToHostedBackup: vi.fn(), autoBackupState });
     expect(copyButton()).toBeNull();
     expect(screen.getByText(words)).toBeVisible();

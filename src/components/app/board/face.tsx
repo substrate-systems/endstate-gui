@@ -1,4 +1,5 @@
 import { memo, useEffect, useState } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { motionAllowed, MS } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
@@ -19,7 +20,7 @@ function hueOf(name: string): number {
 const LEAST_LETTERS = 20;
 
 /** The icon of an app, or its letters. An icon that comes later takes the place of the letters slowly. */
-export const Face = memo(function Face({ name, icon, size }: { name: string; icon?: string; size: number }) {
+export const Face = memo(function Face({ name, icon, glyph: Glyph, size }: { name: string; icon?: string; glyph?: LucideIcon; size: number }) {
   const [broken, setBroken] = useState<string | null>(null);
   const picture = icon && icon !== broken ? icon : undefined;
   const [showed, setShowed] = useState(picture);
@@ -31,6 +32,7 @@ export const Face = memo(function Face({ name, icon, size }: { name: string; ico
     return () => clearTimeout(end);
   }, [changes, picture]);
 
+  if (Glyph && !picture) return <span className="flex h-full w-full items-center justify-center bg-tone/30"><Glyph style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={1.75} /></span>;
   return (
     <span className="relative block h-full w-full">
       {(!picture || changes) && (

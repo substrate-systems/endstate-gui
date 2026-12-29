@@ -350,6 +350,7 @@ export const SENTENCES: Sentence[] = [
   { says: '{n} {thing is|things are} left for you', where: 'line', when: 'So many rows below the apps are left for the person', holds: (w, { n }) => isAfter(w) && n >= count(w, 'failed', 'noyes', 'unclear', 'restart', 'flawed') },
   { says: '{n} {other is|others are} left for you', where: 'line', when: 'The run did all of its own part, and no choice waits. So many apps are to get yourself, need the one-time setup or were not looked at', holds: (w, { n }) => isAfter(w) && !isTrouble(w) && n === leftFor(w).length && count(w, 'replace', 'licence') === 0 },
   { says: 'You can undo this at any time', where: 'line', when: 'Nothing is left, and the engine can take back what the run changed', holds: (w) => isAfter(w) && !isTrouble(w) && leftFor(w).length === 0 && hasUndo(w) },
+  { says: '{n} {other needs|others need} the one-time setup first', where: 'line', when: 'The run did all of its own part, and so many apps wait for the one-time setup', holds: (w, { n }) => isAfter(w) && !isTrouble(w) && n > 0 && n === count(w, 'setup') },
   { says: 'The other one waits here until you choose', where: 'line', when: 'One app waits for a choice', holds: (w) => isAfter(w) && count(w, 'replace', 'licence') === 1 },
   { says: 'The other {n} wait here until you choose', where: 'line', when: 'So many apps wait for a choice', holds: (w, { n }) => isAfter(w) && n > 1 && n === count(w, 'replace', 'licence') },
 

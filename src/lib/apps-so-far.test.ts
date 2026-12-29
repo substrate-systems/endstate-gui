@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { appsSoFar, type FoundApp } from './apps-so-far';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { appsSoFar, useOneByOne, type FoundApp } from './apps-so-far';
 import type { KnownApps } from './known-apps';
 
 const NONE: KnownApps = { apps: [], at: null };
@@ -56,5 +57,22 @@ describe('the apps while the engine looks', () => {
   it('are bright by the list of programs alone where the look says nothing else before its end', () => {
     expect(looks(appsSoFar(LAST, programs('Mail'), [], { all: false, bySight: true }))).toEqual(['Mail plain', 'Notes wait', 'Paint wait']);
     expect(looks(appsSoFar(NONE, programs('Mail'), [], { all: false, bySight: true }))).toEqual(['Mail plain']);
+  });
+});
+
+describe('useOneByOne', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('goes on while more apps come faster than it shows them', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const { result, rerender } = renderHook(({ total }) => useOneByOne(total), { initialProps: { total: 0 } });
+    for (let total = 1; total <= 20; total++) {
+      rerender({ total });
+      act(() => { vi.advanceTimersByTime(20); });
+    }
+    expect(result.current).toBeGreaterThan(4);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current).toBe(20);
   });
 });

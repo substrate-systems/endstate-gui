@@ -118,6 +118,7 @@ it('goes through a setup, from the save to the undo', async () => {
   expect(result.groups.find(({ title }: { title: string }) => title === 'Get these yourself')?.rows.map(({ name }: { name: string }) => name)).toEqual(['Terminal']);
 
   await screens.press(session, 'Done');
+  await screens.pressTestId(session, 'intent-setup');
   expect(await screens.openSave(session, card)).toBe(card);
   expect(againProblems(rowsOf(result.groups), rowsOf((await screens.readList(session, 'In this setup')).groups))).toEqual([]);
   await screens.pressTestId(session, 'setup-flow-back');

@@ -139,6 +139,20 @@
     --tone-deep: 143 64% 24%;
   }
 
+  .tone-history {
+    --tone: var(--foreground);
+    --tone-solid: var(--secondary);
+    --tone-deep: var(--secondary);
+  }
+
+  /* The place of the keyboard has no colour of its own: colour says which part of Endstate this is, or that something is wrong. */
+  .tone-save,
+  .tone-manage,
+  .tone-setup,
+  .tone-history {
+    --ring: var(--foreground);
+  }
+
   * {
     @apply border-border;
   }

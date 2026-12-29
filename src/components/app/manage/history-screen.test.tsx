@@ -171,7 +171,8 @@ describe('the history', () => {
   it('says so when nothing was saved yet', async () => {
     open('first');
     await heading(1, 'Nothing has changed yet');
-    expect(within(screen.getByRole('navigation')).queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save this computer' })).toBeVisible();
   });
 
   it('never calls a list empty that it could not read', async () => {

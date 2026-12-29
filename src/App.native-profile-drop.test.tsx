@@ -441,9 +441,9 @@ describe('App native profile drag ownership', () => {
 
     await screen.findByTestId('profile-import-progress');
 
-    await user.click(screen.getByTitle('Settings'));
-    expect(screen.getByTestId('profile-import-progress')).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Settings', level: 1 })).not.toBeInTheDocument();
+    // The screen has no way out until the save is here. The keys and the commands stay closed too.
+    expect(screen.queryByTitle('Settings')).toBeNull();
+    expect(screen.queryByTestId('setup-flow-back')).toBeNull();
 
     fireEvent.keyDown(window, { key: ',', ctrlKey: true });
     expect(screen.getByTestId('profile-import-progress')).toBeVisible();
@@ -537,10 +537,18 @@ describe('App native profile drag ownership', () => {
     saveFileRefusal = { code: 'MANIFEST_PARSE_ERROR', message: 'The stand-in engine does not take this file.', remediation: 'Give the stand-in engine another file.' };
     await dropSaveFile();
 
-    expect(await screen.findByText("“capture.endstate” can’t be opened: The stand-in engine does not take this file. Give the stand-in engine another file.")).toBeInTheDocument();
+    // The words stay on the page until another file comes, and a screen reader hears them.
+    const said = await screen.findByTestId('setup-file-refused');
+    expect(said).toHaveAttribute('role', 'alert');
+    expect(said).toHaveTextContent("“capture.endstate” can’t be opened: The stand-in engine does not take this file. Give the stand-in engine another file.");
     expect(importCommands().filter((command) => !/dir/.test(command))).toEqual(['stage_save_file', 'discard_staged_save']);
     expect(saveFileQuestions()).toEqual([['inspect', SAVE_COPY]]);
     expect(screen.queryByTestId('profile-card-capture_1.endstate')).not.toBeInTheDocument();
+
+    saveFileRefusal = null;
+    act(() => { nativeWindow.listener?.({ payload: { type: 'drop', paths: ['C:\\Downloads\\other.endstate'] } }); });
+    expect(await screen.findByText(/Endstate added/)).toBeInTheDocument();
+    expect(screen.queryByTestId('setup-file-refused')).not.toBeInTheDocument();
   });
 
   it('shows a save file in the folder with the message of the engine that refuses it, and lets the person delete only that file', async () => {

@@ -149,7 +149,7 @@ const GROUPS: Record<SetupGroup, GroupInfo> = {
   behind: { title: 'Stay behind', one: 'stays behind', many: 'stay behind', look: 'out', dot: 'faded' },
   unknown: { title: 'Not known yet', one: 'not known yet', many: 'not known yet', look: 'out', dot: 'faded' },
   absent: { title: 'Stay behind', one: 'stays behind', many: 'stay behind', look: 'out', dot: 'faded' },
-  out: { title: 'Turned off', one: 'turned off', many: 'turned off', look: 'out', dot: 'faded' },
+  out: { title: 'Turned off', one: 'turned off', many: 'turned off', look: 'off', dot: 'faded' },
   // Nothing went wrong with the app. Its source did not answer.
   unchecked: { title: 'Not checked', one: 'not checked', many: 'not checked', look: 'out', dot: 'dashed' },
 };
@@ -308,10 +308,15 @@ export function answerOf({ choice }: SetupRow): string | null {
   return choice.options.length === 1 ? '1 option' : `${choice.options.length} options`;
 }
 
+/** The site of a web address, which says more in a narrow place than the start of the address. */
+const siteOf = (text: string): string => (/^https?:\/\/([^/\s?#]+)/i.exec(text)?.[1] ?? '');
+
 /** The app in the list with names. The title of its group says its state, so the line below its name says something else. */
 export function listItem(row: SetupRow): BoardItem {
   const item = boardItem(row);
-  const says = row.replacement?.original ? `For ${row.replacement.original}` : answerOf(row) ?? (row.word ? item.note : undefined);
+  // What makes an app wait for a tick stands beside its tick, such as where it comes from.
+  const why = row.lines.find(({ notable }) => notable);
+  const says = row.replacement?.original ? `For ${row.replacement.original}` : answerOf(row) ?? (row.word ? item.note : why && (siteOf(why.text) ? `From ${siteOf(why.text)}` : `${why.label}: ${why.text}`));
   return { ...item, note: says ?? '' };
 }
 

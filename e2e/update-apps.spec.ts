@@ -37,7 +37,9 @@ test('picks two apps and updates them with the keyboard alone', async ({ page })
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Space');
   await expect(title(page)).toHaveText('2 apps picked');
-  await page.keyboard.press('Tab');
+  // The counts below the apps come first, then the button.
+  const counts = page.getByRole('button', { name: /^\d+ (can be updated|changed|stay on their version|as you saved them|you update by hand|not checked)$/ });
+  for (let left = await counts.count(); left >= 0; left--) await page.keyboard.press('Tab');
   await expect(page.locator(':focus')).toHaveAccessibleName('Update 2 apps');
   await page.keyboard.press('Enter');
 
@@ -164,7 +166,7 @@ for (const [width, height] of [[800, 600], [1152, 752]] as const) {
     await expect(title(page)).toHaveText('6 apps can be updated');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('manage-update-count')).toContainText('6 apps can be updated');
-    await expect(page.getByTestId('intent-manage').getByText(/^Checked at/)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('intent-manage')).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
   });
 

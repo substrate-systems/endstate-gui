@@ -66,8 +66,7 @@ test.describe('Navigation Smoke', () => {
   test('navigates to settings and verifies heading', async ({ page }) => {
     await expect(page.locator('h1:has-text("Endstate")')).toBeVisible({ timeout: 10000 });
 
-    // Settings button is in the topbar, which is hidden on the landing page.
-    // Enter a flow first so the topbar appears.
+    // The first screen has the button too. Here a flow is open.
     await page.locator('[data-testid="intent-save"]').click();
     await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
 
@@ -99,7 +98,6 @@ test.describe('Navigation Smoke', () => {
     await page.locator('[data-testid="setup-flow-back"]').click();
     await expect(page.locator('h1:has-text("Endstate")')).toBeVisible({ timeout: 5000 });
 
-    // Enter save flow so topbar appears (settings button is there)
     await page.locator('[data-testid="intent-save"]').click();
     await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
 
@@ -126,7 +124,7 @@ test.describe('Navigation Smoke', () => {
       await page.locator('[data-testid="setup-flow-back"]').click();
       await expect(page.locator('h1:has-text("Endstate")')).toBeVisible({ timeout: 5000 });
 
-      // Settings - access from within a flow (topbar hidden on landing)
+      // Settings, from within a flow
       await page.locator('[data-testid="intent-save"]').click();
       await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
       await page.locator('button[title="Settings"]').click();

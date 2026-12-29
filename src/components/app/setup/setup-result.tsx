@@ -64,11 +64,12 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
   const mustSee = left.filter(({ warns }) => warns).length;
   const asked = new Set([...askingRows(rows).filter(isOpen), ...left.flatMap(({ row }) => row ?? [])].map(({ key }) => key));
   const others = rows.filter(({ key, group }) => LEFT.has(group) && !asked.has(key)).length;
-  const { absent } = countRows(rows);
+  const { absent, setup } = countRows(rows);
   /** Said only when nothing is open. */
   const end = others > 0 ? `${others === 1 ? '1 other is' : `${others} others are`} left for you`
     : onUndo ? 'You can undo this at any time' : absent > 0 ? `${appCount(absent)} did not come` : 'The setup did all that you asked';
-  const sub = trouble === '' && mustSee === 0 ? '' : asLine([
+  // The box of the one-time setup stands at the buttons. The apps that wait for it are the largest part of what is open.
+  const sub = trouble === '' && mustSee === 0 ? '' : !trouble && left.length === 0 && setup > 0 ? `${setup === 1 ? '1 other needs' : `${setup} others need`} the one-time setup first` : asLine([
     trouble,
     waiting > 0 && `The other ${waiting === 1 ? 'one waits' : `${waiting} wait`} here until you choose`,
     waiting === 0 && !trouble && left.length > 0 && `${left.length === 1 ? '1 thing is' : `${left.length} things are`} left for you`,

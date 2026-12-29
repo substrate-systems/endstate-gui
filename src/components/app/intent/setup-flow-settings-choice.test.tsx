@@ -2,7 +2,7 @@ import { cleanup } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, screen, userEvent, waitFor, within } from '@/test/test-utils';
 import { looks } from '@/test/fake-look';
-import { closeDialog, install, openSetup, openSettings, settingsSwitch, startButton } from '@/test/setup-flow';
+import { closeDialog, install, openSetup, openSettings, pageStands, settingsSwitch, startButton } from '@/test/setup-flow';
 import type { ApplyAction, ConfigResolution, DestinationChoices } from '@/types';
 import { SetupFlow, type SetupPreviewOptions } from './setup-flow';
 
@@ -113,6 +113,7 @@ async function walk(seed: number, steps: number) {
     // After a look with a problem nothing can start, and the main button looks again.
     await (failed === 'has a problem' ? screen.findByRole('button', { name: 'Check again' }) : startButton());
     await waitFor(() => expect(screen.queryByText('Endstate looks at this computer again')).not.toBeInTheDocument());
+    await pageStands();
   };
   const look = async () => {
     await openSettings();

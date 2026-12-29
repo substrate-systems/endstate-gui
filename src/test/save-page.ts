@@ -155,13 +155,15 @@ export function receipt(): Receipt {
   const root = document.querySelector<HTMLElement>('[data-testid=save-receipt]')!;
   const [absent, still] = ['Not in this file', 'Left out, and still in the file'].map((label) => root.querySelector(`section[aria-label="${label}"]`));
   const losses = (from: Element | null, isIn = (_: string) => true) => Object.fromEntries((from ? all('dt', from) : []).filter((term) => isIn(textOf(term.closest('details')?.querySelector('summary')))).map((term) => [textOf(term).replace(/: $/, ''), textOf(term.nextElementSibling)]));
+  // An app that can bring its settings the next time stands under the file, and in no list.
+  const again = Object.fromEntries(all('ul[aria-label="Apps without all of their settings"] li', root).map((one) => { const [name, why] = all('p', one).map(textOf); return [name, why]; }));
   const isFound = (title: string) => /that Endstate found before/.test(title);
   const under = (title: RegExp) => all('details', root).filter((one) => title.test(textOf(one.querySelector('summary')))).flatMap((one) => all('li', one).map(textOf));
   return {
     title: textOf(root.querySelector('h1')), contents: textOf(root.querySelector('[data-testid=save-receipt-contents]')),
     hasTick: root.querySelector('[data-testid=save-whole]') !== null,
     unknown: all('[data-testid=save-unread] > div:first-child > *', root).map(textOf),
-    gone: losses(absent, isFound), missing: losses(absent, (title) => !isFound(title)), leftOut: under(/^You left out/), stillIn: losses(still), notes: under(/notes? about this save/), text: textOf(root),
+    gone: losses(absent, isFound), missing: { ...losses(absent, (title) => !isFound(title)), ...again }, leftOut: under(/^You left out/), stillIn: losses(still), notes: under(/notes? about this save/), text: textOf(root),
   };
 }
 
@@ -169,7 +171,7 @@ export function receipt(): Receipt {
 export async function save(): Promise<boolean> {
   const press = button('Save')!;
   fireEvent.click(press);
-  await until(() => document.querySelector('[data-testid=save-receipt]') || (document.querySelector('[role=alert]') && button('Save')));
+  await until(() => document.querySelector('[data-testid=save-receipt], [data-testid=save-flow-error]'));
   return document.querySelector('[data-testid=save-receipt]') !== null;
 }
 
@@ -180,7 +182,7 @@ export async function backToTiles() {
 }
 
 /** The look is over: the board is there, or the screen that says why there is none. */
-export const settled = () => until(() => button('Save') ?? button('Try again') ?? (textOf(document.querySelector('h1')) === 'No apps found' && button('Look again')));
+export const settled = () => until(() => button('Save') ?? button('Try again') ?? (textOf(document.querySelector('h1')) === 'Nothing to save yet' && button('Look again')));
 
 /** Presses "Look again" and waits for the new look. */
 export async function lookAgain() {

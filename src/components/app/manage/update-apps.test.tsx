@@ -254,7 +254,7 @@ describe('the list before the run', () => {
     await heading('Ready to update 6 apps');
     expect(groups()).toEqual(['Will be updated, 6', 'Stay as they are, 1']);
     await press('Update now');
-    await heading('4 apps updated');
+    await heading('2 apps did not update');
     expect(sent).toEqual([expect.arrayContaining(['Example.CedarNotes']), sent[0].filter((ref) => ref !== 'Example.CedarNotes')]);
     expect(sent[1]).toHaveLength(6);
   });
@@ -483,9 +483,9 @@ describe('the run', () => {
     const { onChecked } = open('second_save_failed');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('6 apps updated');
+    await heading('1 app did not update');
     // Some of these apps are new since the save, and a run adds no app to it.
-    expect(screen.getByText('Some new versions were not saved')).toBeInTheDocument();
+    expect(screen.getByText('6 apps updated. Some new versions were not saved.')).toBeInTheDocument();
     expect(notes().filter((note) => /This version was not saved\.$/.test(note!)).length).toBeGreaterThan(0);
     expect(hasButton('Save this computer')).toBe(false);
     await press('Try again');
@@ -519,7 +519,7 @@ describe('the run', () => {
     const { set } = open('second_save_failed');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('6 apps updated');
+    await heading('1 app did not update');
     globals.__ENDSTATE_E2E_STEPS__ = true;
     await press('Try again');
     await heading('Updating 1 app');
@@ -535,7 +535,7 @@ describe('the run', () => {
     open('second_save_failed');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('6 apps updated');
+    await heading('1 app did not update');
     await press('Done');
     await heading('1 app can be updated');
     await updateAll('1 app');
@@ -635,14 +635,14 @@ describe('the run', () => {
     open('closed_installer');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('5 apps updated');
+    await heading('2 apps did not update');
     expect(groups()).toEqual(['Not updated, 2', 'Updated, 5', 'Also new in your save, 4']);
     expect(notes()[0]).toMatch(/^Its installer was closed, or permission was not given\. The app was still on version [^ ]+\.$/);
     expect(notes()[1]).toMatch(/^Its installer was closed or stopped\. The app was still on version [^ ]+\.$/);
     expect(hasButton('Ask again')).toBe(false);
     // The repeat starts at once. Here somebody closes both again.
-    await press('Try again');
-    await heading('5 apps updated');
+    await press('Try both again');
+    await heading('2 apps did not update');
     expect(groups()[0]).toBe('Not updated, 2');
   });
 
@@ -723,7 +723,7 @@ describe('the run', () => {
     await press('Update 7 apps');
     await heading('Ready to update 7 apps');
     await press('Update now');
-    await heading('1 app updated');
+    await heading('5 apps did not update');
     expect(groups()).toEqual(['Not updated, 5', 'Updated, 1', 'Up to date already, 1', 'Also new in your save, 4']);
     expect(new Set(notes()).size).toBe(7);
     expect(notes().filter((note) => note === 'Endstate gave no reason')).toHaveLength(1);

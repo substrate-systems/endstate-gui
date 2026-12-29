@@ -400,6 +400,10 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
   const incomplete = [gone, missing, answer.unread, answer.problems].some((list) => list.length > 0)
     || notes.some((note) => NOT_WHOLE.has(note.warning?.code ?? ''));
 
+  // Every app is in it, and some came without their settings. Then the title says just that.
+  const onlySettings = missing.length > 0 && [gone, answer.unread].every((list) => list.length === 0) && !notes.some((note) => NOT_WHOLE.has(note.warning?.code ?? ''))
+    && missing.every((loss) => rows.some((row) => row.key === loss.key && row.kind === 'app' && row.settings === 'missing'));
+
   return {
     rows, counts, packages: answer.packages, labels,
     contents: contentsOf(counts, answer.packages),
@@ -413,7 +417,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     unreadWords: answer.unread.length > 0 ? `Endstate couldn't read ${joinPhrases([...answer.unread])}` : null,
     unsure, notes, problems: answer.problems,
     holdsFiles: [...answer.modules.values()].some(({ id, held, files }) => held === 'yes' && files > 0 && settingsKind(id) !== 'windows'),
-    title: incomplete ? 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved',
+    title: onlySettings ? `Saved, but ${missing.length} ${missing.length === 1 ? 'app' : 'apps'} without settings` : incomplete ? 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved',
     whole: !incomplete && [stays, stillIn, unsure].every((list) => list.length === 0),
     where: to ? whereIs(to) : null,
   };

@@ -108,6 +108,8 @@ export interface Heading {
   action?: HeadingAction;
   /** The words of the button that puts all changes into the save, or that accepts the ones that are in it. */
   keep?: string;
+  /** Nobody answered about updates, and the main button asks again. */
+  asks?: boolean;
 }
 
 /** Where the changes are, after "6 changes since 14 Dec". */
@@ -137,12 +139,17 @@ const waitingUpdates = (known: Known): string | null => restartLine(known) ?? (k
 
 interface Shown {
   filter: Filter;
+  /** The list, and whether its apps have a tick. */
+  list?: { ticks: boolean };
   query: string;
   now: Date;
   windows?: boolean;
 }
 
-export function headingFor(known: Known, { filter, query, now, windows = false }: Shown): Heading {
+/** Nobody could say anything about updates, and nothing else about them is known. */
+const hasNoAnswer = (known: Known): boolean => known.updates === 'failed' && !known.installer && known.counts.updates === 0 && waitingUpdates(known) === null;
+
+export function headingFor(known: Known, { filter, query, now, windows = false, list }: Shown): Heading {
   const { counts, rows } = known;
   if (oneLine(query)) {
     const found = appsIn(filterRows([...rows, ...known.programs], filter, query));
@@ -155,11 +162,15 @@ export function headingFor(known: Known, { filter, query, now, windows = false }
   if (rows.length === 0) return { title: known.programs.length > 0 ? 'No apps from a package manager' : 'No apps found' };
 
   const changes = changesHeading(known, now);
+  if (hasNoAnswer(known)) return { title: 'No answer about updates', sub: known.updatesError || 'Endstate does not know why', asks: true };
   if (known.waiting) return { title: 'Checking for updates', sub: waitingLine(known.waiting, rows, now) };
   // The updates of one package manager do not wait for the others. A line below says who still looks.
   if (known.updates === 'looking' && counts.updates > 0) return { title: canBeUpdated(counts.updates), due: restartLine(known) || undefined, ...changes };
   if (known.updates === 'looking') {
     return { title: 'Checking for updates', ...(known.save === 'compared' ? { sub: 'You can already click any app' } : changes) };
+  }
+  if (list && known.updates === 'answered' && counts.here > 0) {
+    return { title: `Your ${formatCount(counts.here, 'app')}`, due: restartLine(known) || undefined, sub: `Click an app to manage it${list.ticks ? ', or tick several' : ''}` };
   }
   const here = counts.here > 0 && known.programs.length === 0 ? `${formatCount(counts.here, 'app')} on this computer` : 'Your apps';
   const title = known.updates === 'answered' ? updatesTitle(known) : waitingUpdates(known) ?? here;
@@ -269,14 +280,15 @@ export const stillLooksLine = ({ stillLooks = [] }: Known): string | null =>
   (stillLooks.length === 0 ? null : `Still looking for updates from ${joinPhrases(stillLooks.map(sourceInList))}`);
 
 /** What failed, by name, or null when nothing did. */
-export function notReadLine({ saveError, unread, unasked, updates, updatesError, installer, keeping }: Known, now: Date): string | null {
+/** `inTitle`: the title says already that nobody answered about updates. */
+export function notReadLine({ saveError, unread, unasked, updates, updatesError, installer, keeping }: Known, now: Date, inTitle = false): string | null {
   const lines: string[] = [];
   if (saveError !== undefined) lines.push(saveError ? `Your save could not be read: ${saveError}` : 'Your save could not be read.');
   // An installer that is in the way has its own sentence below.
   if (keeping?.notSaved && !installer) lines.push(keeping.notSaved.installer ? installerLine(keeping.notSaved.installer, now) : `Your changes were not saved: ${problemText(keeping.notSaved)}`);
   if (unread.length) lines.push(`Not read: ${named(unread)}.`);
   if (installer) lines.push(installerLine(installer, now));
-  else if (updates === 'failed') lines.push(`Updates were not checked: ${updatesError}`);
+  else if (updates === 'failed' && !inTitle) lines.push(`Updates were not checked: ${updatesError}`);
   if (updates === 'unsupported') lines.push('Updates were not checked: this version of Endstate cannot look for them. Update Endstate and try again.');
   if (unasked.length) lines.push(`Not checked for updates: ${named(unasked)}.`);
   return lines.length ? lines.join(' ') : null;

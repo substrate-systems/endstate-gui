@@ -330,8 +330,9 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
 
 /** The address of a page as it opens. The button names its host, so both have to come from one reading of what the setup wrote. */
 function pageOf(launch: string | undefined): string | undefined {
+  if (!launch) return undefined;
   try {
-    const page = new URL(launch ?? '');
+    const page = new URL(launch);
     return page.protocol === 'https:' ? page.href : undefined;
   } catch {
     return undefined;

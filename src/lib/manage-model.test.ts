@@ -265,7 +265,7 @@ describe('the heading', () => {
 
   it('counts only the apps on the computer when nobody looked for updates', () => {
     const answer = scan([same, app('Example.D', { change: 'gone' })]);
-    expect(heading(answer, { phase: 'failed', message: 'x' }).title).toBe('1 app on this computer');
+    expect(heading(answer, { phase: 'failed', message: 'x' })).toEqual({ title: 'No answer about updates', sub: 'x', asks: true });
     expect(heading(answer, { phase: 'unsupported' }).title).toBe('1 app on this computer');
     expect(heading(scan([]), found()).title).toBe('No apps found');
   });

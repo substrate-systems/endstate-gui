@@ -39,11 +39,15 @@ export const PACKED_AFTER = STEP * STEPS + MS.seat;
 export function useOneByOne(total: number): number {
   const [shown, setShown] = useState(total);
   const goesOn = shown < total && motionAllowed();
+  // More can come at any moment. That does not start the wait for the next step again.
+  const most = useRef(total);
+  most.current = total;
+  useEffect(() => { if (!goesOn) setShown(total); }, [goesOn, total]);
   useEffect(() => {
-    if (!goesOn) return setShown(total);
-    const timer = setInterval(() => setShown((now) => Math.min(total, now + Math.max(1, Math.ceil(total / STEPS)))), STEP);
+    if (!goesOn) return;
+    const timer = setInterval(() => setShown((now) => Math.min(most.current, now + Math.max(1, Math.ceil(most.current / STEPS)))), STEP);
     return () => clearInterval(timer);
-  }, [goesOn, total]);
+  }, [goesOn]);
   return goesOn ? shown : total;
 }
 

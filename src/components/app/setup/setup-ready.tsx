@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { memo, useDeferredValue, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ApplyAction, CommandWarning, DestinationChoice, DestinationChoices, EndstateError, RestoreEntryRow, SaveUnread, StayingItem } from '@/types';
 import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
@@ -340,6 +340,13 @@ const Said = ({ children }: { children: ReactNode }) => <div className="mx-auto 
  * installs, the same board shows how far it is, so that no app leaves its place.
  */
 export function SetupReady(props: SetupReadyProps | { work: BoardWork }) {
+  // The page after the look is built in small parts, and the look stays on the screen until all of it is there.
+  const last = useDeferredValue(props);
+  const isBuilt = 'work' in props || !('work' in last) || last.work.step !== 'looking';
+  return <ReadyBoard {...(isBuilt ? props : last)} />;
+}
+
+const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: BoardWork }) {
   if ('work' in props) return <SetupBoard work={props.work} rows={[]} sub={null} system="" parts={[]} onWalk={() => {}} onChoices={() => {}} />;
   const { from, system, rows, screen, answer, choices, news, blocked, busy, waitsFor, onStart, onLookAgain } = props;
   const { backendSetup } = screen;
@@ -424,4 +431,4 @@ export function SetupReady(props: SetupReadyProps | { work: BoardWork }) {
       )}
     </SetupBoard>
   );
-}
+});

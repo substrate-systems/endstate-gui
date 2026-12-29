@@ -1,4 +1,5 @@
-import { fireEvent, screen, userEvent, within } from './test-utils';
+import { expect } from 'vitest';
+import { fireEvent, screen, userEvent, waitFor, within } from './test-utils';
 
 /** What a person does on the screens of "Set up this computer". */
 
@@ -7,20 +8,23 @@ const press = (name: string | RegExp) => userEvent.click(screen.getByRole('butto
 /** Opens a save of the first page. `key` is the name of its file. */
 export const openSetup = (key: string) => userEvent.click(within(screen.getByTestId(`profile-card-${key}`)).getAllByRole('button')[0]);
 
+/** The page after a look stands. The look stays on the screen until all of that page is built. */
+export const pageStands = () => waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+
 /** The one button that starts the run. It is there once Endstate has looked. */
 export const startButton = () => screen.findByTestId('setup-flow-apply');
 export const install = async () => userEvent.click(await startButton());
 
 export const settingsSwitch = () => screen.findByRole('switch', { name: 'Bring the settings' });
 /** Turns the settings on or off, which looks at this computer again. */
-export const bringSettings = async () => { await userEvent.click(await settingsSwitch()); await startButton(); };
+export const bringSettings = async () => { await userEvent.click(await settingsSwitch()); await startButton(); await pageStands(); };
 
 /** Opens the details behind one line about the setup, for example its settings. */
 export const openPart = (text: RegExp) => press(new RegExp(`^See them: .*${text.source}`, text.flags));
 export const closeDialog = () => userEvent.keyboard('{Escape}');
 
 /** Every app with its name, and with its tick. */
-export const showList = () => press('List');
+export const showList = async () => userEvent.click(await screen.findByRole('button', { name: 'List' }));
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const countsNow = () => screen.queryByRole('group', { name: /this setup|result/i });
 /** The counts stand below the icons. A person who has the list open goes there and comes back. */

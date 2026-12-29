@@ -22,12 +22,12 @@ All flows respect:
 
 ### Requirement: Landing screen is a binary intent selector
 
-The system SHALL present a full-viewport landing screen with two interactive regions: "Save this computer" and "Set up this computer". No sidebar, no navigation chrome.
+The system SHALL present a full-viewport landing screen with two interactive regions: "Save this computer" and "Set up this computer". No sidebar and no other navigation: the bar at the top has only the history of this computer and the settings.
 
 #### Scenario: App opens to landing screen
 - **WHEN** the app starts
 - **THEN** the user sees two large interactive regions filling the viewport
-- **AND** no sidebar or navigation chrome is visible
+- **AND** no sidebar and no list of pages is visible
 
 #### Scenario: The start screen speaks in plain words
 - **WHEN** a person who does not know Endstate reads the two regions, on Windows or on Linux

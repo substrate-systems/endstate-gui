@@ -77,7 +77,7 @@ describe('App: Save', () => {
     renderWithProviders(<App />);
     await userEvent.click(await screen.findByTestId('intent-save'));
     expect(await screen.findByText('Waiting for another run of Endstate to finish', { selector: '[aria-live]' })).toBeVisible();
-    expect(screen.queryByText('Starting capture\u2026')).toBeNull();
+    expect(screen.queryByText('Starting\u2026')).toBeNull();
     end();
     await settled();
   });

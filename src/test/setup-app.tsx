@@ -11,7 +11,7 @@ import { capabilitiesOf, listOf, type FakeSetup } from './fake-setup-engine';
 import type { Computer } from './save-engine/stand-in';
 import { engineAnswer } from './stand-in-engine';
 import { renderWithProviders, screen, within } from './test-utils';
-import { isTickOf } from './setup-flow';
+import { isTickOf, pageStands } from './setup-flow';
 
 export const PROFILE = '/test/profiles/fresh-pc.jsonc';
 
@@ -122,7 +122,7 @@ export function removeSetup(): void {
 }
 
 /** Endstate has looked, and the person can choose. */
-export const looked = () => screen.findByText('The setup is ready to look at');
+export const looked = async () => { await screen.findByText('The setup is ready to look at'); await pageStands(); };
 
 /** Opens the setup, and waits for what it would do, unless that look is to fail. */
 export async function openSetup(App: ComponentType, { looks = true } = {}) {

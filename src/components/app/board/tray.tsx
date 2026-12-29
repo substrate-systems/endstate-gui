@@ -14,7 +14,7 @@ import type { BoardGroup, BoardItem } from './item';
 import { nextApp } from './move-between-apps';
 import { Picture } from './picture';
 import { placesOf, tileKeys, type TileShape } from './places';
-import { useRoom } from './room';
+import { useDrawn, useIsOldRoom, useRoom } from './room';
 import { closeEdge, TileMotion } from './tile-motion';
 import { useFrameMotion } from './frame-motion';
 
@@ -68,7 +68,7 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, x, y, st
       <span className={cn('block transition-transform duration-touch motion-reduce:transition-none', !label && !still && 'group-hover/tile:scale-[1.14] motion-reduce:group-hover/tile:scale-100')}>
         <Picture item={item} size={size} chosen={chosen} />
       </span>
-      {label && <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', item.look === 'out' && 'text-muted-foreground')}>{item.name}</span>}
+      {label && <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off') && 'text-muted-foreground')}>{item.name}</span>}
       {label && item.iconNote && <span data-icon-note className="mt-1 line-clamp-2 w-full text-center text-[12px] leading-tight text-muted-foreground [overflow-wrap:anywhere]">{item.iconNote}</span>}
     </button>
   );
@@ -96,7 +96,7 @@ const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick, busy }: Ce
         className={cn('flex h-full w-full min-w-0 flex-col items-center rounded-2xl px-1.5 pb-2.5 pt-3 transition-colors hover:bg-foreground/[0.06]', FOCUS, chosen && 'bg-foreground/10')}
       >
         <Picture item={item} size={56} />
-        <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', item.look === 'out' && 'text-muted-foreground')}>{item.name}</span>
+        <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off') && 'text-muted-foreground')}>{item.name}</span>
         <span className="mt-1 min-h-[16px] w-full break-words text-center text-[12.5px] leading-tight text-muted-foreground">{item.note}</span>
       </button>
       {item.tick && onTick && (
@@ -323,6 +323,8 @@ interface AppsProps {
   readable?: boolean;
   /** The room of the frame, when it is not what the page has left. */
   height?: number;
+  /** The frame is never lower than this. */
+  atLeast?: number;
 }
 
 /** So few apps get their names below the icons: two rows, or one in a small window. */
@@ -350,9 +352,15 @@ interface TrayInput {
   hasNotes?: boolean;
 }
 
+/** The frame is never lower than this, and the apps stand in its middle. */
+const atLeastSo = <T extends { height: number }>(box: T, frame: number | undefined, least: number): { box: T & { marginBlock?: number }; frame: number | undefined } => (
+  frame === undefined || frame >= least ? { box, frame } : { box: { ...box, marginBlock: (least - box.height) / 2 }, frame: least }
+);
+
 /** How large each tile is, where it stands, and how high the frame around them is. `motion` stands after the tiles, and moves them. */
 export function useTray({ names, looks, turns, slots, dense, room, hasNotes = false }: TrayInput) {
   const { width, height: free, small, page } = useRoom();
+  const isOld = useIsOldRoom();
   const height = room ?? free;
   const named = slots === undefined && isFew(names.length, small);
   const above = small ? 16 : 22;
@@ -368,7 +376,7 @@ export function useTray({ names, looks, turns, slots, dense, room, hasNotes = fa
   const area = useRef<HTMLDivElement>(null);
   return {
     size, keys, area, places: tray.places,
-    motion: <TileMotion area={area} keys={keys} places={tray.places} shape={shape} looks={looks} turns={turns} isReady={page > 0} />,
+    motion: <TileMotion area={area} keys={keys} places={tray.places} shape={shape} looks={looks} turns={turns} isReady={page > 0} isOld={isOld} />,
     /** How wide the name below each icon may be, or nothing without names. */
     label: named ? LABEL : undefined,
     box: { width: tray.width, height: tray.height, marginBlock: above },
@@ -376,10 +384,15 @@ export function useTray({ names, looks, turns, slots, dense, room, hasNotes = fa
   };
 }
 
-export function AppIcons({ items, shown, openKey, onOpen, slots, dense, follow, readable, height }: AppsProps) {
+export function AppIcons(props: AppsProps) {
+  return useDrawn(<Icons {...props} />, <Icons {...props} items={[]} />);
+}
+
+function Icons({ items, shown, openKey, onOpen, slots, dense, follow, readable, height, atLeast = 0 }: AppsProps) {
   const still = slots !== undefined;
   const names = useMemo(() => items.map(({ seat, name }) => seat ?? name), [items]);
   const { size, keys, area, places, label, box, frame, motion } = useTray({ names, looks: items.map(({ look }) => look), turns: items.map(({ turn }) => turn), slots, dense, room: height, hasNotes: items.some(({ iconNote }) => iconNote) });
+  const kept = atLeastSo(box, frame.height, atLeast);
 
   return (
     <AppArea
@@ -390,9 +403,10 @@ export function AppIcons({ items, shown, openKey, onOpen, slots, dense, follow, 
       follow={follow}
       readable={readable}
       {...frame}
+      height={kept.frame}
     >
       {({ stop }) => (
-        <div ref={area} className="relative mx-auto" style={box}>
+        <div ref={area} className="relative mx-auto" style={kept.box}>
           {items.map((item, i) => (
             <Tile
               key={keys[i]}

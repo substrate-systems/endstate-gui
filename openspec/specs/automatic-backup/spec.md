@@ -79,8 +79,8 @@ capture-complete summary instead. A successful apply SHALL NOT trigger an automa
 
 #### Scenario: Inline status during background push
 - **WHEN** a background auto-push is in flight
-- **THEN** the capture-complete summary shows a subtle "Backing up…" indicator
-- **AND** on success it shows "Backed up" without opening a dialog
+- **THEN** the capture-complete summary shows the name of the service with "Copying this save"
+- **AND** on success it says that the save is there on any computer where the person signs in, without opening a dialog
 
 ### Requirement: Content-hash dedup via engine --if-changed
 

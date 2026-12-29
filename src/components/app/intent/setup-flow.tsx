@@ -1,6 +1,7 @@
 /** Set up this computer from a save: the place, what it does here, the run, its result and its undo. */
 
-import { Download } from 'lucide-react';
+import { Download, History } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
@@ -55,7 +56,7 @@ import { FlowBar } from '../board/flow-bar';
 import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { appRows, matchOf, needsSetup, setupIn, withPicks } from '../setup/app-rows';
-import { appCount, askingRows, isOpen, trayOrder, withAlso, type SetupRow } from '../setup/rows';
+import { appCount, askingRows, countRows, isOpen, trayOrder, withAlso, type SetupRow } from '../setup/rows';
 import { asLeftOut, progressRows, resultRows, stayedOut, versionNews, wasPassed } from '../setup/run-rows';
 import { SetupChoiceList } from '../setup/setup-choice-list';
 import { SetupFinished } from '../setup/setup-finished';
@@ -72,6 +73,9 @@ import { besideRun, lookingWork, runWork, stoppedWork } from '../setup/setup-wor
 import { ConfigMigrationProgress } from './config-migration-progress';
 import { SetupSteps } from '../setup/setup-steps';
 import { UndoFacts } from './undo-facts';
+
+/** A setup that the person left: where it comes from, and how far it is. */
+export interface OpenWork { title: string; text: string }
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
   | 'undo-checking' | 'undo-passing' | 'undo-confirm' | 'undo-rollback' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
@@ -171,6 +175,8 @@ export interface SetupFlowProps {
   onFileDrop: (files: File[]) => void;
   /** Names of dropped or picked files the import does not accept. */
   onUnsupportedFiles: (fileNames: string[]) => void;
+  refusedFiles?: readonly string[];
+  onSaysRefused?: (says: boolean) => void;
   /** Import is staging/validating and must remain on the visible profile list. */
   profileImportActive?: boolean;
   /** Native Tauri drag acceptance owned by App. */
@@ -204,6 +210,12 @@ export interface SetupFlowProps {
   onListGenerations?: () => Promise<GenerationsResult>;
   /** The settings and the command palette of the app. */
   tools?: ReactNode;
+  /** Opens what changed on this computer. Absent when the engine keeps no history. */
+  onHistory?: () => void;
+  /** Leaves for the first screen, and what stands here stays open. */
+  onPark?: () => void;
+  /** What stands open here, for the first screen. Null when nothing does. */
+  onOpenWork?: (work: OpenWork | null) => void;
   /** An error of the app, above the step. */
   banner?: ReactNode;
   /** The folder of the saves, in words. */
@@ -286,6 +298,9 @@ function settingsPhrase(count: number, setup: string): string {
 
 export function SetupFlow({
   tools,
+  onHistory,
+  onPark,
+  onOpenWork,
   banner,
   folder,
   cloudSaves,
@@ -299,6 +314,8 @@ export function SetupFlow({
   profilesFolderMissing = false,
   onFileDrop,
   onUnsupportedFiles,
+  refusedFiles,
+  onSaysRefused,
   profileImportActive = false,
   onBrowse,
   onDeleteProfile,
@@ -838,6 +855,8 @@ export function SetupFlow({
   }, [pendingUndo]);
 
   // A look changes nothing, so the person can leave it. Its answer is then dropped.
+  // To take a setup back is a part of History, which has no colour.
+  const isUndo = phase.startsWith('undo');
   const isWorking = isTrying || phase === 'applying' || phase === 'undo-passing' || phase === 'undo-running' || cardUndoing || profileImportActive;
   /** What of the run on screen can be undone from there. */
   // The answer has no word about plain files, and they come also when the engine passes the rest of a module.
@@ -858,7 +877,8 @@ export function SetupFlow({
     : leaveTopic ? leaveTopic
     : phase === 'browse' && !coming ? onBack
       : isBoard && step !== 'board' ? () => takePicks(picks)
-        : phase.startsWith('undo') ? leaveUndo : handleBackToProfiles;
+        // What a run did stays open, and the first screen leads back to it.
+        : isUndo ? leaveUndo : onPark && (phase === 'apply-done' || (phase === 'error' && stop?.isRun)) ? onPark : handleBackToProfiles;
 
   // A look only reads, so it stands in the way of nothing that a person does with the file.
   const about = selectedProfile && <AboutButton ref={aboutButton} disabled={profileImportActive || (isRunning && phase !== 'previewing')} onClick={() => setIsAboutOpen(true)} />;
@@ -897,6 +917,7 @@ export function SetupFlow({
             rows: running,
             others: rows.filter(({ key }) => !running.some((row) => row.key === key)).map(besideRun),
             order: trayOrder(rows).map(({ key }) => key),
+            waits: waitsFor,
             atApps: !waitsFor && (lastEvent?.kind ?? 'app') === 'app',
             // The one-time setup has no progress events. The first app ends it.
             now: waitsFor ? waitsFor : setupAnswer === 'consent' && !lastEvent ? 'Running the one-time setup. This can take several minutes.'
@@ -978,6 +999,19 @@ export function SetupFlow({
   const running = progressRows(setupAnswer === 'decline' ? rows.filter((row) => !needsSetup(row)) : rows, liveAppEvents);
   const forAdministrator = administratorNews(rows, true);
   const lastEvent = liveAppEvents[liveAppEvents.length - 1];
+  // The first screen leads back to a setup that stands open.
+  const openCounts = countRows(applyResult ? ranRows : pickedRows);
+  if (stop?.isRun) {
+    openCounts.installed = running.filter(({ state }) => state === 'done').length;
+    openCounts.ready = running.length - openCounts.installed;
+  }
+  const isLeftOpen = !!shown && ['preview-done', 'apply-done', 'error'].includes(phase);
+  const openText = [
+    openCounts.installed > 0 && `${openCounts.installed} installed`, openCounts.ready > 0 && `${openCounts.ready} ${stop?.isRun ? 'not installed yet' : 'ready to install'}`,
+    openCounts.replace > 0 && `${openCounts.replace} to replace`, openCounts.licence > 0 && `${openCounts.licence} ${openCounts.licence === 1 ? 'licence' : 'licences'} to accept`,
+  ].filter(Boolean).join(', ');
+  const openTitle = isLeftOpen ? `Carry on with ${saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'your setup'}` : '';
+  useEffect(() => { onOpenWork?.(openTitle ? { title: openTitle, text: openText } : null); }, [onOpenWork, openTitle, openText]);
   // After a first look that failed there are no apps to show.
   const stopKeepsBoard = !!stop && !!shown && rows.length > 0;
   const stopped = stop && (
@@ -993,8 +1027,8 @@ export function SetupFlow({
   );
 
   return (
-    <div className="tone-setup flex h-full flex-col" data-testid="setup-flow">
-      <FlowBar title="Set up this computer" icon={Download} onBack={back} backTestId="setup-flow-back" tools={tools} />
+    <div className={cn('flex h-full flex-col', isUndo ? 'tone-history' : 'tone-setup')} data-testid="setup-flow">
+      <FlowBar title={isUndo ? 'History' : 'Set up this computer'} icon={isUndo ? History : Download} onBack={back} backTestId="setup-flow-back" tools={tools} onHistory={isUndo ? undefined : onHistory} />
       {banner && <div className="px-6 pt-4">{banner}</div>}
       {/* With `aria-live` said, an open card does not hide it from a screen reader. */}
       <p role="status" aria-live="polite" className="sr-only">{phase === 'previewing' ? 'Endstate looks at this computer' : phase === 'preview-done' && step === 'board' ? 'The setup is ready to look at' : ''}</p>
@@ -1018,6 +1052,8 @@ export function SetupFlow({
           onDelete={onDeleteProfile}
           onFileDrop={onFileDrop}
           onUnsupportedFiles={onUnsupportedFiles}
+          refusedFiles={refusedFiles}
+          onSaysRefused={onSaysRefused}
           onBrowse={onBrowse}
           onOpenFolder={onOpenProfilesFolder}
           onRefresh={onRefreshProfiles}
@@ -1069,7 +1105,7 @@ export function SetupFlow({
           onUndo={undoes ? () => void handleUndoRun(applyResult.stateRunId) : undefined}
           onWindows={hostOs === 'windows'}
           canRemoveApps={!!onRollbackRun}
-          onDone={handleBackToProfiles}
+          onDone={() => { handleBackToProfiles(); onBack(); }}
         />
       )}
 

@@ -12,6 +12,7 @@ import { descriptionOf, lookOf } from './app-look';
 import { isPart } from './app-part';
 import type { Program } from './seen-programs';
 import { appKey, AnswerShapeError, fields, isCount, isFields, isTime, nameOf, rows, shown, time, word, type Fields } from './answer-shape';
+import { pngOnly } from './png-icon';
 import { shortName } from './setup-text';
 import type { UpdatesEvent } from './streaming-events';
 
@@ -151,11 +152,6 @@ export function parseSources(value: unknown): SourceAnswer[] {
 function parseSaved(value: unknown): SavedApp | undefined {
   if (!isFields(value)) return undefined;
   return { version: shown(value, 'version'), held: value.held === true || undefined, source: word(value, 'source') };
-}
-
-/** Icons are data of other programs. Only a PNG data address reaches an image on the screen. */
-function pngOnly(value: unknown): string | undefined {
-  return typeof value === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : undefined;
 }
 
 function parseCutOff(value: unknown): CutOff | undefined {

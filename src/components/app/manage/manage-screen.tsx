@@ -24,7 +24,7 @@ import { clock, cutOffLine, filterRows, groupRows, headingFor, installerLine, le
 import { BY_HAND, BY_HAND_COUNT, DAILY_CHECK_SWITCH } from '@/lib/manage-names';
 import { formatCount } from '@/lib/pluralize';
 import { onlyHereLine, stepLine, stepProblem, workingTitle } from '@/lib/save-words';
-import { planGroups, resultGroups, runHeading, wantsSave } from '@/lib/update-words';
+import { nextGroup, planGroups, resultGroups, runHeading, wantsSave } from '@/lib/update-words';
 import { useManageLook } from '@/lib/use-manage-look';
 import { useSaveSteps } from '@/lib/use-saves';
 import { isNews, knowsEnd } from '@/lib/update-answer';
@@ -39,7 +39,7 @@ import { DailyPanel, type SaveSwitch } from './daily-panel';
 import { HistoryScreen } from './history-screen';
 import { LeftOutLine } from './left-out';
 import { OnlyHere } from './only-here';
-import { DoneFoot, PickFoot, RunFoot, UpdateFoot } from './run-foot';
+import { AskFoot, DoneFoot, PickFoot, RunFoot, UpdateFoot } from './run-foot';
 import { RunList } from './run-list';
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
@@ -195,6 +195,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
   const runStates = useMemo(() => progress && statesOf(progress), [progress]);
   const list = run?.phase === 'listed' ? planGroups(run.plan, windows) : run?.phase === 'ended' ? resultGroups(run) : null;
+  const next = run?.phase === 'ended' ? nextGroup(list!) : undefined;
 
   const lastRows = useRef<AppRow[]>([]);
   if (rows.length > 0) lastRows.current = rows;
@@ -264,6 +265,8 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
     close();
   };
 
+  const tryAgain = (keys: string[]) => { if (phase === 'ended') begins(); void repeat(keys); };
+
   const done = stepLine(step);
   let heading: Heading;
   if (run) {
@@ -275,7 +278,9 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   } else if (look?.apps.phase === 'failed') {
     heading = { title: 'Your apps could not be read', sub: look.apps.installer ? installerLine(look.apps.installer, now) : look.apps.message };
   } else if (known && (!again || filter !== 'all' || query.trim())) {
-    heading = headingFor(known, { filter, query, now, windows });
+    heading = headingFor(known, { filter, query, now, windows, list: view === 'list' ? { ticks: mayUpdate && offers.size > 1 } : undefined });
+    // The list has "All" beside its other groups already.
+    if (view === 'list' && heading.action === 'show_all' && !query.trim()) heading = { ...heading, action: undefined };
     // What the person just did comes first. After an "Undo" the changes stand there again and say it.
     if (done && step?.phase === 'saved' && filter === 'all' && !query.trim()) heading = { ...heading, sub: done.text, action: undefined, keep: undefined };
   } else {
@@ -322,7 +327,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
   const problem = stepProblem(step, now) ?? (run
     ? run.phase === 'failed' || run.phase === 'ended' ? run.problem && (run.problem.installer ? installerLine(run.problem.installer, now, 'was') : run.problem.message) : null
-    : known && !again ? notReadLine(known, now) : null);
+    : known && !again ? notReadLine(known, now, heading.asks) : null);
   const cutOff = known?.cutOff && !run && known.cutOff !== hidden && !isHidden(known.cutOff) ? known.cutOff : null;
   // The list is there before the apps are, so "Saved 2 changes" does not stand alone while the look goes on.
   const onlyHere = onlyHereLine((look?.kept ?? shown?.kept)?.list, now);
@@ -412,7 +417,8 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
               name={run?.phase === 'ended' ? 'Results' : 'What will happen'}
               groups={list}
               rowOf={(app) => lastRows.current.find((row) => appKey(row) === app.key)}
-              onRepeat={(group) => { if (phase === 'ended') begins(); void repeat(group.apps.map(({ app }) => app.key)); }}
+              onRepeat={tryAgain}
+              main={next}
             />
           </div>
         )}
@@ -470,7 +476,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
             />
           )}
           {rests && mayUpdate && <UpdateFoot count={offers.size} onUpdate={() => update(offers.keys())} onSave={savesFirst ? onSave : undefined} />}
-          {mayEnd && <DoneFoot onDone={onBack} onSave={savesFirst ? onSave : undefined} />}
+          {mayEnd && (heading.asks ? <AskFoot onAsk={checkNow} /> : <DoneFoot onDone={onBack} onSave={savesFirst ? onSave : undefined} />)}
           {known && !run && !picking && view === 'icons' && !(rests && mayUpdate) && !mayEnd && <div className="mt-3 h-11 lg:mt-4 lg:h-12" />}
           {view === 'icons' && leftOut.length > 0 && <LeftOutLine groups={leftOut} />}
           {run && (
@@ -484,6 +490,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
               onStop={() => { void stop(); title.current?.focus({ preventScroll: true }); }}
               onSave={onSave}
               onClose={closeRun}
+              repeat={next?.repeat ? { label: next.repeat, onPress: () => tryAgain(next.apps.map(({ app }) => app.key)) } : undefined}
             />
           )}
 
@@ -497,7 +504,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
                   </p>
                 )}
                 {view === 'icons' && !busy && (known.checkedAt || !problem) && (
-                  <p className="text-muted-foreground">{known.checkedAt && `Checked at ${clock(known.checkedAt, now)}. `}{!problem && checkAgain}</p>
+                  <p className="text-muted-foreground">{known.checkedAt && `Checked at ${clock(known.checkedAt, now)}. `}{!problem && !heading.asks && checkAgain}</p>
                 )}
                 {view === 'icons' && saveSwitch && known.save !== 'none' && <DailyPanel {...saveSwitch} hasSave={known.save === 'compared' && !!known.keeping} onlyHere={onlyHere} onSave={onSave} />}
                 {view === 'icons' && !saveSwitch && dailyCheck && save && (dailyCheck.on || known.save !== 'unreadable') && (
@@ -554,7 +561,7 @@ function Chips({ filter, counts, onChoose }: { filter: Filter; counts: Known['co
 }
 
 /** One row, also when it is wider than the apps. */
-const NUMBERS = 'mx-auto mt-2 flex min-h-7 flex-wrap justify-center gap-x-1 lg:relative lg:left-1/2 lg:mt-3 lg:min-h-8 lg:w-max lg:max-w-[calc(100vw-48px)] lg:-translate-x-1/2';
+const NUMBERS = 'mx-auto mt-2 flex min-h-7 flex-wrap justify-center gap-x-1 lg:relative lg:left-1/2 lg:mx-0 lg:mt-3 lg:min-h-8 lg:w-max lg:max-w-[calc(100vw-48px)] lg:-translate-x-1/2';
 
 /** What each mark means and how many apps have it. A press shows only these apps. */
 function Numbers({ known: { counts, restartsUnsure }, filter, onChoose }: { known: Known; filter: Filter; onChoose: (filter: Filter) => void }) {

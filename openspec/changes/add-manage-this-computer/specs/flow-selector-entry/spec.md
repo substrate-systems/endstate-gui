@@ -30,9 +30,16 @@ The GUI SHALL open on a start screen with three doors side by side: "Save this c
 
 #### Scenario: Work waits behind a door
 
-- **GIVEN** a scan of the save flow or a result of the setup flow that the person has not finished
+- **GIVEN** a scan of the save flow that the person has not finished
 - **WHEN** the start screen shows
-- **THEN** that door says "Ready to look at" or "Results ready"
+- **THEN** that door says "Ready to look at"
+
+#### Scenario: A setup that the person left
+
+- **GIVEN** a result of the setup flow that the person has not finished
+- **WHEN** the start screen shows
+- **THEN** a bar below the doors says "Carry on with" and the name of the save, with what is done and what waits
+- **AND** a press on it goes back to that setup as it was
 
 ### Requirement: The door of Manage shows the updates of the last check
 
