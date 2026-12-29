@@ -6,7 +6,6 @@ import { installTauriMock } from './helpers/tauri-mock';
  * E2E tests for Reports page log visibility.
  *
  * Updated for ADR-001 intent-based UI:
- * - The sidebar (nav-report) is not visible on the intent landing page.
  * - Navigation to Reports uses the command palette (Ctrl+K -> "Go to Reports").
  *
  * These tests verify that:
@@ -21,7 +20,7 @@ async function navigateToReports(page: Page) {
   await page.keyboard.press('Control+k');
   await expect(page.locator('text=Go to Reports')).toBeVisible({ timeout: 3000 });
   await page.click('text=Go to Reports');
-  await expect(page.locator('h2:has-text("Reports")')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('h1:has-text("Reports")')).toBeVisible({ timeout: 5000 });
 }
 
 test.describe('Reports - Log Visibility', () => {
@@ -30,7 +29,6 @@ test.describe('Reports - Log Visibility', () => {
   const BUNDLE_DIR = 'C:\\test\\profiles\\Runs\\2025-01-01T00-00-00_abc1';
 
   test.beforeEach(async ({ page, baseURL }) => {
-    // Force advanced mode for sidebar visibility once we leave intent pages
     await forceAdvancedMode(page);
 
     const LOG_FILE_PATH = 'C:\\test\\profiles\\Runs\\2025-01-01T00-00-00_abc1\\engine.log';
@@ -83,13 +81,7 @@ test.describe('Reports - Log Visibility', () => {
     await navigateToReports(page);
 
     // Verify the page header says "Reports"
-    const pageHeader = page.locator('h2').filter({ hasText: /^Reports$/ });
-    await expect(pageHeader.first()).toBeVisible();
-
-    // Once on the report page, sidebar should be visible (non-intent page)
-    // Verify sidebar also says "Reports"
-    const sidebarItem = page.locator('[data-testid="nav-report"]');
-    await expect(sidebarItem).toContainText('Reports');
+    await expect(page.getByRole('heading', { name: 'Reports', exact: true, level: 1 })).toBeVisible();
   });
 
   test('Reports shows "View logs" when lifecycle state has artifactPaths', async ({ page }) => {

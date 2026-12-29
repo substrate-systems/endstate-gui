@@ -440,7 +440,7 @@ test.describe('capture artifact flow regression', () => {
     await importedCard.getByRole('button', { name: /Just opened/ }).click();
     await setupIsReady(page);
     await bringSettings(page);
-    await openSetupPart(page, /ettings for /);
+    await openSetupPart(page, /ettings of /);
     // No name comes with a saved set, so its ID has the words.
     await expect(page.getByRole('checkbox', { name: 'Fixture Stable' })).toBeChecked();
     await page.keyboard.press('Escape');

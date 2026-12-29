@@ -201,7 +201,7 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
     const pdfButton = screen.getByTestId('save-method-save-as-pdf');
     await userEvent.click(fileButton);
 
-    expect(fileButton).toHaveTextContent('Opening...');
+    expect(fileButton).toHaveAttribute('aria-busy', 'true');
     expect(fileButton).toBeDisabled();
     expect(pdfButton).toBeDisabled();
 
@@ -209,7 +209,7 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
     expect(saveDialogMock).toHaveBeenCalledTimes(1);
 
     finishDialog(null);
-    await waitFor(() => expect(fileButton).toHaveTextContent('Save to file'));
+    await waitFor(() => expect(fileButton).not.toHaveAttribute('aria-busy'));
     expect(fileButton).toBeEnabled();
     expect(pdfButton).toBeEnabled();
   });

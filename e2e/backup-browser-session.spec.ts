@@ -264,6 +264,7 @@ test.describe('Hosted Backup — Manage subscription / Account Portal handoff', 
     await expect(page.getByTestId('reauth-dialog')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('backup-pane')).toBeVisible();
     await expect(page.getByTestId('backup-pane-signed-out')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /^Sign in to/ })).toHaveCount(0);
 
     const opened = await page.evaluate(() => (window as any).__test_externalOpenCalls);
     expect(opened).toHaveLength(0);

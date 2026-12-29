@@ -8,7 +8,7 @@ import { test, expect } from './fixtures/tauri';
  *   - "Set up this computer" → SetupFlow (data-testid="setup-flow")
  * A third door, "Manage this computer", needs an engine with `scan`: see manage-this-computer.spec.ts.
  *
- * There is no sidebar Advanced mode navigation for flows.
+ * No other navigation leads to them.
  * Settings is accessible via a settings button on intent pages.
  * Verify/Check is a sub-action of setup, not a separate page.
  */
@@ -131,11 +131,11 @@ test.describe('Navigation Smoke', () => {
       await expect(page.locator('h1:has-text("Settings")')).toBeVisible({ timeout: 5000 });
 
       // Navigate back from settings using Back button in topbar
-      const backButton = page.locator('button[title="Back to Overview"], button:has-text("Back")').first();
+      const backButton = page.locator('button:has-text("Back")').first();
       await expect(backButton).toBeVisible({ timeout: 3000 });
       await backButton.click();
 
-      // Should return to save flow (previousPage was 'save')
+      // Should return to save flow (the page that led to the settings)
       await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
       // Go back to landing for next iteration
       await page.locator('[data-testid="save-flow-back"]').click();

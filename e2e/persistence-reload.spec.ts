@@ -45,6 +45,7 @@ test.describe('Persistence Boundaries on Reload', () => {
     await page.reload();
     await page.getByRole('button', { name: /Set up this computer/ }).click();
     await page.getByTitle('Settings', { exact: true }).click();
+    await page.getByRole('button', { name: 'Change', exact: true }).click();
     const input = page.getByRole('textbox', { name: 'Custom storage folder' });
     await expect(input).toHaveValue(path);
     await expect(page.getByText("Files in this location sync as-is and aren't encrypted by Endstate.")).toBeVisible();
@@ -54,11 +55,12 @@ test.describe('Persistence Boundaries on Reload', () => {
     await page.reload();
     await page.getByRole('button', { name: /Set up this computer/ }).click();
     await page.getByTitle('Settings', { exact: true }).click();
+    await page.getByRole('button', { name: 'Change', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Custom storage folder' })).toHaveValue('E:\\Exact folder');
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('test:endstate-gui-settings') || '{}'));
     expect(stored.storageDestination).toEqual({ kind: 'folder', path: 'E:\\Exact folder' });
     expect(stored).not.toHaveProperty('customProfilesDirectory');
-    await page.getByRole('heading', { name: 'Storage location', exact: true }).scrollIntoViewIfNeeded();
+    await page.getByText('Where they are kept', { exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath('storage-location.png'), fullPage: true });
   });
 

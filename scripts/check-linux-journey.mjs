@@ -64,7 +64,7 @@ async function checkAppImageSchedule(session, profilePath) {
   await press(session, 'Settings');
   const block = await waitUntil('the schedule registration block', () => session.testId('continuous-protection-registration-block'), { timeoutMs: MINUTE });
   const shown = await session.text(block);
-  if (!shown.includes('Scheduled checks cannot be turned on from an AppImage.')) fail(`the Settings screen explains the block as: ${shown}`);
+  if (!shown.includes('It cannot run from an AppImage.')) fail(`the Settings screen explains the block as: ${shown}`);
 
   const enable = await engine(session, 'schedule', 'enable', '--manifest', profilePath, '--json');
   const error = enable.envelope.error;

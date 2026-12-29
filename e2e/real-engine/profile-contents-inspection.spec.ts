@@ -45,8 +45,7 @@ test.describe('real-engine profile contents inspection', () => {
     );
     expect(inspectionInvokes.some((entry) => entry.args?.args?.[1] === '--json' && entry.args.args[2] === 'inspect' && entry.args.args[3] === seeded.path)).toBe(true);
 
-    await card.getByRole('button').first().click();
-    await page.getByRole('button', { name: 'About this save' }).click();
+    await card.getByRole('button', { name: /^About / }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText(seeded.path);
     if (expected.data.profile.capturedAt === null) await expect(dialog).toContainText('The file does not say when');

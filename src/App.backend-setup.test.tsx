@@ -24,15 +24,15 @@ const editorFiles = {
   entries: [{ type: 'copy', source: 'configs/editor/words.dic', target: '/test/editor/words.dic' }],
 };
 
-async function lookThenPress(name: string): Promise<string[]> {
+async function lookThenPress(...names: string[]): Promise<string[]> {
   const user = await openSetup(App);
   // The program that waits is a part of the run, and says so with its tick.
   expect(await ticks(user, 'browser', 'editor')).toEqual(['on', 'on']);
   const waits = screen.getByRole('button', { name: /^editor, / }).getAttribute('aria-label');
-  expect(waits?.includes('needs the one-time setup first')).toBe(name !== 'Install 1 app');
+  expect(waits?.includes('needs the one-time setup')).toBe(!!engine.setup.warnings);
   expect(engine.runs.flat()).not.toContain('--bootstrap-backends');
   expect(engine.runs.flat()).not.toContain('--no-bootstrap');
-  await user.click(screen.getByRole('button', { name }));
+  for (const name of names) await user.click(screen.getByRole('button', { name }));
   await finished();
   return engine.runs[engine.runs.length - 1];
 }
@@ -45,19 +45,19 @@ describe('App one-time setup arguments', () => {
   });
 
   it('adds consent to the apply after a yes', async () => {
-    const args = await lookThenPress('Set up and install 2 apps');
+    const args = await lookThenPress('Set it up', 'Install 2 apps');
     expect(args).toContain('--bootstrap-backends');
     expect(args).not.toContain('--no-bootstrap');
   });
 
-  it('names no password where the page asks about Chocolatey', async () => {
+  it('adds the refusal for Chocolatey too, when the question stays without an answer', async () => {
     installSetup({ apps, warnings: [{ ...required, driver: 'chocolatey' }] });
-    const args = await lookThenPress('Install 1 without it');
+    const args = await lookThenPress('Install 1 app');
     expect(args).toContain('--no-bootstrap');
   });
 
   it('adds the refusal to the apply after a no', async () => {
-    const args = await lookThenPress('Install 1 without a password');
+    const args = await lookThenPress('Install 1 app');
     expect(args).toContain('--no-bootstrap');
     expect(args).not.toContain('--bootstrap-backends');
   });
@@ -80,20 +80,20 @@ describe('App one-time setup arguments', () => {
 describe('An app that waits for the one-time setup', () => {
   const things = { apps, modules: [{ id: 'apps.browser', name: 'Browser', owners: ['browser'] }] };
   afterEach(() => { cleanup(); removeSetup(); });
-  it.each([['works', 'Ready'], ['terminal', 'Need the one-time setup']] as const)('keeps its place after a no to it, when the engine looks again without it (%s)', async (oneTime, title) => {
+  it.each(['works', 'terminal'] as const)('keeps its place after a no to it, when the engine looks again without it (%s)', async (oneTime) => {
     installSetup({ ...things, oneTime });
     const user = await openSetup(App);
     await tick(user, 'editor');
     // The engine speaks of the setup only while the lists have an app that needs it.
     await switchSettingsOn(user);
     await showList(user);
-    expect(within(screen.getByRole('region', { name: new RegExp(`^${title}`) })).getByRole('button', { name: /^editor/ })).toBeVisible();
+    expect(within(screen.getByRole('region', { name: /^Need the one-time setup/ })).getByRole('button', { name: /^editor/ })).toBeVisible();
     expect(screen.queryByRole('region', { name: /^Get these yourself/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'One-time setup' })).toBeNull();
 
     await tick(user, 'editor');
-    expect(screen.getByRole('region', { name: 'One-time setup' })).toHaveTextContent(oneTime === 'works' ? 'Your password, onceAt the start. 1 of these apps needs it' : '1 program needs a setup that happens once on this computer.');
-    expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent(oneTime === 'works' ? 'Set up and install 2 apps' : 'Install 1 app');
+    expect(screen.getByRole('region', { name: 'One-time setup' })).toHaveTextContent(oneTime === 'works' ? 'NixSet up once, with your password. 1 app comes from it' : '1 program needs a setup that happens once on this computer.');
+    expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent('Install 1 app');
   });
 
   it.each(['works', 'terminal'] as const)('is counted alike below the apps and in the question (%s)', async (oneTime) => {
@@ -108,6 +108,11 @@ describe('An app that waits for the one-time setup', () => {
       await user.keyboard('{Escape}');
       return items;
     };
+    if (oneTime === 'works') {
+      expect(question()).toHaveTextContent('3 apps come from it');
+      expect(counts()).toHaveTextContent('3 need the one-time setup');
+      await user.click(screen.getByRole('button', { name: 'Set it up' }));
+    }
     expect(question()).toHaveTextContent(oneTime === 'works' ? '3 of these apps need it' : '3 programs need a setup');
     if (oneTime === 'terminal') expect(counts()).toHaveTextContent('3 need the one-time setup');
     expect(await listed()).toEqual(['“editor”', '“painter”', '“player”']);
@@ -119,7 +124,7 @@ describe('An app that waits for the one-time setup', () => {
       expect(question()).not.toHaveTextContent(/\d/);
       expect(counts()).toHaveTextContent('2 need the one-time setup');
     } else expect(question()).toHaveTextContent('2 of these apps need it');
-    if (oneTime === 'works') expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent('Set up and install 3 apps');
+    if (oneTime === 'works') expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent('Install 3 apps');
     expect(await listed()).toEqual(['“painter”', '“player”']);
   });
 
@@ -153,10 +158,10 @@ describe('An app that waits for the one-time setup', () => {
   it('offers no run without it when nothing else is ticked', async () => {
     installSetup({ ...things, oneTime: 'works' });
     const user = await openSetup(App);
-    expect(screen.getByRole('button', { name: 'Install 1 without a password' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Set it up' })).toBeEnabled();
     await tick(user, 'browser');
-    expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent('Set up and install 1 app');
-    expect(screen.queryByRole('button', { name: /without (it|a password)/ })).toBeNull();
+    expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent('Install 1 app');
+    expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull();
   });
 
   it('keeps the plain files in the save after going on without their app', async () => {
@@ -166,7 +171,7 @@ describe('An app that waits for the one-time setup', () => {
     });
     const user = await openSetup(App);
     await switchSettingsOn(user);
-    await user.click(screen.getByRole('button', { name: 'Go on without a password' }));
+    await user.click(screen.getByTestId('setup-flow-apply'));
     expect(await finished()).toHaveTextContent('1 needs the one-time setup');
     expect(screen.queryByText(/did not come back/)).toBeNull();
     expect(screen.getByText('Settings came back: Browser')).toBeVisible();
@@ -181,8 +186,8 @@ describe('An app that waits for the one-time setup', () => {
     });
     const user = await openSetup(App);
     await switchSettingsOn(user);
-    expect(screen.queryByRole('button', { name: 'Go on without a password' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Set up and install 1 app' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Install 1 app' })).toBeEnabled();
     expect(screen.getByRole('region', { name: 'One-time setup' })).toBeVisible();
   });
 
@@ -191,14 +196,16 @@ describe('An app that waits for the one-time setup', () => {
     const user = await openSetup(App);
     await switchSettingsOn(user);
     await tickSettings(user, 'Clock');
-    expect(await screen.findByRole('button', { name: 'Go on without a password' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Set it up' })).toBeEnabled();
+    expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent('Bring back');
   });
 
   it('does not say that nothing was installed when the setup was, and no app came', async () => {
     const failed = { status: 'failed', reason: 'install_failed' } as const;
     installSetup({ apps, oneTime: 'works', ends: { browser: failed, editor: failed } });
     const user = await openSetup(App);
-    await user.click(screen.getByRole('button', { name: 'Set up and install 2 apps' }));
+    await user.click(screen.getByRole('button', { name: 'Set it up' }));
+    await user.click(screen.getByRole('button', { name: 'Install 2 apps' }));
     await finished();
     expect(screen.getByRole('heading', { name: 'No app was installed' })).toBeVisible();
     expect(screen.getByTestId('way-back')).toHaveTextContent('No app was installed, so there is none to undo. The one-time setup stays on this computer.');
@@ -207,7 +214,7 @@ describe('An app that waits for the one-time setup', () => {
   it('says no more than that no app came when the setup stopped half-way', async () => {
     installSetup({ apps: [apps[1]], oneTime: 'fails' });
     const user = await openSetup(App);
-    await user.click(screen.getByRole('button', { name: 'Set up and install 1 app' }));
+    await user.click(screen.getByRole('button', { name: 'Install 1 app' }));
     await finished();
     expect(screen.getByTestId('way-back')).toHaveTextContent(/^No app was installed, so there is none to undo$/);
   });
@@ -216,7 +223,7 @@ describe('An app that waits for the one-time setup', () => {
     const failed = { status: 'failed', reason: 'install_failed' } as const;
     installSetup({ apps, oneTime: 'works', ends: { browser: failed } });
     const user = await openSetup(App);
-    await user.click(screen.getByRole('button', { name: 'Install 1 without a password' }));
+    await user.click(screen.getByRole('button', { name: 'Install 1 app' }));
     await finished();
     expect(screen.getByTestId('way-back')).toHaveTextContent('Nothing was installed, so there is nothing to undo');
   });

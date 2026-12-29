@@ -63,7 +63,7 @@ function computer() {
 const problemsOf = (list, at) => groupProblems({ ...list, programs, at });
 const IN_SETUP = 'In this setup';
 const RESULT = 'The result';
-const BRING = 'Bring the settings';
+const BRING = /^Bring back /;
 
 // The processes with their command lines. One that ends while this reads is none.
 const processes = () => listOf('/proc').filter((name) => /^\d+$/.test(name)).map((pid) => {

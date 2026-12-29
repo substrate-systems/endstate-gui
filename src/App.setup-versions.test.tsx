@@ -71,7 +71,7 @@ it('shows what the engine advises for settings that came into an older folder, a
   const user = await start();
   await user.click(startButton());
   await finished();
-  expect(screen.getByText(/^You can undo this at any time/)).toBeVisible();
+  expect(screen.getByText('The setup did all that you asked')).toBeVisible();
   expect(screen.queryByRole('region', { name: 'Left for you' })).toBeNull();
   expect(screen.getByText('Notes: the settings of version 5.1 are in the folder of version 4.2. Some options may not carry over. If you use a newer version, start it once and close it. Then restore again.')).toBeVisible();
 });
@@ -129,9 +129,9 @@ const COMES = { saved: ['5.1'], here: ['5.1'] };
 it.each([
   { of: 'the only one', notes: STARTS, line: 'The settings of Notes wait for a start of the app', note: 'Start it once, then set up again', heading: 'Every app is already here', button: null },
   { of: 'both', notes: STARTS, mail: STARTS, line: 'The settings of Notes and Mail wait for a start of these apps', note: 'Start them once, then set up again', heading: 'Every app is already here', button: null },
-  { of: 'one of two', notes: STARTS, mail: COMES, line: 'Bring settings for 1 app', note: /^The settings of Notes wait for a start of the app\. Start it once, then set up again\. /, heading: 'The settings of 1 app are ready', button: 'Bring back the settings' },
+  { of: 'one of two', notes: STARTS, mail: COMES, line: 'Bring back the settings of 1 app', note: /^The settings of Notes wait for a start of the app\. Start it once, then set up again\. /, heading: 'The settings of 1 app are ready', button: 'Bring back the settings' },
   { of: 'a part of the only one', notes: STARTS_IN_PART, line: 'Some settings of Notes wait for a start of the app', note: /^Start it once, then set up again\. The others come along now\. /, heading: 'Some settings of Notes are ready', button: 'Bring back some settings' },
-  { of: 'a part of one of two', notes: STARTS_IN_PART, mail: COMES, line: 'Bring settings for 1 app', note: /^Some settings of Notes wait for a start of the app\. Start it once, then set up again\. /, heading: 'The settings of 1 app are ready', button: 'Bring back the settings' },
+  { of: 'a part of one of two', notes: STARTS_IN_PART, mail: COMES, line: 'Bring back the settings of 1 app', note: /^Some settings of Notes wait for a start of the app\. Start it once, then set up again\. /, heading: 'The settings of 1 app are ready', button: 'Bring back the settings' },
 ])('counts no settings that wait for the first start of their app: $of', async ({ notes, mail, line, note, heading, button }) => {
   const of = [['Notes', notes], ...(mail ? [['Mail', mail]] : [])] as Array<[string, FakeVersions]>;
   installSetup({
@@ -194,7 +194,7 @@ it.each([
   { of: 'its preferences', modules: [waitsFor('Notes', 'preferences')], line: 'The settings of Notes wait for a start of the app', note: START_ONCE, button: null },
   { of: 'its files and its preferences', modules: [waitsFor('Notes', 'files', 'preferences')], line: 'The settings of Notes wait for a start of the app', note: START_ONCE, button: null },
   { of: 'its files, and its preferences come', modules: [{ ...waitsFor('Notes', 'files'), settings: [{ id: 'autosave.minutes' }] }], line: 'Some settings of Notes wait for a start of the app', note: /^Start it once, then set up again\. The others come along now\. /, button: 'Bring back some settings' },
-  { of: 'its files, and the files of another app come', modules: [waitsFor('Notes', 'files'), COMES_PLAIN], line: 'Bring settings for 1 app', note: /^The settings of Notes wait for a start of the app\. Start it once, then set up again\. /, button: 'Bring back the settings' },
+  { of: 'its files, and the files of another app come', modules: [waitsFor('Notes', 'files'), COMES_PLAIN], line: 'Bring back the settings of 1 app', note: /^The settings of Notes wait for a start of the app\. Start it once, then set up again\. /, button: 'Bring back the settings' },
 ])('counts no plain files and no preferences that wait for the first start of their app: $of', async ({ modules, line, note, button }) => {
   const setup = { apps: ['Notes', 'Mail'].map((name) => ({ id: name.toLowerCase(), ref: `org.example.${name}`, name, driver: 'flatpak', status: 'present' })), modules };
   installSetup(setup);
@@ -275,7 +275,7 @@ it('says at most two things about settings beside the switch, and all of them in
     modules: [{ versions: { saved: ['5.1'], here: ['7.0', '6.0'] } }, { versions: { saved: ['5.1'], here: [] } }, { open: true }, {}].map((more, at) => ({ id: `apps.${names[at].toLowerCase()}`, name: names[at], owners: [names[at].toLowerCase()], ...more })),
   });
   const user = await start();
-  expect(screen.getByText(/^Something to know about the settings of 3 apps\. “See them” says what\./)).toBeVisible();
+  expect(screen.getByText(/^Something to know about the settings of 3 apps\. “See the settings” says what\./)).toBeVisible();
   expect(document.body).not.toHaveTextContent(/Choose a version for|first start|Close Paint first/);
   await inSettings(user, (dialog) => {
     for (const [name, says] of [['Notes', 'Choose a version, or they stay as they are'], ['Mail', 'Its settings can come back only after a start of the app. Start it once, then set up again'], ['Paint', 'Close Paint first, or they stay as they are']]) {

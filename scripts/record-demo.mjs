@@ -133,7 +133,7 @@ await page.locator('[data-app]').first().hover();
 for (let i = 0; i < 2; i++) { await page.mouse.wheel(0, 220); await hold(420); }
 await page.getByRole('button', { name: 'Icons', exact: true }).click();
 
-const settings = page.getByRole('switch', { name: 'Bring the settings' });
+const settings = page.getByRole('switch', { name: /^Bring back / });
 if (process.env.DEMO_APPS_ONLY !== '1' && await settings.count()) {
   await settings.click();
   // The switch starts a second real look; wait it out so the camera never holds on a screen that still works.

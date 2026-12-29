@@ -18,13 +18,13 @@ describe('AuthPane claim setup', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Sign in to Endstate' })).toBeInTheDocument();
-    expect(screen.getByText('Access your self-hosted backups.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /create an account/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sign in to your self-hosted backup' })).toBeInTheDocument();
+    expect(screen.getByText('Your saves are there on any computer where you sign in')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Make an account' })).not.toBeInTheDocument();
     expect(screen.queryByText(/purchase code/i)).not.toBeInTheDocument();
   });
 
-  it('uses the claim heading and supports an explicit empty manual token', () => {
+  it('sign-in: uses the claim heading and supports an explicit empty manual token', () => {
     renderWithProviders(
       <AuthPane
         settings={SETTINGS}
@@ -34,7 +34,7 @@ describe('AuthPane claim setup', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Finish account setup' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Finish your account' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /purchase code/i })).toHaveValue('');
   });
 
@@ -49,9 +49,9 @@ describe('AuthPane claim setup', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: /use regular sign-up instead/i }));
+    await user.click(screen.getByRole('button', { name: /i have no purchase code/i }));
 
-    expect(screen.getByRole('heading', { name: 'Create your account' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Make an account' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /email/i })).toBeInTheDocument();
   });
 
@@ -66,11 +66,11 @@ describe('AuthPane claim setup', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: /use regular sign-up instead/i }));
-    await user.click(screen.getByRole('button', { name: /already have an account/i }));
-    await user.click(screen.getByRole('button', { name: /create an account/i }));
+    await user.click(screen.getByRole('button', { name: /i have no purchase code/i }));
+    await user.click(screen.getByRole('button', { name: /i have an account/i }));
+    await user.click(screen.getByRole('button', { name: 'Make an account' }));
 
-    expect(screen.getByRole('heading', { name: 'Create your account' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Make an account' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /email/i })).toBeInTheDocument();
     expect(screen.queryByText(/purchase link is ready/i)).not.toBeInTheDocument();
   });
@@ -85,12 +85,12 @@ describe('AuthPane claim setup', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: /use purchase code/i }));
-    expect(screen.getByRole('heading', { name: 'Finish account setup' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /already have an account/i }));
-    await user.click(screen.getByRole('button', { name: /create an account/i }));
+    await user.click(screen.getByRole('button', { name: 'I have a purchase code' }));
+    expect(screen.getByRole('heading', { name: 'Finish your account' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /i have an account/i }));
+    await user.click(screen.getByRole('button', { name: 'Make an account' }));
 
-    expect(screen.getByRole('heading', { name: 'Create your account' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Make an account' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /email/i })).toBeInTheDocument();
   });
 

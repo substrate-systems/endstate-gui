@@ -70,7 +70,6 @@ it('keeps the sentence when a second try brings another app, and shows it in the
   await user.click(screen.getByRole('button', { name: 'Try again: Reader' }));
   await waitFor(() => expect(engine.runs.filter(isRun)).toHaveLength(2));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again: Reader' })).toBeNull(), { timeout: 4000 });
-  await user.click(screen.getByRole('button', { name: 'Done' }));
   await user.click(await screen.findByRole('button', { name: 'List' }));
   expect(texts(after())).toEqual(IDS.map((id) => `${nameOf(id)}${sentenceOf(id)}`));
 }, 20_000);

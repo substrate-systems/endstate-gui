@@ -158,7 +158,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
 
   // The sound device of this computer.
   await expect(page.getByText('The settings of 1 app wait for a choice from you. “See them” has it')).toBeVisible();
-  const settings = await openSetupPart(page, /ettings for /);
+  const settings = await openSetupPart(page, /ettings of /);
   const output = settings.getByRole('combobox', { name: 'Playback device for “Player”' });
   await expect(output).toContainText('Keep current output');
   await output.click();

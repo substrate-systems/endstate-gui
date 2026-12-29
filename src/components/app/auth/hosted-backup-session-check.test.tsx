@@ -1,42 +1,29 @@
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, screen } from '@/test/test-utils';
 import { HostedBackupSessionCheck } from './hosted-backup-session-check';
 
-describe('HostedBackupSessionCheck', () => {
-  it('offers an inline retry after a non-claim session check failure', async () => {
-    const user = userEvent.setup();
-    const onRetry = vi.fn();
+const page = (props: Partial<Parameters<typeof HostedBackupSessionCheck>[0]> = {}) =>
+  renderWithProviders(<HostedBackupSessionCheck failed={false} busy={false} onRetry={vi.fn()} {...props} />);
 
-    renderWithProviders(
-      <HostedBackupSessionCheck failed busy={false} onRetry={onRetry} />,
-    );
+it('sign-in: says that it could not find out, and tries again', async () => {
+  const onRetry = vi.fn();
+  page({ failed: true, onRetry });
+  expect(screen.getByRole('heading', { name: 'Sign in to Endstate Cloud' })).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('Endstate could not find out whether you are signed in');
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+  expect(onRetry).toHaveBeenCalledOnce();
+});
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/could not check your endstate cloud session/i);
-    await user.click(screen.getByRole('button', { name: /retry session check/i }));
-    expect(onRetry).toHaveBeenCalledOnce();
-  });
+it.each([['before the first answer', {}], ['while it tries again', { failed: true, busy: true }]])('sign-in: claims nothing %s', (_, props) => {
+  page(props);
+  expect(screen.getByText('Finding out whether you are signed in')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+});
 
-  it('renders a passive checking state before a failure', () => {
-    renderWithProviders(
-      <HostedBackupSessionCheck failed={false} busy={false} onRetry={vi.fn()} />,
-    );
-
-    expect(screen.getByText(/checking your endstate cloud session/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
-
-  it('keeps a self-hosted session failure free of managed purchase routes', () => {
-    renderWithProviders(
-      <HostedBackupSessionCheck
-        providerKind="self-hosted"
-        failed
-        busy={false}
-        onRetry={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByRole('alert')).toHaveTextContent(/self-hosted backup service/i);
-    expect(screen.getByRole('alert')).not.toHaveTextContent(/account|purchase code/i);
-  });
+it('sign-in: names no account and no purchase for a service of the person', () => {
+  page({ providerKind: 'self-hosted', failed: true });
+  expect(screen.getByRole('heading', { name: 'Sign in to your self-hosted backup' })).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/endstate cloud|an account|purchase code/i);
 });

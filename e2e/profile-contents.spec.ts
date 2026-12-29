@@ -33,9 +33,8 @@ test.describe('what a save holds', () => {
     expect(ran.some(({ command }) => ['apply', 'preview', 'detect'].includes(command))).toBe(false);
   });
 
-  test('is behind "About this save" on its board', async ({ page }) => {
-    await page.getByTestId('profile-card-example-desktop').getByRole('button').first().click();
-    await page.getByRole('button', { name: 'About this save' }).click();
+  test('is on the card that opens from its row', async ({ page }) => {
+    await page.getByTestId('profile-card-example-desktop').getByRole('button', { name: /^About / }).click();
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('72 apps, the settings of 8 apps');

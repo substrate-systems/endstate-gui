@@ -35,7 +35,7 @@ async function openRecorded(name: keyof typeof answers) {
   installSetup(setup, { recorded: reply });
   return openSetup(App);
 }
-const turnOn = async (user: Awaited<ReturnType<typeof openRecorded>>, name: string) => {
+const turnOn = async (user: Awaited<ReturnType<typeof openRecorded>>, name: string | RegExp) => {
   await user.click(screen.getByRole('switch', { name }));
   await looked();
 };
@@ -47,7 +47,7 @@ it.each([
   { of: 'its preferences', app: 'LibreOffice', check: 'Checked, but 2 could not be looked at' },
 ] as const)('says one time that an app was never started, and counts nothing that waits for it: $of', async ({ of, app, check }) => {
   const user = await openRecorded(of);
-  await turnOn(user, 'Bring the settings');
+  await turnOn(user, /^Bring back /);
   expect(screen.getByText(`The settings of ${app} wait for a start of the app`)).toBeVisible();
   expect(screen.getByText(START_ONCE)).toBeVisible();
   expect(document.body).not.toHaveTextContent(/come along now|stay as they are|notes? about this setup/i);

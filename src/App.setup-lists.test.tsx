@@ -5,7 +5,7 @@ import {
   engine, finished, installSetup, inOwn, inSettings, isLook, isRun, listOf, looked, openSetup, ownSwitch, removeSetup, settingsTicks, showList, startButton, switchSettingsOn, tick, tickSettings, ticks,
   type User,
 } from './test/setup-app';
-import { rowOf } from './test/setup-flow';
+import { boxOf, rowOf } from './test/setup-flow';
 import { cleanup, screen, waitFor, within } from './test/test-utils';
 import { FILE_CHANGED } from './lib/setup-look';
 import type { ApplyAction, RestoreEntryRow } from './types';
@@ -112,7 +112,7 @@ describe('what a run of a setup gets', () => {
     const user = await openSetup(App);
     await tick(user, 'tool');
     engine.setup.apps.pop();
-    await user.click(screen.getByRole('switch', { name: 'Bring the settings' }));
+    await user.click(screen.getByRole('switch', { name: /^Bring back / }));
     await looksAgain(user, 'Try again');
     await tickSettings(user, 'Clock');
     expect(listOf(await finish(user), '--only')).toEqual(['browser', 'desktop.clock']);
@@ -139,10 +139,10 @@ describe('what a run of a setup gets', () => {
     });
     const user = await openSetup(App);
     await switchSettingsOn(user);
-    expect(screen.getByText(/Yours are kept, so you can undo it$/)).toBeVisible();
+    expect(screen.getByText(/Yours are kept for undo$/)).toBeVisible();
     await tickSettings(user, 'Shell');
     await shows(user, OTHER);
-    expect(screen.getByText(/Settings are backed up first\. Undo does not bring back everything\. “See them” says what$/)).toBeVisible();
+    expect(screen.getByText(/Settings are backed up first\. Undo does not bring back everything\. “See the settings” says what$/)).toBeVisible();
     await inSettings(user, (dialog) => expect(within(dialog).getByRole('group', { name: 'Also part of these settings' })).toHaveTextContent('Home Manager'));
     const looks = engine.runs.filter(isLook).length;
     await finish(user);
@@ -169,13 +169,13 @@ describe('what a run of a setup gets', () => {
     });
     const user = await openSetup(App);
     await switchSettingsOn(user);
-    expect(screen.getByText('Bring settings for 4 apps')).toBeVisible();
+    expect(screen.getByText('Bring back the settings of 4 apps')).toBeVisible();
     await tick(user, 'paint');
     // It names every module of a Winget package, and all of them go out with their app.
     await tick(user, 'tool');
-    await user.click(screen.getByRole('switch', { name: 'Bring the settings' }));
+    await user.click(screen.getByRole('switch', { name: /^Bring back / }));
     await switchSettingsOn(user);
-    expect(screen.getByText('Bring settings for 1 app')).toHaveTextContent('The settings of 1 app are ticked, but not in this run.');
+    expect(boxOf('Bring back the settings of 1 app')).toHaveTextContent('The settings of 1 app are ticked, but not in this run.');
     await inSettings(user, (dialog) => expect(within(dialog).getByRole('checkbox', { name: /^Shared\s*Not in this run$/ })).toBeChecked());
     expect(listOf(await finish(user), '--restore-filter')).toEqual(['apps.browser', 'apps.shared']);
     expect(notBack()).toEqual(['Settings of Shared did not come back, because its app was not in this run. To bring them back, set up again with every app.']);
@@ -190,7 +190,7 @@ describe('what a run of a setup gets', () => {
     engine.setup.apps[1] = app('tool', { status: 'present' });
     await press(user);
     await looksAgain(user, 'Back to your choices');
-    expect(screen.getByText('Bring settings for 1 app')).toHaveTextContent('The settings of 1 app are ticked, but not in this run.');
+    expect(boxOf('Bring back the settings of 1 app')).toHaveTextContent('The settings of 1 app are ticked, but not in this run.');
     expect(listOf(await finish(user), '--restore-filter')).toEqual(['apps.browser', 'apps.tool']);
     expect(notBack()).toEqual(['Settings of Tool did not come back, because you left that app out. To bring them back, set up again with it.']);
   });
@@ -226,7 +226,7 @@ describe('what a run of a setup gets', () => {
     const user = await openSetup(App);
     // The file of the setup changes between the first look and the preview with settings.
     engine.setup.own = [OWN, LATER];
-    await user.click(screen.getByRole('switch', { name: 'Bring the settings' }));
+    await user.click(screen.getByRole('switch', { name: /^Bring back / }));
     await looksAgain(user, 'Try again');
     await inOwn(user, (dialog) => expect(within(dialog).getByText('/home/user/.laterrc')).toBeVisible());
     // The person says yes to both, and then the file changes again.
@@ -270,8 +270,8 @@ describe('what a run of a setup gets', () => {
       modules: [{ id: 'apps.browser', name: 'Browser', owners: ['browser'] }, { id: 'desktop.clock', name: 'Clock settings', fails: 'settings_strategy_unavailable' }],
     });
     const user = await openSetup(App);
-    expect(screen.getByText('Bring settings for 1 app')).toBeVisible();
-    expect(screen.getByText(/can’t come along\. “See them” says why$/)).toBeVisible();
+    expect(screen.getByText('Bring back the settings of 1 app')).toBeVisible();
+    expect(screen.getByText(/can’t come along\. “See the settings” says why$/)).toBeVisible();
     await switchSettingsOn(user);
     expect(await settingsTicks(user, 'Clock')).toEqual(['none']);
     await inSettings(user, (dialog) => expect(within(dialog).getByTestId('config-module-selector-desktop')).toHaveTextContent(/Clock.+/));

@@ -108,7 +108,7 @@ describe('App: Save', () => {
     faults.receipt = true;
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Replace it' }));
-    expect(await screen.findByRole('heading', { name: 'This view stopped' }, { timeout: 15_000 })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'This screen stopped working' }, { timeout: 15_000 })).toBeVisible();
     await waitFor(() => expect(screen.getByTestId('screen-stopped')).toHaveTextContent(/Your save is written: \S*[\\/].+\.\w+ Endstate changes nothing on this computer now\./));
     expect(screen.getByTestId('screen-stopped')).not.toHaveTextContent(/look for the file|did not finish|change to your saves/);
   }, 20_000);

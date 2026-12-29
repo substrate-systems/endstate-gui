@@ -167,14 +167,14 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await press(button(page, 'Icons'));
 
     // The settings, and what stands behind them.
-    await press(page.getByRole('switch', { name: 'Bring the settings' }), 'Space');
+    await press(page.getByRole('switch', { name: /^Bring back / }), 'Space');
     await setupIsReady(page);
-    await expect(page.getByRole('switch', { name: 'Bring the settings' })).toBeChecked();
-    await expect(page.getByRole('switch', { name: 'Bring the settings' })).toBeFocused();
-    await press(button(page, /^See them: .*2 apps/));
+    await expect(page.getByRole('switch', { name: /^Bring back / })).toBeChecked();
+    await expect(page.getByRole('switch', { name: /^Bring back / })).toBeFocused();
+    await press(button(page, /^See the settings: .*2 apps/));
     await expect(page.getByRole('dialog').getByRole('heading').first()).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(button(page, /^See them: .*2 apps/)).toBeFocused();
+    await expect(button(page, /^See the settings: .*2 apps/)).toBeFocused();
 
     // One app at a time: a replacement, then none for the second one.
     await press(button(page, 'Choose 2 replacements'));
@@ -246,7 +246,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
       return { ...setup, apps: setup.apps.map(waits), warnings: [warningOf(words[0], words[1])] };
     });
     const region = page.getByRole('region', { name: 'One-time setup' });
-    const settings = page.getByRole('switch', { name: 'Bring the settings' });
+    const settings = page.getByRole('switch', { name: /^Bring back / });
 
     // A setup that only a terminal can do: the command is there to copy, and the settings are still in sight.
     await openSetupOf(page);
@@ -261,12 +261,15 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await settings.hover();
     await page.mouse.wheel(0, 2000);
     await expectWholeInSight(own);
-    await expectWholeInSight(button(page, 'See them: This setup writes 1 file itself'));
+    await expectWholeInSight(button(page, 'See the files: This setup writes 1 file itself'));
     state = 'needed';
     await region.getByRole('button', { name: 'Check again' }).click();
 
-    const go = button(page, /^Set up and install \d+ apps$/);
-    for (const part of [region, go, button(page, /^Install \d+ without a password$/), settings]) await expectWholeInSight(part);
+    // The run installs the others until the person says yes to it.
+    const go = button(page, /^Install \d+ apps$/);
+    for (const part of [region, go, region.getByRole('button', { name: 'Leave these apps out' }), region.getByRole('button', { name: 'Set it up' }), settings]) await expectWholeInSight(part);
+    await region.getByRole('button', { name: 'Set it up' }).click();
+    for (const part of [region, go, settings]) await expectWholeInSight(part);
     await expect(region).toContainText(`${waiting} of these apps need it`);
     await region.getByRole('button', { name: 'See them: Your password, once' }).click();
     await expect(page.getByRole('dialog', { name: 'Programs that wait for the setup' }).getByRole('listitem')).toHaveCount(9);
@@ -323,37 +326,3 @@ test('an app that is done looks done while the others still wait', async ({ page
   await expect.poll(() => colourOf(done)).toEqual({ opacity: '1', filter: 'none' });
   await expect.poll(() => colourOf(page.locator('[data-look=wait]').first())).toEqual({ opacity: '0.3', filter: 'saturate(0.3)' });
 });
-
-for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) {
-  test(`"About this save" keeps its place when the look ends at ${size.width} by ${size.height}`, async ({ page }) => {
-    await page.setViewportSize(size);
-    await openWithEngine(page, (setup) => ({ ...setup, apps: setup.apps.slice(5), own: [] }));
-    await page.evaluate(() => {
-      const places: Array<{ looks: boolean; x: number; y: number }> = (window as any).__places = [];
-      const note = () => {
-        const about = [...document.querySelectorAll('button')].find((one) => one.textContent === 'About this save');
-        if (about) {
-          const { x, y } = about.getBoundingClientRect();
-          places.push({ looks: !document.querySelector('[data-testid=setup-flow-apply]'), x, y });
-        }
-        requestAnimationFrame(note);
-      };
-      note();
-    });
-    // The app has read the file by the time a person presses it.
-    await page.getByTestId('intent-setup').click();
-    const card = page.getByTestId('profile-card-test-profile');
-    await expect(card).toContainText('295 apps');
-    await card.getByRole('button').first().click();
-    await setupIsReady(page);
-    // The place is noted once in a frame, and the next one can still be to come.
-    await page.waitForFunction(() => (window as any).__places.at(-1)?.looks === false);
-    const places: Array<{ looks: boolean; x: number; y: number }> = await page.evaluate(() => (window as any).__places);
-    const during = places.filter(({ looks }) => looks).slice(-1)[0];
-    const after = places.slice(-1)[0];
-    expect(during).toBeDefined();
-    expect(after.looks).toBe(false);
-    expect(Math.abs(after.y - during.y), JSON.stringify({ during, after })).toBeLessThanOrEqual(2);
-    expect(Math.abs(after.x - during.x), JSON.stringify({ during, after })).toBeLessThanOrEqual(12);
-  });
-}

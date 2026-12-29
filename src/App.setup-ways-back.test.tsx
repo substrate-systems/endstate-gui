@@ -36,7 +36,7 @@ it.each(['the first look', 'a look after a choice'])('goes back during %s, and s
   const user = await openSetup(App, { looks: !isFirst });
   if (!isFirst) {
     end = slowLook();
-    await user.click(screen.getByRole('switch', { name: 'Bring the settings' }));
+    await user.click(screen.getByRole('switch', { name: /^Bring back / }));
   }
   await waitFor(() => expect(engine.runs.filter(isLook)).toHaveLength(isFirst ? 1 : 2));
   expect(back()).toBeEnabled();
@@ -54,32 +54,19 @@ it.each(['the first look', 'a look after a choice'])('goes back during %s, and s
   expect(engine.runs[engine.runs.length - 1]).toContain(OTHER);
 });
 
-it('ends the look when the person deletes the save, before the file goes', async () => {
+it('lets the person delete a save while its last look still ends', async () => {
   const end = slowLook();
   const user = await openSetup(App, { looks: false });
-  await user.click(await screen.findByRole('button', { name: 'About this save' }));
+  await waitFor(() => expect(engine.runs.filter(isLook)).toHaveLength(1));
+  await user.click(back());
+  expect(await screen.findByText(/still ends the last look/)).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'About fresh-pc' }));
   await user.click(await screen.findByRole('button', { name: 'Delete it' }));
   await user.click(within(await screen.findByTestId('delete-profile-modal')).getByRole('button', { name: 'Delete' }));
-  expect(await screen.findByRole('heading', { name: 'Set up from what?' })).toBeVisible();
-  expect(await screen.findByText(/still ends the last look/)).toBeVisible();
   await user.click(save(/^studio/)!);
   end();
   await looked();
   expect(engine.runs[engine.runs.length - 1]).toContain(OTHER);
-});
-
-it('keeps what the save is on the screen when the look ends behind it', async () => {
-  const end = slowLook();
-  const user = await openSetup(App, { looks: false });
-  await user.click(await screen.findByRole('button', { name: 'About this save' }));
-  expect(screen.getByRole('dialog')).toBeVisible();
-  end();
-  await screen.findByText('The setup is ready to look at');
-  await waitFor(() => expect(document.querySelector('[data-testid=setup-flow-apply]')).not.toBeNull());
-  expect(screen.getByRole('dialog')).toBeVisible();
-  // The way out leads to the button of the page that came.
-  await user.keyboard('{Escape}');
-  await waitFor(() => expect(screen.getByRole('button', { name: 'About this save' })).toHaveFocus());
 });
 
 it('starts no run when the person goes back during the look before it', async () => {
@@ -118,7 +105,7 @@ it('says what a look waits for, the first one and one after a choice', async () 
   expect(screen.queryByText(WAITS)).toBeNull();
 
   end = slowLook();
-  await user.click(screen.getByRole('switch', { name: 'Bring the settings' }));
+  await user.click(screen.getByRole('switch', { name: /^Bring back / }));
   expect(await screen.findByText(WAITS)).toBeVisible();
   end();
   await looked();
@@ -158,7 +145,8 @@ it('closes the buttons that start the engine afresh while a setup runs', async (
   expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
   await user.keyboard('{Control>}k{/Control}');
   await user.click(within(await screen.findByRole('dialog')).getByText('Go to Settings'));
-  const buttons = () => ['Reload Engine', 'Reset to Defaults'].map((name) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled);
+  await user.click(await screen.findByRole('button', { name: 'Show' }));
+  const buttons = () => ['Start it again', 'Reset them'].map((name) => screen.getByRole('button', { name }).getAttribute('aria-disabled') === 'true');
   await waitFor(() => expect(buttons()).toEqual([true, true]));
   // Save has the same line, on a page that is not in view.
   const lines = screen.getAllByText('Another run has to finish first');
@@ -179,7 +167,7 @@ it('keeps the choices when an undo from the list of commands changed nothing', a
   await user.click(back());
   await looked();
   expect(await ticks(user, 'Notes', 'Paint')).toEqual(['on', 'off']);
-  expect(screen.getByRole('switch', { name: 'Bring the settings' })).toBeChecked();
+  expect(screen.getByRole('switch', { name: /^Bring back / })).toBeChecked();
 });
 
 it('home-waiting: leads back from the first screen to a setup that ran, until the person ends it', async () => {

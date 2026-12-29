@@ -20,7 +20,7 @@ const app = (id: string, rest: Partial<ApplyAction> = {}): ApplyAction =>
 /** Every part of the app is still there, and no text shows what an object has beside its own keys. */
 function stands() {
   expect(document.body.textContent).toMatch(/\S/);
-  expect(screen.queryByText('This view stopped')).toBeNull();
+  expect(screen.queryByText('This screen stopped working')).toBeNull();
   expect(document.body.textContent).not.toMatch(/native code|\[object|function /);
 }
 

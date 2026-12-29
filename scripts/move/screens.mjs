@@ -107,7 +107,7 @@ export async function readList(session, label) {
   if (counted.counts.length === 0) return { groups, ...counted };
 
   // A count marks its apps, and the line below the heading then has the way to its page. What is turned off has none.
-  const WAY = /^See (?!them: )/;
+  const WAY = /^See (?!(?:them|the settings|the files|the places): )/;
   for (const count of await namesOf(session, `${legend} button`)) {
     await press(session, count, { selector: `${legend} button` });
     if ((await namesOf(session, 'button')).some((name) => WAY.test(name))) break;
@@ -132,12 +132,12 @@ export async function readList(session, label) {
 }
 
 export const isOn = async (session, words) => session.read(`${HELPERS}
-  const found = all('[role=switch]').find((element) => named(element) === arguments[0]);
-  return found ? found.getAttribute('aria-checked') === 'true' : null;`, words);
+  const found = all('[role=switch]').find((element) => new RegExp(arguments[0], arguments[1]).test(named(element)));
+  return found ? found.getAttribute('aria-checked') === 'true' : null;`, pattern(words).source, pattern(words).flags);
 
-// Every row behind "See them" of the settings: its name, what it says, and whether it is ticked. A row that cannot come has no tick.
+// Every row of the list of the settings: its name, what it says, and whether it is ticked. A row that cannot come has no tick.
 export async function readSettings(session) {
-  await clickOn(session, 'the button "See them" of the settings', () => session.findBy(`${HELPERS} return all('[data-part=settings] button[aria-label^="See them: "]').find(free) ?? null;`));
+  await clickOn(session, 'the button for the list of the settings', () => session.findBy(`${HELPERS} return all(':is([data-part=settings], [data-list=settings]) button[aria-label^="See the"]').find(free) ?? null;`));
   const rows = await waitUntil('the list of the settings', () => session.read(`${HELPERS}
     const dialog = all('[role=dialog]')[0];
     return dialog && all('[data-testid^=config-module-selector] :is(p, label) > span:first-child', dialog).map((span) => {

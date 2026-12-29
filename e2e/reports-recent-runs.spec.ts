@@ -82,7 +82,7 @@ async function openReportsWithSavedRuns(page: Page, baseURL: string | undefined,
   await page.waitForLoadState('networkidle');
   await page.keyboard.press('Control+k');
   await page.click('text=Go to Reports');
-  await expect(page.locator('h2:has-text("Reports")')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('h1:has-text("Reports")')).toBeVisible({ timeout: 5000 });
 }
 
 test.describe('Reports - Recent Runs', () => {

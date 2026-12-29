@@ -101,12 +101,12 @@ it('goes through a setup, from the save to the undo', async () => {
     .toEqual(['Clock: Already here', 'Reader: Ready to install', 'Service Tool: These stay behind', 'Terminal: Get these yourself', 'Writer: Need a replacement']);
   const terminal = [{ winget: 'terminal', name: '^Terminal$', says: ['administrator password', 'sudo dnf install terminal'] }];
   expect(wordProblems(rowsOf(before.groups), terminal, 'says')).toEqual([]);
-  expect(await screens.isOn(session, 'Bring the settings')).toBe(false);
+  expect(await screens.isOn(session, /^Bring back /)).toBe(false);
 
   const writer = { winget: 'writer', name: '^Writer$', choose: '^Cog$', optionSays: ['It writes text too'] };
   expect(questionProblems(await screens.answerQuestions(session, /^Choose \d+ replacements?$/, () => /^Cog$/), [writer])).toEqual([]);
-  await screens.lookedAgain(session, () => screens.press(session, 'Bring the settings', { selector: '[role=switch]' }));
-  expect(await screens.isOn(session, 'Bring the settings')).toBe(true);
+  await screens.lookedAgain(session, () => screens.press(session, /^Bring back /, { selector: '[role=switch]' }));
+  expect(await screens.isOn(session, /^Bring back /)).toBe(true);
   expect(settingProblems(await screens.readSettings(session), [{ name: '^Reader$', linux: '~/.readerrc', says: '' }])).toEqual([]);
 
   await screens.runSetup(session);
@@ -135,7 +135,7 @@ it('tells the settings that come from those that stay, in what the engine said o
   renderWithProviders(<App />);
   await screens.pressTestId(session, 'intent-setup');
   await screens.openSave(session, 'profile-card-fresh-pc');
-  await screens.lookedAgain(session, () => screens.press(session, 'Bring the settings', { selector: '[role=switch]' }));
+  await screens.lookedAgain(session, () => screens.press(session, /^Bring back /, { selector: '[role=switch]' }));
 
   const rows = await screens.readSettings(session);
   expect(settingProblems(rows, plan.settings)).toEqual([]);
