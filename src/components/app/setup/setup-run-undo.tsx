@@ -43,7 +43,7 @@ interface SetupRunUndoProps {
   settings?: PortableSettingResult[];
   /** The run activated a Home Manager configuration. */
   homeManager?: boolean;
-  /** The person said yes to the one-time setup of a package manager in this run. */
+  /** The one-time setup of a package manager ran in this run, or may have left a part. */
   oneTimeSetup?: boolean;
   /** The previews that the look for this undo made. */
   initialRollback?: CheckResult<EndstateRollbackData>;

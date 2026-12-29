@@ -36,7 +36,7 @@ import { asLine, plainName, quotedName, saveNameIn } from '@/lib/setup-text';
 import type { SourceInventory } from '@/lib/source-inventory';
 import { SYSTEM_NAMES, useHostOs } from '@/lib/host-os';
 import { openExternal } from '@/lib/tauri-bridge';
-import type { BackendSetupAnswer } from '@/lib/backend-setup';
+import { readBackendSetup, type BackendSetupAnswer } from '@/lib/backend-setup';
 import { asked, finishRestore, passRestore, revertChanges, undoRunFiles, type RevertResult, type RollbackResult } from '@/lib/run-undo';
 import { lookAtOwnUndo, lookAtUndo, offerWaits, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { administratorNews } from '@/lib/administrator-step';
@@ -377,7 +377,7 @@ export function SetupFlow({
   const [finished, setApplyResult] = useState<ApplyResult | null>(null);
   // The answer to the one-time setup that the current run was started with.
   const [setupAnswer, setSetupAnswer] = useState<BackendSetupAnswer>();
-  /** The runs of this window with a yes to the one-time setup. The engine's history does not name it. */
+  /** The runs of this window whose one-time setup ran, or failed and may have left a part. The engine's history does not name it. */
   const oneTimeSetups = useRef(new Set<string>());
   // After a no to it, the settings of an app that needs it stay behind with that app, as asked.
   const declined = useMemo(() => {
@@ -754,7 +754,7 @@ export function SetupFlow({
     setStop(null);
     try {
       const result = await runSetup(options);
-      if (backendSetup === 'consent' && result.stateRunId) oneTimeSetups.current.add(result.stateRunId);
+      if (backendSetup === 'consent' && result.stateRunId && ['none', 'failed'].includes(readBackendSetup(result.warnings).state)) oneTimeSetups.current.add(result.stateRunId);
       setApplyResult({ ...result, scope, settingsStayedOff: !choices.restores && settings.some(({ works }) => works) });
       // What came after the covered result came before this one.
       setBehind((before) => (result.dryRun && before ? { ...before, since: since ?? before.since } : null));

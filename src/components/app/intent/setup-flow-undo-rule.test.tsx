@@ -317,11 +317,13 @@ describe('a run with the one-time setup of a package manager', () => {
   const ONE_WAITS: Run = { apps: { Reader: 'installed', Player: 'waits' } };
   const DECLINE = 'Install 1 without a password';
 
-  it.each<[string, string | undefined, string, number]>([
-    ['said yes', undefined, 'The apps are back to how they were', 1],
-    ['said no', DECLINE, 'Back to how it was', 0],
-  ])('says after the undo that the setup stays only when the person %s', async (_, start, heading, times) => {
-    await setUp([ONE_WAITS], { start });
+  it.each<[string, string | undefined, string | undefined, string, number]>([
+    ['ran', undefined, undefined, 'The apps are back to how they were', 1],
+    ['failed and may have left a part', undefined, 'failed', 'The apps are back to how they were', 1],
+    ['was cancelled at the password', undefined, 'cancelled', 'Back to how it was', 0],
+    ['got a no', DECLINE, undefined, 'Back to how it was', 0],
+  ])('says after the undo what stays of a setup that %s', async (_, start, code, heading, times) => {
+    await setUp([{ ...ONE_WAITS, ...(code ? { warnings: oneTimeSetup(code) } : {}) }], { start });
     await isResult('Undo');
     await press('Undo');
     await pressUndo();
@@ -329,7 +331,7 @@ describe('a run with the one-time setup of a package manager', () => {
     expect(screen.queryAllByText(STAYS)).toHaveLength(times);
   });
 
-  it('says it of the run with the yes, and not of the one before it', async () => {
+  it('says it of the run with the setup, and not of the one before it', async () => {
     await setUp([ONE_WAITS, PLAYER], { start: DECLINE });
     await press('Set up and install');
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Set up and install' })).toBeNull());

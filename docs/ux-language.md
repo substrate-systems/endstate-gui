@@ -54,7 +54,7 @@ The first one that fits is the title:
 - Nothing was undone (no answer shows that something went back)
 - Partly undone (something went back, and not every entry of the run that was asked for is reported as put back or left untouched, a part did not run, the engine gave a warning or a note that can speak of something left, or files of Home Manager stay)
 - The settings are back (the undo was only about the settings, and none of the above: its apps stay)
-- The apps are back to how they were (none of the above, and nothing says whether the setup also put back settings or files, or something can stay that no undo takes back: a part that a package manager added along with an app, a folder that holds other files by now, or the one-time setup that the person said yes to in this run: “What the one-time setup put on this computer stays.”)
+- The apps are back to how they were (none of the above, and nothing says whether the setup also put back settings or files, or something can stay that no undo takes back: a part that a package manager added along with an app, a folder that holds other files by now, or what the one-time setup of this run put here: “What the one-time setup put on this computer stays.” After a restart Endstate does not know that)
 - Back to how it was (something went back, and none of the above)
 
 ## Rules

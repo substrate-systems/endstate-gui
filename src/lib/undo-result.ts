@@ -34,7 +34,7 @@ export interface UndoAnswers {
   runId?: string | null;
   /** The run's own result says that it activated a Home Manager configuration, which no undo of a run takes back. */
   homeManager?: boolean;
-  /** The person said yes to the one-time setup of a package manager in this run. No answer of an undo names it, and no undo takes it back. */
+  /** The run's own result says that the one-time setup of a package manager ran, or may have left a part. No undo takes it back or names it. */
   oneTimeSetup?: boolean;
   onWindows?: boolean;
   /** Names a setup by its run, for a screen that does not name the setup of `runId` itself. */
@@ -239,7 +239,7 @@ export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, o
   );
   const title = failed ? 'Undo ran into a problem' : !changed ? 'Nothing was undone' : partly || homeManager ? 'Partly undone' // the files of Home Manager always stay
     // The other part of the setup stays, or can.
-    : apps === undefined || (!apps && !isWhole) ? 'The settings are back' : (apps && !settings) || !isWhole || oneTimeSetup ? 'The apps are back to how they were' : 'Back to how it was';
+    : apps === undefined || (!apps && (!isWhole || oneTimeSetup)) ? 'The settings are back' : (apps && !settings) || !isWhole || oneTimeSetup ? 'The apps are back to how they were' : 'Back to how it was';
   // Both commands can name the same interrupted restore.
   const once = facts.filter(({ text, notes }, at) => !!notes?.length || facts.findIndex((fact) => fact.text === text) === at);
   return { title, changed, facts: once, removed, apps: appsPart, settings: settingsPart, unfinished };
