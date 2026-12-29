@@ -219,7 +219,8 @@ export function TileMotion({ area, keys, places, shape, looks = [], turns = [], 
 
   const busy = looks.indexOf('busy');
   const ring = useRef({ x: 0, y: 0, isShown: false });
-  const now = busy < 0 ? ring.current : { x: places[busy].x + inset, y: places[busy].y };
+  // Without an app at work it fades where it was, but not below the last row: there it would make the apps scroll further.
+  const now = busy < 0 ? { x: ring.current.x, y: Math.min(ring.current.y, places[places.length - 1]?.y ?? 0) } : { x: places[busy].x + inset, y: places[busy].y };
   // It goes from app to app. Where none had it, it comes in its place.
   const goes = ring.current.isShown && busy >= 0;
   useLayoutEffect(() => { ring.current = { x: now.x, y: now.y, isShown: busy >= 0 }; });

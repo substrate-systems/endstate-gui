@@ -14,7 +14,7 @@ export const CHOSEN = 'shadow-[0_0_0_3px_hsl(var(--background)),0_0_0_6px_hsl(va
 
 const LOOKS: Partial<Record<Look, string>> = {
   out: 'opacity-35 grayscale',
-  wait: 'opacity-[.28]',
+  wait: 'opacity-30 saturate-[.3]',
   busy: 'scale-110',
   // It goes at once, because it is on its way to another place already.
   ghost: 'scale-50 opacity-[.09] !duration-vanish',
@@ -23,8 +23,8 @@ const LOOKS: Partial<Record<Look, string>> = {
 /** A ring is an element of its own: its opacity costs nothing, and a shadow that changes is drawn anew in each frame. */
 export const Ring = ({ shadow }: { shadow: string }) => <span className={cn('absolute inset-0 animate-ring rounded-[24%] motion-reduce:animate-none', shadow)} />;
 
-/** An icon that changes does so slowly. One of many waits for its turn, see `tile-motion.tsx`. */
-export const SLOWLY = 'transition-[opacity,transform] duration-state ease-soft [transition-delay:var(--late,0ms)] motion-reduce:transition-none';
+/** An icon that changes does so slowly. One of many waits for its turn, see `tile-motion.tsx`. Its colour comes in one step then, because a filter that changes is drawn anew in each frame. */
+export const SLOWLY = 'transition-[opacity,transform,filter] [transition-duration:theme(transitionDuration.state),theme(transitionDuration.state),0s] ease-soft [transition-delay:var(--late,0ms)] motion-reduce:transition-none';
 
 function Mark({ look, size }: { look: Look; size: number }) {
   if (look !== 'done' && look !== 'bad') return null;

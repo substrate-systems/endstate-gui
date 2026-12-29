@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
+import { GoButton, SideButton, StaysInRow, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { appCount, askingRows, countRows, headingOf, isInRun, isLookedFor, isOpen, startLabelOf, type OtherWork, type SetupRow } from './rows';
 import { AppsHeading, SetupApps, useAppsView, type AppsAtWork } from './setup-apps';
@@ -106,7 +106,7 @@ export function SetupBoard(props: SetupBoardProps) {
         {replace > 1 && <Button variant="ghost" className="rounded-full" onClick={onChoices} disabled={busy}>See them in one list</Button>}
         {replace === 0 && licences > 0 && <ChoiceButton onClick={() => onWalk('licence')} disabled={busy}>{licences === 1 ? 'Look at 1 licence' : `Look at ${licences} licences`}</ChoiceButton>}
         {!canGo && replace + licences === 0 && look > 0 && <ChoiceButton onClick={() => apps.set({ filter: 'look', view: 'list' })} disabled={busy}>{look === 1 ? 'Look at 1 app' : `Look at ${look} apps`}</ChoiceButton>}
-        {about && <div className="flex justify-center lg:basis-full">{about}</div>}
+        {about && <StaysInRow>{about}</StaysInRow>}
       </StepButtons>
     </Column>
   );

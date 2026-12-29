@@ -8,7 +8,7 @@ import type { SaveContents } from '@/lib/save-contents';
 import { settingsKind } from '@/lib/settings-kind';
 import { plainName } from '@/lib/setup-text';
 import type { BoardItem } from '../board/item';
-import { Legend, StepButtons } from '../board/parts';
+import { Legend, StaysInRow, StepButtons } from '../board/parts';
 import { needsSetup, type AppRow } from './app-rows';
 import { appCount, boardItem, isInRun } from './rows';
 import type { BoardWork } from './setup-board';
@@ -77,7 +77,7 @@ export function lookingWork({ sub, contents, events, waitsFor, about }: LookingA
         <StepButtons>
           {/* As large as the button that comes here. Its words are no text of the page. */}
           <span aria-hidden="true" data-label={`Install ${appCount(total)}`} className="invisible inline-flex h-11 px-7 text-[16px] font-semibold before:content-[attr(data-label)] lg:h-12" />
-          {about && <div className="flex justify-center lg:basis-full">{about}</div>}
+          {about && <StaysInRow>{about}</StaysInRow>}
         </StepButtons>
       </>
     ),
