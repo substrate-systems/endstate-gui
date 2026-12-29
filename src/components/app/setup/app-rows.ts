@@ -16,7 +16,7 @@ import { waitsForSetup, type AppBox } from '@/lib/setup-choices';
 import type { SettingsLine, SetupAnswer, SetupScreen } from '@/lib/setup-look';
 import { cannotSeeWhether, engineNote, programIdentity, programNames, NEEDS_SETUP, skippedReason } from '@/lib/setup-reasons';
 import { appDifference, type AppLine } from '@/lib/setup-rows';
-import { asLine, oneLine, plainName, quotedName, withQuotedTexts } from '@/lib/setup-text';
+import { asLine, briefNames, oneLine, plainName, quotedName, withQuotedTexts } from '@/lib/setup-text';
 import { NO_REASON } from '@/lib/engine-sentence';
 import { LEAVE_OUT, type SetupChoice, type SetupGroup, type SetupLine, type SetupOption, type SetupRow, TAKE_BACK } from './rows';
 import { ownEntry } from '@/lib/own-entry';
@@ -247,7 +247,7 @@ export const setupIn = ({ state }: SetupScreen['backendSetup'], canAsk = true): 
 
 /** Every app of the setup once. A row that the engine made for settings is no app. */
 export function appRows({ screen, setup, answer, matches, looks, system, restores, live }: AppRowsInput): AppRow[] {
-  const names = programNames(answer.actions);
+  const programs = programNames(answer.actions);
   const seen = new Map<string, number>();
 
   /** The answer comes first, then the save, then what Endstate knows of the apps on this computer. */
@@ -267,7 +267,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     const { mapping } = row;
     const saved = ownEntry(matches, mapping?.sourceId);
     const said = row.status === 'skipped' ? skippedReason(row, answer.actions, setup !== 'none') : [];
-    const question = matches ? questionOf(row, name, saved, system, engineNote(row, names)) : undefined;
+    const question = matches ? questionOf(row, name, saved, system, engineNote(row, programs)) : undefined;
     const home = groupOf(row, box, question, setup);
     const waits = entriesOf(row).some(waitsForYes);
     const isOff = !!box && !box.ticked;
@@ -332,7 +332,9 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     const choice = question && question.choice.chosen !== null && question.choice.chosen !== LEAVE_OUT ? question.choice : undefined;
     return { key: count === 1 ? row.id : `${row.id} ${count}`, action: row, name, group, home: 'replace', sourceId: lead.mapping?.sourceId, ...lookOfRow(row, name), lines: [], ...(choice ? { choice } : {}) };
   };
-  return screen.blocks.flatMap((block) => block.filter(({ row }) => !row.standsFor).map((line) => rowOf(line, block[0])));
+  const rows = screen.blocks.flatMap((block) => block.filter(({ row }) => !row.standsFor).map((line) => rowOf(line, block[0])));
+  const names = briefNames(rows.map(({ name }) => name));
+  return rows.map((row, at) => (names[at] === row.name ? row : { ...row, name: names[at], ...(row.choice ? { choice: { ...row.choice, options: row.choice.options.map((option) => (option.name === row.name ? { ...option, name: names[at] } : option)) } } : {}) }));
 }
 
 /** The address of a page as it opens. The button names its host, so both have to come from one reading of what the setup wrote. */

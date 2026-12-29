@@ -19,7 +19,7 @@ import { fitAdvice, knownReason, nextStep, reasonText } from '@/lib/setup-reason
 import { warningWords } from '@/lib/engine-warnings';
 export { heldFile } from '@/lib/engine-warnings';
 import { appBlocks } from '@/lib/setup-rows';
-import { adviceBeforeCommand, asLine, oneLine, plainSentences, quotedName, withQuotedTexts } from '@/lib/setup-text';
+import { adviceBeforeCommand, asLine, briefName, oneLine, plainSentences, quotedName, withQuotedTexts } from '@/lib/setup-text';
 import { appRows, type AppRow } from './app-rows';
 import { isInRun } from './rows';
 import type { RunRow, RunState } from './setup-progress';
@@ -561,7 +561,10 @@ export function resultRows(before: readonly AppRow[], answer: SetupAnswer, run: 
   // The name that the person saw stays, also when only the look had it.
   const isSame = (a: ApplyAction, b: ApplyAction) => a.id === b.id && a.ref === b.ref;
   const beforeOf = ({ action }: AppRow) => before.find((row) => isSame(row.action, action));
-  const nameOf = (row: AppRow) => (row.name === row.action.id && beforeOf(row)?.name) || row.name;
+  const nameOf = (row: AppRow) => {
+    const saw = beforeOf(row)?.name;
+    return saw && (row.name === row.action.id || briefName(saw) === briefName(row.name)) ? saw : row.name;
+  };
   const comes = new Set(before.filter(isInRun).flatMap(({ action }) => entriesOf(action).map(({ id }) => id)));
 
   const ran = appRows({

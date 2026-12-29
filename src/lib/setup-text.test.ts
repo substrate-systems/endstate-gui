@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adviceBeforeCommand, adviceText, asLine, labelled, oneLine, plainName, quotedId, quotedName, shortName, withoutCommands } from './setup-text';
+import { adviceBeforeCommand, adviceText, asLine, labelled, oneLine, plainName, quotedId, quotedName, shortName, withoutCommands, briefNames } from './setup-text';
 
 describe('oneLine', () => {
   it('puts a text on one line without control or direction characters', () => {
@@ -127,5 +127,17 @@ describe('the stops of a line', () => {
     ['', ''],
   ])('%s', (text, line) => {
     expect(asLine(text)).toBe(line);
+  });
+});
+
+describe('the name of an app in brief', () => {
+  it.each([
+    ['7-Zip 25.01 (x64)', '7-Zip'], ['Notepad++ (64-bit x64)', 'Notepad++'], ['Mozilla Firefox (x64 en-GB)', 'Mozilla Firefox'], ['foobar2000 v2.25.2 (x64)', 'foobar2000'],
+    ['SyncTrayzor (x64) version 2.2.0.0', 'SyncTrayzor'], ['DBeaver 26.2.0 (current user)', 'DBeaver'], ['PowerShell 7.6.11.0-x64', 'PowerShell'], ['PowerToys (Preview) x64', 'PowerToys (Preview)'],
+    ['Microsoft 365', 'Microsoft 365'], ['Java 8 Update 401', 'Java 8 Update 401'], ['Paint 3D', 'Paint 3D'], ['4.0', '4.0'], ['x64', 'x64'],
+  ])('%s is %s', (name, brief) => expect(briefNames([name])).toEqual([brief]));
+
+  it('stays in full where two apps would then have one name', () => {
+    expect(briefNames(['Python 3.12.10', 'Python 3.11.9', 'GIMP 3.2.4', 'Editor', 'Editor (User)'])).toEqual(['Python 3.12.10', 'Python 3.11.9', 'GIMP', 'Editor', 'Editor (User)']);
   });
 });
