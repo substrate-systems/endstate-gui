@@ -38,9 +38,10 @@ function run() {
   events.keystroke(`${root}/shots/small.endstate`); delay(1);
   events.keyCode(36); delay(2);
   look('2-file-dialog', 1);
-  events.keyCode(36);
+  events.keyCode(36); delay(4);
+  press('Just opened');
   look('3-plan', 40);
   press('Install'); look('4-running', 4); look('5-result', 90);
   press('Undo'); look('6-undo', 15);
-  press('Undo'); look('7-undone', 60);
+  press('Undo'); press('Remove'); look('7-undone', 60);
 }
