@@ -758,11 +758,14 @@ describe('a run does what the screen shows at the press', () => {
     // those about an answer that no engine of today gives, the two about files of an app that the save does not have, and
     // the two about settings that go first or that cannot be put back here. Those about a file that the engine holds back
     // are in `App.setup-own-files.test.tsx` too, and those about a first start in `App.setup-versions.test.tsx`. That all
-    // apps can be ticked at once when only the files of the setup are is rare by chance: walk 70049 has it.
+    // apps can be ticked at once when only the files of the setup are is rare by chance: walk 70049 has it. The setups
+    // of these walks have too few apps for the two headings about most of them: they are in `components/app/setup/rows.test.ts`.
     expect(SENTENCES.filter((sentence) => !readSentences.has(sentence)).map(({ where, says }) => `${where}: ${says}`)).toEqual([
       'app: In place of “{name}”',
       'app: Comes without something the original had',
       'heading: Some settings of {name} are ready',
+      'heading: Most apps are already here',
+      'heading: Almost every app is already here',
       'line: Endstate did not say how some settings ended',
       'settings: {settings} {comes|come} back from the save of {day}',
       'settings: Some settings of {name} come along',
