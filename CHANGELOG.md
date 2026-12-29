@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.23.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.22.0...gui-v3.23.0) (2026-12-29)
+
+
+### Features
+
+* **setup:** keep the apps in sight, move calmly and undo one run at a time ([#310](https://github.com/substrate-systems/endstate-gui/issues/310)) ([18a211f](https://github.com/substrate-systems/endstate-gui/commit/18a211f8e2589e167a220422f7e6afcfa03ba4eb))
+
 ## [3.22.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.21.0...gui-v3.22.0) (2026-12-28)
 
 
