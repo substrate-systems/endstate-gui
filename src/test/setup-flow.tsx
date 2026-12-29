@@ -15,12 +15,17 @@ export const pageStands = () => waitFor(() => expect(document.querySelector('[ar
 export const startButton = () => screen.findByTestId('setup-flow-apply');
 export const install = async () => userEvent.click(await startButton());
 
-export const settingsSwitch = () => screen.findByRole('switch', { name: 'Bring the settings' });
+/** The switch of the settings. Its name says how many come back. */
+export const SETTINGS_SWITCH = /^Bring back /;
+export const settingsSwitch = () => screen.findByRole('switch', { name: SETTINGS_SWITCH });
 /** Turns the settings on or off, which looks at this computer again. */
 export const bringSettings = async () => { await userEvent.click(await settingsSwitch()); await startButton(); await pageStands(); };
 
-/** Opens the details behind one line about the setup, for example its settings. */
-export const openPart = (text: RegExp) => press(new RegExp(`^See them: .*${text.source}`, text.flags));
+/** The box of a part of the setup, with its switch and all that it says. */
+export const boxOf = (title: string | RegExp) => screen.getByText(title).closest<HTMLElement>('[data-part]')!;
+
+/** Opens the details behind one line or box of the setup, for example its settings. */
+export const openPart = (text: RegExp) => press(new RegExp(`^See (?:them|the settings|the files|the places): .*${text.source}`, text.flags));
 export const closeDialog = () => userEvent.keyboard('{Escape}');
 
 /** Every app with its name, and with its tick. */
@@ -80,8 +85,8 @@ export const factsOf = (name: string) => Array.from(rowOf(name).querySelectorAll
   .filter((line) => !line.querySelector('span.block') && !line.closest('[aria-hidden]')).flatMap((line) => line.textContent!.split('\n')).filter(Boolean);
 /** Takes the tick of apps away, or gives it back. */
 export const tick = async (...names: string[]) => { for (const name of names) await userEvent.click(tickOf(name)!); };
-/** The line of the settings. A note of the engine can be about settings too, and has a button of its own. */
-export const SETTINGS_LINE = /^See them: (?!Endstate |Some settings\b.* do not come along).*settings?\b/i;
+/** The button for the settings. A note of the engine can be about settings too, and has a button of its own. */
+export const SETTINGS_LINE = /^See the settings: |^See them: (?!Endstate |Some settings\b.* do not come along).*settings?\b/i;
 /** Opens the list of the settings, where each has its own tick. */
 export const openSettings = () => press(SETTINGS_LINE);
 /** Does something in the list of the settings, and closes it. */
@@ -94,8 +99,10 @@ export async function inSettings<T>(act: () => T | Promise<T>): Promise<T> {
 /** The settings in the list, with their ticks. One without a tick cannot come. */
 export const settingTicks = () => inSettings(() => Object.fromEntries(screen.getAllByRole('checkbox').map((box) => [box.closest('div')!.textContent, (box as HTMLButtonElement).dataset.state === 'checked'])));
 
-/** Does one of the things that a person can do with the file of the open save. */
-export async function aboutSave(action: string) {
-  await userEvent.click(await screen.findByRole('button', { name: 'About this save' }));
-  await userEvent.click(await screen.findByRole('button', { name: action }));
+/** Opens the card of a save, from its row in the list. `key` is the name of its file. */
+export async function openAbout(key: string): Promise<HTMLElement> {
+  await userEvent.click(within(screen.getByTestId(`profile-card-${key}`)).getByRole('button', { name: /^About / }));
+  return screen.findByRole('dialog');
 }
+/** Does one of the things that a person can do with the file of a save. */
+export const aboutSave = async (key: string, action: string) => userEvent.click(within(await openAbout(key)).getByRole('button', { name: action }));

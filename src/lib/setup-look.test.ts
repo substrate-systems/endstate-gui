@@ -89,7 +89,7 @@ describe('the screen of a look', () => {
   });
 
   it('promises a full undo only when Undo brings back what the run has', () => {
-    const FULL = 'Yours are kept, so you can undo it.';
+    const FULL = 'Yours are kept for undo.';
     const home: FakeSetup = { ...setup, modules: [{ id: 'apps.notes', owners: ['notes'], home: true }], own: [{ type: 'home-manager', source: './home' }] };
     const whole = fakeLook(home);
     expect(setupScreen(whole, choose(whole, {})).undo).toEqual({ sentence: FULL, rows: [] });

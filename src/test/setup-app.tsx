@@ -11,7 +11,7 @@ import { capabilitiesOf, listOf, type FakeSetup } from './fake-setup-engine';
 import type { Computer } from './save-engine/stand-in';
 import { engineAnswer } from './stand-in-engine';
 import { renderWithProviders, screen, within } from './test-utils';
-import { isTickOf, pageStands } from './setup-flow';
+import { isTickOf, pageStands, SETTINGS_SWITCH } from './setup-flow';
 
 export const PROFILE = '/test/profiles/fresh-pc.jsonc';
 
@@ -137,7 +137,7 @@ export async function openSetup(App: ComponentType, { looks = true } = {}) {
 export type User = Awaited<ReturnType<typeof openSetup>>;
 
 export async function switchSettingsOn(user: User) {
-  await user.click(await screen.findByRole('switch', { name: 'Bring the settings' }));
+  await user.click(await screen.findByRole('switch', { name: SETTINGS_SWITCH }));
   await looked();
 }
 
@@ -166,9 +166,9 @@ async function inPart<T>(user: User, name: RegExp, act: InDialog<T>): Promise<T>
   return result;
 }
 /** Opens the settings of the setup, does something there, and closes them. The notice of the one-time setup has a list of its own. */
-export const inSettings = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See them: (?!This setup |Your password|\d+ notes |.* a setup that happens once )/, act);
+export const inSettings = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See the settings: |^See them: (?!This setup |Your password|Chocolatey |\d+ notes |.* a setup that happens once )/, act);
 /** The same with the files that the setup writes itself. */
-export const inOwn = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See them: This setup (writes|checks) /, act);
+export const inOwn = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See (?:them|the files|the places): This setup (writes|checks) /, act);
 const settingsBox = (dialog: HTMLElement, name: string) => within(dialog).queryByRole('checkbox', { name: new RegExp(`^${name}`) });
 export const tickSettings = (user: User, name: string) => inSettings(user, (dialog) => user.click(settingsBox(dialog, name)!));
 export const settingsTicks = (user: User, ...names: string[]) => inSettings(user, (dialog) => names.map((name) => stateOf(settingsBox(dialog, name))));

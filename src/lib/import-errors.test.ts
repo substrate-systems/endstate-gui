@@ -8,7 +8,8 @@ describe('file names in import messages', () => {
     expect(friendlyImportError(name, new Error('413 Payload Too Large'))).toMatch(/^“work setup\.zip” is too large to open here\./);
     expect(friendlyImportError(name, new Error(''))).toBe("“work setup.zip” can’t be opened. Please try again.");
     expect(friendlyImportError(name, new Error('Zip file does not exist'))).toBe("“work setup.zip” can’t be opened: Zip file does not exist");
-    expect(unsupportedProfileFilesMessage(['notes.txt', name])).toMatch(/^“notes\.txt”, “work setup\.zip” are no setup files\. /);
+    expect(unsupportedProfileFilesMessage(['notes.txt', name])).toBe('“notes.txt”, “work setup.zip” are not saves, so nothing was opened.');
+    expect(unsupportedProfileFilesMessage([name])).toBe('“work setup.zip” is not a save, so nothing was opened.');
   });
 
   it('says what to do with saves that the app got as an address', () => {
