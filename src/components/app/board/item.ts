@@ -33,6 +33,10 @@ export interface BoardItem {
   look: Look;
   /** No app of a person, see `app-part`. */
   part?: boolean;
+  /** What the app is called through all steps, when its name changes: another app can come in its place. */
+  seat?: string;
+  /** What the person chose for it. The tile turns once when that changes. */
+  turn?: string;
   /** The tick in the list, when the person can change it there. */
   tick?: { on: boolean; label: string };
 }

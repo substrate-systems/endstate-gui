@@ -282,13 +282,16 @@ export const tickLabel = (row: SetupRow, name = quotedName(row.name)): string =>
 /** An app with those that come with it, as a person hears them. */
 export const spokenNames = ({ name, also }: { name: string; also?: ReadonlyArray<{ name: string }> }): string => [name, also?.length ? `with ${also.map((other) => quotedName(other.name)).join(', ')}` : ''].filter(Boolean).join(', ');
 
+/** The name that the app has in the save. It keeps its place on the board when another app comes for it. */
+export const seatOf = ({ replacement, name }: SetupRow): string => replacement?.original ?? name;
+
 export function boardItem(row: SetupRow): BoardItem {
   const { one, look } = GROUPS[row.group];
   // The tile says what the person needs for it, and its card says how.
   const more = row.word ?? (row.checksAgain && row.group !== 'out' ? 'Needs the administrator password' : undefined);
   const replacement = replacementText(row);
   return {
-    key: row.key, name: row.name, icon: row.icon, look,
+    key: row.key, name: row.name, seat: seatOf(row), turn: row.choice?.chosen ?? undefined, icon: row.icon, look,
     note: more ?? one.charAt(0).toUpperCase() + one.slice(1),
     iconNote: !more && replacement ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : undefined,
     spoken: [spokenNames(row), one, more && lowerFirst(more), replacement, row.less?.text].filter(Boolean).join(', '),

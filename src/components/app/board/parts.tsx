@@ -4,6 +4,12 @@ import { Button, type ButtonProps } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Pill } from '@/components/ui/pill';
 import { cn } from '@/lib/utils';
+import { useHeadingMotion } from './heading-motion';
+
+/** What comes with a new step. */
+export const ARRIVES = 'animate-arrive motion-reduce:animate-none';
+/** The same for what stands around something that is still on its way to its place. */
+export const ARRIVES_LATE = 'animate-arrive-late motion-reduce:animate-none';
 
 /**
  * The heading of a step. It takes the focus when nothing else has it, which is so after a step change
@@ -14,8 +20,9 @@ export function StepHeading({ children, sub, afterSub, step, small = false }: { 
   useEffect(() => {
     if (!document.activeElement || document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
   }, [step]);
+  const root = useHeadingMotion(step);
   return (
-    <div className="text-center">
+    <div ref={root} className="relative text-center">
       <h1 ref={heading} tabIndex={-1} className={cn('break-words font-semibold tracking-[-0.032em] outline-none', small ? 'text-[24px] leading-[1.12] lg:text-[30px] lg:leading-[1.12]' : 'text-[34px] leading-[1.12] lg:text-[46px] lg:leading-[1.12]')}>{children}</h1>
       {sub !== undefined && <p className={cn('mx-auto min-h-[1.4em] max-w-[720px] text-balance text-muted-foreground', small ? 'mt-0.5 text-[14px] leading-snug lg:mt-1 lg:text-[15px] lg:leading-snug' : 'mt-1.5 text-[15px] leading-snug lg:mt-3 lg:text-[17px] lg:leading-snug')}>{sub}</p>}
       {afterSub}
@@ -38,7 +45,7 @@ export function Tools({ search, onSearch, view, onView, children }: ToolsProps) 
   const views = [['icons', 'Icons', LayoutGrid], ['list', 'List', List]] as const;
   const field = useRef<HTMLInputElement>(null);
   return (
-    <div className="mt-3 flex items-center justify-between gap-3 lg:mt-5">
+    <div className={cn('mt-3 flex items-center justify-between gap-3 lg:mt-5', ARRIVES)}>
       <div className="relative w-full max-w-[220px]">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
@@ -109,7 +116,7 @@ export function Legend({ title, label = 'In this save', entries, chosen, onChoos
     </>
   );
   return (
-    <div role="group" aria-label={title ?? label} className="mt-2 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-[13px] lg:mt-3 lg:gap-x-3 lg:text-[15px]">
+    <div role="group" aria-label={title ?? label} className={cn('mt-2 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-[13px] lg:mt-3 lg:gap-x-3 lg:text-[15px]', ARRIVES)}>
       {title && <span className="mr-1 text-muted-foreground">{title}</span>}
       {entries.map((entry) => entry.fixed || entry.count === null ? (
         <span key={entry.id} className="inline-flex items-center gap-2 px-2.5 py-1 text-muted-foreground">{inside(entry)}</span>
@@ -146,6 +153,6 @@ SideButton.displayName = 'SideButton';
 export const StepButtons = ({ children, above, className }: { children: ReactNode; /** What a person has to have seen before they press. It is in sight whenever the buttons are. */ above?: ReactNode; className?: string }) => (
   <div data-testid="step-buttons" data-steps className={cn('sticky -bottom-4 z-10 -mb-4 mt-3 bg-background pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-3 before:h-3 before:bg-gradient-to-t before:from-background lg:-bottom-6 lg:-mb-6 lg:mt-5 lg:pb-6', className)}>
     {above && <div className="mb-2.5 space-y-1 empty:hidden lg:mb-3 lg:space-y-2">{above}</div>}
-    <div data-row className="flex flex-wrap items-center justify-center gap-2.5">{children}</div>
+    <div data-row className={cn('flex flex-wrap items-center justify-center gap-2.5', ARRIVES)}>{children}</div>
   </div>
 );

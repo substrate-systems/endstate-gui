@@ -3,6 +3,7 @@ import { ArrowUp, Check, Ellipsis, Hand, LoaderCircle, Minus, RotateCw } from 'l
 import { hasChanged, isUnchecked, type AppRow } from '@/lib/manage-known';
 import { cn } from '@/lib/utils';
 import { Face } from '../board/face';
+import { CHOSEN, Ring, SLOWLY } from '../board/picture';
 
 /**
  * Where an app is in a run that updates apps. `done`: the result says whether it needed a restart.
@@ -110,15 +111,15 @@ export const AppIcon = memo(function AppIcon({ row, size, marks = true, chosen =
     <span aria-hidden="true" className="relative block shrink-0" style={{ width: size, height: size }}>
       <span
         className={cn(
-          'block h-full w-full overflow-hidden rounded-[24%] transition duration-[450ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none',
-          waits && 'opacity-30 saturate-[.3]',
+          'block h-full w-full overflow-hidden rounded-[24%]',
+          SLOWLY,
+          waits && 'opacity-[.28]',
           gone && 'opacity-40 grayscale',
-          (run ? run === 'waits' || run === 'updating' : marks && hasChanged(row) && !gone) && 'shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_hsl(var(--phase-manage))]',
-          (chosen || picked) && 'shadow-[0_0_0_3px_hsl(var(--background)),0_0_0_6px_hsl(var(--foreground))]',
         )}
       >
         <Face name={row.name} icon={row.icon} size={size} />
       </span>
+      {chosen || picked ? <Ring shadow={CHOSEN} /> : (run ? run === 'waits' || run === 'updating' : marks && hasChanged(row) && !gone) && <Ring shadow="shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_hsl(var(--phase-manage))]" />}
       {marks && gone && <span className="absolute -inset-[3px] rounded-[26%] border-2 border-dashed border-manage" />}
       {marks && <Mark row={row} size={size} run={run} />}
       {marks && !run && row.restart === 'maybe' && <Restart size={size} />}

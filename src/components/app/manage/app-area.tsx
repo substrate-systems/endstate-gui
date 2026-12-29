@@ -52,7 +52,7 @@ const IconTile = memo(function IconTile({ row, stop, chosen, dim, size, label, r
       disabled={still || (dim && !chosen)}
       onClick={() => onOpen(row.key)}
       className={cn(
-        'group/tile absolute left-0 top-0 flex origin-top-left flex-col items-center rounded-[24%] transition-opacity duration-150 motion-reduce:transition-none',
+        'group/tile absolute left-0 top-0 flex origin-top-left flex-col items-center rounded-[24%] transition-opacity duration-touch motion-reduce:transition-none',
         FOCUS,
         label ? 'rounded-2xl' : 'hover:z-10',
         dim && !chosen && 'opacity-20',
@@ -60,7 +60,7 @@ const IconTile = memo(function IconTile({ row, stop, chosen, dim, size, label, r
       )}
       style={{ width: label ?? size, transform: `translate(${x}px, ${y}px)` }}
     >
-      <span className={cn('block transition-transform duration-150 motion-reduce:transition-none', !label && !still && 'group-hover/tile:scale-[1.14] motion-reduce:group-hover/tile:scale-100')}>
+      <span className={cn('block transition-transform duration-touch motion-reduce:transition-none', !label && !still && 'group-hover/tile:scale-[1.14] motion-reduce:group-hover/tile:scale-100')}>
         <AppIcon row={row} size={size} marks={!still} chosen={chosen} run={run} picked={picked} waits={waits} />
       </span>
       {label && <span className="mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight">{row.name}</span>}
@@ -128,7 +128,8 @@ interface AppsProps extends TileModes {
 
 export function AppIcons({ rows, shown, openKey, onOpen, coming, ...modes }: AppsProps) {
   const names = useMemo(() => rows.map(({ name }) => name), [rows]);
-  const { size, keys, area, places, label, box, frame } = useTray({ names, slots: coming?.slots });
+  const looks = rows.map((row) => (coming?.waits.has(row.key) ? 'wait' : 'plain'));
+  const { size, keys, area, places, label, box, frame, motion } = useTray({ names, looks, slots: coming?.slots });
   const reachable = shown.filter((row) => !modeOf(row, modes).out);
   const inReach = new Set(reachable.map((row) => row.key));
   return (
@@ -156,6 +157,7 @@ export function AppIcons({ rows, shown, openKey, onOpen, coming, ...modes }: App
               />
             );
           })}
+          {motion}
         </div>
       )}
     </AppArea>

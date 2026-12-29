@@ -76,7 +76,7 @@ export function Column({ children, className, tight = false, top = false, ...pro
 
   return (
     <RoomContext.Provider value={room}>
-      <div {...props} ref={outer} onFocusCapture={(event) => { last.current = event.target; off.current = null; }} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-4 pt-3 lg:pb-6 lg:pt-4', className)}>
+      <div {...props} ref={outer} onFocusCapture={(event) => { last.current = event.target; off.current = null; }} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 pb-4 pt-3 lg:pb-6 lg:pt-4', className)}>
         <div ref={column} className={cn('mx-auto w-full max-w-[940px]', !top && 'my-auto')}>{children}</div>
       </div>
     </RoomContext.Provider>

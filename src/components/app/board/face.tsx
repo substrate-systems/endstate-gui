@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { motionAllowed } from '@/lib/motion';
+import { motionAllowed, MS } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 /** The letters for an app without an icon: of its first two words, or the first two of its name. */
@@ -15,7 +15,6 @@ function hueOf(name: string): number {
   return hash % 360;
 }
 
-const CHANGE_MS = 450;
 /** Letters on a smaller picture are only dirt. */
 const LEAST_LETTERS = 20;
 
@@ -28,7 +27,7 @@ export const Face = memo(function Face({ name, icon, size }: { name: string; ico
   const changes = !!picture && !showed && motionAllowed();
   useEffect(() => {
     if (!changes) return setShowed(picture);
-    const end = setTimeout(() => setShowed(picture), CHANGE_MS);
+    const end = setTimeout(() => setShowed(picture), MS.state);
     return () => clearTimeout(end);
   }, [changes, picture]);
 

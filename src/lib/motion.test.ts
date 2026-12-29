@@ -8,6 +8,9 @@ import {
   getFadeVariants,
   DURATIONS,
   EASING,
+  leftBehind,
+  MS,
+  waveDelay,
 } from './motion';
 
 // Helper to mock matchMedia
@@ -264,5 +267,66 @@ describe('constants', () => {
     expect(EASING).toHaveProperty('easeOut');
     expect(EASING).toHaveProperty('easeIn');
     expect(EASING).toHaveProperty('easeInOut');
+  });
+});
+
+describe('waveDelay', () => {
+  it.each(['travel', 'gather', 'light', 'pack', 'flip'] as const)('lets the pictures go one after the other, in the wave "%s"', (wave) => {
+    const delays = Array.from({ length: 200 }, (_, i) => waveDelay(i, 200, wave));
+    expect(delays).toEqual([...delays].sort((a, b) => a - b));
+    expect(delays[199]).toBeGreaterThan(delays[0]);
+  });
+
+  it.each([1, 7, 40, 200, 2000])('is less than a second behind the engine with %i apps in one answer', (count) => {
+    expect(waveDelay(count - 1, count, 'light') + MS.state).toBeLessThanOrEqual(1000);
+  });
+
+  it('does not wait longer for few apps than for many', () => {
+    expect(waveDelay(3, 4, 'light')).toBeLessThan(waveDelay(199, 200, 'light'));
+  });
+});
+
+describe('leftBehind', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The browser draws only when the test says so. */
+  function drawByHand(): (frames: number) => void {
+    let waiting: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (call: FrameRequestCallback) => waiting.push(call));
+    return (frames) => {
+      for (let i = 0; i < frames; i += 1) {
+        const now = waiting;
+        waiting = [];
+        now.forEach((call) => call(0));
+      }
+    };
+  }
+
+  it('is still there for a page that a slow computer draws late', () => {
+    drawByHand();
+    vi.useFakeTimers({ toFake: ['performance', 'Date'] });
+    const memory = leftBehind<string>();
+    memory.leave('places');
+    vi.advanceTimersByTime(5000);
+    expect(memory.read()).toBe('places');
+    vi.useRealTimers();
+  });
+
+  it('is gone when other frames came in between', () => {
+    const draw = drawByHand();
+    const memory = leftBehind<string>();
+    memory.leave('places');
+    draw(30);
+    expect(memory.read()).toBeNull();
+  });
+
+  it('keeps what was said last for the whole moment', () => {
+    const draw = drawByHand();
+    const memory = leftBehind<string>();
+    memory.leave('first');
+    draw(8);
+    memory.leave('second');
+    draw(8);
+    expect(memory.read()).toBe('second');
   });
 });
