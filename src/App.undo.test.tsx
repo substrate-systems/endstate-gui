@@ -127,7 +127,7 @@ it('undoes only settings on Windows, and names the setup there too', async () =>
   expect(await screen.findByText('1 setting will be restored to how it was before your last setup (“fresh-pc”, 1m ago)')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Undo 1 setting' }));
   // On Windows no undo removes the program, so the screen says how to.
-  const titles = await screen.findAllByText('Undo finished');
+  const titles = await screen.findAllByText('The settings are back');
   expect(titles.some((title) => title.closest('[data-type="success"]'))).toBe(true);
   expect(screen.getByText('This undo does not cover apps or app preferences. To remove an app, use Windows Settings.')).toBeInTheDocument();
   await waitFor(() => expect(host.calls).toEqual([['revert', '--dry-run'], ['revert', '--dry-run'], ['revert']]));

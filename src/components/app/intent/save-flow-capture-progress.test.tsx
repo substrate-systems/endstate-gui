@@ -5,7 +5,7 @@ import { SaveFlow } from './save-flow';
 
 it('renders fallback feedback immediately and preserves an engine stage when items arrive', () => {
   const { props, rerender } = renderSave({ onStartCapture: vi.fn(() => new Promise<never>(() => {})) });
-  expect(screen.getByText('Starting capture…')).toBeInTheDocument();
+  expect(screen.getByText('Starting…')).toBeInTheDocument();
 
   rerender(
     <SaveFlow {...props} isRunning captureStage="settings" liveAppEvents={[{ app: 'Example.Notes', name: 'Notes', action: 'present', statusKey: 'present', reason: 'detected' }]} />,

@@ -2,7 +2,7 @@ import { cleanup } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, screen, userEvent, waitFor, within } from '@/test/test-utils';
 import { looks } from '@/test/fake-look';
-import { closeDialog, install, openSetup, openSettings, settingsSwitch, startButton } from '@/test/setup-flow';
+import { closeDialog, install, openSetup, openSettings, pageStands, settingsSwitch, startButton } from '@/test/setup-flow';
 import type { ApplyAction, ConfigResolution, DestinationChoices } from '@/types';
 import { SetupFlow, type SetupPreviewOptions } from './setup-flow';
 
@@ -111,8 +111,9 @@ async function walk(seed: number, steps: number) {
       await user.click(screen.getByRole('button', { name: 'Try again' }));
     }
     // After a look with a problem nothing can start, and the main button looks again.
-    await (failed === 'has a problem' ? screen.findByRole('button', { name: 'Look again' }) : startButton());
+    await (failed === 'has a problem' ? screen.findByRole('button', { name: 'Check again' }) : startButton());
     await waitFor(() => expect(screen.queryByText('Endstate looks at this computer again')).not.toBeInTheDocument());
+    await pageStands();
   };
   const look = async () => {
     await openSettings();
@@ -175,14 +176,14 @@ async function walk(seed: number, steps: number) {
       trail.push(`match: ${to}, the preview ${failed === 'none' ? 'works' : failed}`);
       await user.click(screen.getByRole('button', { name: /^Alpha, / }));
       if (to === 'open') await user.click(screen.getByRole('button', { name: 'Take this choice back' }));
-      else await user.click(screen.getByRole('radio', { name: to === 'skip' ? 'Leave it out' : to === 'part' ? 'Alpha' : 'Other Alpha' }));
+      else await user.click(screen.getByRole('radio', { name: to === 'skip' ? 'Don’t install' : to === 'part' ? 'Alpha' : 'Other Alpha' }));
       await closeDialog();
       match = to;
       await settled(failed);
       if (failed === 'has a problem') {
         await look();
         trail.push('look again');
-        await user.click(screen.getByRole('button', { name: 'Look again' }));
+        await user.click(screen.getByRole('button', { name: 'Check again' }));
         await settled('none');
       }
     } else if (kind === 5) {

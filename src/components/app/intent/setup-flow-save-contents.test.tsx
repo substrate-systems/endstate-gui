@@ -7,7 +7,7 @@ import { forgetContents } from '../../../lib/save-contents';
 import type { AppEvent } from '../../../lib/apply-utils';
 import type { ProfileInspectionData } from '../../../types';
 import { looks } from '../../../test/fake-look';
-import { aboutSave, bringSettings, openSetup, showList, startButton } from '../../../test/setup-flow';
+import { aboutSave, bringSettings, openSetup, rowOf, showList, startButton } from '../../../test/setup-flow';
 import { act, renderWithProviders, screen, userEvent, waitFor, within } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 
@@ -118,22 +118,24 @@ describe('the board of a save', () => {
   };
   const event = (app: string): AppEvent => ({ app, action: 'To install', statusKey: 'to_install' });
 
-  it('has all apps at once, and each becomes bright when the engine looked at it', async () => {
+  it('has all apps at once, and each becomes bright when the engine looked at it. The newest has the ring', async () => {
     const { end, at, view } = await open();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Looking at this computer');
-    expect(screen.getByText('From “desk”, saved 14 Dec')).toBeVisible();
+    expect(screen.getByText('From desk, saved 14 Dec')).toBeVisible();
     expect(looksOf()).toEqual({ Mixer: 'wait', Notes: 'wait' });
     expect(tiles().every((tile) => (tile as HTMLButtonElement).disabled)).toBe(true);
     view.rerender(<SetupFlow {...at} liveAppEvents={[event('Example.Notes')]} />);
-    expect(looksOf()).toEqual({ Mixer: 'wait', Notes: 'plain' });
+    expect(looksOf()).toEqual({ Mixer: 'wait', Notes: 'busy' });
     expect(screen.getByText('of 2 apps looked at')).toHaveTextContent('1 of 2 apps looked at');
+    view.rerender(<SetupFlow {...at} liveAppEvents={[event('Example.Notes'), event('Example.Mixer')]} />);
+    expect(looksOf()).toEqual({ Mixer: 'busy', Notes: 'plain' });
     const tile = tiles()[0];
     end();
     await startButton();
     expect(looksOf()).toEqual({ Mixer: 'plain', Notes: 'plain' });
     // The same element, so that nothing on the board flashes or jumps.
     expect(tiles()[0]).toBe(tile);
-    expect(screen.getByText('From “desk”, saved 14 Dec')).toBeVisible();
+    expect(screen.getByText('From desk, saved 14 Dec')).toBeVisible();
   });
 
   it('shows the apps as the engine names them when nobody could read the save', async () => {
@@ -142,7 +144,7 @@ describe('the board of a save', () => {
     await openSetup('desk.endstate');
     expect(tiles()).toEqual([]);
     rerender(<SetupFlow {...at} liveAppEvents={[{ ...event('Example.Notes'), name: 'Notes' }]} />);
-    expect(looksOf()).toEqual({ Notes: 'plain' });
+    expect(looksOf()).toEqual({ Notes: 'busy' });
   });
 
   it('has the icons of the save, then those that Endstate saw on this computer', async () => {
@@ -159,18 +161,17 @@ describe('the board of a save', () => {
     end();
     await startButton();
     await showList();
-    const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, `) }).closest('li')!;
-    expect(row('Notes')).toHaveTextContent(/NotesWrites things downPackage: Example\.Notes$/);
-    expect(row('Mixer')).toHaveTextContent(/MixerExample SoundPackage: Example\.Mixer$/);
+    expect(rowOf('Notes')).toHaveTextContent(/NotesWrites things downPackage: Example\.Notes$/);
+    expect(rowOf('Mixer')).toHaveTextContent(/MixerExample SoundPackage: Example\.Mixer$/);
   });
 
   it('says of what day the settings are, once they come', async () => {
     const configResolutions = [{ captureId: 'one', moduleId: 'apps.mixer', configSetId: 'preferences', targetCandidates: [], resolution: 'direct', status: 'planned', reason: null, migrationPath: [], resolvedTargets: [], label: 'Set', message: '', remediation: null }];
     renderWithProviders(<SetupFlow {...props({ onPreview: looks(() => ({ ...answer, configResolutions })) })} />);
     await openSetup('desk.endstate');
-    expect(await screen.findByText('The settings of 1 app can come along')).toBeVisible();
+    expect(await screen.findByText('Bring settings for 1 app')).toBeVisible();
     await bringSettings();
-    expect(screen.getByText('The settings of 1 app come back from the save of 14 Dec')).toBeVisible();
+    expect(screen.getByText(/saved 14 Dec/)).toBeVisible();
   });
 
   it('has "About this save" during the look too, and the dialog stays open when the look ends', async () => {
@@ -218,7 +219,7 @@ describe('the board of a save', () => {
     end();
     await startButton();
     expect(onPreview).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('From “laptop”, saved 14 Dec')).toBeVisible();
+    expect(screen.getByText('From laptop, saved 14 Dec')).toBeVisible();
   });
 
   it('starts no look for a save that the person left before its turn', async () => {

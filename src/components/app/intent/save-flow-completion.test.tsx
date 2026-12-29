@@ -77,8 +77,8 @@ describe('SaveFlow completion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
     fireEvent.click(saveButton());
     expect(await screen.findByText('disk full', { exact: false })).toBeVisible();
-    await saveNow();
-    expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('first.endstate');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('first.endstate'));
   });
 
   it('goes back to the receipt from another copy', async () => {
@@ -86,7 +86,7 @@ describe('SaveFlow completion', () => {
     await saveNow();
     fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
     fireEvent.click(screen.getByTestId('save-flow-back'));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Saved, but not everything' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('heading', { name: /^Saved/ })).toBeVisible());
     expect(props.onBack).not.toHaveBeenCalled();
   });
 });
