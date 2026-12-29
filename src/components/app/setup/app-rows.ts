@@ -8,7 +8,7 @@ import { administratorStep, isSystemPackageReason, needsAdministrator, waitsForA
 import { formatAppIdentity } from '@/lib/app-identity';
 import { isPart } from '@/lib/app-part';
 import { iconOf } from '@/lib/known-apps';
-import { lookOf, type AppLook } from '@/lib/save-contents';
+import { descriptionOf, lookOf, type AppLook } from '@/lib/app-look';
 import { entriesOf, entriesOfApp, modulesOf, networkPlaceOf, waitsForYes, THIS_APP_TEXT } from '@/lib/join-apps';
 import { isPlainSet } from '@/lib/plain-files';
 import { appModuleKey } from '@/lib/settings-kind';
@@ -16,7 +16,8 @@ import { waitsForSetup, type AppBox } from '@/lib/setup-choices';
 import type { SettingsLine, SetupAnswer, SetupScreen } from '@/lib/setup-look';
 import { cannotSeeWhether, engineNote, programIdentity, programNames, NEEDS_SETUP, skippedReason } from '@/lib/setup-reasons';
 import { appDifference, type AppLine } from '@/lib/setup-rows';
-import { asLine, oneLine, plainName, quotedName, withQuotedTexts } from '@/lib/setup-text';
+import { asLine, briefNames, oneLine, plainName, quotedName, withQuotedTexts } from '@/lib/setup-text';
+import { NO_REASON } from '@/lib/engine-sentence';
 import { LEAVE_OUT, type SetupChoice, type SetupGroup, type SetupLine, type SetupOption, type SetupRow, TAKE_BACK } from './rows';
 import { ownEntry } from '@/lib/own-entry';
 
@@ -50,6 +51,14 @@ const factsOf = (facts: MappingFacts | undefined): Partial<SetupOption> => ({
   todo: oneLine(facts?.do) || undefined, risk: oneLine(facts?.risk) || undefined,
 });
 
+/** The question of the engine for an app whose name is all that fits. It has no field for that. */
+const BY_NAME = /^Is this the app that you had\? */;
+
+/** A part of the app, or the app from another place, has the picture that the app itself has. */
+const withPicture = (choice: SetupChoice, icon: string | undefined): SetupChoice => (!icon ? choice : {
+  ...choice, options: choice.options.map((option) => (!option.icon && (option.same || option.part || option.licence) ? { ...option, icon } : option)),
+});
+
 /** What a person can choose for an app, and the question that it answers. */
 interface Question { group: 'replace' | 'licence' | 'self' | 'out'; choice: SetupChoice }
 
@@ -57,8 +66,12 @@ function questionOf(row: ApplyAction, name: string, saved: DestinationChoice | u
   const { mapping } = row;
   if (!mapping?.sourceId) return undefined;
   const code = mapping.reason ?? row.reason;
+  // The save has no package for it, so an offer of the app itself comes with the reason to ask.
+  const doubts = ({ sameApp, note: why }: { sameApp?: boolean; note?: string }) => code === 'no_package_identity' && !!sameApp && !!oneLine(why);
   const options: SetupOption[] = (mapping.suggestions ?? []).map((other) => ({
-    id: `${OTHER}${other.id}`, name: oneLine(other.name) || other.id, note: oneLine(other.note) || undefined,
+    id: `${OTHER}${other.id}`, name: oneLine(other.name) || other.id,
+    icon: lookOf(other).icon ?? iconOf({ refs: other.install?.ref ? [other.install.ref] : [], name: oneLine(other.name) }),
+    ...(doubts(other) ? { doubt: oneLine(oneLine(other.note).replace(BY_NAME, '')), ...(BY_NAME.test(oneLine(other.note)) ? { byName: true } : {}) } : { note: oneLine(other.note) || undefined }),
     ...factsOf(other.facts), ...(other.sameApp ? { same: true } : {}), ...(other.installed ? { here: true } : needsAdministrator(other.install) ? { administrator: true } : {}),
   }));
   const isLeftOut = !!saved && 'skip' in saved;
@@ -71,14 +84,15 @@ function questionOf(row: ApplyAction, name: string, saved: DestinationChoice | u
     return { group: 'licence', choice: { title: 'Not open source', options: [licence], chosen: isAllowed(saved, 'allowUnfree') ? ALLOW_LICENCE : null } };
   }
   if (code === 'excluded_by_profile' && options.length === 0) {
-    return { group: 'out', choice: { title: 'You left it out', options: [{ id: TAKE_BACK, name }], chosen: LEAVE_OUT } };
+    return { group: 'out', choice: { title: 'You turned it off', options: [{ id: TAKE_BACK, name }], chosen: LEAVE_OUT } };
   }
   const asks = hasPart || isLeftOut || !!taken || (row.status === 'skipped' && options.length > 0);
   if (!asks || options.length === 0) return undefined;
   const chosen = isLeftOut ? LEAVE_OUT : taken && options.some(({ id }) => id === taken) ? taken : isAllowed(saved, 'allowLossy') ? ALLOW_PART : null;
   const title = code === 'alternative_not_available' ? 'What you chose before is not there any more'
     : hasPart ? `Only part of it runs on ${system}`
-      : options.every(({ same }) => same) ? 'It’s the same app' : `It doesn’t run on ${system}`;
+      : options.some(({ byName }) => byName) ? (options.length === 1 ? 'Is this the app that you had?' : 'Is one of these the app that you had?')
+        : options.every(({ same }) => same) ? 'It’s the same app' : `It doesn’t run on ${system} by itself`;
   // While another choice stands, the engine does not say what the app itself would do here.
   const canTakeBack = chosen !== null && !hasPart;
   return { group: mapping.outcome === 'elsewhere' && chosen === null ? 'self' : 'replace', choice: { title, options, chosen, ...(canTakeBack ? { canTakeBack } : {}) } };
@@ -233,7 +247,7 @@ export const setupIn = ({ state }: SetupScreen['backendSetup'], canAsk = true): 
 
 /** Every app of the setup once. A row that the engine made for settings is no app. */
 export function appRows({ screen, setup, answer, matches, looks, system, restores, live }: AppRowsInput): AppRow[] {
-  const names = programNames(answer.actions);
+  const programs = programNames(answer.actions);
   const seen = new Map<string, number>();
 
   /** The answer comes first, then the save, then what Endstate knows of the apps on this computer. */
@@ -242,7 +256,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     const said = lookOf(row);
     const saved = looks?.(refs, name);
     return {
-      icon: said.icon ?? saved?.icon ?? iconOf({ refs, name }), maker: said.maker ?? saved?.maker, description: said.description ?? saved?.description,
+      icon: said.icon ?? saved?.icon ?? iconOf({ refs, name }), maker: said.maker ?? saved?.maker, ...descriptionOf(said, saved),
       ...(said.part || saved?.part || isPart(undefined, name, ...refs) ? { part: true } : {}),
     };
   };
@@ -253,7 +267,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     const { mapping } = row;
     const saved = ownEntry(matches, mapping?.sourceId);
     const said = row.status === 'skipped' ? skippedReason(row, answer.actions, setup !== 'none') : [];
-    const question = matches ? questionOf(row, name, saved, system, engineNote(row, names)) : undefined;
+    const question = matches ? questionOf(row, name, saved, system, engineNote(row, programs)) : undefined;
     const home = groupOf(row, box, question, setup);
     const waits = entriesOf(row).some(waitsForYes);
     const isOff = !!box && !box.ticked;
@@ -271,7 +285,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     const why = !isAsked ? said : isSystemPackageReason(mapping?.reason ?? row.reason ?? undefined) ? said.slice(0, 1) : [];
     const note = [
       // The step says the reason itself, at the end, where its command follows.
-      ...why.slice(step ? 1 : 0).filter((text) => !isBehindSetup || text !== NEEDS_SETUP),
+      ...why.slice(step ? 1 : 0).filter((text) => (!isBehindSetup || text !== NEEDS_SETUP) && !(home === 'self' && text === NO_REASON && (mapping?.facts?.do || row.manual?.instructions))),
       ...(home === 'self' ? [oneLine(mapping?.facts?.do), plainName(row.manual?.instructions) && `The setup says: ${quotedName(row.manual?.instructions)}`] : []),
       ...(goesWith(first, row)),
       step?.text,
@@ -280,9 +294,10 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     // Everything else that the run asks for shows its tick, also when it cannot come yet.
     const canTick = home === 'look' || (home === 'here' ? !!box && (isOff || !box.startsTicked) : isOff || !question);
     const also = (row.carried ?? []).map((carried) => carriedRow(carried, group));
+    const look = lookOfRow(row, name);
     return {
       key: count === 1 ? row.id : `${row.id} ${count}`,
-      action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId, ...lookOfRow(row, name),
+      action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId, ...look,
       ...((group === 'ready' || group === 'here' || (live && row.addedOnFailure)) && appDifference(row, answer.savedApps, live)),
       what: oneLine(mapping?.facts?.what) || undefined,
       word: row.thisApp ? THIS_APP_TEXT.replace(/\.$/, '') : isBehindSetup && home === 'ready' ? 'Needs the one-time setup first'
@@ -297,10 +312,11 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
       ],
       settings: settingsWord(row, answer, screen.settings, restores),
       ticked: showsBox && canTick ? !isOff : undefined,
-      choice: question?.choice,
+      choice: question && withPicture(question.choice, look.icon),
       note: note.length > 0 ? note.join('\n') : undefined,
       ...(step ? { command: step.command, checksAgain: true } : {}),
       link: pageOf(row.manual?.launch),
+      ...(home === 'behind' && mapping?.outcome === 'not_needed' ? { needless: true } : {}),
       ...(isOnlyLookedFor(row) ? { looksFor: true } : {}),
       ...(also.length > 0 ? { also } : {}),
     };
@@ -316,13 +332,16 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     const choice = question && question.choice.chosen !== null && question.choice.chosen !== LEAVE_OUT ? question.choice : undefined;
     return { key: count === 1 ? row.id : `${row.id} ${count}`, action: row, name, group, home: 'replace', sourceId: lead.mapping?.sourceId, ...lookOfRow(row, name), lines: [], ...(choice ? { choice } : {}) };
   };
-  return screen.blocks.flatMap((block) => block.filter(({ row }) => !row.standsFor).map((line) => rowOf(line, block[0])));
+  const rows = screen.blocks.flatMap((block) => block.filter(({ row }) => !row.standsFor).map((line) => rowOf(line, block[0])));
+  const names = briefNames(rows.map(({ name }) => name));
+  return rows.map((row, at) => (names[at] === row.name ? row : { ...row, name: names[at], ...(row.choice ? { choice: { ...row.choice, options: row.choice.options.map((option) => (option.name === row.name ? { ...option, name: names[at] } : option)) } } : {}) }));
 }
 
 /** The address of a page as it opens. The button names its host, so both have to come from one reading of what the setup wrote. */
 function pageOf(launch: string | undefined): string | undefined {
+  if (!launch) return undefined;
   try {
-    const page = new URL(launch ?? '');
+    const page = new URL(launch);
     return page.protocol === 'https:' ? page.href : undefined;
   } catch {
     return undefined;

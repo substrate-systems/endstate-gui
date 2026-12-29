@@ -95,7 +95,7 @@ function Technical({ data }: { data: ProfileInspectionData }) {
 
 /** The way to it, below the buttons of the board. */
 export const AboutButton = forwardRef<HTMLButtonElement, { disabled?: boolean; onClick: () => void }>((props, ref) => (
-  <Button ref={ref} variant="ghost" size="sm" className="rounded-full text-muted-foreground" aria-haspopup="dialog" {...props}>About this save</Button>
+  <Button ref={ref} variant="ghost" size="sm" className="h-9 rounded-full px-4 text-[14px] text-foreground/75" aria-haspopup="dialog" {...props}>About this save</Button>
 ));
 AboutButton.displayName = 'AboutButton';
 
