@@ -6,7 +6,7 @@ import { asLine, plainName } from '@/lib/setup-text';
 import type { AppRow } from './app-rows';
 
 /** The settings can do harm on another computer, for example folder pairs of a sync with another drive letter. */
-export const NEEDS_A_LOOK = 'settings_need_a_look';
+const NEEDS_A_LOOK = 'settings_need_a_look';
 export const needsALook = ({ code }: Pick<CommandWarning, 'code'>): boolean => code === NEEDS_A_LOOK;
 
 export interface LookFirst {

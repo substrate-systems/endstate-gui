@@ -10,7 +10,7 @@ import { SetupCard } from './setup-card';
 import { ProgressLine } from './progress-line';
 
 /** What a count is about, and what a press leads to. Each is true before a run and after it. */
-export const ABOUT: Partial<Record<SetupGroup, { text: (system: string) => string; press?: string }>> = {
+const ABOUT: Partial<Record<SetupGroup, { text: (system: string) => string; press?: string }>> = {
   here: { text: () => 'This computer has them already. They stay as they are' },
   look: { text: () => 'They come from an unusual place. None comes without your tick', press: 'See where they come from' },
   unchecked: { text: () => 'Endstate could not look at these. The setup tries them all the same', press: 'See why' },
