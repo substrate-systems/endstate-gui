@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { confirmButton, confirmUndo, lookAgainButton, openRunUndo } from '../../../test/setup-run';
 import { cleanup, screen, waitFor } from '../../../test/test-utils';
 import type { EndstateRollbackData } from '../../../types';
-import { leaving } from '../../../test/undo-page';
+import { gone, leaving } from '../../../test/undo-page';
 
 function rollbackResult(success: boolean, data?: Partial<EndstateRollbackData>, message?: string) {
   return {
@@ -40,7 +40,7 @@ describe('the undo of a setup', () => {
     await openPreview(async dryRun => rollbackResult(true, { dryRun, toNative: dryRun ? 'empty' : '2', removedRefs: ['ripgrep'], removedPackages: [{ ref: 'ripgrep' }] }));
     await confirmUndo();
     expect(await screen.findByText('Packages returned to their state before this setup')).toBeInTheDocument();
-    expect(screen.getByText('Removed · ripgrep')).toBeInTheDocument();
+    expect(gone()).toContain('ripgrep');
     expect(screen.queryByText(/generation/i)).toBeNull();
   });
 
@@ -79,7 +79,7 @@ describe('the undo of a setup', () => {
     expect(await screen.findByText(/^The apps of this run stay, /)).toBeInTheDocument();
     expect(screen.queryByText(/~\/\.local\/bin/)).toBeNull();
     await confirmUndo();
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
     expect(screen.queryByText(/~\/\.local\/bin/)).toBeNull();
   });
 
@@ -140,7 +140,7 @@ describe('the undo of a setup, verdict of a confirmed undo', () => {
     expect(screen.queryAllByText('This undo does not bring back what Home Manager replaced')).toHaveLength(homeManager ? 1 : 0);
     expect(screen.queryByText(HOME_MANAGER)).toBeNull();
     await confirmUndo();
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+    expect(await screen.findByText(homeManager ? 'Partly undone' : 'The apps are back to how they were')).toBeInTheDocument();
     expect(screen.queryAllByText(HOME_MANAGER)).toHaveLength(homeManager ? 1 : 0);
     expect(screen.queryByText(/does not bring back/)).toBeNull();
   });
@@ -178,7 +178,7 @@ describe('the undo of a setup, undo retry', () => {
       ? rollbackResult(true, { removedRefs: ['org.example.Editor'] })
       : rollbackResult(true, { dryRun: false, removedRefs: ['org.example.Editor'] }));
     await confirmUndo();
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+    expect(await screen.findByText('The apps are back to how they were')).toBeInTheDocument();
     expect(lookAgainButton()).toBeNull();
   });
 });
@@ -194,17 +194,17 @@ describe('the undo of a setup, undone run', () => {
     expect(leaving()).toContain('org.example.Unknown');
     expect(onUndone).not.toHaveBeenCalled();
     await confirmUndo();
-    expect(await screen.findByText('Removed · VSCodium')).toBeInTheDocument();
+    await waitFor(() => expect(gone()).toContain('VSCodium'));
     expect(onUndone).toHaveBeenCalledTimes(1);
   });
 
-  it('does not call a partly kept undo undone', async () => {
+  it.each([[['org.example.Editor'], 'Partly undone', 1], [[], 'Nothing was undone', 0]] as const)('tells the screen only of an undo that took something back (%j)', async (removedRefs, title, calls) => {
     const onUndone = vi.fn();
-    const onRollback = async (dryRun: boolean) => rollbackResult(true, dryRun ? {} : { dryRun: false, partial: true, removedRefs: ['org.example.Editor'] });
+    const onRollback = async (dryRun: boolean) => rollbackResult(true, dryRun ? {} : { dryRun: false, partial: true, removedRefs: [...removedRefs] });
     await openRunUndo({ onRollback, onUndone });
     await confirmUndo();
-    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
-    expect(onUndone).not.toHaveBeenCalled();
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(onUndone).toHaveBeenCalledTimes(calls);
   });
 
   it.each([true, false])('shows why an app stayed and closes the confirmed undo (name known: %s)', async (named) => {

@@ -15,6 +15,10 @@ const board = (props: Partial<SetupBoardProps> = {}) => {
 };
 const tile = (name: RegExp) => screen.getByRole('button', { name });
 const toList = () => userEvent.click(screen.getByRole('button', { name: 'List' }));
+const openCount = async (count: RegExp, press: string) => {
+  await userEvent.click(screen.getByRole('button', { name: count }));
+  await userEvent.click(screen.getByRole('button', { name: press }));
+};
 
 describe('the setup before a run', () => {
   it('says the same number in the heading, the counts and the button', () => {
@@ -22,7 +26,7 @@ describe('the setup before a run', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('2 apps are ready to install');
     expect(screen.getByRole('button', { name: /^2 ready$/ })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Install 2 apps' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Choose for 2 apps' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Choose 2 replacements' })).toBeVisible();
     // Each app of the setup has its tile.
     expect(within(screen.getByRole('group', { name: 'Apps' })).getAllByRole('button')).toHaveLength(SETUP_ROWS.length);
   });
@@ -32,19 +36,19 @@ describe('the setup before a run', () => {
     const onWalk = vi.fn();
     const { unmount } = board({ rows: at('replace'), onWalk });
     expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Choose for 2 apps' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose 2 replacements' }));
     expect(onWalk).toHaveBeenCalledWith('replace');
     unmount();
     board({ rows: [...at('look'), ...at('behind')] });
     expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Look at 1 app' }));
-    expect(screen.getByRole('checkbox', { name: 'Install “Tile Maker”' })).toBeVisible();
-    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Look at these first');
+    expect(screen.getAllByRole('checkbox')).toEqual([screen.getByRole('checkbox', { name: 'Install “Tile Maker”' })]);
   });
 
   it('opens what stands behind a part with the focus on its heading, and not on a control that changes a choice', async () => {
-    board({ parts: [{ id: 'settings', text: 'The settings of 2 apps come along', label: 'Bring the settings', details: { title: 'Settings', content: <Button>Leave all out</Button> } }] });
-    const opener = screen.getByRole('button', { name: 'See them: The settings of 2 apps come along' });
+    board({ parts: [{ id: 'settings', text: 'Bring settings for 2 apps', label: 'Bring the settings', details: { title: 'Settings', content: <Button>Leave all out</Button> } }] });
+    const opener = screen.getByRole('button', { name: 'See them: Bring settings for 2 apps' });
     await userEvent.click(opener);
     expect(screen.getByRole('heading', { name: 'Settings' })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
@@ -62,7 +66,7 @@ describe('the setup before a run', () => {
     const tick = screen.getAllByRole('checkbox')[0];
     await userEvent.click(tick);
     expect(tick).toHaveFocus();
-    await userEvent.click(screen.getAllByRole('button', { name: /, needs your choice$/ })[0]);
+    await userEvent.click(screen.getAllByRole('button', { name: /, needs a replacement$/ })[0]);
     const answer = within(screen.getByRole('dialog')).getAllByRole('radio')[0];
     await userEvent.click(answer);
     expect(answer).toHaveFocus();
@@ -84,22 +88,25 @@ describe('the setup before a run', () => {
     await userEvent.click(screen.getByRole('button', { name: 'See where they come from' }));
     expect(screen.getByText('https://packages.example/tiles')).toBeVisible();
     expect(screen.queryByRole('button', { name: /^Sound Desk/ })).toBeNull();
-    // Escape ends the filter and stays on the screen.
+    // Escape goes back to the icons, and then ends the filter.
     await userEvent.keyboard('{Escape}');
-    expect(tile(/^Sound Desk/)).toBeVisible();
+    expect(tile(/^Sound Desk/)).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    expect(tile(/^Sound Desk/)).toBeEnabled();
   });
 
   it('has the parts of the system in one group after the apps, and each says its state', async () => {
     board({ rows: [setupRow('one', 'KB1234567', { part: true, group: 'here', ticked: undefined }), setupRow('two', 'KB7654321', { part: true }), setupRow('notes', 'Notes')] });
     await toList();
-    expect(within(screen.getByRole('region', { name: 'Ready, 1' })).getAllByRole('listitem')).toHaveLength(1);
-    const parts = within(screen.getByRole('region', { name: 'Tools, parts and drivers, 2' })).getAllByRole('listitem');
-    expect(parts.map((part) => part.textContent)).toEqual([expect.stringMatching(/KB1234567Already here$/), expect.stringMatching(/KB7654321Ready$/)]);
+    const inGroup = (name: string) => within(screen.getByRole('region', { name })).getAllByRole('button', { name: /^(KB|Notes)/ }).map((one) => one.getAttribute('aria-label'));
+    expect(inGroup('Ready, 1')).toEqual(['Notes, ready']);
+    expect(inGroup('Tools, parts and drivers, 2')).toEqual(['KB1234567, already here', 'KB7654321, ready']);
   });
 
   it('leads from the icons to the packages and sources of every app', async () => {
     board();
-    await userEvent.click(screen.getByRole('button', { name: 'List' }));
+    await userEvent.click(screen.getByRole('button', { name: /^2 ready$/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'See them as a list' }));
     expect(screen.getByText('Example.NoteStack.Desktop')).toBeVisible();
   });
 });
@@ -107,7 +114,7 @@ describe('the setup before a run', () => {
 describe('the list', () => {
   it('has the facts of an app beside its tick, and the tick is read with them', async () => {
     const { props } = board();
-    await toList();
+    await openCount(/^1 to look at first$/, 'See where they come from');
     const tick = screen.getByRole('checkbox', { name: 'Install “Tile Maker”' });
     expect(tick).not.toBeChecked();
     expect(tick).toHaveAccessibleDescription('Source: https://packages.example/tiles');
@@ -124,7 +131,7 @@ describe('the list', () => {
 
   it('says why an app stays behind, and has no tick for it', async () => {
     board();
-    await toList();
+    await openCount(/^1 stays behind$/, 'See why');
     expect(screen.getByText('Linux doesn’t need it.')).toBeVisible();
     expect(screen.queryByRole('checkbox', { name: 'Install “Task Bar Helper”' })).toBeNull();
   });
@@ -132,7 +139,7 @@ describe('the list', () => {
   it('turns a whole group off and on, but never the group to look at first', async () => {
     const { props } = board();
     await toList();
-    await userEvent.click(screen.getByRole('button', { name: 'Leave all out' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Turn all off' }));
     expect(props.onTick).toHaveBeenCalledWith([SETUP_ROWS[0], SETUP_ROWS[1]], false);
     expect(within(screen.getByRole('region', { name: 'To look at first, 1' })).queryByRole('button', { name: /all/i })).toBeNull();
   });
@@ -150,8 +157,7 @@ it('leaves a row in its place when its tick changes, and the focus on it', async
   const ready = screen.getByRole('region', { name: 'Ready, 1 of 2' });
   expect(within(ready).getByRole('checkbox', { name: 'Install “Note Stack”' })).not.toBeChecked();
   expect(within(ready).getByRole('checkbox', { name: 'Install “Note Stack”' })).toHaveFocus();
-  expect(screen.getByRole('button', { name: /^1 left out$/ })).toBeVisible();
-  await userEvent.click(within(ready).getByRole('button', { name: 'Tick all' }));
+  await userEvent.click(within(ready).getByRole('button', { name: 'Turn all on' }));
   expect(screen.getByRole('region', { name: 'Ready, 2' })).toBeVisible();
 
   await userEvent.click(screen.getByRole('checkbox', { name: 'Install “Tile Maker”' }));
@@ -159,7 +165,7 @@ it('leaves a row in its place when its tick changes, and the focus on it', async
   expect(within(screen.getByRole('region', { name: 'To look at first, 0 of 1' })).getByRole('checkbox', { name: 'Install “Tile Maker”' })).toHaveFocus();
 });
 
-it('keeps the chosen count while the person works through it in the list', async () => {
+it('keeps the page of a count while the person works through it', async () => {
   function Live() {
     const [rows, setRows] = useState<SetupRow[]>(SETUP_ROWS.map((row) => ({ ...row, home: row.group })));
     return <SetupBoard rows={rows} sub="" system="Linux" parts={[]} onTick={([one], on) => setRows((now) => now.map((row) => (row.key === one.key ? { ...row, ticked: on, group: 'ready' } : row)))} onWalk={vi.fn()} onChoices={vi.fn()} onStart={vi.fn()} />;
@@ -169,19 +175,22 @@ it('keeps the chosen count while the person works through it in the list', async
   await userEvent.click(screen.getByRole('button', { name: 'See where they come from' }));
   await userEvent.click(screen.getByRole('checkbox', { name: 'Install “Tile Maker”' }));
   expect(screen.queryByRole('checkbox', { name: 'Install “Sound Desk”' })).toBeNull();
-  await userEvent.click(screen.getByRole('button', { name: /^0 to look at first$/ }));
+  expect(screen.getByRole('button', { name: '0 to look at first' })).toHaveAttribute('aria-pressed', 'true');
+  await userEvent.click(screen.getByRole('button', { name: '3 ready' }));
   expect(screen.getByRole('checkbox', { name: 'Install “Sound Desk”' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('3 apps are ready to install');
 });
 
 describe('the card of an app', () => {
-  it('says what each option gives and takes, starts without a choice, and always has "Leave it out"', async () => {
+  it('says what each option gives and takes, starts without a choice, and always has "Don’t install"', async () => {
     const { props } = board();
     await userEvent.click(tile(/^Paint Box/));
     const card = screen.getByRole('dialog', { name: 'Paint Box' });
     expect(card).toHaveTextContent('It doesn’t run on Linux');
-    expect(card).toHaveTextContent('Your saved brushes stay behind.');
+    expect(card).toHaveTextContent('Your saved brushes stay behind');
     expect(within(card).getAllByRole('radio').map((radio) => radio.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false']);
-    await userEvent.click(within(card).getByRole('radio', { name: /^Leave it out/ }));
+    await userEvent.click(within(card).getByRole('radio', { name: /^Don’t install/ }));
     expect(props.onChoose).toHaveBeenCalledWith(SETUP_ROWS[3], '');
   });
 
@@ -213,7 +222,7 @@ describe('the card of an app', () => {
     expect(screen.getByRole('switch', { name: 'Install this app' })).not.toBeChecked();
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 app is ready to install');
-    expect(tile(/^Note Stack, left out/)).toHaveFocus();
+    expect(tile(/^Note Stack, turned off/)).toHaveFocus();
   });
 });
 
@@ -261,16 +270,17 @@ describe('what the look could not find out, or only looks for', () => {
     const onDone = vi.fn();
     board({ rows: [unchecked, { ...unchecked, key: 'other', name: 'Other Box' }], again: { onPress }, onDone });
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('2 apps could not be checked');
-    expect(names()).toEqual(['Look again', 'Install 2 apps']);
-    await userEvent.click(screen.getByRole('button', { name: 'Look again' }));
+    expect(names()).toEqual(['Check again', 'Install 2 apps']);
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
     expect(onPress).toHaveBeenCalledOnce();
   });
 
   it('counts such an app on the button, because the run tries it, and never calls it ready', () => {
     board({ rows: [setupRow('notes', 'Note Stack'), unchecked], again: { onPress: vi.fn() } });
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 app is ready to install, 1 could not be checked');
-    expect(screen.getByRole('button', { name: '1 could not be checked' })).toBeVisible();
-    expect(names()).toEqual(['Install 2 apps', 'Look again']);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 app is ready to install');
+    expect(screen.getByText('Radio Box could not be checked. The setup tries it all the same')).toBeVisible();
+    expect(screen.getByRole('button', { name: '1 not checked' })).toBeVisible();
+    expect(names()).toEqual(['Install 2 apps', 'Check again']);
   });
 
   it('is still done when all that is left is a program that the person installs', () => {
@@ -280,7 +290,7 @@ describe('what the look could not find out, or only looks for', () => {
 
   it('starts nothing before the look that failed as a whole', () => {
     board({ rows: [setupRow('notes', 'Note Stack')], again: { onPress: vi.fn(), instead: true } });
-    expect(names()).toEqual(['Look again']);
+    expect(names()).toEqual(['Check again']);
   });
 
   it('calls nothing ready that cannot start, and says what to do', () => {
@@ -315,7 +325,7 @@ describe('what the look could not find out, or only looks for', () => {
 
   it('has no install button beside a replacement when the only app is left out', () => {
     board({ rows: [setupRow('notes', 'Note Stack', { group: 'out', ticked: false }), ...SETUP_ROWS.filter(({ key }) => key === 'paint')], onStart: undefined });
-    expect(names()).toEqual(['Choose for 1 app']);
+    expect(names()).toEqual(['Choose 1 replacement']);
   });
 
   it('leaves nothing out with the second press of a double click on "List"', async () => {
@@ -324,9 +334,9 @@ describe('what the look could not find out, or only looks for', () => {
     const list = screen.getByRole('button', { name: 'List' });
     await userEvent.click(list);
     // The browser gives the second press to what now stands under the pointer.
-    fireEvent.click(screen.getByRole('button', { name: 'Leave all out' }), { detail: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'Turn all off' }), { detail: 2 });
     expect(onTick).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Leave all out' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Turn all off' }));
     expect(onTick).toHaveBeenCalledOnce();
   });
 });
@@ -334,7 +344,9 @@ describe('what the look could not find out, or only looks for', () => {
 it('shows an app and the one that comes with it as one, and finds it by both names', async () => {
   const onChoose = vi.fn();
   const sketch = setupRow('sketch', 'Sketch Pad', { choice: { title: 'It doesn’t run on Linux', chosen: 'paint', canTakeBack: true, options: [{ id: 'paint', name: 'Paint Box' }] } });
-  const { unmount } = board({ rows: [setupRow('paint', 'Paint Box', { also: [sketch] }), setupRow('notes', 'Notes')] });
+  // So many that the search is there.
+  const others = Array.from({ length: 20 }, (_, i) => setupRow(`more${i}`, `More ${i}`));
+  const { unmount } = board({ rows: [setupRow('paint', 'Paint Box', { also: [sketch] }), setupRow('notes', 'Notes'), ...others] });
   for (const word of ['paint', 'sketch']) {
     await userEvent.clear(screen.getByRole('searchbox', { name: 'Find an app' }));
     await userEvent.type(screen.getByRole('searchbox', { name: 'Find an app' }), word);

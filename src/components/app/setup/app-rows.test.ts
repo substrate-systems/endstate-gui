@@ -58,6 +58,12 @@ describe('the group of an app', () => {
     });
   });
 
+  it('shows the picture of a replacement, and that of the app itself for a part of it', () => {
+    const [own, other] = ['data:image/png;base64,iVBORw0KGgo=', 'data:image/png;base64,iVBORw0KGgoA'];
+    const row = one({ ...elsewhere('notes', { reason: 'consent_required', suggestions: [suggestion('desk', { icon: other }), suggestion('shelf')] }), icon: own } as ApplyAction);
+    expect(row.choice?.options.map(({ id, icon }) => [id, icon])).toEqual([[expect.any(String), own], [expect.stringContaining('desk'), other], [expect.stringContaining('shelf'), undefined]]);
+  });
+
   it('says once that an app waits for the one-time setup, and keeps what else is said of it', () => {
     const waits = app('notes', { driver: 'nix', status: 'skipped', reason: 'backend_unavailable' });
     const [row] = rowsOf({ apps: [waits, app('desk')], warnings: setupWarning('backend_setup_required') });
@@ -97,7 +103,7 @@ describe('what a person can choose', () => {
     const facts = { what: 'Image editor', lose: 'Your brushes.', need: 'A graphics card.', do: 'Import them.', risk: 'Old files can look different.' };
     const row = one(elsewhere('paint', { outcome: 'stand_in', suggestions: [suggestion('desk', { facts, installed: true }), suggestion('box')] }));
     expect(row.choice).toEqual({
-      title: 'It doesn’t run on Linux', chosen: null,
+      title: 'It doesn’t run on Linux by itself', chosen: null,
       options: [
         { id: 'other:desk', name: 'The desk', note: 'All about desk.', what: 'Image editor', lose: 'Your brushes.', need: 'A graphics card.', todo: 'Import them.', risk: 'Old files can look different.', here: true },
         { id: 'other:box', name: 'The box', note: 'All about box.' },
@@ -111,7 +117,24 @@ describe('what a person can choose', () => {
     expect(titleOf(suggestion('paint', { name: 'Paint', sameApp: true }))).toBe('It’s the same app');
     expect(titleOf(suggestion('paint-tools', { sameApp: true }))).toBe('It’s the same app');
     // One of the options is another app.
-    expect(titleOf(suggestion('paint', { sameApp: true }), suggestion('desk'))).toBe('It doesn’t run on Linux');
+    expect(titleOf(suggestion('paint', { sameApp: true }), suggestion('desk'))).toBe('It doesn’t run on Linux by itself');
+  });
+
+  it('asks whether it is the app when only its name fits, with the reason of the engine', () => {
+    const why = 'The save has an app with this name, but does not show that it is this one: another app can have the same name. Endstate installs it only when you choose it.';
+    const note = `Is this the app that you had? ${why}`;
+    const paint = suggestion('paint', { sameApp: true, note, facts: { what: 'Image editor' } });
+    const row = one(elsewhere('paint', { reason: 'no_package_identity', outcome: 'same_app', note, suggestions: [paint] }));
+    expect(row.choice).toMatchObject({ title: 'Is this the app that you had?', options: [{ doubt: why, byName: true, what: 'Image editor' }] });
+    expect(row.choice!.options[0].note).toBeUndefined();
+    expect(one(elsewhere('paint', { reason: 'no_package_identity', outcome: 'same_app', suggestions: [paint, suggestion('desk')] })).choice?.title).toBe('Is one of these the app that you had?');
+  });
+
+  it('gives the reason of the engine for an app of which the save has only the settings', () => {
+    const note = 'The save does not show that this app was installed: settings stay when somebody removes an app. Endstate installs it only when you choose it.';
+    const row = one(elsewhere('paint', { reason: 'no_package_identity', outcome: 'same_app', note, suggestions: [suggestion('paint', { sameApp: true, note })] }));
+    expect(row.choice).toMatchObject({ title: 'It’s the same app', options: [{ doubt: note }] });
+    expect(row.choice!.options[0].byName).toBeUndefined();
   });
 
   it('says that only a part runs, with the whole note', () => {

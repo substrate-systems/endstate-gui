@@ -33,7 +33,7 @@ describe('a setup whose apps wait for a program that is not here', () => {
     await openWith([row('notes', waits), row('mail', waits)], [row('notes', { driver }), row('mail', { driver })]);
     expect(await screen.findByText(text)).toBeVisible();
     expect(screen.queryByText(/cannot explain|gave no reason|Update the app/)).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Look again' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
     expect(await startButton()).toHaveTextContent('Install 2 apps');
     expect(screen.queryByText(text)).toBeNull();
   });
@@ -45,7 +45,7 @@ describe('a setup whose apps wait for a program that is not here', () => {
     expect(rowOf('Notes')).toHaveTextContent(`Endstate cannot get apps from ${name} on this computer`);
     expect(document.body).not.toHaveTextContent(/driver|this host/);
     expect(await startButton()).toHaveTextContent('Install 1 app');
-    expect(screen.queryByRole('button', { name: 'Look again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
   });
 
   it('says it once when a warning says the same', async () => {
@@ -59,7 +59,7 @@ describe('a setup whose apps wait for a program that is not here', () => {
   it('says it also when other apps can come', async () => {
     await openWith([row('notes', { status: 'skipped', reason: 'filtered', message: FLATPAK }), row('mail', { driver: 'nix' })]);
     expect(await startButton()).toHaveTextContent('Install 1 app');
-    expect(screen.getByRole('button', { name: 'Look again' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeVisible();
     expect(screen.getByText((_, one) => one?.tagName === 'P' && one.textContent === 'Flatpak is not installed; install it with sudo apt install flatpak, then re-run')).toBeVisible();
     expect(screen.queryByText(/cannot explain|gave no reason|Update the app/)).toBeNull();
   });

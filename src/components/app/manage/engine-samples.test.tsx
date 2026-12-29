@@ -107,7 +107,7 @@ async function walk(run: ReturnType<typeof engine>, step: SampleStep) {
   said.preview = words();
   if (button(/^Update now$/)) {
     await press(/^Update now$/);
-    await waitFor(() => expect(document.querySelector('h1')!.textContent).toMatch(/updated$|^Restart the computer|clear result|^Up to date already/));
+    await waitFor(() => expect(document.querySelector('h1')!.textContent).toMatch(/updated$|did not update$|^Restart the computer|clear result|^Up to date already/));
     said.results = words();
   }
   await act(async () => unmount());
