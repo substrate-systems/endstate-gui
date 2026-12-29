@@ -53,9 +53,13 @@ async function openSave(page: Page, first: Computer = LINUX(3), { native = false
     };
   });
   // The next render of the app reads that it has a native side.
-  await page.getByRole('button', { name: 'Command palette' }).click();
+  await page.keyboard.press('Control+k');
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.keyboard.press('Escape');
+  // A dialog misses a key in its first milliseconds, before its library listens.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
   await page.getByRole('button', { name: 'List' }).click();
   await page.getByRole('textbox', { name: 'Name of the file' }).fill('desk');
   await expect(page.getByRole('button', { name: 'to This computer' })).toBeVisible();
@@ -193,7 +197,10 @@ test('a save with something left out keeps the full scheduled backup', async ({ 
   await saveButton(page).click();
   await expect(page.getByRole('alert')).toContainText('Choose another name for this save', { timeout: 20_000 });
   expect(await copies(page)).toEqual([]);
-  await saveCapture(page);
+  // The same name would be refused again, so there is no second try with it.
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Choose another name' }).click();
+  await expect(page.getByTestId('save-receipt-name')).toHaveText('some.endstate', { timeout: 20_000 });
   expect((await copies(page)).map((copy: string[]) => copy[1])).toEqual(['C:\\profiles\\some.endstate']);
   const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('test:endstate-gui-settings')!));
   expect(settings.scheduleManifestPath).toBe(BASELINE);

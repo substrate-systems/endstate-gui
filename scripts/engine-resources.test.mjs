@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +9,7 @@ import test from 'node:test';
 
 import * as installerAudit from './audit-windows-installer.mjs';
 import {
-  PACKAGED_ENGINE_NOTICES, PACKAGED_LICENCES, requiredLicences, stageEngineResources, stageLicences, validateEngineResources,
+  PACKAGED_ENGINE_NOTICES, PACKAGED_LICENCES, requiredLicences, stageDescriptions, stageEngineResources, stageLicences, validateEngineResources,
 } from './engine-resources.mjs';
 
 const { auditInventory } = installerAudit;
@@ -59,6 +62,32 @@ test('resource staging copies the shipped catalog and excludes captured payloads
   assert.equal(await readFile(join(destination, 'catalog', 'providers.jsonc'), 'utf8'), '{}\n');
   await assert.rejects(readFile(join(destination, 'payload', 'apps', 'user-data', 'secret.txt')), /ENOENT/);
   assert.equal(validateEngineResources(destination).moduleCount, 300);
+});
+
+test('the packages take the descriptions from the engine release', async (t) => {
+  const destination = await mkdtemp(join(tmpdir(), 'endstate-engine-stage-'));
+  t.after(() => rm(destination, { recursive: true, force: true }));
+  const file = join(destination, 'catalog', 'app-descriptions.json');
+  mkdirSync(join(destination, 'catalog'));
+  writeFileSync(file, '{"winget":{"Example.Paint":"Paints"}}');
+  const releaseWith = (list, checksum) => (version, folder) => {
+    assert.equal(version, '9.9.9');
+    mkdirSync(join(folder, 'catalog'));
+    writeFileSync(join(folder, 'catalog', 'app-descriptions.json'), list);
+    execFileSync('tar', ['-czf', 'endstate-linux-amd64.tar.gz', './catalog'], { cwd: folder });
+    rmSync(join(folder, 'catalog'), { recursive: true });
+    const archive = readFileSync(join(folder, 'endstate-linux-amd64.tar.gz'));
+    writeFileSync(join(folder, 'endstate-linux-amd64.tar.gz.sha256'), `${checksum ?? createHash('sha256').update(archive).digest('hex')}  endstate-linux-amd64.tar.gz\n`);
+  };
+  const stage = (download) => stageDescriptions({ destinationRoot: destination, engineVersion: '9.9.9', download });
+
+  const list = '{"winget":{"Example.Paint":"Paints"},"brew":{"cask:paint":"Paints"}}';
+  await assert.rejects(stage(releaseWith(list, '0'.repeat(64))), /checksum/);
+  await assert.rejects(stage(releaseWith('{"winget":{}}')), /no descriptions/);
+  await assert.rejects(stage(releaseWith('{"winget":{"Example.Paint":"Paints"}}')), /no descriptions beyond/);
+  assert.equal(await readFile(file, 'utf8'), '{"winget":{"Example.Paint":"Paints"}}');
+  assert.equal(await stage(releaseWith(list)), 2);
+  assert.equal(await readFile(file, 'utf8'), list);
 });
 
 test('installer inventory rejects a two-executable package', () => {

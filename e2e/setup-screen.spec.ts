@@ -158,7 +158,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await press(setupCounts(page).getByRole('button', { name: '1 to look at first' }));
     await press(button(page, 'List'));
     const fromElsewhere = page.getByRole('checkbox', { name: 'Install “Example App 4”', exact: true });
-    await expect(page.getByRole('listitem').filter({ has: fromElsewhere })).toContainText('https://apps.example/list');
+    await expect(page.getByRole('region', { name: 'To look at first, 1' })).toContainText('From apps.example');
     await press(fromElsewhere, 'Space');
     await setupIsReady(page);
     await expect(fromElsewhere).toBeChecked();
@@ -177,24 +177,17 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await expect(button(page, /^See them: .*2 apps/)).toBeFocused();
 
     // One app at a time: a replacement, then none for the second one.
-    await press(button(page, 'Choose for 2 apps'));
-    await expect(heading(page, 'What replaces “Example Draw”?')).toBeFocused();
-    await tabTo(page, page.getByRole('radio', { name: 'Other App 1.1' }));
-    await page.keyboard.press('Space');
-    // As long as a finger holds it: the choice moves with the key that is down.
-    await page.keyboard.press('ArrowRight', { delay: 80 });
-    await expect(page.getByRole('radio', { name: 'Other App 1.2' })).toBeChecked();
-    await press(button(page, 'Use Other App 1.2'));
-    await expect(heading(page, 'What replaces “Example Notes”?')).toBeFocused();
-    await press(button(page, 'Leave it out'));
+    await press(button(page, 'Choose 2 replacements'));
+    await expect(heading(page, 'What should replace Example Draw?')).toBeFocused();
+    // One press takes an option. Then the question about the next app has the focus, so that a second press takes nothing.
+    await press(button(page, 'Other App 1.2'));
+    await expect(heading(page, 'What should replace Example Notes?')).toBeFocused();
+    await press(button(page, 'Don’t install'));
     await setupIsReady(page);
     await expectFocusInSight(page);
-    await press(button(page, 'Look at 1 licence'));
-    await expect(heading(page, 'Accept the licence of “Example App 3”?')).toBeFocused();
-    // Nothing is marked for the person, also when there is only one thing to say yes to.
-    await expect(button(page, 'Choose one first')).toBeDisabled();
-    await press(page.getByRole('radio', { name: 'Example App 3' }), 'Space');
-    await press(button(page, 'Accept the licence and install'));
+    await press(button(page, 'Go through 1 licence'));
+    await expect(heading(page, 'Install Example App 3?')).toBeFocused();
+    await press(button(page, 'Accept and install'));
     await setupIsReady(page);
 
     // A choice in the card of an app. The engine looks again, and the person is where they were.
@@ -202,7 +195,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await page.keyboard.type('notes');
     await press(page.locator('[data-app]:not(:disabled)').first());
     const inCard = page.getByRole('dialog').getByRole('radio', { name: 'Other App 2.1' });
-    await tabTo(page, page.getByRole('dialog').getByRole('radio', { name: 'Leave it out' }));
+    await tabTo(page, page.getByRole('dialog').getByRole('radio', { name: 'Don’t install' }));
     await page.keyboard.press('ArrowDown', { delay: 80 });
     await setupIsReady(page);
     await expect(inCard).toBeChecked();
@@ -220,13 +213,15 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     expect(run).toHaveLength(1);
     expect(run[0][run[0].indexOf('--only') + 1].split(',').filter((id) => setupWith({}).apps.some((app) => app.id === id && app.status !== 'present'))).toHaveLength(Number(count));
 
-    await press(button(page, 'Undo this setup'));
+    await press(button(page, 'Undo'));
     await expect(heading(page, /Undo/)).toBeFocused();
     await press(page.getByTestId('step-buttons').getByRole('button', { name: /^Undo/ }));
     await expect(button(page, 'Done')).toBeVisible({ timeout: 15_000 });
     await expectFocusInSight(page);
     await press(button(page, 'Done'));
-    await expect(page.getByTestId('profile-card-test-profile')).toBeVisible();
+    await expect(setupResult(page)).toBeVisible();
+    await expect(page.getByTestId('since')).toBeVisible();
+    await expect(heading(page, /./)).toBeFocused();
     await expectFocusInSight(page);
   });
 }
@@ -258,7 +253,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await setupIsReady(page);
     for (const part of [region, region.getByText('example-tool setup --once', { exact: true }), region.getByRole('button', { name: 'Copy command' }), installButton(page), settings]) await expectWholeInSight(part);
     // The question and the count below the apps are about the same apps.
-    const waiting = Number(/(\d+) need the one-time setup/.exec(await setupCounts(page).innerText())![1]);
+    const waiting = Number(/(\d+) (?:need the )?one-time setup/.exec(await setupCounts(page).innerText())![1]);
     await expect(region).toContainText(`${waiting} programs need`);
     // What stands below the settings can be scrolled past the buttons, all of it.
     const own = page.locator('[data-part=own]');
@@ -271,8 +266,9 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await region.getByRole('button', { name: 'Check again' }).click();
 
     const go = button(page, /^Set up and install \d+ apps$/);
-    for (const part of [region, go, button(page, /^Install \d+ without it$/), settings]) await expectWholeInSight(part);
-    await region.getByRole('button', { name: new RegExp(`^See them: ${waiting} programs`) }).click();
+    for (const part of [region, go, button(page, /^Install \d+ without a password$/), settings]) await expectWholeInSight(part);
+    await expect(region).toContainText(`${waiting} of these apps need it`);
+    await region.getByRole('button', { name: 'See them: Your password, once' }).click();
     await expect(page.getByRole('dialog', { name: 'Programs that wait for the setup' }).getByRole('listitem')).toHaveCount(9);
     await page.keyboard.press('Escape');
 
@@ -280,7 +276,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await go.click();
     await expect(setupResult(page)).toBeVisible({ timeout: 20_000 });
     await expect(region).toContainText('was cancelled');
-    for (const part of [region, region.getByRole('button', { name: 'Try again' }), button(page, 'Done')]) await expectWholeInSight(part);
+    for (const part of [region, region.getByRole('button', { name: 'Try again' }), button(page, 'Later')]) await expectWholeInSight(part);
     await region.getByRole('button', { name: 'Try again' }).click();
     await expect(setupResult(page)).toBeVisible({ timeout: 20_000 });
     await expect(region).toHaveCount(0);

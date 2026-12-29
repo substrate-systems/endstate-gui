@@ -1,5 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { cp, copyFile, mkdir, rm } from 'node:fs/promises';
+import { cp, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -112,6 +115,41 @@ export async function stageLicences({ sourceRoot, guiRoot, destinationRoot, engi
   return destination;
 }
 
+// Every archive of an engine release has the same list, and tar reads this one on each system.
+const ARCHIVE = 'endstate-linux-amd64.tar.gz';
+const DESCRIPTIONS = 'catalog/app-descriptions.json';
+
+function downloadArchive(version, folder) {
+  execFileSync('gh', ['release', 'download', `v${version}`, '--repo', 'substrate-systems/endstate',
+    '--pattern', ARCHIVE, '--pattern', `${ARCHIVE}.sha256`, '--dir', folder], { stdio: 'inherit' });
+}
+
+/** The release of the engine has a line for nearly every app. Its source has only those of a few. Returns the number of lines. */
+export async function stageDescriptions({ destinationRoot, engineVersion, download = downloadArchive } = {}) {
+  const work = await mkdtemp(join(tmpdir(), 'endstate-descriptions-'));
+  try {
+    download(engineVersion ?? pinnedEngineVersion(), work);
+    const expected = readFileSync(join(work, `${ARCHIVE}.sha256`), 'utf8').trim().split(/\s+/)[0].toLowerCase();
+    if (createHash('sha256').update(readFileSync(join(work, ARCHIVE))).digest('hex') !== expected) {
+      throw new Error(`the checksum of ${ARCHIVE} is wrong`);
+    }
+    // In the folder itself, because some versions of tar take the C: of a path for another computer.
+    execFileSync('tar', ['-xzf', ARCHIVE, `./${DESCRIPTIONS}`], { cwd: work });
+    const linesOf = (file) => {
+      const { winget = {}, brew = {} } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+      return Object.keys(winget).length + Object.keys(brew).length;
+    };
+    const staged = join(destinationRoot, DESCRIPTIONS);
+    const lines = linesOf(join(work, DESCRIPTIONS));
+    // A release that was built without the public catalogues carries the short list of the source.
+    if (lines <= linesOf(staged)) throw new Error('the engine release has no descriptions beyond those of its source');
+    await copyFile(join(work, DESCRIPTIONS), staged);
+    return lines;
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
 function readOption(name) {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : undefined;
@@ -123,6 +161,9 @@ async function main() {
     sourceRoot,
     destinationRoot: readOption('--destination'),
   });
+  if (process.argv.includes('--release-descriptions')) {
+    console.log(`Staged ${await stageDescriptions({ destinationRoot: result.destinationRoot })} descriptions from the engine release`);
+  }
   const licences = await stageLicences({ sourceRoot });
   console.log(`Staged the licences to ${licences}`);
   console.log(`Staged ${result.moduleCount} engine modules and SCHEMA_VERSION ${result.schemaVersion} from ${result.sourceRoot} to ${result.destinationRoot}`);

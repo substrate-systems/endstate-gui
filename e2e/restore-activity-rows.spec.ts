@@ -146,7 +146,7 @@ test.describe('Setup activity feed — restore & app row presentation', () => {
 
     await expect(page.getByText('Some settings did not come back')).toBeVisible();
     await expect(page.getByText(/^Settings of Windows Terminal did not come back\. Set up again to try once more\./)).toBeVisible();
-    await expect(page.getByText('Endstate could not write “settings.json”. The list says why.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Endstate could not write “settings.json”. The list says why', { exact: true })).toBeVisible();
     // A run that brought a setting back offers to undo it (the dry-run case below relies on this).
     await expect(page.getByRole('button', { name: 'Undo the settings' })).toBeVisible();
     const rows = (await settingRows(page)).getByRole('listitem');

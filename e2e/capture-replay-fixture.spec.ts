@@ -108,11 +108,11 @@ test.describe('Capture Golden Replay Fixture', () => {
   test('Replay fixture produces non-empty apps list in capture results', async ({ page }) => {
     await page.getByTestId('intent-save').click();
     // Progress is visible before the deliberately delayed first item.
-    await expect(page.getByText('Checking installed apps…')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Finding your apps' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'At work' })).toBeAttached();
 
     await expect(page.getByRole('heading', { name: 'Save 5 apps' })).toBeVisible({ timeout: 15000 });
-    await page.getByRole('searchbox', { name: 'Find an app' }).fill('Mozilla.Firefox');
-    await expect(page.locator('[data-app]:not(:disabled)')).toHaveCount(1);
+    await expect(page.locator('[data-app="Mozilla.Firefox"], [data-app][aria-label^="Mozilla.Firefox"]')).toHaveCount(1);
     await expect(saveButton(page)).toBeEnabled();
   });
 

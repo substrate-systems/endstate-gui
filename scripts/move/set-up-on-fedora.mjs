@@ -143,7 +143,7 @@ try {
 
   checks.step('answer the questions');
   const asked = [];
-  for (const begin of [/^Choose for \d+ apps?$/, /^Look at \d+ licences?$/]) {
+  for (const begin of [/^Choose \d+ replacements?$/, /^Go through \d+ licences?$/]) {
     if (!(await namesOf(session, 'button')).some((name) => begin.test(name))) continue;
     const isLicence = begin.source.includes('licence');
     asked.push(...await answerQuestions(session, begin, (name) => {
@@ -202,6 +202,7 @@ try {
 
   checks.step('run the same save again');
   await press(session, 'Done');
+  await pressTestId(session, 'intent-setup');
   await openSave(session, card);
   const again = await readList(session, IN_SETUP);
   console.log(`    the screen: ${again.words}`);
@@ -215,6 +216,7 @@ try {
     checks.report('the screen says that the second run is done', resultProblems(secondTitle, programs));
     checks.report('the second run installed nothing', installedTwice(rowsOf(second.groups)));
     await press(session, 'Done');
+    await pressTestId(session, 'intent-setup');
   } else {
     checks.skip('the result of a second run', 'the app has nothing more to do');
     await pressTestId(session, 'setup-flow-back');

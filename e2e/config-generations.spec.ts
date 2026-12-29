@@ -320,8 +320,11 @@ test.describe('configuration generations', () => {
     await page.getByRole('button', { name: 'Show the steps' }).click();
     await expect(page.getByText('Transient rollback completed')).toBeVisible();
     await expect(setupResult(page)).toBeVisible({ timeout: 15_000 });
-    // What did not come back stands in the first line alone, in the words of the app.
-    await expect(page.getByText(/^Some settings of Adobe Photoshop did not come back\. Endstate put back what was there before\. Set up again to try once more\.$/)).toBeVisible();
+    // What did not come back stands in the row of its app alone, with the button that tries it again.
+    const left = page.getByRole('region', { name: 'Left for you' }).getByRole('listitem');
+    await expect(left).toHaveCount(1);
+    await expect(left).toContainText('Some of its settings are not in. Endstate put back what was there before.');
+    await expect(left.getByRole('button', { name: /^Try again/ })).toBeVisible();
     await openSetupPart(page, /ettings/);
     await expect(page.getByText('Engine final rollback result')).toHaveCount(0);
     await expect(page.getByText('Transient rollback completed')).not.toBeVisible();
@@ -386,10 +389,8 @@ test.describe('configuration generations', () => {
 
     await expect(page.getByText('Engine terminal migration failure')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('Engine terminal failure remediation')).toBeVisible();
-    await expect(page.getByText(/ did not come back\. Endstate could not put back what was there before, so look at them in the app\.$/)).toBeVisible();
-    // More than two things to say stand behind one line.
-    await openSetupPart(page, /more things to know/);
-    await expect(page.getByText('Engine warning retained on failure')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Left for you' }).getByRole('listitem')).toContainText('Some of its settings are not in. Endstate could not put back what was there before, so look at them in the app.');
+    await expect(page.getByText('Engine warning retained on failure').first()).toBeVisible();
     await expect(page.getByText('Engine final rollback failure result')).toHaveCount(0);
   });
 
@@ -411,6 +412,6 @@ test.describe('configuration generations', () => {
     await page.keyboard.press('Escape');
     // Only another look can say what a run would do.
     await expect(installButton(page)).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Look again' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Check again' })).toBeEnabled();
   });
 });

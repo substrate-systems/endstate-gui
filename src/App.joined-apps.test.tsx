@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { capabilitiesOf } from './test/fake-setup-engine';
 import { engine, finished, installSetup, isRun, listOf, looked, openSetup, removeSetup, showList, tick, ticks } from './test/setup-app';
+import { counts as countsNow, factsOf } from './test/setup-flow';
 import { act, screen, waitFor, within } from './test/test-utils';
 import type { ApplyAction } from './types';
 
@@ -63,21 +64,20 @@ describe('App: one row and one count per app', () => {
 
   it('counts each app once on Linux, from the preview to the check', async () => {
     const user = await openSetup(App);
-    expect(counts('In this setup')).toEqual(['1 ready', '1 already here', '1 needs your choice']);
+    expect(counts('In this setup')).toEqual(['1 ready', '1 already here', '1 needs a replacement']);
+    expect(factsOf('Cog')).toEqual(expect.arrayContaining(['Source: Flatpak', 'Package: org.example.Cog']));
+    expect(factsOf('Endstate')).toContain('You are using it now');
     await showList(user);
     expect(rowsOf('Cog')).toHaveLength(1);
-    expect(rowsOf('Cog')[0]).toHaveTextContent('CogSource: FlatpakPackage: org.example.Cog');
     expect(rowsOf('Sprocket')).toHaveLength(1);
 
     // Endstate is here: it says so, and offers nothing.
     expect(rowsOf('Endstate')).toHaveLength(1);
-    expect(rowsOf('Endstate')[0]).toHaveTextContent('You are using it now');
     expect(await ticks(user, 'Endstate')).toEqual(['none']);
-    expect(rowsOf('Endstate')[0]).not.toHaveTextContent(/option/);
 
     // One choice for the app is the choice for both of its entries.
     await user.click(screen.getByRole('button', { name: /^Sprocket, / }));
-    await user.click(await screen.findByRole('radio', { name: /^Leave it out/ }));
+    await user.click(await screen.findByRole('radio', { name: /^Don’t install/ }));
     await waitFor(() => expect(engine.saved).toEqual([{
       'winget:Sprocket.Suite': { skip: true },
       'winget:9ZZSPROCKET01': { skip: true },
@@ -98,7 +98,7 @@ describe('App: one row and one count per app', () => {
     await act(async () => release());
 
     await finished();
-    expect(counts('The result')).toEqual(['1 installed', '1 already here', '1 left out']);
+    expect(counts('The result')).toEqual(['1 installed', '1 already here', '1 turned off']);
     await showList(user);
     expect(rowsOf('Cog')).toHaveLength(1);
 
@@ -130,22 +130,22 @@ describe('App: one row and one count per app', () => {
     const user = await openSetup(App);
 
     expect(counts('In this setup')).toEqual(['2 ready', '1 already here']);
+    expect(factsOf('Endstate')).not.toContain('You are using it now');
     await showList(user);
-    expect(rowsOf('Endstate')[0]).not.toHaveTextContent('You are using it now');
 
     await tick(user, 'Sprocket');
-    expect(counts('In this setup')).toEqual(['1 ready', '1 already here', '1 left out']);
+    expect(countsNow()).toEqual(['1 ready', '1 already here', '1 turned off']);
     await user.click(screen.getByRole('button', { name: 'Install 1 app' }));
     await finished();
     expect(listOf(engine.runs.find(isRun), '--only')).toEqual(['lathe', 'substratesystems-endstate']);
   });
 
-  it('keeps both entries out after \u201cLeave all out\u201d and one tick', async () => {
+  it('keeps both entries out after \u201cTurn all off\u201d and one tick', async () => {
     useWindows();
     const user = await openSetup(App);
 
     await showList(user);
-    await user.click(screen.getByRole('button', { name: 'Leave all out' }));
+    await user.click(screen.getByRole('button', { name: 'Turn all off' }));
     await tick(user, 'Lathe');
     await user.click(screen.getByRole('button', { name: 'Install 1 app' }));
     await finished();

@@ -147,12 +147,10 @@ test.describe('Flow Navigation', () => {
   test('navigating to settings from a flow and back preserves app state', async ({ page }) => {
     await expect(page.locator('h1:has-text("Endstate")')).toBeVisible({ timeout: 10000 });
 
-    // Enter a flow first - the settings button is in the topbar on flow pages
-    // (the topbar is hidden on the landing page)
     await page.locator('[data-testid="intent-save"]').click();
     await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
 
-    // Navigate to settings via the settings button (visible on flow pages)
+    // Navigate to settings via the settings button
     const settingsBtn = page.locator('button[title="Settings"]');
     await expect(settingsBtn).toBeVisible({ timeout: 3000 });
     await settingsBtn.click();

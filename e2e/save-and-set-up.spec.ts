@@ -17,9 +17,9 @@ test('a person saves this computer, sets it up from another save, and saves agai
   await openSetupOf(page);
   await runSetup(page);
   await expect(setupResult(page)).toBeVisible();
-  await page.getByRole('button', { name: 'Done' }).click();
-
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  // One app still needs an answer. It can wait, and the way out leads to the start.
+  await page.getByRole('button', { name: 'Later' }).click();
+  await expect(page.getByRole('button', { name: /^Carry on with / })).toBeVisible();
 
   // A new look, and nothing of the last save: the app that was left out is in it.
   await openSaveScreen(page);
