@@ -66,8 +66,8 @@ field.
 
 ### Requirement: Storage location is separate from engine configuration
 
-The Settings page SHALL present a dedicated **Storage location** card rather than
-placing setup storage under Engine Configuration. The card SHALL offer the default
+The Settings page SHALL have the row **Where they are kept** in the box of the saves, and
+not under the engine. **Change** SHALL open the choices below it. They SHALL offer the default
 Documents location, every detected sync-folder account, and a custom folder option.
 The custom option SHALL support both free-text entry and a native folder picker.
 
@@ -92,7 +92,7 @@ The custom option SHALL support both free-text entry and a native folder picker.
 #### Scenario: OneDrive Known Folder Move redirects Documents
 
 - **GIVEN** the resolved default Documents directory is below a detected OneDrive root
-- **WHEN** the Storage location card renders
+- **WHEN** the choices are open
 - **THEN** the default choice is labelled **Documents (default)**
 - **AND** it indicates that the location is synced with OneDrive
 - **AND** it is not described as **This device** or as local-only
@@ -181,7 +181,7 @@ API, or read provider credentials.
 
 ### Requirement: Provider choices remain visible when not detected
 
-The Storage location card SHALL keep OneDrive, Google Drive, and Dropbox visible when
+The choices SHALL keep OneDrive, Google Drive, and Dropbox visible when
 no corresponding folder is detected or provider metadata cannot be parsed. A
 not-detected provider SHALL direct the user to install or set up its desktop app. A
 provider error SHALL show a safe reason without exposing raw registry or file content.
@@ -189,14 +189,14 @@ provider error SHALL show a safe reason without exposing raw registry or file co
 #### Scenario: Google Drive desktop app is absent
 
 - **GIVEN** no Google Drive account folder is detected
-- **WHEN** the Storage location card renders
+- **WHEN** the choices are open
 - **THEN** Google Drive remains visible as not detected
 - **AND** the UI gives desktop-app install or setup guidance
 
 #### Scenario: Google Drive registry format changes
 
 - **GIVEN** Google Drive per-account registry data cannot be parsed
-- **WHEN** the Storage location card renders
+- **WHEN** the choices are open
 - **THEN** Google Drive remains visible in an error state
 - **AND** the row explains that its local configuration could not be read
 - **AND** raw registry content is not displayed
@@ -311,13 +311,13 @@ GUI SHALL include filenames to distinguish them.
 
 ### Requirement: Folder storage discloses the encryption boundary
 
-The Storage location UI SHALL state that files sync as-is and are not encrypted by
+The choices of the folder SHALL state that files sync as-is and are not encrypted by
 Endstate. The UI SHALL call this a storage location and SHALL NOT describe a folder
 destination as backup.
 
 #### Scenario: User reviews sync-folder choices
 
-- **WHEN** the Storage location card presents synced or custom folders
+- **WHEN** the choices present synced or custom folders
 - **THEN** adjacent copy states that files sync as-is and are not encrypted by
   Endstate
 - **AND** no folder option is labelled as backup

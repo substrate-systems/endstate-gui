@@ -61,7 +61,7 @@ The Settings page SHALL expose a "Check for updates" action that triggers the sa
 #### Scenario: Manual check outside the Tauri runtime
 
 - **WHEN** the Settings page is rendered in a non-Tauri environment
-- **THEN** the "Check for updates" button SHALL be disabled
+- **THEN** the "Check for updates" button SHALL take no press
 - **AND** helper text SHALL indicate that updates are only available in the desktop app
 
 ### Requirement: Install and restart flow

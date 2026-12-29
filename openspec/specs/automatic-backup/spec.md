@@ -174,7 +174,9 @@ surfaced copy SHALL be produced via `friendlyBackupError()`; raw engine
 
 ### Requirement: Settings opt-out
 
-The Settings surface SHALL expose a reversible `autoBackupEnabled` toggle. Turning it off
+The Settings surface SHALL expose a reversible `autoBackupEnabled` toggle, "Copy each save
+to" with the name of the service, for a person who is signed in and an engine that advertises
+`backup push --if-changed`. Without an active plan it SHALL say so. Turning it off
 SHALL stop all automatic pushes; turning it back on SHALL re-enable them without re-showing
 the one-time consent prompt.
 

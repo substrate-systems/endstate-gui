@@ -11,7 +11,7 @@ The GUI SHALL render the auth pane when `capabilities.features.hostedBackup.supp
 #### Scenario: Signed-out user on supported engine
 - **GIVEN** the bundled engine reports `features.hostedBackup.supported = true`
 - **AND** `backup status` returns `signedIn = false`
-- **WHEN** the app boots
+- **WHEN** they press "Sign in" in the settings, or open the page with the saves online
 - **THEN** the auth pane is shown as the active page
 - **AND** non-hosted-backup flows (Capture, Setup, Verify) remain available via the overview screen
 
@@ -19,12 +19,18 @@ The GUI SHALL render the auth pane when `capabilities.features.hostedBackup.supp
 - **GIVEN** the bundled engine reports no `features.hostedBackup` field or `supported = false`
 - **WHEN** the app boots
 - **THEN** the auth pane is not reachable
-- **AND** a neutral banner reads "Update Endstate to enable Hosted Backup"
+- **AND** the settings show no row about an account
 - **AND** local provisioning flows continue to work
 
 ### Requirement: Sign-in form
 
-The Sign-in tab SHALL accept email and passphrase, invoke `endstate backup login --email <e>` with the passphrase passed via stdin, and on success route to the backup pane.
+The sign-in form SHALL be the first thing on the page, and also stand in the place of the backup pane while nobody is signed in. It SHALL accept email and passphrase, invoke `endstate backup login --email <e>` with the passphrase passed via stdin, and on success route to the backup pane. Its button SHALL always take a press.
+
+#### Scenario: A field is missing
+- **GIVEN** the email or the passphrase is not there yet
+- **WHEN** they press "Sign in"
+- **THEN** a line says which one to enter, and the focus goes to that field
+- **AND** no engine call is made
 
 #### Scenario: Successful sign-in
 - **GIVEN** the user enters a valid email and correct passphrase
@@ -36,13 +42,13 @@ The Sign-in tab SHALL accept email and passphrase, invoke `endstate backup login
 #### Scenario: Sign-in error from engine
 - **GIVEN** the engine returns `{ success: false, error: { code, message, remediation } }`
 - **WHEN** the form submission resolves
-- **THEN** the GUI surfaces the engine's `message` (and `remediation` when present) via a toast
+- **THEN** the GUI surfaces the engine's `message` (and `remediation` when present) in the form, above its button
 - **AND** the form remains editable
 - **AND** the GUI does not fabricate any error text not present in the envelope
 
 ### Requirement: Sign-up form
 
-The Sign-up tab SHALL collect email + passphrase + passphrase confirmation, validate them client-side, and on submit kick off the recovery-key flow.
+The form for making an account SHALL collect email + passphrase + passphrase confirmation, validate them client-side, and on submit kick off the recovery-key flow.
 
 #### Scenario: Valid sign-up submission
 - **GIVEN** the user enters a syntactically valid email
@@ -65,12 +71,12 @@ The Sign-up tab SHALL collect email + passphrase + passphrase confirmation, vali
 
 ### Requirement: Recovery-key dialog (load-bearing per contract §1)
 
-After successful signup, the GUI SHALL display a recovery-key dialog that:
+After successful signup, the GUI SHALL display a recovery-key dialog in the place of the whole window that:
 
 - Renders the 24 BIP39 words as a numbered grid (4 columns × 6 rows or 6 × 4)
 - Offers three save methods: Save to file, Save as PDF, Copy to clipboard
 - Tracks which methods have been used by the user during this dialog session
-- Enables a "Continue" button only when AT LEAST TWO save methods have been used
+- Enables "I have kept my recovery key" (Continue, below) only when AT LEAST TWO save methods have been used
 - Cannot be dismissed by Escape, pointer-down-outside, any close button, or an
   incoming claim intent
 - On Continue, deletes the temp recovery-key file at `recoveryKeySavedTo`
@@ -123,7 +129,7 @@ After successful signup, the GUI SHALL display a recovery-key dialog that:
 
 ### Requirement: Forgot-passphrase recovery flow
 
-The Forgot-passphrase tab SHALL accept email + 24-word recovery mnemonic + new passphrase, invoke `endstate backup recover --email <e>` with the mnemonic and new passphrase via stdin, and on success sign the user in.
+The form for a forgotten password SHALL accept email + 24-word recovery mnemonic + new passphrase, invoke `endstate backup recover --email <e>` with the mnemonic and new passphrase via stdin, and on success sign the user in.
 
 #### Scenario: Successful recovery
 - **GIVEN** the user enters their email, a valid 24-word mnemonic, and a new passphrase
@@ -146,44 +152,44 @@ The Forgot-passphrase tab SHALL accept email + 24-word recovery mnemonic + new p
 
 ### Requirement: Sign-up form claim-code branch
 
-The Sign-up tab SHALL surface an opt-in claim-code branch via a text
-link "Use purchase code" rendered below the existing form footer.
-Activating the link SHALL toggle the form into claim mode. Claim mode
+The form for making an account SHALL surface an opt-in claim-code branch via the
+button "I have a purchase code" below the form.
+Activating it SHALL toggle the form into claim mode. Claim mode
 SHALL hide the email input (substrate supplies the email server-side),
 SHALL render a single paste field labeled "Purchase code", and SHALL
 keep the password + confirm-password fields, client-side passphrase
-length validation, and the "Already have an account? Sign in" footer
-link unchanged. A second text link "Use regular sign-up instead" SHALL
+length validation, and "I have an account"
+unchanged. A second button "I have no purchase code" SHALL
 allow the user to exit claim mode back to the default form without
 losing any typed password value. Navigating away from claim mode SHALL
 clear claim mode so returning to Sign-up does not resurrect it.
 
 #### Scenario: Default sign-up form does not show claim input
 
-- **GIVEN** the user has opened the Sign-up tab and not interacted
+- **GIVEN** the user has opened the form for making an account and not interacted
 - **WHEN** the form renders
 - **THEN** the email input is visible
 - **AND** the password and confirm-password inputs are visible
-- **AND** a text link "Use purchase code" is visible
+- **AND** a button "I have a purchase code" is visible
 - **AND** no purchase-code paste field is visible
 
 #### Scenario: Toggling claim mode hides email and reveals paste field
 
-- **WHEN** the user clicks "Use purchase code"
+- **WHEN** the user clicks "I have a purchase code"
 - **THEN** the email input is removed from the DOM
 - **AND** a single-line "Purchase code" paste field is visible
 - **AND** the password and confirm-password inputs remain visible
 - **AND** any value the user had typed into the password field is preserved
-- **AND** the submit button label updates to "Finish setup"
+- **AND** the submit button label updates to "Finish your account"
 
 #### Scenario: Returning to default sign-up restores email field
 
 - **GIVEN** the form is in claim mode with a partially-typed password
-- **WHEN** the user clicks "Use regular sign-up instead"
+- **WHEN** the user clicks "I have no purchase code"
 - **THEN** the email input is rendered again
 - **AND** the purchase-code paste field is removed
 - **AND** the password value is preserved
-- **AND** the submit button label reverts to "Create account"
+- **AND** the submit button label reverts to "Make an account"
 
 #### Scenario: Navigating away clears claim mode
 
@@ -209,7 +215,7 @@ password ≥ 12 chars AND password === confirm.
 - **AND** the password and confirm fields are valid
 - **WHEN** the user pastes the string "not-a-token"
 - **THEN** the submit button is disabled
-- **AND** an inline error reads "Enter a valid claim code."
+- **AND** an inline error reads "This is not a whole purchase code yet"
 
 #### Scenario: Pasted deep-link URL is normalized to the token
 
@@ -246,7 +252,7 @@ input field.
 #### Scenario: Successful claim opens the recovery-key dialog
 
 - **GIVEN** the form is in claim mode with a valid token and password
-- **WHEN** the user clicks "Finish setup"
+- **WHEN** the user clicks "Finish your account"
 - **THEN** the GUI calls `backupClaim` with the token, passphrase, and
   a generated `saveRecoveryTo` temp path
 - **AND** the password is passed via stdin, never as a flag
@@ -280,15 +286,15 @@ existing `friendlyAuthError` map in
 required mappings are:
 
 - `CLAIM_TOKEN_INVALID` (HTTP 401): message
-  "That claim code doesn't match any active link." with remediation
-  "Double-check the code from your purchase email. The link expires
+  "That purchase code doesn't match any active purchase." with remediation
+  "Double-check the code from your purchase email. It expires
   after 30 days." No CTA.
 - `CLAIM_TOKEN_EXPIRED` (HTTP 401): message
-  "This claim link has expired." with remediation
-  "Email founder@substratesystems.io to request a fresh link." No
+  "This purchase code has expired." with remediation
+  "Email founder@substratesystems.io to request a new one." No
   CTA (no second-form target).
 - `CLAIM_TOKEN_CONSUMED` (HTTP 409): message
-  "This claim code has already been used to create an account." with
+  "This purchase code has already been used to make an account." with
   CTA `{ label: "Sign in", tab: "sign-in" }`.
 - `KDF_TOO_WEAK` (HTTP 400): message
   "Your password isn't strong enough." with remediation matching the
@@ -298,7 +304,7 @@ The mappings SHALL NOT surface CLI-jargon remediation text
 ("Run `endstate ...`") under any branch. The form SHALL display
 both `message` and `remediation` (when present) in the same inline
 alert used for signup errors, and SHALL display any CTA as a button
-that switches the active auth tab when clicked.
+that leads to the form it names.
 
 #### Scenario: CLAIM_TOKEN_INVALID maps to friendly message
 
@@ -306,9 +312,9 @@ that switches the active auth tab when clicked.
   `{ success: false, error: { code: "CLAIM_TOKEN_INVALID", message: "...", remediation: "..." } }`
 - **WHEN** the GUI renders the error
 - **THEN** the inline alert reads
-  "That claim code doesn't match any active link."
+  "That purchase code doesn't match any active purchase."
 - **AND** the remediation reads
-  "Double-check the code from your purchase email. The link expires
+  "Double-check the code from your purchase email. It expires
   after 30 days."
 - **AND** no engine-supplied CLI jargon is visible
 
@@ -318,9 +324,9 @@ that switches the active auth tab when clicked.
   `{ success: false, error: { code: "CLAIM_TOKEN_CONSUMED", ... } }`
 - **WHEN** the GUI renders the error
 - **THEN** the inline alert message reads
-  "This claim code has already been used to create an account."
+  "This purchase code has already been used to make an account."
 - **AND** a "Sign in" CTA button is visible
-- **AND** clicking the CTA switches the active auth tab to `sign-in`
+- **AND** clicking the CTA leads to the sign-in form
 
 #### Scenario: CLAIM_TOKEN_EXPIRED directs to founder@ without CTA
 
@@ -328,9 +334,9 @@ that switches the active auth tab when clicked.
   `{ success: false, error: { code: "CLAIM_TOKEN_EXPIRED", ... } }`
 - **WHEN** the GUI renders the error
 - **THEN** the inline alert message reads
-  "This claim link has expired."
+  "This purchase code has expired."
 - **AND** the remediation reads
-  "Email founder@substratesystems.io to request a fresh link."
+  "Email founder@substratesystems.io to request a new one."
 - **AND** no CTA button is shown
 
 ### Requirement: Native Hosted Backup claim-link handling
@@ -456,7 +462,7 @@ or telemetry.
 
 ### Requirement: Streamlined claim account setup
 
-A valid claim intent SHALL open a view headed `Finish account setup` with the
+A valid claim intent SHALL open a view headed `Finish your account` with the
 claim token prefilled. The buyer SHALL only need to enter and confirm a password
 before invoking the existing claim command and recovery-key flow. The link
 itself SHALL NOT consume the token.
@@ -470,15 +476,15 @@ itself SHALL NOT consume the token.
 
 ### Requirement: Discoverable purchase-code fallback
 
-The first signed-out Hosted Backup surface SHALL expose a visible
-`Use purchase code` action beside the existing Sign in and Create account
-actions. It SHALL open the same claim setup with an empty claim-code field. The
-sign-up footer claim action SHALL use the same wording.
+The settings SHALL have the row `A purchase code` for a buyer who is signed out
+of Endstate Cloud. It SHALL open the claim setup with an empty purchase-code
+field. The form for making an account SHALL lead there too, with
+`I have a purchase code`.
 
 #### Scenario: Buyer finds manual claim without entering sign-up
-- **GIVEN** the buyer is signed out on the first Hosted Backup surface
-- **WHEN** they choose `Use purchase code`
-- **THEN** `Finish account setup` opens with an empty purchase-code field
+- **GIVEN** the buyer is signed out and opened the settings
+- **WHEN** they press `Use it` in the row `A purchase code`
+- **THEN** `Finish your account` opens with an empty purchase-code field
 
 ### Requirement: Signed-in claim collision confirmation
 

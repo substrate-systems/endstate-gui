@@ -55,7 +55,7 @@ The GUI's only price is a hard-coded `€4/month` literal in `hosted-backup-sign
 
 ## Risks / Trade-offs
 
-- **A user dismisses it and later wants Endstate Cloud** → the sidebar entry is always present; dismissal only stops Endstate volunteering the offer.
+- **A user dismisses it and later wants Endstate Cloud** → the rows in the settings are always present; dismissal only stops Endstate volunteering the offer.
 - **Record-before-present spends the invitation on a crash** → deliberate. The alternative failure mode is a repeat prompt, which is the thing the principle forbids.
 - **No measurement of whether this works** → accepted; §7 rules out the alternative.
 - **The invitation adds a component-level prop cluster to `SaveFlow`** → kept as plain props with safe defaults, so every existing call site and test is unaffected.

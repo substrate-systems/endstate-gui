@@ -12,6 +12,10 @@ The first screen SHALL list the saves in the folder of Endstate and, when the en
 - **WHEN** the person is not signed in
 - **THEN** the place says it and leads to the page of the backup
 
+#### Scenario: The person gives a file that is no save
+- **WHEN** Endstate cannot take the file
+- **THEN** the line below the heading says why, with a button that opens another file, and the places stay as they are
+
 #### Scenario: The person leaves while a save comes from the online backup
 - **WHEN** the save is on its way
 - **THEN** Back and the page of the settings of Endstate stay open to the person
@@ -46,6 +50,12 @@ The screen SHALL put each app into one group: ready, not checked, already here, 
 #### Scenario: The package manager of an app is not set up
 - **GIVEN** the engine names a one-time setup that this run cannot do, or that did not run
 - **THEN** the apps that wait for it are in "need the one-time setup", and no count calls them ready or tells the person to get them
+
+#### Scenario: The one-time setup waits for an answer
+- **GIVEN** a run that can do the one-time setup, and that has something to do without it
+- **WHEN** the person has not answered yet
+- **THEN** the apps that need it are in "need the one-time setup", and the button does not count them
+- **AND** after "Set it up" they are ready, and after "Leave these apps out" they are turned off
 
 #### Scenario: A run only looks for an app
 - **GIVEN** an app that the person gets themselves, with a place on a network
@@ -158,7 +168,7 @@ For an app without its own version here, the card SHALL name each option with wh
 
 ### Requirement: Settings and the setup's own files are off until the person turns them on
 
-The screen SHALL say how many apps can bring their settings, with a switch that starts off and a list with a box or a reason for each. What the setup writes itself SHALL have another row with its own switch and a list of every place, in full. Neither switch SHALL change the other.
+The screen SHALL say how many apps can bring their settings, with a switch that starts off and a list with a box or a reason for each. What the setup writes itself SHALL have another box with its own switch and a list of every place, in full. Neither switch SHALL change the other.
 
 #### Scenario: No settings can come along
 - **WHEN** the setup holds settings and none of them can come back here
@@ -203,9 +213,14 @@ While a run works, the screen SHALL show how many of the apps are done, the app 
 - **THEN** its tile says that it was not installed, and never that it is done
 
 #### Scenario: One app takes long
-- **WHEN** the same app is at work for half a minute
-- **THEN** the page says below its name that this can take several minutes, and to answer if the computer asks for permission
-- **AND** the line goes away with the next app
+- **WHEN** the same app is at work for five minutes
+- **THEN** the page says below its name that it still installs, and since when
+- **AND** it says to answer the window of the installer, where the package manager has installers with windows
+- **AND** the next app starts anew
+
+#### Scenario: An installer can ask for a yes
+- **WHEN** the run installs an app from a package manager whose installers can make Windows ask
+- **THEN** the page says that Windows may ask, and never that it does
 
 #### Scenario: The engine says nothing about an app yet
 - **WHEN** the run has no event for an app
@@ -215,6 +230,19 @@ While a run works, the screen SHALL show how many of the apps are done, the app 
 - **WHEN** the person presses Back before the engine has answered
 - **THEN** the page from before shows, and says that Endstate still ends that look
 - **AND** an answer that nobody can read ends the look with a reason, and not with a page without an end
+
+### Requirement: A run that stopped can go on
+
+When an error ends a run, the page SHALL keep every app with its state, say how many of the apps of the run are here and how many wait, and offer to carry on with the rest. That SHALL start the same setup again, with the same choices. The reason of the engine, what can be undone and the steps SHALL be one press away.
+
+#### Scenario: The person carries on
+- **WHEN** the person presses the button that carries on
+- **THEN** a run starts with the lists of the run before, and the engine leaves alone what is here already
+- **AND** when the file of the setup changed meanwhile, nothing is done and the page says so
+
+#### Scenario: The engine named no app
+- **WHEN** the run stopped before the engine said how an app ended
+- **THEN** the line below the heading has the reason, and no count of apps
 
 ### Requirement: The result has one state for each app
 
@@ -227,7 +255,8 @@ After a run each app SHALL be installed, waiting for a restart, installed with a
 
 #### Scenario: An app needs a restart
 - **WHEN** an app was installed with `rebootRequired`
-- **THEN** the row of the app says "Restart the computer to finish", and no count calls the app ready to use
+- **THEN** the line below the heading says how many apps a restart finishes, and no count calls them ready to use
+- **AND** none of them has a row or a button of its own
 
 #### Scenario: An installer reports a problem, and the app is here
 - **WHEN** an app failed with `addedOnFailure`
@@ -235,11 +264,13 @@ After a run each app SHALL be installed, waiting for a restart, installed with a
 
 #### Scenario: The person says no to an installer
 - **WHEN** the engine answers `cancelled_by_user` or `user_denied` for an app
-- **THEN** the app reads "Did not get your yes", with the button "Ask again", and is not called failed
+- **THEN** its row says that it did not get the yes, with the button "Ask again", and it is not called failed
+- **AND** no text says that the person said no, because a closed window looks the same
 
 #### Scenario: Several things are left
 - **WHEN** an app failed and the settings of another one are not in
 - **THEN** each has a row of its own, with a button that does the next thing
+- **AND** when apps ended badly in more than one way, one count has all of them and leads to their list
 
 #### Scenario: The person tries one app again
 - **WHEN** the person presses "Try again" in the row of an app
@@ -399,8 +430,9 @@ When a screen of the app cannot be shown any more, a page SHALL take its place t
 
 #### Scenario: The setup screen stops before a run
 - **WHEN** the setup screen cannot be shown and no run has started
-- **THEN** the page says that the view stopped and that Endstate changes nothing on this computer now
+- **THEN** the page says that the screen stopped working and that Endstate changes nothing on this computer now
 - **AND** the way back leads to the start, and a setup can be opened again
+- **AND** the bar of the screen stays, and "Copy what happened" copies the fault, which is not on the page itself
 
 #### Scenario: The screen stops during a run
 - **WHEN** the screen that shows a run cannot be shown, and the engine still works

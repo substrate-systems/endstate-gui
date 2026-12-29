@@ -6,8 +6,8 @@ Every user-visible string that names the managed backup service SHALL call it "E
 
 #### Scenario: Pane title
 
-- **WHEN** the user opens the backup pane or the auth pane
-- **THEN** the page title reads `Endstate Cloud`
+- **WHEN** the user opens the backup pane or the form for signing in
+- **THEN** the page title reads `Endstate Cloud` or `Sign in to Endstate Cloud`
 
 #### Scenario: Status chip states
 
@@ -52,28 +52,28 @@ The rename is public terminology only. The `hostedBackup` capabilities JSON key,
 
 ### Requirement: Scheduled auto-push copy SHALL describe fresh capture and upload
 
-The Scheduled setup checks auto-push sub-toggle's description SHALL state that a daily check captures a fresh local version when changes are found, then uploads that version to Endstate Cloud. It SHALL state that unchanged setups are not re-uploaded. The phrase "continuous protection" SHALL NOT be used on public settings surfaces.
+The description of the switch for the copy after the daily check SHALL state that it makes a new save when something changed, and copies that save to Endstate Cloud. So it promises nothing for a computer without changes. The phrase "continuous protection" SHALL NOT be used on public settings surfaces.
 
 #### Scenario: Description matches engine behaviour
 
 - **GIVEN** the engine's scheduled auto-push captures local changes before upload
 - **WHEN** the auto-push sub-toggle is offered in Settings
-- **THEN** its description says the daily check captures a fresh local version when changes are found
-- **AND** it says that version is then uploaded to Endstate Cloud
+- **THEN** its description says that it makes a new save when something changed
+- **AND** it says that the save is then copied to Endstate Cloud
 
 #### Scenario: Fresh-capture claim
 
 - **WHEN** the auto-push description renders
-- **THEN** it says changed setups produce a fresh local version before upload
+- **THEN** it says that a change makes a new save before the copy
 
 #### Scenario: Unchanged setups
 
 - **GIVEN** the scheduled check finds no changes
 - **WHEN** the scheduled auto-push runs
-- **THEN** the description's promise that unchanged setups are never re-uploaded still holds
+- **THEN** nothing is copied, as the words "when something changed" say
 
 #### Scenario: Scheduled setting uses a narrow name
 
 - **WHEN** the Settings surface renders the scheduled drift check
-- **THEN** it is called Scheduled setup checks
+- **THEN** it is called "Check once a day"
 - **AND** no public settings surface reuses the phrase "continuous protection"

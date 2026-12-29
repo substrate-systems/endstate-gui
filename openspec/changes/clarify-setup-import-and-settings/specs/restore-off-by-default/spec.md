@@ -2,12 +2,12 @@
 
 ### Requirement: Restore is disabled unless explicitly enabled
 
-The GUI SHALL NOT include restore operations in the default setup preview or apply workflow. The user MUST explicitly turn **Bring the settings** on before the GUI requests a restore-enabled dry run, and MUST explicitly select settings modules before the live Apply command includes restore flags.
+The GUI SHALL NOT include restore operations in the default setup preview or apply workflow. The user MUST explicitly turn **Bring back the settings** on before the GUI requests a restore-enabled dry run, and MUST explicitly select settings modules before the live Apply command includes restore flags.
 
 #### Scenario: Default preview excludes restore
 - **WHEN** a user explicitly reviews a profile
 - **THEN** the CLI is invoked with `apply --dry-run` without `--enable-restore`
-- **AND** the UI shows the switch **Bring the settings** off
+- **AND** the UI shows the switch **Bring back the settings** off
 
 #### Scenario: Default apply excludes restore
 - **WHEN** a user initiates Apply without choosing and selecting settings to restore
@@ -21,13 +21,13 @@ The GUI SHALL NOT include restore operations in the default setup preview or app
 - **AND** the GUI does not present restore-disabled compatibility rows as restore outcomes
 
 #### Scenario: User explicitly requests a settings preview
-- **WHEN** the user turns **Bring the settings** on
+- **WHEN** the user turns **Bring back the settings** on
 - **THEN** the GUI visibly checks settings compatibility using a fresh `apply --dry-run --enable-restore` invocation
 - **AND** Apply remains unavailable until that matching preview completes
 
 #### Scenario: User returns to install-only intent
 - **GIVEN** a restore-enabled preview has completed
-- **WHEN** the user turns **Bring the settings** off
+- **WHEN** the user turns **Bring back the settings** off
 - **THEN** the GUI requests a fresh `apply --dry-run` invocation without restore flags
 - **AND** clears restore consent and keeps Apply unavailable until that install-only preview completes
 - **AND** does not resurrect the earlier install-only result

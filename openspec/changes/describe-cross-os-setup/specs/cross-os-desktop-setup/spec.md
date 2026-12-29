@@ -44,13 +44,15 @@ The GUI SHALL read the setup state from the codes of the engine's `backend_setup
 #### Scenario: A preview reports that a setup is needed
 
 - **WHEN** the preview envelope has a `backend_setup_required` warning and apply is not a dry run
-- **THEN** the message stands word for word beside the run buttons, which read "Set up and install N apps" and "Install N without it"
-- **AND** no button applies without giving an answer, and "Install N without it" appears only when the run would change something without the setup
+- **THEN** a row beside the run button asks about it with "Set it up" and "Leave these apps out", when the run would change something without the setup, and the button counts only what needs no setup
+- **AND** a press on "Set it up" starts nothing: the apps are then ready, and a line says that the run does the setup first and what the engine says of it, such as a lasting right
+- **AND** a run that would change nothing else has that line without the question
+- **AND** every run sends an answer: consent after "Set it up" or when nothing else would change, and else the refusal
 
 #### Scenario: The setup is Chocolatey on Windows
 
 - **WHEN** a `backend_setup_*` warning has the driver `chocolatey`
-- **THEN** the same box, buttons and outcomes appear as for the setup on Linux
+- **THEN** the same row, buttons and outcomes appear as for the setup on Linux
 - **AND** no sentence of the GUI about it speaks of a password, and each one is also true without WinGet, after a no and under a rule of the computer
 - **AND** an engine without this warning gets no question and no flag
 

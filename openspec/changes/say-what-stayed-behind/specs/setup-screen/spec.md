@@ -40,13 +40,8 @@ After every real setup of more than one app, wherever its save came from, the re
 
 #### Scenario: The settings switch was available and stayed off
 
-- **WHEN** a real setup ran with the “Bring the settings” switch off and the preview offered it
-- **THEN** the result says “The settings stayed off. To bring them, set up again with “Bring the settings” on.”
-
-#### Scenario: A try leaves the settings off
-
-- **WHEN** a try runs with the offered “Bring the settings” switch off
-- **THEN** its settings line says “The settings stayed off” once
+- **WHEN** a setup or a try ran with the switch of the settings off, and the preview offered it
+- **THEN** the result does not mention the settings, because the person did not ask for them
 
 ### Requirement: What a person must look at before they use an app is in sight
 

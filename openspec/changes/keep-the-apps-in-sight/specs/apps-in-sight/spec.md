@@ -64,15 +64,15 @@ While the file is written, the screen SHALL show the apps, the file with its nam
 
 ### Requirement: A saved file shows its apps at once
 
-A saved file SHALL open on the board of its setup with every app that it holds, before the engine has looked at the computer. Each app SHALL be dim until the engine says something about it, and the screen SHALL count those that it has looked at. When the file cannot be read ahead, the board SHALL show the apps as the engine names them. The board SHALL say from which save it is and of what day.
+A saved file SHALL open on the board of its setup with every app that it holds, before the engine has looked at the computer. Each app SHALL be dim until the engine says something about it. No number SHALL say how far the look is, because the engine answers for most apps at its end. When the file cannot be read ahead, the board SHALL show the apps as the engine names them. The board SHALL say from which save it is and of what day.
 
 #### Scenario: The look goes on
 - **WHEN** the engine names an app of the save
-- **THEN** its tile becomes bright, and the number goes up
+- **THEN** its tile becomes bright, and no other tile moves
 
 #### Scenario: Settings whose app is not in the save
 - **WHEN** a save holds the settings of an app that it does not have
-- **THEN** they have a tile from the first moment, and the number does not count it until the engine names it
+- **THEN** they have a tile from the first moment
 
 #### Scenario: The look ends
 - **WHEN** the answer comes

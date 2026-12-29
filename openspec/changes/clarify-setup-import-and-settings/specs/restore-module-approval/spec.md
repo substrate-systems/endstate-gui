@@ -2,11 +2,11 @@
 
 ### Requirement: Per-module restore selection requires a matching restore-enabled preview
 
-When the user turns **Bring the settings** on, the GUI SHALL request a fresh restore-enabled preview before presenting module approval. When that matching preview reports modules, the GUI SHALL display per-module checkboxes and pass explicit selections as `--restore-filter`. The matching preview SHALL start with every app's settings checked that the engine can bring back, also those that it reports as `legacy_unverified`; that choice is the consent to them, and one line below it SHALL say what it means. Settings that belong to no app SHALL remain unchecked until the user selects them. A module that the user unchecked SHALL stay unchecked until the user checks it again or starts with another profile, through every retry, new preview, skipped app, changed match and change between the two choices, also when it was not offered in between. The GUI SHALL keep the engine-authored compatibility message of each such module available before execution. The GUI SHALL NOT reuse module, target, or compatibility state from an install-only or different-profile preview, require an additional expert flag, or silently exclude legacy modules.
+When the user turns **Bring back the settings** on, the GUI SHALL request a fresh restore-enabled preview before presenting module approval. When that matching preview reports modules, the GUI SHALL display per-module checkboxes and pass explicit selections as `--restore-filter`. The matching preview SHALL start with every app's settings checked that the engine can bring back, also those that it reports as `legacy_unverified`; that choice is the consent to them, and one line below it SHALL say what it means. Settings that belong to no app SHALL remain unchecked until the user selects them. A module that the user unchecked SHALL stay unchecked until the user checks it again or starts with another profile, through every retry, new preview, skipped app, changed match and change between the two choices, also when it was not offered in between. The GUI SHALL keep the engine-authored compatibility message of each such module available before execution. The GUI SHALL NOT reuse module, target, or compatibility state from an install-only or different-profile preview, require an additional expert flag, or silently exclude legacy modules.
 
 #### Scenario: Restore intent requests a matching preview
 - **GIVEN** the current result came from an install-only preview
-- **WHEN** the user turns **Bring the settings** on
+- **WHEN** the user turns **Bring back the settings** on
 - **THEN** the GUI requests one fresh dry run with `--enable-restore`
 - **AND** clears stale module approvals, target mappings, and compatibility rows while that preview runs
 
@@ -38,14 +38,14 @@ When the user turns **Bring the settings** on, the GUI SHALL request a fresh res
 - **THEN** the engine command includes `--enable-restore --restore-filter vscode,git`
 
 #### Scenario: No modules selected omits --enable-restore
-- **GIVEN** the user has **Bring the settings** on but zero modules checked
+- **GIVEN** the user has **Bring back the settings** on but zero modules checked
 - **WHEN** the user clicks Apply
 - **THEN** the engine command does NOT include `--enable-restore`
 - **AND** apply proceeds as install-only
 
 #### Scenario: No available modules hides selector
 - **GIVEN** the matching restore-enabled preview offers no settings
-- **WHEN** **Bring the settings** is on
+- **WHEN** **Bring back the settings** is on
 - **THEN** ConfigModuleSelector is not rendered
 
 #### Scenario: Display names from restoreModulesAvailable
@@ -68,7 +68,7 @@ When the user turns **Bring the settings** on, the GUI SHALL request a fresh res
 
 #### Scenario: Switching back to apps only clears restore consent
 - **GIVEN** one or more modules or restore targets were selected
-- **WHEN** the user turns **Bring the settings** off or loads another profile
+- **WHEN** the user turns **Bring back the settings** off or loads another profile
 - **THEN** nothing is selected and restore targets are cleared
 - **AND** a later restore-enabled preview of the same profile starts from the settings of the apps again, without those that the user unchecked
 

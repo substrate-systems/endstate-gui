@@ -112,7 +112,7 @@ Emitted in `item` events via `reason` field (nullable):
 - `"sensitive_excluded"` - Excluded for security
 - `"detected"` - Found during capture
 - `"manual_required"` - App cannot be auto-installed; needs manual action
-- `"backend_unavailable"` - The computer is not set up to install it; skipped. Where the one-time setup exists the row reads “Needs the one-time setup”. Before a run that can do that setup on Linux, one line below the counts says it: “Your password, once”, “At the start. 18 of these apps need it”. The words of the engine stand behind “See them”, and what a yes means beyond that, such as a lasting right, stays on the line. Else the setup has a box. Beside “Try again” that box has the first sentence of the engine, and the rest stands behind “See them”. The box has the engine's words, before and after the run and in a check, as long as their number is the number of apps that the screen counts. Else its first sentence has no number, as in “Some apps here need a setup that happens once on this computer and needs the administrator password.” on Linux, “Some apps here come from Chocolatey, a free service that installs apps on Windows.” on Windows, or “The one-time setup was cancelled, so the programs that need it were left out.”. The list behind it names the apps that the screen counts
+- `"backend_unavailable"` - The computer is not set up to install it; skipped. Where the one-time setup exists the row reads “Needs the one-time setup”. Before a run that can do that setup, and that also has something to do without it, a row above the buttons asks: “Nix”, “Set up once, with your password. 18 apps come from it”, or “Chocolatey”, “A free service. 1 app comes from it”, with “Leave these apps out” and “Set it up”. Until one of them is pressed these apps count as “need the one-time setup”, and Install goes without them. After “Set it up” they are ready, and one line below the counts says what the run does: “Your password, once”, “At the start. 18 of these apps need it”, or “Chocolatey is set up first”, “Install does it. 1 of these apps comes from it”. A run that has nothing else to do does the setup without the question, and has that line. The words of the engine stand behind “See them”, and what a yes means beyond that, such as a lasting right, stays on the line. A setup that Endstate cannot run has a box. Beside “Try again” that box has the first sentence of the engine, and the rest stands behind “See them”. The box has the engine's words, before and after the run and in a check, as long as their number is the number of apps that the screen counts. Else its first sentence has no number, as in “Some apps here need a setup that happens once on this computer and needs the administrator password.” on Linux, “Some apps here come from Chocolatey, a free service that installs apps on Windows.” on Windows, or “The one-time setup was cancelled, so the programs that need it were left out.”. The list behind it names the apps that the screen counts
 - `"build_failed"` - Its package could not be downloaded or built. The result says what the engine says of it, and without that what a person can do next
 - `"file_conflict"` - Another package already provides one of its files. The same, and the sentence of the engine names the other one
 - `null` - No specific reason
@@ -405,7 +405,7 @@ reads the tier only through `src/lib/settings-kind.ts` and shows these groups:
 | `desktop` | Desktop settings | desktop setting / desktop settings | value / values |
 | any other non-app tier | Other settings | other setting / other settings | entry / entries |
 
-- **About this save:** the group has its own title with its count, beside
+- **The card of a save:** the group has its own title with its count, beside
   “Settings of apps”. Its rows carry no association line, and they are not
   counted as settings of an app that Endstate does not know.
 - **Consent:** the group has its own list with its own “Tick all”, below the
@@ -452,10 +452,15 @@ has every group with its words.
   how many apps are ready to use. An app that needs a restart is not one of them.
   The line below it reads “The setup did all that you asked” only when every app
   of the run and every ticked setting came, and every other app is here or was left
-  out by the person. Otherwise it says how many apps did not come, each of them has a
-  row with its reason below, and before the run “Check again” is there when another
-  look can help. A try, an error and an unknown end
-  have words of their own.
+  out by the person. Otherwise it names what is missing: “1 didn’t install, 1 did not get
+  your yes”, “Some settings did not come back”, “The other 4 wait here until you
+  choose”. Each has a row with its reason below. Before the run “Check again” is there
+  when another look can help. A try, an error and an unknown end have words of their own.
+- **More than one kind of trouble has one count:** “2 left for you”. A press on it
+  leads to those apps and to the list with their buttons.
+- **A restart is one line for all apps that need it:** “Restart the computer to finish
+  2 apps. Choose Restart, not Shut down”, the last part only on Windows. These apps have
+  no row and no button, because Endstate cannot do it for them.
 - **An app is judged by what the run was asked to do.** An app that the person
   left out, and an app that nothing here can bring, are no failure of the run.
 - **Settings are judged by their tick.** Ticked settings that did not come back
@@ -477,17 +482,21 @@ has every group with its words.
 - **What is left stands in one list, “Left for you”.** Apps that failed come
   first, with “Try again”. Those that did not get a yes have “Ask again”. Then
   settings that are not in: “Open it once and close it. Then put its settings in”
-  with “Put settings in”, or “It was open, so its settings are not in yet. Close
+  with “Put settings in”, or “It was open, so its settings did not come back. Close
   it first” with “Try again”. The button works in its place, and its row says how
-  it ended. Settings that only wait are no failure, so nothing there is amber.
+  it ended. Settings that only wait for a start are no failure, so their row is not
+  amber. “Show 3 more for you” opens the other rows in a card.
 - **What can do harm stands in sight.** Some settings are safe to bring and not safe
   to use before a person looked at them, such as the folder pairs of a sync. The
   engine's sentence about them (`settings_need_a_look`) stands beside the icon of
   the app, under “Left for you after the setup” before the run and under “Left for
   you” after it. It is never one of the “notes about this setup”, and never behind
   “Show 2 more for you”.
-- **What waits did not fail.** An app that waits for a yes of the person or for a
-  restart is not amber. Its row says what it waits for.
+- **A no is no failure of the installer.** The app “did not get your yes”, and its row
+  has “Ask again”. A window that somebody closed, a no and a computer that does not allow
+  it look the same to Endstate, so no sentence says “You said no”.
+- **Settings that the person left off are not mentioned after the run.** “The setup did
+  all that you asked” covers it.
 - **An app that cannot come has one name before and after a run:** “stays behind”,
   in the count, on its tile and in its details. After a run an app that was “not
   known yet” is one of them.
@@ -516,9 +525,8 @@ has every group with its words.
   the apps says “{name} needs the administrator password. Press {name} to see how you
   install it.”, or how many do. During a run it ends with “You install it yourself after
   this setup, and Endstate shows you how.”
-- **Every end names the way back** (`src/components/app/setup/way-back.ts`). “Undo
-  this setup” takes back the apps and the settings of the run. “Undo the
-  settings” is there where the engine cannot take back apps, and the text above
+- **Every end names the way back** (`src/components/app/setup/way-back.ts`). “Undo”
+  takes back the apps and the settings of the run. “Undo the settings” is there where the engine cannot take back apps, and the text above
   it says that they stay. When more than one run is behind the result, or one gave
   no answer, the button is “Undo changes” and opens that page. Without an undo the
   text says so, or names “Undo changes” on the page with the saves.
@@ -528,18 +536,35 @@ has every group with its words.
 - **The first page has the places that hold saves:** “Endstate Cloud” and “This computer”. A save shows its name,
   small pictures of its apps, how many there are and its day: “64 apps, saved 14 Dec”. Its name has no ending, unless
   two saves would have the same name then. “Open another file” is there for the others, and a file can be dropped
-  anywhere in the window: “Drop to open it”. An empty place says “Nothing here yet”.
+  anywhere in the window: “Drop to open it”. An empty place says “Nothing here yet”, and the place online says “Sign in to
+  see your saves” until somebody is signed in.
+- **A file that is no save changes only the line below the title.** It turns amber and says why: ““holiday.jpg” is not a
+  save, so nothing was opened”, with “Open another file” beside it. The places stay as they are.
 - **The apps of a save show before Endstate has looked.** The title is “Looking at this computer”, and each app
-  becomes bright when the engine has looked at it: “20 of 64 apps looked at”.
+  becomes bright when the engine has looked at it. No number says how far the look is.
 - **Nobody waits for a look that they left.** The engine ends it, and the first page says “Endstate still ends the last
   look. You can already choose the next save.” The save opens with its apps at once, and its own look starts after the
   other one.
 - **While it installs, the title is “Setting up this computer”** and the apps stay in their places. One card has the
-  app at work: “Installing from Winget”.
-- **“About this save”** has what a file is, beside its apps: when it was made, what it holds, its place, and what a
-  person can do with it: “Copy it to Endstate Cloud”, “Delete it”. It is there from the first moment, also while Endstate
-  looks. When the person deletes the save during the look, the app drops that look and shows the list of the saves. There is no other page with the contents of a save,
-  because the page of the setup has them all.
+  app at work: “Installing from Winget. Windows may ask for your yes”. The last part is there only for package managers
+  whose installers can ask, because Endstate cannot see the window of Windows.
+- **An app that takes long says since when:** after five minutes the card reads “Still installing, since 13:00. If its
+  installer shows a window, answer it there”. Where installers have no windows it ends with “A large app can take long”.
+  No sentence guesses how long it still takes.
+- **There is no “Pause”.** The engine cannot pause a run.
+- **A run that stopped keeps its apps on the page:** “The setup did not finish”, “32 of 73 apps are here. The other 41
+  are waiting”. “Carry on with 41 apps” starts the same setup again, and what is here already is left alone. “Back
+  to your choices” looks at the computer anew. “See what happened” opens the reason of the engine, what can go back, and the steps. When the engine named no app before it
+  stopped, its reason is the line below the title.
+- **The button “About” in the row of a save** opens a card beside it: when the file was made, what it holds, its place,
+  and what a person can do with it: “Copy it to Endstate Cloud”, “Delete it”. The page of the setup has no such button,
+  because it is about the computer and not about the file.
+- **What a person can turn on stands in a box below the counts:** “Bring back the settings of 39 apps”, “Off until you
+  turn it on”. When it is on, the box says that yours are kept for undo and from what day the settings are, and the line
+  below the title counts: “From desktop of 14 Dec. 39 bring their settings”. The list of the settings is below the
+  buttons: “See the settings”. The files that the setup writes itself have a box of their own, with “See the files”.
+- **The choices come one app at a time:** “What should replace Paint Box?”, “1 of 27”. A press on an option takes it, and
+  the next app comes. The first option is “Suggested”.
 - **Settings have the day of their save.** “The settings of 4 apps come back from the save of 14 Dec”, because they take
   the place of those of today. A save that was updated later can have older settings of some apps, so no line says of
   what day the settings are.
@@ -719,11 +744,14 @@ table.
 | Almost every app is already here | Title | The same, and at least nine of ten apps are here |
 | This setup has no apps | Title | The setup names no app, and the run brings nothing |
 | From {name} | Line below the title | The setup comes from this save |
+| {n} {brings its\|bring their} settings | Line below the title | After this. The settings of so many apps come along |
+| {n} can bring {its\|their} settings | Line below the title | The same, while the settings are off and the setup was made on another system |
+| This computer has all {n} {app\|apps} from {name} | Line below the title | Every app of the save is here, and the run brings nothing else |
+| This computer has the app from {name} | Line below the title | The same, for a save of one app |
 | {n} apps could not be checked | Line below the title | Nobody could look at so many apps |
 | {names} could not be checked | Line below the title | The same, for one or two |
 | The setup tries {it\|them} all the same | Line below the title | After this |
-| Click an app to open it | Line below the title | The list is open, and nothing in it has a tick |
-| Click an app to open it. Its tick turns it off or on | Line below the title | The list is open |
+| Click an app to open it | Line below the title | The list is open |
 | Setting up this computer | Title | A run works. The line below it counts its apps |
 | {n} of {m} {app\|apps} | Line below the title | Of the `{m}` apps of the run, the engine said of `{n}` how they ended |
 | done | Below an app, on its card and for a screen reader | The engine said that the run installed it, or found it here |
@@ -737,22 +765,33 @@ table.
 | {n} {app was\|apps were} installed with a problem | Title | No app is ready to use or waits for a restart, and the installers of so many reported a problem |
 | Endstate did not say how this ended | Title | The engine does not say how the run ended, or how its only apps did |
 | The setup is finished | Title | The run was about no app, and none is here |
-| The setup did not finish | Title | An error stopped the run, and it was about no app |
+| The setup did not finish | Title | An error stopped the run, and the engine did not say how all of it ended |
 | The setup did all that you asked | Line below the title | Every app of the run and every ticked setting came, none waits for a restart, nothing is left for the person, and every other app is here or was left out |
 | Some settings did not come back | Line below the title | A setting that the person ticked is not there after the run, and no row says so |
 | {n} {app\|apps} did not come | Line below the title | There is no undo. So many apps are not here, the person did not leave them out, and nothing here can bring them |
 | Endstate did not say how some settings ended | Line below the title | The answer has another word than the ends of a run for all of the ticked settings that may be missing |
 | Not all of it is done | Line below the title | An error stopped the run, or the engine calls it done in part and no app and no setting on the screen says why |
 | A part of it may be done | Line below the title | The engine does not say how the run ended |
-| {n} {thing is\|things are} left for you | Line below the title | So many rows below the apps are left for the person |
+| {n} didn’t install | Line below the title | So many apps failed, and none waits for a choice. Also after a run that stopped |
+| {n} did not get your yes | Line below the title | The same, for apps whose installer got a no or no answer |
+| {n} without an answer | Line below the title | The same, for apps of which the engine says nothing |
+| {n} installed with a problem | Line below the title | The same, for apps whose installer reported a problem |
+| Restart the computer to finish {n} {app\|apps} | Line below the title | So many apps are installed and need a restart |
+| Choose Restart, not Shut down | Line below the title | After this, on Windows and when the line says nothing else |
+| {n} {thing is\|things are} left for you | Line below the title | So many rows below the apps are left for the person, and none of them went wrong |
 | {n} {other is\|others are} left for you | Line below the title | The run did all of its own part, and no choice waits. So many apps are to get yourself, need the one-time setup or were not looked at |
-| You can undo this at any time | Line below the title | Nothing is left, and the engine can take back what the run changed |
 | {n} {other needs\|others need} the one-time setup first | Line below the title | The run did all of its own part, and so many apps wait for the one-time setup |
-| {n} did not install | Line below the title | So many apps failed or got no yes, and others wait for a choice |
+| {n} of {m} {app\|apps} are here | Line below the title | The run stopped. Of its `{m}` apps, `{n}` are on this computer |
+| 1 of {m} {app\|apps} is here | Line below the title | The same, for one |
+| All {n} {app\|apps} are here | Line below the title | The run stopped after its last app |
+| The app is here | Line below the title | The same, for a run of one app |
+| The other {n} are waiting | Line below the title | After this. The run did not come to so many apps |
+| The other one is waiting | Line below the title | The same, for one |
 | The other one waits here until you choose | Line below the title | One app waits for a choice |
 | The other {n} wait here until you choose | Line below the title | So many apps wait for a choice |
 | {n} to replace | Counts below the apps | The same as “need a replacement”, where more than five counts stand in one line |
 | {n} licences | Counts below the apps | The same as “licences to accept”, where more than five counts stand in one line |
+| {n} left for you | Counts below the apps | One count in place of several: so many apps failed, did not get a yes, are without an answer or have a problem |
 | {n} ready | Counts below the apps | So many apps are in this state: a run installs it |
 | Ready, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | Ready, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
@@ -776,10 +815,10 @@ table.
 | Licences to accept, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | Licences to accept, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
 | licence to accept | Below an app, on its card and for a screen reader | It waits for a yes to its licence |
-| {n} {needs\|need} the one-time setup | Counts below the apps | So many apps are in this state: its package manager must be set up once on this computer, and no run does that |
+| {n} {needs\|need} the one-time setup | Counts below the apps | So many apps are in this state: its package manager must be set up once on this computer. A run does that after a yes, or the person does it in a terminal |
 | Need the one-time setup, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | Need the one-time setup, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
-| needs the one-time setup | Below an app, on its card and for a screen reader | Its package manager must be set up once on this computer, and no run does that |
+| needs the one-time setup | Below an app, on its card and for a screen reader | Its package manager must be set up once on this computer. A run does that after a yes, or the person does it in a terminal |
 | {n} to get yourself | Counts below the apps | So many apps are in this state: no run installs it, and it stays in the setup |
 | Get these yourself, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | Get these yourself, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
@@ -805,108 +844,114 @@ table.
 | {n} didn’t install | Counts below the apps | So many apps are in this state: the run was to install it, and the engine says that this failed |
 | Didn’t install, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | didn’t install | Below an app, on its card and for a screen reader | The run was to install it, and the engine says that this failed |
-| {n} {waits\|wait} for your yes | Counts below the apps | So many apps are in this state: the run was to install it, and its installer got a no or no answer |
-| Wait for your yes, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
-| waits for your yes | Below an app, on its card and for a screen reader | The run was to install it, and its installer got a no or no answer |
+| {n} did not get your yes | Counts below the apps | So many apps are in this state: the run was to install it, and its installer got a no or no answer |
+| Did not get your yes, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
+| did not get your yes | Below an app, on its card and for a screen reader | The run was to install it, and its installer got a no or no answer |
 | {n} without an answer | Counts below the apps | So many apps are in this state: the run was to install it, and the engine says nothing of how that ended |
 | Without an answer, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | without an answer | Below an app, on its card and for a screen reader | The run was to install it, and the engine says nothing of how that ended |
-| needs the one-time setup first | Below an app, on its card and for a screen reader | A run can do that setup after a yes, and then installs the app |
+| needs the one-time setup first | Below an app, on its card and for a screen reader | The run does that setup, and then installs the app |
 | It could not be installed | Below an app, on its card and for a screen reader | The run was to install it, and the engine names no reason |
 | Its installer reported a problem, and the app is here all the same | Below an app, on its card and for a screen reader | Its installer failed, and the engine found the app here afterwards |
 | Endstate did not say how this ended | Below an app, on its card and for a screen reader | The run was to install it, and the engine says nothing of it |
+| It did not get your yes in Windows | Below an app, on its card and for a screen reader | On Windows: its installer got a no or no answer |
+| It did not get your yes | Below an app, on its card and for a screen reader | The same, elsewhere |
 | Restart the computer to finish | Below an app, on its card and for a screen reader | It is installed, and needs a restart |
 | Install {name} | Tick of an app | With the tick a run installs the app |
 | Look for {name} | Tick of an app | With the tick a run looks for the app at its place on a network, and installs nothing |
 | Keep {name} in this setup | Tick of an app | No run installs the app. With the tick it stays in the setup |
-| Bring {settings} | Line of the settings | What the switch is about: the settings that this run brings, or all that it can bring while it brings none |
-| Off. The apps start fresh | Line of the settings | The switch is off, and no app of the setup is here yet |
-| Off. Your settings stay as they are | Line of the settings | The switch is off, and an app of the setup is already here |
-| Some settings of {name} come along | Line of the settings | The run brings a part of these settings and no others, and the rest waits for the person: their app is open, was never started, or has several versions here |
-| The settings of {name} wait for a start of {the app\|these apps} | Line of the settings | These apps have no folder for their settings before their first start, and they are not counted with those that come along |
-| Some settings of {name} wait for a start of {the app\|these apps} | Line of the settings | The same, and other settings of the app come along |
-| Start {it\|them} once, then set up again | Line of the settings | After one of these two |
-| Files for the app{\|s} that the setup calls {name} wait for a start of {the app\|these apps} | Line of the files of the setup | The setup writes files itself for an app that was never started here, and a run writes none of those before |
-| The others come along now | Line of the settings | After this, when a part of them is all that the run brings |
-| {settings} can’t come along | Line of the settings | The engine cannot bring them back, or their app does not come here, could not be checked, or waits for an answer |
-| No settings come along | Line of the settings | The person ticked settings, and the run brings none of them |
-| No settings are chosen | Line of the settings | The settings are on, and the person ticked none |
-| {settings} can’t come along. “See them” says why. | Line of the settings | The same, while other settings can come. The list has the reason for each |
-| Close {name} first, or {its\|their} settings stay as they are | Line of the settings | These apps are open, and the engine writes no settings of an open app |
-| Close {name} first, or some of {its\|their} settings stay as they are | Line of the settings | The same, and the run writes the other settings of the app |
-| Endstate could not check whether {name} {is\|are} open | Line of the settings | The engine could not read which apps run, so closing one helps nobody |
-| Restart the computer and leave {name} closed, then try again | Line of the settings | After this. With more than one app the name is “them” |
-| {name} write to the same place, so neither comes along. Leave one out. | Line of the settings | Both are ticked, and the engine writes neither |
-| {name}: its files come along. Its app preferences do not, because the app is not in this run. | Line of the settings | The run writes the files of these settings, and its lists leave out their app |
-| {settings} {is\|are} ticked, but not in this run | Line of the settings | Their tick stands, and the lists of the run leave them out with their app |
-| {settings} {stays\|stay} off until you choose {it\|them} | Line of the settings | They can come, and they or their apps are not ticked |
-| Something to know about {settings}. “See them” says what. | Line of the settings | More than two of the sentences above are true, so this one stands for them. The list has the reason of each |
-| Yours are kept, so you can undo it | Line of the settings | Undo brings back everything that the run writes |
-| Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back. | Line of the settings | The same, and some of them are plain files, which the engine does not compare with the version of the app |
-| This setup writes {n} {file\|files} itself | Line of the files of the setup | So many files of the setup belong to no app |
-| It stays out, because the settings of an app go to the same place and come first | Line of the files of the setup | The setup writes one file itself, and the engine leaves its place to an app of the run |
-| One of them stays out, because the settings of an app go to the same place and come first | Line of the files of the setup | The same, for one of several files, when the engine does not say its place |
-| {name} stays out, because the settings of an app go to the same place and come first | Line of the files of the setup | The same, for one of several files. The note has its whole place |
-| {n} of them stay out, because the settings of an app go to the same place and come first | Line of the files of the setup | The same, for so many of them |
-| You can choose this once the settings are on | Line of the files of the setup | The settings are off, and the engine writes these files only with settings |
-| Yours are kept, so you can undo it | Line of the files of the setup | The files come without settings of apps, and Undo brings back what they replace |
-| {n} {file\|files} of this setup {was\|were} left out | Line of the files of the setup | The run brought settings, and the person left the box of these files empty |
-| Some are for the app that the setup calls “{name}” | Line of the files of the setup | After this, when the setup names an app for a part of them |
-| To get {it\|them}, set up again and choose {it\|them} | Line of the files of the setup | Last |
-| Settings: {counts} | Line of the settings | The run was about plain files, and so many of them ended in each way. Every ticked setting came |
-| Settings came back: {names} | Line of the settings | Every ticked setting is here now, and these are new. The list has each of them, with its files |
-| The settings were already here | Line of the settings | The same, and all of them were here before |
-| What happened to the settings | Line of the settings | The run was about settings and no plain file, every ticked one came, and some are no files, so the list has more to say |
-| What happened to the other settings | Line of the settings | A setting that the person ticked did not come back, and a line has it with its reason. The list has the others |
-| {n} more things to know | Line of the settings | The result has more than two of these lines, so this one stands for all after the first. Its list has each of them |
-| The settings stayed off | Line of the settings | The run was about no settings |
-| To bring them, set up again with “Bring the settings” on. | Line of the settings | The switch was available and stayed off for a real run |
-| Not everything came back: {names} | Line of the settings | There is more than a person reads at once, so one line has the names without those that have a row of their own, and a list the sentences of this table |
-| The list says why, and what to do | Line of the settings | After this |
-| Endstate did not say whether everything came back: {names} | Line of the settings | The same, when the answer has another word for each of them than the ends of a run |
-| Settings of {names} did not come back, because you left {that app\|those apps} out. To bring them back, set up again with {it\|those apps}. | Line of the settings | They were ticked, and their app had no tick |
-| Settings of {names} did not come back, because {its app was\|their apps were} not in this run | Line of the settings | They were ticked, the lists of the run left them out, and the engine names no app of them that has a box |
-| To bring them back, set up again with every app | Line of the settings | After this, when an app had no tick |
-| Some settings of {names} did not come back, because {its app was\|their apps were} not in this run | Line of the settings | The run wrote the files of these settings. The rest does not come without the app |
-| Settings of {names} did not come back, because Endstate did not find {that app\|those apps} here. Install {it\|them}, start {it\|them} once, then set up again. | Line of the settings | They were ticked, and their app is not on this computer after the run |
-| Some settings of {names} did not come back, because Endstate did not find {that app\|those apps} here. Install {it\|them}, start {it\|them} once, then set up again. | Line of the settings | The same, and the run wrote their files |
-| Settings of {names} did not come back, because Endstate did not find where they go. Set up again to try once more. | Line of the settings | Their app is here, and the engine did not find where the settings go |
-| Settings of {names} did not come back, because {its app\|their apps} could not be installed. Try installing {it\|them} again. | Line of the settings | The app failed to install, and its settings need it |
-| Some settings of {names} did not come back, because {its app\|their apps} could not be installed. Try installing {it\|them} again. | Line of the settings | The same, and part of the settings came back without the app |
-| Settings of {names} did not come back | Line of the settings | They were ticked, and nothing of them came. The reason comes next, and then what to do |
-| Some settings of {names} did not come back | Line of the settings | The same, and another part of them came, or stayed out for a reason of its own |
-| Files for the app that the setup calls “{name}” did not come back | Line of the settings | The setup writes them itself, the person ticked that, and none of them came. The reason comes next, and then what to do |
-| Some files for the app that the setup calls “{name}” did not come back | Line of the settings | The same, and others of them came |
-| {files} did not come back | Line of the settings | The setup writes these files itself, and names no app for them |
-| Endstate could not write {files} | Line of the settings | In the smaller line below: these files of the app did not take their place. The others are there |
-| Endstate could not write {it\|them} | Line of the settings | The same, for files that belong to no app |
-| Endstate could not write all their files | Line of the settings | The same, for more than one app. The list has the files of each |
-| The save does not have {files} | Line of the settings | In the smaller line below: the setup needs these files, and the save came without them |
-| Use another save, or make a new one | Line of the settings | What to do about them |
-| The save does not have {it\|them}. Use another save, or make a new one. | Line of the settings | The same, for files that belong to no app, also when the setup can go without them |
-| The save does not have these files. Use another save, or make a new one. | Line of the settings | The reason: the save has none of the files of these settings |
-| Endstate did not say whether the settings of {names} came back. Look at them in the app. | Line of the settings | They were ticked, and the answer has another word for them than the ends of a run |
-| Close the app, then try again | Line of the settings | The reason: the app was open |
-| The settings of an app of this setup go to the same place, and they come first | Line of the settings | The reason for a file that the setup writes itself: the engine leaves the place to the app. The list has the sentence of the engine |
-| Another part of this setup writes to the same place, and Endstate writes neither | Line of the settings | The same, and no app is in the way: something else that the setup writes itself goes there |
-| Its settings can come back only after a start of the app. Start it once, then set up again. | Line of the settings | The reason: the app has no folder for them before its first start, writes over them then, or has a settings file that Endstate cannot read |
-| Their settings can come back only after a start of these apps. Start them once, then set up again. | Line of the settings | The same, for more than one app |
-| This version of Endstate cannot put these settings back here | Line of the settings | The reason: they need a way of writing that this system or this version does not have |
-| Another part of this setup writes the same files. Set up again and leave one of them out. | Line of the settings | The reason: the engine writes neither of the two |
-| Endstate could not write all the files | Line of the settings | The reason: the engine stopped at them |
-| Endstate could not apply or verify this setting | Line of the settings | The reason: an app preference did not take its value |
-| Endstate put back what was there before | Line of the settings | After the reason, when the engine undid what it had begun |
-| Endstate could not put back what was there before, so look at them in the app | Line of the settings | After the reason, when the engine could not undo it |
-| Set up again to try once more | Line of the settings | Last, when nothing else can be done |
-| If that does not help, use another save | Line of the settings | After this, for files. The list has what the engine says of each |
-| The list says why | Line of the settings | In the smaller line below: the engine has a sentence about these files, for example that a program has one open |
+| Bring back {settings} | Settings, in their box or line | What the switch is about: the settings that this run brings, or all that it can bring while it brings none |
+| The ones from {day} | Settings, in their box or line | The switch is off, and the save says when it was made |
+| Off until you turn it on | Settings, in their box or line | The switch is off |
+| From the save of {day} | Settings, in their box or line | Settings come along, nothing below waits for the person, and the save says when it was made |
+| {settings} {waits\|wait} for the one-time setup | Settings, in their box or line | They are ticked, their app needs that setup, and the person did not say yes to it yet |
+| Some settings of {name} come along | Settings, in their box or line | The run brings a part of these settings and no others, and the rest waits for the person: their app is open, was never started, or has several versions here |
+| The settings of {name} wait for a start of {the app\|these apps} | Settings, in their box or line | These apps have no folder for their settings before their first start, and they are not counted with those that come along |
+| Some settings of {name} wait for a start of {the app\|these apps} | Settings, in their box or line | The same, and other settings of the app come along |
+| Start {it\|them} once, then set up again | Settings, in their box or line | After one of these two |
+| Files for the app{\|s} that the setup calls {name} wait for a start of {the app\|these apps} | Files of the setup, in their box or line | The setup writes files itself for an app that was never started here, and a run writes none of those before |
+| The others come along now | Settings, in their box or line | After this, when a part of them is all that the run brings |
+| {settings} can’t come along | Settings, in their box or line | The engine cannot bring them back, or their app does not come here, could not be checked, or waits for an answer |
+| No settings come along | Settings, in their box or line | The person ticked settings, and the run brings none of them |
+| No settings are chosen | Settings, in their box or line | The settings are on, and the person ticked none |
+| {settings} can’t come along. “See the settings” says why. | Settings, in their box or line | The same, while other settings can come. The list has the reason for each |
+| Close {name} first, or {its\|their} settings stay as they are | Settings, in their box or line | These apps are open, and the engine writes no settings of an open app |
+| Close {name} first, or some of {its\|their} settings stay as they are | Settings, in their box or line | The same, and the run writes the other settings of the app |
+| Endstate could not check whether {name} {is\|are} open | Settings, in their box or line | The engine could not read which apps run, so closing one helps nobody |
+| Restart the computer and leave {name} closed, then try again | Settings, in their box or line | After this. With more than one app the name is “them” |
+| {name} write to the same place, so neither comes along. Leave one out. | Settings, in their box or line | Both are ticked, and the engine writes neither |
+| {name}: its files come along. Its app preferences do not, because the app is not in this run. | Settings, in their box or line | The run writes the files of these settings, and its lists leave out their app |
+| {settings} {is\|are} ticked, but not in this run | Settings, in their box or line | Their tick stands, and the lists of the run leave them out with their app |
+| {settings} {stays\|stay} off until you choose {it\|them} | Settings, in their box or line | They can come, and they or their apps are not ticked |
+| Something to know about {settings}. “See the settings” says what. | Settings, in their box or line | More than two of the sentences above are true, so this one stands for them. The list has the reason of each |
+| Yours are kept for undo | Settings, in their box or line | Undo brings back everything that the run writes |
+| Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back. | Settings, in their box or line | The same, and some of them are plain files, which the engine does not compare with the version of the app |
+| Write the files of the setup | Files of the setup, in their box or line | What the switch is about |
+| Check the places of the setup | Files of the setup, in their box or line | The same, when the setup writes no file itself and only looks at places on a network |
+| This setup writes {n} {file\|files} itself | Files of the setup, in their box or line | So many files of the setup belong to no app |
+| It stays out, because the settings of an app go to the same place and come first | Files of the setup, in their box or line | The setup writes one file itself, and the engine leaves its place to an app of the run |
+| One of them stays out, because the settings of an app go to the same place and come first | Files of the setup, in their box or line | The same, for one of several files, when the engine does not say its place |
+| {name} stays out, because the settings of an app go to the same place and come first | Files of the setup, in their box or line | The same, for one of several files. The note has its whole place |
+| {n} of them stay out, because the settings of an app go to the same place and come first | Files of the setup, in their box or line | The same, for so many of them |
+| You can choose this once the settings are on | Files of the setup, in their box or line | The settings are off, and the engine writes these files only with settings |
+| Yours are kept for undo | Files of the setup, in their box or line | The files come without settings of apps, and Undo brings back what they replace |
+| {n} {file\|files} of this setup {was\|were} left out | Files of the setup, in their box or line | The run brought settings, and the person left the box of these files empty |
+| Some are for the app that the setup calls “{name}” | Files of the setup, in their box or line | After this, when the setup names an app for a part of them |
+| To get {it\|them}, set up again and choose {it\|them} | Files of the setup, in their box or line | Last |
+| Settings: {counts} | Settings, in their box or line | The run was about plain files, and so many of them ended in each way. Every ticked setting came |
+| Settings came back: {names} | Settings, in their box or line | Every ticked setting is here now, and these are new. The list has each of them, with its files |
+| The settings were already here | Settings, in their box or line | The same, and all of them were here before |
+| What happened to the settings | Settings, in their box or line | The run was about settings and no plain file, every ticked one came, and some are no files, so the list has more to say |
+| What happened to the other settings | Settings, in their box or line | A setting that the person ticked did not come back, and a line has it with its reason. The list has the others |
+| {n} more things to know | Settings, in their box or line | The result has more than two of these lines, so this one stands for all after the first. Its list has each of them |
+| Not everything came back: {names} | Settings, in their box or line | There is more than a person reads at once, so one line has the names without those that have a row of their own, and a list the sentences of this table |
+| The list says why, and what to do | Settings, in their box or line | After this |
+| Endstate did not say whether everything came back: {names} | Settings, in their box or line | The same, when the answer has another word for each of them than the ends of a run |
+| Settings of {names} did not come back, because you left {that app\|those apps} out. To bring them back, set up again with {it\|those apps}. | Settings, in their box or line | They were ticked, and their app had no tick |
+| Settings of {names} did not come back, because {its app was\|their apps were} not in this run | Settings, in their box or line | They were ticked, the lists of the run left them out, and the engine names no app of them that has a box |
+| To bring them back, set up again with every app | Settings, in their box or line | After this, when an app had no tick |
+| Some settings of {names} did not come back, because {its app was\|their apps were} not in this run | Settings, in their box or line | The run wrote the files of these settings. The rest does not come without the app |
+| Settings of {names} did not come back, because Endstate did not find {that app\|those apps} here. Install {it\|them}, start {it\|them} once, then set up again. | Settings, in their box or line | They were ticked, and their app is not on this computer after the run |
+| Some settings of {names} did not come back, because Endstate did not find {that app\|those apps} here. Install {it\|them}, start {it\|them} once, then set up again. | Settings, in their box or line | The same, and the run wrote their files |
+| Settings of {names} did not come back, because Endstate did not find where they go. Set up again to try once more. | Settings, in their box or line | Their app is here, and the engine did not find where the settings go |
+| Settings of {names} did not come back, because {its app\|their apps} could not be installed. Try installing {it\|them} again. | Settings, in their box or line | The app failed to install, and its settings need it |
+| Some settings of {names} did not come back, because {its app\|their apps} could not be installed. Try installing {it\|them} again. | Settings, in their box or line | The same, and part of the settings came back without the app |
+| Settings of {names} did not come back | Settings, in their box or line | They were ticked, and nothing of them came. The reason comes next, and then what to do |
+| Some settings of {names} did not come back | Settings, in their box or line | The same, and another part of them came, or stayed out for a reason of its own |
+| Files for the app that the setup calls “{name}” did not come back | Settings, in their box or line | The setup writes them itself, the person ticked that, and none of them came. The reason comes next, and then what to do |
+| Some files for the app that the setup calls “{name}” did not come back | Settings, in their box or line | The same, and others of them came |
+| {files} did not come back | Settings, in their box or line | The setup writes these files itself, and names no app for them |
+| Endstate could not write {files} | Settings, in their box or line | In the smaller line below: these files of the app did not take their place. The others are there |
+| Endstate could not write {it\|them} | Settings, in their box or line | The same, for files that belong to no app |
+| Endstate could not write all their files | Settings, in their box or line | The same, for more than one app. The list has the files of each |
+| The save does not have {files} | Settings, in their box or line | In the smaller line below: the setup needs these files, and the save came without them |
+| Use another save, or make a new one | Settings, in their box or line | What to do about them |
+| The save does not have {it\|them}. Use another save, or make a new one. | Settings, in their box or line | The same, for files that belong to no app, also when the setup can go without them |
+| The save does not have these files. Use another save, or make a new one. | Settings, in their box or line | The reason: the save has none of the files of these settings |
+| Endstate did not say whether the settings of {names} came back. Look at them in the app. | Settings, in their box or line | They were ticked, and the answer has another word for them than the ends of a run |
+| Close the app, then try again | Settings, in their box or line | The reason: the app was open |
+| The settings of an app of this setup go to the same place, and they come first | Settings, in their box or line | The reason for a file that the setup writes itself: the engine leaves the place to the app. The list has the sentence of the engine |
+| Another part of this setup writes to the same place, and Endstate writes neither | Settings, in their box or line | The same, and no app is in the way: something else that the setup writes itself goes there |
+| Its settings can come back only after a start of the app. Start it once, then set up again. | Settings, in their box or line | The reason: the app has no folder for them before its first start, writes over them then, or has a settings file that Endstate cannot read |
+| Their settings can come back only after a start of these apps. Start them once, then set up again. | Settings, in their box or line | The same, for more than one app |
+| This version of Endstate cannot put these settings back here | Settings, in their box or line | The reason: they need a way of writing that this system or this version does not have |
+| Another part of this setup writes the same files. Set up again and leave one of them out. | Settings, in their box or line | The reason: the engine writes neither of the two |
+| Endstate could not write all the files | Settings, in their box or line | The reason: the engine stopped at them |
+| Endstate could not apply or verify this setting | Settings, in their box or line | The reason: an app preference did not take its value |
+| Endstate put back what was there before | Settings, in their box or line | After the reason, when the engine undid what it had begun |
+| Endstate could not put back what was there before, so look at them in the app | Settings, in their box or line | After the reason, when the engine could not undo it |
+| Set up again to try once more | Settings, in their box or line | Last, when nothing else can be done |
+| If that does not help, use another save | Settings, in their box or line | After this, for files. The list has what the engine says of each |
+| The list says why | Settings, in their box or line | In the smaller line below: the engine has a sentence about these files, for example that a program has one open |
 | Select all apps | Buttons | Only the files of the setup are ticked, and the engine writes those only together with an app or with settings |
 | Install {n} {app\|apps} | Buttons | A press installs so many apps. An app that nobody could look at is one of them |
-| Set up and install {n} {app\|apps} | Buttons | The same, and one of them needs the one-time setup. A press says yes to that setup |
-| Install {n} without a password | Buttons | A press says no to the one-time setup that needs the password, and installs so many other apps |
-| Go on without a password | Buttons | A press says no to the one-time setup. It installs no app, and can still bring settings, write files or check places |
-| Install {n} without it | Buttons | The same, when the page asks a question about the one-time setup and not only for the password |
-| Go on without it | Buttons | The same without an app, below such a question |
+| Set it up | Buttons | A ticked app needs the one-time setup of its package manager, and the run has something else to do. This is the yes, and the main button then does it |
+| Leave that app out | Buttons | The same. It takes the tick of the app away |
+| Leave these apps out | Buttons | The same, for more than one |
+| Do the one-time setup | Buttons | Only some settings need that setup, and the run has nothing else to do |
+| See the settings | Buttons | The settings have a box. It opens the list of them, each with its own tick |
+| See the files | Buttons | The files that the setup writes itself have a box. It opens the list of them |
+| See the places | Buttons | The same, when the setup only looks at places on a network |
 | Bring back the settings | Buttons | A press installs no app, and brings settings |
 | Bring back some settings | Buttons | The same, when the run brings only a part of the settings of each app |
 | Write the files | Buttons | A press only writes the files of the setup |
@@ -917,7 +962,6 @@ table.
 | Let Endstate choose | Buttons | More than one app needs a choice |
 | Go through {n} {licence\|licences} | Buttons | So many licences wait for a yes, and no app needs a choice |
 | Look at {n} {app\|apps} | Buttons | So many apps from an unusual place wait for a tick. Nothing is known to be ready, and no app needs an answer |
-| About this save | Buttons | It leads to what the file is: when it was made, what it holds, where it is, and what a person can do with it |
 | Done | Buttons | Nothing is left to do or to choose here, or a run ended |
 | Later | Buttons | Apps wait for a choice, and the person can leave them for now |
 | Check it | Buttons | The engine can check this run |
@@ -927,8 +971,8 @@ table.
 | Ask again | Left for you | Beside an app that got a no |
 | Check again | Left for you | Beside an app that the person installs with the administrator password |
 | Put settings in | Left for you | Beside an app that has to start once before its settings can go in |
-| {name}: It was open, so its settings are not in yet. Close it first | Left for you | The app was open, so the engine left its settings as they are |
-| {name}: It was open, so some of its settings are not in yet. Close it first | Left for you | The same, and another part of them came |
+| {name}: It was open, so its settings did not come back. Close it first | Left for you | The app was open, so the engine left its settings as they are |
+| {name}: It was open, so some of its settings did not come back. Close it first | Left for you | The same, and another part of them came |
 | {name}: Open it once and close it. Then put its settings in | Left for you | The app has no place for its settings before its first start |
 | {name}: Open it once and close it. Then put some of its settings in | Left for you | The same, and another part of them came |
 | {name}: Its settings are not in | Left for you | They were ticked, and nothing of them came. The reason comes next |
@@ -940,7 +984,15 @@ table.
 | Endstate could not put back what was there before, so look at them in the app | Left for you | After the reason, when the engine could not undo it |
 | Another part of this setup writes the same files | Left for you | The reason: the engine writes neither of the two |
 | Set up again and leave one of them out | Left for you | After this. The same again cannot help, so the row has no button for it |
+| {name}: Keep this save: it has files of this app that a setup does not bring back | Left for you | The save has files of one app that no setup puts back. For more apps a line says it, with their list |
 | Show {n} more for you | Buttons | So many more rows are left for the person |
+| Carry on with {n} {app\|apps} | Buttons | The run stopped. The same setup starts again, and so many of its apps are not here yet |
+| Carry on | Buttons | The same, when all its apps are here |
+| See what happened | Buttons | It opens the reason, what can be undone, and the steps |
+| Undo changes | Buttons | It leads to the page that looks at every setup |
+| Back to your choices | Buttons | It looks at the computer again and shows the ticks |
+| Go on without the settings | Buttons | The same, with the settings turned off |
+| Choose another save | Buttons | It leaves this setup |
 | The apps stay, and you can remove them in the Windows settings | Above the buttons after a run | On Windows: this run installed an app, and its undo is about the settings |
 | There is no undo for this. The apps stay, and you can remove them in the Windows settings. | Above the buttons after a run | On Windows: this run installed an app and brought no settings |
 | Nothing was installed, so there is nothing to undo | Above the buttons after a run | This run changed nothing |
@@ -948,7 +1000,9 @@ table.
 | No app was installed, so there is none to undo | Above the buttons after a run | The one-time setup stopped, and this run changed nothing else |
 | “Undo changes”, on the page with your saves, shows what can go back | Above the buttons after a run | Not on Windows: the run has no name to undo it by, or nobody knows how it ended |
 | “Undo changes”, on the page with your saves, shows what can go back. Apps stay, and you can remove them in the Windows settings. | Above the buttons after a run | On Windows: nobody knows how a part of the run ended, and there is no undo here |
-| A part of it may be done | Above the buttons after a run | The run ended with an error and without an answer |
+| A part of it may be done | Above the buttons after a run | Behind “See what happened”: the run ended with an error and without an answer |
+| “Undo changes” shows what can go back | Above the buttons after a run | After this, when the page has that button |
+| “Undo changes” shows what can go back. Apps stay, and you can remove them in the Windows settings. | Above the buttons after a run | The same, on Windows |
 
 <!-- /setup-sentences -->
 
@@ -994,10 +1048,10 @@ row says what a person does instead:
 | `installedWithoutFolder` | “Version 6.0.3 is installed and has no folder for its settings yet. Start it once, then set up again.” | The same |
 | `unfilledFolders[]` | “The folder of version 6.0 here gets nothing”, with “because no saved version can go there” when none fits | “Notes: the folder of version 6.0 here got nothing” |
 
-When there is no work without the one-time setup, its notice says **Choose
-“Set up and install” to continue.** When a person goes on without it and
-the run skips settings that need an app left out by that choice, the
-result says “Some settings stayed in the save.”
+When a person installs without the one-time setup and the run skips
+settings that need an app left out by that choice, the result says
+“Some settings stayed in the save.” Before the run the list of the settings
+says on the row of such an app “Waits for the one-time setup”.
 
 In the result each of these facts has a line of its own, as long as the result
 has no more than two lines below the apps. For more than one app the line
@@ -1323,6 +1377,61 @@ door, dark enough for white words in light and in dark. They hide no line below 
 A setup that still waits for a choice has a bar of its own below the doors: "Carry on with work-laptop", and below it what
 is done and what waits, such as "32 installed, 32 ready to install". A press goes back to it as it was. The bar has the
 green of Set up.
+
+---
+
+## The Settings and the Account
+
+### The settings
+
+Three boxes, and one row for each thing. A row has its name, below it what is so now, and one switch or one button.
+
+| Box | Rows |
+|-----|------|
+| "Daily check" | "Save what changed", "Check once a day" with its time, and "Then copy what changed to Endstate Cloud" |
+| "Your saves" | "Where they are kept", then a row each for being signed in, for the copies, for what is there, for the plan and for the account. Who is not signed in has "Sign in" and "A purchase code" |
+| "Endstate" | The version, "Something not working?", and "More" |
+
+- A row is there only when the engine can do it. "Copy each save to Endstate Cloud" says "Not without an active plan"
+  while the plan does not allow it.
+- "The newest one" stands below the version only after a check that said so. Before one, it reads "Not checked yet".
+- "More" has what few people need: the engine, the details, the past runs, the licences, and "Reset them".
+- "Make a report" shows the whole report first. Endstate sends nothing. The person copies it.
+- While the engine cannot be used, the line below the title says why, with "Try again". Below it, before the boxes, is Safe Mode.
+- Another service than Endstate Cloud has its own name in every row, and no plan and no purchase code.
+
+### The account
+
+Signing in, making an account and choosing a new password are one form: a title, one line, the fields, the button, and
+below it the other ways. "Sign in" can always be pressed, and says which field is missing. The other buttons wait until
+the fields are right, and a line says what is not right yet. A person who is not signed in gets the form in the place of
+the saves online.
+
+The recovery key takes the whole window until it is kept in two ways. Nothing on that page leads away before.
+
+### A question
+
+A question stands in the middle of the window, and only when going on could lose something. Its first button loses nothing
+and has the focus. Escape does the same. Its text says what can be lost, not how it works.
+
+| Question | Text | Buttons |
+|----------|------|---------|
+| "Endstate is still at work" | "If you close it now, an app or a setting can stay half done." With a restart: "If it restarts now, …" | "Keep it open", "Close anyway" or "Restart anyway" |
+| "Delete your account?" | What is deleted, that it cannot be undone, and that the saves on this computer stay. The person types the email first | "Keep it", "Delete it" |
+| "Forget this copy?" | "Endstate stops waiting to send it. Your save on this computer stays." | "Keep it", "Forget it" |
+
+### A screen that broke
+
+"This screen stopped working" stands in the place of the screen. The line below it is true at every moment:
+
+| Line | When |
+|------|------|
+| "What Endstate had started may still go on. Keep the computer on." | A run goes on |
+| "Endstate changes nothing on this computer now." | No run goes on. Before it, how the last run ended, or where the save is that was just written |
+| "The rest of Endstate works." in front of it | Only this screen broke, and there is no other news |
+
+"Back to the start" is missing when the whole window broke while a run goes on, because a second run could begin.
+"Copy what happened" copies the fault for a report. Its words are not on the screen.
 
 ---
 

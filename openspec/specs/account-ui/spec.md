@@ -2,27 +2,38 @@
 
 ## Purpose
 
-Defines the Account section in settings for users of Hosted Backup. Covers visibility, subscription status display, sign-out, and GDPR account deletion (per hosted-backup contract §12). The section is gated on engine support for hosted backup and on the user being signed in.
+Defines the rows about Endstate Cloud in the box "Your saves" of the settings. Covers visibility, subscription status display, sign-out, and GDPR account deletion (per hosted-backup contract §12). The rows are gated on engine support for hosted backup.
 
 ## Requirements
 
-### Requirement: Account section in settings
+### Requirement: Account rows in settings
 
-The settings page SHALL render an Account section when `capabilities.features.hostedBackup.supported === true` AND the user is signed in. The section SHALL display the user's email (read-only), the current subscription status, a Manage subscription button, and a Sign out button.
+The box "Your saves" SHALL have rows about the account when `capabilities.features.hostedBackup.supported === true`. For a person who is signed in they SHALL show the email, the space that is used, the plan of a managed service, and the actions "Sign out", "See your saves", "Manage it" and "Delete it". While nobody knows whether the person is signed in, one row SHALL say so and claim neither.
 
-#### Scenario: Signed-in account section
+#### Scenario: Signed in
 - **GIVEN** the user is signed in
 - **WHEN** they navigate to settings
-- **THEN** an Account section is visible
-- **AND** it shows `status.email`
-- **AND** it shows a subscription pill matching `status.subscriptionStatus`
-- **AND** a Manage subscription button is available — clicking it invokes `endstate backup browser-session`, composes `${accountUrl}?session=${sessionToken}`, and opens the resulting URL via the OS shell (matching the backup-pane Manage flow; see hosted-backup contract §5)
-- **AND** while the engine round-trip is in flight the button is disabled and reads "Opening…"
+- **THEN** a row reads "Signed in as" with `status.email`
+- **AND** the row "Your plan" says what `status.subscriptionStatus` is
+- **AND** "Manage it" invokes `endstate backup browser-session`, composes `${accountUrl}?session=${sessionToken}`, and opens the resulting URL via the OS shell (matching the backup-pane Manage flow; see hosted-backup contract §5)
+- **AND** while the engine round-trip is in flight the button shows that it works and takes no second press
 
-#### Scenario: Hidden when signed out or unsupported
-- **GIVEN** the user is signed out OR the engine does not advertise `features.hostedBackup.supported`
+#### Scenario: Signed out
+- **GIVEN** the user is signed out
 - **WHEN** they navigate to settings
-- **THEN** the Account section is not rendered
+- **THEN** a row says "You are not signed in" with "Sign in"
+- **AND** for Endstate Cloud the row "A purchase code" leads to the form for it
+- **AND** no row about copies, space, plan or deletion is there
+
+#### Scenario: Unsupported
+- **GIVEN** the engine does not advertise `features.hostedBackup.supported`
+- **WHEN** they navigate to settings
+- **THEN** no row about the account is rendered
+
+#### Scenario: A service that is not Endstate Cloud
+- **GIVEN** the service is self-hosted or of unknown make
+- **WHEN** the rows are shown
+- **THEN** they do not name Endstate Cloud, a plan or a purchase code
 
 #### Scenario: Manage handoff AUTH_REQUIRED
 - **GIVEN** the engine reports `AUTH_REQUIRED` from the `backup browser-session` call
@@ -41,14 +52,14 @@ The settings page SHALL render an Account section when `capabilities.features.ho
 The Sign out button SHALL invoke `endstate backup logout`, on success show a toast "Signed out" and route the user to the auth pane.
 
 #### Scenario: Sign out success
-- **GIVEN** the user clicks Sign out in the Account section
+- **GIVEN** the user clicks Sign out in the settings
 - **WHEN** `backupLogout` returns `success: true`
 - **THEN** a toast displays "Signed out"
 - **AND** the app routes to the auth pane
 
 ### Requirement: Account deletion confirmation
 
-The Delete account button SHALL open a modal that requires the user to type their email address before the Confirm button enables. The Confirm action SHALL invoke `endstate account delete --confirm` and on success route to a signed-out state.
+"Delete it" in the row "Your account" SHALL open a modal that requires the user to type their email address before the Confirm button "Delete it" enables. The Confirm action SHALL invoke `endstate account delete --confirm` and on success route to a signed-out state.
 
 #### Scenario: Confirm disabled until email matches
 - **GIVEN** the delete account modal is open
@@ -73,4 +84,5 @@ The Delete account button SHALL open a modal that requires the user to type thei
 #### Scenario: Modal copy
 - **GIVEN** the delete account modal is open
 - **WHEN** the modal renders
-- **THEN** the body text includes "This deletes your account, your subscription, and all backed-up data. This cannot be undone."
+- **THEN** the body text says that the account, the subscription and all saves there are deleted, that this cannot be undone, and that the saves on this computer stay
+- **AND** "Keep it" and Escape close it without a call

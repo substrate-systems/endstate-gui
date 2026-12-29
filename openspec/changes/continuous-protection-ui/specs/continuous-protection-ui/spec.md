@@ -5,12 +5,12 @@ GUI surface for the engine's scheduled drift check (`endstate schedule` family):
 ## ADDED Requirements
 
 ### Requirement: Feature is dark without the engine capability
-The GUI SHALL render no Scheduled setup checks surface (no Settings card, no drift chip, no schedule commands issued) unless the engine capabilities advertise `features.schedule.supported === true`.
+The GUI SHALL render no Scheduled setup checks surface (no row in Settings, no drift chip, no schedule commands issued) unless the engine capabilities advertise `features.schedule.supported === true`.
 
 #### Scenario: Bundled engine predates the schedule feature
 - **GIVEN** a capabilities envelope without `features.schedule` (engine ≤ 2.21)
 - **WHEN** the app boots
-- **THEN** the Settings page shows no "Scheduled setup checks" card
+- **THEN** the Settings page shows no row "Check once a day"
 - **AND** no `schedule` subcommand is ever invoked
 - **AND** the landing screen shows no drift chip
 
@@ -19,11 +19,11 @@ The GUI SHALL render no Scheduled setup checks surface (no Settings card, no dri
 - **THEN** `engineSupportsSchedule` returns false
 
 ### Requirement: Enable toggle is the consent and requires a saved capture
-The Settings card SHALL provide a toggle "Check this computer for drift daily" plus a time-of-day input defaulting to 09:00. Toggling on SHALL invoke `schedule enable --manifest <saved capture> --time <HH:MM>` with no additional confirmation dialog; toggling off SHALL invoke `schedule disable`. Enabling SHALL require a saved capture as the baseline manifest; without one the toggle SHALL be disabled with the hint "Save this computer first".
+The Settings box "Daily check" SHALL provide a toggle "Check once a day" plus a time-of-day input defaulting to 09:00. Toggling on SHALL invoke `schedule enable --manifest <saved capture> --time <HH:MM>` with no additional confirmation dialog; toggling off SHALL invoke `schedule disable`. Enabling SHALL require a saved capture as the baseline manifest; without one the toggle SHALL be disabled with the hint "Save this computer first".
 
 #### Scenario: No saved capture yet
 - **GIVEN** `scheduleManifestPath` is unset
-- **WHEN** the Settings card renders
+- **WHEN** the settings are shown
 - **THEN** the enable toggle is disabled and the hint "Save this computer first" is shown
 
 #### Scenario: Enable after saving a capture
@@ -34,11 +34,11 @@ The Settings card SHALL provide a toggle "Check this computer for drift daily" p
 
 #### Scenario: Disabling always possible
 - **GIVEN** the schedule is enabled but the saved capture reference is missing
-- **WHEN** the Settings card renders
+- **WHEN** the settings are shown
 - **THEN** the toggle can still be turned off
 
 ### Requirement: Auto-push sub-toggle is doubly gated
-The card SHALL offer "Upload the saved setup to Endstate Cloud" only when the engine advertises `features.schedule.autoPush` AND the existing auto-backup availability conditions hold (hosted backup supported, `--if-changed` advertised, signed in, active subscription). When enabled it SHALL pass `--auto-push` to `schedule enable`.
+The box SHALL offer "Then copy what changed to Endstate Cloud" only when the engine advertises `features.schedule.autoPush` AND the existing auto-backup availability conditions hold (hosted backup supported, `--if-changed` advertised, signed in, active subscription). When enabled it SHALL pass `--auto-push` to `schedule enable`.
 
 #### Scenario: Auto-push unavailable
 - **WHEN** either `features.schedule.autoPush` is absent/false or auto-backup conditions do not hold
