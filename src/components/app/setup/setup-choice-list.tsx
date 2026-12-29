@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils';
 import { GoButton, StepButtons, StepHeading } from '../board/parts';
 import { Picture } from '../board/picture';
 import { Column, useRoom } from '../board/room';
-import { askingRows, type SetupOption, type SetupRow } from './rows';
+import { willTurn } from '../board/seats';
+import { askingRows, seatOf, type SetupOption, type SetupRow } from './rows';
 import { OptionFacts } from './setup-option';
 
 interface Pick { option: number; on: boolean }
@@ -83,6 +84,11 @@ export function SetupChoiceList({ rows, onUse }: { rows: SetupRow[]; onUse: (cho
   const ticked = listed.filter(({ on }) => on);
   const takenBack = listed.filter(({ row, on }) => !on && row.choice!.options.some(({ id }) => id === row.choice!.chosen));
   const seen = new Set<string>();
+  const use = (choices: Array<[SetupRow, string | null]>) => {
+    // The board turns these, so that a person sees what changed.
+    willTurn(choices.filter(([row, id]) => id !== row.choice!.chosen).map(([row]) => seatOf(row)));
+    onUse(choices);
+  };
 
   return (
     <Column>
@@ -100,7 +106,7 @@ export function SetupChoiceList({ rows, onUse }: { rows: SetupRow[]; onUse: (cho
       </Frame>
       {licences > 0 && <p className="mt-2.5 text-center text-[14px] text-muted-foreground">{licences === 1 ? '1 licence is not in this list. You accept it yourself.' : `${licences} licences are not in this list. You accept each one yourself.`}</p>}
       <StepButtons>
-        <GoButton disabled={ticked.length + takenBack.length === 0} onClick={() => onUse([...ticked.map(({ row, option }): [SetupRow, string] => [row, option.id]), ...takenBack.map(({ row }): [SetupRow, null] => [row, null])])}>
+        <GoButton disabled={ticked.length + takenBack.length === 0} onClick={() => use([...ticked.map(({ row, option }): [SetupRow, string] => [row, option.id]), ...takenBack.map(({ row }): [SetupRow, null] => [row, null])])}>
           {ticked.length === 1 ? 'Use 1 choice' : ticked.length > 0 ? `Use ${ticked.length} choices` : takenBack.length > 0 ? 'Use none of them' : 'Choose one first'}
         </GoButton>
       </StepButtons>
