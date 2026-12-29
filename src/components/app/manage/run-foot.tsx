@@ -43,6 +43,9 @@ export function UpdateFoot({ count, onUpdate, onSave }: UpdateFootProps) {
 export const DoneFoot = ({ onDone, onSave }: Pick<UpdateFootProps, 'onSave'> & { onDone: () => void }) =>
   <Foot><Main onClick={onDone}>Done</Main><SaveToo onSave={onSave} /></Foot>;
 
+/** Nobody answered, so the next step is to ask again. */
+export const AskFoot = ({ onAsk }: { onAsk: () => void }) => <Foot><Main onClick={onAsk}>Ask again</Main></Foot>;
+
 interface PickFootProps {
   /** How many apps can be updated. */
   count: number;
@@ -77,9 +80,11 @@ interface RunFootProps {
   onStop: () => void;
   onSave: () => void;
   onClose: () => void;
+  /** What a press can repeat after the run. */
+  repeat?: { label: string; onPress: () => void };
 }
 
-export function RunFoot({ run, apps, windows, now, onStart, onAgain, onStop, onSave, onClose }: RunFootProps) {
+export function RunFoot({ run, apps, windows, now, onStart, onAgain, onStop, onSave, onClose, repeat }: RunFootProps) {
   switch (run.phase) {
     case 'preparing': return null;
     case 'listed': {
@@ -87,7 +92,12 @@ export function RunFoot({ run, apps, windows, now, onStart, onAgain, onStop, onS
       return <Foot>{some && <Main onClick={onStart}>Update now</Main>}<Other onClick={onClose}>{some ? 'Cancel' : 'Back to your apps'}</Other></Foot>;
     }
     case 'failed': return <Foot><Main onClick={onAgain}>Try again</Main><Other onClick={onClose}>Back to your apps</Other></Foot>;
-    case 'ended': return <Foot><Main onClick={onClose}>Done</Main>{wantsSave(run) && <Other onClick={onSave}>Save this computer</Other>}</Foot>;
+    case 'ended': return (
+      <Foot>
+        {repeat ? <><Main onClick={repeat.onPress}>{repeat.label}</Main><Other onClick={onClose}>Done</Other></> : <Main onClick={onClose}>Done</Main>}
+        {wantsSave(run) && <Other onClick={onSave}>Save this computer</Other>}
+      </Foot>
+    );
     case 'running': {
       const { text, tone } = runningLine(run.progress, windows, now, apps);
       return (

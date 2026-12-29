@@ -22,20 +22,23 @@ import { formatCount } from '@/lib/pluralize';
 import { cleanName, firstName, freeName, nameProblem } from '@/lib/save-name';
 import { joinPhrases } from '@/lib/settings-kind';
 import { motionAllowed } from '@/lib/motion';
+import { saveFailure, type SaveFailure } from '@/lib/save-failure';
 import { oneLine } from '@/lib/setup-text';
 import type { CaptureStage } from '@/lib/streaming-events';
 import { useOneRun } from '@/lib/use-one-run';
 import type { EndstateCaptureData, SubscriptionStatus } from '@/types';
 import { FlowBar } from '../board/flow-bar';
-import { GoButton, StepHeading } from '../board/parts';
+import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
-import { isPacked, SaveBoard } from '../save/save-board';
+import { holdsOf, isPacked, SaveBoard } from '../save/save-board';
+import { SaveBox } from '../save/save-box';
 import { linesOf, SaveLines } from '../save/save-lines';
 import { SavePlaceRow, type CloudPlace, type SavePlace } from '../save/save-place';
 import { SaveReceipt } from '../save/save-receipt';
+import type { SaveSwitch } from '../manage/daily-panel';
 import { CaptureProgress } from './capture-progress';
 
-type Phase = 'idle' | 'scanning' | 'scan-failed' | 'ready' | 'saving' | 'saved';
+type Phase = 'idle' | 'scanning' | 'scan-failed' | 'ready' | 'saving' | 'not-saved' | 'saved';
 
 /** The whole answer of the engine. `outputPath` is the file that it wrote, and Save copies it. */
 export interface CaptureResult extends EndstateCaptureData {
@@ -104,6 +107,8 @@ export interface SaveFlowProps {
   onBack: () => void;
   /** Settings and the command palette, for the bar. */
   tools?: ReactNode;
+  /** Opens what changed on this computer. Absent when the engine keeps no history. */
+  onHistory?: () => void;
   /** An error of the app itself, above the flow. */
   banner?: ReactNode;
   engineConnected: boolean;
@@ -144,6 +149,8 @@ export interface SaveFlowProps {
   hostedBackupSubscriptionStatus?: SubscriptionStatus;
   /** Routes to the Backup pane. */
   onOpenHostedBackup?: () => void;
+  /** The daily check that adds to the last save. Null when this engine has none. */
+  dailySave?: SaveSwitch | null;
   /** Automatic-backup status for the receipt. 'idle' renders nothing. */
   autoBackupState?: 'idle' | 'backing-up' | 'backed-up' | 'paused';
   /** Persisted ISO timestamp of the single post-capture Endstate Cloud invitation, or null. */
@@ -173,7 +180,6 @@ export interface SaveFlowProps {
 const REST_AFTER_SCAN = 5_000;
 const NO_FILE = 'Nothing was written.';
 const NOT_READY = 'Not ready';
-const BACKUP_WORDS = { idle: null, 'backing-up': 'Backing up…', 'backed-up': 'Backed up', paused: 'The automatic backup is paused' };
 
 const messageOf = (error: unknown, fallback: string) => oneLine(error instanceof Error ? error.message : null) || fallback;
 
@@ -201,6 +207,7 @@ export function SaveFlow({
   asked = 0,
   onBack,
   tools,
+  onHistory,
   banner,
   engineConnected,
   engineProblem = null,
@@ -223,6 +230,7 @@ export function SaveFlow({
   hostedBackupSignedIn = false,
   hostedBackupSubscriptionStatus,
   onOpenHostedBackup,
+  dailySave = null,
   autoBackupState = 'idle',
   cloudInvitationShownAt = null,
   cloudInvitationDismissed = false,
@@ -245,7 +253,9 @@ export function SaveFlow({
   const [resting, setResting] = useState(false);
   /** The save that a person can look at now: what they chose from, what was written, and where it went. */
   const [receipt, setReceipt] = useState<{ table: Table; held: CaptureResult; to: SavedTo; problem?: string } | null>(null);
-  const [error, setError] = useState<{ message: string; changed: boolean } | null>(null);
+  const [error, setError] = useState<SaveFailure | null>(null);
+  /** The person came back from a failed save to choose another place. */
+  const [asksPlace, setAsksPlace] = useState(false);
   const ending = endingOf(result);
   const oneRun = useOneRun();
   const restsUntil = useRef(0);
@@ -368,7 +378,7 @@ export function SaveFlow({
       if (foundAllApps(found)) rememberApps(appsOf(whatIsKnown(tableOf(kept.seen, new Set()))));
       setPhase('ready');
     } catch (failure) {
-      setError({ message: messageOf(failure, 'Capture failed'), changed: false });
+      setError({ title: 'Endstate couldn’t look for your apps', message: messageOf(failure, 'Something went wrong, and no reason was given'), elsewhere: false });
       setPhase('scan-failed');
     }
   });
@@ -417,9 +427,9 @@ export function SaveFlow({
   /** Where a stopped or failed save leads: to the receipt of an earlier save, else to the apps. */
   const goBack = () => setPhase(receipt ? 'saved' : 'ready');
 
-  const notSaved = (message: string, changed = false) => {
-    setError({ message, changed });
-    setPhase('ready');
+  const notSaved = (failure: SaveFailure | string, changed = false) => {
+    setError(typeof failure === 'string' ? { title: 'Not saved', message: failure, elsewhere: false, changed } : failure);
+    setPhase('not-saved');
   };
 
   /** Writes the file. Only inside the latch of one run. */
@@ -427,6 +437,7 @@ export function SaveFlow({
     if (!result || !known) return;
     setTaken(null);
     setError(null);
+    setAsksPlace(false);
     setWritten(isAsFound);
     setPhase('saving');
     let packedAt = Date.now() + PACKED_AFTER;
@@ -465,17 +476,20 @@ export function SaveFlow({
     } catch (failure) {
       // The engine names an id that it no longer finds before it writes anything.
       const changed = !isAsFound && failure instanceof EngineEnvelopeError && failure.code === 'MANIFEST_VALIDATION_ERROR';
-      notSaved(changed ? 'The apps on this computer have changed' : messageOf(failure, 'The file could not be saved'), changed);
+      notSaved(changed ? 'The apps on this computer have changed' : saveFailure(failure), changed);
     }
   });
 
   // Each press starts one run, and its look into the folder is a part of that run.
   const save = () => oneRun(async () => {
-    if (problem) return;
+    if (problem) return setPhase('ready');
     setError(null);
     if (place === 'folder' && onIsTaken) {
       try {
-        if (await onIsTaken(cleaned + ending)) return setTaken(cleaned);
+        if (await onIsTaken(cleaned + ending)) {
+          setPhase('ready');
+          return setTaken(cleaned);
+        }
       } catch {
         return notSaved(`Endstate couldn't look into the folder. ${NO_FILE}`);
       }
@@ -503,13 +517,13 @@ export function SaveFlow({
     onBack();
   };
   const back = phase === 'saving' ? undefined : () => {
-    if (taken) setTaken(null);
+    if (phase === 'not-saved') setPhase('ready');
     else if (phase === 'ready' && receipt) setPhase('saved');
     else leave();
   };
   const lookAgain = () => { onFlowReset?.(); void scan(); };
 
-  const soFar = useAppsSoFar(useMemo(() => (phase === 'scanning' && !resting ? namedSoFar(liveAppEvents) : []), [phase, resting, liveAppEvents]), captureStage === 'settings' || captureStage === 'packaging');
+  const soFar = useAppsSoFar(useMemo(() => (phase === 'scanning' && !resting ? namedSoFar(liveAppEvents) : []), [phase, resting, liveAppEvents]), { all: captureStage === 'settings' || captureStage === 'packaging' });
   const saving = phase === 'saving';
   const goesIn = useMemo(() => {
     if (!saving || !known) return [];
@@ -518,12 +532,12 @@ export function SaveFlow({
     const named = new Set(resting ? [] : namedSoFar(liveAppEvents).map(({ key }) => key));
     return all.filter((key) => named.has(key));
   }, [saving, known, isWritten, resting, liveAppEvents]);
-  const packedCount = useOneByOne(goesIn.length, true);
+  const packedCount = useOneByOne(goesIn.length);
   const packed = useMemo(() => new Set(goesIn.slice(0, packedCount)), [goesIn, packedCount]);
   const lastIn = known?.rows.find(({ key }) => key === goesIn[packedCount - 1])?.name;
   const saved = receipt && phase === 'saved' ? receipt : null;
   const inFile = useMemo(() => (saved ? whatIsKnown(saved.table, saved.to) : null), [saved]);
-  const said = phase === 'ready' ? heading ?? 'No apps found' : inFile?.title ?? '';
+  const said = phase === 'ready' ? heading ?? 'Nothing to save yet' : inFile?.title ?? '';
   const choose = (next: LeftOut) => {
     setLeftOut(newest(seen, leftOut, next));
     setError(null);
@@ -535,27 +549,46 @@ export function SaveFlow({
     onChoose: (keys, on) => choose(keys.reduce((out, key) => put(out, key, on), leftOut)),
   }) : [];
   const looks = phase === 'idle' || phase === 'scanning';
+  const hasPlaces = choosesFolder || !!cloud;
+  const again = { label: 'Try again', run: () => void save() };
+  const otherPlace = { label: 'Choose another place', run: () => { setAsksPlace(true); setPhase('ready'); } };
+  /** The window of the system asks for the name of a file in another folder. This screen asks for the others. */
+  const otherName = { label: 'Choose another name', run: () => { if (place === 'elsewhere') void save(); else setPhase('ready'); } };
   const nothing = !!known && known.rows.length === 0 && !known.contents;
 
   return (
     <div ref={root} className="tone-save flex h-full flex-col" data-testid="save-flow">
-      <FlowBar title="Save this computer" icon={HardDrive} onBack={back} backTestId="save-flow-back" tools={tools} />
+      <FlowBar title="Save this computer" icon={HardDrive} onBack={back} backTestId="save-flow-back" tools={tools} onHistory={onHistory} />
       {banner && <div className="px-6 pt-4">{banner}</div>}
       <p role="status" className="sr-only">{said}</p>
 
       {phase === 'scan-failed' && (
         <Column>
-          <StepHeading step="scan-failed" sub={error?.message}>Endstate couldn't look for your apps</StepHeading>
+          <StepHeading step="scan-failed" sub={error?.message}>{error?.title}</StepHeading>
           <div className="mt-7 flex justify-center"><GoButton onClick={lookAgain}>Try again</GoButton></div>
         </Column>
       )}
 
       {phase === 'ready' && known && nothing && (
         <Column>
-          <StepHeading step="empty" sub={known.unreadWords ?? known.unsure[0]?.text ?? 'There is nothing to save on this computer yet'}>No apps found</StepHeading>
+          <StepHeading step="empty" sub={known.unreadWords ?? known.unsure[0]?.text ?? 'Endstate found no apps on this computer'}>Nothing to save yet</StepHeading>
           {/* The words below the heading say already what could not be read. */}
           <SaveLines lines={lines.filter((line) => line.press?.run !== lookAgain)} isAll />
-          <div className="mt-7 flex justify-center"><GoButton onClick={lookAgain}>Look again</GoButton></div>
+          <div className="mt-7 flex justify-center gap-2.5"><GoButton onClick={lookAgain}>Look again</GoButton><SideButton onClick={leave}>Done</SideButton></div>
+        </Column>
+      )}
+
+      {phase === 'not-saved' && known && error && (
+        <Column>
+          <div role="alert" data-testid="save-flow-error">
+            <StepHeading step="not-saved" sub={error.message}>{error.title}</StepHeading>
+          </div>
+          <div className="mt-4 lg:mt-8"><SaveBox name={place === 'cloud' ? cloudName : `${cleaned}${ending}`} contents={holdsOf(known)} items={known.rows.filter(isPacked)} isOpen /></div>
+          <StepButtons>
+            {error.changed ? <GoButton onClick={lookAgain}>Look again</GoButton> : (error.renames ? [otherName, hasPlaces && otherPlace] : error.elsewhere && hasPlaces ? [otherPlace, again] : [again, hasPlaces && otherPlace]).map((one, index) => one && (
+              index === 0 ? <GoButton key={one.label} onClick={one.run}>{one.label}</GoButton> : <SideButton key={one.label} onClick={one.run}>{one.label}</SideButton>
+            ))}
+          </StepButtons>
         </Column>
       )}
 
@@ -572,7 +605,7 @@ export function SaveFlow({
           } : undefined}
           packing={saving && known ? {
             // Only the engine knows how far it is. A copy of its file has no such number.
-            title: isAsFound || packed.size === 0 || packed.size === goesIn.length && isWritten ? `Packing ${known.contents}` : `Packing ${Math.min(packed.size, known.counts.apps)} of ${formatCount(known.counts.apps, 'app')}`,
+            title: isAsFound || packed.size === 0 || known.counts.apps === 0 || packed.size === goesIn.length && isWritten ? `Packing ${known.contents}` : `Packing ${Math.min(packed.size, known.counts.apps)} of ${formatCount(known.counts.apps, 'app')}`,
             packed,
             says: isAsFound ? <p className="mt-1.5 truncate text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">{lastIn}</p>
               : <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} note={lastIn} />,
@@ -582,12 +615,6 @@ export function SaveFlow({
           onLeftOut={choose}
           lines={lines}
         >
-          {!saving && error && (
-            <div role="alert" className="mx-auto mt-2 flex max-w-[640px] flex-wrap items-center justify-center gap-x-3 text-center text-[14px] text-status-danger" data-testid="save-flow-error">
-              <span className="min-w-0 break-words"><b className="font-semibold">Not saved.</b> {error.message}</span>
-              {error.changed && <Button variant="secondary" size="sm" className="rounded-full" onClick={lookAgain}>Look again</Button>}
-            </div>
-          )}
           {looks ? <RoomForPlace /> : !saving && <SavePlaceRow
             name={name}
             ending={ending}
@@ -600,6 +627,9 @@ export function SaveFlow({
             cloud={cloud}
             partial={partial}
             taken={taken}
+            onNotTaken={() => setTaken(null)}
+            holds={holdsOf(known!)}
+            startOpen={asksPlace}
             onReplace={() => void replace()}
             onKeepBoth={() => void keepBoth()}
             onSave={() => void save()}
@@ -615,7 +645,8 @@ export function SaveFlow({
             known={inFile}
             problem={saved.problem}
             onLookAgain={lookAgain}
-            backup={BACKUP_WORDS[autoBackupState]}
+            backup={autoBackupState === 'idle' ? null : { name: cloudName, state: autoBackupState, onSignIn: onOpenHostedBackup }}
+            dailySave={saved.to.path && !saved.held.partial ? dailySave : null}
             onShowFile={saved.to.path && onOpenSavedFolder ? () => void onOpenSavedFolder(saved.to.path!) : undefined}
             copyTo={saved.to.place !== 'cloud' && !saved.held.partial && saved.held.outputPath && onPushToHostedBackup && (autoBackupState === 'idle' || autoBackupState === 'paused')
               ? { name: cloudName, onCopy: () => void onPushToHostedBackup(saved.held.outputPath!).catch(() => {}) } : undefined}

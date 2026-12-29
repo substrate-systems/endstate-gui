@@ -24,7 +24,7 @@ import { clock, cutOffLine, filterRows, groupRows, headingFor, installerLine, le
 import { BY_HAND, BY_HAND_COUNT, DAILY_CHECK_SWITCH } from '@/lib/manage-names';
 import { formatCount } from '@/lib/pluralize';
 import { onlyHereLine, stepLine, stepProblem, workingTitle } from '@/lib/save-words';
-import { planGroups, resultGroups, runHeading, wantsSave } from '@/lib/update-words';
+import { nextGroup, planGroups, resultGroups, runHeading, wantsSave } from '@/lib/update-words';
 import { useManageLook } from '@/lib/use-manage-look';
 import { useSaveSteps } from '@/lib/use-saves';
 import { isNews, knowsEnd } from '@/lib/update-answer';
@@ -39,7 +39,7 @@ import { DailyPanel, type SaveSwitch } from './daily-panel';
 import { HistoryScreen } from './history-screen';
 import { LeftOutLine } from './left-out';
 import { OnlyHere } from './only-here';
-import { DoneFoot, PickFoot, RunFoot, UpdateFoot } from './run-foot';
+import { AskFoot, DoneFoot, PickFoot, RunFoot, UpdateFoot } from './run-foot';
 import { RunList } from './run-list';
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
@@ -86,11 +86,10 @@ const isPartRow = ({ part }: AppRow) => !!part;
 const NONE_NAMED: FoundApp[] = [];
 
 /** The app without the answers of the last look. */
-const withoutAnswers = ({ key, source, ref, name, maker, icon, part }: AppRow): AppRow => ({ key, source, ref, name, maker, icon, part, manual: false, update: { kind: 'none' } });
+const withoutAnswers = ({ key, source, ref, name, maker, description, fromPackage, icon, part }: AppRow): AppRow => ({ key, source, ref, name, maker, description, fromPackage, icon, part, manual: false, update: { kind: 'none' } });
 
 /** The groups of the list while the last look does not hold. `states` are the apps of a run. */
-function bareGroups(rows: AppRow[], states: Map<string, RunState> | null, query: string): RowGroup[] {
-  const shown = filterRows(rows, 'all', query);
+function bareGroups(shown: AppRow[], states: Map<string, RunState> | null): RowGroup[] {
   return (states === null ? [{ id: 'all', title: 'Your apps', rows: shown }] : [
     { id: 'in_run', title: 'In this update', rows: shown.filter((row) => states.has(appKey(row))) },
     { id: 'others', title: 'Other apps', rows: shown.filter((row) => !states.has(appKey(row))) },
@@ -155,7 +154,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   const bare = progress !== null || settling;
   /** Before the answer: the apps of the last look, and those that the engine has seen in this one. */
   const isComing = open && showsApps && !known && !bare && look?.apps.phase !== 'failed';
-  const soFar = useAppsSoFar(NONE_NAMED, false);
+  const soFar = useAppsSoFar(NONE_NAMED, { all: false, bySight: true });
   const come = useMemo(() => (isComing ? {
     slots: soFar.slots,
     waits: new Set(soFar.items.filter((item) => item.look === 'wait').map(({ key }) => key)),
@@ -196,14 +195,23 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
   const runStates = useMemo(() => progress && statesOf(progress), [progress]);
   const list = run?.phase === 'listed' ? planGroups(run.plan, windows) : run?.phase === 'ended' ? resultGroups(run) : null;
+  const next = run?.phase === 'ended' ? nextGroup(list!) : undefined;
 
   const lastRows = useRef<AppRow[]>([]);
   if (rows.length > 0) lastRows.current = rows;
   const updating = progress !== null;
   const bareRows = useMemo(() => (bare ? lastRows.current.filter((row) => row.change !== 'gone').map(withoutAnswers) : []), [bare]);
+  /** The apps that the person had in sight stay in sight, also when their answers are old. */
+  const bareVisible = useMemo(() => {
+    const inFilter = new Set(filterRows(lastRows.current, filter, '').map(({ key }) => key));
+    return filterRows(bareRows.filter(({ key }) => inFilter.has(key)), 'all', query);
+  }, [bareRows, filter, query]);
   const area = coming ? { rows: coming.rows, visible: coming.rows, groups: [] } : bare
-    ? { rows: bareRows, visible: filterRows(bareRows, 'all', query), groups: bareGroups(bareRows, runStates, query) }
+    ? { rows: bareRows, visible: bareVisible, groups: bareGroups(bareVisible, runStates) }
     : { rows, visible, groups };
+  /** The filters of the list. During a run they are those of the last look. */
+  const lastCounts = useRef<Known['counts'] | null>(null);
+  if (known) lastCounts.current = known.counts;
 
   const runningApps = progress?.apps.length ?? 0;
   const tell = useRef({ onRunning, onRestarts, onChecked });
@@ -235,11 +243,18 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
     if (open) title.current?.focus({ preventScroll: true });
   }, [phase, open]);
 
-  /** Before a run begins, the screen goes back to all apps. */
-  const allApps = () => {
+  /** Set by a run: what it did can leave the filter of the person without any app. */
+  const hasRun = useRef(false);
+  useEffect(() => {
+    if (!known || again || run || !hasRun.current) return;
+    hasRun.current = false;
+    if (filter !== 'all' && filterRows(rows, filter, '').length === 0) setFilter('all');
+  }, [known, again, run, filter, rows]);
+
+  /** Before a run begins. The filter and the search stay as the person has them. */
+  const begins = () => {
+    hasRun.current = true;
     setOpenKey(null);
-    setFilter('all');
-    setQuery('');
     // The run makes a save of its own, so "Undo" would no longer fit.
     clear();
   };
@@ -249,6 +264,8 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
     if (run?.phase === 'listed' && isNews(run.plan)) void lookAgain();
     close();
   };
+
+  const tryAgain = (keys: string[]) => { if (phase === 'ended') begins(); void repeat(keys); };
 
   const done = stepLine(step);
   let heading: Heading;
@@ -261,7 +278,9 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   } else if (look?.apps.phase === 'failed') {
     heading = { title: 'Your apps could not be read', sub: look.apps.installer ? installerLine(look.apps.installer, now) : look.apps.message };
   } else if (known && (!again || filter !== 'all' || query.trim())) {
-    heading = headingFor(known, { filter, query, now, windows });
+    heading = headingFor(known, { filter, query, now, windows, list: view === 'list' ? { ticks: mayUpdate && offers.size > 1 } : undefined });
+    // The list has "All" beside its other groups already.
+    if (view === 'list' && heading.action === 'show_all' && !query.trim()) heading = { ...heading, action: undefined };
     // What the person just did comes first. After an "Undo" the changes stand there again and say it.
     if (done && step?.phase === 'saved' && filter === 'all' && !query.trim()) heading = { ...heading, sub: done.text, action: undefined, keep: undefined };
   } else {
@@ -308,7 +327,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
   const problem = stepProblem(step, now) ?? (run
     ? run.phase === 'failed' || run.phase === 'ended' ? run.problem && (run.problem.installer ? installerLine(run.problem.installer, now, 'was') : run.problem.message) : null
-    : known && !again ? notReadLine(known, now) : null);
+    : known && !again ? notReadLine(known, now, heading.asks) : null);
   const cutOff = known?.cutOff && !run && known.cutOff !== hidden && !isHidden(known.cutOff) ? known.cutOff : null;
   // The list is there before the apps are, so "Saved 2 changes" does not stand alone while the look goes on.
   const onlyHere = onlyHereLine((look?.kept ?? shown?.kept)?.list, now);
@@ -318,7 +337,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   const stillLooks = known && !again && !bare ? stillLooksLine(known) : null;
   /** More than one app can be updated, so a person can pick some of them. */
   const picks = mayUpdate && offers.size > 1;
-  const startPicking = () => { setPicked(new Set()); setQuery(''); setFilter('all'); title.current?.focus({ preventScroll: true }); };
+  const startPicking = () => { setPicked(new Set()); title.current?.focus({ preventScroll: true }); };
   const stopPicking = () => { setPicked(null); title.current?.focus({ preventScroll: true }); };
   /** All apps stand there, and nothing goes on with them. */
   const rests = known !== null && !run && !picking && !bare && !again && view === 'icons';
@@ -398,7 +417,8 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
               name={run?.phase === 'ended' ? 'Results' : 'What will happen'}
               groups={list}
               rowOf={(app) => lastRows.current.find((row) => appKey(row) === app.key)}
-              onRepeat={(group) => { if (phase === 'ended') allApps(); void repeat(group.apps.map(({ app }) => app.key)); }}
+              onRepeat={tryAgain}
+              main={next}
             />
           </div>
         )}
@@ -412,7 +432,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
         {showsApps && !coming && area.rows.length > 0 && (
           <Tools search={query} onSearch={setQuery} view={view} onView={setView}>
-            {view === 'list' && known && !bare ? <Chips filter={filter} counts={known.counts} onChoose={setFilter} /> : <span className="flex-1" />}
+            {view === 'list' && lastCounts.current && (known || bare) ? <Chips filter={filter} counts={bare && filter !== 'unchecked' ? { ...lastCounts.current, unchecked: 0 } : lastCounts.current} onChoose={setFilter} /> : <span className="flex-1" />}
             {view === 'icons' && picks && (
               <Pill aria-pressed={!!picking} onClick={picking ? stopPicking : startPicking} className={cn('h-10 shrink-0 border-foreground/15 px-4 text-[14px] font-medium text-foreground hover:bg-foreground/[0.07]', picking && 'border-manage bg-manage/[0.16]')}>
                 Pick several
@@ -443,7 +463,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
         {/* What stands below the apps has one height in each state, so that no app moves when a button comes or goes. */}
         <div className={cn('flow-root', showsApps && (view === 'icons' || picking || bare) && 'min-h-[126px] lg:min-h-[148px]')}>
           {/* The list has a number at each group already. */}
-          {showsApps && view === 'icons' && !coming && area.rows.length > 0 && (known && !bare ? <Numbers known={known} filter={filter} onChoose={picking ? undefined : setFilter} /> : <div className={NUMBERS} />)}
+          {showsApps && view === 'icons' && !coming && area.rows.length > 0 && (known && !bare ? <Numbers known={known} filter={filter} onChoose={setFilter} /> : <div className={NUMBERS} />)}
 
           {picking && (
             <PickFoot
@@ -456,7 +476,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
             />
           )}
           {rests && mayUpdate && <UpdateFoot count={offers.size} onUpdate={() => update(offers.keys())} onSave={savesFirst ? onSave : undefined} />}
-          {mayEnd && <DoneFoot onDone={onBack} onSave={savesFirst ? onSave : undefined} />}
+          {mayEnd && (heading.asks ? <AskFoot onAsk={checkNow} /> : <DoneFoot onDone={onBack} onSave={savesFirst ? onSave : undefined} />)}
           {known && !run && !picking && view === 'icons' && !(rests && mayUpdate) && !mayEnd && <div className="mt-3 h-11 lg:mt-4 lg:h-12" />}
           {view === 'icons' && leftOut.length > 0 && <LeftOutLine groups={leftOut} />}
           {run && (
@@ -465,11 +485,12 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
               run={run}
               windows={windows}
               now={now}
-              onStart={() => { allApps(); void start(); }}
+              onStart={() => { begins(); void start(); }}
               onAgain={() => void prepare(run.chosen)}
               onStop={() => { void stop(); title.current?.focus({ preventScroll: true }); }}
               onSave={onSave}
               onClose={closeRun}
+              repeat={next?.repeat ? { label: next.repeat, onPress: () => tryAgain(next.apps.map(({ app }) => app.key)) } : undefined}
             />
           )}
 
@@ -483,7 +504,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
                   </p>
                 )}
                 {view === 'icons' && !busy && (known.checkedAt || !problem) && (
-                  <p className="text-muted-foreground">{known.checkedAt && `Checked at ${clock(known.checkedAt, now)}. `}{!problem && checkAgain}</p>
+                  <p className="text-muted-foreground">{known.checkedAt && `Checked at ${clock(known.checkedAt, now)}. `}{!problem && !heading.asks && checkAgain}</p>
                 )}
                 {view === 'icons' && saveSwitch && known.save !== 'none' && <DailyPanel {...saveSwitch} hasSave={known.save === 'compared' && !!known.keeping} onlyHere={onlyHere} onSave={onSave} />}
                 {view === 'icons' && !saveSwitch && dailyCheck && save && (dailyCheck.on || known.save !== 'unreadable') && (
@@ -540,10 +561,10 @@ function Chips({ filter, counts, onChoose }: { filter: Filter; counts: Known['co
 }
 
 /** One row, also when it is wider than the apps. */
-const NUMBERS = 'mx-auto mt-2 flex min-h-7 flex-wrap justify-center gap-x-1 lg:relative lg:left-1/2 lg:mt-3 lg:min-h-8 lg:w-max lg:max-w-[calc(100vw-48px)] lg:-translate-x-1/2';
+const NUMBERS = 'mx-auto mt-2 flex min-h-7 flex-wrap justify-center gap-x-1 lg:relative lg:left-1/2 lg:mx-0 lg:mt-3 lg:min-h-8 lg:w-max lg:max-w-[calc(100vw-48px)] lg:-translate-x-1/2';
 
 /** What each mark means and how many apps have it. A press shows only these apps. */
-function Numbers({ known: { counts, restartsUnsure }, filter, onChoose }: { known: Known; filter: Filter; /** Absent while the person picks apps: the numbers then only say what is there. */ onChoose?: (filter: Filter) => void }) {
+function Numbers({ known: { counts, restartsUnsure }, filter, onChoose }: { known: Known; filter: Filter; onChoose: (filter: Filter) => void }) {
   const dot = 'h-3 w-3 shrink-0';
   const keys: Array<[Filter, number, string, ReactNode]> = [
     ['updates', counts.updates, 'can be updated', <span className={cn(dot, 'rounded-full bg-manage')} />],
@@ -568,11 +589,11 @@ function Numbers({ known: { counts, restartsUnsure }, filter, onChoose }: { know
           </>
         );
         const shape = 'flex h-7 items-center gap-2 rounded-full px-2 text-[13px] text-muted-foreground lg:h-8 lg:px-2.5 lg:text-[15px]';
-        return onChoose ? (
+        return (
           <FilterChip key={id} pressed={on} onClick={() => onChoose(on ? 'all' : id)} className={cn(shape, on ? 'bg-manage/[0.18] text-foreground' : 'hover:bg-foreground/[0.07] hover:text-foreground', FOCUS)}>
             {inside}
           </FilterChip>
-        ) : <span key={id} className={shape}>{inside}</span>;
+        );
       })}
     </div>
   );

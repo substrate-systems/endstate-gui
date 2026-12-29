@@ -4,7 +4,9 @@ import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import type { KnownRow } from '@/lib/save-known';
+import { settingsGlyph } from '@/lib/settings-glyph';
 import { Picture } from '../board/picture';
+import { WhatItIs } from '../board/what-it-is';
 
 interface SaveCardProps {
   row: KnownRow;
@@ -65,13 +67,14 @@ export function SaveCard({ row, onToggle, onToggleSettings, onToggleKept, anchor
   return (
     <AnchoredDialog open onClose={onClose} anchor={anchor} className="tone-save w-[372px] p-5">
       <div className="flex items-center gap-4 pr-8">
-        <Picture item={{ name: row.name, letters: row.letters, icon: row.icon, look: inSave ? 'plain' : 'out' }} size={60} marks={false} />
+        <Picture item={{ name: row.name, letters: row.letters, icon: row.icon, glyph: settingsGlyph(isApp ? undefined : row.modules[0]), look: inSave ? 'plain' : 'out' }} size={60} marks={false} />
         <div className="min-w-0 break-words">
           <DialogTitle className="text-xl font-semibold leading-tight tracking-normal">{row.name}</DialogTitle>
           {about && <p className="mt-1 text-[13px] text-muted-foreground">{about}</p>}
         </div>
       </div>
       <DialogDescription className="sr-only">{inSave ? 'In this save' : row.state === 'out' ? 'Left out of this save' : 'Not in this save'}</DialogDescription>
+      <WhatItIs description={row.description} fromPackage={row.fromPackage} />
       <div className="mt-4">
         {row.leavable && (
           <Choice label={isApp ? 'Save this app' : 'Save these settings'} on={inSave} onChange={() => onToggle(row)} />
