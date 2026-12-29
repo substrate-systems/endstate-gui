@@ -314,7 +314,7 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
   if (warnings.length > 0) {
     const [first, ...more] = warningTexts({ warnings, actions: answer.actions, moduleNames: answer.moduleNames });
     parts.push({
-      id: 'notes', label: 'Notes', text: more.length > 0 ? `${warnings.length} notes about this setup` : first,
+      id: 'notes', label: 'Notes', isLow: more.length > 0, text: more.length > 0 ? `${warnings.length} notes about this setup` : first,
       details: { title: more.length > 0 ? 'Notes about this setup' : 'Note about this setup', content: <CommandWarningList warnings={warnings} actions={answer.actions} moduleNames={answer.moduleNames} /> },
     });
   }
