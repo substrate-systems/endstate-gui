@@ -274,6 +274,29 @@ describe('the list before the run', () => {
 });
 
 describe('the run', () => {
+  it('keeps the filter and the search of the person while the apps update, and gives all apps back when nothing is left of them', async () => {
+    open('questions', { slow: true });
+    await heading('7 apps can be updated');
+    await press('List');
+    await press('Updates');
+    await userEvent.type(screen.getByRole('searchbox'), 'r');
+    const inSight = () => enabled().map((app) => app.getAttribute('aria-label')!.split(', ')[0]).sort();
+    const before = inSight();
+    expect(before.length).toBeGreaterThan(0);
+    await userEvent.click(button('Icons'));
+    await press('Update 7 apps');
+    await heading('Ready to update 7 apps');
+    await press('Update now');
+    await heading('Updating 7 apps');
+    expect(screen.getByRole('searchbox')).toHaveValue('r');
+    await press('List');
+    expect(button('Updates')).toHaveAttribute('aria-pressed', 'true');
+    expect(inSight()).toEqual(before);
+    // The person can still look at the others.
+    await press('All');
+    expect(inSight().length).toBeGreaterThan(before.length);
+  });
+
   it('says where it is, what the system asks, and what became of each app', async () => {
     const { onRunning, onChecked } = open('questions', { slow: true });
     await heading('7 apps can be updated');
