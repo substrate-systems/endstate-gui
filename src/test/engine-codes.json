@@ -1,5 +1,5 @@
 {
- "engine": "2.43.0",
+ "engine": "2.44.0",
  "codes": {
   "account_bound": [],
   "account_unknown": [],
@@ -39,9 +39,10 @@
   ],
   "app_closure_config": [],
   "app_facts_unreadable": [
-   "= \"Endstate leaves out what it cannot read in catalog/app-facts.json. The plan and what installs stay the same: \" + strings.Join(prefs.FactsProblems, \"; \")"
+   "= \"Endstate leaves out what it cannot read in catalog/app-facts.json. Because of that, an app that was installed by hand can wait for your choice, and nothing else installs: \" + strings.Join(prefs.FactsProblems, \"; \")"
   ],
   "app_identity_unavailable": [
+   "= message",
    "Windows lists %q, but Endstate found no package of %s that it knows, so the preferences of %[2]s were not read.%s %s"
   ],
   "app_migration_pending": [
@@ -365,6 +366,7 @@
    "This run got no settings of %s from this computer, so the save keeps the earlier ones."
   ],
   "earlier_settings_unchecked": [
+   "= message",
    "The save keeps earlier settings of %s that no module of Endstate reads any more, so nobody checked them for passwords and logins: %s.",
    "The save keeps files and values that no module of Endstate describes, so nobody checked them for passwords and logins: %s.",
    "The save keeps its earlier settings of %s, and this Endstate has no rules for them, so nobody checked them for passwords and logins.",
@@ -392,7 +394,9 @@
   ],
   "export_version": [],
   "external_home_manager": [],
-  "fail": [],
+  "fail": [
+   "= driver.StatusFailed"
+  ],
   "failed": [
    "= err.Error()",
    "= gerr.Error()",
@@ -632,6 +636,7 @@
    "desktop capture requires an authored generation",
    "desktop generation: %v",
    "desktop restore requires an authored generation",
+   "secrets.withoutLogin[%d]: %s",
    "settings-codec validation must identify one reviewed copy target with matching optionality"
   ],
   "invalid_version_pattern": [
@@ -990,8 +995,10 @@
    "= \"This capture covers only the chosen apps, so the preferences of \" + name + \" were not read.\" + kept + \" To read them, capture again without --only.\"",
    "= \"This capture did not list the Flatpak apps, so the preferences of \" + name + \" were not read.\" + kept + \" Add flatpak to --drivers, then capture again.\"",
    "= name + \" is installed from a source that Endstate does not know. Endstate does not read the preferences of that copy.\" + kept + \" Install the Flatpak of \" + name + \", set it up there and capture again.\"",
+   "= name + \" is not one of the chosen apps, so its preferences were not read.\"",
    "= name + \" was not found with the chosen --drivers, so its preferences were not read.\" + kept + \" To look everywhere, capture again without --drivers.\"",
-   "= name + \" was not found, so its preferences were not read.\" + kept + \" To leave them out, capture without --update.\""
+   "= name + \" was not found, so its preferences were not read.\" + kept + \" To leave them out, capture without --update.\"",
+   "Windows lists %q, which can be another program than %s, so the settings of %[2]s in this save stay as they were. To save those of %[1]q, make a new save."
   ],
   "setting_target_changed": [
    "Endstate no longer writes %s of %s where the run wrote it, so this was not undone. Endstate left the value as it is."
@@ -1024,6 +1031,9 @@
   "settings_generation_missing": [],
   "settings_linux_variant_missing": [],
   "settings_module_mismatch": [],
+  "settings_need_a_look": [
+   "= entry.LookFirst"
+  ],
   "settings_not_saved": [
    "Not all settings of %s could be saved."
   ],
@@ -1055,7 +1065,9 @@
   "skip_replacement_conflict": [
    "You left out %s, and the replacement that you chose for %s is the same package. So Endstate installed neither. Take %s back in, or choose another replacement for %s."
   ],
-  "skipped": [],
+  "skipped": [
+   "= driver.StatusSkipped"
+  ],
   "skipped_missing_source": [
    "Not included in the saved setup"
   ],
@@ -1233,7 +1245,6 @@
   "validation_mapping": [],
   "version_changed": [],
   "version_drift": [
-   "= item.Message",
    "= message",
    "Version drift: installed %s, want %s",
    "installed %s, want %s"
@@ -1243,6 +1254,9 @@
   "version_unchanged": [
    "= \"The update of \" + a.title() + \" ended without an error, and there is no new version.\" + stays",
    "= \"The update of \" + a.title() + \" ended without an error, but Endstate could not read which version is installed now.\""
+  ],
+  "version_unknown": [
+   "Installed version is unknown"
   ],
   "winget_details_unavailable": [
    "Winget gave its list of apps, and not the details of each one. Without them, nobody can say which entries of the installed-software list belong to its packages."

@@ -481,6 +481,11 @@ describe('notes', () => {
     expect(rowOf(kept, 'Notes')).toMatchObject({ remarks: [], kept: { modules: ['apps.notes'], note: 'The save keeps these files for you alone.', on: true } });
   });
 
+  it('leave out a value that nobody set, because nothing is lost', () => {
+    const look = answerOf([app('Notes')], [module('Notes', { warnings: ['language (Notes) is not set on this PC, so restore leaves it unchanged.', 'One file is large.'] })]);
+    expect(written(look, look).notes).toEqual([{ text: 'Notes: One file is large.' }]);
+  });
+
   it('of an app that the engine saw and cannot place take the tick away', () => {
     const item = (id: string, more: object = {}) => ({ id: `desktop:${id}`, displayName: id, ...more });
     const look = (...unresolved: ReturnType<typeof item>[]) => { const answer = answerOf([app('Draw')], [], { discovery: { unresolved } }); return written(answer, answer); };

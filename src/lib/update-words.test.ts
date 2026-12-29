@@ -124,7 +124,7 @@ describe('the results', () => {
       app('Lamps', { status: 'failed', reason: 'update_failed', newVersionPresent: true, onlyEvent: true }),
     ]))).toEqual([
       ['Did not get your yes', 'Ask again', ['Notes: ']],
-      ['Not updated', 'Try again', ['Chat: Endstate gave no reason', 'Atlas: Its installer was closed or stopped. The app was still on version 3.1.', 'Maps: The source has it no longer']],
+      ['Not updated', 'Try 2 apps again', ['Chat: Endstate gave no reason', 'Atlas: Its installer was closed or stopped. The app was still on version 3.1.', 'Maps: The source has it no longer']],
       ['Not known', undefined, [
         'Draw: It was not clear whether it was updated', 'Later: It was not clear whether it was updated',
         'Radar: Its update reported an error, and version 3.2 was there. Check that the app works.', 'Lamps: Its update reported an error, and a new version was there. Check that the app works.',
@@ -151,7 +151,9 @@ describe('the results', () => {
     ['1 app updated', 'It was not clear whether all new versions were saved', true, ended([updated('a')])],
     // The engine saved, and left the app out as the person wants it.
     ['1 app updated', 'The new version was not saved', false, ended([updated('a', 'left_out')])],
-    ['No app was updated', undefined, false, ended([app('a', { status: 'failed' })])],
+    ['1 app did not update', undefined, false, ended([app('a', { status: 'failed' })])],
+    ['2 apps did not update', '1 app updated. The new version was saved.', false, ended([updated('a', 'has'), app('b', { status: 'failed' }), app('c', { status: 'failed' })])],
+    ['No app was updated', undefined, false, ended([app('a', { status: 'present' }), app('b', { status: 'not_started' })])],
     ['1 app updated', 'Restart the computer to finish 1 update. The other new version was saved.', false, ended([updated('a', 'has'), waiting('b')])],
     ['Restart the computer to finish 1 update', undefined, false, ended([waiting('a'), app('b', { status: 'present' })])],
     ['Restart the computer to finish 2 updates', undefined, false, ended([waiting('a'), waiting('b')])],
@@ -213,7 +215,7 @@ describe('the results', () => {
   it('offers no repeat before a restart', () => {
     const waits = app('Paint', { status: 'failed', reason: 'reboot_required', canRetry: true });
     expect(notes(groupsOf([waits]))).toEqual([['Not updated', undefined, ['Paint: The computer had to restart first. Choose Restart, not Shut down.']]]);
-    expect(groupsOf([waits, app('Notes', { status: 'failed', reason: 'unreachable', canRetry: true })])[0].repeat).toBe('Try again');
+    expect(groupsOf([waits, app('Notes', { status: 'failed', reason: 'unreachable', canRetry: true })])[0].repeat).toBe('Try 1 app again');
     expect(planGroups(plan([{ ...waits, message: 'Paint waits for a restart.' }]), true)).toMatchObject([{ title: 'Stay as they are', repeat: undefined }]);
   });
 

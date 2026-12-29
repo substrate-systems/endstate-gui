@@ -72,7 +72,11 @@ describe('what can be undone from the profile list', () => {
   it('passes a setup with nothing to put back only as a step of its own, after the undo of that setup\'s apps', async () => {
     const own = await lookAtUndo(sourcesOf([{ id: NEW_RUN, apps: APPS, inPlace: FILES }, { id: OLD_RUN, files: FILES }]).sources);
     expect(own.main).toMatchObject({ runId: NEW_RUN, rollback: { success: true } });
-    expect(own.main?.revert).toBeUndefined();
+    // Its answer goes along, so that the undo of the apps knows that no setting is left. Another setup's answer does not.
+    expect(own.main?.revert).toMatchObject({ envelope: { data: { revertedRestoreRunId: NEW_RUN, revertCount: 0 } } });
+    const beside = await lookAtUndo(sourcesOf([{ id: NEW_RUN, files: FILES }, { id: OLD_RUN, apps: APPS }]).sources);
+    expect(beside.others[0].offer).toMatchObject({ runId: OLD_RUN });
+    expect(beside.others[0].offer?.revert).toBeUndefined();
     expect(own.others).toMatchObject([{ offer: { runId: NEW_RUN, passes: true } }]);
 
     const behindOneThatWaits = await lookAtUndo(sourcesOf([{ id: NEW_RUN, desktop: FILES, waits: 'now' as const }, { id: OLD_RUN, inPlace: FILES }]).sources);

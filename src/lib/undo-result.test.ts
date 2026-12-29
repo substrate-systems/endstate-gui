@@ -7,11 +7,16 @@ import { isDeepStrictEqual } from 'node:util';
 import { warningWords } from './engine-warnings';
 import { describe, expect, it } from 'vitest';
 import type { EndstateError, EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
-import { NEW_RUN, OLD_RUN, UndoEngine, type Records, type UndoRun } from '../test/undo-engine';
+import { CAME_ALONG, NEW_RUN, OLD_RUN, UndoEngine, type Records, type UndoRun } from '../test/undo-engine';
 import { asked, finishRestore, passRestore, previewRunFiles, undoRunFiles, type FilesUndo, type RevertResult, type RollbackResult } from './run-undo';
 import { undoResult, type UndoAnswers, type UndoResult } from './undo-result';
 
 const COPY = '/state/backups/two';
+/** What the engine adds to the reason of an entry that went back. */
+const FOLDER = 'kept /home/example/.config because it holds other files';
+const MOVED = 'what Endstate moved aside stays in /home/example/.a-stage, because Endstate cannot copy or delete all of it';
+/** The words of this app for the sentence that the engine sends with every removal through a package manager. */
+const PARTS_STAY = 'Some apps bring other parts along, and those can stay on this computer. Endstate keeps no list of them.';
 
 /** An answer by hand, for the shapes that the stand-in engine lists with "=". */
 function hand<T>(data: T | undefined, error?: Partial<EndstateError>) {
@@ -86,6 +91,10 @@ const settingsAnswers = once(async () => {
   live.push(
     hand(data({ revertCount: 2, backupLocation: COPY }, changed(2, 'reverted'))),
     hand(data({ keptCount: 1 }, changed(1, 'kept'))),
+    ...[`restored from backup; ${FOLDER}`, `restored from backup; ${MOVED}`, `deleted created target; ${FOLDER}; ${MOVED}`, 'deleted created target']
+      .map((reason) => hand(data({ revertedRestoreRunId: NEW_RUN, revertCount: 1 }, [{ ...changed(1, 'reverted')[0], reason }]))),
+    // No engine has another state than those above. A later one can.
+    hand(data({ revertedRestoreRunId: NEW_RUN, revertCount: 1 }, [...changed(1, 'reverted'), ...changed(3, 'a later state').slice(1)])),
     hand({
       ...data({ revertCount: 1, keptCount: 1 }, [...changed(1, 'reverted'), { ...changed(2, 'kept')[1], reason: 'The file became a link.', remediation: 'Its earlier content is in /state/backups/one.' }]),
       warnings: [{ code: 'restore_stopped_early', message: 'An earlier restore stopped before it finished: /home/example/.old can be unfinished.' }],
@@ -149,7 +158,9 @@ const appsAnswers = once(async () => {
       { code: 'setting_unavailable', moduleId: 'apps.other', message: 'Other is not installed.' },
     ] }, { code: 'ROLLBACK_FAILED', message: 'Example is running.' }],
     [{ ...one, partial: true, failedRefs: ['org.example.Two'], newGeneration: 9 }],
-    [{ ...one, newGeneration: 9, warning: 'The desktop still shows the old entry.' }],
+    ...[CAME_ALONG, `Windows did not agree. ${CAME_ALONG}`, `${CAME_ALONG} The package manager itself stays.`, 'The desktop still shows the old entry.']
+      .map((warning): [EndstateRollbackData] => [{ ...one, newGeneration: 9, warning }]),
+    [{ ...one, newGeneration: 9, settings: [setting('reverted'), setting('a later state')] }],
     [{ dryRun: false, removedRefs: null, removedPackages: null, failedRefs: null, settings: null, warnings: null, newGeneration: 9 } as never],
     [{ ...one, removedPackages: null, newGeneration: 9 } as never],
   ];
@@ -161,12 +172,15 @@ const appsAnswers = once(async () => {
 const SENTENCES: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
   [/^Packages returned to their state before this setup$/, () => 'packages back'],
   [/^The other packages returned to their state before this setup$/, () => 'packages back, not all'],
-  [/^Removed · (.+)$/, ([, ref]) => `app gone ${ref}`],
+  [/^(\d+) apps?$/, ([, n]) => `apps gone ${n}`],
   [/^Failed to remove · (.+)$/, ([, ref]) => `app stays ${ref}`],
   [/^(\d+) app preferences? (?:was|were) put back\.$/, ([, n]) => `preference reverted ${n}`],
   [/^(\d+) app preferences? stays? as (?:it is|they are)\.$/, ([, n]) => `preference kept ${n}`],
   [/^(\d+) app preferences? (?:has|have) to wait\.$/, ([, n]) => `preference skipped ${n}`],
   [/^(\d+) app preferences? could not be put back\.$/, ([, n]) => `preference failed ${n}`],
+  [/^(\d+) app preferences? may not have gone back\.$/, ([, n]) => `preference unclear ${n}`],
+  [/^(\d+) settings? may not have gone back$/, ([, n]) => `setting unclear ${n}`],
+  [new RegExp(`^${PARTS_STAY}$`), () => 'parts can stay'],
   [/^Endstate marked this setup as undone, so that earlier ones can be undone\.$/, () => 'only recorded'],
   [/^No setting was put back\.$/, () => 'setting reverted 0'],
   [/^(\d+) settings? (?:was|were) put back\.$/, ([, n]) => `setting reverted ${n}`],
@@ -187,6 +201,7 @@ const SENTENCES: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
   [/^Endstate did not report what happened to apps and app preferences\.$/, () => 'apps no report'],
   [/^Endstate did not report what happened to the restored settings and files\.$/, () => 'settings no report'],
   [/^Files that Home Manager placed stay as they are\.$/, () => 'Home Manager files stay'],
+  [/^If the setup also put back settings or files, they are not part of this undo\.$/, () => 'no settings'],
   [/^This undo does not cover apps or app preferences\. To remove an app, use Windows Settings\.$/, () => 'no apps, Windows'],
   [/^This undo does not cover apps or app preferences\. Undo changes on the page with your saves shows what else can be undone\.$/, () => 'no apps, list'],
 ];
@@ -204,6 +219,8 @@ function rule({ apps, settings, runId, homeManager, onWindows, nameOf }: UndoAns
   const claims: string[] = [];
   let changed = false;
   let partly = false;
+  // What stays, and no undo takes it back. The rest went back.
+  let stays = false;
   let failed = false;
   const both = !!apps && !!settings && settings.state !== 'none';
   const owner = (id: string) => nameOf?.(id) ?? (id === runId ? 'this setup' : 'another setup');
@@ -224,19 +241,25 @@ function rule({ apps, settings, runId, homeManager, onWindows, nameOf }: UndoAns
       failed = !answer.success;
       const gone = new Set([...data?.removedRefs ?? [], ...data?.removedPackages?.map((item) => item.ref) ?? []]);
       const stay = data?.failedRefs ?? `${error?.detail?.failed ?? ''}`.split(', ').filter(Boolean);
+      if (gone.size > 0) claims.push(`apps gone ${gone.size}`);
       gone.forEach((ref) => claims.push(`app gone ${ref}`));
       stay.forEach((ref) => claims.push(`app stays ${ref}`));
       const having = (status: string) => data?.settings?.filter((item) => item.status === status).length ?? 0;
-      for (const status of ['reverted', 'kept', 'skipped', 'failed']) count('preference', status, having(status));
+      const known = ['reverted', 'kept', 'skipped', 'failed'];
+      for (const status of known) count('preference', status, having(status));
+      count('preference', 'unclear', data?.settings?.filter((item) => !known.includes(item.status)).length);
       // The package state counts only with a record of the switch, a success, or an error of that record alone.
       const switched = !!data?.toNative && (answer.success || data.newGeneration !== undefined || error?.code === 'PROVENANCE_WRITE_FAILED');
       if (switched) claims.push(stay.length ? 'packages back, not all' : 'packages back');
       const own = gone.size > 0 || switched || having('reverted') > 0;
       if (answer.success && !data?.partial && !own) claims.push('only recorded');
-      if (data?.warning) claims.push(`engine: ${data.warning}`);
+      if (data?.warning) claims.push(data.warning === CAME_ALONG ? 'parts can stay' : `engine: ${data.warning}`);
+      stays = data?.warning === CAME_ALONG;
       const warns = (code: string) => !!data?.warnings?.some((item) => item.code === code);
       changed = own || warns('interrupted_restore_undone');
-      partly = !!data?.partial || stay.length > 0 || having('kept') + having('skipped') + having('failed') > 0 || warns('setting_conflict');
+      // The full title needs a word for "nothing is left" on every entry. Any other word, also one of a later engine, takes it away.
+      partly = !!data?.partial || (!!data?.warning && !stays) || stay.length > 0 || having('reverted') !== (data?.settings?.length ?? 0)
+        || !!data?.warnings?.some(({ code }) => !['interrupted_restore_undone', 'user_bin_not_on_path', 'profile_path_conflict'].includes(code));
     }
   }
 
@@ -277,9 +300,21 @@ function rule({ apps, settings, runId, homeManager, onWindows, nameOf }: UndoAns
   for (const name of new Set(owners)) claims.push(`setting pending ${owners.filter((other) => other === name).length} of ${name}`);
   if (unlisted) claims.push(`setting pending ${unlisted} of nobody`);
   count('setting', 'kept', number('kept', data?.keptCount));
+  if (live?.success) {
+    count('setting', 'unclear', listed.filter((item) => !['reverted', 'skip', 'kept', 'pending', 'failed'].includes(item.status)).length);
+    // The engine puts it after what it did with the entry.
+    for (const { reason, targetPath } of listed.filter((item) => item.status === 'reverted')) {
+      for (const what of (reason ?? '').split('; ').slice(1)) {
+        claims.push(`engine: “${targetPath.split('/').pop()}”: ${what}`);
+        stays = true;
+        partly ||= !what.startsWith('kept ');
+      }
+    }
+  }
   new Set(data?.warnings?.map((warning) => warningWords(warning))).forEach((words) => claims.push(claimOf(words)));
   // What waits of another setup leaves nothing open of the one that was asked for.
-  partly ||= unlisted > 0 || number('kept', data?.keptCount) > 0 || pending.some((item) => !runId || (item.restoreRunId ?? runId) === runId);
+  const goneBack = (item: RevertResultItem) => ['reverted', 'skip'].includes(item.status);
+  partly ||= unlisted > 0 || number('kept', data?.keptCount) > 0 || !!data?.warnings?.length || listed.some((item) => !goneBack(item) && (!runId || (item.restoreRunId ?? runId) === runId));
   // The engine gives one reason for each entry that it skipped, so all that is known is that it left it.
   if (live ? live.success : settings?.state === 'none') {
     const back = listed.filter((item) => item.status === 'reverted').map((item) => item.targetPath);
@@ -288,8 +323,9 @@ function rule({ apps, settings, runId, homeManager, onWindows, nameOf }: UndoAns
     if (!data?.results) count('left,', 'without a name', data?.skipCount);
   }
   if (homeManager && changed) claims.push('Home Manager files stay');
+  if (apps?.ran && !settings && changed) claims.push('no settings');
   if (!apps) claims.push(onWindows ? 'no apps, Windows' : 'no apps, list');
-  const title = failed ? 'Undo ran into a problem' : !changed ? 'Nothing was undone' : partly ? 'Partly undone' : 'Undo finished';
+  const title = failed ? 'Undo ran into a problem' : !changed ? 'Nothing was undone' : partly || homeManager ? 'Partly undone' : !apps ? 'The settings are back' : !settings || stays ? 'The apps are back to how they were' : 'Back to how it was';
   return { claims: claims.sort(), changed, title };
 }
 
@@ -305,7 +341,7 @@ function check(asked: UndoAnswers) {
   for (const screen of SCREENS) {
     const answers = { ...asked, ...screen };
     const result = undoResult(answers);
-    const [got, expected] = [{ claims: result.facts.map((fact) => claimOf(fact.text)).sort(), changed: result.changed, title: result.title }, rule(answers)];
+    const [got, expected] = [{ claims: [...result.facts.map((fact) => claimOf(fact.text)), ...result.removed.map(({ ref }) => `app gone ${ref}`)].sort(), changed: result.changed, title: result.title }, rule(answers)];
     // The text for a failure costs more than the comparison, and there are thousands of them.
     if (!isDeepStrictEqual(got, expected)) expect(got, JSON.stringify(asked, null, 1)).toEqual(expected);
     seen.add(result.title);
@@ -354,7 +390,7 @@ describe('undoResult', () => {
     const reasons = new Set(live.flatMap((answer) => (answer.success ? [] : [answer.envelope?.error?.detail?.reason ?? answer.error.message])));
     expect([...reasons]).toEqual(expect.arrayContaining(['recovery_required', 'recovery_failed', 'target_changed_since_restore', 'Endstate stopped responding.', 'Endstate returned no result.']));
     expect(older.length).toBeGreaterThan(3);
-    expect([...seen].sort()).toEqual(['Nothing was undone', 'Partly undone', 'Undo finished', 'Undo ran into a problem']);
+    expect([...seen].sort()).toEqual(['Nothing was undone', 'Partly undone', 'The settings are back', 'Undo ran into a problem']);
   });
 
   it('says of every live answer of rollback what its fields say, and no more', async () => {
@@ -385,27 +421,73 @@ describe('undoResult', () => {
   const rolls = (data: Partial<EndstateRollbackData>, error?: Partial<EndstateError>) => ({ ran: true, answer: hand<EndstateRollbackData>({ dryRun: false, removedRefs: [], ...data }, error) as RollbackResult });
   const NO_APPS = 'This undo does not cover apps or app preferences. Undo changes on the page with your saves shows what else can be undone.';
 
+  const NO_SETTINGS = 'If the setup also put back settings or files, they are not part of this undo.';
+
   it.each<[string, UndoAnswers, UndoResult['title'], string[]]>([
     ['a file and a registry value that the engine left', { settings: reverts({ revertCount: 1, skipCount: 2, results: [item('reverted'), item('skip', 'C:\\Example\\theme.json'), item('skip', 'HKCU\\Software\\Example\\Accent')] }) },
-      'Undo finished', ['1 setting was put back.', 'Left as it is · theme.json', 'Left as it is · Accent', NO_APPS]],
+      'The settings are back', ['1 setting was put back.', 'Left as it is · theme.json', 'Left as it is · Accent', NO_APPS]],
     ['a file that the setup changed twice, of which one change went back', { settings: reverts({ revertCount: 1, skipCount: 1, results: [item('reverted'), item('skip')] }) },
-      'Undo finished', ['1 setting was put back.', NO_APPS]],
+      'The settings are back', ['1 setting was put back.', NO_APPS]],
     ['an undo of the apps, and settings that it only looked at', { apps: rolls({ removedRefs: ['org.example.One'], newGeneration: 9 }), settings: { state: 'none', data: { dryRun: true, revertedRestoreRunId: NEW_RUN, revertCount: 0, skipCount: 1, failCount: 0, backupLocation: null, results: [item('skip')] } } },
-      'Undo finished', ['Removed · org.example.One', 'Left as it is · c.json']],
+      'Back to how it was', ['1 app', 'Left as it is · c.json']],
     ['another run than the one that was asked for', { settings: reverts({ revertedRestoreRunId: OLD_RUN, revertCount: 1, results: [item('reverted')] }) },
       'Partly undone', ['This undo covers the settings of another setup.', 'Endstate did not say that it undid the settings of this setup.', '1 setting was put back.', NO_APPS]],
     ['a journal that names no run, when none was asked for', { runId: null, settings: reverts({ revertedRestoreRunId: null, revertCount: 1, results: [item('reverted')] }) },
-      'Undo finished', ['1 setting was put back.', NO_APPS]],
+      'The settings are back', ['1 setting was put back.', NO_APPS]],
     ['a failure that only copied files', { settings: reverts({}, { message: 'permission denied', detail: { backupLocation: COPY } }) },
       'Undo ran into a problem', ['permission denied', `A copy of the files is in: ${COPY}`, NO_APPS]],
     ['packages gone and not recorded', { apps: rolls({ removedRefs: ['org.example.One'] }, { code: 'PROVENANCE_WRITE_FAILED', message: 'The record could not be saved.' }) },
-      'Undo ran into a problem', ['Removed · org.example.One', 'The record could not be saved.']],
+      'Undo ran into a problem', ['1 app', 'The record could not be saved.', NO_SETTINGS]],
     ['nothing but the mark on the setup', { apps: rolls({ newGeneration: 9 }) },
       'Nothing was undone', ['Endstate marked this setup as undone, so that earlier ones can be undone.']],
   ])('states what the undo did: %s', (_answer, answers, title, facts) => {
     const result = undoResult({ runId: NEW_RUN, ...answers });
     expect(result.facts.map((fact) => fact.text)).toEqual(facts);
     expect(result.title).toBe(title);
+  });
+
+  const preference = (status: string) => ({ appId: 'example', moduleId: 'apps.example', id: 'theme', class: 'exact', status }) as never;
+  const gone = { removedRefs: ['org.example.One'], newGeneration: 9 };
+  const back = (reason: string | null = null, status = 'reverted') => reverts({ revertCount: 1, results: [{ ...item('reverted', FILES[0]), reason }, ...(status === 'reverted' ? [] : [item(status, FILES[1])])] });
+  const warned = (code: string) => ({ warnings: [{ code, message: 'The engine warns.' }] });
+  it.each<[string, UndoAnswers, UndoResult['title']]>([
+    ['every entry went back', { apps: rolls({ ...gone, settings: [preference('reverted')] }), settings: reverts({ revertCount: 1, results: [item('reverted'), item('skip', FILES[0])] }) }, 'Back to how it was'],
+    ...['interrupted_restore_undone', 'user_bin_not_on_path', 'profile_path_conflict'].map((code): [string, UndoAnswers, UndoResult['title']] => [`a warning that speaks of nothing left (${code})`, { apps: rolls({ ...gone, ...warned(code) }), settings: { state: 'none' } }, 'Back to how it was']),
+    ...['kept', 'skipped', 'failed', 'planned', 'rolled_back', 'a word of a later engine'].map((status): [string, UndoAnswers, UndoResult['title']] => [`an app preference that is ${status}`, { apps: rolls({ ...gone, settings: [preference('reverted'), preference(status)] }) }, 'Partly undone']),
+    ...['packages_kept', 'package_left', 'app_running', 'setting_conflict', 'setting_write_failed', 'recovery_required', 'restore_stopped_early', 'profile_path_unavailable', 'a code of a later engine']
+      .map((code): [string, UndoAnswers, UndoResult['title']] => [`a warning of the rollback (${code})`, { apps: rolls({ ...gone, ...warned(code) }) }, 'Partly undone']),
+    ...['kept', 'pending', 'failed', 'planned', 'rolled_back', 'a word of a later engine'].map((status): [string, UndoAnswers, UndoResult['title']] => [`a restored setting that is ${status}`, { apps: rolls(gone), settings: reverts({ revertCount: 1, results: [item('reverted'), item(status, FILES[0])] }) }, 'Partly undone']),
+    ['a warning of the revert', { settings: reverts({ revertCount: 1, results: [item('reverted')], ...warned('restore_stopped_early') }) }, 'Partly undone'],
+    ['settings that nothing tells of', { apps: rolls(gone) }, 'The apps are back to how they were'],
+    ['an entry of another setup that waits', { apps: rolls(gone), settings: reverts({ revertCount: 1, results: [item('reverted'), { ...item('pending', FILES[0]), restoreRunId: OLD_RUN }] }) }, 'Back to how it was'],
+  ])('has the full title only when nothing of the run is left: %s', (_left, answers, title) => {
+    expect(undoResult({ runId: NEW_RUN, ...answers }).title).toBe(title);
+  });
+
+  it.each<[string, UndoAnswers, UndoResult['title'], string]>([
+    ['the constant, after an undo of apps and settings', { apps: rolls({ ...gone, warning: CAME_ALONG }), settings: back() }, 'The apps are back to how they were', PARTS_STAY],
+    ['the constant, after an undo of apps alone', { apps: rolls({ ...gone, warning: CAME_ALONG }), settings: { state: 'none' } }, 'The apps are back to how they were', PARTS_STAY],
+    ['the constant with a sentence before it', { apps: rolls({ ...gone, warning: `Windows did not agree. ${CAME_ALONG}` }), settings: back() }, 'Partly undone', `Windows did not agree. ${CAME_ALONG}`],
+    ['the constant with a sentence after it', { apps: rolls({ ...gone, warning: `${CAME_ALONG} The package manager itself stays.` }), settings: back() }, 'Partly undone', `${CAME_ALONG} The package manager itself stays.`],
+    ['a text that this app does not know', { apps: rolls({ ...gone, warning: 'The desktop still shows the old entry.' }), settings: back() }, 'Partly undone', 'The desktop still shows the old entry.'],
+    ['the constant, when an app stays', { apps: rolls({ ...gone, warning: CAME_ALONG, failedRefs: ['org.example.Two'], partial: true }), settings: back() }, 'Partly undone', PARTS_STAY],
+  ])('says what the field `warning` of the engine says, and the title counts it: %s', (_text, answers, title, line) => {
+    const result = undoResult({ runId: NEW_RUN, ...answers });
+    expect(result.title).toBe(title);
+    expect(result.facts.map(({ text }) => text)).toContain(line);
+  });
+
+  it.each<[string, UndoAnswers, UndoResult['title'], string]>([
+    ['a folder with other files, after an undo of settings', { settings: back(`restored from backup; ${FOLDER}`) }, 'The settings are back', `“a.json”: ${FOLDER}`],
+    ['a folder with other files, of a setup without apps', { apps: null, settings: back(`restored from backup; ${FOLDER}`) }, 'The settings are back', `“a.json”: ${FOLDER}`],
+    ['a folder with other files, after an undo of apps and settings', { apps: rolls(gone), settings: back(`restored from backup; ${FOLDER}`) }, 'The apps are back to how they were', `“a.json”: ${FOLDER}`],
+    ['what Endstate moved aside', { settings: back(`restored from backup; ${MOVED}`) }, 'Partly undone', `“a.json”: ${MOVED}`],
+    ['a setting with a state that this app does not know', { apps: rolls(gone), settings: back(null, 'a later state') }, 'Partly undone', '1 setting may not have gone back'],
+    ['an app preference with a state that this app does not know', { apps: rolls({ ...gone, settings: [preference('a later state')] }), settings: back() }, 'Partly undone', '1 app preference may not have gone back.'],
+  ])('says in a line what is left: %s', (_left, answers, title, line) => {
+    const result = undoResult({ runId: NEW_RUN, ...answers });
+    expect(result.title).toBe(title);
+    expect(result.facts.map(({ text }) => text)).toContain(line);
   });
 
   it('closes a successful rollback that leaves an app, including when nothing was removed', () => {
@@ -417,7 +499,7 @@ describe('undoResult', () => {
 
     const partly = undoResult({ runId: NEW_RUN, apps: rolls({ removedRefs: ['org.example.Viewer'], warnings }) });
     expect(partly).toMatchObject({ apps: 'closed', changed: true, title: 'Partly undone' });
-    expect(partly.facts).toEqual([{ text: 'Removed · org.example.Viewer' }, { text: message }]);
+    expect(partly.facts).toEqual([{ text: '1 app', notes: ['Removed'] }, { text: message }, { text: NO_SETTINGS }]);
 
     const failed = undoResult({ runId: NEW_RUN, apps: rolls({ partial: true, warnings }, { code: 'ROLLBACK_FAILED', message: 'A different app could not be removed.' }) });
     expect(failed).toMatchObject({ apps: 'open', title: 'Undo ran into a problem' });

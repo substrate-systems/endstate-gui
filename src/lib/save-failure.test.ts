@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { EngineEnvelopeError } from './engine-envelope-error';
+import { NAME_IN_USE, saveFailure } from './save-failure';
+
+const ofSystem = (words: string) => new Error(`Tauri invoke failed for 'copy_file': ${words}`);
+
+describe('why a save was not written', () => {
+  it.each([
+    ['Failed to copy the save: Es steht nicht genug Speicherplatz auf dem Datenträger zur Verfügung. (os error 112)', 'Not saved, the disk is full', true],
+    ['Failed to copy the save: No space left on device (os error 28)', 'Not saved, the disk is full', true],
+    ['Failed to create destination directory: Access is denied. (os error 5)', 'Not saved', true],
+    ['Failed to copy the save: Permission denied (os error 13)', 'Not saved', true],
+    ['Failed to copy the save: The device is not ready. (os error 21)', 'Not saved', false],
+  ])('comes from the number of the system: %s', (words, title, elsewhere) => {
+    const failure = saveFailure(ofSystem(words));
+    expect(failure).toMatchObject({ title, elsewhere });
+    expect(failure.message).not.toMatch(/os error|copy_file|Failed to|Speicherplatz/);
+  });
+
+  it('has no words of the system when its number is not known', () => {
+    expect(saveFailure(ofSystem('Failed to copy /home/example/x: strange (os error 4711)')).message).toBe('The file could not be saved. Nothing on this computer changed');
+    expect(saveFailure('odd').message).toBe('odd');
+  });
+
+  it('starts with a new look when what the save was made from is gone', () => {
+    expect(saveFailure(ofSystem('Source file does not exist: C:\\cache\\one.endstate'))).toMatchObject({ changed: true, message: expect.not.stringContaining('cache') });
+  });
+
+  it('keeps the message of the engine and of this app', () => {
+    expect(saveFailure(new EngineEnvelopeError({ code: 'CAPTURE_FAILED', message: 'Winget did not answer.' } as never)).message).toBe('Winget did not answer.');
+    expect(saveFailure(new Error(NAME_IN_USE))).toMatchObject({ message: 'Scheduled checks use this file. Choose another name for this save.', renames: true });
+  });
+});

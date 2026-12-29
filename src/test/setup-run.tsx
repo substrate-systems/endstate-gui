@@ -20,7 +20,7 @@ const CONFIRM = { name: /^Undo (this setup|\d+ apps?)$/ };
 export const confirmButton = () => screen.queryByRole('button', CONFIRM);
 export const confirmUndo = async () => userEvent.click(await screen.findByRole('button', CONFIRM));
 /** Another preview after an undo that left something. */
-export const lookAgainButton = () => screen.queryByRole('button', { name: 'Look again' });
+export const lookAgainButton = () => screen.queryByRole('button', { name: 'Check again' });
 
 type CheckProps = Parameters<typeof useSetupCheck>[0];
 function Check(props: CheckProps) {

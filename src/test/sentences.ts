@@ -22,7 +22,7 @@ export interface Reading<S extends Words> { sentence: S; said: Said }
 /** The names of a list: "A, B and C". An app with its settings is one thing of it. */
 const listed = (text = ''): string[] => (text === '' ? [] : text.replace(/ and ((some of )?its settings)/g, '+$1').split(/, | and /).map((name) => name.replace('+', ' and ')));
 
-const SETTINGS = String.raw`(?:the settings of \d+ apps?(?: and \d+ desktop settings?)?|\d+ desktop settings?)`;
+const SETTINGS = String.raw`(?:(?:the settings of|settings for) \d+ apps?(?: and \d+ desktop settings?)?|\d+ desktop settings?)`;
 const FILES = String.raw`“[^”]+”(?: and “[^”]+”| and \d+ more)?`;
 const COUNT = String.raw`\d+ (?:restored|already up to date|not in saved setup|failed)`;
 // A name does not read on into the next sentence.
@@ -62,7 +62,7 @@ export function readerOf<S extends Words>(sentences: readonly S[]) {
       const found = pattern.exec(text);
       if (!found) return [];
       const { n, m, name, settings, names, from, files, counts } = found.groups ?? {};
-      const said: Said = { n: Number(n ?? NaN), m: Number(m ?? NaN), name: name ?? '', settings: (settings ?? '').replace(/^The/, 'the'), names: listed(names), from: listed(from), files: files ?? '', counts: counts ?? '' };
+      const said: Said = { n: Number(n ?? NaN), m: Number(m ?? NaN), name: name ?? '', settings: (settings ?? '').replace(/^(?:The settings of|settings for)/, 'the settings of'), names: listed(names), from: listed(from), files: files ?? '', counts: counts ?? '' };
       return speaksWell(sentence, found[0], said) ? [{ reading: { sentence, said }, length: found[0].length }] : [];
     }).sort((a, b) => b.length - a.length);
     for (const { reading, length } of fits) {
