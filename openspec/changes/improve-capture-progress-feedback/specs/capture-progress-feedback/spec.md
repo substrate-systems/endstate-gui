@@ -54,7 +54,7 @@ The Save flow SHALL display elapsed time during capture and SHALL add a reassura
 #### Scenario: Capture is still running at eight seconds
 
 - **WHEN** capture has been running for at least eight seconds without a terminal result
-- **THEN** the GUI displays “Still working — your package manager can take 20 seconds or more on systems with many apps.”
+- **THEN** the GUI displays “Still looking. With many apps this takes longer.”
 - **AND** it continues to show indeterminate progress with elapsed time
 
 #### Scenario: Capture finishes

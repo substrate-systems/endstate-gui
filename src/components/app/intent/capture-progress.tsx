@@ -10,7 +10,7 @@ const STAGE_COPY: Record<CaptureStage, string> = {
 };
 
 const SLOW_CAPTURE_REASSURANCE =
-  'Still working — your package manager can take 20 seconds or more on systems with many apps';
+  'Still looking. With many apps this takes longer.';
 
 export interface CaptureProgressProps {
   stage: CaptureStage | null;

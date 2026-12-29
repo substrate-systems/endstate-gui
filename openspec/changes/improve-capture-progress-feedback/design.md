@@ -51,7 +51,7 @@ Before the first stage event, including with an older engine, the GUI will show 
 
 The existing Save-flow scanning card is already visible before the first item. The timer and stage rendering belong in a focused capture-progress component wired into `save-flow.tsx`, rather than changing `LiveActivityPanel`, which is shared with unrelated setup flows.
 
-Elapsed time begins with the user's capture action. At eight seconds the component adds: “Still working — your package manager can take 20 seconds or more on systems with many apps.” The reassurance is presentation-only and does not change the engine stage. The stage label uses `aria-live="polite"`; the per-second timer does not, to avoid noisy announcements. Timers are cleared on success, failure, reset, and unmount.
+Elapsed time begins with the user's capture action. At eight seconds the component adds: “Still looking. With many apps this takes longer.” The reassurance is presentation-only and does not change the engine stage. The stage label uses `aria-live="polite"`; the per-second timer does not, to avoid noisy announcements. Timers are cleared on success, failure, reset, and unmount.
 
 ### Treat legacy status compatibility narrowly
 

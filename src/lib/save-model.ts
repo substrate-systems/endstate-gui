@@ -127,7 +127,7 @@ export const REASONS: Record<string, Reason> = {
   setting_unreadable: { word: 'A preference could not be read', is: 'missing', broke: true },
   setting_unavailable: { word: 'A preference is not there for this system', is: 'missing' },
   setting_owner_unavailable: { word: 'Endstate could not tell which copy of the app they belong to', is: 'missing', broke: true },
-  app_identity_unavailable: { word: 'Endstate could not tell which app they belong to', is: 'missing' },
+  app_identity_unavailable: { word: 'Not saved, because Endstate does not know where this app came from. Set them again on the new computer', is: 'missing' },
   app_version_unsupported: { word: 'This version of the app is too old for its preferences', is: 'missing' },
   app_migration_pending: { word: 'Open the app once, so that Endstate can read its preferences', is: 'missing', broke: true },
   settings_linux_variant_missing: { word: "Endstate can't save them on Linux yet", is: 'missing' },

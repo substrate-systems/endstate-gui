@@ -40,7 +40,7 @@ describe('CaptureProgress', () => {
     act(() => vi.advanceTimersByTime(8_000));
 
     expect(screen.getByText('Elapsed 8s')).not.toHaveAttribute('aria-live');
-    expect(screen.getByText('Still working — your package manager can take 20 seconds or more on systems with many apps')).toBeInTheDocument();
+    expect(screen.getByText('Still looking. With many apps this takes longer.')).toBeInTheDocument();
   });
 
   it('clears its elapsed timer when unmounted', () => {

@@ -132,6 +132,8 @@ const isNoted = (warning: CaptureWarning): boolean => unreadBy(warning) === null
 
 /** Something that was there is not in the file, and no list of the receipt has it. */
 const UNREAD_APP = 'capture_app_unreadable';
+/** A value that nobody set is no loss, and nothing follows from it. The engine has no code for this note, only the sentence. */
+const isNoLoss = (text: string): boolean => / is not set on this PC, so restore leaves it unchanged\.?$/.test(text);
 const NOT_WHOLE = new Set([
   'historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', UNREAD_APP, 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP,
   'settings_not_saved', 'settings_path_unavailable', 'settings_path_unreadable', 'settings_path_unsafe', 'settings_content_unsupported', 'config_secret_scope_conflict',
@@ -388,7 +390,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
       text: textOf(warning, joinPhrases(ownersOf(warning.moduleId)) || rows.find((row) => isAbout(warning, row))?.name || (warning.code.startsWith('earlier_settings_') && warning.moduleId ? moduleName(warning.moduleId) : undefined), rows.some((row) => !row.on && isAbout(warning, row))), warning,
     })),
     // On the receipt no card says them.
-    ...inSave.filter((row) => file || (row.kind !== 'app' && row.kind !== 'settings-only')).flatMap((row) => row.remarks.map((text) => ({ text: `${row.name}: ${text}` }))),
+    ...inSave.filter((row) => file || (row.kind !== 'app' && row.kind !== 'settings-only')).flatMap((row) => row.remarks.filter((text) => !isNoLoss(text)).map((text) => ({ text: `${row.name}: ${text}` }))),
   ].filter((note: Note) => {
     if (!file || note.warning?.code !== UNREAD_APP || !note.warning.ref) return true;
     if (namedUnread.has(note.text)) return false;
