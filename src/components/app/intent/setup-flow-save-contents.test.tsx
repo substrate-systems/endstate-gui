@@ -7,7 +7,7 @@ import { forgetContents } from '../../../lib/save-contents';
 import type { AppEvent } from '../../../lib/apply-utils';
 import type { ProfileInspectionData } from '../../../types';
 import { looks } from '../../../test/fake-look';
-import { aboutSave, bringSettings, openSetup, showList, startButton } from '../../../test/setup-flow';
+import { aboutSave, bringSettings, openSetup, rowOf, showList, startButton } from '../../../test/setup-flow';
 import { act, renderWithProviders, screen, userEvent, waitFor, within } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 
@@ -161,18 +161,17 @@ describe('the board of a save', () => {
     end();
     await startButton();
     await showList();
-    const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, `) }).closest('li')!;
-    expect(row('Notes')).toHaveTextContent(/NotesWrites things downPackage: Example\.Notes$/);
-    expect(row('Mixer')).toHaveTextContent(/MixerExample SoundPackage: Example\.Mixer$/);
+    expect(rowOf('Notes')).toHaveTextContent(/NotesWrites things downPackage: Example\.Notes$/);
+    expect(rowOf('Mixer')).toHaveTextContent(/MixerExample SoundPackage: Example\.Mixer$/);
   });
 
   it('says of what day the settings are, once they come', async () => {
     const configResolutions = [{ captureId: 'one', moduleId: 'apps.mixer', configSetId: 'preferences', targetCandidates: [], resolution: 'direct', status: 'planned', reason: null, migrationPath: [], resolvedTargets: [], label: 'Set', message: '', remediation: null }];
     renderWithProviders(<SetupFlow {...props({ onPreview: looks(() => ({ ...answer, configResolutions })) })} />);
     await openSetup('desk.endstate');
-    expect(await screen.findByText('The settings of 1 app can come along')).toBeVisible();
+    expect(await screen.findByText('Bring settings for 1 app')).toBeVisible();
     await bringSettings();
-    expect(screen.getByText('The settings of 1 app come back from the save of 14 Dec')).toBeVisible();
+    expect(screen.getByText(/saved 14 Dec/)).toBeVisible();
   });
 
   it('has "About this save" during the look too, and the dialog stays open when the look ends', async () => {

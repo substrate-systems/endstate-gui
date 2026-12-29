@@ -244,21 +244,21 @@ const changed = (world: World): number => count(world, 'installed', 'restart', '
 const wantsSettings = (world: World): boolean => coming(world).length > 0 || ownComes(world);
 /** The run may have written some of them, so there is something to put back. */
 const wroteSettings = (world: World): boolean => coming(world).some(({ passed }) => !passed) || ownComes(world);
+const hasUndo = (world: World): boolean => (world.windows ? wroteSettings(world) : changed(world) > 0 || wroteSettings(world));
 const changedNothing = (world: World): boolean => isAfter(world) && !world.unclear && changed(world) === 0 && !wroteSettings(world);
 
 const STATES: Array<[State, string, string, string]> = [
   ['ready', 'ready', 'Ready', 'A run installs it'],
   ['here', 'already here', 'Already here', 'This computer had it before the run, or it is at its place on a network'],
-  ['unchecked', 'could not be checked', 'Could not be checked', 'The look at it failed, and a run tries it all the same'],
+  ['unchecked', 'not checked', 'Not checked', 'The look at it failed, and a run tries it all the same'],
   ['look', 'to look at first', 'To look at first', 'It comes from an unusual source or has a place on a network, and the person did not tick it'],
-  ['replace', '{needs|need} your choice', 'Need your choice', 'It can come only as another app, from another source or in part, and the person did not answer yet'],
+  ['replace', '{needs|need} a replacement', 'Need a replacement', 'It can come only as another app, from another source or in part, and the person did not answer yet'],
   ['licence', '{licence|licences} to accept', 'Licences to accept', 'It waits for a yes to its licence'],
   ['setup', '{needs|need} the one-time setup', 'Need the one-time setup', 'Its package manager must be set up once on this computer, and no run does that'],
   ['self', 'to get yourself', 'Get these yourself', 'No run installs it, and it stays in the setup'],
-  ['behind', '{stays|stay} behind', 'Stay behind', 'Nothing here can bring it'],
+  ['behind', '{stays|stay} behind', 'Stay behind', 'Nothing here can bring it. After a run it is also one that was not known yet, and that the person did not leave out'],
   ['unknown', 'not known yet', 'Not known yet', 'The engine does not say whether it can come here'],
-  ['absent', 'did not come', 'Did not come', 'The run did not bring it, because it stayed behind or was not known yet, and the person did not leave it out'],
-  ['out', 'left out', 'Left out', 'The person left it out'],
+  ['out', 'turned off', 'Turned off', 'The person left it out'],
   ['installed', 'installed', 'Installed', 'The run installed it, and nothing is left to do'],
   ['restart', '{needs|need} a restart', 'Need a restart', 'It is installed, and it needs a restart of the computer'],
   ['flawed', 'installed with a problem', 'Installed with a problem', 'Its installer reported a problem, and the engine found the app here afterwards'],
@@ -270,13 +270,16 @@ const STATES: Array<[State, string, string, string]> = [
 /** An app keeps its place in the list, so that nothing moves under a tick or an answer. Only an app that the person left
  * out, and for which the engine has nothing else, goes to those that are left out. After a run each app stands where the run left it. */
 const placeOf = (world: World, app: ModelApp): State => (!isBefore(world) ? stateOf(world, app) : app.answer === 'left' && !app.offers ? 'out' : app.home);
-const below = (world: World, state: State): ModelApp[] => world.apps.filter((app) => placeOf(world, app) === state);
+const below = (world: World, ...states: State[]): ModelApp[] => world.apps.filter((app) => states.includes(placeOf(world, app)));
+/** What nothing can bring has one name before and after a run. */
+const same = (state: State): State[] => (state === 'behind' ? ['behind', 'absent'] : [state]);
+const isShort = (world: World): boolean => STATES.filter(([state]) => count(world, ...same(state)) > 0).length > 5;
 
 /** A tick or an answer can move an app out of these before a run, and it keeps its place below them. */
 // nosemgrep: ep-word-set-hint-js -- states of a row in a test
 const MOVES: ReadonlySet<State> = new Set(['ready', 'unchecked', 'look', 'replace', 'licence', 'setup', 'self']);
 
-const one = (state: State) => (world: World, _said: Said, app?: ModelApp): boolean => stateOf(world, app!) === state;
+const one = (...states: State[]) => (world: World, _said: Said, app?: ModelApp): boolean => states.includes(stateOf(world, app!));
 /** The words beside the state of an app. */
 const word = (says: string, when: string, holds: (app: ModelApp, world: World) => boolean): Sentence => ({ says, where: 'app', when, holds: (world, _said, app) => holds(app!, world) });
 const ended = (...ends: End[]) => (app: ModelApp, world: World): boolean => isAfter(world) && isAsked(app) && ends.includes(app.end);
@@ -295,21 +298,18 @@ const factsOf = (w: World): ModelSet[][] => Object.values(FACTS).map((fact) => f
 const isFolded = (w: World): boolean => isBefore(w) && factsOf(w).length > 2;
 
 export const SENTENCES: Sentence[] = [
-  { says: '{n} {replacement|replacements}', where: 'differences', when: 'So many apps come in place of another app', holds: (w, { n }) => n > 0 && n === countDifferences(w, 'replacement'), must: (w) => (isBefore(w) || isAfter(w)) && countDifferences(w, 'replacement') > 0 },
-  { says: '{n} without something the original had', where: 'differences', when: 'So many apps come or came with a known loss', holds: (w, { n }) => n > 0 && n === countDifferences(w, 'less'), must: (w) => (isBefore(w) || isAfter(w)) && countDifferences(w, 'less') > 0 },
+  { says: '{n} {is|are} another app than before', where: 'differences', when: 'So many apps come in place of another app', holds: (w, { n }) => n > 0 && n === countDifferences(w, 'replacement'), must: (w) => (isBefore(w) || isAfter(w)) && countDifferences(w, 'replacement') > 0 },
+  { says: '{n} {lacks|lack} something that the old one had', where: 'differences', when: 'So many apps come or came with a known loss', holds: (w, { n }) => n > 0 && n === countDifferences(w, 'less'), must: (w) => (isBefore(w) || isAfter(w)) && countDifferences(w, 'less') > 0 },
   { says: 'In place of “{name}”', where: 'app', when: 'The app replaces the named app in the save', holds: (_w, { name }, app) => app?.replacement?.original === name },
   { says: 'Replacement app', where: 'app', when: 'The app replaces an app whose saved name is unavailable', holds: (_w, _said, app) => !!app?.replacement && !app.replacement.original },
   { says: 'Would come without something the original had', where: 'app', when: 'The app has a known loss and is waiting to be installed', holds: (w, _said, app) => isBefore(w) && !!app?.less && stateOf(w, app) === 'ready' },
   { says: 'Came without something the original had', where: 'app', when: 'The app is here after an install and has a known loss', holds: (w, _said, app) => isAfter(w) && !!app?.less && ['installed', 'restart', 'flawed'].includes(stateOf(w, app)) },
   { says: 'Comes without something the original had', where: 'app', when: 'The app was already here and has a known loss', holds: (w, _said, app) => !!app?.less && stateOf(w, app) === 'here' },
   // Before a run.
-  { says: '{n} {app is|apps are} ready to install', where: 'heading', when: 'A run installs so many apps, and the look failed at none', holds: (w, { n }) => isBefore(w) && n === count(w, 'ready') && count(w, 'unchecked') === 0 },
-  { says: '{n} {app is|apps are} ready to install, {m} could not be checked', where: 'heading', when: 'The same, and the look failed at `{m}` more', holds: (w, { n, m }) => isBefore(w) && n === count(w, 'ready') && m === count(w, 'unchecked') },
-  { says: '{settings} {is|are} ready', where: 'heading', when: 'A run installs no app that is known to be ready, and it brings these settings', holds: (w, said) => isBefore(w) && count(w, 'ready', 'unchecked') === 0 && about(coming)(w, said) },
+  { says: '{n} {app is|apps are} ready to install', where: 'heading', when: 'A run installs so many apps. The line below the title names those that nobody could look at', holds: (w, { n }) => isBefore(w) && n === count(w, 'ready') },
+  { says: '{settings} {is|are} ready', where: 'heading', when: 'A run installs no app that is known to be ready, and it brings these settings', holds: (w, said) => isBefore(w) && count(w, 'ready') === 0 && about(coming)(w, said) },
   { says: 'Some settings of {name} are ready', where: 'heading', when: 'The same, and the other settings of each of these apps wait for the person', holds: () => false },
-  { says: '{settings} {is|are} ready, {m} could not be checked', where: 'heading', when: 'The same, and the look failed at `{m}` apps', holds: (w, said) => isBefore(w) && count(w, 'ready') === 0 && said.m === count(w, 'unchecked') && about(coming)(w, said) },
-  { says: 'The files of this setup are ready', where: 'heading', when: 'A run only writes the files of the setup', holds: (w) => isBefore(w) && count(w, 'ready', 'unchecked') === 0 && coming(w).length === 0 && ownComes(w) },
-  { says: 'The files of this setup are ready, {m} could not be checked', where: 'heading', when: 'The same, and the look failed at `{m}` apps', holds: (w, { m }) => isBefore(w) && count(w, 'ready') === 0 && m === count(w, 'unchecked') && coming(w).length === 0 && ownComes(w) },
+  { says: 'The files of this setup are ready', where: 'heading', when: 'A run only writes the files of the setup', holds: (w) => isBefore(w) && count(w, 'ready') === 0 && coming(w).length === 0 && ownComes(w) },
   { says: '{n} {app|apps} could not be checked', where: 'heading', when: 'The look failed at so many apps, and nothing else is ready', holds: (w, { n }) => isBefore(w) && n === count(w, 'unchecked') && count(w, 'ready') === 0 && !wantsSettings(w) },
   { says: 'Every app is already here', where: 'heading', when: 'This computer has every app of the setup, and the run brings nothing else', holds: (w) => isBefore(w) && count(w, 'here') === w.apps.length && w.apps.length > 0 && !wantsSettings(w) },
   { says: 'Choose what to set up', where: 'heading', when: 'The person left out an app, and nothing that is ticked can start. That is also so for the files of the setup alone', holds: (w) => isBefore(w) && count(w, 'ready', 'unchecked') === 0 && count(w, 'out') > 0 && coming(w).length === 0, must: (w) => isBefore(w) && count(w, 'ready', 'unchecked') === 0 && count(w, 'out') > 0 && !wantsSettings(w) },
@@ -318,6 +318,11 @@ export const SENTENCES: Sentence[] = [
   { says: 'Almost every app is already here', where: 'heading', when: 'The same, and at least nine of ten apps are here', holds: (w) => isBefore(w) && count(w, 'ready', 'unchecked', 'out') === 0 && count(w, 'here') * 10 >= w.apps.length * 9 && count(w, 'here') < w.apps.length && !wantsSettings(w) },
   { says: 'This setup has no apps', where: 'heading', when: 'The setup names no app, and the run brings nothing', holds: (w) => isBefore(w) && w.apps.length === 0 && !wantsSettings(w) },
   { says: 'From {name}', where: 'line', when: 'The setup comes from this save', holds: (w, { name }) => isBefore(w) && name === w.from },
+  { says: '{n} apps could not be checked', where: 'line', when: 'Nobody could look at so many apps', holds: (w, { n }) => isBefore(w) && n > 2 && n === count(w, 'unchecked') },
+  { says: '{names} could not be checked', where: 'line', when: 'The same, for one or two', holds: (w, { names }) => isBefore(w) && JSON.stringify([...names].sort()) === JSON.stringify(inState(w, 'unchecked').map(({ name }) => name).sort()) },
+  { says: 'The setup tries {it|them} all the same', where: 'line', when: 'After this', holds: (w) => isBefore(w) && count(w, 'unchecked') > 0, must: (w) => isBefore(w) && count(w, 'unchecked') > 0 },
+  { says: 'Click an app to open it', where: 'line', when: 'The list is open, and nothing in it has a tick', holds: () => true },
+  { says: 'Click an app to open it. Its tick turns it off or on', where: 'line', when: 'The list is open', holds: isBefore },
 
   // While a run works.
   { says: 'Setting up this computer', where: 'heading', when: 'A run works. The line below it counts its apps', holds: isDuring, must: isDuring },
@@ -337,25 +342,26 @@ export const SENTENCES: Sentence[] = [
   { says: 'The setup is finished', where: 'heading', when: 'The run was about no app, and none is here', holds: (w) => isAfter(w) && !w.unclear && !w.stopped && count(w, 'installed', 'here', 'restart', 'unclear', 'flawed', 'failed', 'noyes') === 0 },
   { says: 'The setup did not finish', where: 'heading', when: 'An error stopped the run, and it was about no app', holds: (w) => isAfter(w) && w.stopped && count(w, 'installed', 'restart', 'unclear', 'flawed', 'failed', 'noyes') === 0 },
   { says: 'The setup did all that you asked', where: 'line', when: 'Every app of the run and every ticked setting came, none waits for a restart, nothing is left for the person, and every other app is here or was left out', holds: (w) => isAfter(w) && !isTrouble(w) && leftFor(w).length === 0 && notCome(w) === 0 },
-  { says: '{n} didn’t install', where: 'line', when: 'So many apps of the run failed', holds: (w, { n }) => isAfter(w) && n === count(w, 'failed'), must: (w) => isAfter(w) && !w.unclear && count(w, 'failed') > 0 },
-  { says: '{n} did not get your yes', where: 'line', when: 'The installers of so many apps got a no or no answer', holds: (w, { n }) => isAfter(w) && n === count(w, 'noyes'), must: (w) => isAfter(w) && !w.unclear && count(w, 'noyes') > 0 },
-  { says: 'Endstate did not say how {n} {app|apps} ended', where: 'line', when: 'The engine says nothing of so many apps of the run', holds: (w, { n }) => isAfter(w) && n === count(w, 'unclear'), must: (w) => isAfter(w) && !w.unclear && count(w, 'unclear') > 0 },
-  { says: '{n} installed with a problem', where: 'line', when: 'So many apps are here, and their installers reported a problem', holds: (w, { n }) => isAfter(w) && n === count(w, 'flawed'), must: (w) => isAfter(w) && !w.unclear && count(w, 'flawed') > 0 },
-  { says: 'Restart the computer to finish {n} {app|apps}', where: 'line', when: 'So many installed apps wait for a restart', holds: (w, { n }) => isAfter(w) && n === count(w, 'restart'), must: (w) => isAfter(w) && count(w, 'restart') > 0 },
-  { says: 'Some settings did not come back', where: 'line', when: 'A setting that the person ticked is not there after the run, whatever the reason', holds: notAllBack, must: (w) => !w.unclear && notAllBack(w) },
-  { says: '{n} {app|apps} did not come', where: 'line', when: 'So many apps are not here, the person did not leave them out, and nothing here can bring them', holds: (w, { n }) => isAfter(w) && n === notCome(w), must: (w) => isAfter(w) && notCome(w) > 0 },
+  { says: 'Some settings did not come back', where: 'line', when: 'A setting that the person ticked is not there after the run, and no row says so', holds: notAllBack },
+  { says: '{n} {app|apps} did not come', where: 'line', when: 'There is no undo. So many apps are not here, the person did not leave them out, and nothing here can bring them', holds: (w, { n }) => isAfter(w) && n === notCome(w) },
   { says: 'Endstate did not say how some settings ended', where: 'line', when: 'The answer has another word than the ends of a run for all of the ticked settings that may be missing', holds: () => false },
   { says: 'Not all of it is done', where: 'line', when: 'An error stopped the run, or the engine calls it done in part and no app and no setting on the screen says why', holds: (w) => isAfter(w) && w.stopped, must: (w) => isAfter(w) && w.stopped && !notAllBack(w) },
   { says: 'A part of it may be done', where: 'line', when: 'The engine does not say how the run ended', holds: (w) => isAfter(w) && w.unclear, must: (w) => isAfter(w) && w.unclear },
-  { says: '{n} {other is|others are} left for you', where: 'line', when: 'The run did all of its own part. So many other apps wait for the person, and one of them is to get yourself or needs the one-time setup', holds: (w, { n }) => isAfter(w) && !isTrouble(w) && n === leftFor(w).length && count(w, 'self', 'setup') > 0 },
-  { says: '{n} {other waits|others wait} here until you choose', where: 'line', when: 'The run did all of its own part. So many other apps wait for a choice', holds: (w, { n }) => isAfter(w) && !isTrouble(w) && n === leftFor(w).length && count(w, 'self', 'setup') === 0 },
+  { says: '{n} {thing is|things are} left for you', where: 'line', when: 'So many rows below the apps are left for the person', holds: (w, { n }) => isAfter(w) && n >= count(w, 'failed', 'noyes', 'unclear', 'restart', 'flawed') },
+  { says: '{n} {other is|others are} left for you', where: 'line', when: 'The run did all of its own part, and no choice waits. So many apps are to get yourself, need the one-time setup or were not looked at', holds: (w, { n }) => isAfter(w) && !isTrouble(w) && n === leftFor(w).length && count(w, 'replace', 'licence') === 0 },
+  { says: 'You can undo this at any time', where: 'line', when: 'Nothing is left, and the engine can take back what the run changed', holds: (w) => isAfter(w) && !isTrouble(w) && leftFor(w).length === 0 && hasUndo(w) },
+  { says: 'The other one waits here until you choose', where: 'line', when: 'One app waits for a choice', holds: (w) => isAfter(w) && count(w, 'replace', 'licence') === 1 },
+  { says: 'The other {n} wait here until you choose', where: 'line', when: 'So many apps wait for a choice', holds: (w, { n }) => isAfter(w) && n > 1 && n === count(w, 'replace', 'licence') },
+
+  { says: '{n} to replace', where: 'count', when: 'The same as “need a replacement”, where more than five counts stand in one line', holds: (w, { n }) => isShort(w) && n > 1 && n === count(w, 'replace'), must: (w) => (isBefore(w) || isAfter(w)) && isShort(w) && count(w, 'replace') > 1 },
+  { says: '{n} licences', where: 'count', when: 'The same as “licences to accept”, where more than five counts stand in one line', holds: (w, { n }) => isShort(w) && n > 1 && n === count(w, 'licence'), must: (w) => (isBefore(w) || isAfter(w)) && isShort(w) && count(w, 'licence') > 1 },
 
   // The state of an app.
   ...STATES.flatMap(([state, words, title, when]): Sentence[] => [
-    { says: `{n} ${words}`, where: 'count', when: `So many apps are in this state: ${when.charAt(0).toLowerCase()}${when.slice(1)}`, holds: (w, { n }) => n === count(w, state), must: (w) => (isBefore(w) || isAfter(w)) && count(w, state) > 0 },
-    { says: `${title}, {n}`, where: 'group', when: 'So many apps have their place here, and each is in this state', holds: (w, { n }) => n === below(w, state).length && below(w, state).every((app) => stateOf(w, app) === state) },
+    { says: `{n} ${words}`, where: 'count', when: `So many apps are in this state: ${when.charAt(0).toLowerCase()}${when.slice(1)}`, holds: (w, { n }) => n === count(w, ...same(state)), must: (w) => (isBefore(w) || isAfter(w)) && count(w, ...same(state)) > 0 && !(isShort(w) && ['replace', 'licence'].includes(state) && count(w, state) > 1) },
+    { says: `${title}, {n}`, where: 'group', when: 'So many apps have their place here, and each is in this state', holds: (w, { n }) => n === below(w, ...same(state)).length && below(w, ...same(state)).every((app) => same(state).includes(stateOf(w, app))) },
     ...(!MOVES.has(state) ? [] : [{ says: `${title}, {n} of {m}`, where: 'group', when: 'Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered', holds: (w, { n, m }) => n < m && m === below(w, state).length && n === below(w, state).filter((app) => stateOf(w, app) === state).length } satisfies Sentence]),
-    { says: words.replace(/\{([^|]*)\|[^}]*\}/, '$1'), where: 'app', when, holds: one(state) },
+    { says: words.replace(/\{([^|]*)\|[^}]*\}/, '$1'), where: 'app', when, holds: one(...same(state)) },
   ]),
   { says: 'needs the one-time setup first', where: 'app', when: 'A run can do that setup after a yes, and then installs the app', holds: (w, _said, app) => isBefore(w) && !!app!.oneTime },
   word('It could not be installed', 'The run was to install it, and the engine names no reason', ended('failed')),
@@ -367,15 +373,15 @@ export const SENTENCES: Sentence[] = [
   { says: 'Keep {name} in this setup', where: 'tick', when: 'No run installs the app. With the tick it stays in the setup', holds: (w, _said, app) => isBefore(w) && ['setup', 'self', 'here'].includes(app!.home) },
 
   // The settings, and the files of the setup.
-  { says: '{settings} {comes|come} along', where: 'settings', when: 'The run brings these settings, and none of them wait for the person. Nobody knows of what day they are', holds: about(coming) },
-  { says: '{settings} {comes|come} back from the save of {day}', where: 'settings', when: 'The same, and the file says when it was saved. The day is that of the save. Its settings take the place of those of today', holds: about(coming) },
+  { says: 'Bring {settings}', where: 'settings', when: 'What the switch is about: the settings that this run brings, or all that it can bring while it brings none', holds: (w, said) => about(coming(w).length > 0 ? coming : usable)(w, said) },
+  { says: 'Off. The apps start fresh', where: 'settings', when: 'The switch is off, and no app of the setup is here yet', holds: (w) => isBefore(w) && !w.restores && count(w, 'here') === 0 },
+  { says: 'Off. Your settings stay as they are', where: 'settings', when: 'The switch is off, and an app of the setup is already here', holds: (w) => isBefore(w) && !w.restores && count(w, 'here') > 0 },
   { says: 'Some settings of {name} come along', where: 'settings', when: 'The run brings a part of these settings and no others, and the rest waits for the person: their app is open, was never started, or has several versions here', holds: () => false },
   { says: 'The settings of {name} wait for a start of {the app|these apps}', where: 'settings', when: 'These apps have no folder for their settings before their first start, and they are not counted with those that come along', holds: () => false },
   { says: 'Some settings of {name} wait for a start of {the app|these apps}', where: 'settings', when: 'The same, and other settings of the app come along', holds: () => false },
   { says: 'Start {it|them} once, then set up again', where: 'settings', when: 'After one of these two', holds: () => false },
   { says: 'Files for the app{|s} that the setup calls {name} wait for a start of {the app|these apps}', where: 'own', when: 'The setup writes files itself for an app that was never started here, and a run writes none of those before', holds: () => false },
   { says: 'The others come along now', where: 'settings', when: 'After this, when a part of them is all that the run brings', holds: () => false },
-  { says: '{settings} can come along', where: 'settings', when: 'The settings are off, and a run can bring them once they and their apps are ticked', holds: (w, said) => coming(w).length === 0 && about(usable)(w, said) },
   { says: '{settings} can’t come along', where: 'settings', when: 'The engine cannot bring them back, or their app does not come here, could not be checked, or waits for an answer', holds: about((w) => w.sets.filter(({ works }) => !works)) },
   { says: 'No settings come along', where: 'settings', when: 'The person ticked settings, and the run brings none of them', holds: (w) => w.restores && coming(w).length === 0 && w.sets.some(({ ticked }) => ticked) },
   { says: 'No settings are chosen', where: 'settings', when: 'The settings are on, and the person ticked none', holds: (w) => w.restores && !w.sets.some(({ ticked }) => ticked) },
@@ -389,7 +395,7 @@ export const SENTENCES: Sentence[] = [
   { says: '{settings} {is|are} ticked, but not in this run', where: 'settings', when: 'Their tick stands, and the lists of the run leave them out with their app', holds: about((w) => w.sets.filter(isIdle)), must: (w) => isBefore(w) && !isFolded(w) && FACTS.idle(w).length > 0 },
   { says: '{settings} {stays|stay} off until you choose {it|them}', where: 'settings', when: 'They can come, and they or their apps are not ticked', holds: (w, said) => coming(w).length > 0 && about((world) => usable(world).filter(({ ticked }) => !ticked))(w, said) },
   { says: 'Something to know about {settings}. “See them” says what.', where: 'settings', when: 'More than two of the sentences above are true, so this one stands for them. The list has the reason of each', holds: (w, said) => isFolded(w) && about((world) => world.sets.filter((set) => factsOf(world).some((sets) => sets.includes(set))))(w, said), must: isFolded },
-  { says: 'Settings are backed up first, and Undo brings them back', where: 'settings', when: 'Undo brings back everything that the run writes', holds: (w) => wantsSettings(w) && !coming(w).some(({ unchecked }) => unchecked) },
+  { says: 'Yours are kept, so you can undo it', where: 'settings', when: 'Undo brings back everything that the run writes', holds: (w) => wantsSettings(w) && !coming(w).some(({ unchecked }) => unchecked) },
   { says: 'Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back.', where: 'settings', when: 'The same, and some of them are plain files, which the engine does not compare with the version of the app', holds: (w) => coming(w).some(({ unchecked }) => unchecked), must: (w) => isBefore(w) && coming(w).some(({ unchecked }) => unchecked) },
   { says: 'This setup writes {n} {file|files} itself', where: 'own', when: 'So many files of the setup belong to no app', holds: (w, { n }) => n === w.own.length, must: (w) => isBefore(w) && w.own.length > 0 },
   { says: 'It stays out, because the settings of an app go to the same place and come first', where: 'own', when: 'The setup writes one file itself, and the engine leaves its place to an app of the run', holds: () => false },
@@ -397,7 +403,7 @@ export const SENTENCES: Sentence[] = [
   { says: '{name} stays out, because the settings of an app go to the same place and come first', where: 'own', when: 'The same, for one of several files. The note has its whole place', holds: () => false },
   { says: '{n} of them stay out, because the settings of an app go to the same place and come first', where: 'own', when: 'The same, for so many of them', holds: () => false },
   { says: 'You can choose this once the settings are on', where: 'own', when: 'The settings are off, and the engine writes these files only with settings', holds: (w) => !w.restores },
-  { says: 'Settings are backed up first, and Undo brings them back', where: 'own', when: 'The files come without settings of apps, and Undo brings back what they replace', holds: (w) => ownComes(w) && coming(w).length === 0 },
+  { says: 'Yours are kept, so you can undo it', where: 'own', when: 'The files come without settings of apps, and Undo brings back what they replace', holds: (w) => ownComes(w) && coming(w).length === 0 },
   { says: '{n} {file|files} of this setup {was|were} left out', where: 'own', when: 'The run brought settings, and the person left the box of these files empty', holds: (w, { n }) => ownLeft(w) && n === w.own.length, must: ownLeft },
   { says: 'Some are for the app that the setup calls “{name}”', where: 'own', when: 'After this, when the setup names an app for a part of them', holds: (w, { name }) => ownLeft(w) && w.own.some(({ calls }) => !calls) && w.own.some(({ calls }) => calls === name) },
   { says: 'To get {it|them}, set up again and choose {it|them}', where: 'own', when: 'Last', holds: ownLeft },
@@ -460,24 +466,39 @@ export const SENTENCES: Sentence[] = [
   { says: 'Bring back some settings', where: 'button', when: 'The same, when the run brings only a part of the settings of each app', holds: () => false },
   { says: 'Write the files', where: 'button', when: 'A press only writes the files of the setup', holds: (w) => isBefore(w) && count(w, 'ready', 'unchecked') === 0 && coming(w).length === 0 && ownComes(w) },
   { says: 'Look for {n} {app|apps}', where: 'button', when: 'A press only looks at the places of so many apps on a network', holds: (w, { n }) => isBefore(w) && count(w, 'ready', 'unchecked') === 0 && !wantsSettings(w) && n === w.apps.filter(isLookedFor).length },
-  { says: 'Look again', where: 'button', when: 'The look failed at an app, or found one open whose settings are to come', holds: (w) => isBefore(w) && (count(w, 'unchecked') > 0 || (w.restores && w.sets.some(({ ticked, open }) => ticked && open))), must: (w) => isBefore(w) && count(w, 'unchecked') > 0 },
-  { says: 'Choose for {n} {app|apps}', where: 'button', when: 'So many apps need a choice and have no answer', holds: (w, { n }) => isBefore(w) && n === count(w, 'replace'), must: (w) => isBefore(w) && count(w, 'replace') > 0 },
-  { says: 'See them in one list', where: 'button', when: 'More than one app needs a choice', holds: (w) => isBefore(w) && count(w, 'replace') > 1 },
-  { says: 'Look at {n} {licence|licences}', where: 'button', when: 'So many licences wait for a yes, and no app needs a choice', holds: (w, { n }) => isBefore(w) && n === count(w, 'licence') && count(w, 'replace') === 0 },
+  { says: 'Check again', where: 'button', when: 'The look failed at an app, or found one open whose settings are to come', holds: (w) => isBefore(w) && (count(w, 'unchecked') > 0 || (w.restores && w.sets.some(({ ticked, open }) => ticked && open))), must: (w) => isBefore(w) && count(w, 'unchecked') > 0 },
+  { says: 'Choose {n} {replacement|replacements}', where: 'button', when: 'So many apps need a choice and have no answer', holds: (w, { n }) => !isDuring(w) && n === count(w, 'replace'), must: (w) => (isBefore(w) || isAfter(w)) && count(w, 'replace') > 0 && !(isBefore(w) && count(w, 'unchecked') > 0) },
+  { says: 'Start the choices again', where: 'button', when: 'The person took or left something of a choice', holds: (w) => isBefore(w) && w.apps.some(({ answer }) => answer !== undefined) },
+  { says: 'Let Endstate choose', where: 'button', when: 'More than one app needs a choice', holds: (w) => !isDuring(w) && count(w, 'replace') > 1 },
+  { says: 'Go through {n} {licence|licences}', where: 'button', when: 'So many licences wait for a yes, and no app needs a choice', holds: (w, { n }) => !isDuring(w) && n === count(w, 'licence') && count(w, 'replace') === 0 },
   { says: 'Look at {n} {app|apps}', where: 'button', when: 'So many apps from an unusual place wait for a tick. Nothing is known to be ready, and no app needs an answer', holds: (w, { n }) => isBefore(w) && n === count(w, 'look') && count(w, 'ready', 'replace', 'licence') === 0 && !wantsSettings(w) && !w.apps.some(isLookedFor) },
   { says: 'About this save', where: 'button', when: 'It leads to what the file is: when it was made, what it holds, where it is, and what a person can do with it', holds: isBefore, must: isBefore },
-  { says: 'Done', where: 'button', when: 'Nothing is left to do or to choose here, or a run ended', holds: (w) => isAfter(w) || (count(w, 'ready', 'unchecked', 'look', 'replace', 'licence') === 0 && !wantsSettings(w)), must: isAfter },
+  { says: 'Done', where: 'button', when: 'Nothing is left to do or to choose here, or a run ended', holds: (w) => isAfter(w) || (count(w, 'ready', 'unchecked', 'look', 'replace', 'licence') === 0 && !wantsSettings(w)), must: (w) => isAfter(w) && count(w, 'replace', 'licence') === 0 },
 
   // The buttons after a run.
-  { says: 'Go through {n} {choice|choices}', where: 'button', when: 'So many apps wait for an answer', holds: (w, { n }) => isAfter(w) && n === count(w, 'replace', 'licence') },
+  { says: 'Later', where: 'button', when: 'Apps wait for a choice, and the person can leave them for now', holds: (w) => isAfter(w) && count(w, 'replace', 'licence') > 0 },
   { says: 'Check it', where: 'button', when: 'The engine can check this run', holds: isAfter },
-  { says: 'Undo this setup', where: 'button', when: 'The engine can take back what this run changed, or may have changed', holds: (w) => isAfter(w) && !w.windows && (w.unclear || changed(w) > 0 || wroteSettings(w)), must: (w) => isAfter(w) && !w.windows && (changed(w) > 0 || wroteSettings(w)) },
+  { says: 'Undo', where: 'button', when: 'The engine can take back what this run changed, or may have changed', holds: (w) => isAfter(w) && !w.windows && (w.unclear || changed(w) > 0 || wroteSettings(w)), must: (w) => isAfter(w) && !w.windows && (changed(w) > 0 || wroteSettings(w)) },
   { says: 'Undo the settings', where: 'button', when: 'The engine can put back the settings of this run, and no app', holds: (w) => isAfter(w) && w.windows && wroteSettings(w), must: (w) => isAfter(w) && w.windows && wroteSettings(w) },
-  { says: 'Try again', where: 'left', when: 'One app failed', holds: (w) => count(w, 'failed') === 1 },
-  { says: 'Try {n} again', where: 'left', when: 'So many apps failed', holds: (w, { n }) => n > 1 && n === count(w, 'failed') },
-  { says: 'Ask again', where: 'left', when: 'One app got a no', holds: (w) => count(w, 'noyes') === 1 },
-  { says: 'Ask {n} again', where: 'left', when: 'So many apps got a no', holds: (w, { n }) => n > 1 && n === count(w, 'noyes') },
-  { says: 'Show {n} more', where: 'left', when: 'So many more apps are left for the person or did not come', holds: (w, { n }) => n === leftFor(w).length + notCome(w) - 1, must: (w) => isAfter(w) && leftFor(w).length + notCome(w) > 1 },
+  { says: 'Try again', where: 'left', when: 'Beside an app that failed, and beside settings that are not in and that another try can bring', holds: (w) => count(w, 'failed') > 0 || lostIn(w).length > 0 },
+  { says: 'Ask again', where: 'left', when: 'Beside an app that got a no', holds: (w) => count(w, 'noyes') > 0 },
+  { says: 'Check again', where: 'left', when: 'Beside an app that the person installs with the administrator password', holds: (w) => count(w, 'self') > 0 },
+  { says: 'Put settings in', where: 'left', when: 'Beside an app that has to start once before its settings can go in', holds: () => false },
+  // The rows of settings. The name of the row comes first here.
+  { says: '{name}: It was open, so its settings are not in yet. Close it first', where: 'left', when: 'The app was open, so the engine left its settings as they are', holds: (w, { name }) => lostIn(w).some((set) => set.name === name && set.open) },
+  { says: '{name}: It was open, so some of its settings are not in yet. Close it first', where: 'left', when: 'The same, and another part of them came', holds: (w, { name }) => lostIn(w).some((set) => set.name === name && set.open && !!set.lostPart) },
+  { says: '{name}: Open it once and close it. Then put its settings in', where: 'left', when: 'The app has no place for its settings before its first start', holds: () => false },
+  { says: '{name}: Open it once and close it. Then put some of its settings in', where: 'left', when: 'The same, and another part of them came', holds: () => false },
+  { says: '{name}: Its settings are not in', where: 'left', when: 'They were ticked, and nothing of them came. The reason comes next', holds: (w, { name }) => [...lostIn(w), ...leftOut(w, 'none')].some((set) => set.name === name && !set.lostPart) },
+  { says: '{name}: Some of its settings are not in', where: 'left', when: 'The same, and another part of them came', holds: (w, { name }) => [...lostIn(w).filter(({ lostPart }) => lostPart), ...leftOut(w, 'part')].some((set) => set.name === name) },
+  { says: 'Close the app', where: 'left', when: 'The reason: the app was open', holds: (w) => lostIn(w).some(({ open }) => open) },
+  { says: 'Endstate could not apply or verify this setting', where: 'left', when: 'The reason: an app preference did not take its value', holds: (w) => lostIn(w).some(({ passed, open, clashes }) => !passed && !open && !clashes) },
+  { says: 'Endstate could not write all the files', where: 'left', when: 'The reason: the engine stopped at them', holds: (w) => lostIn(w).some(({ passed, open, clashes }) => !passed && !open && !clashes) },
+  { says: 'Endstate put back what was there before', where: 'left', when: 'After the reason, when the engine undid what it had begun', holds: (w) => lostIn(w).length > 0 },
+  { says: 'Endstate could not put back what was there before, so look at them in the app', where: 'left', when: 'After the reason, when the engine could not undo it', holds: (w) => lostIn(w).length > 0 },
+  { says: 'Another part of this setup writes the same files', where: 'left', when: 'The reason: the engine writes neither of the two', holds: (w) => lostIn(w).some(({ clashes }) => clashes) },
+  { says: 'Set up again and leave one of them out', where: 'left', when: 'After this. The same again cannot help, so the row has no button for it', holds: (w) => lostIn(w).some(({ clashes }) => clashes) },
+  { says: 'Show {n} more for you', where: 'button', when: 'So many more rows are left for the person', holds: (w, { n }) => isAfter(w) && n > 0 },
 
   // The way back.
   { says: 'The apps stay, and you can remove them in the Windows settings', where: 'way', when: 'On Windows: this run installed an app, and its undo is about the settings', holds: (w) => w.windows && changed(w) > 0 && wroteSettings(w), must: (w) => isAfter(w) && w.windows && changed(w) > 0 && wroteSettings(w) },

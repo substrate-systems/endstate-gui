@@ -8,14 +8,15 @@ import {
   type FilesUndo, type RevertResult,
 } from '@/lib/run-undo';
 import { engineRefusal, refusalText } from '@/lib/undo-refusal';
-import { HOME_MANAGER_NOT_BACK, problem, removedPackages, settingFacts, undoResult } from '@/lib/undo-result';
+import { HOME_MANAGER_NOT_BACK, problem, removedPackages, settingFacts, undoResult, type UndoResult } from '@/lib/undo-result';
 import { saidSettings } from '@/lib/setup-reasons';
 import { asLine, plainName } from '@/lib/setup-text';
 import { useOneRun } from '@/lib/use-one-run';
 import { allEntries } from '@/lib/join-apps';
 import { SideButton } from '../board/parts';
 import { appCount } from './rows';
-import { ReplacesFiles, UndoButton, UndoPage } from './setup-undo';
+import { iconOf } from '@/lib/known-apps';
+import { ReplacesFiles, UndoButton, UndoLine, UndoPage, type UndoApp } from './setup-undo';
 
 type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
 
@@ -53,7 +54,7 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
   const [pending, setPending] = useState('');
   /** The part of the undo at work. The engine says nothing of single apps while it undoes, so nor does the page. */
   const [doing, setDoing] = useState<'apps' | 'files' | null>(null);
-  const [leaving, setLeaving] = useState<Array<{ key: string; name: string }>>([]);
+  const [leaving, setLeaving] = useState<UndoApp[]>([]);
   const oneRun = useOneRun();
   const working = pending !== '';
   const [rollback, setRollback] = useState<CheckResult<EndstateRollbackData> | null>(initialRollback ?? null);
@@ -86,6 +87,10 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
     settings: confirmed || part?.state === 'ran' ? part : part && { state: part.state },
     runId, homeManager, nameApp: packageName,
   });
+  const shown = (packages: UndoResult['removed']): UndoApp[] => packages.map(({ ref, id }) => {
+    const name = packageName(ref, id);
+    return { key: ref, name, icon: runEntries?.find((action) => action.ref === ref)?.icon ?? iconOf({ refs: [ref, id], name }) };
+  });
   const result = resultOf(rollback, appsTried, files, !previewed);
   // A part that the engine has closed is not asked for again.
   const appsDone = !!result.apps && result.apps !== 'open';
@@ -99,12 +104,13 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
     : !rollback && !files ? 'Undo a setup'
     : !appsHeld && !homeManagerStays && files?.state !== 'held' ? 'Nothing to undo'
     : 'Endstate can’t undo this now';
-  const leaves = appsPreview && data ? removedPackages(data).map(({ ref, id }) => ({ key: ref, name: packageName(ref, id) })) : [];
+  const leaves = appsPreview && data ? shown(removedPackages(data)) : [];
+  const gone = shown(result.removed);
   // Packages and preferences first, so that no app being removed writes over what `revert` puts back.
   // A part that is already undone is not asked for again, and one part failing does not stop the other.
   const undo = (dryRun: boolean) => oneRun(async () => {
     if (working || (!dryRun && !canConfirm)) return;
-    setPending(dryRun ? 'Looking at what can be undone' : 'Undoing the setup');
+    setPending(dryRun ? 'Looking at what can be undone' : 'Going back');
     beforePreview.current = dryRun && (appsDone || filesDone) ? { rollback, appsTried, files, previewed } : null;
     setRollback(null);
     setFiles(null);
@@ -125,7 +131,7 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
         nextFiles = dryRun ? previewRunFiles(await asked(() => onRevert(true)), runId, restored, nextRollback) : await undoRunFiles(onRevert, runId);
       } else if (!dryRun && files?.refusal && finishesRestore(nextRollback)) {
         // The answer that held the files back is out of date now.
-        nextFiles = { state: 'held', refusal: { ...files.refusal, message: 'Look again to see what is left of them.', nextStep: null, cause: undefined } };
+        nextFiles = { state: 'held', refusal: { ...files.refusal, message: 'Check again to see what is left of them.', nextStep: null, cause: undefined } };
       }
       setRollback(nextRollback);
       setAppsTried(nextTried);
@@ -169,7 +175,8 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
       step={canConfirm ? 'undo' : previewed ? 'undo-none' : 'undone'}
       heading={title}
       sub={canConfirm ? asLine([facts, leaves.length > 0 ? `${appCount(leaves.length)} ${leaves.length === 1 ? 'leaves' : 'leave'} this computer` : 'No app leaves this computer'].filter(Boolean).join('. ')) : undefined}
-      apps={canConfirm ? leaves : []}
+      apps={canConfirm ? leaves : gone}
+      areGone={!canConfirm}
       buttons={canConfirm ? (
         <>
           <UndoButton onClick={() => void undo(false)}>{leaves.length > 0 ? `Undo ${appCount(leaves.length)}` : 'Undo this setup'}</UndoButton>
@@ -177,13 +184,14 @@ export function SetupRunUndo({ setup, onRollback, onRevert, runId, restored = fa
         </>
       ) : (
         <>
-          {(previewed || isOpen) && <SideButton onClick={() => void undo(true)}>{previewed && !rollback && !files ? 'See what can be undone' : 'Look again'}</SideButton>}
+          {(previewed || isOpen) && <SideButton onClick={() => void undo(true)}>{previewed && !rollback && !files ? 'See what can be undone' : 'Check again'}</SideButton>}
           <UndoButton onClick={onLeave}>Done</UndoButton>
         </>
       )}
     >
       {(rollback || filesShown || children) && (
         <>
+          {canConfirm && leaves.length > 0 && <UndoLine text={appCount(leaves.length)} note={`Added by ${which === 'this setup' ? 'this setup' : 'that setup'}. ${leaves.length === 1 ? 'It leaves' : 'They leave'}`} />}
           <UndoFacts facts={result.facts} />
           {previewed && appsHeld && filesShown && <p>Apps and app preferences are not part of this undo</p>}
           <UndoFacts facts={refusal} />

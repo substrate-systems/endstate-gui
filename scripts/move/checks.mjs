@@ -55,11 +55,11 @@ export class Checks {
 
 // ── The plan ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-const REPLACE = 'Need your choice';
+const REPLACE = 'Need a replacement';
 const YOURSELF = 'Get these yourself';
 
 // The groups in which a program needs no words of its own: the title says all.
-const NEEDS_NO_WORDS = new Set(['Ready', 'Already here', 'Installed', 'Left out']);
+const NEEDS_NO_WORDS = new Set(['Ready to install', 'Already here', 'Installed', 'Turned off']);
 
 // Reads a plan, and stops at one with a gap. A field that is not there would switch its check off without a word.
 export function readPlan(text) {
@@ -99,8 +99,8 @@ export function readPlan(text) {
 const fits = ({ name }, text) => new RegExp(name).test(text);
 const timesProblem = (winget, count) => `${winget} stands on the screen ${count} times`;
 
-// The groups of a screen as one list, each row with the title of its group. A title ends with its count.
-export const rowsOf = (groups) => groups.flatMap(({ title, rows }) => rows.map((row) => ({ ...row, group: title.replace(/, \d+( of \d+)?$/, '') })));
+// The groups of a screen as one list, each row with the title of its group.
+export const rowsOf = (groups) => groups.flatMap(({ title, rows }) => rows.map((row) => ({ ...row, group: title })));
 
 // `counts`: the numbers below the apps. `programs`: what the save holds, when the rehearsal knows it.
 // `at`: the field of the plan that names the group.
@@ -171,8 +171,9 @@ export function settingProblems(rows, settings = []) {
 
 export const headingProblems = (heading, wanted) => (heading && wanted.test(heading) ? [] : [`the screen is called "${heading ?? ''}", and not ${wanted}`]);
 
-// What the line below the heading of a result says when nothing went wrong. The app puts all trouble there, so any other sentence is some.
-const NO_TROUBLE = /^(The setup did all that you asked|\d+ (other is|others are) left for you|\d+ (other waits|others wait) here until you choose|\d+ apps? did not come)$/;
+// What the line below the heading of a result says when nothing went wrong. Any other sentence is some trouble. What is left
+// for the person can be an app that failed: its group says so, and `failedProblems` reads that.
+const NO_TROUBLE = /^(The setup did all that you asked|You can undo this at any time|\d+ (thing is|things are|other is|others are) left for you|The other (one waits|\d+ wait) here until you choose|\d+ apps? did not come|\d+ (is|are) another app than before(, \d+ lacks? something that the old one had)?|\d+ lacks? something that the old one had)$/;
 
 // After a run, `{ heading, line }`: the heading counts what came and what was here already, and the line has the rest.
 export function resultProblems({ heading, line }, programs) {
@@ -190,7 +191,7 @@ export function labelProblems(label, programs) {
   return count > 0 && new RegExp(`\\b${count} apps?$`).test(label ?? '') ? [] : [`the button says "${label ?? ''}", and the person said yes to ${count}`];
 }
 
-const FAILED = /problem|Didn.t install|Without an answer|Did not get|Could not be checked/;
+const FAILED = /problem|Didn.t install|Without an answer|Did not get|Not checked/;
 export function failedProblems(rows) {
   if (!rows.some(({ group }) => group === 'Installed')) return ['the screen shows no installed program'];
   return rows.filter(({ group }) => FAILED.test(group)).map(({ name, group, says }) => `${name}: ${group}. ${says}`);

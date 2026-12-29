@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askingRows, boardItem, countRows, GROUP_IDS, headingOf, legendOf, openEndsOf, resultHeadingOf, startLabelOf, trayOrder, type SetupGroup, type SetupRow } from './rows';
+import { askingRows, boardItem, countRows, GROUP_IDS, headingOf, legendOf, resultHeadingOf, startLabelOf, trayOrder, type SetupGroup, type SetupRow } from './rows';
 
 const row = (key: string, group: SetupGroup, more: Partial<SetupRow> = {}): SetupRow => ({ key, name: `App ${key}`, group, lines: [], ...more });
 const many = (count: number, group: SetupGroup) => Array.from({ length: count }, (_, i) => row(`${group}-${i}`, group));
@@ -13,13 +13,14 @@ describe('the groups of a setup', () => {
 
   it('show only the groups that have an app, with words for one and for many', () => {
     expect(legendOf([...many(1, 'replace'), ...many(2, 'licence'), ...many(1, 'behind')]).map(({ count, label }) => `${count} ${label}`)).toEqual([
-      '1 needs your choice', '2 licences to accept', '1 stays behind',
+      '1 needs a replacement', '2 licences to accept', '1 stays behind',
     ]);
   });
 
   it('never look alike to a screen reader', () => {
     const words = GROUP_IDS.map((group) => boardItem(row('a', group)).spoken);
-    expect(new Set(words).size).toBe(GROUP_IDS.length);
+    // What nothing can bring has one name after a run, whatever it was called before.
+    expect(new Set(words).size).toBe(GROUP_IDS.length - 1);
   });
 
   it('put what goes ahead first, then what waits, then what stays', () => {
@@ -50,9 +51,9 @@ describe('the heading before a run', () => {
     [[...many(173, 'here'), ...many(1, 'ready')], undefined, '1 app is ready to install', 'Install 1 app'],
     [many(3, 'out'), undefined, 'Choose what to set up', 'Install'],
     [[...many(2, 'here'), ...many(1, 'out')], undefined, 'Choose what to set up', 'Install'],
-    [[...many(5, 'ready'), ...many(1, 'unchecked')], undefined, '5 apps are ready to install, 1 could not be checked', 'Install 6 apps'],
+    [[...many(5, 'ready'), ...many(1, 'unchecked')], undefined, '5 apps are ready to install', 'Install 6 apps'],
     [[...many(4, 'here'), ...many(2, 'unchecked')], undefined, '2 apps could not be checked', 'Install 2 apps'],
-    [many(1, 'unchecked'), settingsOf(3), 'The settings of 3 apps are ready, 1 could not be checked', 'Install 1 app'],
+    [many(1, 'unchecked'), settingsOf(3), 'The settings of 3 apps are ready', 'Install 1 app'],
     [many(4, 'here'), { text: '1 Windows setting', label: 'Bring back the settings', one: true }, '1 Windows setting is ready', 'Bring back the settings'],
     // The run only looks for it, so it is never counted as an app that the run installs.
     [[row('disk', 'self', { looksFor: true, ticked: true }), ...many(1, 'ready')], undefined, '1 app is ready to install', 'Install 1 app'],
@@ -81,13 +82,6 @@ describe('the heading after a run', () => {
     expect(resultHeadingOf([...many(1, 'unclear'), ...many(1, 'failed')])).toBe('Endstate did not say how this ended');
     expect(resultHeadingOf([...many(1, 'unclear'), ...many(1, 'restart')])).toBe('Endstate did not say how this ended');
     expect(resultHeadingOf([...many(1, 'flawed'), ...many(1, 'failed')])).toBe('1 app was installed with a problem');
-  });
-
-  it('is followed by everything that did not come to its end', () => {
-    expect(openEndsOf(many(3, 'installed'))).toEqual([]);
-    expect(openEndsOf([...many(1, 'failed'), ...many(2, 'noyes'), ...many(1, 'unclear'), ...many(1, 'restart')], 'Some settings did not come back')).toEqual([
-      '1 didn’t install', '2 did not get your yes', 'Endstate did not say how 1 app ended', 'Some settings did not come back', 'Restart the computer to finish 1 app',
-    ]);
   });
 });
 

@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderWithProviders, screen, waitFor, within } from '../../../test/test-utils';
-import { counts, factsOf, install, openSetup, rowOf, settingsSwitch, showList, startButton, tick, tickOf } from '../../../test/setup-flow';
+import { counts, differences, factsOf, install, openSetup, rowOf, settingsSwitch, showList, startButton, tick, tickOf } from '../../../test/setup-flow';
 import { looks } from '../../../test/fake-look';
 import type { ApplyAction, ProfileInspectionApp } from '../../../types';
 import userEvent from '@testing-library/user-event';
@@ -93,16 +93,17 @@ describe('SetupFlow — per-app picker', () => {
       }),
     });
     expect(screen.getByRole('heading', { level: 1, name: '2 apps are ready to install' })).toBeVisible();
-    expect(screen.getByText('1 replacement · 2 without something the original had')).toBeVisible();
-    expect(within(rowOf('Kate')).getByText('in place of “Notepad++”')).toBeVisible();
-    expect(within(rowOf('Paint')).getByText('would come without something the original had')).toBeVisible();
+    expect(differences()).toBe('1 is another app than before, 2 lack something that the old one had');
+    expect(factsOf('Kate')).toContain('in place of “Notepad++”');
+    expect(factsOf('Paint')).toContain('would come without something the original had');
 
     await install();
-    expect(await screen.findByText('1 replacement · 1 without something the original had')).toBeVisible();
+    await screen.findByRole('group', { name: 'The result' });
+    expect(differences()).toBe('1 is another app than before, 1 lacks something that the old one had');
     await showList();
+    expect(factsOf('Kate')).toContain('came without something the original had');
+    expect(factsOf('Paint').join()).not.toMatch(/without something the original had/);
     const kate = screen.getByRole('button', { name: /^Kate, .*in place of “Notepad\+\+”, came without something the original had$/ });
-    expect(within(rowOf('Kate')).getByText('came without something the original had')).toBeVisible();
-    expect(within(rowOf('Paint')).queryByText(/without something the original had/)).toBeNull();
     act(() => kate.focus());
     await userEvent.keyboard('{Enter}');
     const card = within(screen.getByRole('dialog'));
@@ -125,8 +126,8 @@ describe('SetupFlow — per-app picker', () => {
     it('has no run to start when every app is left out', async () => {
       await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreviewWithActions()) });
 
-      await userEvent.click(screen.getByRole('button', { name: 'Leave all out' }));
-      expect(counts()).toEqual(['1 already here', '2 left out']);
+      await userEvent.click(screen.getByRole('button', { name: 'Turn all off' }));
+      expect(counts()).toEqual(['1 already here', '2 turned off']);
       expect(tickOf('Git')).not.toBeChecked();
       expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
       expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
@@ -138,8 +139,8 @@ describe('SetupFlow — per-app picker', () => {
       });
       await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(makePreviewWithActions()), onApply });
 
-      await userEvent.click(screen.getByRole('button', { name: 'Leave all out' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Tick all' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Turn all off' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Turn all on' }));
       expect(counts()).toEqual(['2 ready', '1 already here']);
 
       await install();
@@ -151,7 +152,7 @@ describe('SetupFlow — per-app picker', () => {
       expect(await startButton()).toHaveTextContent('Install 2 apps');
 
       await tick('Git');
-      expect(counts()).toEqual(['1 ready', '1 already here', '1 left out']);
+      expect(counts()).toEqual(['1 ready', '1 already here', '1 turned off']);
       expect(await startButton()).toHaveTextContent('Install 1 app');
     });
   });
@@ -239,7 +240,7 @@ describe('SetupFlow — per-app picker', () => {
 
       await userEvent.click(await settingsSwitch());
       await startButton();
-      await userEvent.click(screen.getByRole('button', { name: 'Leave all out' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Turn all off' }));
 
       // The settings of an app go with its tick, so nothing is left to do.
       expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
@@ -413,7 +414,7 @@ describe('SetupFlow — apps that share an id', () => {
     await open(editor, addons);
 
     expect(factsOf('Editor')).toEqual(['Source: winget', 'Version: 2.1', 'Package: Example.Editor']);
-    expect(factsOf('Editor add-ons')).toEqual(['Source: example-feed', 'Version: 1.4', 'Goes with “Editor”', 'Package: Example.Addons']);
+    expect(factsOf('Editor add-ons')).toEqual(['Goes with “Editor”', 'Source: example-feed', 'Version: 1.4', 'Package: Example.Addons']);
   });
 
   it('shows a long version in full', async () => {
@@ -441,10 +442,8 @@ describe('SetupFlow — apps that share an id', () => {
     await install();
 
     await screen.findByRole('group', { name: 'The result' });
-    await showList();
-    const editors = screen.getAllByRole('button', { name: /^Editor, / }).map((row) => row.closest('li')!.textContent);
-    expect(editors).toEqual([expect.stringMatching(/Source: example-feed/), expect.stringMatching(/Source: winget/)]);
-    expect(screen.getByRole('button', { name: /^Editor, didn’t install/ }).closest('li')).toHaveTextContent('Source: example-feed');
+    expect(rowOf('Editor, didn’t install')).toHaveTextContent('Source: example-feed');
+    expect(rowOf('Editor, installed')).toHaveTextContent('Source: winget');
   });
 
   it('takes both with the tick, and names their id once', async () => {
@@ -561,7 +560,7 @@ describe('SetupFlow — apps the plan skips', () => {
   it('gives a skipped app no tick, and says where it stands', async () => {
     await renderToPreviewDone({ onPreview: vi.fn().mockResolvedValue(plan(false)) });
 
-    expect(counts()).toEqual(['1 ready', '1 already here', '1 needs your choice', '3 stay behind']);
+    expect(counts()).toEqual(['1 ready', '1 already here', '1 needs a replacement', '3 stay behind']);
     expect(screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))).toEqual(['Install “Amber Editor”']);
   });
 
@@ -579,11 +578,11 @@ describe('SetupFlow — apps the plan skips', () => {
     await renderToPreviewDone({ onPreview, onApply });
     await tick('Amber Editor');
 
-    await userEvent.click(screen.getByRole('button', { name: /^Cobalt Browser, needs your choice/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Cobalt Browser, needs a replacement/ }));
     await userEvent.click(await screen.findByRole('radio', { name: /Open Browser/ }));
     await userEvent.keyboard('{Escape}');
 
-    await waitFor(() => expect(counts()).toEqual(['1 ready', '1 already here', '3 stay behind', '1 left out']));
+    await waitFor(() => expect(counts()).toEqual(['1 ready', '1 already here', '3 stay behind', '1 turned off']));
     expect(rowOf('Cobalt Browser')).toHaveTextContent('Open Browser instead');
     expect(tickOf('Amber Editor')).not.toBeChecked();
     await install();

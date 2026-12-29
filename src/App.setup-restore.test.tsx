@@ -232,7 +232,7 @@ describe('App restore arguments', () => {
     it('calls a failure one of the configuration, first in the list', async () => {
       const home = [{ status: 'failed', reason: 'target_collision', message: 'Home-manager targets overlap another selected settings writer' }];
       const row = await runIt(home, { flake: FLAKE, activated: false }, { code: 'RESTORE_FAILED', message: 'Selected settings writers have overlapping targets.' });
-      expect(row).toBe('Home Manager configurationCouldn\'t activate this configuration. Another part of this setup writes the same files.');
+      expect(row).toBe('Home Manager configurationCouldn\'t activate this configuration. Another part of this setup writes the same files');
       expect(screen.getByRole('alert')).toHaveTextContent('Selected settings writers have overlapping targets.');
     });
 

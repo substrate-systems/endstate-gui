@@ -1,23 +1,24 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { fly, MS, slideFrom, type Box } from '@/lib/motion';
 import { quotedName } from '@/lib/setup-text';
 import { cn } from '@/lib/utils';
-import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
+import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Picture } from '../board/picture';
 import { Column, useRoom } from '../board/room';
 import { leaveSeats, leftSeats } from '../board/seats';
 import { Slide } from '../board/slide';
+import { FOCUS } from '../board/tray';
 import { once } from './press';
 import { isOpen, LEAVE_OUT, seatOf, type SetupOption, type SetupRow } from './rows';
-import { noteOf, OptionFacts, optionTitle } from './setup-option';
+import { doubtOf, noteOf, OptionFacts } from './setup-option';
 
 const headingFor = (row: SetupRow, options: SetupOption[]): string => {
-  if (options.every((option) => option.licence)) return `Accept the licence of ${quotedName(row.name)}?`;
-  if (options.length === 1 && options[0].part) return `Install part of ${quotedName(row.name)}?`;
-  if (options.every((option) => option.same)) return `Install ${quotedName(row.name)}?`;
-  return `What replaces ${quotedName(row.name)}?`;
+  if (options.length === 1 && options[0].byName) return `Is this the ${row.name} that you had?`;
+  if (options.length === 1 && options[0].part) return `Install part of ${row.name}?`;
+  if (options.every((option) => option.licence || option.same)) return `Install ${row.name}?`;
+  if (options.length === 1) return `Use ${options[0].name} instead of ${row.name}?`;
+  return `What should replace ${row.name}?`;
 };
 
 /** The apps of the walk, so that a person sees where they are. The words "3 of 27" say the same. */
@@ -56,41 +57,50 @@ function Subject({ row }: { row: SetupRow }) {
   return <div className="mb-2.5 mt-3 flex justify-center lg:mb-5 lg:mt-5"><span ref={picture} data-subject className="relative z-10 block"><Picture item={{ name: row.name, icon: row.icon, look: 'plain' }} size={small ? 56 : 72} /></span></div>;
 }
 
-function OptionCards({ row, options, marked, onMark }: { row: SetupRow; options: SetupOption[]; marked: string | null; onMark: (id: string) => void }) {
+/** The options. A press on one takes it, and the next app comes. */
+function OptionCards({ row, options, chosen, onChoose }: { row: SetupRow; options: SetupOption[]; chosen: string | null; onChoose: (id: string) => (event: MouseEvent) => void }) {
   const { small } = useRoom();
   return (
-    <RadioGroup aria-label={`Options for ${quotedName(row.name)}`} value={marked === null ? undefined : `=${marked}`} onValueChange={(value) => onMark(value.slice(1))} className="flex flex-wrap items-stretch justify-center gap-3">
+    <div role="group" aria-label={`Options for ${quotedName(row.name)}`} className="flex flex-wrap items-stretch justify-center gap-3">
       {options.map((option, index) => (
-        <label
+        // eslint-disable-next-line react/forbid-elements -- a card with a picture and its facts that is one button; no primitive has this shape
+        <button
           key={option.id}
+          type="button"
           data-option={option.id}
+          aria-labelledby={`option-${index}`}
+          aria-describedby={`option-${index}-more`}
+          aria-pressed={chosen === option.id}
+          onClick={onChoose(option.id)}
           className={cn(
-            'relative flex w-[232px] cursor-pointer flex-col items-center rounded-[20px] border-2 border-border px-4 pb-3 pt-4 text-center lg:pb-4 lg:pt-5 transition-colors hover:bg-foreground/[0.05] motion-reduce:transition-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-foreground has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background',
-            marked === option.id && 'border-tone bg-tone/10',
+            'flex w-[236px] flex-col items-center rounded-[20px] border-2 border-foreground/15 bg-foreground/[0.03] px-4 pb-4 pt-3 text-center transition-colors hover:border-tone/60 hover:bg-tone/10 motion-reduce:transition-none lg:pb-5',
+            FOCUS, chosen === option.id && 'border-tone bg-tone/10',
           )}
         >
-          <RadioGroupItem value={`=${option.id}`} aria-labelledby={`option-${index}`} aria-describedby={`option-${index}-more`} className="absolute right-3.5 top-3.5 h-[18px] w-[18px] border-muted-foreground text-tone focus-visible:ring-0 focus-visible:ring-offset-0 data-[state=checked]:border-tone" />
+          <span className="mb-1 h-5 text-[13px] font-semibold text-tone">{index === 0 && !option.licence && !option.administrator ? 'Suggested' : ''}</span>
           <span data-option-picture><Picture item={{ name: option.name, icon: option.icon, look: 'plain' }} size={small ? 40 : 52} /></span>
-          <span id={`option-${index}`} className="mt-2.5 w-full break-words text-[16px] lg:mt-3.5 font-semibold leading-tight">{option.name}</span>
-          <span id={`option-${index}-more`} className="mt-1.5 block w-full space-y-1 text-[13px] leading-snug text-foreground/75"><OptionFacts option={option} /></span>
-        </label>
+          <span id={`option-${index}`} className="mt-2.5 w-full break-words text-[16px] font-semibold leading-tight lg:mt-3.5">{option.name}</span>
+          <span id={`option-${index}-more`} className="mt-1.5 block w-full space-y-1.5 text-[13.5px] leading-snug text-muted-foreground"><OptionFacts option={option} withDoubt={options.length > 1} /></span>
+        </button>
       ))}
-    </RadioGroup>
+    </div>
   );
 }
 
 interface SetupWalkProps {
   /** The apps with a question, in an order that stays the same. */
   rows: SetupRow[];
+  system: string;
   onChoose: (row: SetupRow, id: string) => void;
-  /** After the last app. What the person chose stands. */
+  /** After the last app, or before it. What the person chose stands. */
   onDone: () => void;
+  /** To the list of all suggestions. */
+  onChoices?: () => void;
 }
 
 /** The choices one app at a time. Leaving keeps every choice, and it starts at the first app without one. */
-export function SetupWalk({ rows, onChoose, onDone }: SetupWalkProps) {
+export function SetupWalk({ rows, system, onChoose, onDone, onChoices }: SetupWalkProps) {
   const [at, setAt] = useState(() => Math.max(0, rows.findIndex(isOpen)));
-  const [mark, setMark] = useState<{ key: string; id: string } | null>(null);
   const [way, setWay] = useState<1 | -1>(1);
   const card = useRef<HTMLDivElement>(null);
   const last = useRef<{ seat: string; from: Box } | null>(null);
@@ -104,8 +114,10 @@ export function SetupWalk({ rows, onChoose, onDone }: SetupWalkProps) {
   if (!row?.choice) return null;
 
   const { options, chosen, title } = row.choice;
-  const marked = mark?.key === row.key ? mark.id : chosen === LEAVE_OUT ? null : chosen;
-  const option = options.find(({ id }) => id === marked);
+  const [only] = options;
+  const isSingle = options.length === 1;
+  const open = rows.filter(isOpen).length;
+  const isLicence = options.every(({ licence }) => licence);
   const go = (to: number, by: 1 | -1) => { setWay(by); setAt(to); };
   const next = () => (at + 1 < rows.length ? go(at + 1, 1) : onDone());
   const choose = (id: string) => once(() => {
@@ -125,17 +137,18 @@ export function SetupWalk({ rows, onChoose, onDone }: SetupWalkProps) {
       <Slide id={row.key} way={way}>
         <div ref={card}>
           <Subject row={row} />
-          <StepHeading step={row.key} sub={title}>{headingFor(row, options)}</StepHeading>
-          <div className="mt-3.5 lg:mt-7"><OptionCards row={row} options={options} marked={marked} onMark={(id) => setMark({ key: row.key, id })} /></div>
-          {noteOf(option) && <p className="mx-auto mt-3 max-w-[560px] whitespace-pre-line break-words text-center text-[13px] text-muted-foreground">{noteOf(option)}</p>}
-          <StepButtons>
-            {at > 0 && <Button variant="ghost" onClick={() => go(at - 1, -1)} className="rounded-full text-muted-foreground">Previous</Button>}
-            <SideButton onClick={choose(LEAVE_OUT)}>Leave it out</SideButton>
-            <GoButton disabled={!option} onClick={option && choose(option.id)}>
-              {/* The marked option above has the whole name. */}
-              <span className="max-w-[340px] truncate">{!option ? 'Choose one first' : option.licence ? optionTitle(option) : `Use ${option.name}`}</span>
-            </GoButton>
-            <Button variant="ghost" onClick={once(next)} className="rounded-full text-muted-foreground">Decide later</Button>
+          <StepHeading step={row.key} sub={isLicence ? `It runs on ${system}` : isSingle && only.byName ? undefined : title}>{headingFor(row, options)}</StepHeading>
+          <div className="mt-3.5 lg:mt-7"><OptionCards row={row} options={options} chosen={chosen} onChoose={choose} /></div>
+          {isSingle && (doubtOf(options) ?? noteOf(only)) && <p className="mx-auto mt-3 max-w-[560px] whitespace-pre-line break-words text-center text-[13px] text-muted-foreground">{doubtOf(options) ?? noteOf(only)}</p>}
+          <StepButtons low={!isLicence && open > 1 && onChoices && <LowButton onClick={onChoices}>Let Endstate choose the last {open}</LowButton>}>
+            <Button variant="ghost" onClick={once(() => (at > 0 ? go(at - 1, -1) : onDone()))} className="rounded-full text-foreground/75">{at > 0 ? 'Previous' : 'Overview'}</Button>
+            <SideButton onClick={choose(LEAVE_OUT)}>Don’t install</SideButton>
+            {isSingle && (
+              <GoButton onClick={choose(only.id)}>
+                {/* The card above has the whole name. */}
+                <span className="max-w-[340px] truncate">{only.licence ? 'Accept and install' : `Use ${only.name}`}</span>
+              </GoButton>
+            )}
           </StepButtons>
         </div>
       </Slide>

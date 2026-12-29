@@ -18,7 +18,7 @@ const finished = (result: Partial<ApplyResult>, isNews = () => true, rows: AppRo
   <SetupFinished
     rows={rows} system="Linux" ranModules={ranModules} moduleNames={new Map([['apps.notes', 'Note Stack'], ['apps.mail', 'Mail Box']])} isNews={isNews} declinedSetup={false} blocked={false}
     result={{ success: true, installed: 0, alreadyPresent: 0, failed: 0, skipped: 0, appEvents: [], ...result }}
-    onApply={vi.fn()} onLookAgain={vi.fn()} onDone={vi.fn()} undoes={null} onWindows={false} canRemoveApps {...rest}
+    onApply={vi.fn()} onTryAgain={vi.fn()} onChooseMore={vi.fn()} onLookAgain={vi.fn()} onDone={vi.fn()} undoes={null} onWindows={false} canRemoveApps {...rest}
   />,
 );
 
@@ -145,16 +145,16 @@ it.each<[string, Partial<ApplyResult>, AppRow['group'][], string]>([
   ['the engine reports an error', { success: false, error: { code: 'X', message: 'It stopped.' } }, ['installed'], 'Not all of it is done'],
   ['an app comes with another one, and settings of the setup do not come', { outcome: 'partial', actions: TWICE, warnings: [{ code: 'config_not_carried', message: 'Some settings stay behind.' }] }, ['installed'], 'Not all of it is done'],
   ['the engine calls it done in part, and no app says why', { outcome: 'partial' }, ['installed'], 'Not all of it is done'],
-  ['the engine calls it done in part, and an app waits', { outcome: 'partial' }, ['installed', 'replace'], '1 other waits here until you choose'],
+  ['the engine calls it done in part, and an app waits', { outcome: 'partial' }, ['installed', 'replace'], '1 other is left for you'],
   ['the person gets an app themselves', { outcome: 'partial' }, ['installed', 'replace', 'self'], '2 others are left for you'],
   ['an app needs the one-time setup', { outcome: 'partial' }, ['installed', 'setup'], '1 other is left for you'],
-  ['an app did not install, and neither came a setting', { appEvents: [failedSetting] }, ['installed', 'failed'], '1 didn’t install. Some settings did not come back.'],
+  ['an app did not install, and neither came a setting', { appEvents: [failedSetting] }, ['installed', 'failed'], 'Some settings did not come back'],
   ['Endstate put a setting back after a problem', { configResolutions: [set('apps.notes', 'rolled_back')] }, ['installed'], 'Some settings did not come back'],
   ['the engine left settings out because their app was open, and another app is left', { settings: [{ id: 'text-size', moduleId: 'apps.notes', status: 'skipped', reason: 'app_running' }] as unknown as ApplyResult['settings'] }, ['installed', 'self'], 'Some settings did not come back'],
-  ['an installer reported a problem, and the app is here', {}, ['installed', 'flawed'], '1 installed with a problem'],
-  ['an app waits for a restart', {}, ['installed', 'restart'], 'Restart the computer to finish 1 app'],
-  ['the person said no to an installer', {}, ['installed', 'noyes'], '1 did not get your yes'],
-  ['nobody knows how one app ended', {}, ['installed', 'unclear'], 'Endstate did not say how 1 app ended'],
+  ['an installer reported a problem, and the app is here', {}, ['installed', 'flawed'], 'Installed with a problem'],
+  ['an app waits for a restart', {}, ['installed', 'restart'], 'Needs a restart'],
+  ['the person said no to an installer', {}, ['installed', 'noyes'], 'Did not get your yes'],
+  ['nobody knows how one app ended', {}, ['installed', 'unclear'], 'Without an answer'],
   ['nobody knows the end', { outcome: 'unknown' }, ['installed'], 'A part of it may be done'],
 ])('claims no complete setup when %s', (_, result, groups, says) => {
   finished(result, undefined, groups.map(app));
@@ -176,7 +176,7 @@ it('did all that was asked when it left alone only settings that the person did 
   expect(screen.getByText('This run does not restore these settings of Clock')).toBeVisible();
 });
 
-it('did all that was asked when the engine passed only what comes with another app, and says how many did not come', () => {
+it('did all that was asked when the engine passed only what comes with another app, and says how many did not come', async () => {
   const behind = { ...app('behind'), action: { id: 'printer', status: 'skipped', reason: 'unsupported_on_linux' } } as unknown as AppRow;
   const actions = [...TWICE!, behind.action];
   const { unmount } = finished({ outcome: 'partial', actions: TWICE }, undefined, [app('installed')]);
@@ -190,13 +190,14 @@ it('did all that was asked when the engine passed only what comes with another a
   finished({ outcome: 'partial', actions }, undefined, [app('installed'), { ...behind, group: 'unknown', note: 'Flatpak is not here; get it with `example get flatpak`' }]);
   expect(screen.queryByText(/Not all of it is done|did all that you asked/)).toBeNull();
   expect(screen.getByText('1 app did not come')).toBeVisible();
-  // Its reason stands on the page, and not only in the list.
-  const absent = screen.getByRole('list', { name: 'Did not come' });
-  expect(absent).toHaveTextContent('Did not come. Flatpak is not here; get it with example get flatpak');
-  expect(within(absent).getByText('example get flatpak').tagName).toBe('CODE');
+  // Its count leads to the reason.
+  await userEvent.click(screen.getByRole('button', { name: '1 stays behind' }));
+  await userEvent.click(screen.getByRole('button', { name: 'See why' }));
+  expect(screen.getByText('example get flatpak').tagName).toBe('CODE');
   cleanup();
   finished({ outcome: 'partial', actions }, undefined, [app('installed'), app('failed'), app('self'), { ...behind, group: 'unknown' }]);
-  expect(screen.getByText('1 didn’t install. 1 app did not come.')).toBeVisible();
+  expect(screen.getByText('1 thing is left for you')).toBeVisible();
+  expect(screen.getByRole('button', { name: '1 stays behind' })).toBeVisible();
   cleanup();
   // What the person left out was not asked for.
   finished({ outcome: 'complete' }, undefined, [app('installed'), app('out')]);
@@ -292,7 +293,7 @@ describe('the way back from a run', () => {
   const CHANGES = '“Undo changes”, on the page with your saves, shows what can go back';
 
   it('is named by what the undo takes back', () => {
-    expect(way(['installed'], { undoes: 'run' })).toEqual(['Undo this setup', null]);
+    expect(way(['installed'], { undoes: 'run' })).toEqual(['Undo', null]);
     expect(way(['installed'], { undoes: 'settings', ...WINDOWS })).toEqual(['Undo the settings', 'The apps stay, and you can remove them in the Windows settings']);
     expect(way(['here'], { undoes: 'settings', ...WINDOWS })).toEqual(['Undo the settings', null]);
     // The end of the run is not known, and it was about no app.
@@ -322,7 +323,7 @@ describe('the files that the setup writes itself', () => {
     // The person left them out, so nothing is missing.
     expect(screen.getByText('The setup did all that you asked')).toBeVisible();
     const says = '2 files of this setup were left out';
-    expect(screen.getByText('Some are for the app that the setup calls “easel”. To get them, set up again and choose them.')).toBeVisible();
+    expect(screen.getByText('Some are for the app that the setup calls “easel”. To get them, set up again and choose them')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: `See them: ${says}` }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText('/home/user/easel.conf')).toBeVisible();

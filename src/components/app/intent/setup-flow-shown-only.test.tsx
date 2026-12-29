@@ -185,8 +185,7 @@ describe('SetupFlow: a run takes only what was ticked', () => {
       await user.click(include('Editor'));
       await install();
       await screen.findByRole('group', { name: 'The result' });
-      await showList();
-      const row = screen.getByRole('button', { name: /^Editor, didn’t install/ }).closest('li');
+      const row = rowOf('Editor, didn’t install');
       if (failed) expect(row).toHaveTextContent('Source: example/tools');
       else expect(row).not.toHaveTextContent('Source: example/tools');
       cleanup();
@@ -346,7 +345,7 @@ describe('SetupFlow: what Undo brings back', () => {
   const POETRY = app('poetry', 'Poetry', { mapping: { moduleId: 'apps.poetry' } } as never);
   const available = [{ id: 'apps.poetry', displayName: 'Poetry settings', entryCount: 1 }];
   const FULL = /Undo brings them back/;
-  const NOT_FULL = /Settings are backed up first. Undo does not bring back everything. “See them” says what./;
+  const NOT_FULL = /Settings are backed up first. Undo does not bring back everything. “See them” says what$/;
 
   it('promises no full undo while Home Manager places the settings of an app', async () => {
     const look = answer([BROWSER, POETRY], {
@@ -399,7 +398,7 @@ describe('SetupFlow: a plain save', () => {
     areTicked(2);
     await inSettings(() => areTicked(1));
     for (const words of [CHANGED, /on a network/, /another computer/, /outside this setup/, /Source:/, /Undo does not/]) expect(screen.queryByText(words)).toBeNull();
-    expect(screen.getByText(/Undo brings them back/)).toBeInTheDocument();
+    expect(screen.getByText('Yours are kept, so you can undo it')).toBeInTheDocument();
     expect(await apply()).toMatchObject({ selectedModules: ['apps.browser'], onlyAppIds: ['browser', 'tool', 'apps.browser'] });
   });
 });

@@ -151,7 +151,7 @@ export async function tick(user: User, ...names: string[]) {
   await showList(user);
   for (const name of names) await user.click(screen.getByRole('checkbox', { name: isTickOf(name) }));
 }
-const stateOf = (box: HTMLElement | null) => (!box ? 'none' : box.getAttribute('data-state') === 'checked' ? 'on' : 'off');
+const stateOf = (box: HTMLElement | null) => (!box ? 'none' : box.getAttribute('aria-checked') === 'true' ? 'on' : 'off');
 /** The tick of each app: 'on', 'off', or 'none' where the person has nothing to choose. */
 export async function ticks(user: User, ...names: string[]) {
   await showList(user);

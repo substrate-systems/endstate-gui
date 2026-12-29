@@ -37,10 +37,12 @@ export interface UndoAnswers {
 type PartState = 'open' | 'closed' | 'undone';
 
 export interface UndoResult {
-  title: 'Undo finished' | 'Partly undone' | 'Nothing was undone' | 'Undo ran into a problem';
+  title: 'Back to how it was' | 'Partly undone' | 'Nothing was undone' | 'Undo ran into a problem';
   /** A field of an answer proves that something went back. */
   changed: boolean;
   facts: UndoFact[];
+  /** The packages that it removed. A fact has their count. */
+  removed: Array<{ ref: string; id?: string }>;
   apps?: PartState;
   settings?: PartState;
   /** Set when the engine still asks to finish an interrupted restore first, which another try may do. */
@@ -100,6 +102,7 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
   let appsPart: PartState | undefined;
   let settingsPart: PartState | undefined;
   let unfinished: UndoRefusal | undefined;
+  let removed: UndoResult['removed'] = [];
   const answer = settings?.answer;
   /** Whether an entry is about the setup that the undo was asked for. One that names no run can be. */
   const asked = ({ restoreRunId }: RevertResultItem) => !runId || !restoreRunId || restoreRunId === runId;
@@ -121,7 +124,7 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
     const { answer } = apps;
     const error = answer.envelope?.error;
     const data = answer.envelope?.data?.dryRun ? undefined : answer.envelope?.data;
-    const removed = data ? removedPackages(data) : [];
+    removed = data ? removedPackages(data) : [];
     // Without preferences, a rollback that removed no package lists them only in its error.
     const stayed = data?.failedRefs ?? (typeof error?.detail?.failed === 'string' ? error.detail.failed.split(', ') : []);
     // A failed rollback can name the package state that it was to go to. It went there only when it recorded that, or when
@@ -139,9 +142,9 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
     // Only a warning names what the engine kept of an interrupted restore.
     partly = stays || !!data?.partial || warns('setting_conflict');
     appsPart = !closed ? 'open' : stays ? 'closed' : 'undone';
+    if (removed.length > 0) facts.push({ text: removed.length === 1 ? '1 app' : `${removed.length} apps`, notes: ['Removed'] });
     say(
       switched && `${packagesStay ? 'The other packages' : 'Packages'} returned to their state before this setup`,
-      ...removed.map(({ ref, id }) => `Removed · ${nameApp(ref, id)}`),
       ...stayed.map((ref) => `Failed to remove · ${nameApp(ref)}`),
       counted(preferences('reverted'), 'app preference', 'was put back.', 'were put back.'),
       counted(preferences('kept'), 'app preference', 'stays as it is.', 'stay as they are.'),
@@ -202,8 +205,8 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
     apps === undefined && `This undo does not cover apps or app preferences. ${onWindows ? 'To remove an app, use Windows Settings.'
       : 'Undo changes on the page with your saves shows what else can be undone.'}`,
   );
-  const title = failed ? 'Undo ran into a problem' : !changed ? 'Nothing was undone' : partly ? 'Partly undone' : 'Undo finished';
+  const title = failed ? 'Undo ran into a problem' : !changed ? 'Nothing was undone' : partly ? 'Partly undone' : 'Back to how it was';
   // Both commands can name the same interrupted restore.
   const once = facts.filter(({ text, notes }, at) => !!notes?.length || facts.findIndex((fact) => fact.text === text) === at);
-  return { title, changed, facts: once, apps: appsPart, settings: settingsPart, unfinished };
+  return { title, changed, facts: once, removed, apps: appsPart, settings: settingsPart, unfinished };
 }

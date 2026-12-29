@@ -1,7 +1,7 @@
 /** Set up this computer from a save: the place, what it does here, the run, its result and its undo. */
 
 import { Download } from 'lucide-react';
-import { useCallback, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import type { DiscoveredProfile } from '@/file-discovery';
@@ -55,10 +55,11 @@ import { FlowBar } from '../board/flow-bar';
 import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { appRows, matchOf, needsSetup, setupIn, withPicks } from '../setup/app-rows';
-import { askingRows, trayOrder, withAlso, type SetupRow } from '../setup/rows';
+import { askingRows, isOpen, trayOrder, withAlso, type SetupRow } from '../setup/rows';
 import { asLeftOut, progressRows, resultRows, stayedOut, versionNews, wasPassed } from '../setup/run-rows';
 import { SetupChoiceList } from '../setup/setup-choice-list';
 import { SetupFinished } from '../setup/setup-finished';
+import { useSecondTry } from '../setup/use-second-try';
 import { isLeftByRun, noAnswer } from '../setup/way-back';
 import { AboutButton, AboutSave } from '../setup/about-save';
 import { SetupProgress } from '../setup/setup-progress';
@@ -148,6 +149,8 @@ export interface ApplyResult {
   error?: EndstateError | null;
   outcome?: string;
   stateRunId?: string;
+  /** The runs of the same setup before a second try of a part of it, the newest first. Each has an undo of its own. */
+  earlierRunIds?: string[];
   settings?: EndstateApplyData['settings'];
   restoreItems?: EndstateApplyData['restoreItems'];
 }
@@ -378,6 +381,9 @@ export function SetupFlow({
   // The step of the choices before a run, and what the person picked there. One look covers all of them.
   const [step, setStep] = useState<'board' | 'replace' | 'licence' | 'list' | 'leaving'>('board');
   const [picks, setPicks] = useState<ReadonlyMap<string, string>>(new Map());
+  // The list of one count that stands in the place of the board, and how to leave it.
+  const [leaveTopic, setLeaveTopic] = useState<(() => void) | null>(null);
+  const onTopic = useCallback((leave: (() => void) | null) => setLeaveTopic(() => leave), []);
   const hostOs = useHostOs();
   // Undo flow state
   const [undo, setUndo] = useState<UndoView | null>(null);
@@ -387,6 +393,8 @@ export function SetupFlow({
   const [cardUndoing, setCardUndoing] = useState(false);
   // A confirmed undo took something of the run on screen back, so its result is not shown again.
   const [isUndone, setIsUndone] = useState(false);
+  // The run that the last confirmed undo was about.
+  const [undoneRun, setUndoneRun] = useState<string | null>(null);
   // The state of the computer when the person left a review for an undo. The review still holds when nothing changed since.
   const leftReviewAt = useRef<number | null>(null);
   // Counts the looks, so that the answer of an earlier one changes nothing.
@@ -624,11 +632,14 @@ export function SetupFlow({
       if (option === undefined || !row.sourceId || option === row.choice?.chosen) return [];
       return [{ sourceId: row.sourceId, choice: option === null ? null : matchOf(option, ownEntry(look?.answer.destinationChoices, row.sourceId)) }];
     });
-    if (changes.length > 0) changeMatches(changes);
-    else setPicks(new Map());
+    if (changes.length > 0) return changeMatches(changes);
+    setPicks(new Map());
+    // The person came from the result and chose nothing, so it is there again.
+    if (applyResult) setPhase('apply-done');
   };
 
-  useEffect(() => {
+  // Before the next picture, so that no board flashes up behind the last card.
+  useLayoutEffect(() => {
     if (step === 'leaving') takePicks(picks);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once after the last answer of the walk
   }, [step]);
@@ -648,6 +659,24 @@ export function SetupFlow({
 
   /** After a run: what this setup would do now. */
   const lookOnceMore = () => { if (selectedProfile && !interactionBlocked) void show(selectedProfile, choices); };
+
+  /** The choices that are left after a run. They are the same as before it, and only a new choice asks the engine again. */
+  const chooseMore = (what: 'replace' | 'licence' | 'list') => {
+    if (interactionBlocked) return;
+    setStep(what);
+    setPhase('preview-done');
+  };
+
+  const { tries, tryAgain, isTrying } = useSecondTry({
+    look, shown, choices, finished, rows: ranRows, liveAppEvents, startLook,
+    onPreview: (options) => onPreview(selectedProfile!, options),
+    onApply: (options) => onApply(selectedProfile!, options),
+    onResult: setApplyResult,
+    onOther: () => {
+      if (!selectedProfile) return;
+      void show(selectedProfile, choices).then((seen) => { if (seen) setHasNews(true); });
+    },
+  });
 
   /** A run starts only when the last look had its lists, and when the screen shows what that look answered. */
   const handleApply = (backendSetup?: BackendSetupAnswer) => oneRun(async () => {
@@ -808,7 +837,7 @@ export function SetupFlow({
   }, [pendingUndo]);
 
   // A look changes nothing, so the person can leave it. Its answer is then dropped.
-  const isWorking = phase === 'applying' || phase === 'undo-passing' || phase === 'undo-running' || cardUndoing || profileImportActive;
+  const isWorking = isTrying || phase === 'applying' || phase === 'undo-passing' || phase === 'undo-running' || cardUndoing || profileImportActive;
   /** What of the run on screen can be undone from there. */
   // The answer has no word about plain files, and they come also when the engine passes the rest of a module.
   const triedSettings = runRestored || !!applyResult?.scope?.ownWord || ranModules.some((id) => shown?.settings.some((row) => row.id === id && row.entries > 0) || !wasPassed(applyResult!, id));
@@ -825,6 +854,7 @@ export function SetupFlow({
     else handleBackToProfiles();
   };
   const back = isWorking ? undefined
+    : leaveTopic ? leaveTopic
     : phase === 'browse' && !coming ? onBack
       : isBoard && step !== 'board' ? () => takePicks(picks)
         : phase.startsWith('undo') ? leaveUndo : handleBackToProfiles;
@@ -883,11 +913,15 @@ export function SetupFlow({
       ...(isEndingLook ? { events: [], waitsFor: 'Endstate still ends the last look' } : { events: liveAppEvents, waitsFor }),
     })} />;
     if (!look || !shown) return null;
-    if (step === 'list') return <SetupChoiceList rows={pickedRows} onUse={(chosen) => takePicks(new Map(chosen.map(([row, id]) => [row.key, id])))} />;
+    // After a run only what it left open is a question.
+    const asked = applyResult ? pickedRows.filter(({ key }) => rows.some((row) => row.key === key && isOpen(row))) : pickedRows;
+    if (step === 'list') return <SetupChoiceList rows={asked} onUse={(chosen) => takePicks(new Map(chosen.map(([row, id]) => [row.key, id])))} />;
     if (step === 'replace' || step === 'licence') {
       return (
         <SetupWalk
-          rows={askingRows(pickedRows, step)}
+          rows={askingRows(asked, step)}
+          system={system}
+          onChoices={step === 'replace' ? () => setStep('list') : undefined}
           onChoose={(row, id) => setPicks((now) => new Map(now).set(row.key, id))}
           // The last answer is not in `picks` before the next render.
           onDone={() => setStep('leaving')}
@@ -895,6 +929,8 @@ export function SetupFlow({
       );
     }
     const isBlocked = interactionBlocked || isEmptyScope(shown.scope);
+    const isPicked = ({ choice }: SetupRow) => !!choice && choice.chosen !== null;
+    const hasPicks = withAlso(rows).some(isPicked);
     return (
       <SetupReady
         from={from}
@@ -915,6 +951,8 @@ export function SetupFlow({
         onStart={(answer) => void handleApply(answer)}
         onLookAgain={() => void checkAgain()}
         onDone={handleBackToProfiles}
+        onTopic={onTopic}
+        onRestart={hasPicks ? () => takePicks(new Map(withAlso(rows).filter(isPicked).map(({ key }) => [key, null]))) : undefined}
         onTick={(ticked, on) => setChoices((current) => tickBoxes(current, shown.boxes.filter(({ rows: own }) => ticked.some(({ key }) => own.includes(rows.find((row) => row.key === key)!.action))), on))}
         onSelectAll={shown.boxes.some(({ ticked, startsTicked }) => !ticked && !startsTicked) ? undefined
           // It also takes back a no to an app that has no box now.
@@ -984,7 +1022,8 @@ export function SetupFlow({
 
       {phase === 'apply-done' && applyResult && look && (
         <SetupFinished
-          key={applyResult.stateRunId}
+          // A second try is a part of the same result.
+          key={applyResult.earlierRunIds?.[applyResult.earlierRunIds.length - 1] ?? applyResult.stateRunId}
           rows={ranRows}
           system={system}
           result={applyResult}
@@ -1005,6 +1044,10 @@ export function SetupFlow({
             ? () => onVerifyRun(selectedProfile, look.answer.destinationChoicesPath, applyResult.scope!) : undefined}
           onApply={(answer) => void handleApply(answer)}
           onLookAgain={lookOnceMore}
+          tries={tries}
+          onTryAgain={(what) => void oneRun(() => tryAgain(what))}
+          onChooseMore={chooseMore}
+          onTopic={onTopic}
           undoes={undoes}
           onUndo={undoes ? () => void handleUndoRun(applyResult.stateRunId) : undefined}
           onWindows={hostOs === 'windows'}
@@ -1022,6 +1065,9 @@ export function SetupFlow({
         const { runId, setup, rollback, revert, skipPending } = main!;
         // The run on screen knows what it did; no other run's data may stand in for it.
         const own = applyResult?.stateRunId === runId ? applyResult : null;
+        // A second try is a run of its own, and the engine undoes the newest first.
+        const runs = applyResult?.stateRunId ? [applyResult.stateRunId, ...(applyResult.earlierRunIds ?? [])] : [];
+        const before = runs.includes(runId!) ? runs[runs.indexOf(runId!) + 1] : undefined;
         return (
           <SetupRunUndo
             // Keyed by the run, so a different run's undo starts from its own preview.
@@ -1033,14 +1079,15 @@ export function SetupFlow({
             onRevert={revert && (dryRun => undoSources.revert(dryRun, skipPending))}
             runId={runId!}
             restored={own ? runRestored : !!revert}
-            onUndone={() => { if (isOnScreen(runId)) setIsUndone(true); }}
+            onUndone={() => { setUndoneRun(runId!); if (isOnScreen(runId)) setIsUndone(true); }}
             onUndoing={setCardUndoing}
             actions={own?.actions}
             earlierActions={appliedActions}
             settings={own?.settings}
             homeManager={activatedHome(main!)}
-            onLeave={leaveUndo}
+            onLeave={before && undoneRun === runId ? () => void handleUndoRun(before) : leaveUndo}
           >
+            {before && undoneRun !== runId && <p>This is the undo of your second try. The undo of the first one comes after it.</p>}
             {others.length > 0 && <OtherUndos others={others} disabled={cardUndoing} onShow={showOtherUndo} />}
           </SetupRunUndo>
         );
@@ -1104,7 +1151,7 @@ export function SetupFlow({
         );
       })()}
 
-      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Undoing the setup" sub="Your settings go back to how they were" now="Putting your settings back" busy />}
+      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="Your settings go back to how they were" now="Putting your settings back" busy />}
 
       {/* The result, or why the engine refuses the undo before it starts. */}
       {(phase === 'undo-done' || phase === 'undo-error') && undo && (() => {

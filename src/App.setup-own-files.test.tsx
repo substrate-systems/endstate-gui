@@ -48,7 +48,7 @@ it('takes no reason from the words of the engine, and shows them behind the line
 
 it('says that all is done when the file came', async () => {
   await runWith('restored');
-  expect(screen.getByText('The setup did all that you asked')).toBeVisible();
+  expect(screen.getByText('You can undo this at any time')).toBeVisible();
 });
 
 /** Two apps, the settings of one, and files of the setup itself at the places of its settings, in one of its folders. */

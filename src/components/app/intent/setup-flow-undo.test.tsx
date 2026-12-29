@@ -10,7 +10,7 @@ import { reconcileLiveActivity } from '../../../lib/apply-utils';
 import { homeManagerRow, settleHomeManager } from '../../../lib/home-manager-item';
 import { restoreEventToAppEvent } from '../../../lib/restore-activity';
 import type { EngineExecResult } from '../../../lib/engine-exec';
-import { leaving, pressUndo, UNDO } from '../../../test/undo-page';
+import { gone, leaving, pressUndo, UNDO } from '../../../test/undo-page';
 
 function makeRevertResult(
   overrides?: Partial<EndstateRevertData>,
@@ -236,7 +236,7 @@ describe('SetupFlow — Undo settings', () => {
     screen.getByRole('button', { name: UNDO }).click();
 
     await waitFor(() => {
-      expect(screen.getByText('Undo finished')).toBeInTheDocument();
+      expect(screen.getByText('Back to how it was')).toBeInTheDocument();
     });
 
     expect(screen.getByText('3 settings were put back')).toBeInTheDocument();
@@ -325,7 +325,7 @@ describe('SetupFlow — Undo settings', () => {
 
       screen.getByRole('button', { name: /undo changes/i }).click();
       (await screen.findByRole('button', { name: UNDO })).click();
-      expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+      expect(await screen.findByText('Back to how it was')).toBeInTheDocument();
     });
 
     it('names a kept setting even when there is nothing else to undo', async () => {
@@ -401,7 +401,7 @@ describe('SetupFlow — Undo settings', () => {
 
     await waitFor(() => {
       expect(onComplete).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Undo finished', changed: true }),
+        expect.objectContaining({ title: 'Back to how it was', changed: true }),
       );
     });
   });
@@ -559,7 +559,7 @@ describe('SetupFlow — Undo refused by the engine', () => {
     screen.getByRole('button', { name: UNDO }).click();
 
     await waitFor(() => {
-      expect(screen.getByText('Undo finished')).toBeInTheDocument();
+      expect(screen.getByText('Back to how it was')).toBeInTheDocument();
     });
     expect(onExecute).toHaveBeenCalledTimes(1);
   });
@@ -646,12 +646,12 @@ describe('SetupFlow — a run that was undone', () => {
     await waitFor(() => expect(leaving()).toContain('VSCodium'));
     await pressUndo();
 
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+    expect(await screen.findByText('Back to how it was')).toBeInTheDocument();
     // One verdict for the one undo: the header and the undo card do not each word it their own way.
-    expect(screen.getAllByText(/^(Undo finished|Partly undone)$/)).toHaveLength(1);
+    expect(screen.getAllByText(/^(Back to how it was|Partly undone)$/)).toHaveLength(1);
     expect(screen.queryByRole('heading', { name: /ready to use$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Check it' })).toBeNull();
-    expect(screen.getByText('Removed · VSCodium')).toBeInTheDocument();
+    expect(gone()).toContain('VSCodium');
   });
 
   it('stops advising the user bin folder once the run that needed it is undone', async () => {
@@ -682,7 +682,7 @@ describe('SetupFlow — a run that was undone', () => {
 
     await pressUndo();
     await pressUndo();
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+    expect(await screen.findByText('Back to how it was')).toBeInTheDocument();
     expect(screen.queryByText(shown)).toBeNull();
   });
 
@@ -715,7 +715,7 @@ describe('SetupFlow — a run that was undone', () => {
     expect(screen.queryAllByText('This undo does not bring back what Home Manager replaced')).toHaveLength(activated ? 1 : 0);
     await userEvent.click(confirm);
 
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+    expect(await screen.findByText('Back to how it was')).toBeInTheDocument();
     expect(screen.queryAllByText('Files that Home Manager placed stay as they are')).toHaveLength(activated ? 1 : 0);
   });
 
@@ -776,11 +776,11 @@ describe('SetupFlow — a run that was undone', () => {
     await pressUndo();
     await pressUndo();
 
-    // The verdict names what stays, never "Undo finished" while a restored file remains, and the way to undo it is there.
+    // The verdict names what stays, never "Back to how it was" while a restored file remains, and the way to undo it is there.
     expect(await screen.findByRole('heading', { name: 'Partly undone' })).toBeVisible();
-    expect(screen.getByText('Removed · Firefox')).toBeVisible();
+    expect(gone()).toContain('Firefox');
     expect(screen.getByText('Restored settings and files were not undone')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Look again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
   });
 
   it.each([true, false])('says before "Undo settings" of the run on screen what does not come back, when it activated Home Manager (%s)', async (activated) => {
@@ -892,8 +892,8 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
     const onRollbackRun = vi.fn(async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
     await openUndoEntry(onRollbackRun);
     await pressUndo();
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
-    expect(screen.getByText('Removed · org.example.Editor')).toBeInTheDocument();
+    expect(await screen.findByText('Back to how it was')).toBeInTheDocument();
+    expect(gone()).toContain('org.example.Editor');
   });
 
   describe('with the run still on screen', () => {
@@ -926,21 +926,21 @@ describe('SetupFlow — Undo changes after a setup whose settings went through t
 
     it('says which files stay when the run activated a Home Manager configuration', async () => {
       await undoFromTheResults({ homeManager: { flake: '/home/example/dotfiles#example', generated: false, activated: true } });
-      expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+      expect(await screen.findByText('Back to how it was')).toBeInTheDocument();
       expect(screen.getByText('Files that Home Manager placed stay as they are')).toBeInTheDocument();
     });
 
     it('undoes the run on screen by its id when it is the newest outstanding run', async () => {
       const onRollbackRun = vi.fn(async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
       await undoFromTheResults({}, onRollbackRun);
-      expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+      expect(await screen.findByText('Back to how it was')).toBeInTheDocument();
       expect(onRollbackRun.mock.calls.every(([runId]) => runId === 'run-1')).toBe(true);
     });
 
     it('says nothing about the files of the run on screen when the undo rolls back an earlier one', async () => {
       const onRollbackRun = vi.fn(async (_runId: string, dryRun: boolean) => rollbackAnswer(dryRun, undoable));
       await undoFromTheResults({ stateRunId: 'run-2', homeManager: { flake: '/home/example/dotfiles#example', generated: false, activated: true } }, onRollbackRun);
-      expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+      expect(await screen.findByText('Back to how it was')).toBeInTheDocument();
       expect(screen.queryByText(/Home Manager/)).toBeNull();
     });
   });

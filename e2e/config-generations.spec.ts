@@ -411,6 +411,6 @@ test.describe('configuration generations', () => {
     await page.keyboard.press('Escape');
     // Only another look can say what a run would do.
     await expect(installButton(page)).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Look again' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Check again' })).toBeEnabled();
   });
 });

@@ -33,7 +33,7 @@ test.describe('Set up from a file with settings, on Linux', () => {
 
   test('offers only the settings that come from Windows', async ({ page }) => {
     await open(page, 'windows-settings');
-    await expect(page.getByText('The settings of 2 apps can come along')).toBeVisible();
+    await expect(page.getByText('Bring settings for 2 apps')).toBeVisible();
     await expect(page.getByText('The settings of 2 apps can’t come along. “See them” says why.')).toBeVisible();
     await chooseSettings(page);
     await expect(settings(page).and(page.getByRole('checkbox', { checked: true }))).toHaveCount(2);
@@ -53,7 +53,7 @@ test.describe('Set up from a file with settings, on Linux', () => {
 
   test('does not offer settings that the engine lists and does not carry', async ({ page }) => {
     await open(page, 'windows-settings-older');
-    await expect(page.getByText('The settings of 3 apps can come along')).toBeVisible();
+    await expect(page.getByText('Bring settings for 3 apps')).toBeVisible();
     await expect(page.getByText('The settings of 2 apps can’t come along. “See them” says why.')).toBeVisible();
     await chooseSettings(page);
     await expect(settings(page)).toHaveCount(3);
@@ -97,7 +97,7 @@ test.describe('Set up from a file with settings, on Linux', () => {
 
   test('offers the settings of a Linux file, and brings back the chosen ones', async ({ page }) => {
     await open(page, 'linux-settings');
-    await expect(page.getByText('The settings of 3 apps can come along')).toBeVisible();
+    await expect(page.getByText('Bring settings for 3 apps')).toBeVisible();
     await chooseSettings(page);
     await expect(settings(page)).toHaveCount(3);
     await expect(page.getByText('Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back.')).toBeVisible();

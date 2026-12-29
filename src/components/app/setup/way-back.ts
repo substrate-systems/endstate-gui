@@ -31,17 +31,19 @@ interface Ending {
   undoesSettings: boolean;
   /** The engine here can take apps back, when it knows the run. */
   canRemoveApps: boolean;
+  /** A second try ran after the first run, and each has an undo of its own. */
+  hasEarlier?: boolean;
 }
 
 /** Every end of a run names the way back that is there, or says that there is none. */
-export function wayBack({ rows, dryRun, oneTime, isUnclear, onWindows, undoesRun, undoesSettings, canRemoveApps }: Ending): WayBack {
+export function wayBack({ rows, dryRun, oneTime, isUnclear, onWindows, undoesRun, undoesSettings, canRemoveApps, hasEarlier }: Ending): WayBack {
   if (dryRun) return {};
-  if (undoesRun) return { button: 'Undo this setup' };
+  if (undoesRun) return { button: 'Undo' };
   const { installed, restart, flawed, unclear } = countRows(rows.filter(isLeftByRun));
   const isHere = installed + restart + flawed > 0;
   const mayBeHere = isUnclear || unclear > 0;
   const stay = onWindows ? `The apps stay, and ${REMOVE_APPS}` : canRemoveApps ? UNDO_CHANGES : 'The apps stay';
-  if (undoesSettings) return { button: 'Undo the settings', ...(isHere || unclear > 0 ? { text: stay } : {}) };
+  if (undoesSettings) return { button: 'Undo the settings', ...(hasEarlier ? { text: `This undoes your second try. ${UNDO_CHANGES}` } : isHere || unclear > 0 ? { text: stay } : {}) };
   if (mayBeHere) return { text: noAnswer(onWindows) };
   if (!isHere) return { text: !oneTime ? 'Nothing was installed, so there is nothing to undo' : `No app was installed, so there is none to undo${oneTime === 'done' ? '. The one-time setup stays on this computer.' : ''}` };
   return { text: canRemoveApps && !onWindows ? UNDO_CHANGES : `There is no undo for this. ${stay}.` };

@@ -52,6 +52,10 @@ export interface SetupOption {
   note?: string;
   /** The same app, not another one with the same use. */
   same?: boolean;
+  /** The save does not prove that this app was here, so the person has to say it. The words of the engine for that. */
+  doubt?: string;
+  /** Only its name fits, so it can be another app. */
+  byName?: boolean;
   /** Only a part of the app runs here. */
   part?: boolean;
   /** This computer has it already. */
@@ -104,6 +108,8 @@ export interface SetupRow {
   choice?: SetupChoice;
   /** What the engine says to do, or why the app stays behind. */
   note?: string;
+  /** It stays behind because the system here does the same itself. */
+  needless?: boolean;
   /** The line for a terminal that `note` ends with. The person runs it, and Endstate never does. */
   command?: string;
   /** The person installs it as `note` says. Another look then finds it. */
@@ -120,33 +126,46 @@ interface GroupInfo {
   title: string;
   one: string;
   many: string;
+  /** Where more than five counts stand in one line. */
+  short?: string;
   look: Look;
   dot: LegendEntry['dot'];
 }
 
 const GROUPS: Record<SetupGroup, GroupInfo> = {
+  ready: { title: 'Ready', one: 'ready', many: 'ready', look: 'plain', dot: 'solid' },
+  installed: { title: 'Installed', one: 'installed', many: 'installed', look: 'plain', dot: 'done' },
+  here: { title: 'Already here', one: 'already here', many: 'already here', look: 'plain', dot: 'soft' },
   failed: { title: 'Didn’t install', one: 'didn’t install', many: 'didn’t install', look: 'bad', dot: 'warn' },
   noyes: { title: 'Did not get your yes', one: 'did not get your yes', many: 'did not get your yes', look: 'bad', dot: 'warn' },
   unclear: { title: 'Without an answer', one: 'without an answer', many: 'without an answer', look: 'look', dot: 'warn' },
   restart: { title: 'Need a restart', one: 'needs a restart', many: 'need a restart', look: 'look', dot: 'warn' },
   flawed: { title: 'Installed with a problem', one: 'installed with a problem', many: 'installed with a problem', look: 'look', dot: 'warn' },
-  installed: { title: 'Installed', one: 'installed', many: 'installed', look: 'plain', dot: 'solid' },
-  ready: { title: 'Ready', one: 'ready', many: 'ready', look: 'plain', dot: 'solid' },
-  unchecked: { title: 'Could not be checked', one: 'could not be checked', many: 'could not be checked', look: 'look', dot: 'warn' },
-  here: { title: 'Already here', one: 'already here', many: 'already here', look: 'plain', dot: 'soft' },
   look: { title: 'To look at first', one: 'to look at first', many: 'to look at first', look: 'look', dot: 'warn' },
-  replace: { title: 'Need your choice', one: 'needs your choice', many: 'need your choice', look: 'ask', dot: 'ring' },
-  licence: { title: 'Licences to accept', one: 'licence to accept', many: 'licences to accept', look: 'ask', dot: 'ring' },
+  replace: { title: 'Need a replacement', one: 'needs a replacement', many: 'need a replacement', short: 'to replace', look: 'ask', dot: 'ring' },
+  licence: { title: 'Licences to accept', one: 'licence to accept', many: 'licences to accept', short: 'licences', look: 'ask', dot: 'ring' },
   setup: { title: 'Need the one-time setup', one: 'needs the one-time setup', many: 'need the one-time setup', look: 'ask', dot: 'ring' },
-  self: { title: 'Get these yourself', one: 'to get yourself', many: 'to get yourself', look: 'out', dot: 'faded' },
+  self: { title: 'Get these yourself', one: 'to get yourself', many: 'to get yourself', look: 'out', dot: 'dashed' },
   behind: { title: 'Stay behind', one: 'stays behind', many: 'stay behind', look: 'out', dot: 'faded' },
   unknown: { title: 'Not known yet', one: 'not known yet', many: 'not known yet', look: 'out', dot: 'faded' },
-  absent: { title: 'Did not come', one: 'did not come', many: 'did not come', look: 'out', dot: 'faded' },
-  out: { title: 'Left out', one: 'left out', many: 'left out', look: 'out', dot: 'faded' },
+  absent: { title: 'Stay behind', one: 'stays behind', many: 'stay behind', look: 'out', dot: 'faded' },
+  out: { title: 'Turned off', one: 'turned off', many: 'turned off', look: 'out', dot: 'faded' },
+  // Nothing went wrong with the app. Its source did not answer.
+  unchecked: { title: 'Not checked', one: 'not checked', many: 'not checked', look: 'out', dot: 'dashed' },
 };
 
-/** In the order of the tray, the list and the counts. */
+/** In the order of the counts. */
 export const GROUP_IDS = Object.keys(GROUPS) as SetupGroup[];
+/**
+ * In the tray the apps of one row stand together. What a run was to bring keeps its place, however it ended, and so
+ * does an app that nobody could look at.
+ */
+const TRAY: ReadonlyArray<readonly SetupGroup[]> = [
+  ['ready', 'unchecked', 'installed', 'failed', 'noyes', 'unclear', 'restart', 'flawed'],
+  ['here'], ['look'], ['replace'], ['licence'], ['setup'], ['self'], ['behind', 'unknown', 'absent'], ['out'],
+];
+/** In the list, what asks something of the person comes before what comes by itself. */
+export const LIST_ORDER: readonly SetupGroup[] = ['failed', 'noyes', 'unclear', 'restart', 'flawed', 'look', 'replace', 'licence', 'setup', 'ready', 'unchecked', 'installed', 'here', 'out', 'self', 'unknown', 'behind', 'absent'];
 export const groupTitle = (group: SetupGroup): string => GROUPS[group].title;
 
 export function countRows(rows: readonly SetupRow[]): Record<SetupGroup, number> {
@@ -158,13 +177,15 @@ export function countRows(rows: readonly SetupRow[]): Record<SetupGroup, number>
 /** `keep`: the count that the person chose. It stays there at 0, so that a press can end the filter. */
 export function legendOf(rows: readonly SetupRow[], keep: SetupGroup | null = null): LegendEntry[] {
   const counts = countRows(rows);
-  return GROUP_IDS.filter((group) => counts[group] > 0 || group === keep).map((group) => ({
-    id: group, count: counts[group], label: counts[group] === 1 ? GROUPS[group].one : GROUPS[group].many, dot: GROUPS[group].dot,
-  }));
+  const shown = GROUP_IDS.filter((group) => counts[group] > 0 || group === keep);
+  return shown.map((group) => {
+    const { one, many, short, dot } = GROUPS[group];
+    return { id: group, count: counts[group], label: shown.length > 5 && short && counts[group] !== 1 ? short : counts[group] === 1 ? one : many, dot };
+  });
 }
 
 export const trayOrder = (rows: readonly SetupRow[]): SetupRow[] =>
-  partsLast(GROUP_IDS.flatMap((group) => rows.filter((row) => row.group === group).sort(byName)), ({ part }) => part);
+  partsLast(TRAY.flatMap((groups) => rows.filter(({ group }) => groups.includes(group)).sort(byName)), ({ part }) => part);
 
 export const listOrder = (rows: readonly SetupRow[]): SetupRow[] => [...rows].sort(byName);
 
@@ -177,9 +198,9 @@ export function appDifferences(rows: readonly SetupRow[]): string {
   const replacements = rows.filter(({ replacement }) => replacement).length;
   const less = rows.filter((row) => row.less).length;
   return [
-    replacements > 0 && `${replacements} ${replacements === 1 ? 'replacement' : 'replacements'}`,
-    less > 0 && `${less} without something the original had`,
-  ].filter(Boolean).join(' · ');
+    replacements > 0 && `${replacements} ${replacements === 1 ? 'is' : 'are'} another app than before`,
+    less > 0 && `${less} ${less === 1 ? 'lacks' : 'lack'} something that the old one had`,
+  ].filter(Boolean).join(', ');
 }
 
 /** What a run does besides apps, for example the settings that come along. `one`: the text is about one thing. */
@@ -193,10 +214,8 @@ export const isLookedFor = ({ looksFor, ticked }: SetupRow): boolean => !!looksF
 /** `isHeld`: something stands in the way of the run, and a line says what. */
 export function headingOf(rows: readonly SetupRow[], other?: OtherWork, isHeld = false): string {
   const { ready, here, unchecked, out } = countRows(rows);
-  // The button counts these too, so the heading says how many of its apps are not known to be ready.
-  const failed = unchecked > 0 ? `, ${unchecked} could not be checked` : '';
-  if (ready > 0) return `${appCount(ready)} ${ready === 1 ? 'is' : 'are'} ready to install${failed}`;
-  if (other && !isHeld) return `${other.text.charAt(0).toUpperCase()}${other.text.slice(1)} ${other.one ? 'is' : 'are'} ready${failed}`;
+  if (ready > 0) return `${appCount(ready)} ${ready === 1 ? 'is' : 'are'} ready to install`;
+  if (other && !isHeld) return `${other.text.charAt(0).toUpperCase()}${other.text.slice(1)} ${other.one ? 'is' : 'are'} ready`;
   if (unchecked > 0) return `${appCount(unchecked)} could not be checked`;
   if (rows.length === 0) return 'This setup has no apps';
   if (out > 0) return 'Choose what to set up';
@@ -204,6 +223,14 @@ export function headingOf(rows: readonly SetupRow[], other?: OtherWork, isHeld =
   // With so much here, "nothing" would sound as if the setup had failed. The counts below say what is left.
   if (here * 10 >= rows.length * 9) return 'Almost every app is already here';
   return here * 2 > rows.length ? 'Most apps are already here' : 'Nothing is ready to install yet';
+}
+
+/** The button counts these too, so the line below the heading says which of its apps are not known to be ready. */
+export function uncheckedText(rows: readonly SetupRow[]): string | undefined {
+  const some = rows.filter(({ group }) => group === 'unchecked').sort(byName);
+  if (some.length === 0) return undefined;
+  const names = some.length <= 2 ? some.map(({ name }) => name).join(' and ') : appCount(some.length);
+  return `${names} could not be checked. The setup tries ${some.length === 1 ? 'it' : 'them'} all the same`;
 }
 
 export function startLabelOf(rows: readonly SetupRow[], other?: OtherWork): string {
@@ -222,19 +249,6 @@ export function resultHeadingOf(rows: readonly SetupRow[]): string {
   if (unclear > 0) return NOT_SAID_HEADING;
   if (restart > 0) return `${appCount(restart)} ${restart === 1 ? 'needs' : 'need'} a restart`;
   return flawed > 0 ? `${appCount(flawed)} ${flawed === 1 ? 'was' : 'were'} installed with a problem` : 'The setup is finished';
-}
-
-/** What the run did not bring to an end, one sentence for each kind, in the order in which it matters. */
-export function openEndsOf(rows: readonly SetupRow[], trouble?: string): string[] {
-  const { failed, noyes, unclear, restart, flawed } = countRows(rows);
-  return [
-    failed > 0 && `${failed} didn’t install`,
-    noyes > 0 && `${noyes} did not get your yes`,
-    unclear > 0 && `Endstate did not say how ${appCount(unclear)} ended`,
-    flawed > 0 && `${flawed} installed with a problem`,
-    trouble,
-    restart > 0 && `Restart the computer to finish ${appCount(restart)}`,
-  ].filter((text): text is string => !!text);
 }
 
 /** What the person can still do something about. What stays behind asks nothing. */
@@ -283,6 +297,23 @@ export const spokenNames = ({ name, also }: { name: string; also?: ReadonlyArray
 
 /** The name that the app has in the save. It keeps its place on the board when another app comes for it. */
 export const seatOf = ({ replacement, name }: SetupRow): string => replacement?.original ?? name;
+
+/** What the person chose for an app, or how much there is to choose. */
+export function answerOf({ choice }: SetupRow): string | null {
+  if (!choice) return null;
+  if (choice.chosen === LEAVE_OUT) return 'You turned it off';
+  const picked = choice.options.find((option) => option.id === choice.chosen);
+  if (picked) return picked.licence ? 'You accept the licence' : picked.part ? 'You take a part of it' : `${picked.name} instead`;
+  if (choice.options.every((option) => option.licence)) return 'Has a licence';
+  return choice.options.length === 1 ? '1 option' : `${choice.options.length} options`;
+}
+
+/** The app in the list with names. The title of its group says its state, so the line below its name says something else. */
+export function listItem(row: SetupRow): BoardItem {
+  const item = boardItem(row);
+  const says = row.replacement?.original ? `For ${row.replacement.original}` : answerOf(row) ?? (row.word ? item.note : undefined);
+  return { ...item, note: says ?? '' };
+}
 
 export function boardItem(row: SetupRow): BoardItem {
   const { one, look } = GROUPS[row.group];

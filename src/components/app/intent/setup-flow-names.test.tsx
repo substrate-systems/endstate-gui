@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { looks } from '@/test/fake-look';
-import { renderWithProviders, screen, userEvent, waitFor } from '@/test/test-utils';
+import { renderWithProviders, screen, userEvent, waitFor, within } from '@/test/test-utils';
 import { itemEventToAppEvent } from '@/lib/apply-utils';
 import { runEndstateOnce } from '@/lib/engine-exec';
 import { joinAppActions, joinAppEvents } from '@/lib/join-apps';
@@ -59,6 +59,15 @@ async function readPage(user: ReturnType<typeof userEvent.setup>): Promise<strin
     texts.push(...shownTexts());
     await user.keyboard('{Escape}');
   }
+  // Each count has a page where every app stands with its facts.
+  await user.click(within(screen.getByRole('group', { name: /this setup|result/i })).getAllByRole('button')[0]);
+  await user.click(within(screen.getByRole('heading', { level: 1 }).parentElement!).getByRole('button', { name: /^See / }));
+  for (const name of within(screen.getByRole('group', { name: 'What to show' })).getAllByRole('button').map((one) => one.textContent!)) {
+    await user.click(within(screen.getByRole('group', { name: 'What to show' })).getByRole('button', { name }));
+    expectUncut();
+    texts.push(...shownTexts());
+  }
+  await user.click(screen.getByRole('button', { name: 'Done' }));
   await user.click(screen.getByRole('button', { name: 'List' }));
   expectUncut();
   texts.push(...shownTexts());

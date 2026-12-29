@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashOf } from './test/fake-setup-engine';
 import { PROFILE, engine, finished, installSetup, openSetup, removeSetup, showList, switchSettingsOn, tick, tickSettings, ticks } from './test/setup-app';
+import { atCounts } from './test/setup-flow';
 import { cleanup, screen, within } from './test/test-utils';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
@@ -94,7 +95,7 @@ describe('An app that waits for the one-time setup', () => {
     installSetup({ apps: [apps[0], ...names.map((id) => ({ ...apps[1], id, ref: `nixpkgs#${id}` }))], oneTime });
     const user = await openSetup(App);
     const question = () => screen.getByRole('region', { name: 'One-time setup' });
-    const counts = () => screen.getByRole('group', { name: 'In this setup' });
+    const counts = () => atCounts(() => screen.getByRole('group', { name: 'In this setup' }));
     const listed = async () => {
       await user.click(within(question()).getByRole('button', { name: /^See them: / }));
       const items = within(screen.getByRole('dialog')).getAllByRole('listitem').map((item) => item.textContent);
@@ -134,13 +135,11 @@ describe('An app that waits for the one-time setup', () => {
     installSetup(setup);
     await openSetup(App);
     expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Look again' })).toBeNull();
     cleanup();
 
     installSetup({ ...setup, apps: setup.apps.map((app) => (app.id === 'viewer' ? { ...app, status: 'failed', reason: 'install_failed' } : app)) });
     await openSetup(App);
-    expect(screen.getByRole('button', { name: 'Look again' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
   });
 
   it('offers no run without it when nothing else is ticked', async () => {

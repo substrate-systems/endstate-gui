@@ -112,9 +112,9 @@ describe('SetupFlow dry-run disclosure', () => {
     if (on) await bringSettings();
     await install();
     await screen.findByRole('heading', { name: '2 apps are ready to use' });
-    const prompt = screen.queryByText('The settings stayed off. To bring them, set up again with “Bring the settings” on.');
+    const prompt = screen.queryByText('The settings stayed off');
     if (on) expect(prompt).toBeNull();
-    else expect(prompt).toBeVisible();
+    else expect(prompt).toHaveTextContent('To bring them, set up again with “Bring the settings” on');
   });
 
   it.each([true, false])('says once that the settings stayed off after a try (details: %s)', async (hasDetails) => {

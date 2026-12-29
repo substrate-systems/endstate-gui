@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SideButton } from '../board/parts';
+import { LowButton } from '../board/parts';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ApplyAction, EndstateEnvelope, EndstateVerifyData, PortableSettingResult } from '@/types';
 import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
@@ -110,7 +110,7 @@ export function useSetupCheck({ onVerify, actions, settings, disabled }: SetupCh
   });
 
   return {
-    button: <SideButton disabled={disabled || working} onClick={() => void verify()}>Check it</SideButton>,
+    button: <LowButton disabled={disabled || working} onClick={() => void verify()}>Check it</LowButton>,
     result: (
       <>
         {working && <p role="status" className="mt-2 text-center text-[14px] text-muted-foreground">Looking whether everything is here</p>}

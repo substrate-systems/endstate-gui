@@ -411,7 +411,7 @@ The GUI SHALL turn the live answers of `rollback` and `revert` into the result o
 - **THEN** the title is "Undo ran into a problem", with the engine's message, when a live command returned an error or no result
 - **AND** otherwise it is "Nothing was undone" when no field of an answer shows that something went back
 - **AND** otherwise it is "Partly undone" when an entry of the setup that the user asked to undo failed, was kept or waits, when a part of the undo did not run, or when the live revert names another run
-- **AND** otherwise it is "Undo finished"
+- **AND** otherwise it is "Back to how it was"
 - **AND** an undo that was asked for no setup counts every entry that waits, and may name any run
 - **AND** an answer without one of its lists gives the title that its other fields support
 

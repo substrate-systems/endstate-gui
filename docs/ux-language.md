@@ -53,7 +53,7 @@ The first one that fits is the title:
 - Undo ran into a problem (a live command returned an error or no answer)
 - Nothing was undone (no answer shows that something went back)
 - Partly undone (something went back, and a part of the setup that was asked for failed, waits, was kept or did not run)
-- Undo finished (something went back, and none of the above)
+- Back to how it was (something went back, and none of the above)
 
 ## Rules
 
@@ -120,7 +120,7 @@ The apps stand on the board while the engine looks, and stay there when the answ
 - The number is the one of the apps that the engine has named: **“64 found”**. What the engine has not said has no number, and no dash.
 - The name of the app that came last stands above the board while they come.
 
-Elapsed time is visual-only. At eight seconds the GUI adds: **“Still working — your package manager can take 20 seconds or more on systems with many apps.”** Only stage changes use a polite live region; elapsed seconds are not announced.
+Elapsed time is visual-only. At eight seconds the GUI adds: **“Still looking. With many apps this takes longer.”** Only stage changes use a polite live region; elapsed seconds are not announced.
 
 Older engines without progress events remain on **“Starting capture…”** until their terminal envelope arrives. Unknown future stage keys are ignored without replacing the last recognized stage.
 
@@ -399,7 +399,8 @@ reads the tier only through `src/lib/settings-kind.ts` and shows these groups:
   restore rows together.
 - **Capture results:** the group lists under its own heading, never under
   “Settings only — app installation not included”. Per-module engine notes
-  (for example a value not set on this PC) stay behind Details.
+  stay behind Details. A value that nobody set on this PC is no loss, so the
+  finished save does not say it.
 - A setup run carries no verify result for these settings: the engine checks
   them only in `verify` and `rebuild`. There, a captured value check that the
   same run did not restore comes back as `status: "skipped"` with
@@ -623,20 +624,17 @@ table.
 
 | Sentence | Where | True when |
 |----------|-------|-----------|
-| {n} {replacement\|replacements} | App differences below the title | So many apps come in place of another app |
-| {n} without something the original had | App differences below the title | So many apps come or came with a known loss |
+| {n} {is\|are} another app than before | App differences below the title | So many apps come in place of another app |
+| {n} {lacks\|lack} something that the old one had | App differences below the title | So many apps come or came with a known loss |
 | In place of “{name}” | Below an app, on its card and for a screen reader | The app replaces the named app in the save |
 | Replacement app | Below an app, on its card and for a screen reader | The app replaces an app whose saved name is unavailable |
 | Would come without something the original had | Below an app, on its card and for a screen reader | The app has a known loss and is waiting to be installed |
 | Came without something the original had | Below an app, on its card and for a screen reader | The app is here after an install and has a known loss |
 | Comes without something the original had | Below an app, on its card and for a screen reader | The app was already here and has a known loss |
-| {n} {app is\|apps are} ready to install | Title | A run installs so many apps, and the look failed at none |
-| {n} {app is\|apps are} ready to install, {m} could not be checked | Title | The same, and the look failed at `{m}` more |
+| {n} {app is\|apps are} ready to install | Title | A run installs so many apps. The line below the title names those that nobody could look at |
 | {settings} {is\|are} ready | Title | A run installs no app that is known to be ready, and it brings these settings |
 | Some settings of {name} are ready | Title | The same, and the other settings of each of these apps wait for the person |
-| {settings} {is\|are} ready, {m} could not be checked | Title | The same, and the look failed at `{m}` apps |
 | The files of this setup are ready | Title | A run only writes the files of the setup |
-| The files of this setup are ready, {m} could not be checked | Title | The same, and the look failed at `{m}` apps |
 | {n} {app\|apps} could not be checked | Title | The look failed at so many apps, and nothing else is ready |
 | Every app is already here | Title | This computer has every app of the setup, and the run brings nothing else |
 | Choose what to set up | Title | The person left out an app, and nothing that is ticked can start. That is also so for the files of the setup alone |
@@ -645,6 +643,11 @@ table.
 | Almost every app is already here | Title | The same, and at least nine of ten apps are here |
 | This setup has no apps | Title | The setup names no app, and the run brings nothing |
 | From {name} | Line below the title | The setup comes from this save |
+| {n} apps could not be checked | Line below the title | Nobody could look at so many apps |
+| {names} could not be checked | Line below the title | The same, for one or two |
+| The setup tries {it\|them} all the same | Line below the title | After this |
+| Click an app to open it | Line below the title | The list is open, and nothing in it has a tick |
+| Click an app to open it. Its tick turns it off or on | Line below the title | The list is open |
 | Setting up this computer | Title | A run works. The line below it counts its apps |
 | {n} of {m} {app\|apps} | Line below the title | Of the `{m}` apps of the run, the engine said of `{n}` how they ended |
 | done | Below an app, on its card and for a screen reader | The engine said that the run installed it, or found it here |
@@ -660,18 +663,18 @@ table.
 | The setup is finished | Title | The run was about no app, and none is here |
 | The setup did not finish | Title | An error stopped the run, and it was about no app |
 | The setup did all that you asked | Line below the title | Every app of the run and every ticked setting came, none waits for a restart, nothing is left for the person, and every other app is here or was left out |
-| {n} didn’t install | Line below the title | So many apps of the run failed |
-| {n} did not get your yes | Line below the title | The installers of so many apps got a no or no answer |
-| Endstate did not say how {n} {app\|apps} ended | Line below the title | The engine says nothing of so many apps of the run |
-| {n} installed with a problem | Line below the title | So many apps are here, and their installers reported a problem |
-| Restart the computer to finish {n} {app\|apps} | Line below the title | So many installed apps wait for a restart |
-| Some settings did not come back | Line below the title | A setting that the person ticked is not there after the run, whatever the reason |
-| {n} {app\|apps} did not come | Line below the title | So many apps are not here, the person did not leave them out, and nothing here can bring them |
+| Some settings did not come back | Line below the title | A setting that the person ticked is not there after the run, and no row says so |
+| {n} {app\|apps} did not come | Line below the title | There is no undo. So many apps are not here, the person did not leave them out, and nothing here can bring them |
 | Endstate did not say how some settings ended | Line below the title | The answer has another word than the ends of a run for all of the ticked settings that may be missing |
 | Not all of it is done | Line below the title | An error stopped the run, or the engine calls it done in part and no app and no setting on the screen says why |
 | A part of it may be done | Line below the title | The engine does not say how the run ended |
-| {n} {other is\|others are} left for you | Line below the title | The run did all of its own part. So many other apps wait for the person, and one of them is to get yourself or needs the one-time setup |
-| {n} {other waits\|others wait} here until you choose | Line below the title | The run did all of its own part. So many other apps wait for a choice |
+| {n} {thing is\|things are} left for you | Line below the title | So many rows below the apps are left for the person |
+| {n} {other is\|others are} left for you | Line below the title | The run did all of its own part, and no choice waits. So many apps are to get yourself, need the one-time setup or were not looked at |
+| You can undo this at any time | Line below the title | Nothing is left, and the engine can take back what the run changed |
+| The other one waits here until you choose | Line below the title | One app waits for a choice |
+| The other {n} wait here until you choose | Line below the title | So many apps wait for a choice |
+| {n} to replace | Counts below the apps | The same as “need a replacement”, where more than five counts stand in one line |
+| {n} licences | Counts below the apps | The same as “licences to accept”, where more than five counts stand in one line |
 | {n} ready | Counts below the apps | So many apps are in this state: a run installs it |
 | Ready, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | Ready, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
@@ -679,18 +682,18 @@ table.
 | {n} already here | Counts below the apps | So many apps are in this state: this computer had it before the run, or it is at its place on a network |
 | Already here, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | already here | Below an app, on its card and for a screen reader | This computer had it before the run, or it is at its place on a network |
-| {n} could not be checked | Counts below the apps | So many apps are in this state: the look at it failed, and a run tries it all the same |
-| Could not be checked, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
-| Could not be checked, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
-| could not be checked | Below an app, on its card and for a screen reader | The look at it failed, and a run tries it all the same |
+| {n} not checked | Counts below the apps | So many apps are in this state: the look at it failed, and a run tries it all the same |
+| Not checked, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
+| Not checked, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
+| not checked | Below an app, on its card and for a screen reader | The look at it failed, and a run tries it all the same |
 | {n} to look at first | Counts below the apps | So many apps are in this state: it comes from an unusual source or has a place on a network, and the person did not tick it |
 | To look at first, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | To look at first, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
 | to look at first | Below an app, on its card and for a screen reader | It comes from an unusual source or has a place on a network, and the person did not tick it |
-| {n} {needs\|need} your choice | Counts below the apps | So many apps are in this state: it can come only as another app, from another source or in part, and the person did not answer yet |
-| Need your choice, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
-| Need your choice, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
-| needs your choice | Below an app, on its card and for a screen reader | It can come only as another app, from another source or in part, and the person did not answer yet |
+| {n} {needs\|need} a replacement | Counts below the apps | So many apps are in this state: it can come only as another app, from another source or in part, and the person did not answer yet |
+| Need a replacement, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
+| Need a replacement, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
+| needs a replacement | Below an app, on its card and for a screen reader | It can come only as another app, from another source or in part, and the person did not answer yet |
 | {n} {licence\|licences} to accept | Counts below the apps | So many apps are in this state: it waits for a yes to its licence |
 | Licences to accept, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | Licences to accept, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
@@ -703,18 +706,15 @@ table.
 | Get these yourself, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | Get these yourself, {n} of {m} | Title of a group in the list | Of `{m}` apps with their place here, `{n}` are still in this state after what the person ticked and answered |
 | to get yourself | Below an app, on its card and for a screen reader | No run installs it, and it stays in the setup |
-| {n} {stays\|stay} behind | Counts below the apps | So many apps are in this state: nothing here can bring it |
+| {n} {stays\|stay} behind | Counts below the apps | So many apps are in this state: nothing here can bring it. After a run it is also one that was not known yet, and that the person did not leave out |
 | Stay behind, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
-| stays behind | Below an app, on its card and for a screen reader | Nothing here can bring it |
+| stays behind | Below an app, on its card and for a screen reader | Nothing here can bring it. After a run it is also one that was not known yet, and that the person did not leave out |
 | {n} not known yet | Counts below the apps | So many apps are in this state: the engine does not say whether it can come here |
 | Not known yet, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | not known yet | Below an app, on its card and for a screen reader | The engine does not say whether it can come here |
-| {n} did not come | Counts below the apps | So many apps are in this state: the run did not bring it, because it stayed behind or was not known yet, and the person did not leave it out |
-| Did not come, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
-| did not come | Below an app, on its card and for a screen reader | The run did not bring it, because it stayed behind or was not known yet, and the person did not leave it out |
-| {n} left out | Counts below the apps | So many apps are in this state: the person left it out |
-| Left out, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
-| left out | Below an app, on its card and for a screen reader | The person left it out |
+| {n} turned off | Counts below the apps | So many apps are in this state: the person left it out |
+| Turned off, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
+| turned off | Below an app, on its card and for a screen reader | The person left it out |
 | {n} installed | Counts below the apps | So many apps are in this state: the run installed it, and nothing is left to do |
 | Installed, {n} | Title of a group in the list | So many apps have their place here, and each is in this state |
 | installed | Below an app, on its card and for a screen reader | The run installed it, and nothing is left to do |
@@ -741,15 +741,15 @@ table.
 | Install {name} | Tick of an app | With the tick a run installs the app |
 | Look for {name} | Tick of an app | With the tick a run looks for the app at its place on a network, and installs nothing |
 | Keep {name} in this setup | Tick of an app | No run installs the app. With the tick it stays in the setup |
-| {settings} {comes\|come} along | Line of the settings | The run brings these settings, and none of them wait for the person. Nobody knows of what day they are |
-| {settings} {comes\|come} back from the save of {day} | Line of the settings | The same, and the file says when it was saved. The day is that of the save. Its settings take the place of those of today |
+| Bring {settings} | Line of the settings | What the switch is about: the settings that this run brings, or all that it can bring while it brings none |
+| Off. The apps start fresh | Line of the settings | The switch is off, and no app of the setup is here yet |
+| Off. Your settings stay as they are | Line of the settings | The switch is off, and an app of the setup is already here |
 | Some settings of {name} come along | Line of the settings | The run brings a part of these settings and no others, and the rest waits for the person: their app is open, was never started, or has several versions here |
 | The settings of {name} wait for a start of {the app\|these apps} | Line of the settings | These apps have no folder for their settings before their first start, and they are not counted with those that come along |
 | Some settings of {name} wait for a start of {the app\|these apps} | Line of the settings | The same, and other settings of the app come along |
 | Start {it\|them} once, then set up again | Line of the settings | After one of these two |
 | Files for the app{\|s} that the setup calls {name} wait for a start of {the app\|these apps} | Line of the files of the setup | The setup writes files itself for an app that was never started here, and a run writes none of those before |
 | The others come along now | Line of the settings | After this, when a part of them is all that the run brings |
-| {settings} can come along | Line of the settings | The settings are off, and a run can bring them once they and their apps are ticked |
 | {settings} can’t come along | Line of the settings | The engine cannot bring them back, or their app does not come here, could not be checked, or waits for an answer |
 | No settings come along | Line of the settings | The person ticked settings, and the run brings none of them |
 | No settings are chosen | Line of the settings | The settings are on, and the person ticked none |
@@ -763,7 +763,7 @@ table.
 | {settings} {is\|are} ticked, but not in this run | Line of the settings | Their tick stands, and the lists of the run leave them out with their app |
 | {settings} {stays\|stay} off until you choose {it\|them} | Line of the settings | They can come, and they or their apps are not ticked |
 | Something to know about {settings}. “See them” says what. | Line of the settings | More than two of the sentences above are true, so this one stands for them. The list has the reason of each |
-| Settings are backed up first, and Undo brings them back | Line of the settings | Undo brings back everything that the run writes |
+| Yours are kept, so you can undo it | Line of the settings | Undo brings back everything that the run writes |
 | Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back. | Line of the settings | The same, and some of them are plain files, which the engine does not compare with the version of the app |
 | This setup writes {n} {file\|files} itself | Line of the files of the setup | So many files of the setup belong to no app |
 | It stays out, because the settings of an app go to the same place and come first | Line of the files of the setup | The setup writes one file itself, and the engine leaves its place to an app of the run |
@@ -771,7 +771,7 @@ table.
 | {name} stays out, because the settings of an app go to the same place and come first | Line of the files of the setup | The same, for one of several files. The note has its whole place |
 | {n} of them stay out, because the settings of an app go to the same place and come first | Line of the files of the setup | The same, for so many of them |
 | You can choose this once the settings are on | Line of the files of the setup | The settings are off, and the engine writes these files only with settings |
-| Settings are backed up first, and Undo brings them back | Line of the files of the setup | The files come without settings of apps, and Undo brings back what they replace |
+| Yours are kept, so you can undo it | Line of the files of the setup | The files come without settings of apps, and Undo brings back what they replace |
 | {n} {file\|files} of this setup {was\|were} left out | Line of the files of the setup | The run brought settings, and the person left the box of these files empty |
 | Some are for the app that the setup calls “{name}” | Line of the files of the setup | After this, when the setup names an app for a part of them |
 | To get {it\|them}, set up again and choose {it\|them} | Line of the files of the setup | Last |
@@ -831,22 +831,36 @@ table.
 | Bring back some settings | Buttons | The same, when the run brings only a part of the settings of each app |
 | Write the files | Buttons | A press only writes the files of the setup |
 | Look for {n} {app\|apps} | Buttons | A press only looks at the places of so many apps on a network |
-| Look again | Buttons | The look failed at an app, or found one open whose settings are to come |
-| Choose for {n} {app\|apps} | Buttons | So many apps need a choice and have no answer |
-| See them in one list | Buttons | More than one app needs a choice |
-| Look at {n} {licence\|licences} | Buttons | So many licences wait for a yes, and no app needs a choice |
+| Check again | Buttons | The look failed at an app, or found one open whose settings are to come |
+| Choose {n} {replacement\|replacements} | Buttons | So many apps need a choice and have no answer |
+| Start the choices again | Buttons | The person took or left something of a choice |
+| Let Endstate choose | Buttons | More than one app needs a choice |
+| Go through {n} {licence\|licences} | Buttons | So many licences wait for a yes, and no app needs a choice |
 | Look at {n} {app\|apps} | Buttons | So many apps from an unusual place wait for a tick. Nothing is known to be ready, and no app needs an answer |
 | About this save | Buttons | It leads to what the file is: when it was made, what it holds, where it is, and what a person can do with it |
 | Done | Buttons | Nothing is left to do or to choose here, or a run ended |
-| Go through {n} {choice\|choices} | Buttons | So many apps wait for an answer |
+| Later | Buttons | Apps wait for a choice, and the person can leave them for now |
 | Check it | Buttons | The engine can check this run |
-| Undo this setup | Buttons | The engine can take back what this run changed, or may have changed |
+| Undo | Buttons | The engine can take back what this run changed, or may have changed |
 | Undo the settings | Buttons | The engine can put back the settings of this run, and no app |
-| Try again | Left for you | One app failed |
-| Try {n} again | Left for you | So many apps failed |
-| Ask again | Left for you | One app got a no |
-| Ask {n} again | Left for you | So many apps got a no |
-| Show {n} more | Left for you | So many more apps are left for the person or did not come |
+| Try again | Left for you | Beside an app that failed, and beside settings that are not in and that another try can bring |
+| Ask again | Left for you | Beside an app that got a no |
+| Check again | Left for you | Beside an app that the person installs with the administrator password |
+| Put settings in | Left for you | Beside an app that has to start once before its settings can go in |
+| {name}: It was open, so its settings are not in yet. Close it first | Left for you | The app was open, so the engine left its settings as they are |
+| {name}: It was open, so some of its settings are not in yet. Close it first | Left for you | The same, and another part of them came |
+| {name}: Open it once and close it. Then put its settings in | Left for you | The app has no place for its settings before its first start |
+| {name}: Open it once and close it. Then put some of its settings in | Left for you | The same, and another part of them came |
+| {name}: Its settings are not in | Left for you | They were ticked, and nothing of them came. The reason comes next |
+| {name}: Some of its settings are not in | Left for you | The same, and another part of them came |
+| Close the app | Left for you | The reason: the app was open |
+| Endstate could not apply or verify this setting | Left for you | The reason: an app preference did not take its value |
+| Endstate could not write all the files | Left for you | The reason: the engine stopped at them |
+| Endstate put back what was there before | Left for you | After the reason, when the engine undid what it had begun |
+| Endstate could not put back what was there before, so look at them in the app | Left for you | After the reason, when the engine could not undo it |
+| Another part of this setup writes the same files | Left for you | The reason: the engine writes neither of the two |
+| Set up again and leave one of them out | Left for you | After this. The same again cannot help, so the row has no button for it |
+| Show {n} more for you | Buttons | So many more rows are left for the person |
 | The apps stay, and you can remove them in the Windows settings | Above the buttons after a run | On Windows: this run installed an app, and its undo is about the settings |
 | There is no undo for this. The apps stay, and you can remove them in the Windows settings. | Above the buttons after a run | On Windows: this run installed an app and brought no settings |
 | Nothing was installed, so there is nothing to undo | Above the buttons after a run | This run changed nothing |

@@ -50,6 +50,9 @@ const factsOf = (facts: MappingFacts | undefined): Partial<SetupOption> => ({
   todo: oneLine(facts?.do) || undefined, risk: oneLine(facts?.risk) || undefined,
 });
 
+/** The question of the engine for an app whose name is all that fits. It has no field for that. */
+const BY_NAME = /^Is this the app that you had\? */;
+
 /** What a person can choose for an app, and the question that it answers. */
 interface Question { group: 'replace' | 'licence' | 'self' | 'out'; choice: SetupChoice }
 
@@ -57,8 +60,11 @@ function questionOf(row: ApplyAction, name: string, saved: DestinationChoice | u
   const { mapping } = row;
   if (!mapping?.sourceId) return undefined;
   const code = mapping.reason ?? row.reason;
+  // The save has no package for it, so an offer of the app itself comes with the reason to ask.
+  const doubts = ({ sameApp, note: why }: { sameApp?: boolean; note?: string }) => code === 'no_package_identity' && !!sameApp && !!oneLine(why);
   const options: SetupOption[] = (mapping.suggestions ?? []).map((other) => ({
-    id: `${OTHER}${other.id}`, name: oneLine(other.name) || other.id, note: oneLine(other.note) || undefined,
+    id: `${OTHER}${other.id}`, name: oneLine(other.name) || other.id,
+    ...(doubts(other) ? { doubt: oneLine(oneLine(other.note).replace(BY_NAME, '')), ...(BY_NAME.test(oneLine(other.note)) ? { byName: true } : {}) } : { note: oneLine(other.note) || undefined }),
     ...factsOf(other.facts), ...(other.sameApp ? { same: true } : {}), ...(other.installed ? { here: true } : needsAdministrator(other.install) ? { administrator: true } : {}),
   }));
   const isLeftOut = !!saved && 'skip' in saved;
@@ -71,14 +77,15 @@ function questionOf(row: ApplyAction, name: string, saved: DestinationChoice | u
     return { group: 'licence', choice: { title: 'Not open source', options: [licence], chosen: isAllowed(saved, 'allowUnfree') ? ALLOW_LICENCE : null } };
   }
   if (code === 'excluded_by_profile' && options.length === 0) {
-    return { group: 'out', choice: { title: 'You left it out', options: [{ id: TAKE_BACK, name }], chosen: LEAVE_OUT } };
+    return { group: 'out', choice: { title: 'You turned it off', options: [{ id: TAKE_BACK, name }], chosen: LEAVE_OUT } };
   }
   const asks = hasPart || isLeftOut || !!taken || (row.status === 'skipped' && options.length > 0);
   if (!asks || options.length === 0) return undefined;
   const chosen = isLeftOut ? LEAVE_OUT : taken && options.some(({ id }) => id === taken) ? taken : isAllowed(saved, 'allowLossy') ? ALLOW_PART : null;
   const title = code === 'alternative_not_available' ? 'What you chose before is not there any more'
     : hasPart ? `Only part of it runs on ${system}`
-      : options.every(({ same }) => same) ? 'It’s the same app' : `It doesn’t run on ${system}`;
+      : options.some(({ byName }) => byName) ? (options.length === 1 ? 'Is this the app that you had?' : 'Is one of these the app that you had?')
+        : options.every(({ same }) => same) ? 'It’s the same app' : `It doesn’t run on ${system} by itself`;
   // While another choice stands, the engine does not say what the app itself would do here.
   const canTakeBack = chosen !== null && !hasPart;
   return { group: mapping.outcome === 'elsewhere' && chosen === null ? 'self' : 'replace', choice: { title, options, chosen, ...(canTakeBack ? { canTakeBack } : {}) } };
@@ -301,6 +308,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
       note: note.length > 0 ? note.join('\n') : undefined,
       ...(step ? { command: step.command, checksAgain: true } : {}),
       link: pageOf(row.manual?.launch),
+      ...(home === 'behind' && mapping?.outcome === 'not_needed' ? { needless: true } : {}),
       ...(isOnlyLookedFor(row) ? { looksFor: true } : {}),
       ...(also.length > 0 ? { also } : {}),
     };

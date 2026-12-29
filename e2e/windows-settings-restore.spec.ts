@@ -82,7 +82,7 @@ test('a chosen Windows setting reaches the engine by full ID and its results hav
   // The smallest window: every button of the setup and of its result stays in sight.
   await page.setViewportSize({ width: 800, height: 600 });
   await openSetupOf(page);
-  await expect(page.getByText('The settings of 1 app and 2 Windows settings can come along')).toBeVisible();
+  await expect(page.getByText('Bring settings for 1 app and 2 Windows settings')).toBeVisible();
 
   await bringSettings(page);
   // The settings of an app come with the choice. Settings that change this computer itself wait for a tick.

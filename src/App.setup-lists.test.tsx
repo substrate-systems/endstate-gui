@@ -5,6 +5,7 @@ import {
   engine, finished, installSetup, inOwn, inSettings, isLook, isRun, listOf, looked, openSetup, ownSwitch, removeSetup, settingsTicks, showList, startButton, switchSettingsOn, tick, tickSettings, ticks,
   type User,
 } from './test/setup-app';
+import { rowOf } from './test/setup-flow';
 import { cleanup, screen, waitFor, within } from './test/test-utils';
 import { FILE_CHANGED } from './lib/setup-look';
 import type { ApplyAction, RestoreEntryRow } from './types';
@@ -62,8 +63,7 @@ describe('what a run of a setup gets', () => {
       modules: [{ id: 'apps.editor', name: 'Editor settings', owners: ['editor'] }],
     }, { file: JSON.stringify({ apps: [{ ID: 'editor' }, { Id: 'editor' }, { id: 'notes' }] }) });
     const user = await openSetup(App);
-    await showList(user);
-    expect(screen.getByRole('button', { name: /^Editor settings, / }).closest('li')).toHaveTextContent('Goes with “Editor”');
+    expect(rowOf('Editor settings')).toHaveTextContent('Goes with “Editor”');
     await tick(user, 'Editor');
     expect(listOf(await finish(user), '--only')).toEqual(['notes']);
   });
@@ -139,10 +139,10 @@ describe('what a run of a setup gets', () => {
     });
     const user = await openSetup(App);
     await switchSettingsOn(user);
-    expect(screen.getByText(/Settings are backed up first, and Undo brings them back\.$/)).toBeVisible();
+    expect(screen.getByText(/Yours are kept, so you can undo it$/)).toBeVisible();
     await tickSettings(user, 'Shell');
     await shows(user, OTHER);
-    expect(screen.getByText(/Settings are backed up first\. Undo does not bring back everything\. “See them” says what\.$/)).toBeVisible();
+    expect(screen.getByText(/Settings are backed up first\. Undo does not bring back everything\. “See them” says what$/)).toBeVisible();
     await inSettings(user, (dialog) => expect(within(dialog).getByRole('group', { name: 'Also part of these settings' })).toHaveTextContent('Home Manager'));
     const looks = engine.runs.filter(isLook).length;
     await finish(user);
@@ -169,13 +169,13 @@ describe('what a run of a setup gets', () => {
     });
     const user = await openSetup(App);
     await switchSettingsOn(user);
-    expect(screen.getByText('The settings of 4 apps come along')).toBeVisible();
+    expect(screen.getByText('Bring settings for 4 apps')).toBeVisible();
     await tick(user, 'paint');
     // It names every module of a Winget package, and all of them go out with their app.
     await tick(user, 'tool');
     await user.click(screen.getByRole('switch', { name: 'Bring the settings' }));
     await switchSettingsOn(user);
-    expect(screen.getByText('The settings of 1 app come along')).toHaveTextContent('The settings of 1 app are ticked, but not in this run.');
+    expect(screen.getByText('Bring settings for 1 app')).toHaveTextContent('The settings of 1 app are ticked, but not in this run.');
     await inSettings(user, (dialog) => expect(within(dialog).getByRole('checkbox', { name: /^Shared\s*Not in this run$/ })).toBeChecked());
     expect(listOf(await finish(user), '--restore-filter')).toEqual(['apps.browser', 'apps.shared']);
     expect(notBack()).toEqual(['Settings of Shared did not come back, because its app was not in this run. To bring them back, set up again with every app.']);
@@ -190,7 +190,7 @@ describe('what a run of a setup gets', () => {
     engine.setup.apps[1] = app('tool', { status: 'present' });
     await press(user);
     await looksAgain(user, 'Back to your choices');
-    expect(screen.getByText('The settings of 1 app come along')).toHaveTextContent('The settings of 1 app are ticked, but not in this run.');
+    expect(screen.getByText('Bring settings for 1 app')).toHaveTextContent('The settings of 1 app are ticked, but not in this run.');
     expect(listOf(await finish(user), '--restore-filter')).toEqual(['apps.browser', 'apps.tool']);
     expect(notBack()).toEqual(['Settings of Tool did not come back, because you left that app out. To bring them back, set up again with it.']);
   });
@@ -270,8 +270,8 @@ describe('what a run of a setup gets', () => {
       modules: [{ id: 'apps.browser', name: 'Browser', owners: ['browser'] }, { id: 'desktop.clock', name: 'Clock settings', fails: 'settings_strategy_unavailable' }],
     });
     const user = await openSetup(App);
-    expect(screen.getByText('The settings of 1 app can come along')).toBeVisible();
-    expect(screen.getByText(/can’t come along\. “See them” says why\.$/)).toBeVisible();
+    expect(screen.getByText('Bring settings for 1 app')).toBeVisible();
+    expect(screen.getByText(/can’t come along\. “See them” says why$/)).toBeVisible();
     await switchSettingsOn(user);
     expect(await settingsTicks(user, 'Clock')).toEqual(['none']);
     await inSettings(user, (dialog) => expect(within(dialog).getByTestId('config-module-selector-desktop')).toHaveTextContent(/Clock.+/));
@@ -345,15 +345,17 @@ describe('what a run of a setup gets', () => {
   }, 20_000);
 
   it('changes only the ticks of the rows that are in view', async () => {
-    installSetup({ apps: [app('browser'), app('browser tool'), app('chat'), app('player', { otherSource: 'https://packages.example' })] });
+    // A few apps are all in sight, so the search is there only for many.
+    const others = Array.from({ length: 16 }, (_, at) => app(`tool${at}`));
+    installSetup({ apps: [app('browser'), app('browser tool'), app('chat'), app('player', { otherSource: 'https://packages.example' }), ...others] });
     const user = await openSetup(App);
     await showList(user);
     await user.type(screen.getByRole('searchbox'), 'browser');
-    await user.click(screen.getByRole('button', { name: 'Leave all out' }));
+    await user.click(screen.getByRole('button', { name: 'Turn all off' }));
     await user.clear(screen.getByRole('searchbox'));
     expect(await ticks(user, 'browser', 'browser tool', 'chat', 'player')).toEqual(['off', 'off', 'on', 'off']);
     // An app from an unusual place never gets its tick from a button for all.
-    await user.click(screen.getByRole('button', { name: 'Tick all' }));
+    await user.click(screen.getByRole('button', { name: 'Turn all on' }));
     expect(await ticks(user, 'browser', 'browser tool', 'chat', 'player')).toEqual(['on', 'on', 'on', 'off']);
   });
 
@@ -388,7 +390,8 @@ describe('what a run of a setup gets', () => {
         else if (what === 1) await inSettings(user, (dialog) => one(within(dialog).queryAllByRole('checkbox')));
         else { await showList(user); await one(screen.getAllByRole('checkbox')); }
         await looked();
-        if (!startButton().hasAttribute('disabled') && random(2)) {
+        // With nothing turned on there is no such button.
+        if (screen.queryByTestId('setup-flow-apply')?.hasAttribute('disabled') === false && random(2)) {
           await press(user);
           await waitFor(() => expect(screen.queryByRole('group', { name: 'The result' }) ?? screen.queryByText('The setup is ready to look at')).toBeTruthy());
           const run = engine.runs[engine.runs.length - 1];

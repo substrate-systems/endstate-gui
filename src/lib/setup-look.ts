@@ -44,7 +44,7 @@ export interface SetupFile {
   runningOnUnix: boolean;
 }
 
-const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, unread, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
+export const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, unread, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
   ({ manifestHash, networkPaths, cannotCome, staying, unread, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix });
 
 /** The engine's answer to a look, with one row in `actions` for each app. */

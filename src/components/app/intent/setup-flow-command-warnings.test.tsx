@@ -111,7 +111,7 @@ describe('SetupFlow command warnings', () => {
 
     await tick('Git (Chocolatey)');
     expect(screen.getByText(lineOf(previewWarning))).toBeVisible();
-    expect(counts()).toEqual(['1 ready', '1 already here', '1 left out']);
+    expect(counts()).toEqual(['1 ready', '1 already here', '1 turned off']);
 
     await install();
     expect(onApply).toHaveBeenCalledWith(mockProfile, {
@@ -157,7 +157,7 @@ describe('SetupFlow command warnings', () => {
 
     // Neither the files of the setup nor the settings of the app have a tick.
     await bringSettings();
-    await openPart(/settings of 1 app/);
+    await openPart(/settings for 1 app/);
     await userEvent.click(screen.getByRole('checkbox', { name: /^Demo/ }));
     await closeDialog();
     expect(screen.getByRole('switch', { name: 'Write the files of the setup' })).not.toBeChecked();
@@ -237,9 +237,9 @@ describe('SetupFlow command warnings', () => {
 
     await install();
 
-    expect(await screen.findByText('1 didn’t install')).toBeVisible();
-    expect(counts()).toEqual(['1 didn’t install', '1 installed', '1 already here']);
-    expect(screen.getByRole('list', { name: 'Left for you' })).toHaveTextContent('Git (Chocolatey)');
+    expect(await screen.findByText('1 thing is left for you')).toBeVisible();
+    expect(counts()).toEqual(['1 installed', '1 already here', '1 didn’t install']);
+    expect(screen.getByRole('region', { name: 'Left for you' })).toHaveTextContent('Git (Chocolatey)');
     expect(screen.getByText(lineOf(partialWarning), { exact: true })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

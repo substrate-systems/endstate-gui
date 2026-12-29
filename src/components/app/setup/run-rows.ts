@@ -115,7 +115,9 @@ const BESIDE_AN_APP = 'The settings of an app of this setup go to the same place
 const BESIDE_THE_SETUP = 'Another part of this setup writes to the same place, and Endstate writes neither.';
 /** A line about what did not come back has the words of this warning already. */
 export const isToldAsLoss = (warning: CommandWarning, left: readonly StayedOut[], ranModules: readonly string[]): boolean =>
-  left.length > 0 && (isHeldBack(warning, ranModules) || (isBesideAnApp(warning) && left.some(({ places }) => !!warning.target && places?.includes(warning.target))));
+  left.length > 0 && (isHeldBack(warning, ranModules)
+    || (warning.code === 'app_running' && left.some(({ waits, of = [] }) => waits === 'close' && of.some(({ module }) => isOf(module)({ moduleId: warning.moduleId }))))
+    || (isBesideAnApp(warning) && left.some(({ places }) => !!warning.target && places?.includes(warning.target))));
 
 /**
  * What stays in the save of the settings that this run was about. The others had their reason on screen before it.
@@ -154,6 +156,12 @@ export interface StayedOut {
   isOwn?: boolean;
   /** The engine did not say how they ended. */
   isUnsure?: boolean;
+  /** Nothing failed. They come after the person opened the app once, or closed it. */
+  waits?: 'start' | 'close';
+  /** The run began with them and failed, so the same again can work. */
+  failed?: boolean;
+  /** For each of the names: its settings, and the rows of its app. Absent for what no app of the setup has. */
+  of?: Array<{ module: string; owners: readonly string[] }>;
 }
 
 const AGAIN = 'Set up again to try once more.';
@@ -161,6 +169,8 @@ const AGAIN = 'Set up again to try once more.';
 const FIRST_START_OF_ALL = 'Their settings can come back only after a start of these apps. Start them once, then set up again.';
 /** For files, because a save that lacks one or has a damaged one fails each time. */
 const AGAIN_OR_OTHER = `${AGAIN} If that does not help, use another save.`;
+/** How a sentence ends that sends the person to a second try, the longest first. */
+export const TRY_AGAIN_ENDS: readonly string[] = [AGAIN_OR_OTHER, AGAIN];
 const UNSAID = 'Endstate did not say why.';
 /** The engine has no reason for them, so their files say why. */
 const isByFile = (row: SettingRow): boolean => isPlainSet(row) && row.status === 'failed' && !row.reason;
@@ -206,7 +216,7 @@ export function stayedOut({ settings: rows, boxes }: Pick<SetupScreen, 'settings
   const groups = new Map<string, StayedOut>();
   /** What the names of each group stand for. Two files can have one name. */
   const idsOf = new Map<string, string[]>();
-  const add = (name: string, { files, says, place, ...rest }: Omit<StayedOut, 'names' | 'files' | 'says' | 'places'> & { files?: LostFiles; says?: string[]; place?: string }, id = name) => {
+  const add = (name: string, { files, says, place, of, ...rest }: Omit<StayedOut, 'names' | 'files' | 'says' | 'places' | 'of'> & { files?: LostFiles; says?: string[]; place?: string; of?: { module: string; owners: readonly string[] } }, id = name) => {
     const key = keyOf({ ...rest, ...(files && { files: [files] }) });
     const group: StayedOut = groups.get(key) ?? { names: [], ...rest, ...(files && { files: [] }) };
     const ids = idsOf.get(key) ?? [];
@@ -214,6 +224,7 @@ export function stayedOut({ settings: rows, boxes }: Pick<SetupScreen, 'settings
     if (!ids.includes(id)) {
       ids.push(id);
       group.names.push(name);
+      if (of) (group.of ??= []).push(of);
       if (files) group.files!.push(files);
     }
     // Sets of one app can share a line, and each has words of its own.
@@ -232,8 +243,9 @@ export function stayedOut({ settings: rows, boxes }: Pick<SetupScreen, 'settings
     const ofFiles = appEvents.flatMap((event) => (event.restoreStatus === 'failed' && event.configSet === row.configSetId && event.said && isOf(row.moduleId)({ moduleId: event.module }) ? oneLine(event.said) : []));
     return ofFiles.length > 0 ? ofFiles : [row.reason === 'staging_validation_failed' && row.configSetId !== 'legacy' ? causeIn(row.message) : ''].filter(Boolean);
   };
-  const addLost = (name: string, row: SettingRow, rest: { isPart: boolean; isOwn?: boolean }, owners: readonly string[] = [], told: readonly SettingRow[] = []) => {
+  const addLost = (name: string, row: SettingRow, { isPart, isOwn }: { isPart: boolean; isOwn?: boolean }, owners: readonly string[] = [], told: readonly SettingRow[] = []) => {
     const isHere = owners.some((owner) => here.has(owner));
+    const rest = { isPart, ...(isOwn ? { isOwn } : { of: { module: row.moduleId, owners } }) };
     if (row.status === 'skipped' && needsApp(row.reason) && !isHere && owners.some((owner) => failed.has(owner))) add(name, { ...rest, misses: 'install' });
     else if (row.status === 'skipped' && (NO_APP.has(row.reason) || (isHere && row.reason === 'app_not_in_setup')) && causeSaid(row.reason, row.message) === undefined) add(name, { ...rest, misses: isHere ? 'place' : 'app' });
     else if (!hasEnded(row)) add(name, { ...rest, isPart: false, isUnsure: true });
@@ -244,7 +256,8 @@ export function stayedOut({ settings: rows, boxes }: Pick<SetupScreen, 'settings
       add(name, { ...rest, why: `${reasonText(row.reason, row.message)} Set up again and choose another version.` });
     } else {
       const says = saysOfSet(row);
-      add(name, { ...rest, why: whyLost(row, says.length > 0), says });
+      const waits = row.status !== 'skipped' || dryRun ? undefined : START_REASONS.has(row.reason) ? 'start' : row.reason === 'app_running' ? 'close' : undefined;
+      add(name, { ...rest, why: whyLost(row, says.length > 0), says, ...(waits ? { waits } : LOST.has(row.status) && !dryRun ? { failed: true } : {}) });
     }
   };
   const said = new Set<string>();
@@ -314,8 +327,8 @@ function nameAmong(event: AppEvent, all: readonly AppEvent[]): string {
 
 export const shownNames = (names: readonly string[]): string => (names.length > 2 ? `${names[0]} and ${names.length - 1} others` : names.join(' and '));
 /** The same reason, whatever the names. */
-const keyOf = ({ isPart, needs, misses, why, files, isFiles, isOwn, isUnsure }: Omit<StayedOut, 'names'>): string =>
-  JSON.stringify([isPart, needs, misses, why, files?.map(({ missing, unwritten }) => [missing.length > 0, unwritten.length > 0])[0], isFiles, isOwn, isUnsure]);
+const keyOf = ({ isPart, needs, misses, why, files, isFiles, isOwn, isUnsure, waits, failed }: Omit<StayedOut, 'names' | 'of'>): string =>
+  JSON.stringify([isPart, needs, misses, why, files?.map(({ missing, unwritten }) => [missing.length > 0, unwritten.length > 0])[0], isFiles, isOwn, isUnsure, waits, failed]);
 /** The app is on this computer after the run. */
 // nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
 const IS_HERE: ReadonlySet<AppRow['group']> = new Set(['installed', 'here', 'restart', 'flawed']);

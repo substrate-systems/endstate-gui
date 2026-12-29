@@ -95,23 +95,40 @@ export async function openSave(session, card = null) {
 // The button that installs, or null when there is nothing to do.
 export const installButton = (session) => session.findBy(`${HELPERS} return all('[data-testid=setup-flow-apply]').find(free) ?? null;`);
 
-// The list of the apps: each group with its title, and each app with all that its row says. `spoken` is its name and where
-// it stands for a screen reader. An app with an answered question stays in the group of the question, wherever it stands.
+// The apps with their counts, and each count with its page: the title, and each app with all that its row says. `spoken` is
+// its name and where it stands for a screen reader.
 export async function readList(session, label) {
-  if (!(await namesOf(session, '[aria-pressed=true]')).includes('List')) await press(session, 'List');
-  return session.read(`${HELPERS}
-    const legend = document.querySelector('[role=group][aria-label="' + arguments[0] + '"]');
-    return {
-      groups: all('[data-tray] section[aria-label]').map((section) => ({
-        title: section.getAttribute('aria-label'),
-        rows: all('li', section).map((row) => {
-          const name = flat(row.querySelector('[data-app]').innerText);
-          return { key: row.querySelector('[data-app]').dataset.app, name, spoken: named(row.querySelector('[data-app]')), says: flat(row.innerText).replace(name, '').trim() };
-        }),
-      })),
-      counts: legend ? all('b', legend).map((count) => Number(count.textContent)) : [],
-      words: legend ? flat(legend.innerText) : '',
-    };`, label);
+  if (!(await namesOf(session, '[aria-pressed=true]')).includes('Icons')) await press(session, 'Icons');
+  const legend = `[role=group][aria-label="${label}"]`;
+  const counted = await session.read(`${HELPERS}
+    const legend = document.querySelector(arguments[0]);
+    return { counts: legend ? all('b', legend).map((count) => Number(count.textContent)) : [], words: legend ? flat(legend.innerText) : '' };`, legend);
+  const groups = [];
+  if (counted.counts.length === 0) return { groups, ...counted };
+
+  // A count marks its apps, and the line below the heading then has the way to its page. What is turned off has none.
+  const WAY = /^See (?!them: )/;
+  for (const count of await namesOf(session, `${legend} button`)) {
+    await press(session, count, { selector: `${legend} button` });
+    if ((await namesOf(session, 'button')).some((name) => WAY.test(name))) break;
+  }
+  await press(session, WAY);
+  const chips = '[role=group][aria-label="What to show"] button';
+  await waitUntil('the page of a count', async () => (await namesOf(session, chips)).length > 0);
+  for (const chip of await namesOf(session, chips)) {
+    if (/left for you$/.test(chip)) continue;
+    await press(session, chip, { selector: chips });
+    groups.push(await session.read(`${HELPERS} return {
+      title: named(all('h1')[0]),
+      rows: all('[data-tray] li').map((row) => {
+        const app = row.querySelector('[data-app]');
+        const name = flat(app.innerText);
+        return { key: app.dataset.app, name, spoken: named(app), says: flat(row.innerText).replace(name, '').trim() };
+      }),
+    };`));
+  }
+  await press(session, 'Done');
+  return { groups, ...counted };
 }
 
 export const isOn = async (session, words) => session.read(`${HELPERS}
@@ -133,12 +150,12 @@ export async function readSettings(session) {
   return rows;
 }
 
-// The name of a program stands in quotation marks, because a setup can write any text there.
-const QUESTION = /^(?:What replaces|Install part of|Install|Accept the licence of) “(.+)”\?$/;
+const QUESTION = /^(?:What should replace|Install part of|Install|Use .+ instead of|Is this the) (.+?)(?: that you had)?\?$/;
 
-// Goes through the questions one by one. `answerFor(name)` gives the name of an option as a RegExp, 'leave out', or
-// nothing for "Decide later". Returns each question for `questionProblems`.
+// Goes through the questions one by one. `answerFor(name)` gives the name of an option as a RegExp, 'leave out', or nothing
+// to go back to the apps without an answer. Returns each question for `questionProblems`.
 export async function answerQuestions(session, start, answerFor) {
+  const OPTIONS = '[data-option]';
   const asked = [];
   await press(session, start);
   let last;
@@ -150,19 +167,16 @@ export async function answerQuestions(session, start, answerFor) {
     const name = QUESTION.exec(heading)?.[1];
     if (!name) break;
     last = heading;
-    const options = await session.read(`${HELPERS} return all('[role=radio]').map((one) => ({ name: named(one), marked: one.getAttribute('aria-checked') === 'true', says: flat(one.closest('label')?.innerText) }));`);
+    const options = await session.read(`${HELPERS} return all(arguments[0]).map((one) => ({ name: named(one), marked: one.getAttribute('aria-pressed') === 'true', says: flat(one.innerText) }));`, OPTIONS);
     const answer = answerFor(name);
     const taken = answer instanceof RegExp ? options.find((option) => answer.test(option.name)) : undefined;
-    asked.push({ name, licence: heading.startsWith('Accept the licence'), marked: options.filter(({ marked }) => marked).map((option) => option.name), says: taken?.says ?? '' });
+    asked.push({ name, licence: options.some(({ says }) => /licence/.test(says)), marked: options.filter(({ marked }) => marked).map((option) => option.name), says: taken?.says ?? '' });
     if (!answer) {
-      await press(session, 'Decide later');
-    } else if (answer === 'leave out') {
-      await press(session, 'Leave it out');
-    } else {
-      if (!taken) throw new Error(`no option ${answer} for ${name}. The page has: ${options.map((option) => option.name).join(', ')}`);
-      await press(session, taken.name, { selector: '[role=radio]' });
-      await press(session, /^(Use |Accept the licence and install$)/);
+      while (QUESTION.test(await headingOf(session))) await press(session, /^(Previous|Overview)$/);
+      break;
     }
+    if (answer !== 'leave out' && !taken) throw new Error(`no option ${answer} for ${name}. The page has: ${options.map((option) => option.name).join(', ')}`);
+    await press(session, answer === 'leave out' ? 'Don’t install' : taken.name, { selector: answer === 'leave out' ? BUTTONS : OPTIONS });
   }
   await lookedAgain(session);
   return asked;
@@ -182,7 +196,7 @@ export async function checkSetup(session) {
   return waitUntil('the result of the check', () => session.read(`${HELPERS} return flat(all('section[aria-label="Check of this setup"]')[0]?.innerText);`), { timeoutMs: 5 * MINUTE, intervalMs: 1000 });
 }
 
-// Presses one of the two buttons for an undo, "Undo changes" on the page "Set up from what?" or "Undo this setup" on a
+// Presses one of the two buttons for an undo, "Undo changes" on the page "Set up from what?" or "Undo" on a
 // result, and goes through to that page. A setup with nothing to put back can be in the way of the newest one that has
 // something: the app then offers "Go on", which passes it. Returns the title of the end.
 export async function undo(session, button) {
@@ -196,7 +210,7 @@ export async function undo(session, button) {
     if (!go) throw new Error(`the app offers no undo: ${(await session.pageText()).slice(0, 1500)}`);
     await press(session, go);
   } while (go === 'Go on');
-  const end = await waitForHeading(session, /^Undo finished$|^Partly undone$|^Nothing |^Undo ran into/, { timeoutMs: 20 * MINUTE });
+  const end = await waitForHeading(session, /^Back to how it was$|^Partly undone$|^Nothing |^Undo ran into/, { timeoutMs: 20 * MINUTE });
   console.log(`    the screen: ${end}`);
   await press(session, /^(Done|Leave it)$/);
   return end;

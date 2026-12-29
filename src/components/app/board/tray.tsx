@@ -33,7 +33,7 @@ interface TileProps {
   y: number;
   /** The app only shows: a card has nothing to say yet. */
   still?: boolean;
-  onOpen: (key: string) => void;
+  onOpen?: (key: string) => void;
 }
 
 /** Each event of the engine makes the items anew, and most of them say what they said before. */
@@ -51,10 +51,11 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, x, y, st
       data-look={item.look}
       data-tip={label ? undefined : [item.name, item.iconNote].filter(Boolean).join(' · ')}
       aria-label={item.spoken}
-      aria-haspopup={still ? undefined : 'dialog'}
+      aria-haspopup={still || !onOpen ? undefined : 'dialog'}
+      aria-disabled={(!still && !onOpen) || undefined}
       tabIndex={stop ? 0 : -1}
       disabled={still || (dim && !chosen)}
-      onClick={() => onOpen(item.key)}
+      onClick={onOpen && (() => onOpen(item.key))}
       className={cn(
         'group/tile absolute left-0 top-0 flex origin-top-left flex-col items-center rounded-[24%] transition-opacity duration-touch motion-reduce:transition-none',
         FOCUS,
@@ -75,9 +76,11 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, x, y, st
 
 interface CellProps extends Pick<TileProps, 'item' | 'stop' | 'chosen' | 'onOpen'> {
   onTick?: (key: string) => void;
+  /** Endstate looks again, so no tick takes a press. */
+  busy?: boolean;
 }
 
-const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick }: CellProps) {
+const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick, busy }: CellProps) {
   return (
     <div className="relative min-w-0">
       {/* eslint-disable-next-line react/forbid-elements -- one cell of the app list with its own arrow keys; no primitive has this shape */}
@@ -89,7 +92,7 @@ const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick }: CellProp
         aria-label={item.spoken}
         aria-haspopup="dialog"
         tabIndex={stop ? 0 : -1}
-        onClick={() => onOpen(item.key)}
+        onClick={() => onOpen?.(item.key)}
         className={cn('flex h-full w-full min-w-0 flex-col items-center rounded-2xl px-1.5 pb-2.5 pt-3 transition-colors hover:bg-foreground/[0.06]', FOCUS, chosen && 'bg-foreground/10')}
       >
         <Picture item={item} size={56} />
@@ -103,12 +106,13 @@ const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick }: CellProp
           role="checkbox"
           aria-checked={item.tick.on}
           aria-label={item.tick.label}
+          aria-disabled={busy || undefined}
           data-tick={item.key}
           tabIndex={stop ? 0 : -1}
           onClick={() => onTick(item.key)}
           className={cn(
             // Larger than the drawn circle, so that a finger or an unsteady pointer hits it.
-            'absolute left-1/2 top-0.5 ml-3.5 flex h-7 w-7 items-center justify-center rounded-full',
+            'absolute left-1/2 top-0.5 ml-3.5 flex h-7 w-7 items-center justify-center rounded-full aria-disabled:opacity-50',
             FOCUS,
           )}
         >
@@ -308,7 +312,8 @@ interface AppsProps {
   /** The keys that the filter and the search let through, or null for all. */
   shown: ReadonlySet<string> | null;
   openKey: string | null;
-  onOpen: (key: string) => void;
+  /** Absent where an app only shows. */
+  onOpen?: (key: string) => void;
   /** The apps only show, and this many have a place. It is more than there are while others can still come. */
   slots?: number;
   /** All of them are in sight, however small. */
@@ -328,6 +333,9 @@ const LABEL = 104;
 const NAME_HEIGHT = 45;
 const NOTE_HEIGHT = 34;
 
+/** So few apps that each one has its name in sight, and nobody has to search. */
+export const isFew = (count: number, small: boolean): boolean => count <= (small ? NAMED_SMALL : NAMED);
+
 interface TrayInput {
   /** What each app is called through all steps. */
   names: readonly string[];
@@ -346,7 +354,7 @@ interface TrayInput {
 export function useTray({ names, looks, turns, slots, dense, room, hasNotes = false }: TrayInput) {
   const { width, height: free, small, page } = useRoom();
   const height = room ?? free;
-  const named = slots === undefined && names.length <= (small ? NAMED_SMALL : NAMED);
+  const named = slots === undefined && isFew(names.length, small);
   const above = small ? 16 : 22;
   // The frame and the space inside it.
   const inside = height - (small ? 36 : 48);
@@ -412,9 +420,10 @@ interface AppListProps {
   openKey: string | null;
   onOpen: (key: string) => void;
   onTick?: (key: string) => void;
+  busy?: boolean;
 }
 
-export function AppList({ groups, openKey, onOpen, onTick }: AppListProps) {
+export function AppList({ groups, openKey, onOpen, onTick, busy }: AppListProps) {
   const { height } = useRoom();
   return (
     <AppArea reachable={groups.flatMap((group) => group.items)} openKey={openKey} atMost={height - 4}>
@@ -425,11 +434,11 @@ export function AppList({ groups, openKey, onOpen, onTick }: AppListProps) {
               <div className="mb-1 flex min-h-8 items-center justify-between gap-3 px-1.5">
                 <h2 className="text-[15px] font-semibold tabular-nums">{group.title}</h2>
                 {group.all && (
-                  <Button variant="ghost" size="sm" className="h-8 text-muted-foreground" onClick={group.all.onPress}>{group.all.label}</Button>
+                  <Button variant="ghost" size="sm" className="h-8 text-muted-foreground" onClick={(event) => { if (event.detail < 2) group.all!.onPress(); }}>{group.all.label}</Button>
                 )}
               </div>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5">
-                {group.items.map((item) => <Cell key={item.key} item={item} stop={item.key === stop} chosen={item.key === openKey} onOpen={onOpen} onTick={onTick} />)}
+                {group.items.map((item) => <Cell key={item.key} item={item} stop={item.key === stop} chosen={item.key === openKey} onOpen={onOpen} onTick={onTick} busy={busy} />)}
               </div>
             </section>
           ))}

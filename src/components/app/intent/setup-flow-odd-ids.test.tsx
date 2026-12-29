@@ -52,7 +52,12 @@ describe('an ID that is also the name of something else', () => {
     await install();
     expect(await screen.findByRole('group', { name: 'The result' })).toBeInTheDocument();
     // Settings that came need no sentence of their own. All others are named.
-    if (status !== 'restored') expect(document.body.textContent).toContain(moduleName('apps.constructor'));
+    if (status !== 'restored') {
+      const more = screen.queryByRole('button', { name: /more for you$/ });
+      if (more) await userEvent.click(more);
+      expect(document.body.textContent).toMatch(/App constructor|Constructor/);
+      if (more) await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    }
     for (const part of screen.getAllByRole('button', { name: /^See them: / }).map((button) => button.getAttribute('aria-label')!)) {
       await userEvent.click(screen.getByRole('button', { name: part }));
       expect(screen.getByRole('dialog').textContent).not.toMatch(/native code|\[object|function /);

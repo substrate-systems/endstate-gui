@@ -11,7 +11,7 @@ vi.mock('./lib/engine-exec', async () => (await import('./test/setup-app')).mock
 
 import App from './App';
 
-const NEITHER = /Notes and Paint write to the same place, so neither comes along\. Leave one out\./;
+const NEITHER = /Notes and Paint write to the same place, so neither comes along\. Leave one out/;
 const line = () => screen.getByRole('button', { name: /^See them: (?!This setup )/ }).getAttribute('aria-label');
 const install = (rest = {}) => installSetup({
   apps: ['Notes', 'Paint'].map((name) => ({ id: name.toLowerCase(), ref: `org.example.${name}`, name, driver: 'flatpak', status: 'to_install' })),
@@ -43,7 +43,7 @@ it('brings the other one as soon as one is left out, and the run does the same',
   await switchSettingsOn(user);
   await tickSettings(user, 'Paint');
 
-  await waitFor(() => expect(line()).toBe('See them: The settings of 1 app come along'));
+  await waitFor(() => expect(line()).toBe('See them: Bring settings for 1 app'));
   expect(screen.queryByText(NEITHER)).toBeNull();
   await user.click(startButton());
   await finished();
@@ -57,7 +57,7 @@ it('looks again when a tick brings an app whose settings write to the place of o
   const user = await openSetup(App);
   await tick(user, 'Paint');
   await switchSettingsOn(user);
-  expect(line()).toBe('See them: The settings of 1 app come along');
+  expect(line()).toBe('See them: Bring settings for 1 app');
   const looks = engine.runs.filter(isLook).length;
   await tick(user, 'Paint');
 
@@ -73,6 +73,6 @@ it('says that the setup itself writes there when no other settings do', async ()
   const user = await openSetup(App);
   await switchSettingsOn(user);
 
-  expect(line()).toBe('See them: The settings of 1 app come along');
+  expect(line()).toBe('See them: Bring settings for 1 app');
   expect(screen.getByText(/The settings of Notes stay as they are, because this setup writes to the same place itself\./)).toBeVisible();
 });

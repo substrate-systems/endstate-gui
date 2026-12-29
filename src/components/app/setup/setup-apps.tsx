@@ -1,80 +1,120 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Pill } from '@/components/ui/pill';
-import { Legend, StepHeading, Tools, type View } from '../board/parts';
+import { HEAD_PILL, KindChips, Legend, StepHeading, Tools, type Kind, type View } from '../board/parts';
 import { useRoom } from '../board/room';
-import { AppIcons } from '../board/tray';
+import { AppIcons, AppList, isFew } from '../board/tray';
 import { PARTS_TITLE } from '@/lib/app-part';
-import type { BoardItem } from '../board/item';
-import { appDifferences, boardItem, GROUP_IDS, groupTitle, legendOf, listOrder, placeOf, trayOrder, type SetupGroup, type SetupRow } from './rows';
+import type { BoardGroup, BoardItem } from '../board/item';
+import { appCount, appDifferences, boardItem, groupTitle, legendOf, listItem, listOrder, LIST_ORDER, placeOf, trayOrder, type SetupGroup, type SetupRow } from './rows';
 import { SetupCard } from './setup-card';
-import { SetupList, type SetupListGroup } from './setup-list';
 import { ProgressLine } from './progress-line';
 
 /** What a count is about, and what a press leads to. Each is true before a run and after it. */
-const ABOUT: Partial<Record<SetupGroup, { text: (system: string) => string; press?: string }>> = {
-  here: { text: () => 'This computer has them already. They stay as they are.' },
-  look: { text: () => 'They come from an unusual place. None comes without your tick.', press: 'See where they come from' },
-  unchecked: { text: () => 'Endstate could not look at these. The setup tries them all the same.', press: 'See why' },
-  replace: { text: () => 'None of these comes before you choose what to install', press: 'See the options' },
-  licence: { text: () => 'They aren’t open source. You accept each licence yourself.', press: 'See the licences' },
+export const ABOUT: Partial<Record<SetupGroup, { text: (system: string) => string; press?: string }>> = {
+  here: { text: () => 'This computer has them already. They stay as they are' },
+  look: { text: () => 'They come from an unusual place. None comes without your tick', press: 'See where they come from' },
+  unchecked: { text: () => 'Endstate could not look at these. The setup tries them all the same', press: 'See why' },
+  replace: { text: (system) => `They don’t run on ${system} as they are. Pick what replaces each one` },
+  licence: { text: () => 'They aren’t open source. You accept each licence yourself', press: 'See the licences' },
   setup: { text: () => 'Something has to be set up once on this computer before these can come' },
-  self: { text: () => 'Endstate can’t install these by itself', press: 'See how' },
-  behind: { text: (system) => `They aren’t for ${system}, or it doesn’t need them`, press: 'See why' },
+  self: { text: () => 'Endstate can’t install these. It shows you where to get them', press: 'See how to get them' },
+  behind: { text: (system) => `${system} doesn’t need them, or there is no match`, press: 'See why' },
   unknown: { text: () => 'Endstate can’t install these, and does not know what replaces them', press: 'See why' },
-  absent: { text: () => 'This run did not bring them', press: 'See why' },
-  failed: { text: () => 'Something went wrong with each of them', press: 'See why' },
-  noyes: { text: () => 'They were not installed. Their installer needs your yes.' },
-  unclear: { text: () => 'Endstate did not say how these ended. They can be here or not.' },
+  absent: { text: (system) => `${system} doesn’t need them, or there is no match`, press: 'See why' },
+  out: { text: () => 'You turned these off' },
+  installed: { text: () => 'Installed and checked' },
+  failed: { text: () => 'These didn’t install. Try them again', press: 'See why' },
+  noyes: { text: () => 'They were not installed. Their installer needs your yes' },
+  unclear: { text: () => 'Endstate did not say how these ended. They can be here or not' },
   flawed: { text: () => 'They are here, but their installer reported a problem', press: 'See why' },
-  restart: { text: () => 'They are installed. Restart the computer to finish.' },
+  restart: { text: () => 'They are installed. Restart the computer to finish' },
 };
 
 /** The card belongs to the element that opened it: a tile, or a button with the same app elsewhere on the page. */
 export interface OpenApp { key: string; at: 'app' | 'left' }
 
+/** A list of its own about one count, or about everything that is left for the person. */
+export type Topic = SetupGroup | 'left';
+
+interface ViewState { search: string; view: View; kind: Kind; filter: string | null; open: OpenApp | null; topic: Topic | null }
+
 export interface AppsView {
   search: string;
   view: View;
+  kind: Kind;
   filter: SetupGroup | null;
   open: OpenApp | null;
+  topic: Topic | null;
   found: ReadonlySet<string>;
-  set: (change: Partial<{ search: string; view: View; filter: string | null; open: OpenApp | null }>) => void;
+  set: (change: Partial<ViewState>) => void;
   onKeyDown: (event: KeyboardEvent) => void;
 }
 
 /** What the search looks at: the names and the facts of an app, and of those that come with it. */
 const textsOf = (row: SetupRow): string[] => [row.name, row.replacement?.original ?? '', ...row.lines.map(({ text }) => text), ...(row.also ?? []).flatMap(textsOf)];
 
-/** The search, the filter and the open card of a screen that shows the apps of a setup. */
-export function useAppsView(rows: SetupRow[]): AppsView {
-  const [state, setState] = useState<{ search: string; view: View; filter: string | null; open: OpenApp | null }>({ search: '', view: 'icons', filter: null, open: null });
-  const { search, view } = state;
+/** The search, the filter and the open card of a screen that shows the apps of a setup. `onTopic`: how to leave the list of one count, for the button Back. */
+export function useAppsView(rows: SetupRow[], onTopic?: (leave: (() => void) | null) => void): AppsView {
+  const [state, setState] = useState<ViewState>({ search: '', view: 'icons', kind: 'all', filter: null, open: null, topic: null });
+  const { search, view, kind } = state;
   // A filter ends when nothing is left in it.
-  const isIn = (row: SetupRow, group: string | null) => row.group === group || (view === 'list' && placeOf(row) === group);
-  const filter = rows.some((row) => isIn(row, state.filter)) ? (state.filter as SetupGroup) : null;
+  const filter = view === 'icons' && rows.some((row) => row.group === state.filter) ? (state.filter as SetupGroup) : null;
   const words = search.trim().toLowerCase();
   const found = useMemo(() => new Set(rows
-    // In the list a row stays while the person is at it, also when their tick moves the app to another count.
-    .filter((row) => (!filter || row.group === filter || (view === 'list' && placeOf(row) === filter)) && (!words || textsOf(row).some((text) => text.toLowerCase().includes(words))))
-    .map((row) => row.key)), [rows, filter, words, view]);
+    .filter((row) => (!filter || row.group === filter) && (view === 'icons' || kind === 'all' || !!row.part === (kind === 'part')) && (!words || textsOf(row).some((text) => text.toLowerCase().includes(words))))
+    .map((row) => row.key)), [rows, filter, words, view, kind]);
   const set: AppsView['set'] = (change) => setState((now) => ({ ...now, ...change }));
-  const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !state.open && filter) set({ filter: null }); };
-  return { search, view, filter, open: state.open, found, set, onKeyDown };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || state.open) return;
+    if (state.topic) set({ topic: null });
+    else if (filter) set({ filter: null });
+  };
+  const { topic } = state;
+  useEffect(() => {
+    onTopic?.(topic === null ? null : () => setState((now) => ({ ...now, topic: null, open: null })));
+    return () => onTopic?.(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each list
+  }, [topic]);
+  return { search, view, kind, filter, open: state.open, topic, found, set, onKeyDown };
 }
 
-/** The heading, with one line about what is in view. In the list it is small, because the list needs the room. */
-export function AppsHeading({ apps, rows, sub, system, step, crowded, children }: { apps: AppsView; rows: readonly SetupRow[]; sub: ReactNode; system: string; step: string; /** More than usual stands above the buttons. */ crowded?: boolean; children: ReactNode }) {
+interface AppsHeadingProps {
+  apps: AppsView;
+  rows: readonly SetupRow[];
+  sub: ReactNode;
+  system: string;
+  step: string;
+  /** More than usual stands above the buttons. */
+  crowded?: boolean;
+  /** Turns apps on again that the person turned off. */
+  onTurnOn?: (rows: SetupRow[]) => void;
+  children: ReactNode;
+}
+
+const MANY_FOUND = 3;
+
+/** The heading, with one line about what is in view, and beside it the way to what the line is about. */
+export function AppsHeading({ apps, rows, sub, system, step, crowded, onTurnOn, children }: AppsHeadingProps) {
   const { small } = useRoom();
   const differences = appDifferences(rows);
-  let line = sub;
-  if (apps.search.trim() && apps.found.size === 0) line = 'No app has this name';
-  else if (apps.filter && ABOUT[apps.filter]) line = ABOUT[apps.filter]!.text(system);
+  const { search, filter, found } = apps;
+  const off = filter === 'out' && onTurnOn ? rows.filter((row) => row.group === 'out' && row.ticked === false) : [];
+  let line = differences && typeof sub === 'string' ? <>{sub}{sub && '. '}<span data-app-differences>{differences}</span></> : sub;
+  if (search.trim()) {
+    const names = rows.filter(({ key }) => found.has(key)).map(({ name }) => name);
+    line = names.length === 0 ? `No app called “${search.trim()}” here` : `${appCount(names.length)} found${names.length <= MANY_FOUND ? `: ${names.join(', ')}` : ''}`;
+  } else if (filter) {
+    line = (
+      <>
+        {ABOUT[filter]?.text(system) ?? sub}{' '}
+        {off.length > 0
+          ? <Pill className={HEAD_PILL} onClick={() => { apps.set({ filter: null }); onTurnOn!(off); }}>{off.length === 1 ? 'Turn it back on' : 'Turn them back on'}</Pill>
+          : <Pill className={HEAD_PILL} onClick={() => apps.set({ topic: filter })}>{ABOUT[filter]?.press ?? 'See them as a list'}</Pill>}
+      </>
+    );
+  } else if (apps.view === 'list') line = rows.some(({ ticked }) => ticked !== undefined) ? 'Click an app to open it. Its tick turns it off or on' : 'Click an app to open it';
   return (
-    <StepHeading step={step} sub={line} small={apps.view === 'list' || (crowded && small)}
-      afterSub={differences && <p data-app-differences className="mt-1.5 text-[14px] font-medium text-muted-foreground">{differences}</p>}
-    >
-      {children}
-    </StepHeading>
+    <StepHeading step={step} sub={line} small={crowded && small}>{children}</StepHeading>
   );
 }
 
@@ -98,34 +138,40 @@ interface SetupAppsProps {
   label: string;
   /** The engine looks again, so no tick and no answer takes a press. */
   busy?: boolean;
+  /** Apps that Endstate works on meanwhile, by key. */
+  atWork?: ReadonlySet<string>;
   onTick?: (rows: SetupRow[], on: boolean) => void;
   onChoose?: (row: SetupRow, id: string) => void;
   onOpenLink?: (link: string) => void;
+  onCheckAgain?: (row: SetupRow) => void;
+  /** The switch for the settings of one app, in its card. */
+  bringOf?: (row: SetupRow) => { on: boolean; onChange: (on: boolean) => void } | undefined;
 }
 
 /**
- * The height of the frame. It does not shrink when a line below the apps opens, or when the run starts, so that
- * no app moves. The page scrolls then. Undefined until the first board has its size.
+ * The height of the frame. While Endstate works it does not change, so that no app moves. On the board it is always
+ * what the page leaves over, so that nothing below the apps goes behind the buttons.
  */
 function useKeptHeight(isBoard: boolean) {
   const { width, height, page } = useRoom();
-  const kept = useRef<{ width: number; height: number; page: number; isMeasured: boolean } | null>(null);
+  const kept = useRef<{ width: number; height: number; page: number } | null>(null);
   const wasBoard = useRef(false);
-  const last = kept.current?.width === width && kept.current.page === page && (kept.current.isMeasured || !isBoard) ? kept.current.height : undefined;
+  const last = kept.current?.width === width && kept.current.page === page ? kept.current.height : undefined;
   // The room of the first render as a board is still that of the view before it.
-  const now = !isBoard ? last : wasBoard.current ? Math.max(height, last ?? 0) : last ?? height;
+  const now = !isBoard ? last : wasBoard.current ? height : last ?? height;
   useEffect(() => {
-    if (isBoard) kept.current = { width, height: now!, page, isMeasured: wasBoard.current || last !== undefined };
+    if (isBoard) kept.current = { width, height: now!, page };
     wasBoard.current = isBoard;
   });
   return now;
 }
 
 /** The apps as icons or as a list, their counts, and the card of the open one. These are the children of a `Column`. */
-export function SetupApps({ rows, apps, work, label, busy, onTick, onChoose, onOpenLink }: SetupAppsProps) {
-  const { view, filter, found, set } = apps;
-  const items = useMemo(() => trayOrder(rows).map(boardItem), [rows]);
+export function SetupApps({ rows, apps, work, label, busy, atWork, onTick, onChoose, onOpenLink, onCheckAgain, bringOf }: SetupAppsProps) {
+  const { view, kind, filter, found, set } = apps;
+  const items = useMemo(() => trayOrder(rows).map(boardItem).map((item): BoardItem => (atWork?.has(item.key) ? { ...item, look: 'busy' } : item)), [rows, atWork]);
   const height = useKeptHeight(!work && view === 'icons');
+  const { small } = useRoom();
   if (work) {
     return (
       <>
@@ -137,49 +183,56 @@ export function SetupApps({ rows, apps, work, label, busy, onTick, onChoose, onO
   if (rows.length === 0) return null;
 
   const inView = rows.filter((row) => found.has(row.key));
-  const own = inView.filter(({ part }) => !part);
-  const parts = inView.filter(({ part }) => part);
-  const groups: SetupListGroup[] = GROUP_IDS.flatMap((group) => {
-    const all = own.filter((row) => placeOf(row) === group);
-    if (all.length === 0) return [];
-    const kept = all.filter((row) => row.group === group).length;
-    // An unusual place wants a look at each, so nothing ticks that group at once.
-    const canAll = !!onTick && all.length > 1 && all.every((row) => row.ticked !== undefined) && group === 'ready';
-    return [{
-      id: group, title: `${groupTitle(group)}, ${kept === all.length ? kept : `${kept} of ${all.length}`}`, rows: listOrder(all),
-      all: canAll ? { label: kept === all.length ? 'Leave all out' : 'Tick all', onPress: () => onTick(all, kept < all.length) } : undefined,
-    }];
-  });
-  if (parts.length > 0) groups.push({ id: 'parts', title: `${PARTS_TITLE}, ${parts.length}`, rows: listOrder(parts), isMixed: true });
-  const open = rows.find((row) => row.key === apps.open?.key);
+  const ticked = (row: SetupRow) => row.ticked !== undefined;
+  // What asks something of the person comes first, then what comes by itself, then what stays behind.
+  const groups: BoardGroup[] = view === 'icons' ? [] : [
+    ...LIST_ORDER.flatMap((group): BoardGroup[] => {
+      const all = inView.filter((row) => !(row.part && kind === 'all') && placeOf(row) === group);
+      if (all.length === 0) return [];
+      const kept = all.filter((row) => row.group === group).length;
+      // An unusual place wants a look at each, so nothing ticks that group at once.
+      const canAll = !!onTick && all.length > 1 && all.every(ticked) && group === 'ready';
+      return [{
+        id: group, title: `${groupTitle(group)}, ${kept === all.length ? kept : `${kept} of ${all.length}`}`, items: listOrder(all).map(listItem),
+        all: canAll ? { label: kept === all.length ? 'Turn all off' : 'Turn all on', onPress: () => onTick(all, kept < all.length) } : undefined,
+      }];
+    }),
+    ...(kind === 'all' && inView.some(({ part }) => part) ? [{ id: 'parts', title: `${PARTS_TITLE}, ${inView.filter(({ part }) => part).length}`, items: listOrder(inView.filter(({ part }) => part)).map(listItem) }] : []),
+  ];
   const openTile = (key: string) => set({ open: { key, at: 'app' } });
 
   return (
     <>
-      <Tools search={apps.search} onSearch={(search) => set({ search })} view={view} onView={(next) => set({ view: next })}>
-        {view === 'icons' && filter && (
-          <Pill onClick={() => set({ view: 'list' })} className="border-foreground/15 px-3.5 py-1.5 text-[14px] text-foreground hover:bg-foreground/[0.07]">
-            {ABOUT[filter]?.press ?? 'See them as a list'}
-          </Pill>
-        )}
+      <Tools search={apps.search} onSearch={isFew(rows.length, small) && !apps.search ? undefined : (search) => set({ search })} view={view} onView={(next) => set({ view: next, filter: null })}>
+        {view === 'list' && rows.some(({ part }) => part) && rows.some(({ part }) => !part) && <KindChips kind={kind} onKind={(next) => set({ kind: next })} />}
       </Tools>
       <div data-tray className="mt-2.5 lg:mt-3">
         {view === 'icons'
           ? <AppIcons height={height} items={items} shown={filter || apps.search.trim() ? found : null} openKey={apps.open?.key ?? null} onOpen={openTile} />
-          : <SetupList groups={groups} openKey={apps.open?.key ?? null} onOpen={openTile} busy={busy} onTick={onTick && ((row, on) => onTick([row], on))} />}
+          : <AppList groups={groups} openKey={apps.open?.key ?? null} onOpen={openTile} busy={busy} onTick={onTick && ((key) => { const row = rows.find((one) => one.key === key); if (row) onTick([row], !row.ticked); })} />}
       </div>
-      <Legend label={label} entries={legendOf(rows, filter)} chosen={filter} onChoose={(id) => set({ filter: id })} />
-      {open && (
-        <SetupCard
-          row={open}
-          busy={busy}
-          onTick={onTick && ((row, on) => onTick([row], on))}
-          onChoose={onChoose}
-          onOpenLink={onOpenLink}
-          anchor={() => Array.from(document.querySelectorAll<HTMLElement>(`[data-${apps.open!.at}]`)).find((tile) => tile.dataset[apps.open!.at] === open.key) ?? null}
-          onClose={() => set({ open: null })}
-        />
-      )}
+      {view === 'icons' && <Legend label={label} entries={legendOf(rows, filter)} chosen={filter} onChoose={(id) => set({ filter: id })} />}
+      <OpenCard rows={rows} apps={apps} busy={busy} onTick={onTick} onChoose={onChoose} onOpenLink={onOpenLink} onCheckAgain={onCheckAgain} bringOf={bringOf} />
     </>
+  );
+}
+
+/** The card of the open app, beside the tile or the button that opened it. */
+export function OpenCard({ rows, apps, busy, onTick, onChoose, onOpenLink, onCheckAgain, bringOf }: Pick<SetupAppsProps, 'rows' | 'apps' | 'busy' | 'onTick' | 'onChoose' | 'onOpenLink' | 'onCheckAgain' | 'bringOf'>) {
+  const open = rows.find((row) => row.key === apps.open?.key);
+  if (!open) return null;
+  const { at } = apps.open!;
+  return (
+    <SetupCard
+      row={open}
+      busy={busy}
+      onTick={onTick && ((row, on) => onTick([row], on))}
+      onChoose={onChoose}
+      onOpenLink={onOpenLink}
+      onCheckAgain={onCheckAgain && (() => { apps.set({ open: null }); onCheckAgain(open); })}
+      bring={bringOf?.(open)}
+      anchor={() => Array.from(document.querySelectorAll<HTMLElement>(`[data-${at}]`)).find((tile) => tile.dataset[at] === open.key) ?? null}
+      onClose={() => apps.set({ open: null })}
+    />
   );
 }

@@ -119,7 +119,7 @@ async function waitingPrograms() {
 /** The rows of the list that say why an app waits. */
 const waitingFor = (reason: string) => ['Editor', 'Player'].filter((name) => factsOf(name).includes(reason));
 /** The programs that the list of a result has below the title of the one-time setup. */
-const stillWaiting = () => within(screen.getByRole('region', { name: /^Need the one-time setup, / })).getAllByRole('listitem').map((row) => row.querySelector('[data-app]')!.textContent);
+const stillWaiting = () => within(screen.getByRole('region', { name: /^Need the one-time setup, / })).getAllByRole('button', { name: /, needs the one-time setup$/ }).map((app) => app.dataset.tip);
 const button = (name: string) => screen.getByRole('button', { name });
 const noButton = (name: string) => expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
 
@@ -153,7 +153,7 @@ describe('SetupFlow one-time setup', () => {
     const [editor, player] = WAITING;
     const mapping = { class: 'lossy', outcome: 'partial', facts: { lose: 'Some themes are missing.' } };
     await openPreview({ previewResult: preview({ actions: [{ ...editor, mapping }, player] }) });
-    expect(await screen.findByText('1 without something the original had')).toBeVisible();
+    expect(await screen.findByText('1 lacks something that the old one had')).toBeVisible();
   });
 
   it('sends a no, and says afterwards that the setup did not run', async () => {
@@ -197,7 +197,7 @@ describe('SetupFlow one-time setup', () => {
     const { onApply } = await openPreview({ previewResult: mixedPreview(), props: {} });
 
     await showList();
-    await userEvent.click(button('Leave all out'));
+    await userEvent.click(button('Turn all off'));
     expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
     expect(screen.queryByRole('button', { name: /without it/ })).toBeNull();
 

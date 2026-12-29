@@ -177,7 +177,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await expect(button(page, /^See them: .*2 apps/)).toBeFocused();
 
     // One app at a time: a replacement, then none for the second one.
-    await press(button(page, 'Choose for 2 apps'));
+    await press(button(page, 'Choose 2 replacements'));
     await expect(heading(page, 'What replaces “Example Draw”?')).toBeFocused();
     await tabTo(page, page.getByRole('radio', { name: 'Other App 1.1' }));
     await page.keyboard.press('Space');
@@ -186,7 +186,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await expect(page.getByRole('radio', { name: 'Other App 1.2' })).toBeChecked();
     await press(button(page, 'Use Other App 1.2'));
     await expect(heading(page, 'What replaces “Example Notes”?')).toBeFocused();
-    await press(button(page, 'Leave it out'));
+    await press(button(page, 'Don’t install'));
     await setupIsReady(page);
     await expectFocusInSight(page);
     await press(button(page, 'Look at 1 licence'));
@@ -202,7 +202,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await page.keyboard.type('notes');
     await press(page.locator('[data-app]:not(:disabled)').first());
     const inCard = page.getByRole('dialog').getByRole('radio', { name: 'Other App 2.1' });
-    await tabTo(page, page.getByRole('dialog').getByRole('radio', { name: 'Leave it out' }));
+    await tabTo(page, page.getByRole('dialog').getByRole('radio', { name: 'Don’t install' }));
     await page.keyboard.press('ArrowDown', { delay: 80 });
     await setupIsReady(page);
     await expect(inCard).toBeChecked();

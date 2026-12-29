@@ -8,7 +8,6 @@ import { administratorNews } from '@/lib/administrator-step';
 import type { SetupChoices } from '@/lib/setup-choices';
 import type { OwnPart, SetupScreen } from '@/lib/setup-look';
 import { entriesOf } from '@/lib/join-apps';
-import { day } from '@/lib/manage-model';
 import { claimedPhrase, ownEntries, staysAfterUndo } from '@/lib/restore-entries';
 import type { SettingsRow } from '@/lib/setup-settings';
 import { isPlainSet } from '@/lib/plain-files';
@@ -53,7 +52,7 @@ interface ReadyAnswer {
   success?: boolean;
 }
 
-interface SetupReadyProps extends SettingsActions, Pick<SetupBoardProps, 'busy' | 'system' | 'onTick' | 'onChoose' | 'onOpenLink' | 'onWalk' | 'onChoices' | 'onDone' | 'onSelectAll'> {
+interface SetupReadyProps extends SettingsActions, Pick<SetupBoardProps, 'busy' | 'system' | 'onTick' | 'onChoose' | 'onOpenLink' | 'onWalk' | 'onChoices' | 'onDone' | 'onSelectAll' | 'onRestart' | 'onTopic'> {
   /** The name of the save, and its day. */
   from: string;
   /** When the save was made. Null or absent when nobody knows it. */
@@ -85,6 +84,11 @@ function settingsPhrase(rows: readonly SettingsRow[]): string {
     ...(count('app') > 0 ? [`the settings of ${appCount(count('app'))}`] : []),
     ...NON_APP_SETTINGS_KINDS.filter((kind) => count(kind) > 0).map((kind) => countSettingsPhrase(kind, count(kind))),
   ]);
+}
+
+/** "settings for 5 apps and 7 Windows settings": what the switch is about, in one breath. */
+function settingsBrief(rows: readonly SettingsRow[]): string {
+  return settingsPhrase(rows).replace(/^the settings of /, 'settings for ');
 }
 
 /** So many facts about the settings stand beside the switch. More of them stand in the list alone. */
@@ -194,6 +198,12 @@ function SettingsDetails({ screen, answer, choices, moduleNames, busy, onTickSet
   );
 }
 
+/** A sentence of a line, and what follows it. */
+function inTwo(text: string): { text: string; note?: string } {
+  const end = text.indexOf('. ');
+  return end < 0 ? { text } : { text: text.slice(0, end), note: asLine(text.slice(end + 2)) };
+}
+
 /** The parts of a setup that are no apps: its settings, what it writes itself, and what the engine notes. */
 function partsOf(props: SetupReadyProps): SetupPartInfo[] {
   const { screen, answer, choices, onSettings, onOwn } = props;
@@ -227,14 +237,13 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
     const asking = settings.filter(({ works, preferences }) => !works && preferences.some(({ reason }) => reason === 'choose_playback_device'));
     const lost = available.length > 0 ? settings.filter((row) => !row.works && !asking.includes(row)) : [];
     const shown = whole.length > 0 ? whole : available.length > 0 ? available : settings;
-    // Settings of months ago take the place of those of today, so the line has the day of the save. A save that was
-    // updated later can have older settings of some apps, so the line does not say of what day these are.
-    const verb = whole.length > 0 ? (props.savedAt ? `${isOne(whole) ? 'comes' : 'come'} back from the save of ${day(props.savedAt, new Date())}` : isOne(whole) ? 'comes along' : 'come along') : available.length > 0 ? 'can come along' : asking.length === settings.length ? 'wait for a choice from you' : 'can’t come along';
+    const verb = whole.length > 0 ? (isOne(whole) ? 'comes along' : 'come along') : available.length > 0 ? 'can come along' : asking.length === settings.length ? 'wait for a choice from you' : 'can’t come along';
     // The line is about what waits when nothing else is ticked.
     const isStart = whole.length === 0 && starts.length === 1 && settings.every((row) => !row.ticked || starting.includes(row));
     const text = isStart ? waitsForStart(starting, inPart.length > 0)
       : inPart.length > 0 && whole.length === 0 ? `Some settings of ${namesIn(inPart)} come along`
-        : choices.restores && available.length > 0 && whole.length === 0 ? (idle.length + open.length + clashing.length + starting.length + waiting.length > 0 ? 'No settings come along' : 'No settings are chosen') : say(shown, verb);
+        : choices.restores && available.length > 0 && whole.length === 0 ? (idle.length + open.length + clashing.length + starting.length + waiting.length > 0 ? 'No settings come along' : 'No settings are chosen')
+          : available.length > 0 ? `Bring ${settingsBrief(shown)}` : say(shown, verb);
     const stay = (rows: typeof settings) => `or ${rows.some((row) => inPart.includes(row)) ? 'some of ' : ''}${rows.length === 1 ? 'its' : 'their'} settings stay as they are.`;
     const facts = ([
       [seen, () => `Close ${namesIn(seen)} first, ${stay(seen)}`],
@@ -253,7 +262,9 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
     const about = new Set(facts.flatMap(([rows]) => rows));
     // Nothing waits for this choice, so it gives way to what does.
     if (facts.length < MANY && decided.some((row) => !about.has(row))) facts.push([decided, () => `You can choose the version of the settings of ${namesIn(decided)}. “See them” has the choice.`]);
+    const isOff = !choices.restores && available.length > 0;
     const note = [...new Set([
+      isOff && (props.rows.some(({ group }) => group === 'here') ? 'Off. Your settings stay as they are.' : 'Off. The apps start fresh.'),
       ...(facts.length > MANY ? [`Something to know about ${settingsPhrase(settings.filter((row) => about.has(row)))}.`, SAYS_WHAT] : facts.map(([, says]) => says())),
       chosen.length > 0 && undo.sentence,
       chosen.length > 0 && undo.rows.length > 0 && SAYS_WHAT,
@@ -346,6 +357,12 @@ export function SetupReady(props: SetupReadyProps | { work: BoardWork }) {
   const wayOn = blockedBy(rows);
   const canAnswerMore = failed || rows.some(({ group }) => group === 'unchecked') || wayOn.length > 0 || (choices.restores && screen.settings.some(waitsForClose));
   const forAdministrator = administratorNews(rows);
+  /** The switch in the card of an app. Without settings in the run it would turn on those of every app. */
+  const bringOf = (row: SetupRow) => {
+    const ids = new Set(rows.flatMap((other) => (other.key === row.key ? entriesOf(other.action).map(({ id }) => id) : [])));
+    const theirs = choices.restores ? screen.settings.filter(({ works, owners }) => works && owners?.some((id) => ids.has(id))) : [];
+    return theirs.length === 0 ? undefined : { on: theirs.some(({ ticked }) => ticked), onChange: (on: boolean) => props.onTickSettings(theirs, on ? theirs.map(({ id }) => id) : []) };
+  };
   const canCheck = canAnswerMore || rows.some(({ checksAgain }) => checksAgain);
   // The files can come without their app only when they are ready to write.
   const waitingIds = new Set(waiting.flatMap(({ action }) => entriesOf(action).map(({ id }) => id)));
@@ -365,7 +382,10 @@ export function SetupReady(props: SetupReadyProps | { work: BoardWork }) {
       sub={busy ? waitsFor ?? 'Endstate looks at this computer again' : `From ${from}`}
       system={system}
       other={other}
-      parts={partsOf(props)}
+      parts={[...partsOf(props), ...(forAdministrator ? [{ id: 'administrator', label: 'The administrator password', isLock: true, ...inTwo(forAdministrator) }] : [])]}
+      bringOf={bringOf}
+      onRestart={props.onRestart}
+      onTopic={props.onTopic}
       obstacle={screen.obstacle}
       busy={busy}
       onTick={props.onTick}
@@ -385,7 +405,6 @@ export function SetupReady(props: SetupReadyProps | { work: BoardWork }) {
       } : undefined}
     >
       {news && <Said><p role="status" className="font-medium text-status-warning">{news}</p></Said>}
-      {forAdministrator && <Said><p>{forAdministrator}</p></Said>}
       {wayOn.map((text) => (
         <Said key={text}>
           <p><WithCommands text={asLine(text)} /></p>
