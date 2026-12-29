@@ -31,10 +31,16 @@ function press(label, exact) {
 const root = app.doShellScript('pwd');
 function run() {
   look('1-start', 1);
-  press('Save this computer'); look('2-save-looking', 3); look('3-save-ready', 60);
-  press('Save', true) || press('Save my computer'); look('4-saved', 45);
-  press('Done') || press('Back'); look('5-start-again', 3);
-  press('Manage this computer'); look('6-manage', 60);
-  press('Back'); delay(3);
-  press('Set up this computer'); look('7-set-up', 5);
+  press('Set up this computer'); delay(4);
+  press('Open another file'); delay(3);
+  ours().frontmost = true;
+  events.keystroke('g', { using: ['command down', 'shift down'] }); delay(2);
+  events.keystroke(`${root}/shots/small.endstate`); delay(1);
+  events.keyCode(36); delay(2);
+  look('2-file-dialog', 1);
+  events.keyCode(36);
+  look('3-plan', 40);
+  press('Install'); look('4-running', 4); look('5-result', 90);
+  press('Undo'); look('6-undo', 15);
+  press('Undo'); look('7-undone', 60);
 }

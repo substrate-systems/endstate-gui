@@ -65,6 +65,9 @@ jobs:
       - name: Walk through it
         run: |
           brew list --versions | head -5
+          ENGINE="$(ls /Applications/Endstate.app/Contents/MacOS/* /Applications/Endstate.app/Contents/Resources/*/endstate* 2>/dev/null | grep -i 'endstate' | head -5)"; echo "$ENGINE"
+          mkdir -p small && printf '{"version":1,"name":"small","apps":[{"id":"tree","driver":"brew","refs":{"darwin":"tree"}},{"id":"cowsay","driver":"brew","refs":{"darwin":"cowsay"}},{"id":"the-unarchiver","driver":"brew","refs":{"darwin":"cask:the-unarchiver"}}]}' > small/manifest.jsonc
+          (cd small && zip -q ../shots/small.endstate manifest.jsonc)
           osascript -l JavaScript scripts/mac-walk.js 2>&1 | tee shots/walk.txt || true
           ls -laR ~/Documents ~/Library/Application\ Support/Endstate 2>/dev/null | head -60 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
