@@ -265,7 +265,8 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
 
     const go = button(page, /^Set up and install \d+ apps$/);
     for (const part of [region, go, button(page, /^Install \d+ without it$/), settings]) await expectWholeInSight(part);
-    await region.getByRole('button', { name: new RegExp(`^See them: ${waiting} programs`) }).click();
+    await expect(region).toContainText(`${waiting} of these apps need it`);
+    await region.getByRole('button', { name: 'See them: Your password, once' }).click();
     await expect(page.getByRole('dialog', { name: 'Programs that wait for the setup' }).getByRole('listitem')).toHaveCount(9);
     await page.keyboard.press('Escape');
 

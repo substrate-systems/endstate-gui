@@ -155,8 +155,10 @@ export function Legend({ title, label = 'In this save', entries, chosen, onChoos
       <span className="tabular-nums"><b className="mr-0.5 font-semibold text-foreground">{entry.count ?? '–'}</b> {entry.label}</span>
     </>
   );
+  // Six or seven counts have room in one line at the usual size of the window.
+  const isMany = entries.length > 5;
   return (
-    <div role="group" aria-label={title ?? label} className={cn('mt-2 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-[13px] lg:mt-3 lg:gap-x-3 lg:text-[15px]', ARRIVES)}>
+    <div role="group" aria-label={title ?? label} className={cn('mt-2 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-[13px] lg:mt-3', isMany ? 'lg:gap-x-0 lg:text-[14px]' : 'lg:gap-x-3 lg:text-[15px]', ARRIVES)}>
       {title && <span className="mr-1 text-muted-foreground">{title}</span>}
       {entries.map((entry) => entry.fixed || entry.count === null ? (
         <span key={entry.id} className="inline-flex items-center gap-2 px-2.5 py-1 text-muted-foreground">{inside(entry)}</span>
@@ -165,7 +167,7 @@ export function Legend({ title, label = 'In this save', entries, chosen, onChoos
           key={entry.id}
           aria-pressed={chosen === entry.id}
           onClick={() => onChoose(chosen === entry.id ? null : entry.id)}
-          className={cn('gap-2 border-transparent py-1 text-[13px] text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground lg:text-[15px]', chosen === entry.id && 'border-tone bg-tone/15 text-foreground')}
+          className={cn('gap-2 border-transparent py-1 text-[13px] text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground', isMany ? 'lg:px-2.5 lg:text-[14px]' : 'lg:text-[15px]', chosen === entry.id && 'border-tone bg-tone/15 text-foreground')}
         >
           {inside(entry)}
         </Pill>

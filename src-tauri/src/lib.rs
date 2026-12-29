@@ -910,7 +910,9 @@ pub fn run() {
             // a windowless mode. Livewire drives the standalone bridge directly.
             tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
                 .title("Endstate")
-                .inner_size(800.0, 600.0)
+                // The size of the design. On a smaller screen the window gets as much as there is.
+                .inner_size(1152.0, 752.0)
+                .prevent_overflow()
                 .resizable(true)
                 .fullscreen(false)
                 // `--background` of the page, so that the window is never white before the page is there.

@@ -5,7 +5,7 @@ import { askingRows, countRows, headingOf, isInRun, isLookedFor, isOpen, startLa
 import { LeftForYou, lookRows } from './left-for-you';
 import type { LookFirst } from './look-first';
 import { AppsHeading, SetupApps, useAppsView, type AppsAtWork } from './setup-apps';
-import { SetupParts, type SetupPartInfo } from './setup-part';
+import { LowParts, SetupParts, type SetupPartInfo } from './setup-part';
 import { Steps } from './setup-progress';
 import { SetupTopic } from './setup-topic';
 
@@ -132,6 +132,7 @@ export function SetupBoard(props: SetupBoardProps) {
         low={<>
           {oneTime?.onWithout && <LowButton onClick={oneTime.onWithout} disabled={busy || !!obstacle}>{without > 0 ? `Install ${without} without it` : 'Go on without it'}</LowButton>}
           {again && isAside && <LowButton onClick={again.onPress} disabled={busy}>Check again</LowButton>}
+          <LowParts parts={parts} />
           {about && <div data-stays>{about}</div>}
           {onRestart && <LowButton onClick={onRestart} disabled={busy}>Start the choices again</LowButton>}
         </>}
