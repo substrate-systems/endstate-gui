@@ -16,14 +16,13 @@
  */
 
 import { FormEvent, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { backupRecover, BackupCommandError } from '@/lib/backup-bridge';
 import { adviceText } from '@/lib/setup-text';
 import type { BackupRecoverData } from '@/types';
 import type { AppSettings } from '@/settings';
-import { Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Field, FIELD, FORM, Labelled, OtherWay, Problem, SubmitButton } from './form-parts';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSPHRASE_LENGTH = 12;
@@ -57,13 +56,13 @@ export function RecoverForm({ settings, onRecovered, onSwitchTab }: RecoverFormP
     emailValid && mnemonicValid && passphraseLongEnough && passphrasesMatch && !busy;
 
   let inlineError: string | null = null;
-  if (email.length > 0 && !emailValid) inlineError = 'Enter a valid email address.';
+  if (email.length > 0 && !emailValid) inlineError = 'This is not an email address yet';
   else if (mnemonic.length > 0 && !mnemonicValid)
-    inlineError = `Recovery key must be ${MNEMONIC_WORD_COUNT} words (you typed ${wordCount}).`;
+    inlineError = `The recovery key has ${MNEMONIC_WORD_COUNT} words, and here are ${wordCount}`;
   else if (newPassphrase.length > 0 && !passphraseLongEnough)
-    inlineError = `New password must be at least ${MIN_PASSPHRASE_LENGTH} characters.`;
+    inlineError = `The new password needs at least ${MIN_PASSPHRASE_LENGTH} characters`;
   else if (confirm.length > 0 && !passphrasesMatch)
-    inlineError = 'Passwords do not match.';
+    inlineError = 'The two passwords are not the same';
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -93,85 +92,16 @@ export function RecoverForm({ settings, onRecovered, onSwitchTab }: RecoverFormP
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4" aria-label="Recover account">
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Email</span>
-        <Input
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
-          required
-        />
-      </label>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Recovery key</span>
-        <Textarea
-          value={mnemonic}
-          onChange={(e) => setMnemonic(e.target.value)}
-          rows={3}
-          required
-          className="font-mono"
-          placeholder="Paste your 24-word recovery key, separated by spaces"
-          aria-label="Recovery key (24 words)"
-        />
-        <span className="text-xs text-muted-foreground">
-          {wordCount} of {MNEMONIC_WORD_COUNT} words.
-        </span>
-      </label>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">New password</span>
-        <Input
-          type="password"
-          autoComplete="new-password"
-          value={newPassphrase}
-          onChange={(e) => setNewPassphrase(e.target.value)}
-          required
-        />
-      </label>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Confirm new password</span>
-        <Input
-          type="password"
-          autoComplete="new-password"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          required
-        />
-      </label>
-      {(inlineError || errorMessage) && (
-        <div
-          role="alert"
-          className="rounded-md border border-danger/30 bg-danger/10 p-3 text-sm text-danger-foreground"
-        >
-          <p className="font-medium">{errorMessage ?? inlineError}</p>
-          {errorRemediation && (
-            <p className="mt-1 text-xs text-muted-foreground">{errorRemediation}</p>
-          )}
-        </div>
-      )}
-      <Button type="submit" disabled={!canSubmit} className="w-full">
-        {busy ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Resetting password
-          </>
-        ) : (
-          'Reset password'
-        )}
-      </Button>
-      <div className="text-xs text-muted-foreground text-center">
-        <Button
-          type="button"
-          variant="link"
-          size="inline"
-          onClick={() => onSwitchTab('sign-in')}
-          className="text-xs"
-        >
-          Back to sign in
-        </Button>
-      </div>
+    <form onSubmit={handleSubmit} className={FORM} aria-label="Choose a new password">
+      <Field label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+      <Labelled label="Recovery key" note={`${wordCount} of ${MNEMONIC_WORD_COUNT} words`}>
+        {(id, noteId) => <Textarea id={id} aria-describedby={noteId} value={mnemonic} onChange={(e) => setMnemonic(e.target.value)} rows={3} required className={cn(FIELD, 'py-2.5')} />}
+      </Labelled>
+      <Field label="New password" note={`At least ${MIN_PASSPHRASE_LENGTH} characters`} type="password" autoComplete="new-password" value={newPassphrase} onChange={(e) => setNewPassphrase(e.target.value)} required />
+      <Field label="New password again" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+      {(inlineError || errorMessage) && <Problem text={(errorMessage ?? inlineError)!} more={errorRemediation} />}
+      <SubmitButton working={busy} disabled={!canSubmit}>Save the new password</SubmitButton>
+      <OtherWay onClick={() => onSwitchTab('sign-in')}>Back to sign in</OtherWay>
     </form>
   );
 }

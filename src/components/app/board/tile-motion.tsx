@@ -112,22 +112,6 @@ function letGo(node: HTMLElement, layer: HTMLElement, from: string) {
   else node.remove();
 }
 
-/** The app came back to its place: it gives a little, and a ring runs out from it. */
-export function land(tile: Element, isGood: boolean): void {
-  if (tile.firstElementChild) play(tile.firstElementChild, [{ transform: 'none' }, { transform: 'scale(1.18)', offset: 0.35 }, { transform: 'scale(.96)', offset: 0.7 }, { transform: 'none' }], { ms: MS.state });
-  const layer = tile.parentElement?.querySelector(':scope > [data-layer]');
-  if (!isGood || !layer) return;
-  const ring = document.createElement('span');
-  const { offsetWidth } = tile as HTMLElement;
-  const rests = (tile as HTMLElement).style.transform;
-  ring.className = 'absolute left-0 top-0 rounded-[24%] border-2 border-tone';
-  Object.assign(ring.style, { width: `${offsetWidth}px`, height: `${offsetWidth}px` });
-  layer.appendChild(ring);
-  const runs = play(ring, [{ transform: rests, opacity: 0.9 }, { transform: `${rests} scale(1.6)`, opacity: 0 }], { ms: MS.travel });
-  if (runs) runs.onfinish = runs.oncancel = () => ring.remove();
-  else ring.remove();
-}
-
 export function TileMotion({ area, keys, places, shape, looks = [], turns = [], isReady, isOld }: TileMotionProps) {
   const memory = useRef<Memory>({ tiles: new Map(), left: 0, top: 0, scrolled: 0, frame: null, isOpen: false });
   const layer = useRef<HTMLSpanElement>(null);

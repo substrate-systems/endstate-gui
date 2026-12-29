@@ -7,12 +7,11 @@
 
 import { FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { backupLogin, BackupCommandError } from '@/lib/backup-bridge';
 import type { BackupLoginData } from '@/types';
 import type { AppSettings } from '@/settings';
-import { Loader2 } from 'lucide-react';
 import { friendlyAuthError, type FriendlyAuthError } from './auth-errors';
+import { Field, FORM, OtherWay, Problem, QuietWay, SubmitButton } from './form-parts';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -44,13 +43,16 @@ export function SignInForm({
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<FriendlyAuthError | null>(null);
 
-  const emailValid = EMAIL_REGEX.test(email.trim());
-  const passphraseValid = passphrase.length >= 1; // login allows any saved passphrase
-  const canSubmit = emailValid && passphraseValid && !busy;
-
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (busy) return;
+    // An account from before can have a password of any length.
+    const missing = !EMAIL_REGEX.test(email.trim()) ? 'email' : passphrase.length === 0 ? 'password' : null;
+    if (missing) {
+      setAuthError({ message: missing === 'email' ? 'Enter your email address' : 'Enter your password' });
+      e.currentTarget.querySelector<HTMLInputElement>(`input[type=${missing}]`)?.focus();
+      return;
+    }
     setBusy(true);
     setAuthError(null);
     try {
@@ -68,89 +70,24 @@ export function SignInForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4" aria-label="Sign in">
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Email</span>
-        <Input
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
-          required
-          readOnly={lockedEmail != null}
-          disabled={lockedEmail != null}
-        />
-      </label>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Password</span>
-        <Input
-          type="password"
-          autoComplete="current-password"
-          value={passphrase}
-          onChange={(e) => setPassphrase(e.target.value)}
-          required
-        />
-      </label>
+    <form onSubmit={handleSubmit} noValidate className={FORM} aria-label="Sign in">
+      <Field label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required readOnly={lockedEmail != null} disabled={lockedEmail != null} />
+      <Field label="Password" type="password" autoComplete="current-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} required />
       {authError && (
-        <div
-          role="alert"
-          className="rounded-md border border-danger/30 bg-danger/10 p-3 text-sm text-danger-foreground"
-          data-testid="sign-in-error"
-        >
-          <p className="font-medium">{authError.message}</p>
-          {authError.remediation && (
-            <p className="mt-1 text-xs text-muted-foreground">{authError.remediation}</p>
-          )}
-          {authError.cta && authError.cta.tab !== 'sign-in' &&
-            (allowAccountCreation || authError.cta.tab !== 'sign-up') && (
-            <Button
-              type="button"
-              variant="link"
-              size="inline"
-              onClick={() => onSwitchTab(authError.cta!.tab as 'sign-up' | 'recover')}
-              className="mt-2 text-xs font-medium"
-            >
-              {authError.cta.label} →
+        <Problem text={authError.message} more={authError.remediation} data-testid="sign-in-error">
+          {authError.cta && authError.cta.tab !== 'sign-in' && (allowAccountCreation || authError.cta.tab !== 'sign-up') && (
+            <Button type="button" variant="link" size="inline" onClick={() => onSwitchTab(authError.cta!.tab as 'sign-up' | 'recover')} className="mt-1 text-foreground">
+              {authError.cta.label}
             </Button>
           )}
-        </div>
+        </Problem>
       )}
-      <Button type="submit" disabled={!canSubmit} className="w-full">
-        {busy ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Signing in
-          </>
-        ) : (
-          'Sign in'
-        )}
-      </Button>
+      <SubmitButton working={busy}>Sign in</SubmitButton>
       {lockedEmail == null && (
-        <div className="space-y-2 pt-1 text-center text-sm">
-          {allowAccountCreation && (
-            <div className="text-muted-foreground">
-              New to Endstate?{' '}
-              <Button
-                type="button"
-                variant="link"
-                size="inline"
-                onClick={() => onSwitchTab('sign-up')}
-              >
-                Create an account
-              </Button>
-            </div>
-          )}
-          <Button
-            type="button"
-            variant="link"
-            size="inline"
-            onClick={() => onSwitchTab('recover')}
-            className="text-xs text-muted-foreground hover:text-foreground"
-          >
-            I forgot my password
-          </Button>
-        </div>
+        <>
+          {allowAccountCreation && <OtherWay onClick={() => onSwitchTab('sign-up')}>Make an account</OtherWay>}
+          <QuietWay onClick={() => onSwitchTab('recover')}>I forgot my password</QuietWay>
+        </>
       )}
     </form>
   );

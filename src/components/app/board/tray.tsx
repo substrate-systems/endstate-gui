@@ -183,11 +183,13 @@ interface AreaProps {
   follow?: string;
   /** A screen reader can read each app, also while there is nothing to press. */
   readable?: boolean;
+  /** How wide the drawn frame is, when it stands closer around the apps than the page allows. */
+  around?: number;
   children: (props: { stop: string | undefined }) => ReactNode;
 }
 
 /** The frame with the arrow keys, the names on hover and the button "More below". */
-export function AppArea({ reachable, openKey, className, scrollHeight, height, maxWidth, atMost, shown = null, still, follow, readable, children }: AreaProps) {
+export function AppArea({ reachable, openKey, className, scrollHeight, height, maxWidth, atMost, shown = null, still, follow, readable, around, children }: AreaProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const [at, setAt] = useState<string | null>(null);
@@ -270,7 +272,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, m
 
   return (
     <div ref={frame} data-frame style={{ maxWidth }} className={cn('relative mx-auto w-full rounded-[20px] p-0.5 lg:rounded-[26px]', className)}>
-      <div ref={edge} aria-hidden="true" className="pointer-events-none absolute inset-0 origin-top rounded-[inherit] border-2 border-tone/30 bg-tone/[0.045] light:bg-tone/[0.06]" />
+      <div ref={edge} aria-hidden="true" className="pointer-events-none absolute inset-0 mx-auto max-w-full origin-top rounded-[inherit] border-2 border-tone/30 bg-tone/[0.045] light:bg-tone/[0.06]" style={{ width: around }} />
       <div className={cn('relative rounded-[18px] lg:rounded-[24px]', cuts && 'overflow-hidden')}>
         <div
           ref={setScroller}
@@ -321,6 +323,8 @@ interface AppsProps {
   slots?: number;
   /** All of them are in sight, however small. */
   dense?: boolean;
+  /** The frame stands close around the apps. */
+  hugs?: boolean;
   /** The app that stays in sight, by key. */
   follow?: string;
   readable?: boolean;
@@ -368,6 +372,9 @@ interface TrayInput {
   hasNotes?: boolean;
 }
 
+/** Left and right of the apps, in a frame that stands close around them. */
+const AROUND = 26;
+
 /** The frame is never lower than this, and the apps stand in its middle. */
 const atLeastSo = <T extends { height: number }>(box: T, frame: number | undefined, least: number): { box: T & { marginBlock?: number }; frame: number | undefined } => (
   frame === undefined || frame >= least ? { box, frame } : { box: { ...box, marginBlock: (least - box.height) / 2 }, frame: least }
@@ -406,7 +413,7 @@ export function AppIcons(props: AppsProps) {
   return useDrawn(<Icons {...props} />, <Icons {...props} items={[]} />);
 }
 
-function Icons({ items, shown, openKey, onOpen, slots, dense, follow, readable, height, share, wide, atLeast = 0 }: AppsProps) {
+function Icons({ items, shown, openKey, onOpen, slots, dense, hugs, follow, readable, height, share, wide, atLeast = 0 }: AppsProps) {
   const still = slots !== undefined;
   const names = useMemo(() => items.map(({ seat, name }) => seat ?? name), [items]);
   const { size, keys, area, places, label, box, frame, motion } = useTray({ names, looks: items.map(({ look }) => look), turns: items.map(({ turn }) => turn), slots, dense, room: height, share, wide, hasNotes: items.some(({ iconNote }) => iconNote) });
@@ -420,6 +427,7 @@ function Icons({ items, shown, openKey, onOpen, slots, dense, follow, readable, 
       still={still}
       follow={follow}
       readable={readable}
+      around={hugs ? box.width + 2 * AROUND : undefined}
       {...frame}
       height={kept.frame}
     >

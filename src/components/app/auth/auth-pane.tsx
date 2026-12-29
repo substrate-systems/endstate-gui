@@ -1,18 +1,17 @@
 /**
  * Hosted-backup auth pane.
  *
- * Single-view shell: sign-in is the default. Sign-up and recover are reached
- * via text links in the sign-in form footer; each presents its own form with
- * a "back to sign in" link. No tabs — recover is a serious action and should
- * not sit at equal visual weight with sign-in.
+ * One form at a time, in the middle of the page: signing in comes first, and
+ * its buttons lead to making an account and to a new password. Each of those
+ * leads back.
  */
 
-import { useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { useState, useCallback, type ReactNode } from 'react';
 import { useAuthState, AuthTab } from './use-auth-state';
 import { SignInForm } from './sign-in-form';
 import { SignUpForm } from './sign-up-form';
 import { RecoverForm } from './recover-form';
+import { FormPage, SIGN_IN } from './form-parts';
 import { RecoveryKeyDialog } from './recovery-key-dialog';
 import type { BackupLoginData, BackupSignupData, BackupRecoverData } from '@/types';
 import type { AppSettings } from '@/settings';
@@ -42,13 +41,9 @@ export interface AuthPaneProps {
       | { kind: 'signed-up'; data: BackupSignupData }
       | { kind: 'recovered'; data: BackupRecoverData },
   ) => void | Promise<void>;
+  /** Below the form, for example a way to a service of one's own. */
+  children?: ReactNode;
 }
-
-const HEADINGS = {
-  'sign-in': { title: 'Sign in to Endstate', description: 'Access your backup service.' },
-  'sign-up': { title: 'Create your account', description: 'You\'ll get a recovery key in the next step.' },
-  'recover': { title: 'Recover your account', description: 'You\'ll need the 24-word recovery key you saved at sign-up.' },
-} as const;
 
 export function AuthPane({
   settings,
@@ -58,6 +53,7 @@ export function AuthPane({
   initialClaimToken = '',
   onRecoveryPendingChange,
   onAuthenticated,
+  children,
 }: AuthPaneProps) {
   const allowAccountCreation = providerKind === 'endstate-cloud';
   const { activeTab, setActiveTab } = useAuthState(
@@ -111,67 +107,34 @@ export function AuthPane({
     onRecoveryPendingChange?.(false);
   }, [pendingSignup, onAuthenticated, onRecoveryPendingChange]);
 
-  const heading = activeTab === 'sign-up' && claimState.mode
-    ? {
-        title: 'Finish account setup',
-        description: 'Choose a password, then save your recovery key.',
-      }
-    : activeTab === 'sign-in'
-      ? {
-          ...HEADINGS['sign-in'],
-          description: providerKind === 'self-hosted'
-            ? 'Access your self-hosted backups.'
-            : providerKind === 'endstate-cloud' ? 'Access your Endstate Cloud backups.' : 'Access your backup service.',
-        }
-      : HEADINGS[activeTab];
+  const [title, sub] = activeTab === 'sign-in' ? [SIGN_IN[providerKind], 'Your saves are there on any computer where you sign in']
+    : activeTab === 'recover' ? ['Choose a new password', 'For this you need the 24 words of your recovery key']
+      : claimState.mode ? ['Finish your account', 'Choose a password. You get a recovery key next'] : ['Make an account', 'You get a recovery key next'];
 
   return (
-    <div className="flex w-full justify-center p-6">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>{heading.title}</CardTitle>
-          <CardDescription>{heading.description}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {activeTab === 'sign-in' && (
-            <SignInForm
-              settings={settings}
-              onSignedIn={handleSignedIn}
-              onSwitchTab={handleSwitchTab}
-              allowAccountCreation={allowAccountCreation}
-            />
-          )}
-          {activeTab === 'sign-up' && (
-            <SignUpForm
-              settings={settings}
-              onSignedUp={handleSignedUp}
-              onSwitchTab={handleSwitchTab}
-              initialClaimMode={initialClaimMode}
-              initialClaimToken={initialClaimToken}
-              claimMode={claimState.mode}
-              claimToken={claimState.token}
-              claimTokenPrefilled={claimState.prefilled}
-              onClaimModeChange={handleClaimModeChange}
-              onClaimTokenChange={handleClaimTokenChange}
-            />
-          )}
-          {activeTab === 'recover' && (
-            <RecoverForm
-              settings={settings}
-              onRecovered={handleRecovered}
-              onSwitchTab={handleSwitchTab}
-            />
-          )}
-        </CardContent>
-      </Card>
+    <>
+      <FormPage step={title} title={title} sub={sub}>
+        {activeTab === 'sign-in' && <SignInForm settings={settings} onSignedIn={handleSignedIn} onSwitchTab={handleSwitchTab} allowAccountCreation={allowAccountCreation} />}
+        {activeTab === 'sign-up' && (
+          <SignUpForm
+            settings={settings}
+            onSignedUp={handleSignedUp}
+            onSwitchTab={handleSwitchTab}
+            initialClaimMode={initialClaimMode}
+            initialClaimToken={initialClaimToken}
+            claimMode={claimState.mode}
+            claimToken={claimState.token}
+            claimTokenPrefilled={claimState.prefilled}
+            onClaimModeChange={handleClaimModeChange}
+            onClaimTokenChange={handleClaimTokenChange}
+          />
+        )}
+        {activeTab === 'recover' && <RecoverForm settings={settings} onRecovered={handleRecovered} onSwitchTab={handleSwitchTab} />}
+        {children}
+      </FormPage>
       {pendingSignup && (
-        <RecoveryKeyDialog
-          open
-          recoveryKeySavedTo={pendingSignup.recoveryKeySavedTo}
-          email={pendingSignup.email}
-          onContinue={handleRecoveryDialogContinue}
-        />
+        <RecoveryKeyDialog open recoveryKeySavedTo={pendingSignup.recoveryKeySavedTo} email={pendingSignup.email} onContinue={handleRecoveryDialogContinue} />
       )}
-    </div>
+    </>
   );
 }

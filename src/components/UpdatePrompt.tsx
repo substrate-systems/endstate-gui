@@ -10,7 +10,7 @@
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { isTauriRuntime, openExternal } from '../lib/tauri-bridge';
-import { ownUpdateLine, ownUpdateNow, setOwnUpdate, type OwnUpdate } from '../lib/own-update';
+import { ownUpdateLine, ownUpdateNow, setOwnCheck, setOwnUpdate, type OwnUpdate } from '../lib/own-update';
 import { mayLeave } from './leave-guard';
 import { RELEASES_URL, updateSupport, type UpdateSupport } from '../lib/update-support';
 
@@ -149,6 +149,7 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
   try {
     const update = await updater.check();
     if (checkingId !== null) toast.dismiss(checkingId);
+    setOwnCheck(update ? null : 'newest');
 
     if (update) {
       isAsked = manual;
@@ -159,6 +160,7 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
     }
   } catch (err) {
     if (checkingId !== null) toast.dismiss(checkingId);
+    setOwnCheck('failed');
     const msg = err instanceof Error ? err.message : String(err);
     if (manual) {
       toast.error('Update check failed', { description: msg });

@@ -1,6 +1,4 @@
-import { LicencesLink } from './components/app/settings/licences-link';
-import { StorageLocation } from './components/app/settings/storage-location';
-import { UpdatesCard } from './components/app/settings/updates-card';
+import { SettingsScreen } from './components/app/settings/settings-screen';
 import { HostOsContext, hostOsFromCapabilities, isUnixHost } from './lib/host-os';
 import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
@@ -66,10 +64,9 @@ import { pushBounded } from './lib/bounded-list';
 import { EngineEnvelopeError } from './lib/engine-envelope-error';
 import { loadLastRunForCommand, migrateLegacyLastRun, type LastRunData } from './lib/last-run';
 import { loadLifecycleState, recordLifecycleEvent, formatRelativeTime, type LifecycleState, type LifecycleEvent } from './lib/lifecycle-state';
-import { loadSidebarVisible, saveSidebarVisible } from './lib/ui-mode';
 import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow, type OpenWork, type SetupPreviewOptions } from './components/app/intent';
 import type { CaptureResult } from './components/app/intent/save-flow';
-import { SettingsButton } from './components/app/board/flow-bar';
+import { FlowBar, SettingsButton } from './components/app/board/flow-bar';
 import { folderInWords, isOnOwnDisk } from './lib/save-name';
 import { ManageScreen } from './components/app/manage';
 import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
@@ -78,7 +75,7 @@ import { noteSave } from './lib/use-saves';
 import { SAVE_CHANGES_SWITCH } from './lib/manage-names';
 import type { SaveSwitch } from './components/app/manage/daily-panel';
 import { scheduleNotices } from './lib/schedule-notices';
-import { getProfilesDirectory, ensureDirectory, isLinuxRuntime, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
+import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
 import { moduleNamesOf, needsModuleNames } from './lib/setup-settings';
@@ -87,6 +84,8 @@ import { readProfilePackages } from './lib/profile-packages';
 import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
 import { loadRunSummaries, runCountLabel, runKindLabel, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, type SavedRuns } from './lib/run-artifacts';
+import { FactLine } from './components/app/board/fact-line';
+import { SideButton } from './components/app/board/parts';
 import { AppShell } from './components/layout/app-shell';
 import { CommandPalette } from './components/layout/command-palette';
 import { PageHeader } from './components/app/page-header';
@@ -94,11 +93,9 @@ import { LogViewerModal } from './components/app/log-viewer-modal';
 import { ToastProvider, useToast } from './components/ui/toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';
 import { Button } from './components/ui/button';
-import { Switch } from './components/ui/switch';
 import { Input } from './components/ui/input';
-import { RadioGroup, RadioGroupItem } from './components/ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from './components/ui/dialog';
-import { Loader2, Copy, ChevronDown, ChevronRight, FolderOpen, FileText, CheckCircle2, HardDrive, Download } from 'lucide-react';
+import { Loader2, Copy, ChevronRight, FolderOpen, FileText, CheckCircle2, HardDrive, Download, type LucideIcon } from 'lucide-react';
 import { cn } from './lib/utils';
 import { useMicroFeedback } from './lib/micro-feedback';
 import { InlineFeedbackPopover } from './components/ui/inline-feedback-popover';
@@ -128,13 +125,10 @@ import {
   type BackupStatusRequestRole,
 } from './components/app/auth/backup-status-sequencer';
 import { BackupPane } from './components/app/backup/backup-pane';
-import { HostedBackupSignedOut } from './components/app/backup/hosted-backup-signed-out';
 import { usePrePushGuard } from './components/app/backup/use-pre-push-guard';
 import { RestoreWizard } from './components/app/backup/restore-wizard';
 import { ReauthDialog } from './components/app/backup/reauth-dialog';
 import { AutoBackupConsent } from './components/app/backup/auto-backup-consent';
-import { AutoBackupSetting } from './components/app/settings/auto-backup-setting';
-import { ContinuousProtectionSetting } from './components/app/settings/continuous-protection-setting';
 import { runAutoBackup } from './lib/auto-backup';
 import { autoBackupAvailable, endstateCloudAvailable, engineSupportsIfChanged, engineSupportsRename, hasManagedCloudAccountEvidence, normalizeIssuerUrl } from './lib/backup-capabilities';
 import {
@@ -162,7 +156,6 @@ import {
   PROFILE_DIALOG_EXTENSIONS,
   isBundlePath,
 } from './lib/profile-extensions';
-import { AccountSection } from './components/app/account/account-section';
 import { backupStatus, backupList, backupPull, backupPush, backupLogout, BackupCommandError } from './lib/backup-bridge';
 import { friendlyBackupError } from './lib/backup-errors';
 import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
@@ -205,7 +198,8 @@ function AppContent() {
   const [currentPage, setCurrentPage] = useState<PageType>('landing');
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
-  const [previousPage, setPreviousPage] = useState<PageType | null>(null);
+  /** Where Back leads from a page that belongs to no flow, the nearest last. */
+  const [wayBack, setWayBack] = useState<PageType[]>([]);
   const [activeFlowPage, setActiveFlowPage] = useState<'save' | 'setup' | null>(null);
   const [flowHasWork, setFlowHasWork] = useState<Record<'save' | 'setup', boolean>>({ save: false, setup: false });
   const [saveFlowCompleted, setSaveFlowCompleted] = useState(false);
@@ -239,24 +233,24 @@ function AppContent() {
   const [restartLine, setRestartLine] = useState<string | null>(null);
   const ownUpdate = useOwnUpdate();
   const [cameFromManage, setCameFromManage] = useState(false);
-  // Navigation handler
+  /** Shows the page, and remembers the way back from a page that belongs to no flow. */
+  const turnTo = (page: PageType) => {
+    const isAside = (one: PageType) => !['landing', 'save', 'setup', 'manage'].includes(one);
+    // The form for signing in is done when the person leaves it, so nothing leads back to it.
+    setWayBack((way) => (!isAside(page) ? [] : way.includes(page) ? way.slice(0, way.indexOf(page)) : currentPage === page || currentPage === 'auth' ? way : [...way, currentPage]));
+    setHistoryOpen(false);
+    setCurrentPage(page);
+  };
   const handleNavigate = async (page: PageType) => {
     if (page !== 'setup' && blockProfileImportNavigation()) return;
-    // Remember flow page for direct back-navigation from settings/reports
-    if ((currentPage === 'landing' || currentPage === 'save' || currentPage === 'setup' || currentPage === 'manage')
-      && page !== 'landing' && page !== 'save' && page !== 'setup' && page !== 'manage') {
-      setPreviousPage(currentPage);
-    }
     setCameFromManage(page === 'landing' && currentPage === 'manage');
     if (page === 'save' || page === 'setup') {
       setActiveFlowPage(page);
     }
-    setHistoryOpen(false);
-    setCurrentPage(page);
+    turnTo(page);
   };
   const [historyOpen, setHistoryOpen] = useState(false);
   const [saveAsked, setSaveAsked] = useState(0);
-  const [sidebarVisible, setSidebarVisible] = useState(loadSidebarVisible());
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [profiles, setProfiles] = useState<DiscoveredProfile[]>([]);
   // Why the last profile scan could not read the folder, or null when it could.
@@ -316,7 +310,6 @@ function AppContent() {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_lastRunVerify, setLastRunVerify] = useState<LastRunData | null>(null);
   const [safeMode, setSafeMode] = useState(false);
-  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const logBufferRef = useRef<LogBuffer | null>(null);
   const applyLineBufferRef = useRef<StreamingLineBuffer | null>(null);
   
@@ -433,7 +426,7 @@ function AppContent() {
     recoveryPending: authRecoveryPending,
     onOpenClaim: () => {
       setAuthInitialTab('sign-up');
-      setCurrentPage('auth');
+      turnTo('auth');
     },
     onSignOut: async () => {
       await backupLogout(settings);
@@ -682,8 +675,6 @@ function AppContent() {
   const [showDeleteProfileModal, setShowDeleteProfileModal] = useState(false);
   const [deleteProfilePath, setDeleteProfilePath] = useState('');
   const [deleteProfileName, setDeleteProfileName] = useState('');
-  // What the page does when the person says yes, before the file goes.
-  const onProfileGoes = useRef<(() => void) | undefined>(undefined);
   
   
   // Saved runs for the Reports page; 'unreadable' when the Runs folder could not be read.
@@ -732,7 +723,6 @@ function AppContent() {
   };
   
   // Micro-feedback hooks for copy actions
-  const diagnosticsCopyFeedback = useMicroFeedback();
   const folderPathCopyFeedback = useMicroFeedback();
   
   // Helper functions to update per-action state
@@ -759,19 +749,9 @@ function AppContent() {
   const [openSetup, setOpenSetup] = useState<OpenWork | null>(null);
   const handleBack = () => {
     if (blockProfileImportNavigation()) return;
-    if (previousPage) {
-      setCurrentPage(previousPage);
-      setPreviousPage(null);
-    }
+    setCurrentPage(wayBack[wayBack.length - 1] ?? 'landing');
+    setWayBack((way) => way.slice(0, -1));
   };
-  
-  // Handle sidebar toggle with persistence
-  const handleToggleSidebar = () => {
-    const newVisible = !sidebarVisible;
-    setSidebarVisible(newVisible);
-    saveSidebarVisible(newVisible);
-  };
-  
 
   // Each profile load supersedes the ones before it. A superseded load neither
   // shows its list nor reports its errors over a newer one.
@@ -1347,8 +1327,6 @@ function AppContent() {
   const handleDeleteProfile = async () => {
     if (!deleteProfilePath) return;
     const name = deleteProfileName;
-    onProfileGoes.current?.();
-    onProfileGoes.current = undefined;
 
     try {
       const deletedProfile = profiles.find((profile) => profile.path === deleteProfilePath);
@@ -2852,6 +2830,15 @@ function AppContent() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // The form stands in the place of the saves online for a person who is not signed in. It is a page of its own, because
+  // nothing may take it away while it holds a recovery key that is not kept yet.
+  const needsSignIn = currentPage === 'backup' && hostedBackupSupported && backupSessionView === 'signed-out';
+  useEffect(() => {
+    if (!needsSignIn) return;
+    setAuthInitialTab('sign-in');
+    setCurrentPage('auth');
+  }, [needsSignIn]);
+
   if (!settings.engineMode) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">
@@ -2903,107 +2890,16 @@ function AppContent() {
     );
   }
 
-  // Helper to get runtime diagnostics
-  const getDiagnostics = () => {
-    const inTauri = isTauriRuntime();
-    return {
-      runtime: inTauri ? 'tauri' : 'web',
-      tauriPlatform: import.meta.env.TAURI_PLATFORM || 'not set',
-      hasTauriInternals: typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window,
-      hasTauriIpc: typeof window !== 'undefined' && '__TAURI_IPC__' in window,
-      location: typeof window !== 'undefined' ? window.location.href : 'unknown',
-      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
-      engineMode: settings.engineMode,
-      safeMode,
-      errorMessage: state.errorMessage,
-      errorCommand: state.errorCommand,
-    };
-  };
-
-  const copyDiagnostics = async () => {
-    const diag = getDiagnostics();
-    const text = Object.entries(diag)
-      .map(([k, v]) => `${k}: ${v}`)
-      .join('\n');
-    await diagnosticsCopyFeedback.triggerAsync(
-      () => copyText(text),
-      'Copied',
-      'Copy failed'
-    );
-  };
-
-  // Error banner component - slim warning bar with expandable details
-  const renderErrorBanner = () => {
-    if (state.status !== 'error') return null;
-
-    return (
-      <div className="rounded-lg border border-warning/30 bg-warning/5 mb-4">
-        {/* Compact bar */}
-        <div className="flex items-center justify-between px-4 py-2.5">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-warning flex-shrink-0" />
-            <span className="text-sm text-foreground font-medium truncate">Engine not connected</span>
-            <span className="text-xs text-muted-foreground hidden sm:inline">
-              — {state.errorMessage || 'Run in Tauri or enable mock mode'}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-            <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={isAtWork} onClick={loadInitialData}>
-              Retry
-            </Button>
-            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => {
-              setSafeMode(true);
-              setState(prev => ({ ...prev, status: 'ready' }));
-            }}>
-              Safe Mode
-            </Button>
-          </div>
-        </div>
-
-        {/* Expandable details */}
-        <details open={showDiagnostics} onToggle={(e) => setShowDiagnostics((e.target as HTMLDetailsElement).open)}>
-          <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground px-4 pb-2 flex items-center gap-1">
-            {showDiagnostics ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-            Diagnostics
-          </summary>
-          <div className="px-4 pb-3 space-y-2">
-            {state.errorCommand && (
-              <div className="text-xs">
-                <span className="text-muted-foreground">Command: </span>
-                <code className="bg-muted px-1 rounded">{state.errorCommand}</code>
-              </div>
-            )}
-            <div className="p-2 bg-muted/50 rounded text-xs space-y-1 font-mono">
-              {Object.entries(getDiagnostics()).map(([key, value]) => (
-                <div key={key}>
-                  <span className="text-muted-foreground">{key}: </span>
-                  <span>{String(value)}</span>
-                </div>
-              ))}
-            </div>
-            <Button
-              ref={diagnosticsCopyFeedback.buttonRef}
-              size="sm"
-              variant="ghost"
-              className="h-7 text-xs relative"
-              onClick={copyDiagnostics}
-            >
-              <Copy className="h-3 w-3 mr-1" /> Copy Diagnostics
-              <InlineFeedbackPopover feedback={diagnosticsCopyFeedback.feedback} />
-            </Button>
-            {state.errorStderr && (
-              <details>
-                <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
-                  STDERR output
-                </summary>
-                <pre className="mt-2 text-xs bg-muted/50 p-2 rounded overflow-auto max-h-32">{state.errorStderr}</pre>
-              </details>
-            )}
-          </div>
-        </details>
-      </div>
-    );
-  };
+  /** What a person can send when something does not work. The settings show all of it before it is copied. */
+  const reportText = () => [
+    `Endstate ${__APP_VERSION__}`,
+    `Engine ${state.capabilities?.cliVersion ?? '(version not known)'}${settings.engineMode === 'path' ? ', installed on this computer' : ''}`,
+    `System: ${navigator.userAgent}`,
+    safeMode && 'Safe Mode is on',
+    state.errorMessage && `What went wrong: ${state.errorMessage}`,
+    state.errorCommand && `During: ${state.errorCommand}`,
+    state.errorStderr && `What the engine said:\n${state.errorStderr}`,
+  ].filter(Boolean).join('\n');
 
   // Note: Error state no longer blocks UI - it shows a banner instead
 
@@ -3059,18 +2955,28 @@ function AppContent() {
     onLook: () => { if (scheduleStatusData?.daily?.reason === 'NOT_KNOWN') void refreshScheduleStatus(); },
   } : null;
 
+  /** On a page that needs the engine, while it cannot be used. */
+  const engineLine = state.status === 'error' && (
+    <p role="status" className="tone-history mb-4 text-center text-[15px]">
+      <FactLine warns text="Endstate cannot use its engine. The settings say why" act={isAtWork ? undefined : { label: 'Try again', onPress: () => void loadInitialData() }} />
+    </p>
+  );
+
   const renderPersistentFlows = () => {
-    const errorBanner = renderErrorBanner();
+    /** Save and Setup draw their own bar, so it goes with a screen that broke. */
+    const brokenBar = (title: string, icon: LucideIcon) => (leave?: () => void) => (
+      <FlowBar title={title} icon={icon} onBack={leave} backTestId="stopped-back" onHistory={openHistory} tools={<SettingsButton onClick={() => void handleNavigate('settings')} />} />
+    );
     const leaveSave = () => { setActiveFlowPage(null); setCurrentPage('landing'); };
     const leaveSetup = () => { setActiveFlowPage(null); setFlowHasWork(prev => ({ ...prev, setup: false })); setRecentlyImportedProfile(null); setNativeDragAccepted(false); setSetupFlowResetKey(k => k + 1); setCurrentPage('landing'); };
     return (
       <>
         <div className="h-full" style={{ display: currentPage === 'save' ? undefined : 'none' }}>
-          <ScreenBoundary onStart={() => { setFlowHasWork(prev => ({ ...prev, save: false })); leaveSave(); }}>
+          <ScreenBoundary tone="tone-save" bar={brokenBar('Save this computer', HardDrive)} onStart={() => { setFlowHasWork(prev => ({ ...prev, save: false })); leaveSave(); }}>
             <SaveFlow
               open={currentPage === 'save'}
               asked={saveAsked}
-              banner={errorBanner}
+              banner={engineLine || null}
               // The hidden page must not hold a second pair of the tools that the open one shows.
               tools={currentPage === 'save' && <SettingsButton onClick={() => void handleNavigate('settings')} />}
               onHistory={openHistory}
@@ -3304,9 +3210,9 @@ function AppContent() {
           </ScreenBoundary>
         </div>
         <div className="h-full" style={{ display: currentPage === 'setup' ? undefined : 'none' }}>
-          <ScreenBoundary onStart={leaveSetup}>
+          <ScreenBoundary tone="tone-setup" bar={brokenBar('Set up this computer', Download)} onStart={leaveSetup}>
             <SetupFlow
-              banner={errorBanner}
+              banner={engineLine || null}
               // The hidden page must not hold a second pair of the tools that the open one shows.
               tools={currentPage === 'setup' && <SettingsButton onClick={() => void handleNavigate('settings')} />}
               onHistory={openHistory}
@@ -3403,8 +3309,7 @@ function AppContent() {
               onSaysRefused={onSaysRefused}
               profileImportActive={isProfileImporting}
               onBrowse={isTauriRuntime() ? handleBrowseFiles : undefined}
-              onDeleteProfile={(path: string, displayName: string, onGoes?: () => void) => {
-                onProfileGoes.current = onGoes;
+              onDeleteProfile={(path: string, displayName: string) => {
                 setDeleteProfilePath(path);
                 setDeleteProfileName(displayName);
                 setShowDeleteProfileModal(true);
@@ -3522,7 +3427,7 @@ function AppContent() {
           </ScreenBoundary>
         </div>
         <div className="h-full" style={{ display: currentPage === 'manage' ? undefined : 'none' }}>
-          <ScreenBoundary onStart={() => void handleNavigate('landing')}>
+          <ScreenBoundary tone="tone-manage" onStart={() => void handleNavigate('landing')}>
             <ManageScreen
               settings={settings}
               open={currentPage === 'manage'}
@@ -3550,9 +3455,104 @@ function AppContent() {
     );
   };
 
+  const endpointButton = !cloudInvitationAvailable && selfHostedEndpoint && (
+    <SideButton type="button" className="mt-3.5 h-12 w-full" onClick={() => void openExternal(selfHostedEndpoint)}>Open configured endpoint</SideButton>
+  );
+  const sessionCheckPage = () => (
+    <HostedBackupSessionCheck
+      providerKind={backupProviderKind}
+      failed={claimSessionCheckFailed && !claimOnboarding.sessionCheckPending}
+      busy={claimSessionCheckBusy}
+      onRetry={() => void retryClaimSessionCheck()}
+    >
+      {endpointButton}
+    </HostedBackupSessionCheck>
+  );
+  const signInPage = () => (
+    <AuthPane
+      key={claimOnboarding.claimSetup?.requestId ?? 'regular-auth'}
+      settings={settings}
+      providerKind={backupProviderKind}
+      initialTab={authInitialTab}
+      initialClaimMode={claimOnboarding.claimSetup !== null}
+      initialClaimToken={claimOnboarding.claimSetup?.token ?? ''}
+      onRecoveryPendingChange={setAuthRecoveryPending}
+      onAuthenticated={async (result) => {
+        // Refresh hosted-backup status; on success, route to the
+        // backup pane. The signed-up flow has already passed through
+        // the recovery-key dialog by the time the AuthPane fires
+        // `kind === 'signed-up'`, so we just continue.
+        invalidateBackupStatusRequests();
+        setAuthSessionTruth(authSucceeded);
+        setBackupStatusData((current) => current ? {
+          ...current,
+          signedIn: true,
+          email: result.data.email,
+          userId: result.data.userId,
+          subscriptionStatus: 'subscriptionStatus' in result.data
+            ? result.data.subscriptionStatus
+            : current.subscriptionStatus,
+        } : current);
+        try {
+          const status = await readAndApplyBackupStatus();
+          // Warm the list cache so the Backup pane lands instantly.
+          if (status?.signedIn && (selfHostedBackupService || status.subscriptionStatus !== 'none')) {
+            void backupList(settings)
+              .then((data) => setBackupListData(data.backups))
+              .catch((err) => {
+                console.warn('post-auth list prefetch failed:', err);
+              });
+          } else {
+            setBackupListData(null);
+          }
+          // Restore-on-new-machine wizard trigger:
+          //   - we know the user just signed in / recovered
+          //   - have a `lastBackupAt` (i.e. remote backups exist), and
+          //   - local profiles directory is empty
+          // The kindness here is a one-prompt wizard rather than a
+          // dropdown they have to discover. See contract §6 / Phase 6.
+          if (
+            result.kind !== 'signed-up' &&
+            status?.signedIn &&
+            status.lastBackupAt &&
+            profiles.length === 0
+          ) {
+            setRestoreWizardOpen(true);
+          }
+        } catch (err) {
+          // Non-fatal — fall through to the backup pane and let it
+          // surface the error.
+          console.warn('post-auth status refresh failed:', err);
+        }
+        claimOnboarding.clearClaimSetup();
+        await handleNavigate('backup');
+      }}
+    >
+      {endpointButton}
+    </AuthPane>
+  );
+
+  const openSignIn = (tab: 'sign-in' | 'sign-up') => {
+    claimOnboarding.clearClaimSetup();
+    setAuthInitialTab(tab);
+    void handleNavigate('auth');
+  };
+
+  /** After signing out, and after deleting the account. The list belongs to the person who was signed in. */
+  const leaveAccount = async () => {
+    setBackupListData(null);
+    invalidateBackupStatusRequests();
+    setAuthSessionTruth(sessionSignedOut);
+    setBackupStatusData(markBackupStatusSignedOut);
+    try {
+      await readAndApplyBackupStatus();
+    } catch (err) {
+      console.warn('post-logout status refresh failed:', err);
+    }
+    void handleNavigate('auth');
+  };
+
   const renderPage = () => {
-    // Show error banner at top of any page when in error state
-    const errorBanner = renderErrorBanner();
 
     // State of the scheduled check from the engine's `schedule status` (pure mapping —
     // no drift logic client-side).
@@ -3608,84 +3608,7 @@ function AppContent() {
             </div>
           );
         }
-        if (backupSessionView === 'checking') {
-          return (
-            <>
-              {configuredEndpointAction}
-              <HostedBackupSessionCheck
-                providerKind={backupProviderKind}
-                failed={claimSessionCheckFailed && !claimOnboarding.sessionCheckPending}
-                busy={claimSessionCheckBusy}
-                onRetry={() => void retryClaimSessionCheck()}
-              />
-            </>
-          );
-        }
-        return (
-          <>
-            {errorBanner}
-            {configuredEndpointAction}
-            <AuthPane
-              key={claimOnboarding.claimSetup?.requestId ?? 'regular-auth'}
-              settings={settings}
-              providerKind={backupProviderKind}
-              initialTab={authInitialTab}
-              initialClaimMode={claimOnboarding.claimSetup !== null}
-              initialClaimToken={claimOnboarding.claimSetup?.token ?? ''}
-              onRecoveryPendingChange={setAuthRecoveryPending}
-              onAuthenticated={async (result) => {
-                // Refresh hosted-backup status; on success, route to the
-                // backup pane. The signed-up flow has already passed through
-                // the recovery-key dialog by the time the AuthPane fires
-                // `kind === 'signed-up'`, so we just continue.
-                invalidateBackupStatusRequests();
-                setAuthSessionTruth(authSucceeded);
-                setBackupStatusData((current) => current ? {
-                  ...current,
-                  signedIn: true,
-                  email: result.data.email,
-                  userId: result.data.userId,
-                  subscriptionStatus: 'subscriptionStatus' in result.data
-                    ? result.data.subscriptionStatus
-                    : current.subscriptionStatus,
-                } : current);
-                try {
-                  const status = await readAndApplyBackupStatus();
-                  // Warm the list cache so the Backup pane lands instantly.
-                  if (status?.signedIn && (selfHostedBackupService || status.subscriptionStatus !== 'none')) {
-                    void backupList(settings)
-                      .then((data) => setBackupListData(data.backups))
-                      .catch((err) => {
-                        console.warn('post-auth list prefetch failed:', err);
-                      });
-                  } else {
-                    setBackupListData(null);
-                  }
-                  // Restore-on-new-machine wizard trigger:
-                  //   - we know the user just signed in / recovered
-                  //   - have a `lastBackupAt` (i.e. remote backups exist), and
-                  //   - local profiles directory is empty
-                  // The kindness here is a one-prompt wizard rather than a
-                  // dropdown they have to discover. See contract §6 / Phase 6.
-                  if (
-                    result.kind !== 'signed-up' &&
-                    status?.signedIn &&
-                    status.lastBackupAt &&
-                    profiles.length === 0
-                  ) {
-                    setRestoreWizardOpen(true);
-                  }
-                } catch (err) {
-                  // Non-fatal — fall through to the backup pane and let it
-                  // surface the error.
-                  console.warn('post-auth status refresh failed:', err);
-                }
-                claimOnboarding.clearClaimSetup();
-                await handleNavigate('backup');
-              }}
-            />
-          </>
-        );
+        return backupSessionView === 'checking' ? sessionCheckPage() : signInPage();
 
       case 'backup':
         if (!hostedBackupSupported) {
@@ -3696,45 +3619,11 @@ function AppContent() {
             </div>
           );
         }
-        // Signed-out → show the disclosure card with direct sign-in, account
-        // creation, and purchase-code entry points.
-        if (backupSessionView === 'checking') {
-          return (
-            <>
-              {configuredEndpointAction}
-              <HostedBackupSessionCheck
-                providerKind={backupProviderKind}
-                failed={claimSessionCheckFailed && !claimOnboarding.sessionCheckPending}
-                busy={claimSessionCheckBusy}
-                onRetry={() => void retryClaimSessionCheck()}
-              />
-            </>
-          );
-        }
-        if (backupSessionView === 'signed-out') {
-          return (
-            <>
-              {configuredEndpointAction}
-              <HostedBackupSignedOut
-                providerKind={backupProviderKind}
-                onSignIn={() => {
-                claimOnboarding.clearClaimSetup();
-                setAuthInitialTab('sign-in');
-                handleNavigate('auth');
-              }}
-                onCreateAccount={() => {
-                claimOnboarding.clearClaimSetup();
-                setAuthInitialTab('sign-up');
-                handleNavigate('auth');
-              }}
-                onUsePurchaseCode={claimOnboarding.startManualClaim}
-              />
-            </>
-          );
-        }
+        if (backupSessionView === 'checking') return sessionCheckPage();
+        if (needsSignIn) return null;
         return (
           <>
-            {errorBanner}
+            {engineLine}
             {configuredEndpointAction}
             <BackupPane
               settings={settings}
@@ -3784,31 +3673,6 @@ function AppContent() {
                 setRestoreWizardOpen(false);
                 if (writtenTo && backupId) void linkRestored(writtenTo, backupId, isWhole);
                 else void refreshProfiles();
-              }}
-            />
-            <ReauthDialog
-              open={reauthDialogOpen}
-              settings={settings}
-              providerKind={backupProviderKind}
-              expectedEmail={reauthExpectedEmail}
-              onDismiss={() => setReauthDialogOpen(false)}
-              onReauthenticated={async () => {
-                setReauthDialogOpen(false);
-                invalidateBackupStatusRequests();
-                setAuthSessionTruth(authSucceeded);
-                // Engine has a fresh session — refresh status (and list).
-                // If anything errors here, the pane keeps its prior state
-                // and the user can retry manually from the pane's CTA.
-                try {
-                  const next = await readAndApplyBackupStatus();
-                  if (next?.signedIn && (selfHostedBackupService || next.subscriptionStatus !== 'none')) {
-                    const list = await backupList(settings);
-                    setBackupListData(list.backups);
-                  }
-                } catch {
-                  // Leave pane state intact; the pane will surface the
-                  // next failure via its own error card.
-                }
               }}
             />
           </>
@@ -3942,7 +3806,7 @@ function AppContent() {
         
         return (
           <div className="space-y-6">
-            {errorBanner}
+            {engineLine}
             <PageHeader
               title="Reports"
               subtitle="View recent activity and run history"
@@ -4190,260 +4054,56 @@ function AppContent() {
 
       case 'settings':
         return (
-          <div className="space-y-6">
-            {errorBanner}
-            <PageHeader
-              title="Settings"
-              subtitle="Configure endstate engine and preferences"
-            />
-            
-            {/* Active run banner */}
-            {isRunning && (
-              <Card className="border-primary/30 bg-primary/5">
-                <CardContent className="py-3 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                    <div>
-                      <p className="text-sm font-medium">Run in progress</p>
-                      <p className="text-xs text-muted-foreground">
-                        {overviewRunningAction === 'capture' ? 'Capturing applications...' :
-                         overviewRunningAction === 'setup' ? 'Setting up applications...' :
-                         overviewRunningAction === 'check' ? 'Checking computer...' :
-                         'Running...'}
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => handleNavigate(overviewRunningAction === 'capture' ? 'save' : 'setup')}
-                  >
-                    View details
-                  </Button>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Resumable flow session banner */}
-            {!isRunning && activeFlowPage && flowHasWork[activeFlowPage] && (
-              <Card className={cn(
-                'border-l-2',
-                activeFlowPage === 'save' ? 'border-l-blue-500/50 bg-blue-500/5' : 'border-l-green-500/50 bg-green-500/5'
-              )}>
-                <CardContent className="py-3 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    {activeFlowPage === 'save'
-                      ? <HardDrive className="h-4 w-4 text-blue-500" />
-                      : <Download className="h-4 w-4 text-green-500" />
-                    }
-                    <p className="text-sm font-medium">
-                      {activeFlowPage === 'save'
-                        ? saveFlowCompleted ? 'Your backup is saved' : 'You have an unsaved capture'
-                        : 'You have setup results to review'}
-                    </p>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => handleNavigate(activeFlowPage)}
-                  >
-                    Resume
-                  </Button>
-                </CardContent>
-              </Card>
-            )}
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Engine Configuration</CardTitle>
-                <CardDescription className="flex flex-wrap items-center gap-2">
-                  Choose how to run the endstate engine
-                  <span className="text-xs font-mono text-muted-foreground/70">
-                    Endstate v{__APP_VERSION__}{isLinuxRuntime() && ' · preview for Linux'}
-                    {state.capabilities?.cliVersion && ` · engine v${state.capabilities.cliVersion}`}
-                  </span>
-                  <LicencesLink />
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <RadioGroup
-                  value={settings.engineMode}
-                  disabled={isAtWork}
-                  onValueChange={(value: 'bundled' | 'path') => updateSettings({ engineMode: value })}
-                >
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="bundled" id="engine-bundled" />
-                    <label htmlFor="engine-bundled" className="text-sm cursor-pointer">
-                      Bundled (recommended)
-                    </label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="path" id="engine-path" />
-                    <label htmlFor="engine-path" className="text-sm cursor-pointer">
-                      System PATH (development)
-                    </label>
-                  </div>
-                </RadioGroup>
-
-
-                <div className="flex gap-2 pt-4">
-                  <Button disabled={isAtWork} onClick={loadInitialData}>
-                    Reload Engine
-                  </Button>
-                  <Button variant="ghost" disabled={isAtWork} onClick={resetSettings}>
-                    Reset to Defaults
-                  </Button>
-                </div>
-                {isAtWork && <p className="text-sm text-muted-foreground">Another run has to finish first</p>}
-              </CardContent>
-            </Card>
-
-            <StorageLocation destination={settings.storageDestination} onChange={storageDestination => updateSettings({ storageDestination })} />
-
-            {/* Advanced Settings */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Advanced</CardTitle>
-                <CardDescription>Developer and troubleshooting options</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <label className="text-sm font-medium">Show details</label>
-                    <p className="text-xs text-muted-foreground">
-                      Show IDs, paths, and diagnostic information
-                    </p>
-                  </div>
-                  <Switch
-                    checked={settings.showDetails}
-                    onCheckedChange={(checked) => updateSettings({ showDetails: checked })}
-                    aria-label="Show details"
-                  />
-                </div>
-                
-                {/*
-                  The "Reset selected profile" control lived here to clear a
-                  selection that outlived the session. Selection is per-session
-                  now, so there is nothing durable left to reset.
-                */}
-              </CardContent>
-            </Card>
-
-            {/* Hosted Backup account section (Phase 7) — only visible when
-                hosted backup is supported by the bundled engine AND the user
-                is signed in. The signed-out / unsupported cases are handled
-                by the auth pane and capabilities gate. */}
-            {hostedBackupSupported && backupStatusData?.signedIn && (
-              <AccountSection
-                settings={settings}
-                status={backupStatusData}
-                managedService={managedBackupService}
-                providerKind={backupProviderKind}
-                onSignedOut={async () => {
-                  // Refresh status + route to auth pane. Drop the prefetched
-                  // list — it's per-user data and would leak across accounts.
-                  setBackupListData(null);
-                  invalidateBackupStatusRequests();
-                  setAuthSessionTruth(sessionSignedOut);
-                  setBackupStatusData(markBackupStatusSignedOut);
-                  try {
-                    await readAndApplyBackupStatus();
-                  } catch (err) {
-                    console.warn('post-logout status refresh failed:', err);
-                  }
-                  handleNavigate('auth');
-                }}
-                onDeleted={async () => {
-                  // After delete the engine clears its session; refresh and
-                  // route to auth pane (signed-out state).
-                  setBackupListData(null);
-                  invalidateBackupStatusRequests();
-                  setAuthSessionTruth(sessionSignedOut);
-                  setBackupStatusData(markBackupStatusSignedOut);
-                  try {
-                    await readAndApplyBackupStatus();
-                  } catch {
-                    setBackupStatusData(null);
-                  }
-                  handleNavigate('auth');
-                }}
-                onAuthLost={() => {
-                  invalidateBackupStatusRequests();
-                  if (reauthOpenRef.current) return;
-                  setReauthExpectedEmail(backupStatusData?.email);
-                  setReauthDialogOpen(true);
-                }}
-              />
-            )}
-
-            {hostedBackupSupported && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Automatic backup</CardTitle>
-                  <CardDescription>
-                    Keep your saved setup backed up to your configured backup service automatically.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <AutoBackupSetting
-                    enabled={settings.autoBackupEnabled}
-                    onChange={(v) => updateSettings({ autoBackupEnabled: v })}
-                  />
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Scheduled setup checks — dark unless the
-                engine advertises features.schedule.supported. The auto-push
-                sub-toggle additionally requires the auto-backup runtime
-                conditions AND features.schedule.autoPush. */}
-            {scheduleSupported && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Scheduled setup checks</CardTitle>
-                  <CardDescription>
-                    Check this computer against the setup you last saved, on a daily schedule.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <ContinuousProtectionSetting
-                    providerKind={backupProviderKind}
-                    enabled={settings.scheduleEnabled}
-                    time={settings.scheduleTime}
-                    autoPush={settings.scheduleAutoPush}
-                    autoPushAvailable={
-                      scheduleAutoPushCapable &&
-                      autoBackupAvailable({
-                        hostedBackupSupported,
-                        ifChangedSupported,
-                        managedService: !selfHostedBackupService,
-                        status: backupStatusData,
-                      })
-                    }
-                    manifestAvailable={!!settings.scheduleManifestPath}
-                    registrationBlock={scheduleRegistrationBlocked}
-                    busy={scheduleBusy}
-                    uploadUncertainArtifactSha256={
-                      scheduleDrift.kind === 'upload-uncertain'
-                        ? scheduleStatusData?.pendingUpload?.artifactSha256
-                        : undefined
-                    }
-                    onDiscardAmbiguousUpload={
-                      scheduleDrift.kind === 'upload-uncertain' && scheduleStatusData?.pendingUpload?.artifactSha256
-                        ? () => void handleDiscardAmbiguousUpload(scheduleStatusData.pendingUpload!.artifactSha256!)
-                        : undefined
-                    }
-                    onToggle={(v) => void handleScheduleToggle(v)}
-                    onTimeChange={(t) => void handleScheduleTimeChange(t)}
-                    onAutoPushToggle={(v) => void handleScheduleAutoPushToggle(v)}
-                  />
-                </CardContent>
-              </Card>
-            )}
-
-            <UpdatesCard />
-
-          </div>
+          <SettingsScreen
+            settings={settings}
+            onChange={updateSettings}
+            saveSwitch={saveSwitch}
+            compare={scheduleSupported ? {
+              providerKind: backupProviderKind,
+              enabled: settings.scheduleEnabled,
+              time: settings.scheduleTime,
+              autoPush: settings.scheduleAutoPush,
+              autoPushAvailable: scheduleAutoPushCapable && autoBackupAvailable({ hostedBackupSupported, ifChangedSupported, managedService: !selfHostedBackupService, status: backupStatusData }),
+              manifestAvailable: !!settings.scheduleManifestPath,
+              registrationBlock: scheduleRegistrationBlocked,
+              busy: scheduleBusy,
+              uploadUncertainArtifactSha256: scheduleDrift.kind === 'upload-uncertain' ? scheduleStatusData?.pendingUpload?.artifactSha256 : undefined,
+              onDiscardAmbiguousUpload: scheduleDrift.kind === 'upload-uncertain' && scheduleStatusData?.pendingUpload?.artifactSha256
+                ? () => void handleDiscardAmbiguousUpload(scheduleStatusData.pendingUpload!.artifactSha256!) : undefined,
+              onToggle: (on) => void handleScheduleToggle(on),
+              onTimeChange: (time) => void handleScheduleTimeChange(time),
+              onAutoPushToggle: (on) => void handleScheduleAutoPushToggle(on),
+            } : null}
+            folder={profilesDirectory}
+            cloud={hostedBackupSupported ? {
+              providerKind: backupProviderKind,
+              session: backupSessionView,
+              canCopy: ifChangedSupported,
+              status: backupStatusData,
+              onCheckAgain: claimSessionCheckFailed && !claimOnboarding.sessionCheckPending && !claimSessionCheckBusy ? () => void retryClaimSessionCheck() : undefined,
+              onSignIn: () => openSignIn('sign-in'),
+              onUseCode: claimOnboarding.startManualClaim,
+              onSeeSaves: () => void handleNavigate('backup'),
+              onSignedOut: () => void leaveAccount(),
+              onDeleted: () => void leaveAccount(),
+              onAuthLost: () => {
+                invalidateBackupStatusRequests();
+                if (reauthOpenRef.current) return;
+                setReauthExpectedEmail(backupStatusData?.email);
+                setReauthDialogOpen(true);
+              },
+            } : null}
+            engine={{
+              version: state.capabilities?.cliVersion,
+              broken: state.status === 'error' ? state.errorMessage || 'It did not say why' : null,
+              isAtWork,
+              onStart: () => void loadInitialData(),
+              onSafeMode: () => { setSafeMode(true); setState((prev) => ({ ...prev, status: 'ready' })); },
+            }}
+            onReset={resetSettings}
+            onRuns={() => void handleNavigate('report')}
+            report={reportText}
+          />
         );
 
       default:
@@ -4451,20 +4111,11 @@ function AppContent() {
     }
   };
 
-  // Build nav indicators from lifecycle state (only for pages that still exist in sidebar)
-  const navIndicators: Partial<Record<'report', { type: 'success' | 'warning' | 'info' | 'activity'; tooltip?: string }>> = {};
-
   // Generate page title based on current page
   const getPageTitle = () => {
     switch (currentPage) {
-      case 'landing': return '';
-      case 'save': return '';
-      case 'setup': return '';
       case 'manage': return 'Manage this computer';
-      case 'report': return 'Reports';
-      case 'settings': return 'Settings';
-      case 'auth': return backupProviderKind === 'self-hosted' ? 'Self-hosted backup' : backupProviderKind === 'endstate-cloud' ? 'Endstate Cloud' : 'Backup service';
-      case 'backup': return backupProviderKind === 'self-hosted' ? 'Self-hosted backup' : backupProviderKind === 'endstate-cloud' ? 'Endstate Cloud' : 'Backup service';
+      case 'backup': return backupSessionView !== 'signed-in' ? '' : backupProviderKind === 'self-hosted' ? 'Self-hosted backup' : backupProviderKind === 'endstate-cloud' ? 'Endstate Cloud' : 'Backup service';
       default: return '';
     }
   };
@@ -4474,15 +4125,10 @@ function AppContent() {
       <AppShell
         currentPage={currentPage}
         onNavigate={handleNavigate}
-        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         pageTitle={getPageTitle()}
+        isColumn={currentPage === 'report' || (currentPage === 'backup' && backupSessionView === 'signed-in')}
         history={keepsHistory ? { open: historyOpen, onOpenChange: showHistory } : undefined}
-        navIndicators={navIndicators}
-        sidebarVisible={sidebarVisible}
-        onToggleSidebar={handleToggleSidebar}
-        previousPage={previousPage}
         onBack={handleBack}
-        showBackupNav={hostedBackupSupported}
       >
         {renderPersistentFlows()}
         <ScreenBoundary key={currentPage} onStart={() => void handleNavigate('landing')}>
@@ -4750,6 +4396,32 @@ function AppContent() {
         onRetry={() => void retryClaimSessionCheck()}
       />
 
+      <ReauthDialog
+        open={reauthDialogOpen}
+        settings={settings}
+        providerKind={backupProviderKind}
+        expectedEmail={reauthExpectedEmail}
+        onDismiss={() => setReauthDialogOpen(false)}
+        onReauthenticated={async () => {
+          setReauthDialogOpen(false);
+          invalidateBackupStatusRequests();
+          setAuthSessionTruth(authSucceeded);
+          // Engine has a fresh session — refresh status (and list).
+          // If anything errors here, the pane keeps its prior state
+          // and the user can retry manually from the pane's CTA.
+          try {
+            const next = await readAndApplyBackupStatus();
+            if (next?.signedIn && (selfHostedBackupService || next.subscriptionStatus !== 'none')) {
+              const list = await backupList(settings);
+              setBackupListData(list.backups);
+            }
+          } catch {
+            // Leave pane state intact; the pane will surface the
+            // next failure via its own error card.
+          }
+        }}
+      />
+      <LeaveGuard tone={currentPage === 'setup' ? 'tone-setup' : currentPage === 'manage' ? 'tone-manage' : 'tone-history'} />
     </HostOsContext.Provider>
   );
 }
@@ -4758,7 +4430,6 @@ function App() {
   return (
     <ToastProvider>
       <UpdatePrompt />
-      <LeaveGuard />
       <AppContent />
     </ToastProvider>
   );

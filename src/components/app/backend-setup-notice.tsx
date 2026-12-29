@@ -31,16 +31,20 @@ function MessageWords({ parts }: { parts: ReturnType<typeof messageParts> }) {
   ));
 }
 
-/** The one-time setup as one line of the page, for a run that does it after the password. Chocolatey is a question of its own. */
-export function passwordPart(setup: BackendSetup, shown: Shown): SetupPartInfo | null {
-  if (setup.state !== 'can-set-up' || setup.warning.driver === 'chocolatey') return null;
+/** The one-time setup as one line of the page, for a run that does it. Windows asks for a yes then, and Linux for the password. */
+export function oneTimePart(setup: BackendSetup, shown: Shown): SetupPartInfo | null {
+  if (setup.state !== 'can-set-up') return null;
+  const isChocolatey = setup.warning.driver === 'chocolatey';
   const count = shown.length;
   const message = setupMessage(setup, shown);
-  // The first sentence is this line in other words. What a yes means beyond it, such as a lasting right, stays in sight.
-  const [, ...more] = message.split(/(?<=\.) /);
+  // The first sentence is this line in other words, and the person decided already what happens without it. What a yes
+  // means beyond that, such as a lasting right, stays in sight.
+  const more = message.split(/(?<=\.) /).slice(1).filter((sentence) => !/^Without it, /.test(sentence));
+  const text = isChocolatey ? 'Chocolatey is set up first' : 'Your password, once';
+  const [one, many] = isChocolatey ? ['comes from it', 'come from it'] : ['needs it', 'need it'];
   return {
-    id: 'password', place: 'One-time setup', isLock: true, label: 'Your password, once', text: 'Your password, once',
-    note: `At the start. ${count === 0 ? 'Some settings need it' : count === 1 ? '1 of these apps needs it' : `${count} of these apps need it`}${more.length > 0 ? `. ${more.join(' ')}` : ''}`,
+    id: 'password', place: 'One-time setup', isLock: true, label: text, text,
+    note: `${isChocolatey ? 'Install does it' : 'At the start'}. ${count === 0 ? 'Some settings need it' : count === 1 ? `1 of these apps ${one}` : `${count} of these apps ${many}`}${more.length > 0 ? `. ${more.join(' ')}` : ''}`,
     details: { title: WAITING, content: <><p className="break-words text-[14px]">{message}</p>{count > 0 && <WaitingPrograms shown={shown} />}</> },
   };
 }

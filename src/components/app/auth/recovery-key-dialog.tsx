@@ -25,11 +25,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { Button } from '@/components/ui/button';
+import { GoButton, SideButton } from '@/components/app/board/parts';
+import { WorkRing } from '@/components/app/board/work-ring';
 import { invoke, isTauriRuntime } from '@/lib/tauri-bridge';
 import jsPDF from 'jspdf';
-import { Copy, Download, FileText, Check, Loader2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
+import { Problem } from './form-parts';
 
 /**
  * Trigger a browser-side download with the given Blob + filename. Used in
@@ -259,100 +261,51 @@ export function RecoveryKeyDialog({
     onContinue();
   }, [canContinue, recoveryKeySavedTo, onContinue, showToast]);
 
+  const isIncomplete = words.length !== TOTAL_WORDS || savingMethod !== null;
   return (
     <DialogPrimitive.Root open={open}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/80" />
+        {/* The whole window, as the form before it. Nothing beside it leads away before the key is safe. */}
         <DialogPrimitive.Content
-          className="fixed left-[50%] top-[50%] z-50 grid w-full max-w-2xl translate-x-[-50%] translate-y-[-50%] gap-4 border border-border bg-panel p-6 shadow-lg rounded-lg"
+          className="tone-history fixed inset-0 z-50 overflow-y-auto bg-background text-foreground outline-none"
+          onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}
           onEscapeKeyDown={(e) => e.preventDefault()}
           onPointerDownOutside={(e) => e.preventDefault()}
           onInteractOutside={(e) => e.preventDefault()}
-          aria-describedby="recovery-key-description"
         >
-          <DialogPrimitive.Title className="text-lg font-semibold leading-none tracking-tight">
-            Save your recovery key
-          </DialogPrimitive.Title>
-          <DialogPrimitive.Description
-            id="recovery-key-description"
-            className="text-sm text-muted-foreground"
-          >
-            Save your recovery key somewhere safe. If you forget your password, this is
-            the only way back in. We can&apos;t recover it for you.
-          </DialogPrimitive.Description>
+          <div className="mx-auto flex min-h-full max-w-[668px] flex-col items-center justify-center px-6 py-6 text-center">
+            <DialogPrimitive.Title className="text-[34px] font-semibold leading-[1.12] tracking-[-0.032em] lg:text-[46px] lg:leading-[1.12]">Keep your recovery key</DialogPrimitive.Title>
+            <DialogPrimitive.Description className="mt-1.5 text-balance text-[15px] leading-snug text-muted-foreground lg:mt-3 lg:text-[17px]">
+              Without your password, these 24 words are the only way back to your saves. Endstate cannot get them back for you
+            </DialogPrimitive.Description>
 
-          {loadError && (
-            <div
-              role="alert"
-              className="rounded-md border border-danger/30 bg-danger/10 p-3 text-sm text-danger-foreground"
-            >
-              {loadError}
+            {loadError && <div className="mt-[22px]"><Problem text={loadError} /></div>}
+
+            {words.length === TOTAL_WORDS && (
+              <dl
+                data-testid="recovery-key-grid"
+                className="mt-[22px] grid w-full select-text grid-cols-4 gap-x-3 gap-y-2 rounded-2xl border border-foreground/[0.14] bg-panel px-[18px] py-4 text-left text-[15px]"
+                aria-label="Your 24-word recovery key"
+              >
+                {words.map((word, idx) => (
+                  <div key={idx} className="flex items-baseline gap-2">
+                    <dt className="w-5 text-right text-[13px] tabular-nums text-muted-foreground">{idx + 1}</dt>
+                    <dd className="font-medium">{word}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+
+            <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+              <SaveMethodButton label="Save to file" saved={savedFile} busy={savingMethod === 'file'} onClick={handleSaveFile} disabled={isIncomplete} />
+              <SaveMethodButton label="Save as PDF" saved={savedPdf} busy={savingMethod === 'pdf'} onClick={handleSavePdf} disabled={isIncomplete} />
+              <SaveMethodButton label="Copy" saved={savedClipboard} onClick={handleCopy} disabled={isIncomplete} />
             </div>
-          )}
+            <p className="mt-3 text-[13.5px] text-muted-foreground" data-testid="saves-progress">{savesUsed} of {REQUIRED_SAVES} ways used. Keep it in two places</p>
 
-          {words.length === TOTAL_WORDS && (
-            <dl
-              data-testid="recovery-key-grid"
-              className="grid grid-cols-4 gap-2 rounded-md border border-border bg-background p-4 font-mono text-sm"
-              aria-label="Your 24-word recovery key"
-            >
-              {words.map((word, idx) => (
-                <div key={idx} className="flex items-baseline gap-2">
-                  <dt className="text-xs tabular-nums text-muted-foreground w-6 text-right">
-                    {String(idx + 1).padStart(2, '0')}.
-                  </dt>
-                  <dd className="font-medium">{word}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <SaveMethodButton
-              icon={<Download className="h-4 w-4" />}
-              label="Save to file"
-              saved={savedFile}
-              busy={savingMethod === 'file'}
-              onClick={handleSaveFile}
-              disabled={words.length !== TOTAL_WORDS || savingMethod !== null}
-            />
-            <SaveMethodButton
-              icon={<FileText className="h-4 w-4" />}
-              label="Save as PDF"
-              saved={savedPdf}
-              busy={savingMethod === 'pdf'}
-              onClick={handleSavePdf}
-              disabled={words.length !== TOTAL_WORDS || savingMethod !== null}
-            />
-            <SaveMethodButton
-              icon={<Copy className="h-4 w-4" />}
-              label="Copy"
-              saved={savedClipboard}
-              onClick={handleCopy}
-              disabled={words.length !== TOTAL_WORDS || savingMethod !== null}
-            />
-          </div>
-
-          <p className="text-xs text-muted-foreground" data-testid="saves-progress">
-            {savesUsed} of {REQUIRED_SAVES} required save methods used.
-          </p>
-
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              onClick={handleContinue}
-              disabled={!canContinue}
-              data-testid="recovery-key-continue"
-            >
-              {continuing ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Continuing
-                </>
-              ) : (
-                "I've saved my recovery key, continue"
-              )}
-            </Button>
+            <GoButton type="button" onClick={handleContinue} disabled={!canContinue} aria-busy={continuing || undefined} className="mt-5 h-12 w-full max-w-[340px] bg-foreground text-background hover:bg-foreground/90" data-testid="recovery-key-continue">
+              I have kept my recovery key
+            </GoButton>
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
@@ -360,41 +313,20 @@ export function RecoveryKeyDialog({
   );
 }
 
-function SaveMethodButton({
-  icon,
-  label,
-  saved,
-  busy = false,
-  onClick,
-  disabled,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  saved: boolean;
-  busy?: boolean;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
+function SaveMethodButton({ label, saved, busy = false, onClick, disabled }: { label: string; saved: boolean; busy?: boolean; onClick: () => void; disabled?: boolean }) {
   return (
-    <Button
+    <SideButton
       type="button"
-      variant={saved ? 'secondary' : 'primary'}
       onClick={onClick}
       disabled={disabled}
-      className="w-full justify-start"
+      className="h-11 gap-2 px-5 text-[15px] lg:h-11"
       data-testid={`save-method-${label.replace(/\s+/g, '-').toLowerCase()}`}
       data-saved={saved ? 'true' : 'false'}
       aria-busy={busy || undefined}
     >
-      {busy ? (
-        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-      ) : saved ? (
-        <Check className="h-4 w-4 mr-2" />
-      ) : (
-        <span className="mr-2">{icon}</span>
-      )}
-      {busy ? 'Opening...' : label}
+      {busy ? <WorkRing className="h-4 w-4" /> : saved && <Check className="h-4 w-4" aria-hidden="true" />}
+      {label}
       {saved && <span className="sr-only"> (saved)</span>}
-    </Button>
+    </SideButton>
   );
 }
