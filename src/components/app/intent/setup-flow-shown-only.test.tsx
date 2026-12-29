@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cleanup, renderWithProviders, screen, userEvent, waitFor, within } from '@/test/test-utils';
 import { looks } from '@/test/fake-look';
-import { bringSettings, closeDialog, factsOf, inSettings, install, openSetup, openSettings, rowOf, settingsSwitch, showList, tickOf } from '@/test/setup-flow';
+import { bringSettings, closeDialog, factsOf, inSettings, install, openSetup, openSettings, pageStands, rowOf, settingsSwitch, showList, tickOf } from '@/test/setup-flow';
 import { itemEventToAppEvent, reconcileLiveActivity } from '@/lib/apply-utils';
 import { joinAppActions, joinAppEvents } from '@/lib/join-apps';
 import type { ApplyAction, RestoreEntryRow } from '@/types';
@@ -50,7 +50,7 @@ async function open(look: Look, props: Record<string, unknown> = {}) {
   );
   const { rerender } = renderWithProviders(flow());
   await openSetup('example');
-  const ready = async () => { await screen.findByRole('group', { name: 'In this setup' }); await showList(); };
+  const ready = async () => { await screen.findByText('The setup is ready to look at'); await pageStands(); await showList(); };
   await ready();
   const apply = async () => {
     await install();
@@ -185,8 +185,7 @@ describe('SetupFlow: a run takes only what was ticked', () => {
       await user.click(include('Editor'));
       await install();
       await screen.findByRole('group', { name: 'The result' });
-      await showList();
-      const row = screen.getByRole('button', { name: /^Editor, didn’t install/ }).closest('li');
+      const row = rowOf('Editor, didn’t install');
       if (failed) expect(row).toHaveTextContent('Source: example/tools');
       else expect(row).not.toHaveTextContent('Source: example/tools');
       cleanup();
@@ -346,7 +345,7 @@ describe('SetupFlow: what Undo brings back', () => {
   const POETRY = app('poetry', 'Poetry', { mapping: { moduleId: 'apps.poetry' } } as never);
   const available = [{ id: 'apps.poetry', displayName: 'Poetry settings', entryCount: 1 }];
   const FULL = /Undo brings them back/;
-  const NOT_FULL = /Settings are backed up first. Undo does not bring back everything. “See them” says what./;
+  const NOT_FULL = /Settings are backed up first. Undo does not bring back everything. “See them” says what$/;
 
   it('promises no full undo while Home Manager places the settings of an app', async () => {
     const look = answer([BROWSER, POETRY], {
@@ -399,7 +398,7 @@ describe('SetupFlow: a plain save', () => {
     areTicked(2);
     await inSettings(() => areTicked(1));
     for (const words of [CHANGED, /on a network/, /another computer/, /outside this setup/, /Source:/, /Undo does not/]) expect(screen.queryByText(words)).toBeNull();
-    expect(screen.getByText(/Undo brings them back/)).toBeInTheDocument();
+    expect(screen.getByText('Yours are kept, so you can undo it')).toBeInTheDocument();
     expect(await apply()).toMatchObject({ selectedModules: ['apps.browser'], onlyAppIds: ['browser', 'tool', 'apps.browser'] });
   });
 });

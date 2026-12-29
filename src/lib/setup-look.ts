@@ -44,7 +44,7 @@ export interface SetupFile {
   runningOnUnix: boolean;
 }
 
-const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, unread, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
+export const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, unread, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
   ({ manifestHash, networkPaths, cannotCome, staying, unread, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix });
 
 /** The engine's answer to a look, with one row in `actions` for each app. */
@@ -188,6 +188,17 @@ export interface SetupScreen {
 }
 
 export function setupScreen(look: Look, choices: SetupChoices): SetupScreen {
+  const last = screens.get(look);
+  if (last?.choices === choices) return last.screen;
+  const screen = makeScreen(look, choices);
+  screens.set(look, { choices, screen });
+  return screen;
+}
+
+/** The last one of each look. The screen, the look before a run and the run itself ask for the same one. */
+const screens = new WeakMap<Look, { choices: SetupChoices; screen: SetupScreen }>();
+
+function makeScreen(look: Look, choices: SetupChoices): SetupScreen {
   const { answer } = look;
   const { cannotCome = [] } = answer;
   const scope = runScope(answer, choices);

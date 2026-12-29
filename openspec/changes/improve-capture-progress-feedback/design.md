@@ -43,15 +43,15 @@ The stage copy will be:
 
 - `inventory`: “Checking installed apps…”
 - `settings`: “Collecting settings…”
-- `packaging`: “Packaging your setup…”
+- `packaging`: “Packing your save…”
 
-Before the first stage event, including with an older engine, the GUI will show “Starting capture…”. Item events will update activity rows without overwriting the current stage.
+Before the first stage event, including with an older engine, the GUI will show “Starting…”. Item events will update activity rows without overwriting the current stage.
 
 ### Put the experience in the Save flow
 
 The existing Save-flow scanning card is already visible before the first item. The timer and stage rendering belong in a focused capture-progress component wired into `save-flow.tsx`, rather than changing `LiveActivityPanel`, which is shared with unrelated setup flows.
 
-Elapsed time begins with the user's capture action. At eight seconds the component adds: “Still working — your package manager can take 20 seconds or more on systems with many apps.” The reassurance is presentation-only and does not change the engine stage. The stage label uses `aria-live="polite"`; the per-second timer does not, to avoid noisy announcements. Timers are cleared on success, failure, reset, and unmount.
+Elapsed time begins with the user's capture action. At eight seconds the component adds: “Still looking. With many apps this takes longer.” The reassurance is presentation-only and does not change the engine stage. The stage label uses `aria-live="polite"`; the per-second timer does not, to avoid noisy announcements. Timers are cleared on success, failure, reset, and unmount.
 
 ### Treat legacy status compatibility narrowly
 
@@ -71,7 +71,7 @@ An unavailable optional package backend is normal capability absence, not partia
 
 ## Risks / Trade-offs
 
-- **[Risk] New GUI with old engine never receives a stage event** → The immediate “Starting capture…” state, elapsed time, and delayed reassurance remain visible for the full run.
+- **[Risk] New GUI with old engine never receives a stage event** → “Starting…”, or in its place the last app or the time of the last look, is visible at once. After eight seconds the elapsed time and the reassurance come below it, until the run ends.
 - **[Risk] New engine adds another stage** → The parser ignores unknown stages without breaking the run; support can be added intentionally with UX copy.
 - **[Risk] Per-second state updates cause announcement noise** → Only the stage copy is live-region content; elapsed time is visually updated but not announced each second.
 - **[Risk] An older engine silently omits Store packages** → Do not fabricate coverage; bundled-engine versioning and the paired engine release provide the behavior change.

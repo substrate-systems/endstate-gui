@@ -102,6 +102,7 @@ async function installRestoreMock(page: Page, options: { dryRunSetting: boolean 
 
         return kit.result({
           dryRun: isDryRun,
+          ...(isDryRun ? {} : { stateRunId: 'setup-run' }),
           summary: { total: 1, success: isDryRun ? 0 : 1, skipped: 0, failed: 0 },
           actions: [
             { id: 'windirstat', ref: 'WinDirStat.WinDirStat', driver: 'winget', name: 'WinDirStat', status: isDryRun ? 'to_install' : 'installed', reason: isDryRun ? 'would_install' : '', message: isDryRun ? '' : 'Installed successfully', version: '2.7.0', manual: null },
@@ -146,7 +147,7 @@ test.describe('Setup activity feed — restore & app row presentation', () => {
 
     await expect(page.getByText('Some settings did not come back')).toBeVisible();
     await expect(page.getByText(/^Settings of Windows Terminal did not come back\. Set up again to try once more\./)).toBeVisible();
-    await expect(page.getByText('Endstate could not write “settings.json”. The list says why.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Endstate could not write “settings.json”. The list says why', { exact: true })).toBeVisible();
     // A run that brought a setting back offers to undo it (the dry-run case below relies on this).
     await expect(page.getByRole('button', { name: 'Undo the settings' })).toBeVisible();
     const rows = (await settingRows(page)).getByRole('listitem');

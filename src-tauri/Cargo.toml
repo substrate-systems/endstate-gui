@@ -30,7 +30,9 @@ tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros", "net",
 parking_lot = "0.12"
 base64 = "0.22"
 tauri-plugin-dialog = "2.6.0"
-tauri-plugin-updater = "2"
+# Without the feature "zip": the update files are the installers themselves (`createUpdaterArtifacts` is true).
+# When you raise this to 2.14 or later, look at its new default feature "system-proxy": this line leaves it out.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
 tauri-plugin-process = "2"
 tauri-plugin-deep-link = "2"
 

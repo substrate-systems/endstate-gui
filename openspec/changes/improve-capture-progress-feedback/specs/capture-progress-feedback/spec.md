@@ -7,7 +7,7 @@ The Save flow SHALL show an active, indeterminate capture treatment from the mom
 #### Scenario: Capture starts before any streamed item
 
 - **WHEN** the user starts capture and no item or progress event has arrived
-- **THEN** the Save flow displays “Starting capture…” with an indeterminate activity treatment
+- **THEN** the Save flow displays “Starting…” with an indeterminate activity treatment
 - **AND** it does not render a blank or apparently frozen capture state
 
 #### Scenario: Older engine emits no progress events
@@ -33,7 +33,7 @@ The GUI SHALL derive the active capture stage only from supported engine `progre
 #### Scenario: Packaging stage arrives
 
 - **WHEN** the GUI receives a capture progress event with stage `packaging`
-- **THEN** it displays “Packaging your setup…”
+- **THEN** it displays “Packing your save…”
 
 #### Scenario: Item event arrives within a stage
 
@@ -49,12 +49,12 @@ The GUI SHALL derive the active capture stage only from supported engine `progre
 
 ### Requirement: Long-running capture is explained without fake precision
 
-The Save flow SHALL display elapsed time during capture and SHALL add a reassurance after eight seconds without calculating or displaying a completion percentage.
+After eight seconds of capture the Save flow SHALL display the elapsed time with a reassurance, without calculating or displaying a completion percentage.
 
 #### Scenario: Capture is still running at eight seconds
 
 - **WHEN** capture has been running for at least eight seconds without a terminal result
-- **THEN** the GUI displays “Still working — your package manager can take 20 seconds or more on systems with many apps.”
+- **THEN** the GUI displays “Still looking. With many apps this takes longer.”
 - **AND** it continues to show indeterminate progress with elapsed time
 
 #### Scenario: Capture finishes
@@ -66,7 +66,7 @@ The Save flow SHALL display elapsed time during capture and SHALL add a reassura
 #### Scenario: Accessible stage updates
 
 - **WHEN** the active stage changes
-- **THEN** the stage copy is announced through a polite live region
+- **THEN** the stage copy is announced through a polite live region, also while the name of the last app stands in its place on the screen
 - **AND** the elapsed timer is not announced every second
 
 ### Requirement: Legacy captured items remain detected

@@ -9,7 +9,7 @@ export const INCOMPLETE_SAVE_NOTE = 'Some apps or settings may be missing.';
 export function SaveUnknown({ known: { unreadWords, unsure }, children }: { known: Pick<KnownSave, 'unreadWords' | 'unsure'>; children: ReactNode }) {
   if (!unreadWords && unsure.length === 0) return null;
   return (
-    <div role="note" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border py-2.5" data-testid="save-unread">
+    <div role="note" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border py-2.5 first:border-t-0" data-testid="save-unread">
       <div className="max-h-24 min-w-0 overflow-y-auto">
         {unreadWords && <p className="break-words"><Mark />{unreadWords}. {INCOMPLETE_SAVE_NOTE}</p>}
         {unsure.map((note) => (

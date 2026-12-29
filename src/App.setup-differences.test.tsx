@@ -28,7 +28,7 @@ const inspection: ProfileInspectionData = {
   ],
   settingsApps: [], warnings: [],
 };
-const moveReminder = /Moving from another computer\? Endstate does not bring your documents, photos, mail, browser bookmarks, browser passwords and app licences\. Copy them before you erase the old computer/;
+const moveReminder = /Not in a save: your documents, photos, mail, browser bookmarks, browser passwords and app licences\. Copy them before you erase the old computer/;
 
 it('keeps the name from the save when another replacement is picked, and checks its new loss before running', async () => {
   const original = 'Copper Editor';
@@ -67,19 +67,20 @@ it('keeps the name from the save when another replacement is picked, and checks 
   expect(within(await screen.findByRole('button', { name: /^Maple Editor, / })).getByText(originalLabel)).toBeVisible();
 
   await tick(user, 'Reader');
+  await user.click(screen.getByRole('button', { name: 'Icons' }));
   await user.click(startButton());
   expect(await screen.findByText('What this setup will do has changed. Look at it, then install.')).toBeVisible();
   expect(engine.runs.filter(isRun)).toHaveLength(0);
   expect(tile(chosen)).toHaveAccessibleName(new RegExp(`in place of “${SAVED_NAME}”`));
   await user.click(tile(chosen));
   const card = screen.getByRole('dialog');
-  expect(card).toHaveTextContent('Templates made with letter new stay behind.');
+  expect(card).toHaveTextContent('Templates made with letter new stay behind');
   expect(within(card).getByText('letter new').tagName).toBe('CODE');
   await user.keyboard('{Escape}');
   await user.click(startButton());
   await finished();
   expect(within(tile(chosen)).getByText(originalLabel)).toBeVisible();
-  expect(screen.getByText('1 replacement · 1 without something the original had')).toBeVisible();
+  expect(screen.getByText('1 is another app than before, 1 lacks something that the old one had')).toBeVisible();
   expect(tile('Image Desk')).not.toHaveAccessibleName(/in place of|without something the original had/i);
 }, 15_000);
 

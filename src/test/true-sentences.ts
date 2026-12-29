@@ -36,6 +36,8 @@ export interface Moment {
   world: World;
   /** The group or the search that the person chose. */
   chosen?: 'group' | 'search';
+  /** The person looks at the list of all apps. */
+  list?: boolean;
   /** The app of the mark, the card or the line. */
   app?: ModelApp;
   /** The apps below the title of a group. */
@@ -78,8 +80,8 @@ const number = (about: About) => ({ world }: Moment, { n }: Said) => n === count
 const below = (about: About) => ({ world, under }: Moment, { n }: Said) => n === under!.length && under!.every((app) => about(world, app));
 const whole = (about: About) => (moment: Moment, said: Said) => below(about)(moment, said) && said.n === count(moment.world, about);
 const ofApp = (about: About) => ({ world, app }: Moment) => about(world, app!);
-/** Without a group or a search, the title speaks of all apps. */
-const ofAll = ({ chosen }: Moment) => chosen === undefined;
+/** Without a group or a search, the title above the icons speaks of all apps. */
+const ofAll = ({ chosen, list }: Moment) => chosen === undefined && !list;
 
 // The changes, one for each app, and where they are. An app that is gone is in no save as a change.
 const notInSave = (world: World) => count(world, isToSave);
@@ -164,7 +166,10 @@ export const SENTENCES: Sentence[] = [
   { says: 'No updates found', where: ['heading'], when: 'No app has a known update. An app without an answer can have one',
     holds: ({ world }) => count(world, isOffered) === 0 && count(world, isStuck) === 0 && count(world, waits) === 0 },
   { says: 'No apps found', where: ['heading'], when: 'The engine found no app, and the save has none', holds: ({ world }) => count(world, () => true) === 0 },
-  { says: '{n} {app|apps} on this computer', where: ['heading'], when: 'The engine found so many apps', holds: number(isHere) },
+  { says: 'Your {n} {app|apps}', where: ['heading'], when: 'The person looks at the list of all apps, and so many are on this computer', holds: (moment, said) => !!moment.list && number(isHere)(moment, said) },
+  { says: 'Click an app to manage it', where: ['heading'], when: 'Below that title', holds: ({ list }) => !!list },
+  { says: 'Click an app to manage it, or tick several', where: ['heading'], when: 'As before, and more than one app can be updated', holds: ({ world, list }) => !!list && count(world, isOffered) > 1 },
+  { says: 'No answer about updates', where: ['heading'], when: 'Nobody could say anything about updates, and no app waits for a restart. The reason stands below it', holds: ({ world }) => world.source === 'no_answer' && count(world, waits) === 0 },
   { says: '{n} {app|apps} found', where: ['heading'], when: 'The search found so many apps', holds: ({ chosen, under }, { n }) => chosen === 'search' && n === under!.length },
 
   // A restart. The engine keeps it until the computer started again, also when Endstate was closed.
@@ -306,8 +311,10 @@ export const SENTENCES: Sentence[] = [
   // An update: the results. They say what the run did, so nothing that happens later can make them false.
   { says: 'Nothing was updated', where: ['results'], when: 'The engine said no before it updated anything', holds: (moment) => moment.world.run!.stage === 'nothing' },
   { says: '{n} {app|apps} updated', where: ['results'], when: 'The run brought a new version to so many of the apps below', holds: (moment, { n }) => n === ended(moment, 'updated').length, must: (moment) => ended(moment, 'updated').length > 0 },
+  { says: '{n} {app|apps} did not update', where: ['results'], when: 'The update of so many of the apps below did not work, or did not start for a reason', holds: (moment, { n }) => n === ended(moment, 'failed', 'closed').length,
+    must: (moment) => ended(moment, 'failed', 'closed').length > 0 && ended(moment, 'unclear', 'there').length === 0 },
   { says: RESTART, where: ['results'], when: 'So many of the updates below needed a restart. Endstate itself closes with the restart', holds: (moment, { n }) => n === ended(moment, 'restart').length, must: (moment) => ended(moment, 'restart').length > 0 },
-  { says: 'No app was updated', where: ['results'], when: 'The run brought no new version to the apps below', holds: (moment) => ended(moment, 'updated', 'restart', 'unclear', 'there').length === 0 && rows(moment).length > 0 },
+  { says: 'No app was updated', where: ['results'], when: 'The run brought no new version to the apps below, and none of them failed', holds: (moment) => ended(moment, 'updated', 'restart', 'unclear', 'there', 'failed', 'closed').length === 0 && rows(moment).length > 0 },
   { says: 'Up to date already', where: ['results'], when: 'All of the apps below had the new version before the update', holds: (moment) => ended(moment, 'present').length === rows(moment).length },
   { says: 'The update ended without a clear result', where: ['results'], when: 'Nobody knows what became of an app below, or a new version was there and the engine did not call it updated', holds: (moment) => ended(moment, 'unclear', 'there').length > 0,
     must: (moment) => ended(moment, 'unclear', 'there').length > 0 && ended(moment, 'updated', 'restart').length === 0 },

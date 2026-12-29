@@ -9,13 +9,17 @@ import type { ApplyAction } from '@/types';
 /** The most marks that one letter keeps. Real words need up to three. */
 const MARKS = 4;
 
+/** Most names are this already, and a screen asks for hundreds of them again and again. */
+const IS_PLAIN = /^[!-~]+(?: [!-~]+)*$/;
+
 /**
  * A text on one line, without the characters that show nothing or turn the reading direction, and with
  * no letter below a pile of marks. The two joiners stay: some scripts and emoji need them. Empty for a
  * text that the engine did not send.
  */
 export function oneLine(text: string | null | undefined): string {
-  return (text ?? '')
+  if (!text || IS_PLAIN.test(text)) return text ?? '';
+  return text
     .replace(/[\s\p{Zl}\p{Zp}]+/gu, ' ')
     .replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu, (mark) => (mark === '\u200C' || mark === '\u200D' ? mark : ''))
     .replace(/(?:\p{M}[\u200C\u200D]*)+/gu, (marks) => marks.match(/\p{M}[\u200C\u200D]*/gu)!.slice(0, MARKS).join(''))
@@ -30,6 +34,38 @@ export function plainName(...names: Array<string | null | undefined>): string {
     if (/[^\s\u200C\u200D]/u.test(name)) return name;
   }
   return '';
+}
+
+/** What an installer adds to the name of its app: for whom, for which processor, and which version. */
+const ADDED = [
+  /\s*\((?:x64|x86|arm64|amd64|(?:32|64)-?bit|user|current user|all users|machine)(?:[ ,][^()]*)?\)/gi,
+  /\s+(?:version\s+|release\s+)?v?\d+(?:\.\d+)+(?:-x64|-x86)?$/i,
+  /\s+(?:x64|x86|arm64|amd64|(?:32|64)-?bit)$/i,
+  /\s+[-–—]$/,
+];
+
+/** The name of an app as its maker writes it: "7-Zip" for "7-Zip 25.01 (x64)". */
+export function briefName(name: string): string {
+  let brief = name;
+  for (let before = ''; before !== brief;) {
+    before = brief;
+    for (const added of ADDED) brief = brief.replace(added, '').trim() || brief;
+  }
+  return brief;
+}
+
+/** Each of these names in brief, and in full where two would then be the same. */
+export function briefNames(names: readonly string[]): string[] {
+  const count = new Map<string, number>();
+  const brief = names.map(briefName);
+  for (const name of brief) count.set(name.toLowerCase(), (count.get(name.toLowerCase()) ?? 0) + 1);
+  return brief.map((name, at) => (count.get(name.toLowerCase()) === 1 ? name : names[at]));
+}
+
+/** These rows with their names as `briefNames` has them. */
+export function inBrief<Row extends { name: string }>(rows: readonly Row[]): Row[] {
+  const names = briefNames(rows.map(({ name }) => name));
+  return rows.map((row, at) => ({ ...row, name: names[at] }));
 }
 
 /** The most characters that a name takes where many apps stand close together. Real names of packages stay below it. */
@@ -49,6 +85,12 @@ const QUOTATION_MARKS = /["“”„‟«»‹›❝❞〝〞〟＂″ˮ]/g;
 export function quotedName(...names: Array<string | null | undefined>): string {
   const name = plainName(...names);
   return name && `“${name.replace(QUOTATION_MARKS, "'")}”`;
+}
+
+/** The name of a save. A person gives it, so it can read as words of the sentence. One that looks like a file name needs no marks. */
+export function saveNameIn(...names: Array<string | null | undefined>): string {
+  const name = plainName(...names);
+  return /^[\p{L}\p{N}]+([-_.][\p{L}\p{N}]+)*$/u.test(name) ? name : quotedName(name);
 }
 
 /** The name of a package manager. A setup can write any text where one stands, so what is not one word is in quotation marks. */
@@ -72,6 +114,8 @@ const textsIn = ({ id, ref, name, source, otherSource, version, manual, mapping,
  * marks. One plain word needs none: it says nothing by itself, and the engine can use it as its own.
  */
 export function withQuotedTexts<T extends string | null | undefined>(message: string | null | undefined, app: SetupTexts, read: (text: string) => T): T {
+  // Most apps have no sentence, and the pattern below is not free: with some hundred apps it held up the page.
+  if (!message) return read('');
   const texts = [...new Set(textsIn(app))].filter((text) => /[^\p{L}\p{N}_-]/u.test(text)).sort((a, b) => b.length - a.length);
   const bare = (message ?? '').replace(/[\uE000\uE001]/g, '');
   const pattern = texts.map((text) => text.replace(/[\uE000\uE001]/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean).join('|');

@@ -442,7 +442,7 @@ A row SHALL say so when Undo does not bring back what it replaces: the Home Mana
 - **WHEN** the person ticks the group
 - **THEN** the line reads "Settings are backed up first. Undo does not bring back everything."
 - **AND** the line of this group says that its button "See them" says what, and the line of the settings does not
-- **AND** it reads "Settings are backed up first, and Undo brings them back." again without the tick
+- **AND** it reads "Yours are kept, so you can undo it." again without the tick
 
 #### Scenario: Undo brings back every row
 

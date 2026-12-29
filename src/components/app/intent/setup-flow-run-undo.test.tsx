@@ -7,7 +7,7 @@ import { SetupFlow, type SetupFlowProps } from './setup-flow';
 import { reconcileLiveActivity } from '../../../lib/apply-utils';
 import { restoreEventToAppEvent } from '../../../lib/restore-activity';
 import { NEW_RUN, UndoEngine, type UndoRun } from '../../../test/undo-engine';
-import { pressUndo, UNDO } from '../../../test/undo-page';
+import { gone, pressUndo, UNDO } from '../../../test/undo-page';
 
 const profile = { name: 'editor', path: '/profiles/editor.jsonc', displayName: 'Editor setup' };
 const actions = [{ id: 'Git.Git', ref: 'Git.Git', driver: 'flatpak', name: 'Git', status: 'installed' }];
@@ -99,24 +99,30 @@ async function applySetup(run: Partial<SetupFlowProps>, stateRunId: string | und
 
 /** Opens the undo of the setup on screen, and confirms it. */
 async function undoIt() {
-  await userEvent.click(screen.getByRole('button', { name: 'Undo this setup' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Undo 1 app' }));
 }
 
+/** What a result says after an undo: it can be out of date, and what is left is on the page that looks at every setup. */
+function isOutOfDate() {
+  expect(screen.getByRole('heading', { name: DONE })).toBeVisible();
+  expect(screen.getByText('You started an undo since, so this may no longer be true. “Undo changes” shows what can still go back.')).toBeVisible();
+  expect(screen.getAllByRole('button', { name: /^Undo/ }).map(({ textContent }) => textContent)).toEqual(['Undo changes']);
+}
+
 describe('SetupFlow — the undo on a setup\'s own results', () => {
-  it('reverses the apps and then the restored files, and stops describing both as done', async () => {
+  it('reverses the apps and then the restored files, and leads back to a result that says so', async () => {
     const run = engine('run-1');
     await applySetup(run);
     await undoIt();
 
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+    expect(await screen.findByText('Back to how it was')).toBeInTheDocument();
     expect(run.calls).toEqual(['rollback run-1 preview', 'revert preview', 'rollback run-1 live', 'revert preview', 'revert live']);
     expect(screen.queryByRole('heading', { name: DONE })).toBeNull();
     expect(screen.queryByRole('button', { name: UNDO })).toBeNull();
     expect(screen.getByText('1 setting was put back')).toBeVisible();
-    // The result of a setup that is undone is no place to go back to.
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByRole('heading', { name: 'Set up from what?' })).toBeVisible();
+    isOutOfDate();
   });
 
   it('never reverts a restore of another run, and says that this run\'s settings stay', async () => {
@@ -129,19 +135,18 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     expect(screen.getByText('Restored settings and files were not undone')).toBeVisible();
   });
 
-  it('still undoes the settings of a run to which an older engine gave no name', async () => {
+  it('leads from a run to which an older engine gave no name to the page that looks at every setup', async () => {
     const run = engine('run-1');
     await applySetup({ ...run, onApply: vi.fn().mockResolvedValue(applied()) });
-    // It takes no app back, so its name does not say so.
-    await userEvent.click(screen.getByRole('button', { name: 'Undo the settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo changes' }));
     await pressUndo();
 
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+    expect(await screen.findByText('The settings are back')).toBeInTheDocument();
     // The settings alone: nothing says which apps such a run installed.
     expect(run.calls.filter((call) => call.endsWith('live'))).toEqual(['revert live']);
   });
 
-  it('still offers the undo of the settings after a run that ended without a word of them', async () => {
+  it('leads there also after a run that ended without a word of its settings', async () => {
     const run = engine('run-1');
     const lost = { ...applied(), outcome: 'unknown', appEvents: [] };
     renderWithProviders(<SetupFlow {...base} {...run} onPreview={looks(vi.fn().mockResolvedValue(preview))} onApply={vi.fn().mockResolvedValue(lost)} />);
@@ -149,7 +154,8 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     await bringSettings();
     await install();
     // The run was to write settings, and nobody knows whether it did.
-    expect(await screen.findByRole('button', { name: 'Undo the settings' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Undo changes' })).toBeEnabled();
+    expect(screen.queryByText(/You can undo this at any time/)).toBeNull();
   });
 
   it('offers no undo of a run that changed nothing, and has one when nobody knows', async () => {
@@ -160,7 +166,7 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
       await openSetup('editor');
       await install();
       await screen.findByTestId('setup-result');
-      const has = !!screen.queryByRole('button', { name: 'Undo this setup' });
+      const has = !!screen.queryByRole('button', { name: 'Undo' });
       const way = screen.queryByTestId('way-back')?.textContent;
       unmount();
       return [has, way];
@@ -171,11 +177,11 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
 
   it('goes back from an undo to the result that it started from', async () => {
     await applySetup(engine('run-1'));
-    await userEvent.click(screen.getByRole('button', { name: 'Undo this setup' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await screen.findByRole('button', { name: 'Undo 1 app' });
     await userEvent.click(screen.getByTestId('setup-flow-back'));
     expect(screen.getByRole('heading', { name: DONE })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
   });
 
   it('starts no other undo while the engine is running', async () => {
@@ -183,7 +189,7 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     const { busy } = await applySetup(run);
     busy();
 
-    expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
     // Nor from the command palette, which starts an undo without a button to disable.
     busy({ pendingUndo: true });
     expect(run.onUndoDryRun).not.toHaveBeenCalled();
@@ -200,10 +206,10 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
 
     expect(await screen.findByText('Undo ran into a problem')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: DONE })).toBeNull();
-    expect(screen.getByText(/^Removed · /)).toBeInTheDocument();
+    expect(gone()).toHaveLength(1);
     expect(screen.getByText('The undo of the restored settings and files did not finish')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('The engine could not revert');
-    expect(screen.getByRole('button', { name: 'Look again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
   });
 });
 
@@ -213,19 +219,19 @@ describe('SetupFlow — the undo on a setup\'s own results, with an engine that 
     await userEvent.click(screen.getByRole('button', { name: 'Undo the settings' }));
   };
 
-  it('leaves no result to go back to once its settings are undone, and has one until then', async () => {
+  it('leads back to a result that says that its settings are undone, and only then', async () => {
     const run = engine('run-1');
     await settingsOnly(run);
     await screen.findByRole('heading', { name: 'Undo the settings?' });
     await userEvent.click(screen.getByTestId('setup-flow-back'));
     expect(screen.getByRole('heading', { name: DONE })).toBeVisible();
+    expect(screen.queryByTestId('since')).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Undo the settings' }));
     await pressUndo();
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+    expect(await screen.findByText('The settings are back')).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('setup-flow-back'));
-    expect(screen.queryByRole('heading', { name: DONE })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Set up from what?' })).toBeVisible();
+    isOutOfDate();
   });
 
   it('does not offer to undo a restore that another run made', async () => {
@@ -284,25 +290,28 @@ describe('SetupFlow — the same undo from three places', () => {
   }
   /** The undo that the screen offers, also when it first says why the settings have to stay. */
   async function undo(place: string) {
-    await press(place === 'its own results' ? 'Undo this setup' : 'Undo changes');
+    await press(place === 'its own results' ? 'Undo' : 'Undo changes');
     const [first] = await screen.findAllByRole('button', { name: /^(Show that undo|Undo 1 app)$/ });
     if (first.textContent === 'Show that undo') await userEvent.click(first);
     await press('Undo 1 app');
   }
 
+  const PARTS_STAY = 'Some apps bring other parts along, and those can stay on this computer. Endstate keeps no list of them.';
   it.each<[string, string, Partial<UndoRun>, string, string[]]>([
-    ['an app and a file', 'its own results', { files: [FILE] }, 'Undo finished', ['Removed · Git', '1 setting was put back']],
-    ['an app and a file', 'the profile list', { files: [FILE] }, 'Undo finished', ['Removed · Git', '1 setting was put back']],
-    ['an app and a file', 'after a restart', { files: [FILE] }, 'Undo finished', ['Removed · Git.Git', '1 setting was put back']],
-    ['an app, and a file that the engine left', 'its own results', { inPlace: [FILE] }, 'Undo finished', ['Removed · Git', 'Left as it is · .gitconfig']],
-    ['an app, and a file edited since', 'its own results', { editedFiles: [FILE] }, 'Partly undone', ['Removed · Git', 'Restored settings and files were not undone']],
+    ['an app and a file', 'its own results', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting was put back', PARTS_STAY]],
+    ['an app and a file', 'the profile list', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting was put back', PARTS_STAY]],
+    ['an app and a file', 'after a restart', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting was put back', PARTS_STAY]],
+    ['an app, and a file that the engine left', 'its own results', { inPlace: [FILE] }, 'The apps are back to how they were', ['1 app', 'Left as it is · .gitconfig', PARTS_STAY]],
+    ['an app, and a file edited since', 'its own results', { editedFiles: [FILE] }, 'Partly undone', ['1 app', 'Restored settings and files were not undone']],
     // The screen before this one said why the settings stay, and offered the apps alone.
-    ['an app, and a file edited since', 'the profile list', { editedFiles: [FILE] }, 'Undo finished', ['Removed · Git']],
-    ['an app, and a file edited since', 'after a restart', { editedFiles: [FILE] }, 'Undo finished', ['Removed · Git.Git']],
+    ['an app, and a file edited since', 'the profile list', { editedFiles: [FILE] }, 'The apps are back to how they were', ['1 app', 'If the setup also put back settings or files, they are not part of this undo']],
+    ['an app, and a file edited since', 'after a restart', { editedFiles: [FILE] }, 'The apps are back to how they were', ['1 app', 'If the setup also put back settings or files, they are not part of this undo']],
   ])('says of %s, from %s, what the answers say', async (_setup, place, run, title, lines) => {
     const engine = await start(run, place);
     await undo(place);
     expect(await screen.findByText(title)).toBeInTheDocument();
+    // After a restart the screen has only the name of the package.
+    expect(gone()).toEqual([place === 'after a restart' ? 'Git.Git' : 'Git']);
     lines.forEach((line) => expect(screen.getByText(line)).toBeInTheDocument());
     expect(screen.queryByText(NO_APPS)).toBeNull();
     expect(engine.calls).toContain(`rollback live ${NEW_RUN}`);
@@ -344,21 +353,21 @@ describe('SetupFlow — the look at what can be undone', () => {
     const run = engine('run-1');
     run.onRollbackRun.mockImplementationOnce(async () => { await waits; return removing(true); });
     await applySetup(run);
-    await userEvent.click(screen.getByRole('button', { name: 'Undo this setup' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByRole('heading', { name: LOOKS })).toBeVisible();
     await userEvent.click(back());
 
     expect(screen.getByRole('heading', { name: DONE })).toBeVisible();
     expect(screen.getByText('Endstate still ends the last look. Then you can go on.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
     end();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled());
     expect(screen.queryByText(/still ends the last look/)).toBeNull();
     expect(screen.getByRole('heading', { name: DONE })).toBeVisible();
     // The look that nobody waits for asked for no settings.
     expect(run.onUndoDryRun).not.toHaveBeenCalled();
     await undoIt();
-    expect(await screen.findByText('Undo finished')).toBeInTheDocument();
+    expect(await screen.findByText('Back to how it was')).toBeInTheDocument();
   });
 
   it('ends with a reason when nobody can read the answer', async () => {

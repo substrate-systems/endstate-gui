@@ -48,6 +48,8 @@ export interface SetupPlace {
   /** Beside `empty`, when that says what went wrong. */
   retry?: { label: string; onPress: () => void; disabled?: boolean };
   action?: { label: string; onPress: () => void; disabled?: boolean };
+  /** Why Endstate did not take the files that the person just gave it, a sentence for each. */
+  refused?: readonly string[];
 }
 
 const PICTURE = { width: 124, height: 44 };
@@ -95,6 +97,11 @@ function Place({ place }: { place: SetupPlace }) {
         </div>
         {place.action && <Button variant="ghost" size="sm" className="shrink-0" onClick={place.action.onPress} disabled={place.action.disabled}>{place.action.label}</Button>}
       </div>
+      {!!place.refused?.length && (
+        <div role="alert" data-testid="setup-file-refused" className="mt-2 space-y-1 rounded-xl bg-warning/[0.16] px-3.5 py-2.5 text-[13.5px] leading-snug [overflow-wrap:anywhere]">
+          {place.refused.map((text) => <p key={text}>{text}</p>)}
+        </div>
+      )}
       {place.saves.length > 0 ? (
         // The frame keeps its height with many saves, and its buttons scroll into sight with the focus.
         <ul className="mt-2 max-h-[232px] space-y-1.5 overflow-y-auto p-0.5 lg:max-h-[322px]">{place.saves.map((save) => <Save key={save.key} save={save} />)}</ul>

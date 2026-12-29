@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderWithProviders, screen, userEvent } from '@/test/test-utils';
-import { bringSettings, inSettings, install, openPart, openSetup, settingTicks, SETTINGS_LINE } from '@/test/setup-flow';
+import { bringSettings, inSettings, install, openPart, openSetup, pageStands, settingTicks, SETTINGS_LINE } from '@/test/setup-flow';
 import { brokenRules } from '@/test/answer-rules';
 import { looks } from '@/test/fake-look';
 import { moduleName } from '@/lib/module-names';
@@ -116,6 +116,7 @@ describe('the page of a setup', () => {
     const at = (place: string) => [...new Set(rows.filter((one) => one.place === place).map(({ row }) => moduleName((row.module ?? row.claimedModule)!)))];
     await openWith(look);
     await screen.findByTestId('step-buttons');
+    await pageStands();
     // The files of the setup have a line of their own, and the list behind it has each of them.
     expect(!!screen.queryByRole('button', { name: /^See them: This setup writes / }), 'a line for the files of the setup').toBe(own.length > 0);
     if (own.length > 0) {

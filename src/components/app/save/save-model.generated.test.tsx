@@ -194,6 +194,7 @@ async function walk(system: Computer['system'], seed: number, engine: Engine, lo
   let look = page.answer()!;
   let looks = 0;
   const isBoard = () => !!button('Save');
+  const isNotSaved = () => /^Not saved/.test(document.querySelector('h1')?.textContent ?? '');
   const brief = ({ settings, ...rest }: Computer) => JSON.stringify([rest, settings]);
   log.push(`starts on ${brief(computer)}`);
   let earlier = computer;
@@ -259,6 +260,14 @@ async function walk(system: Computer['system'], seed: number, engine: Engine, lo
 
   let board = isBoard() ? arrive() : [];
   for (let step = 0; script ? plan.length > 0 : step < 36; step++) {
+    // Nothing was written, because the computer has changed. The page has the button for a new look.
+    if (!isBoard() && isNotSaved()) {
+      if (plan[0] === 'look') plan.shift();
+      log.push('looks again after a refused save');
+      await lookAgain();
+      if (isBoard()) board = arrive();
+      continue;
+    }
     if (!isBoard()) {
       computer = story ? story.first() : firstComputer(system, dice);
       page.change(computer);
@@ -314,7 +323,7 @@ async function walk(system: Computer['system'], seed: number, engine: Engine, lo
         if (isWritten) await backToTiles();
         if (!button('Look again')) continue;
       }
-      checkCards(board, look, history);
+      if (isBoard()) checkCards(board, look, history);
       log.push('looks again');
       await lookAgain();
       if (isBoard()) board = arrive();

@@ -11,7 +11,7 @@ import { capabilitiesOf, listOf, type FakeSetup } from './fake-setup-engine';
 import type { Computer } from './save-engine/stand-in';
 import { engineAnswer } from './stand-in-engine';
 import { renderWithProviders, screen, within } from './test-utils';
-import { isTickOf } from './setup-flow';
+import { isTickOf, pageStands } from './setup-flow';
 
 export const PROFILE = '/test/profiles/fresh-pc.jsonc';
 
@@ -122,7 +122,7 @@ export function removeSetup(): void {
 }
 
 /** Endstate has looked, and the person can choose. */
-export const looked = () => screen.findByText('The setup is ready to look at');
+export const looked = async () => { await screen.findByText('The setup is ready to look at'); await pageStands(); };
 
 /** Opens the setup, and waits for what it would do, unless that look is to fail. */
 export async function openSetup(App: ComponentType, { looks = true } = {}) {
@@ -151,7 +151,7 @@ export async function tick(user: User, ...names: string[]) {
   await showList(user);
   for (const name of names) await user.click(screen.getByRole('checkbox', { name: isTickOf(name) }));
 }
-const stateOf = (box: HTMLElement | null) => (!box ? 'none' : box.getAttribute('data-state') === 'checked' ? 'on' : 'off');
+const stateOf = (box: HTMLElement | null) => (!box ? 'none' : box.getAttribute('aria-checked') === 'true' ? 'on' : 'off');
 /** The tick of each app: 'on', 'off', or 'none' where the person has nothing to choose. */
 export async function ticks(user: User, ...names: string[]) {
   await showList(user);
@@ -166,7 +166,7 @@ async function inPart<T>(user: User, name: RegExp, act: InDialog<T>): Promise<T>
   return result;
 }
 /** Opens the settings of the setup, does something there, and closes them. The notice of the one-time setup has a list of its own. */
-export const inSettings = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See them: (?!This setup |\d+ notes |.* a setup that happens once )/, act);
+export const inSettings = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See them: (?!This setup |Your password|\d+ notes |.* a setup that happens once )/, act);
 /** The same with the files that the setup writes itself. */
 export const inOwn = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See them: This setup (writes|checks) /, act);
 const settingsBox = (dialog: HTMLElement, name: string) => within(dialog).queryByRole('checkbox', { name: new RegExp(`^${name}`) });

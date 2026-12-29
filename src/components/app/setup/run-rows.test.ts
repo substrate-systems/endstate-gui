@@ -97,7 +97,7 @@ describe('the apps after a run', () => {
     expect(rows.slice(0, 2)).toMatchObject([{ group: 'restart', word: 'Restart the computer to finish' }, { group: 'here' }]);
     // The run did not install it, so there is nothing of it to undo.
     expect(rows.filter(isLeftByRun)).toEqual([]);
-    expect(wayBack({ rows, isUnclear: false, onWindows: true, undoesRun: false, undoesSettings: false, canRemoveApps: false }).text).toBe('Nothing was installed, so there is nothing to undo');
+    expect(wayBack({ rows, isUnclear: false, onWindows: true, undoes: null, canRemoveApps: false }).text).toBe('Nothing was installed, so there is nothing to undo');
   });
 
   it('are left for the person when nobody ticked them', () => {

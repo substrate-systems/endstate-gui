@@ -18,29 +18,54 @@ export interface UndoFact {
 
 type NameOf = (runId: string) => string;
 
+const NOT_SURE = 'may not have gone back';
+/** What the engine left beside the entries that it changed back. In the reason of an entry, each stands after a "; ". */
+const leftBeside = (data: EndstateRevertData) => entriesOf(data).filter(({ status }) => status === 'reverted')
+  .flatMap((item) => (item.reason ?? '').split('; ').slice(1).map((reason) => ({ ...item, reason })));
+/** A folder of the setup that stays because something else is in it by now. The settings are back all the same. */
+const FOLDER_STAYS = /^kept .+ because it holds other files$/;
+
 export interface UndoAnswers {
   /** The live answer of `rollback`, or the preview that held it back. Null while the screen itself shows that part, absent when the undo had none. */
   apps?: { answer: RollbackResult; ran: boolean } | null;
-  /** The settings part, as the functions that run `revert` return it. */
+  /** The settings part, as the functions that run `revert` return it. Absent when nothing says whether the run has one. */
   settings?: FilesUndo | null;
   /** The run that the undo was asked for. None when the undo was only to finish an interrupted restore. */
   runId?: string | null;
   /** The run's own result says that it activated a Home Manager configuration, which no undo of a run takes back. */
   homeManager?: boolean;
+  /** The run's own result says that the one-time setup of a package manager ran, or may have left a part. No undo takes it back or names it. */
+  oneTimeSetup?: boolean;
   onWindows?: boolean;
   /** Names a setup by its run, for a screen that does not name the setup of `runId` itself. */
   nameOf?: NameOf;
   nameApp?: (ref: string, id?: string) => string;
 }
 
-/** What can still be done for a part. open: the engine has more to do, or cannot. closed: it has not. undone: and something went back. */
-type PartState = 'open' | 'closed' | 'undone';
+/** What can still be done for a part. open: the engine has more to do, or cannot. closed: it has not. */
+type PartState = 'open' | 'closed';
+
+/** The warnings of a rollback that speak of nothing left. Any other one, also one that no engine sends yet, can speak of something that is. */
+// nosemgrep: ep-word-set-hint-js -- codes of the engine, not free text
+const LEAVES_NOTHING: ReadonlySet<string> = new Set(['interrupted_restore_undone', 'user_bin_not_on_path', 'profile_path_conflict']);
+// nosemgrep: ep-word-set-hint-js -- states of the engine, not free text
+const LEFT_NOTHING: ReadonlySet<string> = new Set(['reverted', 'skip']);
+/**
+ * The engine sends this whole text as `warning` after every removal through a package manager that takes back no run by
+ * itself. Any other text in that field, also one with this in it, speaks of something else that is left.
+ */
+const CAME_ALONG = 'What a package manager added along with an app can stay installed. Endstate keeps no list of it.';
+/** What the field `warning` of a rollback says to a person. */
+export const warningLine = (warning: string | null | undefined) =>
+  (warning === CAME_ALONG ? 'Some apps bring other parts along, and those can stay on this computer. Endstate keeps no list of them.' : warning);
 
 export interface UndoResult {
-  title: 'Undo finished' | 'Partly undone' | 'Nothing was undone' | 'Undo ran into a problem';
+  title: 'Back to how it was' | 'The settings are back' | 'The apps are back to how they were' | 'Partly undone' | 'Nothing was undone' | 'Undo ran into a problem';
   /** A field of an answer proves that something went back. */
   changed: boolean;
   facts: UndoFact[];
+  /** The packages that it removed. A fact has their count. */
+  removed: Array<{ ref: string; id?: string }>;
   apps?: PartState;
   settings?: PartState;
   /** Set when the engine still asks to finish an interrupted restore first, which another try may do. */
@@ -63,10 +88,12 @@ export function settingFacts(data: EndstateRevertData, runId?: string | null, na
   const fact = (items: RevertResultItem[], one: string, many: string, owner = '') =>
     ({ text: `${items.length} setting${items.length > 1 ? 's' : ''}${owner} ${items.length > 1 ? many : one}`, notes: undoNotes(items) });
   const kept = entriesOf(data).filter((item) => item.status === 'kept');
+  const unclear = dryRun ? [] : entriesOf(data).filter(({ status }) => !LEFT_NOTHING.has(status) && !['kept', 'pending', 'failed'].includes(status));
   return [
     ...[...new Set(waiting.map(ownerOf))].map((owner) => fact(waiting.filter((item) => ownerOf(item) === owner), 'has to wait', 'have to wait', owner)),
     ...(kept.length ? [fact(kept, 'stays as it is', 'stay as they are')] : []),
-    ...revertNotes(data).map((text) => ({ text })),
+    ...(unclear.length ? [fact(unclear, NOT_SURE, NOT_SURE)] : []),
+    ...[...undoNotes(leftBeside(data)), ...revertNotes(data)].map((text) => ({ text })),
   ];
 }
 
@@ -89,7 +116,7 @@ const failure = (part: string, answered: boolean, alone: boolean) =>
 /** What the confirmation of an undo says when the setup activated a Home Manager configuration. */
 export const HOME_MANAGER_NOT_BACK: UndoFact = { text: 'This undo does not bring back what Home Manager replaced.' };
 
-export function undoResult({ apps, settings, runId, homeManager, onWindows, nameOf, nameApp = (ref) => ref }: UndoAnswers): UndoResult {
+export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, onWindows, nameOf, nameApp = (ref) => ref }: UndoAnswers): UndoResult {
   const of = ownerIn(runId, nameOf);
   const facts: UndoFact[] = [];
   const say = (...texts: Array<string | false | null | undefined>) => texts.forEach((text) => text && facts.push({ text }));
@@ -97,13 +124,17 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
   let changed = false;
   let failed = false;
   let partly = false;
+  /** False when something is left that no undo takes back: what a package manager brought along with an app, or a folder that holds other files. */
+  let isWhole = true;
   let appsPart: PartState | undefined;
   let settingsPart: PartState | undefined;
   let unfinished: UndoRefusal | undefined;
+  let removed: UndoResult['removed'] = [];
   const answer = settings?.answer;
   /** Whether an entry is about the setup that the undo was asked for. One that names no run can be. */
   const asked = ({ restoreRunId }: RevertResultItem) => !runId || !restoreRunId || restoreRunId === runId;
-  const leaves = (data: EndstateRevertData) => entriesOf(data).some((item) => ['pending', 'kept'].includes(item.status) && asked(item));
+  const leaves = (data: EndstateRevertData) => !!data.warnings?.length || entriesOf(data).some((item) => !LEFT_NOTHING.has(item.status) && asked(item))
+    || leftBeside(data).some(({ reason }) => !FOLDER_STAYS.test(reason));
   const saySkipped = (data: EndstateRevertData) => {
     const put = revertChanges(data).map(({ targetPath }) => targetPath);
     const skipped = entriesOf(data).filter(({ status, targetPath }) => status === 'skip' && !put.includes(targetPath));
@@ -121,7 +152,7 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
     const { answer } = apps;
     const error = answer.envelope?.error;
     const data = answer.envelope?.data?.dryRun ? undefined : answer.envelope?.data;
-    const removed = data ? removedPackages(data) : [];
+    removed = data ? removedPackages(data) : [];
     // Without preferences, a rollback that removed no package lists them only in its error.
     const stayed = data?.failedRefs ?? (typeof error?.detail?.failed === 'string' ? error.detail.failed.split(', ') : []);
     // A failed rollback can name the package state that it was to go to. It went there only when it recorded that, or when
@@ -134,23 +165,24 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
     const warnings = rollbackWarnings(data);
     const warns = (code: string) => warnings.some(warning => warning.code === code);
     const packagesStay = stayed.length > 0 || warns(PACKAGE_LEFT);
-    const stays = packagesStay || ['kept', 'skipped', 'failed'].some(preferences);
     changed = wentBack || warns('interrupted_restore_undone');
-    // Only a warning names what the engine kept of an interrupted restore.
-    partly = stays || !!data?.partial || warns('setting_conflict');
-    appsPart = !closed ? 'open' : stays ? 'closed' : 'undone';
+    isWhole = !data?.warning;
+    partly = !closed || stayed.length > 0 || !!data.settings?.some(({ status }) => status !== 'reverted') || warnings.some(({ code }) => !LEAVES_NOTHING.has(code))
+      || (!!data.warning && data.warning !== CAME_ALONG);
+    appsPart = closed ? 'closed' : 'open';
+    if (removed.length > 0) facts.push({ text: removed.length === 1 ? '1 app' : `${removed.length} apps`, notes: ['Removed'] });
     say(
       switched && `${packagesStay ? 'The other packages' : 'Packages'} returned to their state before this setup`,
-      ...removed.map(({ ref, id }) => `Removed · ${nameApp(ref, id)}`),
       ...stayed.map((ref) => `Failed to remove · ${nameApp(ref)}`),
       counted(preferences('reverted'), 'app preference', 'was put back.', 'were put back.'),
       counted(preferences('kept'), 'app preference', 'stays as it is.', 'stay as they are.'),
       counted(preferences('skipped'), 'app preference', 'has to wait.', 'have to wait.'),
       counted(preferences('failed'), 'app preference', 'could not be put back.', 'could not be put back.'),
+      counted(data?.settings?.filter(({ status }) => !['reverted', 'kept', 'skipped', 'failed'].includes(status)).length ?? 0, 'app preference', `${NOT_SURE}.`, `${NOT_SURE}.`),
       closed && !wentBack && 'Endstate marked this setup as undone, so that earlier ones can be undone.',
     );
     if (!answer.success) facts.push(...problem(failure('apps and app preferences', !!error, alone), engineRefusal(answer)));
-    say(data?.warning, ...rollbackNotes(answer, nameApp));
+    say(warningLine(data?.warning), ...rollbackNotes(answer, nameApp));
   }
 
   if (settings && !answer) {
@@ -172,8 +204,9 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
     const elsewhere = !!runId && named !== runId;
     const open = waits || elsewhere || failCount > 0;
     changed ||= revertCount > 0;
+    isWhole &&= leftBeside(data).length === 0;
     partly ||= open || leaves(data);
-    settingsPart = open ? 'open' : revertCount > 0 ? 'undone' : 'closed';
+    settingsPart = open ? 'open' : 'closed';
     say(
       settings?.finishes && !waiting.length && !failCount && 'The interrupted restore is finished.',
       named && (nameOf || named !== runId) && of(named) && `This undo covers the settings${of(named)}.`,
@@ -199,11 +232,15 @@ export function undoResult({ apps, settings, runId, homeManager, onWindows, name
   say(
     !!copy && `A copy of the files is in: ${copy}`,
     changed && homeManager && 'Files that Home Manager placed stay as they are.',
+    changed && oneTimeSetup && 'What the one-time setup put on this computer stays.',
+    changed && apps?.ran && !settings && 'If the setup also put back settings or files, they are not part of this undo.',
     apps === undefined && `This undo does not cover apps or app preferences. ${onWindows ? 'To remove an app, use Windows Settings.'
       : 'Undo changes on the page with your saves shows what else can be undone.'}`,
   );
-  const title = failed ? 'Undo ran into a problem' : !changed ? 'Nothing was undone' : partly ? 'Partly undone' : 'Undo finished';
+  const title = failed ? 'Undo ran into a problem' : !changed ? 'Nothing was undone' : partly || homeManager ? 'Partly undone' // the files of Home Manager always stay
+    // The other part of the setup stays, or can.
+    : apps === undefined || (!apps && (!isWhole || oneTimeSetup)) ? 'The settings are back' : (apps && !settings) || !isWhole || oneTimeSetup ? 'The apps are back to how they were' : 'Back to how it was';
   // Both commands can name the same interrupted restore.
   const once = facts.filter(({ text, notes }, at) => !!notes?.length || facts.findIndex((fact) => fact.text === text) === at);
-  return { title, changed, facts: once, apps: appsPart, settings: settingsPart, unfinished };
+  return { title, changed, facts: once, removed, apps: appsPart, settings: settingsPart, unfinished };
 }

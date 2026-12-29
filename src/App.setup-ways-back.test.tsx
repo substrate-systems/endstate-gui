@@ -68,6 +68,20 @@ it('ends the look when the person deletes the save, before the file goes', async
   expect(engine.runs[engine.runs.length - 1]).toContain(OTHER);
 });
 
+it('keeps what the save is on the screen when the look ends behind it', async () => {
+  const end = slowLook();
+  const user = await openSetup(App, { looks: false });
+  await user.click(await screen.findByRole('button', { name: 'About this save' }));
+  expect(screen.getByRole('dialog')).toBeVisible();
+  end();
+  await screen.findByText('The setup is ready to look at');
+  await waitFor(() => expect(document.querySelector('[data-testid=setup-flow-apply]')).not.toBeNull());
+  expect(screen.getByRole('dialog')).toBeVisible();
+  // The way out leads to the button of the page that came.
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'About this save' })).toHaveFocus());
+});
+
 it('starts no run when the person goes back during the look before it', async () => {
   const user = await openSetup(App);
   // A run with other lists than the look on screen begins with a look of its own.
@@ -140,7 +154,10 @@ it('closes the buttons that start the engine afresh while a setup runs', async (
   await user.keyboard('{Escape}');
 
   vi.stubGlobal('__APP_VERSION__', '1.0.0');
-  await user.click(screen.getByRole('button', { name: 'Settings' }));
+  // Nothing on the screen leads away from a run. The list of commands does.
+  expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
+  await user.keyboard('{Control>}k{/Control}');
+  await user.click(within(await screen.findByRole('dialog')).getByText('Go to Settings'));
   const buttons = () => ['Reload Engine', 'Reset to Defaults'].map((name) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled);
   await waitFor(() => expect(buttons()).toEqual([true, true]));
   // Save has the same line, on a page that is not in view.
@@ -163,4 +180,23 @@ it('keeps the choices when an undo from the list of commands changed nothing', a
   await looked();
   expect(await ticks(user, 'Notes', 'Paint')).toEqual(['on', 'off']);
   expect(screen.getByRole('switch', { name: 'Bring the settings' })).toBeChecked();
+});
+
+it('leads back from the first screen to a setup that ran, until the person ends it', async () => {
+  const user = await openSetup(App);
+  await user.click(startButton());
+  const done = await screen.findByRole('button', { name: 'Done' });
+  const title = screen.getByRole('heading', { level: 1 }).textContent;
+
+  await user.click(back());
+  const bar = await screen.findByTestId('carry-on');
+  expect(bar).toHaveTextContent(/^Carry on with \S.*2 installed/);
+  await user.click(bar);
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title!);
+
+  await user.click(done);
+  expect(await screen.findByTestId('intent-setup')).toBeVisible();
+  expect(screen.queryByTestId('carry-on')).toBeNull();
+  await user.click(screen.getByTestId('intent-setup'));
+  expect(await screen.findByRole('heading', { name: 'Set up from what?' })).toBeVisible();
 });

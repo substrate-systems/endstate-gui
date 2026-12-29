@@ -13,7 +13,7 @@ const row = (restoreStatus: AppEvent['restoreStatus']): AppEvent =>
 
 it('has the words of the engine on a failure only behind the details', async () => {
   const { rerender } = render(<SetupSteps events={[row('failed')]} />);
-  expect(screen.getByRole('listitem')).toHaveTextContent('Editor · .editorrc');
+  expect(screen.getByRole('listitem')).toHaveTextContent(/^Editor.* · \.editorrc/);
   expect(screen.queryByText(new RegExp(SAID))).toBeNull();
   expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
 

@@ -5,10 +5,10 @@ import { friendlyImportError, savesElsewhereMessage, unsupportedProfileFilesMess
 describe('file names in import messages', () => {
   it('quotes a file name, so that it cannot read as part of the sentence', () => {
     const name = 'work\n\u202Esetup.zip';
-    expect(friendlyImportError(name, new Error('413 Payload Too Large'))).toMatch(/^“work setup\.zip” is too large to import\./);
-    expect(friendlyImportError(name, new Error(''))).toBe("We couldn't import “work setup.zip”. Please try again.");
-    expect(friendlyImportError(name, new Error('Zip file does not exist'))).toBe("We couldn't import “work setup.zip”: Zip file does not exist");
-    expect(unsupportedProfileFilesMessage(['notes.txt', name])).toMatch(/^Endstate can't import “notes\.txt”, “work setup\.zip”\. /);
+    expect(friendlyImportError(name, new Error('413 Payload Too Large'))).toMatch(/^“work setup\.zip” is too large to open here\./);
+    expect(friendlyImportError(name, new Error(''))).toBe("“work setup.zip” can’t be opened. Please try again.");
+    expect(friendlyImportError(name, new Error('Zip file does not exist'))).toBe("“work setup.zip” can’t be opened: Zip file does not exist");
+    expect(unsupportedProfileFilesMessage(['notes.txt', name])).toMatch(/^“notes\.txt”, “work setup\.zip” are no setup files\. /);
   });
 
   it('says what to do with saves that the app got as an address', () => {
@@ -129,35 +129,35 @@ describe('friendlyImportError', () => {
 describe('a save file that the engine refuses', () => {
   it('shows the message and the advice of the engine after the name', () => {
     const refused = new SaveRefused('The stand-in engine does not take this file.', 'Give the stand-in engine another file.');
-    expect(friendlyImportError('capture.endstate', refused)).toBe("We couldn't import “capture.endstate”: The stand-in engine does not take this file. Give the stand-in engine another file.");
+    expect(friendlyImportError('capture.endstate', refused)).toBe("“capture.endstate” can’t be opened: The stand-in engine does not take this file. Give the stand-in engine another file.");
   });
 
   it('shows the words of the engine whole, also when they are longer than the app lets other words be', () => {
     const folder = `/home/me/${'state/'.repeat(40)}folder`;
     const long = new SaveRefused(`The stand-in engine does not take this file. It names “${'n'.repeat(260)}”.`, `Free some space on the disk with the folder ${folder}, then try again.`);
     expect(friendlyImportError('capture.endstate', long)).toBe(
-      `We couldn't import “capture.endstate”: The stand-in engine does not take this file. It names “${'n'.repeat(260)}”. Free some space on the disk with the folder ${folder}, then try again.`,
+      `“capture.endstate” can’t be opened: The stand-in engine does not take this file. It names “${'n'.repeat(260)}”. Free some space on the disk with the folder ${folder}, then try again.`,
     );
   });
 
   it('shows the advice of the engine whole, also when it names a command', () => {
     const refused = new SaveRefused('The stand-in engine does not take this file.', 'Run `stand-in check FILE` and give it another file.');
-    expect(friendlyImportError('capture.endstate', refused)).toBe("We couldn't import “capture.endstate”: The stand-in engine does not take this file. Run `stand-in check FILE` and give it another file.");
+    expect(friendlyImportError('capture.endstate', refused)).toBe("“capture.endstate” can’t be opened: The stand-in engine does not take this file. Run `stand-in check FILE` and give it another file.");
   });
 
   it('shows the message alone when the engine gave no advice', () => {
-    expect(friendlyImportError('capture.zip', new SaveRefused('The stand-in engine cannot read this file.'))).toBe("We couldn't import “capture.zip”: The stand-in engine cannot read this file.");
+    expect(friendlyImportError('capture.zip', new SaveRefused('The stand-in engine cannot read this file.'))).toBe("“capture.zip” can’t be opened: The stand-in engine cannot read this file.");
   });
 
   it('keeps each of the engine\'s words on one line', () => {
-    expect(friendlyImportError('capture.zip', new SaveRefused('Line one\nline two', 'Then\nthis.'))).toBe("We couldn't import “capture.zip”: Line one line two Then this.");
+    expect(friendlyImportError('capture.zip', new SaveRefused('Line one\nline two', 'Then\nthis.'))).toBe("“capture.zip” can’t be opened: Line one line two Then this.");
   });
 
   it('keeps its limit of length for words that are not the engine\'s', () => {
     const long = `Failed to keep the imported save: ${'x'.repeat(220)}`;
-    expect(friendlyImportError('capture.endstate', new Error(long))).toBe("We couldn't import “capture.endstate”. The file may be damaged or in an unexpected format.");
-    expect(friendlyImportError('capture.endstate', new Error('Command failed with exit code 3'))).toBe("We couldn't import “capture.endstate”: Command failed with exit code 3");
-    expect(friendlyImportError('capture.endstate', new Error("Tauri invoke failed for 'stage_save_file': Failed to copy the save: No space left on device (os error 28)"))).toBe("We couldn't import “capture.endstate”: Failed to copy the save: No space left on device");
+    expect(friendlyImportError('capture.endstate', new Error(long))).toBe("“capture.endstate” can’t be opened. It may be damaged. Pick another copy of it.");
+    expect(friendlyImportError('capture.endstate', new Error('Command failed with exit code 3'))).toBe("“capture.endstate” can’t be opened: Command failed with exit code 3");
+    expect(friendlyImportError('capture.endstate', new Error("Tauri invoke failed for 'stage_save_file': Failed to copy the save: No space left on device (os error 28)"))).toBe("“capture.endstate” can’t be opened: Failed to copy the save: No space left on device");
   });
 });
 

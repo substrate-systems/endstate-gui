@@ -9,12 +9,12 @@ import {
 
 const row = (name, group, says = '', spoken = '') => ({ key: name, name, group, says, spoken });
 const programs = [
-  { winget: 'Example.Reader', name: '^Reader$', before: 'Ready', after: 'Installed', installs: { flatpak: 'org.example.Reader' } },
-  { winget: 'Example.Writer', name: '^(Writer|Cog$)', before: 'Need your choice', choose: '^Cog$', acceptLicence: true, optionSays: ['password'], says: ['password'], after: 'Get these yourself' },
+  { winget: 'Example.Reader', name: '^Reader$', before: 'Ready to install', after: 'Installed', installs: { flatpak: 'org.example.Reader' } },
+  { winget: 'Example.Writer', name: '^(Writer|Cog$)', before: 'Need a replacement', choose: '^Cog$', acceptLicence: true, optionSays: ['password'], says: ['password'], after: 'Get these yourself' },
 ];
 const settings = [{ name: '^Reader$', linux: '~/.reader', saved: 'new', earlier: 'old', says: '1 file' }, { name: '^Writer$', says: 'no place' }];
 const screen = {
-  groups: [{ title: 'Ready, 1', rows: [row('Reader')] }, { title: 'Need your choice, 1 of 2', rows: [row('Writer', '', 'It needs a password')] }],
+  groups: [{ title: 'Ready to install', rows: [row('Reader')] }, { title: 'Need a replacement', rows: [row('Writer', '', 'It needs a password')] }],
   counts: [1, 1], programs, at: 'before',
 };
 const asked = [{ name: 'Writer', licence: false, marked: [], says: 'It needs a password' }, { name: 'Writer', licence: true, marked: [], says: '' }];
@@ -73,10 +73,10 @@ const CHECKS = {
     'an empty screen': () => failedProblems([]),
     'nothing installed': () => failedProblems([row('Writer', 'Did not come')]),
   }],
-  'the second look': [() => againProblems([row('Reader', 'Installed')], [row('Reader', 'Need your choice', '', 'Reader, already here')]), {
+  'the second look': [() => againProblems([row('Reader', 'Installed')], [row('Reader', 'Need a replacement', '', 'Reader, already here')]), {
     'an empty first run': () => againProblems([], [row('Reader', 'Already here', '', 'Reader, already here')]),
     'an empty second screen': () => againProblems([row('Reader', 'Installed')], []),
-    'a program that is not here': () => againProblems([row('Reader', 'Installed')], [row('Reader', 'Ready', '', 'Reader, ready')]),
+    'a program that is not here': () => againProblems([row('Reader', 'Installed')], [row('Reader', 'Ready to install', '', 'Reader, ready')]),
   }],
   'the second result': [() => installedTwice([row('Reader', 'Already here')]), { 'an empty screen': () => installedTwice([]) }],
   installs: [() => installProblems(fresh, after, programs), {
@@ -92,7 +92,11 @@ const CHECKS = {
   'the same disk': [() => sameProblems({ fresh, after, before: fresh, now: fresh, when: 'later' }), {
     'a setup that brought nothing': () => sameProblems({ fresh, after: fresh, before: fresh, now: fresh, when: 'later' }),
   }],
-  undo: [() => undoProblems(['Undo finished']), { 'no undo': () => undoProblems([]), 'an undo without an end': () => undoProblems([undefined]) }],
+  undo: [() => undoProblems(['Back to how it was', 'The apps are back to how they were']), {
+    'no undo': () => undoProblems([]),
+    'an undo without an end': () => undoProblems([undefined]),
+    'an undo of a part': () => undoProblems(['Partly undone']),
+  }],
   start: [() => startProblems(started), {
     'a program that did not start': () => startProblems({ name: 'cog', asked: false, code: null, signal: 'spawn sh ENOENT' }),
     'a command that is not there': () => startProblems({ name: 'cog', asked: false, code: 127, signal: null }),
@@ -158,11 +162,11 @@ test('a plan with a gap stops the run, whichever field is not there', () => {
 test('a screen is wrong when a program is twice there, in another group, uncounted, unknown or without words', () => {
   const wrong = (more, words) => assert.match(groupProblems({ ...screen, ...more }).join('\n'), words);
   const [ready, replace] = screen.groups;
-  wrong({ groups: [ready, replace, { title: 'Stay behind, 1', rows: [row('Reader', '', 'It stays')] }], counts: [1, 1, 1] }, /stands more than once: Reader in "Ready", Reader in "Stay behind"/);
-  wrong({ groups: [{ ...ready, title: 'Stay behind, 1' }, replace] }, /Reader stands in "Stay behind", not in "Ready"/);
+  wrong({ groups: [ready, replace, { title: 'These stay behind', rows: [row('Reader', '', 'It stays')] }], counts: [1, 1, 1] }, /stands more than once: Reader in "Ready to install", Reader in "These stay behind"/);
+  wrong({ groups: [{ ...ready, title: 'These stay behind' }, replace] }, /Reader stands in "These stay behind", not in "Ready to install"/);
   wrong({ counts: [1] }, /the numbers below the apps make 1, and the list has 2/);
   wrong({ groups: [{ ...ready, rows: [row('Reader'), row('Clock')] }, replace], counts: [3] }, /Clock is on the screen, and nobody saved it/);
-  wrong({ groups: [ready, { ...replace, rows: [row('Writer')] }] }, /Writer stands in "Need your choice", and nothing says why/);
+  wrong({ groups: [ready, { ...replace, rows: [row('Writer')] }] }, /Writer stands in "Need a replacement", and nothing says why/);
 });
 
 test('a wrong answer is not taken for a right one', () => {

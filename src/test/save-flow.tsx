@@ -18,6 +18,12 @@ export const capture = (more: Partial<CaptureResult> = {}): CaptureResult => ({
   ...more,
 });
 
+/** The same computer with twenty more apps, for the search, which a page of few apps does not have. */
+export const captureOfMany = (more: Partial<CaptureResult> = {}): CaptureResult => {
+  const few = capture(more);
+  return { ...few, appsIncluded: [...few.appsIncluded!, ...Array.from({ length: 20 }, (_, index) => app(`Other ${index + 1}`, { moduleIds: [] }))] };
+};
+
 export function saveProps(more: Partial<SaveFlowProps> = {}): SaveFlowProps {
   return {
     open: true,

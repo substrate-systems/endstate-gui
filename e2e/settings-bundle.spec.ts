@@ -18,7 +18,7 @@ test.describe('Set up from a file with settings, on Linux', () => {
     await openSettings(page);
   };
   const openSettings = async (page: Page) => {
-    await openSetupPart(page, /ettings of /);
+    await openSetupPart(page, /ettings for /);
     await expect(page.getByTestId('config-module-selector')).toBeVisible();
   };
   const close = (page: Page) => page.keyboard.press('Escape');
@@ -33,8 +33,8 @@ test.describe('Set up from a file with settings, on Linux', () => {
 
   test('offers only the settings that come from Windows', async ({ page }) => {
     await open(page, 'windows-settings');
-    await expect(page.getByText('The settings of 2 apps can come along')).toBeVisible();
-    await expect(page.getByText('The settings of 2 apps can’t come along. “See them” says why.')).toBeVisible();
+    await expect(page.getByText('Bring settings for 2 apps')).toBeVisible();
+    await expect(page.getByText('The settings of 2 apps can’t come along. “See them” says why')).toBeVisible();
     await chooseSettings(page);
     await expect(settings(page).and(page.getByRole('checkbox', { checked: true }))).toHaveCount(2);
     // Those that stay are in the list with their reason, and without a box.
@@ -53,8 +53,8 @@ test.describe('Set up from a file with settings, on Linux', () => {
 
   test('does not offer settings that the engine lists and does not carry', async ({ page }) => {
     await open(page, 'windows-settings-older');
-    await expect(page.getByText('The settings of 3 apps can come along')).toBeVisible();
-    await expect(page.getByText('The settings of 2 apps can’t come along. “See them” says why.')).toBeVisible();
+    await expect(page.getByText('Bring settings for 3 apps')).toBeVisible();
+    await expect(page.getByText('The settings of 2 apps can’t come along. “See them” says why')).toBeVisible();
     await chooseSettings(page);
     await expect(settings(page)).toHaveCount(3);
     for (const app of ['Poetry', 'Notepad++']) await expect(page.getByTestId('config-module-selector').getByText(`Endstate knows no place on Linux for this setting of ${app}`)).toBeVisible();
@@ -85,7 +85,7 @@ test.describe('Set up from a file with settings, on Linux', () => {
     await appTick(page, 'Git').click();
     await page.evaluate(() => { (window as any).__refusesRuns = true; });
     await installButton(page).click();
-    await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'The setup did not finish' })).toBeVisible();
     await page.getByRole('button', { name: 'Back to your choices' }).click();
     await setupIsReady(page);
     await showAppList(page);
@@ -97,10 +97,10 @@ test.describe('Set up from a file with settings, on Linux', () => {
 
   test('offers the settings of a Linux file, and brings back the chosen ones', async ({ page }) => {
     await open(page, 'linux-settings');
-    await expect(page.getByText('The settings of 3 apps can come along')).toBeVisible();
+    await expect(page.getByText('Bring settings for 3 apps')).toBeVisible();
     await chooseSettings(page);
     await expect(settings(page)).toHaveCount(3);
-    await expect(page.getByText('Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back.')).toBeVisible();
+    await expect(page.getByText('Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back')).toBeVisible();
     await page.getByTestId('config-module-selector').getByRole('checkbox', { name: 'conda (Miniconda)' }).click();
     // The engine names a Flatpak by its package. Its settings have the name of the app all the same.
     await expect(settings(page).and(page.getByRole('checkbox', { name: 'VSCodium' }))).toBeChecked();

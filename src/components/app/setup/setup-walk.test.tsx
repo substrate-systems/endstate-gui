@@ -15,6 +15,7 @@ function Walk({ start = ASKING, onDone = vi.fn(), onChoose = vi.fn() }: { start?
   return (
     <SetupWalk
       rows={rows}
+      system="Linux"
       onChoose={(row, id) => { onChoose(row, id); setRows((now) => now.map((other) => (other.key === row.key ? { ...other, choice: { ...other.choice!, chosen: id } } : other))); }}
       onDone={onDone}
     />
@@ -22,46 +23,42 @@ function Walk({ start = ASKING, onDone = vi.fn(), onChoose = vi.fn() }: { start?
 }
 
 describe('the choices one at a time', () => {
-  it('asks for a choice before it installs one of several, and goes on after it', async () => {
+  it('takes the option that a person presses, and goes on after it', async () => {
     const onChoose = vi.fn();
     render(<Walk onChoose={onChoose} />);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('What replaces “Paint Box”?');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('What should replace Paint Box?');
     expect(screen.getByText('1 of 3')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Choose one first' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('radio', { name: 'Colour Desk' }));
-    // Marking an option is not the choice.
-    expect(onChoose).not.toHaveBeenCalled();
-    await press('Use Colour Desk');
+    const options = within(screen.getByRole('group', { name: 'Options for “Paint Box”' })).getAllByRole('button');
+    // Nothing counts as chosen before a person presses it.
+    expect(options.map((option) => option.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    await press('Colour Desk');
     expect(onChoose).toHaveBeenCalledWith(ASKING[0], 'colour-desk');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Install part of “Zip Case”?');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Install part of Zip Case?');
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
-  const mark = (name: RegExp) => userEvent.click(screen.getByRole('radio', { name }));
-
-  it('marks no option beforehand, also not the only one, and asks for a licence by name', async () => {
+  it('asks for a licence by name, and accepts it only with the button that says so', async () => {
     const onChoose = vi.fn();
     render(<Walk start={ASKING.slice(1)} onChoose={onChoose} />);
-    expect(screen.getByRole('radio')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: 'Choose one first' })).toBeDisabled();
-    await mark(/^Zip Case command line/);
     await press('Use Zip Case command line');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Accept the licence of “Chat Room”?');
-    expect(screen.getByRole('radio')).not.toBeChecked();
-    await userEvent.click(screen.getByRole('radio'));
-    await press('Accept the licence and install');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Install Chat Room?');
+    expect(onChoose).toHaveBeenCalledTimes(1);
+    await press('Accept and install');
     expect(onChoose).toHaveBeenLastCalledWith(ASKING[2], 'chat');
   });
 
-  it('can leave an app out, decide later and go back', async () => {
+  it('can leave an app out, and go back to the overview for the rest', async () => {
     const onChoose = vi.fn();
-    render(<Walk onChoose={onChoose} />);
-    await press('Leave it out');
+    const onDone = vi.fn();
+    render(<Walk onChoose={onChoose} onDone={onDone} />);
+    await press('Don’t install');
     expect(onChoose).toHaveBeenCalledWith(ASKING[0], '');
-    await press('Decide later');
-    expect(screen.getByText('3 of 3')).toBeVisible();
-    await press('Previous');
     expect(screen.getByText('2 of 3')).toBeVisible();
+    await press('Previous');
+    expect(screen.getByText('1 of 3')).toBeVisible();
+    await press('Overview');
+    expect(onDone).toHaveBeenCalledOnce();
+    // The way back changes no choice.
     expect(onChoose).toHaveBeenCalledTimes(1);
   });
 
@@ -69,14 +66,13 @@ describe('the choices one at a time', () => {
     const onDone = vi.fn();
     render(<Walk start={ASKING.map((row, i) => (i < 2 ? { ...row, choice: { ...row.choice!, chosen: '' } } : row))} onDone={onDone} />);
     expect(screen.getByText('3 of 3')).toBeVisible();
-    await press('Leave it out');
+    await press('Don’t install');
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it('starts nothing with the second press of a double click', async () => {
     const onChoose = vi.fn();
     render(<Walk start={ASKING.slice(1)} onChoose={onChoose} />);
-    await mark(/^Zip Case command line/);
     await userEvent.dblClick(screen.getByRole('button', { name: 'Use Zip Case command line' }));
     // The licence comes next in the same place. Nobody accepts it with the rest of a double click.
     expect(onChoose).toHaveBeenCalledTimes(1);
@@ -96,14 +92,14 @@ describe('the choices in one list', () => {
     expect(paint).not.toBeChecked();
     expect(screen.getByText(/Your saved brushes stay behind/)).toBeVisible();
     await userEvent.click(paint);
-    await press('Use 2 choices');
+    await press('Use the 2 ticked');
     expect(onUse).toHaveBeenCalledWith([[ASKING[1], 'zip-cli'], [ASKING[0], 'colour-desk']]);
   });
 
   it('leaves the licences to the person, and says so', () => {
     render(<SetupChoiceList rows={ASKING} onUse={vi.fn()} />);
     expect(screen.queryByRole('checkbox', { name: /Chat Room/ })).toBeNull();
-    expect(screen.getByText('1 licence is not in this list. You accept it yourself.')).toBeVisible();
+    expect(screen.getByText(/An app with a licence is not in this list\. You accept it yourself/)).toBeVisible();
   });
 
   it('lets the person take another option of an app', async () => {
@@ -115,7 +111,7 @@ describe('the choices in one list', () => {
     // A tick was for the option that was there.
     expect(other).not.toBeChecked();
     await userEvent.click(other);
-    await press('Use 1 choice');
+    await press('Use the 1 ticked');
     expect(onUse).toHaveBeenCalledWith([[ASKING[0], 'light-room']]);
   });
 
@@ -124,7 +120,7 @@ describe('the choices in one list', () => {
     const chosen = ASKING.slice(0, 2).map((row) => ({ ...row, choice: { ...row.choice!, chosen: row.choice!.options[0].id } }));
     render(<SetupChoiceList rows={chosen} onUse={onUse} />);
     await userEvent.click(screen.getByRole('checkbox', { name: 'Use Colour Desk for “Paint Box”' }));
-    await press('Use 1 choice');
+    await press('Use the 1 ticked');
     expect(onUse).toHaveBeenLastCalledWith([[chosen[1], 'zip-cli'], [chosen[0], null]]);
     await userEvent.click(screen.getByRole('checkbox', { name: 'Use Zip Case command line for “Zip Case”' }));
     await press('Use none of them');

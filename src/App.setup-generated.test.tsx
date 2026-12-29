@@ -15,6 +15,7 @@ import { asLine } from './lib/setup-text';
 import { answerOf, capabilitiesOf, type FakeEnd, type FakeModule, type FakeSetup, type FileEnd } from './test/fake-setup-engine';
 import { countNamed, hasNoTick, isAsked, leftOut, lostIn, read, SENTENCES, stateBefore, stateOf, type Claim, type End, type Home, type ModelApp, type ModelSet, type Place, type PlainFile, type Sentence, type World } from './test/setup-sentences';
 import { engine, installSetup, isRun, removeSetup } from './test/setup-app';
+import { atCounts, rowsBy } from './test/setup-flow';
 import { act, cleanup, fireEvent, renderWithProviders } from './test/test-utils';
 import type { ApplyAction, DestinationChoices, EndstateApplyData, MappingFacts, RestoreEntryRow } from './types';
 
@@ -295,12 +296,12 @@ class Computer {
     const pair = [sets[twin], sets[this.modules.findIndex(({ id }) => id === TWIN.collides)]];
     if (twin >= 0 && pair.every((set) => set?.ticked && set.comes !== 'none')) for (const set of pair) Object.assign(set, { comes: 'none', clashes: true, lost: true, lostPart: false } satisfies Partial<ModelSet>);
     const setUp = when === 'after' && seen.setUp === 'yes' ? { setUp: this.oneTime === 'works' } : {};
-    return { ...setUp, when, from: '“fresh-pc”', system: this.windows ? 'Windows' : 'Linux', windows: this.windows, apps, sets, restores: seen.restores, own: this.own.map(this.fileOf), ownTicked: seen.own, unclear: this.breaks === 'unclear', stopped: this.breaks === 'stopped' };
+    return { ...setUp, when, from: 'fresh-pc', system: this.windows ? 'Windows' : 'Linux', windows: this.windows, apps, sets, restores: seen.restores, own: this.own.map(this.fileOf), ownTicked: seen.own, unclear: this.breaks === 'unclear', stopped: this.breaks === 'stopped' };
   }
 }
 
 const all = (selector: string, from: ParentNode = document) => Array.from(from.querySelectorAll<HTMLButtonElement>(selector));
-const isOn = (box: Element | undefined) => box?.getAttribute('data-state') === 'checked';
+const isOn = (box: Element | undefined) => box?.getAttribute('aria-checked') === 'true';
 // A walk presses hundreds of controls, and the search by role reads the whole page for each of them.
 const button = (name: string | RegExp, from: ParentNode = document) =>
   all('button', from).find((one) => { const its = one.getAttribute('aria-label') ?? one.textContent!; return typeof name === 'string' ? its === name : name.test(its); });
@@ -326,7 +327,7 @@ async function until<T>(what: () => T | null | undefined | false): Promise<T> {
   throw new Error(`never there: ${what}\n${document.body.textContent}`);
 }
 
-const GAPS: Partial<Record<Place, RegExp>> = { line: /^\. /, differences: /^ · /, app: /^, /, settings: /^\.? /, own: /^\.? /, way: /^\. / };
+const GAPS: Partial<Record<Place, RegExp>> = { line: /^\. /, differences: /^, /, app: /^, /, settings: /^\.? /, own: /^\.? /, left: /^\. /, way: /^\. / };
 const readSentences = new Set<Sentence>();
 
 /** Whether a line is about the files that the setup writes itself. */
@@ -341,18 +342,47 @@ function behind(see: Element): string[] {
   return lines;
 }
 
+/** A line below a title or beside a switch has no stop at its end. In the table several sentences have one. */
+const withStop = (text: string): string => (/(?:\p{Ll}{2}|[\d”’)])[.!?] (?=[\p{Lu}“\d])/u.test(text) && !/[.!?…]$/.test(text) ? `${text}.` : text);
+/** The line below the title, without the differences, which are a place of their own. */
+function lineBelow(title: Element): string {
+  const line = title.nextElementSibling?.cloneNode(true) as Element | undefined;
+  line?.querySelector('[data-app-differences]')?.remove();
+  return withStop(line?.textContent!.replace(/\. $/, '') ?? '');
+}
+
+/** The rows that are left for the person, all of them. */
+function leftRows(): Claim[] {
+  const more = button(/more for you$/);
+  const said = /^(\d+) things? (?:is|are) left for you$/.exec(lineBelow(heading()));
+  if (more) fireEvent.click(more);
+  const rows = all('section[aria-label="Left for you"] li');
+  if (said) expect(rows).toHaveLength(Number(said[1]));
+  const claims = rows.flatMap((row): Claim[] => {
+    // A row that only tells something has no button.
+    const press = row.querySelector('button')?.textContent;
+    const module = /^settings (.*)$/.exec(row.dataset.row!)?.[1];
+    const name = ALL_MODULES.find(({ id }) => id === module)?.name;
+    const says = row.querySelector('.break-words > span')!.textContent!;
+    return [...(!press || press === 'Open' ? [] : [{ where: 'left' as const, text: press }]), ...(name ? [{ where: 'left' as const, text: withStop(`${name}: ${says}`) }] : [])];
+  });
+  if (more) fireEvent.click(button('Done')!);
+  return claims;
+}
+
 /** Every sentence and count that is on the screen now. */
 function claimsOf(world: World, why: (what: string) => string): Claim[] {
   const { apps } = world;
   const texts = (where: Place, selector: string): Claim[] => all(selector).map((one) => ({ where, text: one.textContent! }));
   const title = heading();
+  const partsNow = () => {
   // The notice of the one-time setup has the words of the engine, and a list as well.
   const parts = all('[aria-label^="See them: "]').filter((see) => !see.closest('[aria-label="One-time setup"]')).flatMap((see): Claim[] => {
     const text = see.getAttribute('aria-label')!.slice('See them: '.length);
     const where = placeOf(text);
-    const note = see.parentElement!.querySelector('span.block')?.textContent ?? '';
+    const note = see.parentElement!.querySelector(':scope > span > span.block')?.textContent ?? '';
     // The line for all the others says what they are about, and its list has them.
-    return see.closest('[data-part=rest]') ? [{ where, text }, ...behind(see).map((one): Claim => ({ where: placeOf(one), text: one }))] : [{ where, text }, { where, text: note }];
+    return see.closest('[data-part=rest]') ? [{ where, text }, ...behind(see).map((one): Claim => ({ where: placeOf(one), text: one }))] : [{ where, text }, { where, text: withStop(note) }];
   });
   // What has no room on the page is in the list behind its line, with the same sentences.
   const seeAll = document.querySelector<HTMLElement>('[data-part=left-all] button');
@@ -363,6 +393,11 @@ function claimsOf(world: World, why: (what: string) => string): Claim[] {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(dialog()).toBeNull();
   }
+  return [
+    ...parts,
+    ...all('[data-part=settings]:not(:has(button)) > span, [data-part^=left-]:not([data-part=left-all]) > span').flatMap((part): Claim[] => [part.firstChild!.textContent!, withStop(part.querySelector('span')?.textContent ?? '')].map((text) => ({ where: 'settings', text }))),
+  ];
+  };
   const states = all('[data-tray] [data-app], [data-tray] li[data-state]').flatMap((tile): Claim[] => {
     const spokenAs = tile.getAttribute('aria-label')!;
     const its = apps.find(({ name }) => spokenAs.startsWith(`${name}, `));
@@ -373,15 +408,19 @@ function claimsOf(world: World, why: (what: string) => string): Claim[] {
     const note = tile.querySelector('[data-icon-note]')?.textContent;
     return [{ where: 'app', app: its, text: spokenAs.slice(names.length) }, ...(note ? [{ where: 'app' as const, app: its, text: note }] : [])];
   });
+  const isBoard = world.when === 'before' || world.when === 'after';
   return [
-    { where: 'heading', text: title.textContent! }, { where: 'line', text: title.nextElementSibling?.textContent ?? '' },
-    ...texts('differences', '[data-app-differences]'),
-    ...texts('count', '[role=group][aria-label="In this setup"] button, [role=group][aria-label="The result"] button'),
+    { where: 'heading', text: title.textContent! }, { where: 'line', text: lineBelow(title) },
+    // The counts and what only the icons have. Then the list opens again.
+    ...(!isBoard || apps.length === 0 ? partsNow() : atCounts((): Claim[] => [
+      { where: 'line', text: lineBelow(heading()) },
+      ...texts('differences', '[data-app-differences]'),
+      ...texts('count', '[role=group][aria-label="In this setup"] button, [role=group][aria-label="The result"] button'),
+      ...partsNow(), ...(world.when === 'after' ? leftRows() : []),
+    ])),
     ...texts('group', '[data-tray] h2'), ...states,
     ...all('[data-tick]').map((tick): Claim => { const label = tick.getAttribute('aria-label')!; return { where: 'tick', text: label, app: apps.find(({ name }) => label.includes(name)) }; }),
-    ...parts, ...texts('settings', '[data-part=settings]:not(:has(button)) > span'),
-    ...all('[data-part^=left-]:not([data-part=left-all]) > span').flatMap((part): Claim[] => [part.firstChild!.textContent!, part.querySelector('span')?.textContent ?? ''].map((text) => ({ where: 'settings', text }))), ...texts('button', '[data-testid=step-buttons] [data-row] button'),
-    ...all('section:has(#left-for-you) button').filter((one) => one.textContent !== 'Open').map((one): Claim => ({ where: 'left', text: one.textContent! })),
+    ...texts('button', '[data-testid=step-buttons] :is([data-row], [data-low]) button'),
     ...texts('way', '[data-testid=way-back]'),
   ];
 }
@@ -412,12 +451,18 @@ function holdTrue(world: World, why: (what: string) => string) {
         const kind = !/because (you left|\{its app was)/.test(sentence.says) ? 'lost' : sentence.says.startsWith('Some') ? 'part' : 'none';
         words.names.forEach((name) => named[kind].add(name));
       }
+      if (/^\{name\}: (?:It was open|Its settings are|Some of its)/.test(sentence.says)) {
+        const set = world.sets.find(({ name }) => name === words.name)!;
+        named[leftOut(world, 'none').includes(set) ? 'none' : leftOut(world, 'part').includes(set) ? 'part' : 'lost'].add(words.name);
+      }
       if (!sentence.holds(world, words, claim.app)) throw new Error(why(`not true, ${claim.where}: "${claim.text}" (${sentence.says})\n${JSON.stringify(world)}\n${lastLook()}`));
     }
   }
-  if (countNamed([...named.lost]) !== lostIn(world).length) throw new Error(why(`not all named that did not come back: ${JSON.stringify([...named.lost])}\n${JSON.stringify(world)}\n${lastLook()}`));
+  // The row of an app that did not install says the same of its settings, so nothing has to name them.
+  const lost = lostIn(world);
+  if (![lost.length, lost.filter(({ installFailed }) => !installFailed).length].includes(countNamed([...named.lost]))) throw new Error(why(`not all named that did not come back: ${JSON.stringify([...named.lost])}\n${JSON.stringify(world)}\n${lastLook()}`));
   for (const comes of ['none', 'part'] as const) if (countNamed([...named[comes]]) !== leftOut(world, comes).length) throw new Error(why(`not all named that the run left out: ${JSON.stringify([...named[comes]])}\n${JSON.stringify(world)}\n${lastLook()}`));
-  for (const sentence of SENTENCES) if (sentence.must?.(world) && !said.has(sentence)) throw new Error(why(`missing, ${sentence.where}: "${sentence.says}"\n${JSON.stringify(world)}`));
+  for (const sentence of SENTENCES) if (sentence.must?.(world) && !said.has(sentence)) throw new Error(why(`missing, ${sentence.where}: "${sentence.says}"\n${JSON.stringify(world)}\n${claims.filter(({ where }) => where === sentence.where).map(({ text }) => text).join(' | ')}`));
 }
 
 /** The name of the settings in what their box says. */
@@ -503,7 +548,7 @@ class Walk {
 
   async see(): Promise<Seen> {
     const ticks = all('[data-tick]').filter(isOn).map((tick) => tick.getAttribute('aria-label')!);
-    const comes = all('li [data-app]').filter((one) => /, (ready|could not be checked)(,|$)/.test(one.getAttribute('aria-label')!)).map((one) => ({ name: one.textContent!, says: one.closest('li')!.textContent! }));
+    const comes = all('[data-app]').length === 0 ? [] : rowsBy((count) => / (ready|not checked)$/.test(count)).map((row) => ({ name: row.querySelector('[data-app]')!.textContent!, says: row.textContent! }));
     // A tick never promises an app that the screen does not call ready.
     for (const tick of ticks) if (tick.startsWith('Install ')) expect(comes.map(({ name }) => `Install “${name}”`), this.why('a tick')).toContain(tick);
     const line = this.settingsLine();
@@ -530,12 +575,12 @@ class Walk {
   async change() {
     const { chance, pick, computer } = this;
     const ticks = all('[data-tick]');
-    const cards = all('[data-app]').filter((one) => computer.entries.some(({ asks, row }) => asks && one.textContent!.startsWith(row.name!)));
+    const cards = all('[data-app]').filter((one) => computer.entries.some(({ asks, row }) => asks && one.getAttribute('aria-label')!.startsWith(row.name!)));
     const own = switchOf('Write the files of the setup');
     const settings = switchOf('Bring the settings');
     if (cards.length > 0 && chance(0.35)) {
       const card = pick(cards);
-      const name = card.textContent!;
+      const name = card.getAttribute('aria-label')!.split(', ')[0];
       const option = await this.inDialog(card, (box) => {
         const options = [...all('[role=radio]', box).filter((one) => !isOn(one)), ...all('button', box).filter((one) => one.textContent === 'Take this choice back')];
         if (options.length === 0) return '';
@@ -590,7 +635,7 @@ class Walk {
     const apps = seen.settings.filter((name) => name !== 'Clock').length;
     const said = this.settingsLine()!.getAttribute('aria-label')!;
     if (seen.settings.length === 0) expect(said, this.why('no settings')).toMatch(/^See them: No settings /);
-    else if (apps > 0) expect(said, this.why('the count of settings')).toMatch(new RegExp(`^See them: The settings of ${apps} apps? .*come along$`));
+    else if (apps > 0) expect(said, this.why('the count of settings')).toMatch(new RegExp(`^See them: Bring settings for ${apps} apps?( and |$)`));
   }
 
   /** Presses the button until a run starts, or until there is none. Compares the screen with what the run did. */
@@ -753,18 +798,25 @@ describe('a run does what the screen shows at the press', () => {
     // one line stands for all of that.
     // Settings that were all here before are in `components/app/setup/came-back.test.ts`.
     // Settings that the engine names no app for, although an app has them, are in `App.setup-lists.test.tsx`.
-    // The one with a day is in `components/app/intent/setup-flow-save-contents.test.tsx`, because these saves have none.
     // The two about an app that is not found, or not yet in full, are in `components/app/setup/run-rows.test.ts`, with
     // those about an answer that no engine of today gives, the two about files of an app that the save does not have, and
     // the two about settings that go first or that cannot be put back here. Those about a file that the engine holds back
     // are in `App.setup-own-files.test.tsx` too, and those about a first start in `App.setup-versions.test.tsx`. That all
-    // apps can be ticked at once when only the files of the setup are is rare by chance: walk 70049 has it.
+    // apps can be ticked at once when only the files of the setup are is rare by chance: walk 70049 has it. The setups
+    // of these walks have too few apps for the two headings about most of them: they are in `components/app/setup/rows.test.ts`.
+    // What the row of an app says about its settings is in `components/app/setup/settings-left.test.ts` and
+    // `App.setup-try-again.test.tsx`. The reasons that a row has now stand in the list of all settings only when more is to
+    // read about one app. Each run here can be undone, so the two about a run without an undo are in `components/app/setup/setup-run.test.tsx`.
     expect(SENTENCES.filter((sentence) => !readSentences.has(sentence)).map(({ where, says }) => `${where}: ${says}`)).toEqual([
       'app: In place of “{name}”',
       'app: Comes without something the original had',
       'heading: Some settings of {name} are ready',
+      'heading: Most apps are already here',
+      'heading: Almost every app is already here',
+      'line: The setup did all that you asked',
+      'line: {n} {app|apps} did not come',
       'line: Endstate did not say how some settings ended',
-      'settings: {settings} {comes|come} back from the save of {day}',
+      'count: {n} licences',
       'settings: Some settings of {name} come along',
       'settings: The settings of {name} wait for a start of {the app|these apps}',
       'settings: Some settings of {name} wait for a start of {the app|these apps}',
@@ -784,17 +836,34 @@ describe('a run does what the screen shows at the press', () => {
       'settings: Settings of {names} did not come back, because {its app was|their apps were} not in this run',
       'settings: To bring them back, set up again with every app',
       'settings: Settings of {names} did not come back, because Endstate did not find where they go. Set up again to try once more.',
+      'settings: Settings of {names} did not come back, because {its app|their apps} could not be installed. Try installing {it|them} again.',
+      'settings: Some settings of {names} did not come back, because {its app|their apps} could not be installed. Try installing {it|them} again.',
       'settings: The save does not have {files}',
       'settings: Use another save, or make a new one',
       'settings: The save does not have these files. Use another save, or make a new one.',
       'settings: Endstate did not say whether the settings of {names} came back. Look at them in the app.',
+      'settings: Close the app, then try again',
       'settings: The settings of an app of this setup go to the same place, and they come first',
       'settings: Another part of this setup writes to the same place, and Endstate writes neither',
       'settings: Its settings can come back only after a start of the app. Start it once, then set up again.',
       'settings: Their settings can come back only after a start of these apps. Start them once, then set up again.',
       'settings: This version of Endstate cannot put these settings back here',
+      'settings: Another part of this setup writes the same files. Set up again and leave one of them out.',
+      'settings: Endstate could not write all the files',
+      'settings: Endstate could not apply or verify this setting',
+      'settings: Endstate put back what was there before',
+      'settings: Endstate could not put back what was there before, so look at them in the app',
       'button: Select all apps',
+      'button: Install {n} without it',
+      'button: Go on without it',
       'button: Bring back some settings',
+      'left: Check again',
+      'left: Put settings in',
+      'left: {name}: It was open, so some of its settings are not in yet. Close it first',
+      'left: {name}: Open it once and close it. Then put its settings in',
+      'left: {name}: Open it once and close it. Then put some of its settings in',
+      'left: {name}: Some of its settings are not in',
+      'left: Close the app',
     ]);
   });
 });

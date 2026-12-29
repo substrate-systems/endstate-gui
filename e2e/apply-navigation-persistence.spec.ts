@@ -99,6 +99,6 @@ test.describe('Apply Completion States', () => {
 
     await installButton(page).click();
     await expect(setupResult(page)).toContainText('1 didn’t install', { timeout: 10000 });
-    await expect(page.getByRole('list', { name: 'Left for you' })).toContainText('Broken App');
+    await expect(page.getByRole('region', { name: 'Left for you' })).toContainText('Broken App');
   });
 });

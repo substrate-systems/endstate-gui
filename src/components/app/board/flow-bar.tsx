@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { ArrowLeft, Command, Settings, type LucideIcon } from 'lucide-react';
+import { forwardRef, type ReactNode } from 'react';
+import { ArrowLeft, History, Settings, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface FlowBarProps {
@@ -8,14 +8,16 @@ interface FlowBarProps {
   /** Absent while a step runs that the person must not leave. */
   onBack?: () => void;
   backTestId: string;
-  /** Settings and the command palette, from the app around the flow. */
+  /** Settings, from the app around the flow. Nothing leads away while something runs that has to be watched. */
   tools?: ReactNode;
+  /** To what changed on this computer. It is there whenever the person can go back. */
+  onHistory?: () => void;
 }
 
 /** The bar of a flow: the way back, its name, and the tools of the app. */
-export function FlowBar({ title, icon: Icon, onBack, backTestId, tools }: FlowBarProps) {
+export function FlowBar({ title, icon: Icon, onBack, backTestId, tools, onHistory }: FlowBarProps) {
   return (
-    <header className="relative flex h-16 shrink-0 items-center justify-between border-b border-border bg-panel px-6">
+    <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-border bg-panel px-6">
       <div>
         {onBack && (
           <Button variant="ghost" size="sm" onClick={onBack} className="-ml-3 gap-2" data-testid={backTestId}>
@@ -28,17 +30,21 @@ export function FlowBar({ title, icon: Icon, onBack, backTestId, tools }: FlowBa
         <Icon className="h-[18px] w-[18px] text-tone" aria-hidden="true" />
         {title}
       </h2>
-      <div className="flex items-center gap-2">{tools}</div>
+      <div className="flex items-center gap-2">{onBack && tools}{onBack && onHistory && <HistoryButton onClick={onHistory} />}</div>
     </header>
   );
 }
 
-/** The tools that every page of the app has. */
-export function FlowTools({ onOpenSettings, onOpenCommandPalette }: { onOpenSettings: () => void; onOpenCommandPalette: () => void }) {
-  return (
-    <>
-      <Button variant="ghost" size="sm" onClick={onOpenSettings} aria-label="Settings" title="Settings"><Settings className="h-4 w-4" aria-hidden="true" /></Button>
-      <Button variant="ghost" size="sm" onClick={onOpenCommandPalette} aria-label="Command palette" title="Command palette (Ctrl+K)"><Command className="h-4 w-4" aria-hidden="true" /></Button>
-    </>
-  );
-}
+/** At the end of the bar, in the same place on every screen. */
+export const HistoryButton = forwardRef<HTMLButtonElement, { onClick: () => void }>(({ onClick }, ref) => (
+  <Button ref={ref} variant="ghost" size="sm" onClick={onClick} className="-mr-3 gap-2" data-testid="open-history">
+    <History className="h-4 w-4" aria-hidden="true" />
+    History
+  </Button>
+));
+HistoryButton.displayName = 'HistoryButton';
+
+/** The way to the settings of Endstate. The command palette has the same and more, and opens with Ctrl+K. */
+export const SettingsButton = ({ onClick }: { onClick: () => void }) => (
+  <Button variant="ghost" size="sm" onClick={onClick} aria-label="Settings" title="Settings"><Settings className="h-4 w-4" aria-hidden="true" /></Button>
+);

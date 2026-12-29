@@ -270,6 +270,8 @@ export async function lookAtUndo(sources: UndoSources, tried?: UndoRefusal | nul
     }
   }
   const [main = null, ...older] = offers;
+  // An answer that names this setup also says that nothing of its settings goes back. One that names none says nothing of it.
+  if (main?.rollback && !main.revert && main.runId === targetOf(revert)) main.revert = revert;
   return {
     main, nameOf, others: [...older.map(beside), ...(main ? notes : [])],
     obstacle: main ? null : noApps ?? null,

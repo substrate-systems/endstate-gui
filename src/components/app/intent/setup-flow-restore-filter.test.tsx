@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders, screen, within } from '../../../test/test-utils';
-import { bringSettings, closeDialog, factsOf, heading, inSettings, install, openPart, openSettings, openSetup, settingTicks, settingsSwitch, showList, startButton } from '../../../test/setup-flow';
+import { bringSettings, closeDialog, counts, factsOf, heading, inSettings, install, openPart, openSettings, openSetup, settingTicks, settingsSwitch, showList, startButton } from '../../../test/setup-flow';
 import { looks } from '../../../test/fake-look';
 import userEvent from '@testing-library/user-event';
 import { SetupFlow } from './setup-flow';
@@ -77,9 +77,9 @@ describe('SetupFlow — which settings come', () => {
 
   it('brings the settings of every app once they are on, by the names of the apps', async () => {
     await open(makePreviewWithModules());
-    expect(screen.getByText('The settings of 2 apps can come along')).toBeVisible();
+    expect(screen.getByText('Bring settings for 2 apps')).toBeVisible();
     await bringSettings();
-    expect(screen.getByText(/^The settings of 2 apps come along/)).toBeVisible();
+    expect(screen.getByText(/^Bring settings for 2 apps/)).toBeVisible();
     expect(await settingTicks()).toEqual({ 'Git1 file': true, 'Visual Studio Code1 file': true });
   });
 
@@ -133,7 +133,7 @@ describe('SetupFlow — which settings come', () => {
     const { onApply } = await open(makePreviewWithModules());
     await bringSettings();
     await inSettings(() => userEvent.click(settingBox(/^Git/)));
-    expect(screen.getByText(/^The settings of 1 app come along/)).toHaveTextContent('The settings of 1 app stay off until you choose them.');
+    expect(screen.getByText(/^Bring settings for 1 app/)).toHaveTextContent('The settings of 1 app stay off until you choose them.');
     await install();
     expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({ selectedModules: ['apps.vscode'] }));
   });
@@ -163,9 +163,9 @@ describe('SetupFlow — which settings come', () => {
   it('offers a Windows setting in its own group, off, and passes its full module ID to apply', async () => {
     const preview = makePreviewWithModules();
     const { onApply } = await open({ ...preview, restoreModulesAvailable: [...preview.restoreModulesAvailable, KEYBOARD] });
-    expect(screen.getByText('The settings of 2 apps and 1 Windows setting can come along')).toBeVisible();
+    expect(screen.getByText('Bring settings for 2 apps and 1 Windows setting')).toBeVisible();
     await bringSettings();
-    expect(screen.getByText(/^The settings of 2 apps come along/)).toHaveTextContent('1 Windows setting stays off until you choose it.');
+    expect(screen.getByText(/^Bring settings for 2 apps/)).toHaveTextContent('1 Windows setting stays off until you choose it.');
 
     await openSettings();
     const windowsGroup = screen.getByTestId('config-module-selector-windows');
@@ -173,7 +173,7 @@ describe('SetupFlow — which settings come', () => {
     expect(within(windowsGroup).getByText('2 values')).toBeInTheDocument();
     await userEvent.click(within(windowsGroup).getByRole('checkbox', { name: /windows keyboard: repeat delay and rate/i }));
     await closeDialog();
-    expect(screen.getByText(/^The settings of 2 apps and 1 Windows setting come along/)).toBeVisible();
+    expect(screen.getByText(/^Bring settings for 2 apps and 1 Windows setting/)).toBeVisible();
     await install();
 
     expect(onApply).toHaveBeenCalledWith(mockProfile, expect.objectContaining({ selectedModules: ['apps.vscode', 'apps.git', 'windows-settings.keyboard'] }));
@@ -182,7 +182,7 @@ describe('SetupFlow — which settings come', () => {
   it('counts the Windows settings that the engine lists, not the modules that hold them', async () => {
     const row = (id: string) => ({ appId: KEYBOARD.id, moduleId: KEYBOARD.id, id, class: 'app', status: 'planned' });
     await open({ ...makePreviewWithModules(), settings: [row('delay'), row('rate'), row('layout')] });
-    expect(screen.getByText('The settings of 2 apps and 3 Windows settings can come along')).toBeVisible();
+    expect(screen.getByText('Bring settings for 2 apps and 3 Windows settings')).toBeVisible();
   });
 
   it('can bring settings when every app is here already', async () => {
@@ -291,13 +291,12 @@ describe('SetupFlow — what happened to the settings', () => {
     await inSettings(() => userEvent.click(within(screen.getByTestId('config-module-selector-windows')).getByRole('button', { name: /^Tick all/ })));
     await install();
 
-    const left = await screen.findByRole('list', { name: 'Left for you' });
+    const left = await screen.findByRole('region', { name: 'Left for you' });
     // A failed install has a plain reason. The words of the installer stand with the details of the app.
     expect(within(left).getAllByRole('listitem')).toHaveLength(1);
     expect(left).toHaveTextContent(/Git.*It could not be installed/);
     expect(screen.queryByText(/Installer exited/)).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Show 1 more' }));
-    expect(within(left).getAllByRole('listitem')[1]).toHaveTextContent('Firefox');
+    expect(counts()).toContain('1 to get yourself');
 
     // What did not come back stands in the line, and the list behind the other has what came.
     expect(screen.getByText(/^“Windows theme: light or dark mode” did not come back\./)).toBeVisible();

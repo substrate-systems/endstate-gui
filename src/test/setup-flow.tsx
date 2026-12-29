@@ -1,4 +1,5 @@
-import { screen, userEvent, within } from './test-utils';
+import { expect } from 'vitest';
+import { fireEvent, screen, userEvent, waitFor, within } from './test-utils';
 
 /** What a person does on the screens of "Set up this computer". */
 
@@ -7,26 +8,70 @@ const press = (name: string | RegExp) => userEvent.click(screen.getByRole('butto
 /** Opens a save of the first page. `key` is the name of its file. */
 export const openSetup = (key: string) => userEvent.click(within(screen.getByTestId(`profile-card-${key}`)).getAllByRole('button')[0]);
 
+/** The page after a look stands. The look stays on the screen until all of that page is built. */
+export const pageStands = () => waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+
 /** The one button that starts the run. It is there once Endstate has looked. */
 export const startButton = () => screen.findByTestId('setup-flow-apply');
 export const install = async () => userEvent.click(await startButton());
 
 export const settingsSwitch = () => screen.findByRole('switch', { name: 'Bring the settings' });
 /** Turns the settings on or off, which looks at this computer again. */
-export const bringSettings = async () => { await userEvent.click(await settingsSwitch()); await startButton(); };
+export const bringSettings = async () => { await userEvent.click(await settingsSwitch()); await startButton(); await pageStands(); };
 
 /** Opens the details behind one line about the setup, for example its settings. */
 export const openPart = (text: RegExp) => press(new RegExp(`^See them: .*${text.source}`, text.flags));
 export const closeDialog = () => userEvent.keyboard('{Escape}');
 
-/** Every app on its own row, with its packages and sources. */
-export const showList = () => press('List');
-export const rowOf = (name: string) => screen.getAllByRole('button', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, `) })[0].closest('li')!;
+/** Every app with its name, and with its tick. */
+export const showList = async () => userEvent.click(await screen.findByRole('button', { name: 'List' }));
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const countsNow = () => screen.queryByRole('group', { name: /this setup|result/i });
+/** The counts stand below the icons. A person who has the list open goes there and comes back. */
+export function atCounts<T>(read: () => T): T {
+  const isList = !countsNow();
+  if (isList) click('Icons');
+  const result = read();
+  if (isList) click('List');
+  return result;
+}
+/** The rows of the apps on the pages of the counts, as they stood there: each with its packages, its source and its reason. */
+export function rowsBy(isWanted: (count: string) => boolean = () => true): HTMLElement[] {
+  return atCounts(() => {
+    const inGroup = (name: string) => within(screen.getByRole('group', { name }));
+    for (const count of within(countsNow()!).getAllByRole('button')) {
+      fireEvent.click(count);
+      // The way to the page stands in the line below the heading. What is turned off has a button that turns it on instead.
+      const way = within(screen.getByRole('heading', { level: 1 }).parentElement!).queryByRole('button', { name: /^See / });
+      if (way) { fireEvent.click(way); break; }
+      fireEvent.click(count);
+    }
+    // Every app is turned off, and that count has no page.
+    if (!screen.queryByRole('group', { name: 'What to show' })) return [];
+    const pages = inGroup('What to show').getAllByRole('button').map((one) => one.textContent!).filter(isWanted);
+    const rows = pages.flatMap((page) => {
+      fireEvent.click(inGroup('What to show').getByRole('button', { name: page }));
+      return Array.from(document.querySelectorAll('[data-testid=setup-topic] li:has([data-app])')).map((row) => row.cloneNode(true) as HTMLElement);
+    });
+    click('Done');
+    return rows;
+  });
+}
+/** The row of one app. */
+export function rowOf(name: string): HTMLElement {
+  const app = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:, |$)`);
+  const row = rowsBy().find((one) => app.test(one.querySelector('[data-app]')!.getAttribute('aria-label')!));
+  if (!row) throw new Error(`no row for ${name}`);
+  return row;
+}
 /** The name of the tick of an app, also of one that the person gets themselves, and of one that a run only looks for. */
 export const isTickOf = (name: string) => (label: string) => [`Install “${name}”`, `Keep “${name}” in this setup`, `Look for “${name}”`].includes(label);
 export const tickOf = (name: string) => screen.queryByRole('checkbox', { name: isTickOf(name) });
 /** The counts below the apps, such as "2 ready". */
-export const counts = () => within(screen.getByRole('group', { name: /this setup|result/i })).getAllByRole('button').map((count) => count.textContent);
+export const counts = () => atCounts(() => within(countsNow()!).getAllByRole('button').map((count) => count.textContent));
+
+/** How the apps differ from those of the save, as the line below the heading says it. */
+export const differences = () => atCounts(() => document.querySelector('[data-app-differences]')?.textContent ?? null);
 
 /** The heading of the page. */
 export const heading = () => screen.getByRole('heading', { level: 1 }).textContent;

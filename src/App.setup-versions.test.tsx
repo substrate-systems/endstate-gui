@@ -25,6 +25,8 @@ async function start() {
   await switchSettingsOn(user);
   return user;
 }
+/** The row of an app under "Left for you". */
+const leftFor = (name: string) => within(screen.getByRole('region', { name: 'Left for you' })).getByText(name).closest('li')!;
 const targetsOf = (args: string[]) => args.filter((_, at) => args[at - 1] === '--restore-target');
 
 it('brings the saved version that the person chose, and says which one is still in the save', async () => {
@@ -69,7 +71,8 @@ it('shows what the engine advises for settings that came into an older folder, a
   const user = await start();
   await user.click(startButton());
   await finished();
-  expect(screen.getByText('The setup did all that you asked')).toBeVisible();
+  expect(screen.getByText(/^You can undo this at any time/)).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'Left for you' })).toBeNull();
   expect(screen.getByText('Notes: the settings of version 5.1 are in the folder of version 4.2. Some options may not carry over. If you use a newer version, start it once and close it. Then restore again.')).toBeVisible();
 });
 
@@ -91,7 +94,7 @@ it('writes nothing into an older folder when the installed version was never sta
   await user.click(startButton());
   await finished();
   expect(targetsOf(engine.runs.filter(isRun)[0])).toEqual([]);
-  expect(screen.getByText(/^Settings of Notes did not come back\. Its settings can come back only after a start of the app\. Start it once, then set up again/)).toBeVisible();
+  expect(leftFor('Notes')).toHaveTextContent('NotesOpen it once and close it. Then put its settings inPut settings in');
 });
 
 it('says to choose first when no version goes anywhere by itself, and names what stayed out', async () => {
@@ -115,7 +118,7 @@ it('says to start the app once when its settings have no place yet', async () =>
   });
   await user.click(startButton());
   await finished();
-  expect(screen.getByText(/^Settings of Notes did not come back\. Its settings can come back only after a start of the app\. Start it once, then set up again/)).toBeVisible();
+  expect(leftFor('Notes')).toHaveTextContent('NotesOpen it once and close it. Then put its settings inPut settings in');
 });
 
 const STARTS = { saved: ['5.1'], here: [] };
@@ -126,9 +129,9 @@ const COMES = { saved: ['5.1'], here: ['5.1'] };
 it.each([
   { of: 'the only one', notes: STARTS, line: 'The settings of Notes wait for a start of the app', note: 'Start it once, then set up again', heading: 'Every app is already here', button: null },
   { of: 'both', notes: STARTS, mail: STARTS, line: 'The settings of Notes and Mail wait for a start of these apps', note: 'Start them once, then set up again', heading: 'Every app is already here', button: null },
-  { of: 'one of two', notes: STARTS, mail: COMES, line: 'The settings of 1 app come along', note: /^The settings of Notes wait for a start of the app\. Start it once, then set up again\. /, heading: 'The settings of 1 app are ready', button: 'Bring back the settings' },
+  { of: 'one of two', notes: STARTS, mail: COMES, line: 'Bring settings for 1 app', note: /^The settings of Notes wait for a start of the app\. Start it once, then set up again\. /, heading: 'The settings of 1 app are ready', button: 'Bring back the settings' },
   { of: 'a part of the only one', notes: STARTS_IN_PART, line: 'Some settings of Notes wait for a start of the app', note: /^Start it once, then set up again\. The others come along now\. /, heading: 'Some settings of Notes are ready', button: 'Bring back some settings' },
-  { of: 'a part of one of two', notes: STARTS_IN_PART, mail: COMES, line: 'The settings of 1 app come along', note: /^Some settings of Notes wait for a start of the app\. Start it once, then set up again\. /, heading: 'The settings of 1 app are ready', button: 'Bring back the settings' },
+  { of: 'a part of one of two', notes: STARTS_IN_PART, mail: COMES, line: 'Bring settings for 1 app', note: /^Some settings of Notes wait for a start of the app\. Start it once, then set up again\. /, heading: 'The settings of 1 app are ready', button: 'Bring back the settings' },
 ])('counts no settings that wait for the first start of their app: $of', async ({ notes, mail, line, note, heading, button }) => {
   const of = [['Notes', notes], ...(mail ? [['Mail', mail]] : [])] as Array<[string, FakeVersions]>;
   installSetup({
@@ -161,8 +164,10 @@ it('sends the person back to installation when the app whose files need a first 
   const user = await start();
   await user.click(startButton());
   await finished();
-  expect(screen.getByText('Settings of Notes did not come back, because its app could not be installed. Try installing it again.')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  // One row for the app, which brings both. Its settings are no second thing to do.
+  expect(within(screen.getByRole('region', { name: 'Left for you' })).getAllByRole('listitem')).toEqual([leftFor('Notes')]);
+  expect(screen.getByRole('button', { name: 'Try again: Notes' })).toBeEnabled();
+  expect(screen.queryByText(/did not come back/)).toBeNull();
   expect(screen.queryByText(/start it once/i)).toBeNull();
 });
 
@@ -189,7 +194,7 @@ it.each([
   { of: 'its preferences', modules: [waitsFor('Notes', 'preferences')], line: 'The settings of Notes wait for a start of the app', note: START_ONCE, button: null },
   { of: 'its files and its preferences', modules: [waitsFor('Notes', 'files', 'preferences')], line: 'The settings of Notes wait for a start of the app', note: START_ONCE, button: null },
   { of: 'its files, and its preferences come', modules: [{ ...waitsFor('Notes', 'files'), settings: [{ id: 'autosave.minutes' }] }], line: 'Some settings of Notes wait for a start of the app', note: /^Start it once, then set up again\. The others come along now\. /, button: 'Bring back some settings' },
-  { of: 'its files, and the files of another app come', modules: [waitsFor('Notes', 'files'), COMES_PLAIN], line: 'The settings of 1 app come along', note: /^The settings of Notes wait for a start of the app\. Start it once, then set up again\. /, button: 'Bring back the settings' },
+  { of: 'its files, and the files of another app come', modules: [waitsFor('Notes', 'files'), COMES_PLAIN], line: 'Bring settings for 1 app', note: /^The settings of Notes wait for a start of the app\. Start it once, then set up again\. /, button: 'Bring back the settings' },
 ])('counts no plain files and no preferences that wait for the first start of their app: $of', async ({ modules, line, note, button }) => {
   const setup = { apps: ['Notes', 'Mail'].map((name) => ({ id: name.toLowerCase(), ref: `org.example.${name}`, name, driver: 'flatpak', status: 'present' })), modules };
   installSetup(setup);
@@ -201,7 +206,7 @@ it.each([
   if (!button) return void expect(screen.queryByRole('button', { name: /^Bring back|^Install/ })).toBeNull();
   await user.click(screen.getByRole('button', { name: button }));
   await finished();
-  expect(screen.getByText(/ettings of Notes did not come back\. Its settings can come back only after a start of the app\. Start it once, then set up again/)).toBeVisible();
+  expect(leftFor('Notes')).toHaveTextContent(/NotesOpen it once and close it\. Then put (some of )?its settings inPut settings in$/);
 });
 
 it('says one time that the settings of an app that the run installs did not come back', async () => {
@@ -209,7 +214,7 @@ it('says one time that the settings of an app that the run installs did not come
   const user = await start();
   await user.click(screen.getByRole('button', { name: 'Install 1 app' }));
   await finished();
-  expect(screen.getByText('Settings of Notes did not come back. Its settings can come back only after a start of the app. Start it once, then set up again.')).toBeVisible();
+  expect(leftFor('Notes')).toHaveTextContent('NotesOpen it once and close it. Then put its settings inPut settings in');
   expect(document.body).not.toHaveTextContent('stay as they are');
   expect(screen.queryByText(/things to know/)).toBeNull();
   // The engine checks the app, and has no word there about files that it did not write.
@@ -256,7 +261,7 @@ it.each([
   const user = await start();
   expect(document.body).toHaveTextContent(line);
   expect(document.body).not.toHaveTextContent(/Close .* first/);
-  expect(screen.getByRole('button', { name: 'Look again' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
   await inSettings(user, (dialog) => {
     expect(within(dialog).getByRole('checkbox', { name: /^Paint.*Endstate could not check whether the app is open\. Restart the computer and leave the app closed, then try again/ })).toBeChecked();
     expect(dialog).not.toHaveTextContent(/Close .* first/);

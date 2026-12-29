@@ -143,10 +143,10 @@ test('reviews a saved destination choice and confirms undo against the same run'
   }).toPass();
 
   // Nothing can start before a choice, and no button promises it.
-  await expect(setupCounts(page)).toContainText('2 need your choice');
+  await expect(setupCounts(page)).toContainText('2 need a replacement');
   await expect(setupCounts(page)).toContainText('2 to get yourself');
   await expect(installButton(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Choose for 2 apps' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Choose 2 replacements' })).toBeEnabled();
 
   // A system package says what the system would change, once for all of them.
   let card = await openApps('Image Viewer');
@@ -157,8 +157,8 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await close();
 
   // The sound device of this computer.
-  await expect(page.getByText('The settings of 1 app wait for a choice from you. “See them” has it.')).toBeVisible();
-  const settings = await openSetupPart(page, /ettings of /);
+  await expect(page.getByText('The settings of 1 app wait for a choice from you. “See them” has it')).toBeVisible();
+  const settings = await openSetupPart(page, /ettings for /);
   const output = settings.getByRole('combobox', { name: 'Playback device for “Player”' });
   await expect(output).toContainText('Keep current output');
   await output.click();
@@ -183,7 +183,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await close();
   await expect(installButton(page)).toHaveText('Install 1 app');
   card = await openApps('Media App');
-  await card.getByRole('radio', { name: 'Leave it out' }).click();
+  await card.getByRole('radio', { name: 'Don’t install' }).click();
   await close();
   await expect(installButton(page)).toHaveCount(0);
 
@@ -194,20 +194,20 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await close();
   await expect(installButton(page)).toHaveText('Install 1 app');
   await runSetup(page);
-  await expect(page.getByRole('list', { name: 'Left for you' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Left for you' })).toBeVisible();
   await expect((await openSetupPart(page, /ettings/)).getByRole('region', { name: 'Settings outcomes' })).toContainText('text-size');
   await close();
 
   await page.getByRole('button', { name: 'Check it' }).click();
   await expect(page.getByText('Alternate Editor · Check failed')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Undo this setup' }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('alternate-editor')).toBeVisible();
-  await page.getByRole('button', { name: 'Keep everything' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('button', { name: 'Undo 1 app' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Undo this setup' }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByRole('button', { name: 'Undo 1 app' }).click();
-  await expect(page.getByText('Undo finished', { exact: true })).toBeVisible();
+  await expect(page.getByText('Back to how it was', { exact: true })).toBeVisible();
   const calls = await page.evaluate(() => (window as any).__choiceCalls);
   expect(calls.choicesArgs.at(-1)).toContain('/private/choices.json');
   expect(calls.rollbackArgs).toEqual([

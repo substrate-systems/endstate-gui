@@ -5,6 +5,7 @@ import { Switch } from '@/components/ui/switch';
 import { oneLine, quotedName } from '@/lib/setup-text';
 import { cn } from '@/lib/utils';
 import { Picture } from '../board/picture';
+import { WhatItIs } from '../board/what-it-is';
 import { CommandToCopy } from './command-to-copy';
 import { boardItem, replacementText, TAKE_BACK, tickLabel, type SetupRow } from './rows';
 import { optionTitle, SetupOptions } from './setup-option';
@@ -16,12 +17,16 @@ interface SetupCardProps {
   onTick?: (row: SetupRow, on: boolean) => void;
   onChoose?: (row: SetupRow, id: string) => void;
   onOpenLink?: (link: string) => void;
+  /** Another look at the computer. */
+  onCheckAgain?: () => void;
+  /** Whether its settings come, when the person can choose it here. */
+  bring?: { on: boolean; onChange: (on: boolean) => void };
   anchor: () => HTMLElement | null;
   onClose: () => void;
 }
 
 /** One app beside its tile: what the setup does with it, where it comes from, and what the person can choose. */
-export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, anchor, onClose }: SetupCardProps) {
+export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, onCheckAgain, bring, anchor, onClose }: SetupCardProps) {
   const item = boardItem(row);
   const facts = [...row.lines, ...(row.settings ? [{ label: 'Settings', text: row.settings }] : [])];
   const chosen = row.choice?.options.find(({ id }) => id === row.choice?.chosen);
@@ -37,7 +42,7 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, anchor, onC
         </div>
       </div>
       <DialogDescription className="sr-only">{item.spoken}</DialogDescription>
-      {row.description && <p className="mt-3.5 text-[14px] leading-snug text-muted-foreground">{row.description}</p>}
+      <WhatItIs description={row.description} fromPackage={row.fromPackage} />
       {row.replacement && <p className="mt-3.5 text-[14px] [overflow-wrap:anywhere]">{replacementText(row)}</p>}
       {row.less && (
         <p className="mt-3.5 whitespace-pre-line text-[14px] [overflow-wrap:anywhere]">
@@ -49,6 +54,7 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, anchor, onC
       {row.note && <p className="mt-3.5 whitespace-pre-line break-words rounded-xl bg-foreground/[0.06] px-3.5 py-2.5 text-[14px] leading-snug"><WithCommands text={row.note} /></p>}
       {row.command && <CommandToCopy command={row.command} className="mt-2 px-3.5" />}
       {row.link && onOpenLink && <Button variant="secondary" className="mt-3 h-auto min-h-10 w-full whitespace-normal rounded-full [overflow-wrap:anywhere]" onClick={() => onOpenLink(row.link!)}>{`Open its page on ${new URL(row.link).host}`}</Button>}
+      {(row.group === 'unchecked' || row.checksAgain) && onCheckAgain && <Button variant="secondary" className="mt-3 w-full rounded-full" aria-disabled={busy || undefined} onClick={onCheckAgain}>Check again</Button>}
       {row.choice && (
         <div className="mt-3.5">
           <p className="mb-2 text-[14px] font-semibold">{row.choice.title}</p>
@@ -67,6 +73,12 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, anchor, onC
         <label className="mt-4 flex cursor-pointer items-center justify-between gap-4 border-t border-border pt-3 text-[15px] font-medium">
           {tickLabel(row, 'this app')}
           <Switch checked={row.ticked} aria-disabled={busy || undefined} onCheckedChange={(on) => onTick(row, on)} className="aria-disabled:opacity-50 data-[state=checked]:bg-tone-solid" />
+        </label>
+      )}
+      {bring && row.ticked !== false && (
+        <label className="mt-3 flex cursor-pointer items-center justify-between gap-4 text-[15px] font-medium">
+          Bring its settings
+          <Switch checked={bring.on} aria-disabled={busy || undefined} onCheckedChange={(on) => { if (!busy) bring.onChange(on); }} className="aria-disabled:opacity-50 data-[state=checked]:bg-tone-solid" />
         </label>
       )}
       {facts.length > 0 && (

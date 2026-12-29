@@ -1,0 +1,30 @@
+{
+  "easing": {
+    "soft": "cubic-bezier(.2,.7,.2,1)",
+    "away": "ease-in",
+    "arc": "cubic-bezier(.4,.1,.2,1)"
+  },
+  "ms": {
+    "vanish": 120,
+    "touch": 150,
+    "leave": 150,
+    "peek": 260,
+    "enter": 300,
+    "flip": 300,
+    "tick": 350,
+    "fly": 420,
+    "state": 450,
+    "seat": 460,
+    "shut": 500,
+    "travel": 520,
+    "gather": 560,
+    "breathe": 1800
+  },
+  "wave": {
+    "travel": { "first": 0, "step": 2, "most": 200 },
+    "gather": { "first": 0, "step": 5, "most": 420 },
+    "light": { "first": 0, "step": 24, "most": 550 },
+    "pack": { "first": 0, "step": 5, "most": 45 },
+    "flip": { "first": 120, "step": 28, "most": 420 }
+  }
+}

@@ -132,8 +132,8 @@ try {
   if (!found.includes('Everything that was checked is here')) fail(`the check says: ${found}`);
 
   step('undo the setup');
-  const end = await undo(session, 'Undo this setup');
-  if (end !== 'Undo finished') fail(`the undo ended with "${end}"`);
+  const end = await undo(session, 'Undo');
+  if (end !== 'Back to how it was') fail(`the undo ended with "${end}"`);
   if (existsSync(helloPath)) fail('the package is still installed after the undo');
 
   if (kind === 'appimage') await checkAppImageSchedule(session, profilePath);

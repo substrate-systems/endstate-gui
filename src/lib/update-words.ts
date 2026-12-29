@@ -18,9 +18,12 @@ import { leftIn, type RunProgress, type UpdateRun } from './use-update-run';
 export interface RunGroup {
   id: Outcome | 'to_update' | 'stays' | 'also_changed';
   title: string;
-  apps: Array<{ app: Pick<RunApp, 'key' | 'source' | 'ref' | 'name'>; note: string; tag?: string }>;
+  /** `again`: a press can repeat this one. */
+  apps: Array<{ app: Pick<RunApp, 'key' | 'source' | 'ref' | 'name'>; note: string; tag?: string; again?: boolean }>;
   /** What the person can do with the apps of the group that can be repeated. */
   repeat?: string;
+  /** Something went wrong with these apps. */
+  trouble?: boolean;
   /** The group is long and not about what the person asked for, so it opens with a press. */
   folded?: boolean;
 }
@@ -100,12 +103,21 @@ const STAYED = ['installer_closed', 'closed_or_not_allowed'];
 const whyItStayed = (app: RunApp) =>
   joined(wordsFor(app) ?? saidOf(app) ?? NO_REASON, STAYED.includes(app.reason ?? '') && app.installedVersion && `The app was still on version ${versionInText(app.installedVersion)}`);
 
+const TRY_AGAIN = 'Try again';
+
 /** Joins sentences. Those of the engine can end with a full stop. */
 const joined = (...lines: Array<string | false | undefined | null>): string =>
   asLine(lines.filter((line): line is string => !!line).map((line, i, all) => (i < all.length - 1 ? line.replace(/\.$/, '') : line)).join('. '));
 const sentences = (...lines: Parameters<typeof joined>) => joined(...lines) || undefined;
 
-const someCanRepeat = (apps: RunApp[]) => apps.some(mayRepeat);
+/** The words of the button that repeats what it can of a group. */
+function repeatLabel(words: string, apps: RunApp[]): string | undefined {
+  const count = apps.filter(mayRepeat).length;
+  if (count === 0) return undefined;
+  if (apps.length === 1 || words !== TRY_AGAIN) return words;
+  if (count < apps.length) return `Try ${formatCount(count, 'app')} again`;
+  return count === 2 ? 'Try both again' : `Try all ${count} again`;
+}
 
 /** Whether the engine counted on a window about this app. Only the window that Endstate opens itself is certain. */
 function askTag(app: RunApp, asks: RunAnswer['asks'], windows: boolean): string | undefined {
@@ -125,7 +137,7 @@ export function planGroups({ apps, asks }: RunAnswer, windows: boolean): RunGrou
   const stay = apps.filter((app) => app.status !== 'to_update' && app.status !== 'present');
   const groups: RunGroup[] = [
     { id: 'to_update', title: 'Will be updated', apps: updates.map((app) => ({ app, note: joined(step(app), app.message), tag: askTag(app, asks, windows) })) },
-    { id: 'stays', title: 'Stay as they are', repeat: someCanRepeat(stay) ? 'Check again' : undefined, apps: stay.map((app) => ({ app, note: whyItStays(app) })) },
+    { id: 'stays', title: 'Stay as they are', repeat: repeatLabel('Check again', stay), apps: stay.map((app) => ({ app, note: whyItStays(app) })) },
     { id: 'present', title: PRESENT, apps: present.map((app) => ({ app, note: presentNote(app) })) },
   ];
   return groups.filter((group) => group.apps.length > 0);
@@ -149,11 +161,11 @@ function unknownNote({ status, newVersionPresent, installedVersion }: RunApp): s
   return `${version[0].toUpperCase()}${version.slice(1)} was there`;
 }
 
-const RESULTS: Array<Pick<RunGroup, 'title' | 'repeat'> & { id: Outcome; note: (app: RunApp) => string }> = [
+const RESULTS: Array<Pick<RunGroup, 'title' | 'repeat' | 'trouble'> & { id: Outcome; note: (app: RunApp) => string }> = [
   // A no, a window that was closed, and one that nobody answered in time are the same to the engine.
   { id: 'refused', title: 'Did not get your yes', repeat: 'Ask again', note: whyItStayed },
-  { id: 'failed', title: 'Not updated', repeat: 'Try again', note: whyItStayed },
-  { id: 'unknown', title: 'Not known', note: unknownNote },
+  { id: 'failed', title: 'Not updated', repeat: TRY_AGAIN, trouble: true, note: whyItStayed },
+  { id: 'unknown', title: 'Not known', trouble: true, note: unknownNote },
   { id: 'not_started', title: 'Not started', repeat: 'Update them now', note: () => '' },
   { id: 'restart', title: 'Needed a restart', note: (app) => `${newVersion(app)}. The restart of the computer was still to come.` },
   { id: 'updated', title: 'Updated', note: (app) => joined(newVersion(app), app.open && OPEN_AGAIN) },
@@ -175,7 +187,7 @@ export function resultGroups({ results, alsoChanged }: Pick<EndedRun, 'results' 
   const inPart = saveOf(results) === 'in_part';
   const groups = RESULTS.map(({ note, repeat, ...group }): RunGroup => {
     const apps = results.filter((app) => outcomeOf(app) === group.id);
-    return { ...group, repeat: someCanRepeat(apps) ? repeat : undefined, apps: apps.map((app) => ({ app, note: joined(note(app), savedNote(app, inPart)) })) };
+    return { ...group, repeat: repeat && repeatLabel(repeat, apps), apps: apps.map((app) => ({ app, note: joined(note(app), savedNote(app, inPart)), again: mayRepeat(app) })) };
   });
   return [...groups, {
     id: 'also_changed' as const, title: 'Also new in your save', folded: alsoChanged.length > SHORT,
@@ -244,12 +256,15 @@ function progressLine(progress: RunProgress): string {
 function resultHeading({ results, problem }: EndedRun): RunHeading {
   const count = (outcome: Outcome) => results.filter((app) => outcomeOf(app) === outcome).length;
   const [updated, restart, unknown] = [count('updated'), count('restart'), count('unknown')];
+  const failed = count('failed');
   const updatedLine = updated > 0 && `${formatCount(updated, 'app')} updated`;
   const restartLine = restart > 0 && needRestart(restart);
   const saved = saveLine(results, updated, restart > 0);
   if (unknown > 0 && (problem || !(updatedLine || restartLine))) {
     return { title: 'The update ended without a clear result', sub: sentences(updatedLine, restartLine, saved) };
   }
+  // What did not go through comes first. It is what the person can do something about.
+  if (failed > 0) return { title: `${formatCount(failed, 'app')} did not update`, sub: sentences(updatedLine, restartLine, saved) };
   if (updatedLine) return { title: updatedLine, sub: sentences(restartLine, saved) };
   if (restartLine) return { title: restartLine, sub: saved };
   return { title: count('present') === results.length ? PRESENT : 'No app was updated', sub: saved };
@@ -281,6 +296,9 @@ function saveLine(results: RunApp[], updated: number, restart: boolean): string 
     default: return undefined;
   }
 }
+
+/** The next step after a run: the first group that a press can repeat. Its button is the main one. */
+export const nextGroup = (groups: readonly RunGroup[]): RunGroup | undefined => groups.find(({ repeat }) => repeat);
 
 /** Whether a save by hand helps after the run. */
 export const wantsSave = (run: UpdateRun): boolean => run.phase === 'ended' && needsSave(run.results);

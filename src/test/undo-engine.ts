@@ -42,6 +42,8 @@
  * no package goes, with preferences: failedRefs, empty P             -        + ROLLBACK_FAILED
  * stopped before the packages: empty P, toNative of the preview      -        + ROLLBACK_FAILED, no newGeneration
  * the work done and not recorded: P, PROVENANCE_WRITE_FAILED         -        =
+ * `warning` with CAME_ALONG, when a package goes or fails to; none for a package profile that goes back    +        +
+ *   the same with another sentence before or after it                =        +
  * GENERATION_NOT_FOUND: no run is open, a newer one is, no anchor    +        +
  * any other error, before the work: no data                           +        +
  * any other code in the work, with preferences: data, partial        -        = toNative of the preview, no newGeneration
@@ -117,6 +119,8 @@ const OTHER_FILE = '/home/example/.otherrc';
 const OTHER_SETTING = 'kconfig:kwinrc[Windows]ElectricBorder';
 /** The run of an interrupted restore that no test names. */
 const OTHER_RUN = 'apply-20261220-100000-000-dddddddd-host';
+/** What the engine sends in its field `warning` with every removal through a package manager that takes back no run by itself. */
+export const CAME_ALONG = 'What a package manager added along with an app can stay installed. Endstate keeps no list of it.';
 export const NOT_WRITTEN = 'Cannot undo theme of Example in /home/example/.config/example.json: permission denied. Check that Endstate can read and write that file, then undo again.';
 const KEPT = 'changed after the restore, so it stays as it is';
 interface Recovered { back: string[]; kept: string[]; waits: string[] }
@@ -176,6 +180,8 @@ export class UndoEngine {
   readonly fails: Partial<Record<Call, Failure>> = {};
   /** Packages that their package manager does not remove now. */
   stuck: string[] = [];
+  /** What a rollback that removes a package sends as `warning`. */
+  warning = CAME_ALONG;
   /** The app that has the preference runs. */
   running = false;
   /** A live rollback stops before it removes a package: at the write of a preference, or at the switch of the package profile. */
@@ -303,7 +309,8 @@ export class UndoEngine {
         }],
       }),
     });
-    if (dryRun) return answer('rollback', data('planned', { removedRefs: going }));
+    const warning = going.length > 0 && { warning: this.warning };
+    if (dryRun) return answer('rollback', data('planned', { removedRefs: going, ...warning }));
 
     const failed = (message: string, preference: string, packages: Partial<EndstateRollbackData> = {}, error: Partial<EndstateError> = {}) =>
       answer('rollback', run.preferences || (this.namesOnlyWork && packages.failedRefs) ? data(preference, { removedRefs: [], partial: true, ...packages }) : undefined, { code: 'ROLLBACK_FAILED', message: naming(message), ...error });
@@ -326,7 +333,7 @@ export class UndoEngine {
     run.removed = [...run.removed ?? [], ...removedRefs];
     run.appsUndone = !partial;
     const did = data('reverted', {
-      removedRefs, ...(failedRefs.length && { failedRefs }), ...(partial && { partial }), ...((removedRefs.length || !partial) && { newGeneration: 9 }),
+      removedRefs, ...warning, ...(failedRefs.length && { failedRefs }), ...(partial && { partial }), ...((removedRefs.length || !partial) && { newGeneration: 9 }),
     });
     // Without preferences a partial rollback is a successful answer.
     return answer('rollback', did, partial && run.preferences

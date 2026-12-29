@@ -41,7 +41,7 @@ const FIRST = Number(process.env.FIRST_WALK ?? 2000);
 /** What the screens can say beside the table. None of it speaks of a save, a restart or a number. */
 const OTHER = [
   /^(Checking for updates|Checking again|You can already click any app|You see what Endstate found at .*|Your apps|Your apps are here)$/,
-  /^(Show all|See them|Save them|Save them all|Keep them all|Check again|Pick several|Cancel|Done|Back to your apps|Update now|Stop|Update|Try again|Ask again|Update them now)$/,
+  /^(Show all|See them|Save them|Save them all|Keep them all|Check again|Pick several|Cancel|Done|Back to your apps|Update now|Stop|Update|Try (again|both again|all \d+ again|\d+ apps? again)|Ask again|Update them now)$/,
   /^(Click an app to see why|Click the apps to update|Pick some apps|They come straight from their makers|It comes straight from its maker)$/,
   /^(You asked to keep it that way|You left it out|You update this app by hand|Not on this computer|Winget|Its own installer|Checking|From its maker|you update by hand|Endstate looks at this app again)$/i,
   /^(Endstate couldn't read the new version|Not checked|Not checked: .*|Updates were not checked(: .*)?|Not checked for updates: .*)$/i,
@@ -408,7 +408,7 @@ async function walk(seed: number, play?: Play) {
       const chips = all('[aria-label="Show"] button', manage()).map((one) => one.textContent!);
       for (const chip of play ? chips : [of('All', 'Changed', of(...chips))]) {
         if (chip !== 'All') await press(chip);
-        judge('heading', heading(), { chosen: chip === 'All' ? undefined : 'group' });
+        judge('heading', heading(), { chosen: chip === 'All' ? undefined : 'group', list: true });
         const names = judgeApps();
         if (chip === 'All' && JSON.stringify([...new Set(names)]) !== JSON.stringify(listed)) fault(`the list has ${names.join(', ')}`);
         if (chip !== 'All') await press('All');
@@ -695,7 +695,9 @@ async function walk(seed: number, play?: Play) {
           newer.version = newer.newest = '4.0';
           log.push(`elsewhere: 4.0 of ${newer.name}`);
         }
-        await press(label);
+        // The button of the whole group, which counts when it has more than one app.
+        const group = all('section', manage()).some((section) => section.getAttribute('aria-label') === 'Not updated, 1');
+        await press(label !== 'Try again' || group ? label : /^Try (both again|all \d+ again|\d+ apps? again)$/);
         await drive(now, before);
       } else if (chance(0.3)) {
         await leave();
@@ -809,6 +811,7 @@ const PLAYS: Play[] = [
   { world: { apps: appsWith({}, {}) }, steps: ['all'], runs: [{ lost: true }] },
   { world: { apps: appsWith({}, {}) }, steps: ['all'], runs: [{ plan: ['present', 'skipped'] }] },
   { world: { apps: appsWith({}, {}) }, steps: ['all'], runs: [{ ends: [FAILED, REFUSED] }] },
+  { world: { apps: appsWith({}, {}) }, steps: ['all'], runs: [{ ends: [PRESENT, REFUSED] }] },
   // The first save fails, another program updates the app, and the save of the repeat takes that version.
   { world: { apps: appsWith({}, {}) }, steps: ['all'], runs: [{ ends: [UPDATED, REFUSED], save: 'failed', meanwhile: (world) => { world.apps[0].version = world.apps[0].newest = '4.0'; }, again: true }, {}] },
   // The save of the first run is good, and the one of the repeat is not.

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { cn } from '@/lib/utils';
+import { HistoryButton, SettingsButton } from '@/components/app/board/flow-bar';
 import { Button } from '@/components/ui/button';
 
 interface NavIndicator {
@@ -157,9 +158,8 @@ export function AppShell({
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Topbar - hidden on landing page (ADR-001: full viewport, no chrome) */}
-        {currentPage !== 'landing' && !ownBar && (
-          <header className="relative h-16 shrink-0 border-b border-border bg-panel px-6 flex items-center justify-between">
+        {!ownBar && (
+          <header className="relative h-14 shrink-0 border-b border-border bg-panel px-6 flex items-center justify-between">
             <div className="flex items-center gap-4">
               {/* Back button - shown when navigated from Overview */}
               {!showSidebar && !isIntentPage && previousPage && onBack && (
@@ -222,26 +222,9 @@ export function AppShell({
 
             <div className="flex items-center gap-2">
               {actions}
-              {currentPage === 'manage' && history && !historyOpen && (
-                <Button ref={historyButton} variant="ghost" size="sm" onClick={() => history.onOpenChange(true)} className="gap-2" data-testid="manage-history">
-                  <History className="h-4 w-4" aria-hidden="true" />
-                  <span className="text-sm">History</span>
-                </Button>
-              )}
-              {/* Settings access on intent flow pages */}
-              {isIntentPage && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onNavigate('settings')}
-                  className="gap-2"
-                  title="Settings"
-                >
-                  <Settings className="h-4 w-4" />
-                </Button>
-              )}
-              {/* Command palette button - de-emphasized in Default mode */}
-              <Button
+              {isIntentPage && <SettingsButton onClick={() => onNavigate('settings')} />}
+              {isIntentPage && history && !historyOpen && <HistoryButton ref={historyButton} onClick={() => history.onOpenChange(true)} />}
+              {!isIntentPage && <Button
                 variant="ghost"
                 size="sm"
                 onClick={onOpenCommandPalette}
@@ -252,7 +235,7 @@ export function AppShell({
                 {showSidebar && (
                   <span className="text-xs text-muted-foreground">Ctrl+K</span>
                 )}
-              </Button>
+              </Button>}
             </div>
           </header>
         )}

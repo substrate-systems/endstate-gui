@@ -14,24 +14,30 @@ describe('CaptureProgress', () => {
   it('shows useful indeterminate feedback before the first engine stage', () => {
     renderWithProviders(<CaptureProgress stage={null} />);
 
-    expect(screen.getByText('Starting capture…')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'Capture in progress' })).not.toHaveAttribute('aria-valuenow');
-    expect(screen.getByText('Elapsed 0s')).toBeInTheDocument();
+    expect(screen.getByText('Starting…')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'At work' })).not.toHaveAttribute('aria-valuenow');
+    expect(screen.queryByText(/\d+ s$/)).toBeNull();
   });
 
   it.each([
     ['inventory', 'Checking installed apps…'],
     ['settings', 'Collecting settings…'],
-    ['packaging', 'Packaging your setup…'],
+    ['packaging', 'Packing your save…'],
   ] as const)('maps %s to GUI-owned stage copy', (stage, copy) => {
     renderWithProviders(<CaptureProgress stage={stage} />);
     expect(screen.getByText(copy)).toHaveAttribute('aria-live', 'polite');
   });
 
+  it('shows the app that came last in the place of the stage, which a screen reader still gets', () => {
+    renderWithProviders(<CaptureProgress stage="inventory" note="Notes" />);
+    expect(screen.getByText('Notes')).toBeVisible();
+    expect(screen.getByText('Checking installed apps…')).toHaveClass('sr-only');
+  });
+
   it('says that it waits, and not the stage of the look before', () => {
     renderWithProviders(<CaptureProgress stage="packaging" waiting />);
     expect(screen.getByText('Waiting a few seconds for the package manager…')).toBeInTheDocument();
-    expect(screen.queryByText('Packaging your setup…')).toBeNull();
+    expect(screen.queryByText('Packing your save…')).toBeNull();
   });
 
   it('shows elapsed time and the exact reassurance at eight seconds without announcing the timer', () => {
@@ -39,8 +45,8 @@ describe('CaptureProgress', () => {
 
     act(() => vi.advanceTimersByTime(8_000));
 
-    expect(screen.getByText('Elapsed 8s')).not.toHaveAttribute('aria-live');
-    expect(screen.getByText('Still working — your package manager can take 20 seconds or more on systems with many apps')).toBeInTheDocument();
+    expect(screen.getByText('8 s')).not.toHaveAttribute('aria-live');
+    expect(screen.getByText(/^Still looking\. With many apps this takes longer\./)).toBeInTheDocument();
   });
 
   it('clears its elapsed timer when unmounted', () => {

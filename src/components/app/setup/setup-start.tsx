@@ -41,6 +41,10 @@ export interface SetupStartProps {
   onDelete: (path: string, displayName: string) => void;
   onFileDrop: (files: File[]) => void;
   onUnsupportedFiles: (fileNames: string[]) => void;
+  /** Why the files that the person just gave were not taken. */
+  refusedFiles?: readonly string[];
+  /** This page is there to say why, and after it another way has to. */
+  onSaysRefused?: (says: boolean) => void;
   onBrowse?: () => void;
   onOpenFolder: () => void;
   onRefresh: () => Promise<unknown>;
@@ -61,6 +65,11 @@ export function SetupStart(props: SetupStartProps) {
   const { profiles, recentlyImportedProfile, folder, profilesReadError, profilesFolderMissing, blocked, importing, cloudProvider, signedIn, cloudSaves, onOpenCloud, onOpenCloudSave, contentsOf } = props;
   const now = new Date();
   const [refreshing, setRefreshing] = useState(false);
+  const { onSaysRefused } = props;
+  useEffect(() => {
+    onSaysRefused?.(true);
+    return () => onSaysRefused?.(false);
+  }, [onSaysRefused]);
   const refresh = async () => {
     setRefreshing(true);
     try { await props.onRefresh(); } finally { setRefreshing(false); }
@@ -115,6 +124,7 @@ export function SetupStart(props: SetupStartProps) {
     failed: !!profilesReadError,
     retry: profilesReadError ? { label: 'Look again', onPress: () => void refresh(), disabled: refreshing || blocked } : undefined,
     action: { label: 'Open another file', onPress: choose, disabled: blocked },
+    refused: props.refusedFiles,
   });
   const items = cloudSaves?.state === 'known' ? cloudSaves.items : [];
   const cloud: SetupPlace = {

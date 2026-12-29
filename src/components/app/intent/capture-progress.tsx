@@ -1,16 +1,16 @@
 import { ownEntry } from '@/lib/own-entry';
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import type { CaptureStage } from '@/lib/streaming-events';
 
 const STAGE_COPY: Record<CaptureStage, string> = {
   inventory: 'Checking installed apps…',
   settings: 'Collecting settings…',
-  packaging: 'Packaging your setup…',
+  packaging: 'Packing your save…',
 };
 
 const SLOW_CAPTURE_REASSURANCE =
-  'Still working — your package manager can take 20 seconds or more on systems with many apps';
+  'Still looking. With many apps this takes longer.';
 
 export interface CaptureProgressProps {
   stage: CaptureStage | null;
@@ -32,21 +32,18 @@ export function CaptureProgress({ stage, waiting, waitsFor, note }: CaptureProgr
     return () => globalThis.clearInterval(interval);
   }, []);
 
-  const stageCopy = waitsFor ? waitsFor : waiting ? 'Waiting a few seconds for the package manager…' : ownEntry(STAGE_COPY, stage) ?? 'Starting capture…';
+  const stageCopy = waitsFor ? waitsFor : waiting ? 'Waiting a few seconds for the package manager…' : ownEntry(STAGE_COPY, stage) ?? 'Starting…';
+  // One line: the app that came last says more than the stage. What Endstate waits for goes before both.
+  const line = waitsFor || waiting ? stageCopy : note || stageCopy;
 
   return (
     <div className="text-center">
-      <p className="mt-1.5 flex min-h-[1.4em] items-center justify-center gap-2.5 text-[15px] leading-snug text-muted-foreground lg:mt-3 lg:text-[17px] lg:leading-snug">
-        <span role="progressbar" aria-label="Capture in progress" aria-valuetext={stageCopy} className="inline-flex">
-          <Loader2 className="h-4 w-4 animate-spin text-tone motion-reduce:animate-none" aria-hidden="true" />
-        </span>
-        <span aria-live="polite">{stageCopy}</span>
-        <span className="tabular-nums">Elapsed {elapsedSeconds}s</span>
+      <p className="mt-1.5 min-h-[1.4em] truncate text-[15px] leading-snug text-muted-foreground lg:mt-3 lg:text-[17px] lg:leading-snug">
+        <span role="progressbar" aria-label="At work" aria-valuetext={stageCopy} />
+        <span aria-live="polite" className={cn(line !== stageCopy && 'sr-only')}>{stageCopy}</span>
+        {line !== stageCopy && <span>{line}</span>}
       </p>
-      <div className="mt-2 min-h-10 text-[13px] leading-5 text-muted-foreground lg:mt-3">
-        {note && <p className="truncate text-[15px] text-foreground">{note}</p>}
-        {!waitsFor && elapsedSeconds >= 8 && <p>{SLOW_CAPTURE_REASSURANCE}</p>}
-      </div>
+      {!waitsFor && elapsedSeconds >= 8 && <p className="mt-1 text-[13px] leading-5 text-muted-foreground lg:mt-2">{SLOW_CAPTURE_REASSURANCE} <span className="tabular-nums">{elapsedSeconds} s</span></p>}
     </div>
   );
 }

@@ -132,7 +132,7 @@ describe('SetupFlow config generations', () => {
     await startButton();
 
     expect(onPreview).toHaveBeenCalledWith(profile, {});
-    expect(screen.getAllByText(/The settings of 2 apps can come along/)).toHaveLength(1);
+    expect(screen.getAllByText(/Bring settings for 2 apps/)).toHaveLength(1);
     expect(await settingsSwitch()).not.toBeChecked();
     await openSettings();
     expect(screen.queryByTestId('config-resolution-photoshop-disabled')).not.toBeInTheDocument();
@@ -220,7 +220,7 @@ describe('SetupFlow config generations', () => {
     expect(await screen.findByText('Engine settings preview failed')).toBeVisible();
     expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
     await inSettings(() => expect(screen.getByText('These settings do not fit this computer')).toBeVisible());
-    await user.click(screen.getByRole('button', { name: 'Look again' }));
+    await user.click(screen.getByRole('button', { name: 'Check again' }));
 
     await waitFor(() => expect(onPreview).toHaveBeenNthCalledWith(4, profile, expect.objectContaining({ scope: expect.objectContaining({ selectedModules: ['apps.alpha'] }) })));
     expect(onPreview).toHaveBeenNthCalledWith(3, profile, {});
@@ -250,7 +250,7 @@ describe('SetupFlow config generations', () => {
     await user.click(await settingsSwitch());
     await screen.findByText('Engine settings preview failed');
     await inSettings(() => user.click(screen.getByRole('checkbox', { name: 'Alpha' })));
-    await user.click(screen.getByRole('button', { name: 'Look again' }));
+    await user.click(screen.getByRole('button', { name: 'Check again' }));
 
     await waitFor(async () => expect(await startButton()).toBeEnabled());
     await openSettings();
@@ -389,7 +389,7 @@ describe('SetupFlow config generations', () => {
 
     await waitFor(() => expect(onPreview).toHaveBeenNthCalledWith(2, profile, expect.objectContaining({ scope: expect.objectContaining({ selectedModules: ['apps.photoshop'] }) })));
     await startButton();
-    const consent = 'Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back.';
+    const consent = 'Endstate cannot check that these settings fit the app versions here. It keeps a copy of what it replaces, and Undo brings it back';
     const says = () => within(screen.getByTestId('setup-flow')).queryByText((text) => text.includes(consent));
     expect(says()).toBeVisible();
     await openSettings();
@@ -809,7 +809,7 @@ describe('SetupFlow config generations', () => {
 
     await screen.findByRole('button', { name: 'Done' });
     // The page says it once, in its first line. The words of the engine are for the details.
-    expect(screen.getByText('Settings of Photoshop did not come back. Endstate put back what was there before. Set up again to try once more.')).toBeVisible();
+    expect(screen.getByRole('listitem')).toHaveTextContent('PhotoshopIts settings are not in. Endstate put back what was there before.Try again');
     expect(screen.queryByRole('button', { name: /^See them/ })).toBeNull();
     expect(screen.queryByText('Engine final rollback')).toBeNull();
     expect(screen.queryByText('Transient migration completed')).toBeNull();

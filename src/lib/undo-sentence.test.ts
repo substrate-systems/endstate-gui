@@ -8,9 +8,9 @@ const NOT_ALL = 'Settings are backed up first. Undo does not bring back everythi
 
 describe('undoWords', () => {
   it('promises a full undo when Undo brings back every row of the run', () => {
-    expect(words({})).toEqual({ sentence: 'Settings are backed up first, and Undo brings them back.', rows: [] });
+    expect(words({})).toEqual({ sentence: 'Yours are kept, so you can undo it.', rows: [] });
     // Rows that this run does not have change nothing.
-    expect(words({ rows: [COPY, LATER, { type: 'home-manager' }], modules: [] }).sentence).toContain('Undo brings them back.');
+    expect(words({ rows: [COPY, LATER, { type: 'home-manager' }], modules: [] }).sentence).toBe('Yours are kept, so you can undo it.');
   });
 
   it.each([

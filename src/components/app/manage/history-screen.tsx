@@ -1,11 +1,12 @@
 /** "History": the saves that the engine keeps, what each one changed, and the ways back. */
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { LoaderCircle, TriangleAlert } from 'lucide-react';
+import { Check, Copy, LoaderCircle, TriangleAlert } from 'lucide-react';
 import type { AppSettings } from '@/settings';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FilterChip } from '@/components/ui/filter-chip';
+import { copyText } from '@/lib/clipboard';
 import { useComputerState } from '@/lib/computer-state';
 import { installerLine } from '@/lib/manage-model';
 import type { AppRow } from '@/lib/manage-known';
@@ -14,13 +15,17 @@ import { changeNote, entryNote, entryTitle, goingBack, notReadLines, onlyHereLin
 import type { SaveChange, SaveEntry } from '@/lib/saves-answer';
 import { useSavesList, useSaveSteps } from '@/lib/use-saves';
 import { cn } from '@/lib/utils';
+import { StepButtons, StepHeading } from '../board/parts';
 import { AppIcon } from './app-icon';
 import { OnlyHere } from './only-here';
 
-const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
 /** An update that is undone in the save stays on the computer. */
 const onlyTheSave = (what: 'Undo' | 'Going back') => `${what} changes only your save. The apps on this computer stay as they are.`;
+
+/** This screen belongs to no flow, so its one button is white. */
+const MAIN = 'rounded-full bg-foreground font-semibold text-background hover:bg-foreground/90';
 
 interface HistoryScreenProps {
   settings: AppSettings;
@@ -68,10 +73,21 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
 
   const goBackButton = useCallback(() => root.current?.querySelector<HTMLElement>('[data-go-back]') ?? null, []);
 
+  // The title has the focus on this page too.
+  const isEmpty = shown.phase === 'read' && history.length === 0;
+  useEffect(() => { if (isEmpty) root.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true }); }, [isEmpty]);
+
   const columns = !!entry || shown.phase === 'reading';
-  let head = 'What changed';
-  if (shown.phase === 'failed') head = 'The history could not be read';
-  else if (shown.phase === 'read' && history.length === 0) head = 'Nothing has changed yet';
+  const head = shown.phase === 'failed' ? 'The history could not be read' : 'What changed';
+
+  if (isEmpty) {
+    return (
+      <div ref={root} onKeyDown={onKeyDown} data-testid="history-screen" className="flex min-h-[calc(100vh-7rem)] flex-col justify-center px-6 pb-10">
+        <StepHeading step="history-empty" sub="Every change to your save is kept here, and you can undo it">Nothing has changed yet</StepHeading>
+        <StepButtons><Button className={cn('h-12 px-7 text-base', MAIN)} onClick={onSave}>Save this computer</Button></StepButtons>
+      </div>
+    );
+  }
 
   return (
     <div ref={root} onKeyDown={onKeyDown} data-testid="history-screen" className="flex min-h-full">
@@ -115,9 +131,9 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
             <div className="flex items-center gap-3">
               {working && <LoaderCircle className="h-4 w-4 animate-spin text-manage motion-reduce:animate-none" aria-hidden="true" />}
               {entry.current && <span className="text-sm text-muted-foreground">Your save now</span>}
-              {entry.canUndo && <Button variant="secondary" className="rounded-full" disabled={waits || !!working} onClick={() => void undo(entry)}>Undo</Button>}
+              {entry.canUndo && <Button className={cn('px-6', MAIN)} disabled={waits || !!working} onClick={() => void undo(entry)}>Undo</Button>}
               {entry.canGoBack && newest && (
-                <Button data-go-back variant="secondary" className="rounded-full" disabled={waits || !!working} onClick={() => void askToGoBack(newest.id, entry)}>
+                <Button data-go-back className={cn('px-5', MAIN)} disabled={waits || !!working} onClick={() => void askToGoBack(newest.id, entry)}>
                   Go back to this save
                 </Button>
               )}
@@ -139,7 +155,7 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
             )}
           </div>
 
-          <EntryApps save={entry} rowOf={rowOf} />
+          <EntryApps key={entry.id} save={entry} rowOf={rowOf} />
         </section>
       )}
 
@@ -198,6 +214,8 @@ function EntryApps({ save, rowOf }: { save: SaveEntry; rowOf: HistoryScreenProps
   ];
   const lines = save.notRead ? notReadLines(save.notRead) : [];
   const row = (change: SaveChange): AppRow => rowOf(change.key) ?? { key: change.key, source: '', ref: '', name: change.name, manual: false, update: { kind: 'none' } };
+  const [copied, setCopied] = useState(false);
+  const copy = () => copyText([entryTitle(save), ...rows.map(({ change, note }) => `${change.name}: ${note}`)].join('\n')).then(() => setCopied(true), () => {});
   return (
     <>
       {lines.map((line) => (
@@ -207,15 +225,27 @@ function EntryApps({ save, rowOf }: { save: SaveEntry; rowOf: HistoryScreenProps
         </p>
       ))}
       {rows.length > 0 && (
-        <ul className="mt-5">
-          {rows.map(({ change, note }) => (
-            <li key={change.key} className="flex items-center gap-3.5 border-b border-border py-2.5">
-              <AppIcon row={row(change)} size={36} marks={false} />
-              <span className="min-w-0 flex-1 break-words text-[15px] font-medium">{change.name}</span>
-              <span className="min-w-0 max-w-[50%] break-words text-right text-sm text-muted-foreground">{note}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          {/* The names stand in the list below. */}
+          <div aria-hidden="true" data-testid="history-apps" className="mt-5 flex flex-wrap justify-center gap-2.5 rounded-[18px] border-2 border-foreground/30 px-5 py-5">
+            {rows.map(({ change }) => <AppIcon key={change.key} row={row(change)} size={rows.length > 60 ? 24 : 32} marks={false} />)}
+          </div>
+          <div className="mt-6 flex items-baseline justify-between gap-4 border-b border-border pb-2">
+            <h3 className="text-[15px] font-semibold">Every change</h3>
+            <Button variant="link" size="inline" className="gap-1.5 text-sm font-normal text-foreground" onClick={() => void copy()}>
+              {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+              <span aria-live="polite">{copied ? 'Copied' : 'Copy all'}</span>
+            </Button>
+          </div>
+          <ul>
+            {rows.map(({ change, note }) => (
+              <li key={change.key} className="flex items-baseline gap-4 border-b border-border py-[7px] text-sm">
+                <span className="w-[38%] min-w-0 shrink-0 break-words font-medium">{change.name}</span>
+                <span className="min-w-0 flex-1 break-words text-muted-foreground">{note}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </>
   );

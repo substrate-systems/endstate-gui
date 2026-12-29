@@ -16,11 +16,15 @@ The board works out the place of each icon and moves the tile there with the ani
 
 The last look is not what is here now. So its apps are dim, one line says when Endstate found them, and no number counts them. An app that is gone since then goes with the answer. The last look is kept in the database of the web view, which stays when the app closes. A look that could not read a place with apps does not replace it, in Save as in Manage. A place that has only settings does not count here. When it cannot be read or written, a look begins with nothing.
 
-An `installed-app` event says that a program is here, and not that a save holds it. Such a tile is bright and has no number. In Save the first `item` event ends them, except those that the engine then names. In Manage a person can look at them for longer, so they stay (`src/lib/seen-programs.ts`). A program is the same as an app of the answer when their names are equal without the version, the processor and what stands in brackets, or when their versions are equal and one name has the words of the other. Everything else stays apart: two tiles for one app are better than an app that vanishes.
+An `installed-app` event says that a program is here, and not that a save holds it. Such a tile has no number. In Save it is dim and stays until the look has ended, because only the answer says what counts: a board that lost its programs at the first `item` event became small and then grew again. Those that do not count go together, once. In Manage it is bright, and a person can look at it for longer, so it stays after the answer too (`src/lib/seen-programs.ts`). A program is the same as an app of the answer when their names are equal without the version, the processor and what stands in brackets, or when their versions are equal and one name has the words of the other. Everything else stays apart: two tiles for one app are better than an app that vanishes.
 
 ### Apps that come at once show one after the other
 
-The names come in one burst. The board lets them in over about two seconds, while the engine collects the settings. The answer never waits for this: when it comes, all apps are there.
+The names come in one burst. The board lights them up in the order of their places. The wave gets shorter for each app when there are more of them, so the last one is bright at most one second after the engine named it (`waveDelay` in `src/lib/motion.ts`). The answer never waits for this: when it comes, all apps are there.
+
+### One place for every duration
+
+`src/lib/motion-tokens.json` has the durations and the curves of the boards, for the styles and for the scripts. Only transforms and the opacity change. A page leaves the places of its tiles and its title behind for a few frames: the tiles go on from there, and the old title fades there. A move that a new state interrupts goes on from where the tile is. When many tiles move at one time, those that would go far dissolve instead, because 200 paths that cross say nothing.
 
 ### Opening a save starts with a preview
 
@@ -46,4 +50,5 @@ A save with everything in it is a copy of the file that the look wrote, which ta
 ## Risks
 
 - A person can take the dim apps for the answer. The title says that Endstate still looks, the line says the time, and nothing can be pressed.
+- In Save, a program that the answer does not have goes without a word, so a person can believe that the save holds it. The list of the finished save shows what it has, and Manage names the others.
 - The file with the last look can grow with many icons. It holds at most 1500 apps, and no icon above 48 000 characters.

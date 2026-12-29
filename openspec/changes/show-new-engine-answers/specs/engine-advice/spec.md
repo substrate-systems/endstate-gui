@@ -32,7 +32,7 @@ The GUI SHALL use its own words for a reason or a warning code of the engine onl
 #### Scenario: A code with several causes
 - **WHEN** a row has `filtered` and the sentence "Flatpak is not installed; install it, then re-run"
 - **THEN** the row has this sentence
-- **AND** the sentence stands above the buttons too, and "Look again" looks at this computer again, also when other apps can come
+- **AND** the sentence stands above the buttons too, and "Check again" looks at this computer again, also when other apps can come
 
 #### Scenario: A code gets a second cause
 - **WHEN** the list of the engine's sentences has a new or a changed one for a code that has words of the app

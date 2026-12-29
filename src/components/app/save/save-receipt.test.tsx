@@ -41,3 +41,13 @@ it('says nothing of it when the person left out all settings', () => {
   show(written(look, answerOf([app('Notes')], []), ['Settings of Notes']));
   expect(line()).toBeNull();
 });
+
+it('has no list that scrolls inside the page, however much there is to say', () => {
+  const known = save([app('Notes')], [module('Notes', lost('not_readable'))]);
+  const notes = Array.from({ length: 30 }, (_, i) => ({ text: `Note ${i + 1}` }));
+  show({ ...known, notes });
+  const receipt = screen.getByTestId('save-receipt');
+  expect(screen.getByRole('list', { name: 'Notes about this save' }).children).toHaveLength(30);
+  // The page around it scrolls, and nothing in it does.
+  expect(receipt.querySelectorAll('[class*="overflow-y"], [class*="max-h-"]')).toHaveLength(0);
+});

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
 import { sevenZipExecutable, validateCatalogSmokeEnvelope } from './audit-windows-installer.mjs';
-import { validateEngineResources } from './engine-resources.mjs';
+import { requireDescriptions, validateEngineResources } from './engine-resources.mjs';
 import { parseSuccessfulEnvelope, run, runCatalogSmokeApply } from './packaged-engine-checks.mjs';
 
 function assertPathWithin(label, candidate, root) {
@@ -28,6 +28,7 @@ async function main() {
     const engineRoot = join(extractedRoot, 'engine');
     if (!existsSync(engineExecutable)) throw new Error('extracted installer is missing endstate.exe');
     const catalog = validateEngineResources(engineRoot);
+    requireDescriptions(engineRoot);
     const stagedCatalog = validateEngineResources('src-tauri/engine');
     if (catalog.moduleCount !== stagedCatalog.moduleCount) {
       throw new Error(`extracted catalog has ${catalog.moduleCount} modules; expected staged count ${stagedCatalog.moduleCount}`);
