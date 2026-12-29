@@ -17,7 +17,12 @@ While the engine looks at the computer, the screen SHALL show the apps of the la
 #### Scenario: Programs of the uninstall list
 - **WHEN** the engine sends `installed-app` events
 - **THEN** their names and icons show without a number
-- **AND** in Save the first `item` event or the answer ends those that the engine does not name
+- **AND** in Save they are dim until the engine names them, and none goes before the look has ended
+- **AND** those that the answer does not have go together, once
+
+#### Scenario: Many names at one time
+- **WHEN** the engine names many apps at one time
+- **THEN** they become bright one after the other, and the last one at most one second later
 
 #### Scenario: Manage has a program that the answer does not have
 - **WHEN** `scan` has answered, and it does not have a program that an `installed-app` event named
@@ -35,6 +40,15 @@ An app SHALL keep its tile from the look to the answer, and the tray SHALL NOT c
 #### Scenario: The answer comes
 - **WHEN** the answer has the apps that the engine named
 - **THEN** no tile is made anew, and the icons take the place of the letters
+
+#### Scenario: A new state comes during a move
+- **WHEN** a tile moves and gets another place
+- **THEN** it goes on from where it is
+
+#### Scenario: The next page has the same apps
+- **WHEN** a page with a board gives way to another one
+- **THEN** the apps that both have move from their old place to the new one
+- **AND** the keyboard focus and the words for a screen reader are those of the new page at once
 
 ### Requirement: Saving shows the apps going into the file
 
@@ -55,6 +69,10 @@ A saved file SHALL open on the board of its setup with every app that it holds, 
 #### Scenario: The look goes on
 - **WHEN** the engine names an app of the save
 - **THEN** its tile becomes bright, and the number goes up
+
+#### Scenario: Settings whose app is not in the save
+- **WHEN** a save holds the settings of an app that it does not have
+- **THEN** they have a tile from the first moment, and the number does not count it until the engine names it
 
 #### Scenario: The look ends
 - **WHEN** the answer comes
@@ -100,6 +118,10 @@ While a run installs apps, the board SHALL keep its size and every app its tile.
 #### Scenario: The settings are turned on
 - **WHEN** the line of the settings gets longer because the person turned them on
 - **THEN** the frame of the apps keeps its size, and the page scrolls when it is longer than the window
+
+#### Scenario: How far the run is
+- **WHEN** the engine says that an app of the run is done
+- **THEN** one line for the whole run moves on by that app, and it moves at no other time
 
 #### Scenario: Two apps, one after the other
 - **WHEN** the engine is between two apps

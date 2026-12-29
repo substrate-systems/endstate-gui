@@ -26,7 +26,7 @@ The GUI SHALL report a ZIP import as successful only after a copy of the file, t
 
 #### Scenario: Unsafe ZIP entry is rejected
 - **WHEN** the engine refuses the copy
-- **THEN** the import fails with the engine's words: "We couldn't import “NAME”: " followed by the message and the advice of the engine, both whole
+- **THEN** the import fails with the engine's words: "“NAME” can’t be opened: " followed by the message and the advice of the engine, both whole
 - **AND** the GUI shows nothing else of the engine's answer
 - **AND** the copy is removed, so that no partial or committed profile is left in the profiles directory
 

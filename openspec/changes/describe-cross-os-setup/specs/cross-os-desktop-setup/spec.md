@@ -401,6 +401,62 @@ Where run undo is offered, the GUI SHALL undo both what `rollback` and what `rev
 - **WHEN** a confirmed undo removes a run's apps while its settings were held back
 - **THEN** the card says that the settings were not undone and why, and offers a new preview for them
 
+### Requirement: An undo belongs to one run
+
+An undo page SHALL belong to one run of the engine, and its offer, title and rows SHALL come from the engine's answers about that run alone. The result of a setup with one run SHALL offer the undo of that run. The result of a setup with more runs, or with a run that gave no answer, SHALL lead to Undo changes instead. No sentence about an undo SHALL count the runs of a setup or say that nothing more of it is left.
+
+#### Scenario: A setup with one run
+
+- **WHEN** the user chooses the undo on the result of a setup with one run whose ID is known
+- **THEN** the GUI shows the undo of that run and of no other
+- **AND** "Done", "Cancel" and Back go to the result
+
+#### Scenario: A setup with more than one run
+
+- **WHEN** a setup ran again, also when that run failed
+- **THEN** the button on its result is "Undo changes" and opens the page that looks at every setup
+- **AND** "Done" after an undo there looks again, and goes to the result when the engine names nothing more of this setup
+
+#### Scenario: A run without an answer
+
+- **WHEN** a run of the setup ends without an answer, and the result of a run before it is on screen
+- **THEN** the result says that this may no longer be true, and its button is "Undo changes"
+- **AND** the GUI does not search for that run
+
+#### Scenario: A result after an undo
+
+- **WHEN** a live undo was started since a result, and the result is on screen again
+- **THEN** it says once that an undo was started, that the result may no longer be true, and that Undo changes shows what can still go back
+- **AND** it offers no undo of its own
+- **AND** this holds whatever came of the undo: done, refused, ended without a change, or its answer lost
+- **AND** a look or a preview alone changes nothing on the result
+
+#### Scenario: Undo changes from the page with the saves
+
+- **WHEN** the user opens Undo changes from the page with the saves and an undo ends
+- **THEN** "Done" goes back to that page
+
+#### Scenario: A new choice after a run
+
+- **WHEN** the user makes a new choice after a run and goes back before the next run
+- **THEN** the result of the run is on screen again, with its undo
+
+#### Scenario: The next run gives no answer
+
+- **WHEN** the user makes a new choice after a run, the next run ends without an answer, and the user goes back
+- **THEN** the result of the first run is on screen again, and its button is "Undo changes"
+
+#### Scenario: A look or a run without a result of its own
+
+- **WHEN** a look or a run starts from a result, by whichever button, and ends without a result of its own, also because the setup file changed
+- **THEN** Back leads to the result that was there before
+- **AND** a preview run counts as a look, because it did nothing
+
+#### Scenario: An undo over a review that covers a result
+
+- **WHEN** the user opens the undo from the command palette while a review covers a result, and a live undo ends
+- **THEN** "Done" goes to that result
+
 ### Requirement: One function writes the result of an undo
 
 The GUI SHALL turn the live answers of `rollback` and `revert` into the result of an undo in one place, and every screen that shows a result SHALL show that text. Each sentence below the title SHALL state one fact that an answer, or the setup's own result, reports.
@@ -410,10 +466,27 @@ The GUI SHALL turn the live answers of `rollback` and `revert` into the result o
 - **WHEN** a confirmed undo ends
 - **THEN** the title is "Undo ran into a problem", with the engine's message, when a live command returned an error or no result
 - **AND** otherwise it is "Nothing was undone" when no field of an answer shows that something went back
-- **AND** otherwise it is "Partly undone" when an entry of the setup that the user asked to undo failed, was kept or waits, when a part of the undo did not run, or when the live revert names another run
-- **AND** otherwise it is "Undo finished"
+- **AND** otherwise it is "Partly undone" when an entry of the setup that the user asked to undo is neither put back nor left untouched, when a part of the undo did not run, or when the live revert names another run
+- **AND** otherwise it is "Partly undone" when the engine gave a warning or a note that can speak of something left, or when files that Home Manager placed stay
+- **AND** a status or a warning that the GUI does not know counts as something left, in the list `warnings` and in the field `warning` alike
+- **AND** otherwise it is "The settings are back" when the undo was only about settings, because the apps stay
+- **AND** otherwise it is "The apps are back to how they were" when nothing says whether the setup also put back settings or files, and the result says that these are not part of the undo
+- **AND** it is that title too when a part that a package manager added along with an app can stay, or when a folder of the setup stays because it holds other files
+- **AND** otherwise it is "Back to how it was"
 - **AND** an undo that was asked for no setup counts every entry that waits, and may name any run
 - **AND** an answer without one of its lists gives the title that its other fields support
+
+#### Scenario: What a package manager added along with an app
+
+- **WHEN** the field `warning` of a rollback is exactly the engine's sentence that such parts can stay installed
+- **THEN** the preview and the result say so in the GUI's own plain words
+- **AND** any other text in that field, also one that has this sentence in it, is shown word for word, and the title after the undo is "Partly undone"
+
+#### Scenario: What is left beside an entry
+
+- **WHEN** a live answer has an entry with a state that the GUI does not know
+- **THEN** the result says in one line that a setting, or an app preference, may not have gone back
+- **AND** what the engine notes at an entry that went back, such as a file that it moved aside, is shown with the name of that file
 
 #### Scenario: The engine has nothing to put back for a file
 
@@ -437,7 +510,7 @@ The GUI SHALL turn the live answers of `rollback` and `revert` into the result o
 
 ### Requirement: The result of an undo states what the undo did
 
-The result of an undo SHALL say what the undo did, as its live answers report it. It SHALL NOT say that the computer, or any part of the setup, is as it was before the setup, because only the engine can know that.
+The result of an undo SHALL say what the undo did, as its live answers report it. It SHALL NOT say that the computer is as it was before the setup, because only the engine can know that. It SHALL say that the setup is back to how it was only when its live answers report nothing of that run as left, or as possibly left.
 
 #### Scenario: An undo of the settings alone
 
@@ -449,7 +522,8 @@ The result of an undo SHALL say what the undo did, as its live answers report it
 #### Scenario: An undo after a restart
 
 - **WHEN** the GUI has started again since the setup
-- **THEN** the same answers give the same title as before the restart
+- **THEN** the same answers give the same title as before the restart, with one exception
+- **AND** when only the setup's own result said that it put back no settings or files, the title is "The apps are back to how they were" instead of "Back to how it was"
 
 ### Requirement: Undo changes names the setup and the reason
 
