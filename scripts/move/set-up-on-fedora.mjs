@@ -143,7 +143,7 @@ try {
 
   checks.step('answer the questions');
   const asked = [];
-  for (const begin of [/^Choose for \d+ apps?$/, /^Look at \d+ licences?$/]) {
+  for (const begin of [/^Choose \d+ replacements?$/, /^Go through \d+ licences?$/]) {
     if (!(await namesOf(session, 'button')).some((name) => begin.test(name))) continue;
     const isLicence = begin.source.includes('licence');
     asked.push(...await answerQuestions(session, begin, (name) => {
