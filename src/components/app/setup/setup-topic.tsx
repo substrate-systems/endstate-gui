@@ -10,7 +10,7 @@ import { SetupList, type RowActions, type SetupListGroup } from './setup-list';
 const TITLES: Partial<Record<Topic, string>> = {
   ready: 'Ready to install', here: 'Already here', unchecked: 'Not checked', look: 'Look at these first', replace: 'Need a replacement', licence: 'Licences to accept', setup: 'Need the one-time setup',
   self: 'Get these yourself', behind: 'These stay behind', absent: 'These stay behind', unknown: 'Not known yet', out: 'Turned off', installed: 'Installed', failed: 'Didn’t install',
-  noyes: 'These wait for your yes', unclear: 'Without an answer', restart: 'Need a restart', flawed: 'Installed with a problem', left: 'Left for you',
+  noyes: 'Did not get your yes', unclear: 'Without an answer', restart: 'Need a restart', flawed: 'Installed with a problem', left: 'Left for you',
 };
 
 /** What a person can do about every app of the list at once stands beside its heading. */
@@ -31,11 +31,15 @@ interface SetupTopicProps extends Omit<RowActions, 'onTick'> {
   besides?: ReactNode;
 }
 
+/** What stays behind says why above its apps. The other lists say it in their title. */
 const groupsOf = (topic: Topic, rows: SetupRow[], system: string): SetupListGroup[] => {
   const all = listOrder(rows.filter(({ group }) => group === topic));
-  const [needless, others] = [all.filter((row) => row.needless), all.filter((row) => !row.needless)];
-  if (needless.length === 0 || others.length === 0) return [{ id: topic, title: needless.length > 0 ? `${system} doesn’t need these` : '', rows: all }];
-  return [{ id: 'no-match', title: 'No match', rows: others }, { id: 'needless', title: `${system} doesn’t need these`, rows: needless }];
+  if (topic !== 'behind' && topic !== 'absent') return [{ id: topic, title: '', rows: all }];
+  return [
+    { id: 'unmade', title: `Nobody makes these for ${system}`, rows: all.filter((row) => row.unmade) },
+    { id: 'no-match', title: 'No match', rows: all.filter((row) => !row.unmade && !row.needless) },
+    { id: 'needless', title: `${system} doesn’t need these`, rows: all.filter((row) => row.needless) },
+  ].filter((group) => group.rows.length > 0);
 };
 
 /** One count of the setup as a page of its own: every app of it with the reason, and what the person can do. */

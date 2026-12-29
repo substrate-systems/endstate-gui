@@ -85,7 +85,6 @@ export default {
         tick: { from: { opacity: '0', transform: 'scale(.3)' }, '70%': { opacity: '1', transform: 'scale(1.12)' } },
         ring: { from: { opacity: '0', transform: 'scale(1.3)' } },
         arrive: { from: { opacity: '0', transform: 'translateY(6px)' } },
-        breathe: { from: { opacity: '.25' }, to: { opacity: '.7' } },
       },
       transitionDuration: { state: `${ms.state}ms`, touch: `${ms.touch}ms`, vanish: `${ms.vanish}ms` },
       transitionTimingFunction: { soft: easing.soft },
@@ -100,7 +99,6 @@ export default {
         arrive: `arrive ${ms.enter}ms ${easing.soft}`,
         // After something else has come to its place.
         'arrive-late': `arrive ${ms.enter}ms ${easing.soft} ${ms.enter}ms backwards`,
-        breathe: `breathe ${ms.breathe}ms ease-in-out infinite alternate`,
       },
       borderRadius: {
         lg: 'var(--radius)',

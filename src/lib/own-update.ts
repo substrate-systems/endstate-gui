@@ -56,3 +56,15 @@ export const ownUpdateNow = (): OwnUpdateNow | null => now;
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
 export const useOwnUpdate = (): OwnUpdateNow | null => useSyncExternalStore(subscribe, ownUpdateNow);
+
+/** What the last check said when it found no new version. Null before the first check, and as soon as there is one. */
+export type OwnCheck = 'newest' | 'failed' | null;
+
+let check: OwnCheck = null;
+
+export function setOwnCheck(next: OwnCheck): void {
+  check = next;
+  listeners.forEach((tell) => tell());
+}
+
+export const useOwnCheck = (): OwnCheck => useSyncExternalStore(subscribe, () => check);

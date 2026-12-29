@@ -25,7 +25,7 @@ export interface AppSettings {
   /**
    * Set once the user answers the invitation in any way — protect, keep it
    * local, or dismiss. Permanently suppresses automatic presentation; Endstate
-   * Cloud stays reachable from the sidebar entry.
+   * Cloud stays reachable from the settings.
    */
   cloudInvitationDismissed: boolean;
   /** Durable evidence that the device has already used managed Endstate Cloud. */

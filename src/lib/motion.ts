@@ -124,7 +124,7 @@ const ARC = 30;
  * Takes a copy of a picture through the window to where it belongs, in a small arc. `to` is asked when the page has
  * its new shape. The copy is only for the eye.
  */
-export function fly(picture: Element, to: () => HTMLElement | null | undefined, onLand?: (target: HTMLElement) => void): void {
+export function fly(picture: Element, to: () => HTMLElement | null | undefined): void {
   if (!motionAllowed() || typeof picture.animate !== 'function') return;
   const from = picture.getBoundingClientRect();
   if (from.width === 0) return;
@@ -145,7 +145,7 @@ export function fly(picture: Element, to: () => HTMLElement | null | undefined, 
       { transform: `translate(${x}px, ${y}px) scale(${scale})` },
     ], { duration: MS.fly, easing: EASE.arc, fill: 'forwards' });
     const end = () => copy.remove();
-    flight.onfinish = () => { end(); if (target.isConnected) onLand?.(target); };
+    flight.onfinish = end;
     flight.oncancel = end;
   });
 }

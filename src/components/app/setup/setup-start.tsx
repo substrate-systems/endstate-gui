@@ -39,6 +39,8 @@ export interface SetupStartProps {
   finishing?: boolean;
   onSelect: (profile: DiscoveredProfile) => void;
   onDelete: (path: string, displayName: string) => void;
+  /** Shows what this save is, beside `button`. */
+  onAbout: (profile: DiscoveredProfile, button: HTMLElement) => void;
   onFileDrop: (files: File[]) => void;
   onUnsupportedFiles: (fileNames: string[]) => void;
   /** Why the files that the person just gave were not taken. */
@@ -92,6 +94,7 @@ export function SetupStart(props: SetupStartProps) {
     // A save file that the engine does not take: the row stays, says why, and can only be deleted.
     const { problem } = profile;
     const contents = contentsOf(profile);
+    const isOpen = !isAway && !problem && !importing && (!blocked || !!props.finishing);
     const facts = contents ? [appCount(contents.apps.length), savedOn(contents, now)].filter(Boolean).join(', ') : '';
     return {
       key: profile.path, testId: profile.name, name: props.names.get(profile.path) ?? profile.name, isNew: recentlyImportedProfile?.path === profile.path,
@@ -109,7 +112,8 @@ export function SetupStart(props: SetupStartProps) {
         </>
       ),
       // Its look waits for the end of the last one, and the person does not.
-      onOpen: isAway || problem || importing || (blocked && !props.finishing) ? undefined : () => props.onSelect(profile),
+      onOpen: isOpen ? () => props.onSelect(profile) : undefined,
+      onAbout: isOpen ? (button) => props.onAbout(profile, button) : undefined,
       action: problem && !isAway && !blocked ? { id: 'delete', label: 'Delete it', danger: true, onPress: () => props.onDelete(profile.path, profile.displayName || profile.name) } : undefined,
     };
   };
@@ -124,25 +128,24 @@ export function SetupStart(props: SetupStartProps) {
     failed: !!profilesReadError,
     retry: profilesReadError ? { label: 'Look again', onPress: () => void refresh(), disabled: refreshing || blocked } : undefined,
     action: { label: 'Open another file', onPress: choose, disabled: blocked },
-    refused: props.refusedFiles,
   });
   const items = cloudSaves?.state === 'known' ? cloudSaves.items : [];
   const cloud: SetupPlace = {
     id: 'cloud', icon: Cloud, title: service,
-    note: signedIn ? 'You are signed in' : 'You are not signed in',
+    note: signedIn ? 'Signed in' : 'Not signed in',
     saves: signedIn && onOpenCloudSave ? items.map((item) => ({
       key: item.id, name: plainName(item.name) || item.id, detail: `Saved ${day(item.updatedAt, now)}`,
       onOpen: blocked || props.fetching ? undefined : () => onOpenCloudSave(item.id),
     })) : [],
     looking: signedIn && cloudSaves?.state === 'looking',
-    empty: !signedIn ? undefined : cloudSaves?.state === 'unreachable' ? 'Endstate can’t reach it now' : 'Nothing here yet',
+    empty: !signedIn ? 'Sign in to see your saves' : cloudSaves?.state === 'unreachable' ? 'Endstate can’t reach it now' : 'Nothing here yet',
     action: onOpenCloud && (!signedIn || cloudSaves?.state === 'unreachable') ? { label: signedIn ? 'Open it' : 'Sign in', onPress: onOpenCloud } : undefined,
   };
 
   return (
     <DropArea onFileDrop={props.onFileDrop} onUnsupportedFiles={props.onUnsupportedFiles} onBrowse={props.onBrowse} disabled={blocked}>
       {(choose) => (
-        <SetupPlaces places={props.cloudSupported && onOpenCloud ? [cloud, hereWith(choose)] : [hereWith(choose)]}>
+        <SetupPlaces places={props.cloudSupported && onOpenCloud ? [cloud, hereWith(choose)] : [hereWith(choose)]} refused={props.refusedFiles} again={{ onPress: choose, disabled: blocked }}>
           {importing && <p role="status" data-testid="profile-import-progress" className="mt-4 text-center text-[14px] font-medium">Opening the file</p>}
           {!importing && (props.fetching || props.finishing || props.landed) && (
             <p role="status" className="mt-4 break-words text-center text-[14px] font-medium">

@@ -28,15 +28,15 @@ function Strip({ rows, at }: { rows: SetupRow[]; at: number }) {
   const from = Math.max(0, Math.min(at - Math.floor(most / 2), rows.length - most));
   const were = useRef(new Map(rows.map(({ key, choice }) => [key, choice?.chosen]))).current;
   return (
-    <div aria-hidden="true" className="flex justify-center gap-2">
+    <div aria-hidden="true" className="flex h-8 items-center justify-center gap-1.5 lg:h-10">
       {rows.slice(from, from + most).map((row, index) => {
         const chosen = row.choice?.chosen;
         const { name, icon } = row.choice?.options.find(({ id }) => id === chosen) ?? row;
         return (
-          <span key={row.key} data-strip={row.key} data-seat={seatOf(row)} className={cn('transition-opacity duration-state ease-soft motion-reduce:transition-none', from + index !== at && (isOpen(row) ? 'opacity-30' : 'opacity-70'))}>
+          <span key={row.key} data-strip={row.key} data-seat={seatOf(row)} className={cn('transition-[opacity,transform,margin] duration-state ease-soft motion-reduce:transition-none', from + index === at ? 'mx-[5px] scale-150' : isOpen(row) ? 'opacity-[.28]' : 'opacity-70')}>
             {/* What a person has just chosen comes when its picture has flown here. */}
             <span key={chosen ?? ''} className={cn('block', chosen !== were.get(row.key) && 'animate-mark motion-reduce:animate-none')} style={{ '--late': `${MS.fly - 40}ms` } as CSSProperties}>
-              <Picture item={{ name, icon, look: 'plain' }} size={small ? 18 : 24} />
+              <Picture item={{ name, icon, look: 'plain' }} size={small ? 17 : 21} />
             </span>
           </span>
         );
@@ -54,7 +54,7 @@ function Subject({ row }: { row: SetupRow }) {
     const from = leftSeats()?.seats.get(seat);
     if (from && picture.current) slideFrom(picture.current, from, { ms: MS.seat });
   }, [seat]);
-  return <div className="mb-2.5 mt-3 flex justify-center lg:mb-5 lg:mt-5"><span ref={picture} data-subject className="relative z-10 block"><Picture item={{ name: row.name, icon: row.icon, look: 'plain' }} size={small ? 56 : 72} /></span></div>;
+  return <div className="mb-2.5 mt-2.5 flex justify-center lg:mb-3.5 lg:mt-4"><span ref={picture} data-subject className="relative z-10 block"><Picture item={{ name: row.name, icon: row.icon, look: 'plain' }} size={small ? 50 : 76} /></span></div>;
 }
 
 /** The options. A press on one takes it, and the next app comes. */
@@ -73,14 +73,14 @@ function OptionCards({ row, options, chosen, onChoose }: { row: SetupRow; option
           aria-pressed={chosen === option.id}
           onClick={onChoose(option.id)}
           className={cn(
-            'flex w-[236px] flex-col items-center rounded-[20px] border-2 border-foreground/15 bg-foreground/[0.03] px-4 pb-4 pt-3 text-center transition-colors hover:border-tone/60 hover:bg-tone/10 motion-reduce:transition-none lg:pb-5',
+            'flex w-[236px] flex-col items-center rounded-[22px] border-2 border-foreground/15 bg-card px-[18px] pb-4 pt-3 text-center transition-colors hover:border-tone/60 hover:bg-tone/10 motion-reduce:transition-none lg:min-h-[214px] lg:pb-[18px]',
             FOCUS, chosen === option.id && 'border-tone bg-tone/10',
           )}
         >
           <span className="mb-1 h-5 text-[13px] font-semibold text-tone">{index === 0 && !option.licence && !option.administrator ? 'Suggested' : ''}</span>
-          <span data-option-picture><Picture item={{ name: option.name, icon: option.icon, look: 'plain' }} size={small ? 40 : 52} /></span>
-          <span id={`option-${index}`} className="mt-2.5 w-full break-words text-[16px] font-semibold leading-tight lg:mt-3.5">{option.name}</span>
-          <span id={`option-${index}-more`} className="mt-1.5 block w-full space-y-1.5 text-[13.5px] leading-snug text-muted-foreground"><OptionFacts option={option} withDoubt={options.length > 1} /></span>
+          <span data-option-picture><Picture item={{ name: option.name, icon: option.icon, look: 'plain' }} size={small ? 48 : 64} /></span>
+          <span id={`option-${index}`} className="mt-2.5 w-full break-words text-[17px] font-semibold leading-tight lg:mt-3.5">{option.name}</span>
+          <span id={`option-${index}-more`} className="mt-1.5 block w-full space-y-1.5 text-[14px] leading-snug text-muted-foreground"><OptionFacts option={option} withDoubt={options.length > 1} /></span>
         </button>
       ))}
     </div>
@@ -132,16 +132,16 @@ export function SetupWalk({ rows, system, onChoose, onDone, onChoices }: SetupWa
   return (
     <Column>
       <Strip rows={rows} at={at} />
-      <p className="mt-2 text-center text-[14px] tabular-nums text-muted-foreground lg:mt-4">{at + 1} of {rows.length}</p>
+      <p className="mt-1.5 text-center text-[13.5px] tabular-nums text-muted-foreground lg:mt-2">{at + 1} of {rows.length}</p>
       {/* A new card for each app. The focus goes to its question, so that a second press of Enter chooses nothing. */}
       <Slide id={row.key} way={way}>
         <div ref={card}>
           <Subject row={row} />
-          <StepHeading step={row.key} sub={isLicence ? `It runs on ${system}` : isSingle && only.byName ? undefined : title}>{headingFor(row, options)}</StepHeading>
+          <StepHeading question step={row.key} sub={isLicence ? `It runs on ${system}` : isSingle && only.byName ? undefined : title}>{headingFor(row, options)}</StepHeading>
           <div className="mt-3.5 lg:mt-7"><OptionCards row={row} options={options} chosen={chosen} onChoose={choose} /></div>
           {isSingle && (doubtOf(options) ?? noteOf(only)) && <p className="mx-auto mt-3 max-w-[560px] whitespace-pre-line break-words text-center text-[13px] text-muted-foreground">{doubtOf(options) ?? noteOf(only)}</p>}
-          <StepButtons low={!isLicence && open > 1 && onChoices && <LowButton onClick={onChoices}>Let Endstate choose the last {open}</LowButton>}>
-            <Button variant="ghost" onClick={once(() => (at > 0 ? go(at - 1, -1) : onDone()))} className="rounded-full text-foreground/75">{at > 0 ? 'Previous' : 'Overview'}</Button>
+          <StepButtons className="lg:mt-7 lg:[&>[data-row]]:gap-x-[22px]" low={!isLicence && open > 1 && onChoices && <LowButton onClick={onChoices}>Let Endstate choose the last {open}</LowButton>}>
+            <Button variant="ghost" onClick={once(() => (at > 0 ? go(at - 1, -1) : onDone()))} className="rounded-full text-[15px] font-medium text-foreground/85">{at > 0 ? 'Previous' : 'Overview'}</Button>
             <SideButton onClick={choose(LEAVE_OUT)}>Don’t install</SideButton>
             {isSingle && (
               <GoButton onClick={choose(only.id)}>

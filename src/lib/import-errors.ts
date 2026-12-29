@@ -15,17 +15,10 @@
 import { EngineTooOld, SaveRefused } from './dropped-profile-import';
 import { oneLine, quotedName } from './setup-text';
 
-/** The two endings that Endstate gives a save. It opens the older ones too, and a list of all five says less. */
-const ENDINGS = '.endstate or .jsonc';
-
-/**
- * Message for a drop or pick that holds no file Endstate can open, naming
- * the files it refused and the types it accepts.
- */
+/** Message for a drop or pick that holds no file Endstate can open. It names the files. The button beside it opens another one. */
 export function unsupportedProfileFilesMessage(fileNames: readonly string[]): string {
-  const accepted = `Pick one that ends in ${ENDINGS}.`;
-  if (fileNames.length === 0) return `There is no setup file in that. ${accepted}`;
-  return `${fileNames.map((name) => quotedName(name)).join(', ')} ${fileNames.length === 1 ? 'is not a setup file' : 'are no setup files'}. ${accepted}`;
+  if (fileNames.length === 0) return 'There is no save in that, so nothing was opened.';
+  return `${fileNames.map((name) => quotedName(name)).join(', ')} ${fileNames.length === 1 ? 'is not a save' : 'are not saves'}, so nothing was opened.`;
 }
 
 /** Message for saves that a file manager handed over by an address, such as `smb://server/work.endstate`. */

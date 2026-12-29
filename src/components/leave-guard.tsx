@@ -3,27 +3,27 @@
  * promise, and staying is the usual choice.
  */
 
-import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useEffect, useSyncExternalStore } from 'react';
+import { GoButton, SideButton } from '@/components/app/board/parts';
+import { Question } from '@/components/app/board/question';
 import { computerState, useComputerState } from '@/lib/computer-state';
 import { isTauriRuntime } from '@/lib/tauri-bridge';
 
 type Way = 'close' | 'restart';
-interface Question {
+interface Asked {
   way: Way;
   promise: Promise<boolean>;
   answer: (leave: boolean) => void;
 }
 
 const WORDS: Record<Way, { now: string; leave: string }> = {
-  close: { now: 'If you close Endstate now', leave: 'Close anyway' },
-  restart: { now: 'If Endstate restarts now', leave: 'Restart anyway' },
+  close: { now: 'If you close it now', leave: 'Close anyway' },
+  restart: { now: 'If it restarts now', leave: 'Restart anyway' },
 };
 
-let question: Question | null = null;
+let question: Asked | null = null;
 const listeners = new Set<() => void>();
-function ask(next: Question | null) {
+function ask(next: Asked | null) {
   question = next;
   for (const listener of [...listeners]) listener();
 }
@@ -47,10 +47,10 @@ async function onClose(event: { preventDefault: () => void }) {
   await exit(0);
 }
 
-export function LeaveGuard() {
+/** `tone` is the colour of the page that is at work. */
+export function LeaveGuard({ tone }: { tone?: string }) {
   const asked = useSyncExternalStore((listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => question);
   const isAtWork = useComputerState().changing > 0;
-  const stay = useRef<HTMLButtonElement>(null);
 
   // Only while a run is at work does the window ask the app before it closes. So a page that hangs at another time still closes.
   useEffect(() => {
@@ -63,21 +63,12 @@ export function LeaveGuard() {
   // The run came to its end while the question stood there. The person sees what became of it.
   useEffect(() => { if (!isAtWork) question?.answer(false); }, [isAtWork]);
 
-  const words = asked && WORDS[asked.way];
+  if (!asked) return null;
+  const words = WORDS[asked.way];
   return (
-    <Dialog open={!!asked} onOpenChange={(open) => { if (!open) asked?.answer(false); }}>
-      {words && (
-        <DialogContent onOpenAutoFocus={(event) => { event.preventDefault(); stay.current?.focus(); }}>
-          <DialogHeader>
-            <DialogTitle>Endstate is still at work</DialogTitle>
-            <DialogDescription>{words.now}, an app or a setting on this computer can stay half done.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="secondary" onClick={() => asked.answer(true)}>{words.leave}</Button>
-            <Button ref={stay} onClick={() => asked.answer(false)}>Keep it open</Button>
-          </DialogFooter>
-        </DialogContent>
-      )}
-    </Dialog>
+    <Question open onClose={() => asked.answer(false)} title="Endstate is still at work" text={`${words.now}, an app or a setting can stay half done.`} className={tone}>
+      <GoButton onClick={() => asked.answer(false)}>Keep it open</GoButton>
+      <SideButton onClick={() => asked.answer(true)}>{words.leave}</SideButton>
+    </Question>
   );
 }

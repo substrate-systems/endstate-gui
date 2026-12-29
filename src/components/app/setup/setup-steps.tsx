@@ -23,9 +23,9 @@ export function SetupSteps({ events, notesOf, newestFirst }: SetupStepsProps) {
         const { shortLabel, color } = getActivityRowLabel(event, 'apply');
         const isApp = !event.kind || event.kind === 'app';
         return (
-          <li key={key} className="flex min-h-8 items-baseline gap-3.5 border-b border-border/60 px-2 py-1.5 last:border-b-0" title={event.title}>
-            {event.timestamp !== undefined && newestFirst && <time className="shrink-0 tabular-nums text-muted-foreground">{clock(event.timestamp)}</time>}
-            <span className="w-2/5 shrink-0 font-semibold [overflow-wrap:anywhere]">{event.name || formatAppIdentity(event.app)}</span>
+          <li key={key} className="flex min-h-8 items-baseline gap-3.5 px-2 py-1.5" title={event.title}>
+            {event.timestamp !== undefined && newestFirst && <time className="w-16 shrink-0 tabular-nums text-muted-foreground">{clock(event.timestamp)}</time>}
+            <span className="w-2/5 max-w-[210px] shrink-0 font-semibold [overflow-wrap:anywhere]">{event.name || formatAppIdentity(event.app)}</span>
             <div className="min-w-0 flex-1 text-muted-foreground [overflow-wrap:anywhere]">
               <span className={cn((color === 'error' || color === 'warn') && getColorClasses(color).text)}>{shortLabel.charAt(0) + shortLabel.slice(1).toLowerCase()}</span>
               {isApp && event.driver && event.statusKey === 'installed' && ` from ${sourceName(event.driver)}`}
