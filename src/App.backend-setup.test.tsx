@@ -133,6 +133,8 @@ describe('An app that waits for the one-time setup', () => {
       const packages = ['windows:winget:Painter.Painter', 'windows:chocolatey:painter'].map((sourceId, at) => ({ ...apps[1], id: `painter-${at}`, name: 'Painter', ref: `nixpkgs#painter-${at}`, mapping: { sourceId } }));
       installSetup({ apps: [...apps, ...packages], oneTime });
       const user = await openSetup(App);
+      // Without this yes, Install leaves out what needs the setup.
+      if (oneTime === 'fails') await user.click(screen.getByRole('button', { name: 'Set it up' }));
       await user.click(screen.getByTestId('setup-flow-apply'));
       await finished();
       const box = screen.getByRole('region', { name: 'One-time setup' });

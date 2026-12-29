@@ -26,7 +26,7 @@ import { ManageScreen } from './manage-screen';
 
 /**
  * What happens more often in a walk, so that a few walks reach the rare sentences too. `calm`: nearly everything is
- * as in the save. `kept`: the newest save has most of the changes. `auto`: "Keep it up to date" is on. `foreign`: the
+ * as in the save. `kept`: the newest save has most of the changes. `auto`: "Save what changed" is on. `foreign`: the
  * save is from elsewhere, and few of its apps are here. `restarts` and `repeats`: every app can be updated, and most
  * updates need one. `rare`: a computer of the list below.
  */
@@ -796,7 +796,7 @@ const PLAYS: Play[] = [
     { world: { apps: appsWith(CURRENT), save, keeps: false } },
     { world: { apps: appsWith({ here: false, waits: true }), save, keeps: false } },
   ]),
-  // "Keep it up to date" is on, and each app that it leaves out has another reason.
+  // "Save what changed" is on, and each app that it leaves out has another reason.
   ...(['on', 'fails'] as const).map((auto): Play => ({ world: { apps: appsWith({ base: '0.5', saved: '0.5' }, { ...NEW, asks: 'may_be_left_out' }, { base: '0.5', saved: '0.5', asks: 'undone' }, { base: '0.5', saved: '0.5', held: true }), auto, newEntries: 1 } })),
   // A restart that is due, that may be, and an update that was cut off.
   ...[false, true].map((noStartTime): Play => ({ world: { apps: appsWith({ waits: true }, { waits: true, ...CURRENT }, {}), noStartTime, cutOff: { app: appNo(2), since: '2031-05-04T08:00:00Z' } }, steps: ['away', 'all'], runs: [{ ends: [UPDATED] }] })),

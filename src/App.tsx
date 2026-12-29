@@ -72,7 +72,6 @@ import { ManageScreen } from './components/app/manage';
 import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
 import { engineHasCommand, engineTakes } from './lib/manage-capabilities';
 import { noteSave } from './lib/use-saves';
-import { SAVE_CHANGES_SWITCH } from './lib/manage-names';
 import type { SaveSwitch } from './components/app/manage/daily-panel';
 import { scheduleNotices } from './lib/schedule-notices';
 import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
@@ -1561,7 +1560,7 @@ function AppContent() {
     try {
       await scheduleSetSaveChanges(settingsRef.current, on);
     } catch (err) {
-      showToast(`“${SAVE_CHANGES_SWITCH}” could not be turned ${on ? 'on' : 'off'} — ${scheduleErrorText(err)}`, 'error');
+      showToast(`The daily save could not be turned ${on ? 'on' : 'off'} — ${scheduleErrorText(err)}`, 'error');
     } finally {
       await refreshScheduleStatus();
       setScheduleBusy(false);

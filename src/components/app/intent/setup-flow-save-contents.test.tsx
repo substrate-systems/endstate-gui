@@ -44,7 +44,8 @@ beforeEach(() => { forgetContents(); forgetKnownApps(); });
 describe('the list of saves', () => {
   it('setup-from: opens the card of a save beside its row, and does with the file what the person chooses there', async () => {
     const onPushProfileToCloud = vi.fn();
-    const at = props({ profiles: [desk, laptop], onPushProfileToCloud, hostedBackupSupported: true, hostedBackupSignedIn: true, cloudStorageKnown: true, hostedBackupProviderKind: 'endstate-cloud', hostedBackupSubscriptionStatus: 'active', onOpenHostedBackup: vi.fn() });
+    const onPreview = vi.fn(looks(() => answer));
+    const at = props({ profiles: [desk, laptop], onPreview, onPushProfileToCloud, hostedBackupSupported: true, hostedBackupSignedIn: true, cloudStorageKnown: true, hostedBackupProviderKind: 'endstate-cloud', hostedBackupSubscriptionStatus: 'active', onOpenHostedBackup: vi.fn() });
     renderWithProviders(<SetupFlow {...at} />);
     await waitFor(() => expect(card('desk.endstate')).toHaveTextContent('2 apps'));
     const dialog = await openAbout('desk.endstate');
@@ -57,7 +58,7 @@ describe('the list of saves', () => {
     await aboutSave('laptop.endstate', 'Delete it');
     expect(at.onDeleteProfile).toHaveBeenCalledWith(laptop.path, laptop.name);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(at.onPreview).not.toHaveBeenCalled();
+    expect(onPreview).not.toHaveBeenCalled();
   });
 
   it('shows of each save its name without the ending, its apps and its day, and starts no look', async () => {
@@ -184,12 +185,14 @@ describe('the board of a save', () => {
     expect(rowOf('Mixer')).toHaveTextContent(/MixerExample SoundPackage: Example\.Mixer$/);
   });
 
-  it('says of what day the settings are, once they come', async () => {
+  it('says of what day the settings are, before they come and once they come', async () => {
     const configResolutions = [{ captureId: 'one', moduleId: 'apps.mixer', configSetId: 'preferences', targetCandidates: [], resolution: 'direct', status: 'planned', reason: null, migrationPath: [], resolvedTargets: [], label: 'Set', message: '', remediation: null }];
     renderWithProviders(<SetupFlow {...props({ onPreview: looks(() => ({ ...answer, configResolutions })) })} />);
     await openSetup('desk.endstate');
     expect(await screen.findByText('Bring back the settings of 1 app')).toBeVisible();
+    expect(screen.getByText('The ones from 14 Dec. Off until you turn it on')).toBeVisible();
     await bringSettings();
+    expect(screen.getByText(/^From the save of 14 Dec/)).toBeVisible();
     expect(screen.getByText(/saved 14 Dec/)).toBeVisible();
   });
 

@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { withoutStop } from '@/lib/setup-text';
 import { cn } from '@/lib/utils';
 import { LowButton } from '../board/parts';
 import { SwitchBox } from '../board/switch-box';
@@ -70,11 +71,10 @@ export function SeeThem({ about, title, label, spoken = 'See them', children }: 
 
 /** A line with more characters gets the width of the page, and shorter ones stand beside each other. */
 const LONG = 62;
-const withoutStop = (text: string | undefined) => text?.replace(/\.$/, '');
 
 /** What a part says and nobody can change. */
 function PartLine({ part }: { part: SetupPartInfo }) {
-  const note = withoutStop(part.note);
+  const note = part.note && withoutStop(part.note);
   return (
     <div data-part={part.id} role={part.place && 'region'} aria-label={part.place} className={cn('flex min-h-11 items-center gap-3', Math.max(part.text.length, note?.length ?? 0) > LONG ? 'max-w-[720px] lg:max-w-[940px]' : 'max-w-[440px]')}>
       {part.isLock && <Lock className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />}
@@ -94,7 +94,7 @@ const WIDE = 130;
 function PartBox({ part, isAlone }: { part: SetupPartInfo; isAlone: boolean }) {
   const says = withoutStop([part.text !== part.label && part.text, part.note].filter(Boolean).join('. '));
   return (
-    <div data-part={part.id} className={cn('min-w-0 flex-1 basis-[340px]', isAlone && (says ?? '').length > WIDE ? 'max-w-[720px]' : 'max-w-[508px]')}>
+    <div data-part={part.id} className={cn('min-w-0 flex-1 basis-[340px]', isAlone && says.length > WIDE ? 'max-w-[720px]' : 'max-w-[508px]')}>
       <SwitchBox title={part.label} says={says} on={!!part.on} onChange={part.onChange!} busy={part.busy} className="mt-0 h-full max-w-none lg:mt-0" />
     </div>
   );

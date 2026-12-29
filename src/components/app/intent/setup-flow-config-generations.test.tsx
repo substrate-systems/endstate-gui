@@ -659,7 +659,7 @@ describe('SetupFlow config generations', () => {
     await openSetup('generation-profile');
     // Without an app and before a choice there is nothing to run, so the button is not there yet.
     await user.click(await settingsSwitch());
-    await screen.findByText(/^Choose a version for Photoshop and Vscode, or their settings stay as they are/);
+    await screen.findByText(/^No settings come along\. Choose a version for Photoshop and Vscode, or their settings stay as they are/);
     await openSettings();
     expect(screen.getByRole('checkbox', { name: /^Photoshop/ })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: /^Vscode/ })).toBeChecked();

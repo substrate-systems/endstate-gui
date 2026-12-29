@@ -241,7 +241,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'It can be an app that you left out', where: ['card'], when: 'The app is new, and the engine cannot tell whether the person left it out', holds: ofApp((world, app) => saysWhy(world, app, 'may_be_left_out')) },
   { says: 'Save this computer again to decide', where: ['card'], when: 'After this, because neither the daily save nor “Save them” takes such an app', holds: ofApp((world, app) => saysWhy(world, app, 'may_be_left_out')) },
   { says: 'Keeps it on {version}', where: ['card'], when: 'The person keeps the app on this version, which the save has', holds: ({ world, app }, { version }) => compared(world) && !!app!.held && app!.base === version },
-  { says: 'Your changes were not saved: {text}', where: ['notice'], when: '"Keep it up to date" is on, and the engine could not finish the save. It says why, what to do and the cause',
+  { says: 'Your changes were not saved: {text}', where: ['notice'], when: '"Save what changed" is on, and the engine could not finish the save. It says why, what to do and the cause',
     holds: ({ world }) => world.keeps && world.save === 'compared' && world.auto === 'fails', must: ({ world }) => !world.looking && world.keeps && world.save === 'compared' && world.auto === 'fails' },
   { says: 'Endstate could not check {n} {new entry|new entries} in the list of installed apps', where: ['notice'], when: 'The engine cannot tell what so many new entries are, and it saved none of them',
     holds: ({ world }, { n }) => savesByItself(world) && n === world.newEntries, must: ({ world }) => !world.looking && savesByItself(world) && !!world.newEntries },

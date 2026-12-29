@@ -46,6 +46,11 @@ describe('the setup before a run', () => {
     expect(screen.getAllByRole('checkbox')).toEqual([screen.getByRole('checkbox', { name: 'Install “Tile Maker”' })]);
   });
 
+  it('has the one-time setup as its button when that is all there is to do', () => {
+    board({ rows: SETUP_ROWS.filter(({ group }) => group === 'behind'), setsUp: true });
+    expect(screen.getByRole('button', { name: 'Do the one-time setup' })).toBeEnabled();
+  });
+
   it('opens what stands behind a part with the focus on its heading, and not on a control that changes a choice', async () => {
     board({ parts: [{ id: 'settings', text: 'The settings of 2 apps can’t come along', label: 'Settings', details: { title: 'Settings', content: <Button>Leave all out</Button> } }] });
     const opener = screen.getByRole('button', { name: 'See them: The settings of 2 apps can’t come along' });
@@ -200,11 +205,12 @@ describe('the card of an app', () => {
     expect(within(screen.getByRole('dialog')).getByRole('radio', { name: /^Accept the licence and install/ })).not.toBeChecked();
   });
 
-  it('has the package, the version and the source in full, and the switch', async () => {
+  it('has the version and the switch, and leaves the package to the list', async () => {
     const { props } = board();
     await userEvent.click(tile(/^Note Stack/));
     const card = screen.getByRole('dialog', { name: 'Note Stack' });
-    expect(card).toHaveTextContent('PackageExample.NoteStack.Desktop');
+    expect(card).toHaveTextContent('Version4.2');
+    expect(card).not.toHaveTextContent('Example.NoteStack.Desktop');
     expect(card).toHaveTextContent('SettingsCan come along');
     await userEvent.click(within(card).getByRole('switch', { name: 'Install this app' }));
     expect(props.onTick).toHaveBeenCalledWith([SETUP_ROWS[0]], false);

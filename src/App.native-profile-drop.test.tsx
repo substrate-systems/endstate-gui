@@ -522,7 +522,8 @@ describe('App native profile drag ownership', () => {
     capabilitiesFeatures = features;
     await dropSaveFile();
 
-    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    // It stands in the line below the title, which has no stop at its end.
+    expect(await screen.findByText(sentence.replace(/\.$/, ''))).toBeInTheDocument();
     expect(importCommands()).toEqual([]);
     expect(saveFileQuestions()).toEqual([]);
     expect(screen.queryByText(/Endstate added/)).not.toBeInTheDocument();

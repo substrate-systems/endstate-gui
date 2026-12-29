@@ -367,7 +367,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'The setup is finished', where: 'heading', when: 'The run was about no app, and none is here', holds: (w) => isAfter(w) && !w.unclear && !w.stopped && count(w, 'installed', 'here', 'restart', 'unclear', 'flawed', 'failed', 'noyes') === 0 },
   { says: 'The setup did not finish', where: 'heading', when: 'An error stopped the run, and the engine did not say how all of it ended', holds: (w) => isBroken(w) || (isAfter(w) && w.stopped && count(w, 'installed', 'restart', 'unclear', 'flawed', 'failed', 'noyes') === 0), must: isBroken },
   { says: 'The setup did all that you asked', where: 'line', when: 'Every app of the run and every ticked setting came, none waits for a restart, nothing is left for the person, and every other app is here or was left out', holds: (w) => isAfter(w) && !isTrouble(w) && leftFor(w).length === 0 && notCome(w) === 0 },
-  { says: 'Some settings did not come back', where: 'line', when: 'A setting that the person ticked is not there after the run, and no row says so', holds: notAllBack },
+  { says: 'Some settings did not come back', where: 'line', when: 'A setting that the person ticked is not there after the run, and it does not only wait for a start of its app', holds: notAllBack },
   { says: '{n} {app|apps} did not come', where: 'line', when: 'There is no undo. So many apps are not here, the person did not leave them out, and nothing here can bring them', holds: (w, { n }) => isAfter(w) && n === notCome(w) },
   { says: 'Endstate did not say how some settings ended', where: 'line', when: 'The answer has another word than the ends of a run for all of the ticked settings that may be missing', holds: () => false },
   { says: 'Not all of it is done', where: 'line', when: 'An error stopped the run, or the engine calls it done in part and no app and no setting on the screen says why', holds: (w) => isAfter(w) && w.stopped, must: (w) => isAfter(w) && w.stopped && !notAllBack(w) },
@@ -554,7 +554,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'See what happened', where: 'button', when: 'It opens the reason, what can be undone, and the steps', holds: isBroken, must: isBroken },
   { says: 'Undo changes', where: 'button', when: 'It leads to the page that looks at every setup', holds: isBroken },
   { says: 'Back to your choices', where: 'button', when: 'It looks at the computer again and shows the ticks', holds: isBroken, must: isBroken },
-  { says: 'Go on without the settings', where: 'button', when: 'The same, with the settings turned off', holds: (w) => isBroken(w) && w.restores },
+  { says: 'Go on without the settings', where: 'button', when: 'The same, with the settings turned off, and with them the files of the setup', holds: (w) => isBroken(w) && (w.restores || w.ownTicked) },
   { says: 'Choose another save', where: 'button', when: 'It leaves this setup', holds: isBroken, must: isBroken },
 
   // The way back.

@@ -16,7 +16,10 @@ For the low-level JSONL event schema, see `../endstate/docs/event-contract.md`.
 
 A line with more than one sentence ends each of them with a full stop. A line
 with one sentence, and a label, has none. `asLine` in `src/lib/setup-text.ts`
-does this for lines that are put together at run time. A heading that says that
+does this for lines that are put together at run time. In the setup, the line below
+the title and the words beside a switch have no stop at their very end, also after
+several sentences: “32 of 73 apps are here. The other 41 are waiting”
+(`withoutStop`). A heading that says that
 something is ready stands only over something that can start: when nothing is
 ticked, it reads “Choose what to set up”.
 
@@ -554,8 +557,9 @@ has every group with its words.
 - **There is no “Pause”.** The engine cannot pause a run.
 - **A run that stopped keeps its apps on the page:** “The setup did not finish”, “32 of 73 apps are here. The other 41
   are waiting”. “Carry on with 41 apps” starts the same setup again, and what is here already is left alone. “Back
-  to your choices” looks at the computer anew. “See what happened” opens the reason of the engine, what can go back, and the steps. When the engine named no app before it
-  stopped, its reason is the line below the title.
+  to your choices” looks at the computer anew. “See what happened” opens the reason of the engine, what can go back,
+  and the steps. When no app waits, or the engine named none before it stopped, its reason and what helps stand in the
+  line below the title too.
 - **The button “About” in the row of a save** opens a card beside it: when the file was made, what it holds, its place,
   and what a person can do with it: “Copy it to Endstate Cloud”, “Delete it”. The page of the setup has no such button,
   because it is about the computer and not about the file.
@@ -617,7 +621,7 @@ computer” when it is on the disk of this computer.
   without settings” when another try cannot help. Then there is no tick.
 - A row of “Left for you” names each app whose settings can come with another try: “Its settings could not be read, so
   only the app is saved”, with the button “Try again”.
-- “Keep it up to date” is the switch of the daily check, with “Versions, and apps you add. Settings only when you save”.
+- “Keep it up to date” is the switch that Manage and the settings call “Save what changed”, with “Versions, and apps you add. Settings only when you save”.
 - The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. Below them are “Save another copy”
   and “Done”.
 - When the online backup has no room, the line below the title is amber: “Endstate Cloud is full, so the file is only on this
@@ -767,7 +771,7 @@ table.
 | The setup is finished | Title | The run was about no app, and none is here |
 | The setup did not finish | Title | An error stopped the run, and the engine did not say how all of it ended |
 | The setup did all that you asked | Line below the title | Every app of the run and every ticked setting came, none waits for a restart, nothing is left for the person, and every other app is here or was left out |
-| Some settings did not come back | Line below the title | A setting that the person ticked is not there after the run, and no row says so |
+| Some settings did not come back | Line below the title | A setting that the person ticked is not there after the run, and it does not only wait for a start of its app |
 | {n} {app\|apps} did not come | Line below the title | There is no undo. So many apps are not here, the person did not leave them out, and nothing here can bring them |
 | Endstate did not say how some settings ended | Line below the title | The answer has another word than the ends of a run for all of the ticked settings that may be missing |
 | Not all of it is done | Line below the title | An error stopped the run, or the engine calls it done in part and no app and no setting on the screen says why |
@@ -991,7 +995,7 @@ table.
 | See what happened | Buttons | It opens the reason, what can be undone, and the steps |
 | Undo changes | Buttons | It leads to the page that looks at every setup |
 | Back to your choices | Buttons | It looks at the computer again and shows the ticks |
-| Go on without the settings | Buttons | The same, with the settings turned off |
+| Go on without the settings | Buttons | The same, with the settings turned off, and with them the files of the setup |
 | Choose another save | Buttons | It leaves this setup |
 | The apps stay, and you can remove them in the Windows settings | Above the buttons after a run | On Windows: this run installed an app, and its undo is about the settings |
 | There is no undo for this. The apps stay, and you can remove them in the Windows settings. | Above the buttons after a run | On Windows: this run installed an app and brought no settings |
@@ -1699,7 +1703,7 @@ each sentence to it. Change both together.
 | It can be an app that you left out | Card of an app | The app is new, and the engine cannot tell whether the person left it out |
 | Save this computer again to decide | Card of an app | After this, because neither the daily save nor “Save them” takes such an app |
 | Keeps it on {version} | Card of an app | The person keeps the app on this version, which the save has |
-| Your changes were not saved: {text} | What nobody could read or save | "Keep it up to date" is on, and the engine could not finish the save. It says why, what to do and the cause |
+| Your changes were not saved: {text} | What nobody could read or save | "Save what changed" is on, and the engine could not finish the save. It says why, what to do and the cause |
 | Endstate could not check {n} {new entry\|new entries} in the list of installed apps | What nobody could read or save | The engine cannot tell what so many new entries are, and it saved none of them |
 | Save this computer, and you also see what changes | Title and the line below it | There is no save of this computer |
 | Your save is from an older Endstate | Title and the line below it | The save has too little to compare with |

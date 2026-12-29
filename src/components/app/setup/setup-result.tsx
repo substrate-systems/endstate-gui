@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
-import { asLine } from '@/lib/setup-text';
+import { withoutStop } from '@/lib/setup-text';
 import { GoButton, LowButton, SideButton, StepButtons, WorkingButton } from '../board/parts';
 import { Column, useRoom } from '../board/room';
 import { appKey, LeftForYou, leftRows, lookRows, MoreLeft, NOTHING_TRIED, type TryAgain, type TryState } from './left-for-you';
@@ -70,7 +70,8 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
   const asked = new Set([...askingRows(rows).filter(isOpen), ...left.flatMap(({ row }) => row ?? [])].map(({ key }) => key));
   const others = rows.filter(({ key, group }) => LEFT.has(group) && !asked.has(key)).length;
   const { absent, setup, restart } = countRows(rows);
-  const lost = settings.filter(({ isFact }) => !isFact);
+  // Settings that only wait for a start of their app are no loss.
+  const lost = settings.filter(({ warns }) => warns);
   const marked = useMemo(() => new Set(settings.flatMap(({ app, warns }) => (app && warns ? [app.key] : []))), [settings]);
   /** Said only when nothing is open. */
   const end = others > 0 ? `${others === 1 ? '1 other is' : `${others} others are`} left for you`
@@ -84,7 +85,7 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
   ].filter(Boolean);
   // The box of the one-time setup stands at the buttons. The apps that wait for it are the largest part of what is open.
   const sub = trouble === '' && mustSee === 0 ? ''
-    : says.length > 0 ? asLine([...says, ...(says.length === 1 && restart > 0 && system === SYSTEM_NAMES.windows ? ['Choose Restart, not Shut down'] : [])].join('. '))
+    : says.length > 0 ? withoutStop([...says, ...(says.length === 1 && restart > 0 && system === SYSTEM_NAMES.windows ? ['Choose Restart, not Shut down'] : [])].join('. '))
       : toDo > 0 ? `${toDo === 1 ? '1 thing is' : `${toDo} things are`} left for you`
         : setup > 0 ? `${setup === 1 ? '1 other needs' : `${setup} others need`} the one-time setup first` : end;
   // A small window has room for one row beside the settings and the buttons.

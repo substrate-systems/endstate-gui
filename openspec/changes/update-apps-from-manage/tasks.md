@@ -46,7 +46,7 @@
 - [x] 6.1 The result is in the past tense and uses only the answers of the run. No look changes a row, a number or the line about the save.
 - [x] 6.2 Words of its own for each `reason` in the result. The sentence of the engine stands in the preview, and in the result only for a reason that the GUI does not know.
 - [x] 6.3 Without a word of the engine about the save, nobody knows what it has.
-- [x] 6.4 The walks let other programs update apps during a run and while its result is open, and have "Keep it up to date" switched on in a part of them.
+- [x] 6.4 The walks let other programs update apps during a run and while its result is open, and have "Save what changed" switched on in a part of them.
 - [x] 6.5 `docs/ux-language.md` says which computers and screens the table covers.
 
 ## 7. The answers of the finished engine

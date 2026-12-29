@@ -88,7 +88,7 @@ export interface World {
   save: 'none' | 'compared' | 'older' | 'other_computer';
   /** The engine keeps the saves of this computer. */
   keeps: boolean;
-  /** "Keep it up to date" is on: each look puts what changed into the newest save. `fails`: it cannot write it. */
+  /** "Save what changed" is on: each look puts what changed into the newest save. `fails`: it cannot write it. */
   auto?: 'on' | 'fails';
   /** New entries in the uninstall list that nobody could name. */
   newEntries?: number;

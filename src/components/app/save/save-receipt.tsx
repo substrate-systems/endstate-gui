@@ -4,7 +4,7 @@ import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { Button } from '@/components/ui/button';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { KEPT_BY_ITSELF, SAVE_CHANGES_SWITCH } from '@/lib/manage-names';
+import { KEEP_SAVE_SWITCH, KEPT_BY_ITSELF } from '@/lib/manage-names';
 import { openExternal } from '@/lib/tauri-bridge';
 import { cn } from '@/lib/utils';
 import { isLack, NOT_IN_A_SAVE, type KnownSave, type Loss } from '@/lib/save-known';
@@ -186,7 +186,7 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, dailySave, 
       {backup && <OnlineCopyRow copy={backup} />}
       {invitation && <Invitation {...invitation} />}
       {dailySave && dailySave.on !== null && (
-        <SwitchBox title={SAVE_CHANGES_SWITCH} says={KEPT_BY_ITSELF} on={dailySave.on} busy={dailySave.busy} onChange={dailySave.onChange} className={ARRIVES_LATE} />
+        <SwitchBox title={KEEP_SAVE_SWITCH} says={KEPT_BY_ITSELF} on={dailySave.on} busy={dailySave.busy} onChange={dailySave.onChange} className={ARRIVES_LATE} />
       )}
       <StepButtons
         low={<>

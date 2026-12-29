@@ -101,6 +101,13 @@ describe('a run at work', () => {
   });
 });
 
+/** What a person reads in it, without the letters that stand for a missing icon. */
+const read = (part: HTMLElement) => {
+  const copy = part.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[aria-hidden]').forEach((one) => one.remove());
+  return copy.textContent;
+};
+
 describe('the result', () => {
   const rows = [
     setupRow('a', 'Note Stack', { group: 'installed', ticked: undefined }),
@@ -120,7 +127,7 @@ describe('the result', () => {
     expect(left.getAllByRole('listitem')).toHaveLength(2);
     await userEvent.click(screen.getByRole('button', { name: 'Show 1 more for you' }));
     const card = within(screen.getByRole('dialog', { name: 'Left for you' }));
-    expect(card.getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Map RoomNot in']);
+    expect(card.getAllByRole('listitem').map(read)).toEqual(['Map RoomNot in']);
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Try again: Sound Desk' }));
     expect(onTryAgain).toHaveBeenLastCalledWith({ apps: [rows[1]] });
@@ -188,7 +195,7 @@ describe('the result', () => {
     ]} onTryAgain={vi.fn()} onDone={vi.fn()} />);
     expect(screen.getByText('Some settings did not come back')).toBeVisible();
     const left = within(screen.getByRole('region', { name: 'Left for you' }));
-    expect(left.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+    expect(left.getAllByRole('listitem').map(read)).toEqual([
       'Note StackIt was open, so its settings did not come back. Close it firstTry again',
       'Map RoomKeep this save: it has files of this app that a setup does not bring back',
     ]);

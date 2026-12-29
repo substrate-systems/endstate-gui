@@ -38,6 +38,12 @@ const counts = (name = 'In this setup') => within(screen.getByRole('group', { na
 /** The line below the heading. */
 const line = () => screen.getByRole('heading', { level: 1 }).nextElementSibling?.textContent;
 const buttons = () => within(screen.getByTestId('step-buttons')).getAllByRole('button').map(({ textContent }) => textContent);
+/** What a person reads in it, without the letters that stand for a missing icon. */
+const read = (part: HTMLElement) => {
+  const copy = part.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[aria-hidden]').forEach((one) => one.remove());
+  return copy.textContent;
+};
 const press = (name: string | RegExp) => screen.getByRole('button', { name });
 
 afterEach(removeSetup);
@@ -89,7 +95,7 @@ describe('until Install', () => {
     const card = await screen.findByRole('dialog', { name: 'Browser' });
     expect(card).toHaveTextContent('Shows pages');
     expect(card).toHaveTextContent('Winget');
-    await user.click(within(card).getByRole('switch', { name: 'Install “Browser”' }));
+    await user.click(within(card).getByRole('switch', { name: 'Install this app' }));
     expect(heading()).toBe('1 app is ready to install');
   });
 
@@ -116,7 +122,12 @@ describe('until Install', () => {
   });
 
   it('setup-licence: accepts a licence only with the button that says so', async () => {
-    const user = await begin({ apps: [licensed('Chat')] }, onLinux);
+    const accepted = { ...licensed('Chat'), status: 'to_install', reason: 'missing', mapping: { sourceId: 'winget:Example.Chat', class: 'exact', requiresUnfree: true } } as ApplyAction;
+    const user = await begin({ apps: [licensed('Chat')], file: 'one file' }, {
+      ...onLinux,
+      // The engine has the choices from the file where the app keeps them.
+      before: () => { if (/"allowUnfree":true/.test(JSON.stringify(engine.saved))) engine.setup = { ...engine.setup, apps: [accepted] }; },
+    });
     await user.click(press('Go through 1 licence'));
     expect(heading()).toBe('Install Chat?');
     expect(buttons()).toEqual(['Overview', 'Don’t install', 'Accept and install']);
@@ -130,7 +141,7 @@ describe('until Install', () => {
     await user.click(press('See how to get them'));
     expect(heading()).toBe('Get these yourself');
     expect(screen.getByText(/Download Drawer from its maker, and open the file/)).toBeVisible();
-    expect(press(/drawer/i)).toBeEnabled();
+    expect(press(/^Open the website of “Drawer”/)).toBeEnabled();
     await user.click(press('Done'));
     expect(heading()).toBe('1 app is ready to install');
   });
@@ -168,7 +179,7 @@ describe('until Install', () => {
 
 describe('the run and its end', () => {
   const item = (name: string, status: string) => ({ event: 'item', id: `Example.${name}`, driver: 'winget', status, reason: null, name });
-  const card = () => screen.getAllByRole('status').map(({ textContent }) => textContent);
+  const card = () => screen.getAllByRole('status').map(read);
   const tiles = () => within(screen.getByRole('group', { name: 'Apps' })).getAllByRole('button').map((one) => one.getAttribute('aria-label'));
 
   it('setup-installing: has every app in its place, dark until it came, and the one at work in the card', async () => {
@@ -191,22 +202,26 @@ describe('the run and its end', () => {
       ...onWindows, hold: new Promise(() => {}), alterEvents: (_command, args, events) => (args.includes('--dry-run') ? events : [item('Browser', 'installed'), item('Player', 'installing')]),
     });
     await user.click(startButton());
-    await user.click(await screen.findByRole('button', { name: 'Show the steps' }));
+    await screen.findByText('1 of 2 apps');
+    await user.click(press('Show the steps'));
     const rows = within(screen.getByRole('region', { name: 'Steps' })).getAllByRole('listitem').map(({ textContent }) => textContent);
     expect(rows).toEqual([expect.stringMatching(/^\d\d:\d\d.*Player/), expect.stringMatching(/^\d\d:\d\d.*Browser/)]);
     expect(press('Hide the steps')).toBeVisible();
   });
 
-  /** A run that installs the browser and then breaks off, once. */
+  const isLive = (command: string, args: string[]) => command === 'apply' && !args.includes('--dry-run');
+  /** The first run installs the browser and then breaks off, without an answer. */
   const breaksOff = async () => {
-    let isOver = false;
+    let runs = 0;
+    const breaks = (command: string, args: string[]) => isLive(command, args) && runs === 1;
     const apps = [app('Browser'), app('Player'), app('Studio'), here('Editor')];
     const user = await begin({ apps, file: 'one file' }, {
       ...onWindows,
-      alterEvents: (_command, args, events) => (args.includes('--dry-run') || isOver ? events : [item('Browser', 'installed'), item('Player', 'installing')]),
+      alter: (command, args, data) => (breaks(command, args) ? undefined : data),
+      alterEvents: (command, args, events) => (breaks(command, args) ? [item('Browser', 'installed'), item('Player', 'installing')] : events),
       fail: (command, args) => {
-        if (command !== 'apply' || args.includes('--dry-run') || isOver) return null;
-        isOver = true;
+        if (isLive(command, args)) runs += 1;
+        if (!breaks(command, args)) return null;
         engine.setup = { ...engine.setup, apps: engine.setup.apps.map((one) => (one.id === 'browser' ? here('Browser') : one)) };
         return { code: 'INTERNAL_ERROR', message: 'The disk is full.' };
       },
@@ -215,7 +230,7 @@ describe('the run and its end', () => {
     await screen.findByRole('heading', { name: 'The setup did not finish' });
     return user;
   };
-  const live = () => engine.runs.filter(([command, ...args]) => command === 'apply' && !args.includes('--dry-run'));
+  const live = () => engine.runs.filter(([command, ...args]) => isLive(command, args));
 
   it('setup-stopped: says how far it came, and carries on with the apps that did not come', async () => {
     const user = await breaksOff();
@@ -282,7 +297,7 @@ describe('the run and its end', () => {
     await ends({ apps: [app('Browser'), app('Player'), app('Studio')], ends: { player: { status: 'failed', reason: 'install_failed', message: 'exit code 7' }, studio: { status: 'failed', reason: 'user_denied', message: 'No.' } } });
     expect(line()).toBe('1 didn’t install, 1 did not get your yes');
     expect(counts('The result')).toEqual(['1 installed', '2 left for you']);
-    const rows = within(screen.getByRole('region', { name: 'Left for you' })).getAllByRole('listitem').map(({ textContent }) => textContent);
+    const rows = within(screen.getByRole('region', { name: 'Left for you' })).getAllByRole('listitem').map(read);
     expect(rows).toEqual(['PlayerIt could not be installedTry again', 'StudioIt did not get your yes in WindowsAsk again']);
   });
 

@@ -491,7 +491,7 @@ When a preview finds that an app has its new version already, or is no longer as
 
 ### Requirement: The walks let other programs work
 
-In the walks of that test, other programs SHALL update, install and remove apps at any time, also during a run and while its result is open. A part of the walks SHALL have "Keep it up to date" switched on.
+In the walks of that test, other programs SHALL update, install and remove apps at any time, also during a run and while its result is open. A part of the walks SHALL have "Save what changed" switched on.
 
 #### Scenario: A sentence that a later look makes false
 

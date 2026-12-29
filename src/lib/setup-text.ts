@@ -148,6 +148,9 @@ export function asLine(text: string): string {
   return /(?:\p{Ll}{2}|[\d”’)])[.!?]”? (?=[\p{Lu}“\d/])/u.test(bare) && !/[.!?…]$/.test(bare) ? `${bare}.` : bare;
 }
 
+/** The line below a title and the words beside a switch have no stop at their end, also after several sentences. */
+export const withoutStop = (text: string): string => text.replace(/\.$/, '');
+
 /** What the engine advises, for a person at a window. Undefined when it is a command to type. */
 export function adviceText(remediation: string | null | undefined): string | undefined {
   const text = oneLine(remediation);

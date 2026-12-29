@@ -1,8 +1,8 @@
 /** The apps of a setup after its run stopped: what came is here, and what did not come waits for the same setup again. */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { asLine } from '@/lib/setup-text';
+import { withoutStop } from '@/lib/setup-text';
 import { GoButton, LowButton, SideButton, StepButtons } from '../board/parts';
 import { Column } from '../board/room';
 import { needsSetup, type AppRow } from './app-rows';
@@ -28,11 +28,11 @@ function lineOf(ran: readonly RunRow[]): string | null {
   const [here, failed] = (['done', 'failed'] as const).map((state) => ran.filter((row) => row.state === state).length);
   const waiting = ran.length - here - failed;
   if (here + failed === 0) return null;
-  return asLine([
+  return [
     here > 0 && (here < ran.length ? `${here} of ${appCount(ran.length)} ${here === 1 ? 'is' : 'are'} here` : here === 1 ? 'The app is here' : `All ${appCount(here)} are here`),
     failed > 0 && `${failed} didn’t install`,
     waiting > 0 && `The other ${waiting === 1 ? 'one is' : `${waiting} are`} waiting`,
-  ].filter(Boolean).join('. '));
+  ].filter(Boolean).join('. ');
 }
 
 export interface SetupStoppedProps {
@@ -83,10 +83,14 @@ export function SetupStopped({ title, rows: before, ran, system, message, remedi
   const rows = useMemo(() => stoppedRows(before, ran), [before, ran]);
   const apps = useAppsView(rows, onTopic);
   const rest = ran.filter(({ state }) => state !== 'done').length;
+  const far = lineOf(ran);
+  // Where apps still wait, the line is about them. Else no count says why the setup stopped, so the reason stands here too.
+  const isPart = !!far && ran.some(({ state }) => state !== 'done' && state !== 'failed');
+  const says = [far, ...(isPart ? [] : [message, remediation])].flatMap((text) => (text ? withoutStop(text) : []));
   if (apps.topic) return <SetupTopic apps={apps} topic={apps.topic} rows={rows} system={system} busy={blocked} onOpenLink={onOpenLink} />;
   return (
     <Column tight onKeyDown={apps.onKeyDown} data-testid="setup-stopped">
-      <AppsHeading apps={apps} rows={rows} sub={<span className="text-status-warning">{lineOf(ran) ?? message}</span>} system={system} step="stopped">{title}</AppsHeading>
+      <AppsHeading apps={apps} rows={rows} sub={<span className="text-status-warning">{says.map((text, at) => <Fragment key={text}>{at > 0 && '. '}<span>{text}</span></Fragment>)}</span>} system={system} step="stopped">{title}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="What came before it stopped" onOpenLink={onOpenLink} />
       <StepButtons low={<>
         {onUndo && <LowButton onClick={onUndo.onPress} disabled={blocked}>{onUndo.label}</LowButton>}

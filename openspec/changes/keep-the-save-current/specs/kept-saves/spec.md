@@ -88,7 +88,7 @@ While the engine changes the save, and until the look after it has an answer, th
 
 ### Requirement: One switch decides about the automatic save
 
-The panel "Daily check" and the receipt of a save SHALL have the switch "Keep it up to date" and say that settings are saved only when the person saves. The state SHALL come from `schedule status`. An unknown state SHALL disable the switch and SHALL NOT show as off without a word. The panel SHALL say when the daily run is not set up, with the remedy of the engine, and when it runs once a week.
+The panel "Daily check" SHALL have the switch "Save what changed", and the receipt of a save SHALL have the same switch as "Keep it up to date". Both SHALL say that settings are saved only when the person saves. The state SHALL come from `schedule status`. An unknown state SHALL disable the switch and SHALL NOT show as off without a word. The panel SHALL say when the daily run is not set up, with the remedy of the engine, and when it runs once a week.
 
 #### Scenario: Turn it on
 

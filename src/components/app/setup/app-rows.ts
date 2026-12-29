@@ -20,6 +20,7 @@ import { asLine, briefNames, oneLine, plainName, quotedName, withQuotedTexts } f
 import { NO_REASON } from '@/lib/engine-sentence';
 import { LEAVE_OUT, type SetupChoice, type SetupGroup, type SetupLine, type SetupOption, type SetupRow, TAKE_BACK } from './rows';
 import { ownEntry } from '@/lib/own-entry';
+import { sourceName } from '@/lib/source-names';
 
 /** One app, with what a press on it changes. */
 export interface AppRow extends SetupRow {
@@ -322,7 +323,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
       link: pageOf(row.manual?.launch),
       ...(home === 'behind' && mapping?.outcome === 'not_needed' ? { needless: true } : {}),
       ...(home === 'behind' && mapping?.outcome === 'no_match' ? { unmade: true } : {}),
-      ...(FROM_A_SOURCE.has(home) ? { source: sourcesOf(row).join(' and ') || undefined } : {}),
+      ...(FROM_A_SOURCE.has(home) ? { source: sourcesOf(row).map(sourceName).join(' and ') || undefined } : {}),
       ...(isOnlyLookedFor(row) ? { looksFor: true } : {}),
       ...(also.length > 0 ? { also } : {}),
     };

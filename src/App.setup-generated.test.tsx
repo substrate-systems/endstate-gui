@@ -444,15 +444,15 @@ function claimsOf(world: World, why: (what: string) => string): Claim[] {
 
 /** What the page of a run that stopped says of its own, with the card behind its button. The states of the apps are those of the run. */
 function claimsOfStop(): Claim[] {
-  const line = lineBelow(heading());
+  // Where no app waits, the line ends with the words of the engine for the reason.
+  const far = lineBelow(heading()).replace(new RegExp(`(^|\\. )${RUN_STOPPED}\\.?$`), '');
   fireEvent.click(button('See what happened')!);
   const way = document.querySelector('[data-testid=way-back]')!.textContent!;
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
   expect(dialog()).toBeNull();
   return [
     { where: 'heading', text: heading().textContent! },
-    // Before the engine named an app, the line has its words for the reason.
-    ...(line === RUN_STOPPED ? [] : [{ where: 'line' as const, text: line }]),
+    ...(far ? [{ where: 'line' as const, text: withStop(far) }] : []),
     ...all('[data-testid=step-buttons] :is([data-row], [data-low]) button').map((one): Claim => ({ where: 'button', text: one.textContent! })),
     { where: 'way', text: way },
   ];
@@ -848,17 +848,24 @@ describe('a run does what the screen shows at the press', () => {
     // of these walks have too few apps for the two headings about most of them: they are in `components/app/setup/rows.test.ts`.
     // What the row of an app says about its settings is in `components/app/setup/settings-left.test.ts` and
     // `App.setup-try-again.test.tsx`. The reasons that a row has now stand in the list of all settings only when more is to
-    // read about one app. Each run here can be undone, so the two about a run without an undo are in `components/app/setup/setup-run.test.tsx`.
+    // read about one app. The saves of these walks have no day: the two sentences with one are in
+    // `components/app/intent/setup-flow-save-contents.test.tsx`.
+    // A setup of these walks that has places on a network always has files too: those without are in `App.setup-restore.test.tsx`.
+    // The one-time setup as the only work is in `components/app/setup/setup-board.test.tsx`. An app that got no yes always
+    // has the longer word of its row. A save with files that no setup brings back, and an end without an undo beside it,
+    // are in `components/app/setup/setup-finished.test.tsx`. Each run here can be undone, so the two about a run without an
+    // undo are in `components/app/setup/setup-run.test.tsx`.
     expect(SENTENCES.filter((sentence) => !readSentences.has(sentence)).map(({ where, says }) => `${where}: ${says}`)).toEqual([
       'app: In place of “{name}”',
       'app: Comes without something the original had',
       'heading: Some settings of {name} are ready',
       'heading: Most apps are already here',
       'heading: Almost every app is already here',
-      'line: The setup did all that you asked',
-      'line: {n} {app|apps} did not come',
       'line: Endstate did not say how some settings ended',
       'count: {n} licences',
+      'app: did not get your yes',
+      'settings: The ones from {day}',
+      'settings: From the save of {day}',
       'settings: Some settings of {name} come along',
       'settings: The settings of {name} wait for a start of {the app|these apps}',
       'settings: Some settings of {name} wait for a start of {the app|these apps}',
@@ -869,6 +876,7 @@ describe('a run does what the screen shows at the press', () => {
       'settings: Endstate could not check whether {name} {is|are} open',
       'settings: Restart the computer and leave {name} closed, then try again',
       'settings: {name} write to the same place, so neither comes along. Leave one out.',
+      'own: Check the places of the setup',
       'own: It stays out, because the settings of an app go to the same place and come first',
       'own: One of them stays out, because the settings of an app go to the same place and come first',
       'own: {name} stays out, because the settings of an app go to the same place and come first',
@@ -896,6 +904,8 @@ describe('a run does what the screen shows at the press', () => {
       'settings: Endstate put back what was there before',
       'settings: Endstate could not put back what was there before, so look at them in the app',
       'button: Select all apps',
+      'button: Do the one-time setup',
+      'button: See the places',
       'button: Bring back some settings',
       'left: Check again',
       'left: Put settings in',
@@ -904,6 +914,8 @@ describe('a run does what the screen shows at the press', () => {
       'left: {name}: Open it once and close it. Then put some of its settings in',
       'left: {name}: Some of its settings are not in',
       'left: Close the app',
+      'left: {name}: Keep this save: it has files of this app that a setup does not bring back',
+      'way: “Undo changes”, on the page with your saves, shows what can go back',
     ]);
   });
 });

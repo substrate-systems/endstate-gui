@@ -422,7 +422,9 @@ const ReadyBoard = memo(function ReadyBoard(props: (SetupReadyProps | { work: Bo
   const asksAboutSetup = backendSetup.state !== 'none' && wantsSetup && !canSetUp;
   const isAllHere = !failed && !other && rows.length > 0 && rows.every(({ group }) => group === 'here');
   // The line says how many bring their settings, or could. Settings of the computer itself are no app.
-  const [come, can] = [appsWith(chosen), choices.restores ? 0 : appsWith(screen.settings.filter(({ works }) => works))];
+  // It is about the same settings as their box, so those that wait for the one-time setup are not in it.
+  const others = screen.settings.filter((row) => !held.includes(row));
+  const [come, can] = [appsWith(chosen), choices.restores ? 0 : appsWith((others.length > 0 ? others : screen.settings).filter(({ works }) => works))];
   return (
     <SetupBoard
       rows={rows}

@@ -76,6 +76,8 @@ async function setUp(runs: Run[], { windows = false, before = [] as UndoRun[], o
   /></HostOsContext.Provider>;
   const view = renderWithProviders(flow());
   await openSetup('one');
+  // The yes to the one-time setup is a press of its own. Without it, Install leaves Player out.
+  if (!start && isFirst('waits')) await press('Set it up');
   await (start ? press(start) : install());
   /** The undo of the command palette, which is there on every screen. */
   return { engine, onUndoComplete, undoFromPalette: () => view.rerender(flow({ pendingUndo: true })) };
@@ -313,7 +315,8 @@ describe('what the engine says in its field `warning`', () => {
 describe('a run with the one-time setup of a package manager', () => {
   const STAYS = 'What the one-time setup put on this computer stays';
   const ONE_WAITS: Run = { apps: { Reader: 'installed', Player: 'waits' } };
-  const DECLINE = 'Install 1 without a password';
+  /** The question about the setup stays open, so this run does not do it. */
+  const DECLINE = 'Install 1 app';
 
   it.each<[string, string | undefined, string | undefined, number]>([
     ['ran', undefined, undefined, 1],

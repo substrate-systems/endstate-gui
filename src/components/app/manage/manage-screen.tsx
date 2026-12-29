@@ -62,7 +62,7 @@ export interface ManageScreenProps {
   saveMark: string | null;
   /** The switch of the daily check, or null where the engine cannot run one. */
   dailyCheck: { on: boolean; busy: boolean; onChange: (on: boolean) => void } | null;
-  /** The switch "Keep it up to date", or null for an engine without it. It takes the place of the one above. */
+  /** The switch "Save what changed", or null for an engine without it. It takes the place of the one above. */
   saveSwitch: SaveSwitch | null;
   /** The number of the last look, or null when it no longer holds. */
   onChecked: (check: LastUpdateCheck | null) => void;
