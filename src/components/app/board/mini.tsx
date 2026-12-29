@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react';
+import { MS, slideAll, type Box } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { Face } from './face';
 import type { BoardItem } from './item';
@@ -18,16 +20,30 @@ interface MiniProps {
   largest: number;
   /** The height that they may take. Without it, more apps take more rows. */
   height?: number;
-  /** How many of them are there. The others keep their place. */
-  shown?: number;
+  /** Those that are there, by key. The others keep their place. Without it, all are there. */
+  inside?: ReadonlySet<string>;
+  /** Where one comes from when it gets there. */
+  from?: (key: string) => Box | undefined;
   className?: string;
 }
 
 /** The apps of a file as small pictures. The words beside it say how many they are. */
-export function Mini({ items, width, rows = 4, largest, height, shown = items.length, className }: MiniProps) {
+export function Mini({ items, width, rows = 4, largest, height, inside, from, className }: MiniProps) {
   const least = Math.floor((width + largest / 5) / (largest * 1.2));
   const most = Math.floor(width / (height ? SMALLEST : 9));
   const some = items.slice(0, height ? most * Math.floor(height / SMALLEST) : MOST);
+  const area = useRef<HTMLSpanElement>(null);
+  const were = useRef(inside);
+  useLayoutEffect(() => {
+    const before = were.current;
+    were.current = inside;
+    if (!from || !inside || !before || !area.current || inside === before) return;
+    const pictures = area.current.children;
+    slideAll(some.flatMap(({ key }, i) => {
+      const start = inside.has(key) && !before.has(key) ? from(key) : undefined;
+      return start ? [{ element: pictures[i], from: start }] : [];
+    }), MS.seat, 'pack');
+  });
   if (some.length === 0) return null;
   let columns = Math.min(Math.max(least, Math.ceil(some.length / rows)), most);
   if (height) {
@@ -38,11 +54,11 @@ export function Mini({ items, width, rows = 4, largest, height, shown = items.le
   const gap = Math.max(1.5, Math.round(pitch / 6));
   const size = Math.floor(pitch - gap);
   return (
-    <span aria-hidden="true" className={cn('grid justify-center', className)} style={{ gridTemplateColumns: `repeat(${Math.min(columns, some.length)}, ${size}px)`, gap }}>
-      {some.map(({ key, name, letters, icon }, i) => (
+    <span ref={area} aria-hidden="true" className={cn('grid justify-center', className)} style={{ gridTemplateColumns: `repeat(${Math.min(columns, some.length)}, ${size}px)`, gap }}>
+      {some.map(({ key, name, letters, icon }) => (
         <span
           key={key}
-          className={cn('block overflow-hidden rounded-[24%] transition duration-[450ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none', i >= shown && 'scale-[.4] opacity-0')}
+          className={cn('block overflow-hidden rounded-[24%]', inside && !inside.has(key) && 'opacity-0')}
           style={{ width: size, height: size }}
         >
           <Face name={letters ?? name} icon={icon} size={size} />

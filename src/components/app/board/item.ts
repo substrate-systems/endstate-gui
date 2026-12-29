@@ -1,9 +1,11 @@
-/** One app, or one group of settings, on the screens that save and set up. */
+import type { LucideIcon } from 'lucide-react';
 
 export type Look =
   | 'plain'
   /** Not part of what happens now. */
   | 'out'
+  /** Turned off by the person. */
+  | 'off'
   /** Waits for a choice. */
   | 'ask'
   /** Waits for a look, because something about it is unusual. */
@@ -18,10 +20,13 @@ export type Look =
   | 'ghost'
   | 'done';
 
+/** One app, or one group of settings, on the screens that save and set up. */
 export interface BoardItem {
   key: string;
   name: string;
   icon?: string;
+  /** The picture for settings of the system, which have no icon. */
+  glyph?: LucideIcon;
   /** What the letters of the tile come from, when that is not the name. */
   letters?: string;
   /** Name and state in words, for a screen reader. */
@@ -33,6 +38,10 @@ export interface BoardItem {
   look: Look;
   /** No app of a person, see `app-part`. */
   part?: boolean;
+  /** What the app is called through all steps, when its name changes: another app can come in its place. */
+  seat?: string;
+  /** What the person chose for it. The tile turns once when that changes. */
+  turn?: string;
   /** The tick in the list, when the person can change it there. */
   tick?: { on: boolean; label: string };
 }

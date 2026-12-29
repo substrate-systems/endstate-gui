@@ -13,8 +13,10 @@ import { fitIcons } from './fit';
 import type { BoardGroup, BoardItem } from './item';
 import { nextApp } from './move-between-apps';
 import { Picture } from './picture';
-import { placesOf, tileKeys, useGlide, type TileShape } from './places';
-import { useRoom } from './room';
+import { placesOf, tileKeys, type TileShape } from './places';
+import { useDrawn, useIsOldRoom, useRoom } from './room';
+import { closeEdge, TileMotion } from './tile-motion';
+import { useFrameMotion } from './frame-motion';
 
 export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
@@ -31,8 +33,14 @@ interface TileProps {
   y: number;
   /** The app only shows: a card has nothing to say yet. */
   still?: boolean;
-  onOpen: (key: string) => void;
+  onOpen?: (key: string) => void;
 }
+
+/** Each event of the engine makes the items anew, and most of them say what they said before. */
+const SAID = ['key', 'name', 'icon', 'letters', 'spoken', 'iconNote', 'look'] as const satisfies ReadonlyArray<keyof BoardItem>;
+const saysTheSame = ({ item, ...is }: TileProps, { item: next, ...will }: TileProps): boolean => (
+  SAID.every((word) => item[word] === next[word]) && (Object.keys(will) as Array<keyof typeof will>).every((prop) => is[prop] === will[prop])
+);
 
 const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, x, y, still, onOpen }: TileProps) {
   return (
@@ -43,12 +51,13 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, x, y, st
       data-look={item.look}
       data-tip={label ? undefined : [item.name, item.iconNote].filter(Boolean).join(' · ')}
       aria-label={item.spoken}
-      aria-haspopup={still ? undefined : 'dialog'}
+      aria-haspopup={still || !onOpen ? undefined : 'dialog'}
+      aria-disabled={(!still && !onOpen) || undefined}
       tabIndex={stop ? 0 : -1}
       disabled={still || (dim && !chosen)}
-      onClick={() => onOpen(item.key)}
+      onClick={onOpen && (() => onOpen(item.key))}
       className={cn(
-        'group/tile absolute left-0 top-0 flex origin-top-left flex-col items-center rounded-[24%] transition-opacity duration-150 motion-reduce:transition-none',
+        'group/tile absolute left-0 top-0 flex origin-top-left flex-col items-center rounded-[24%] transition-opacity duration-touch motion-reduce:transition-none',
         FOCUS,
         label ? 'rounded-2xl' : 'hover:z-10',
         dim && !chosen && 'opacity-20',
@@ -56,20 +65,22 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, x, y, st
       )}
       style={{ width: label ?? size, transform: `translate(${x}px, ${y}px)` }}
     >
-      <span className={cn('block transition-transform duration-150 motion-reduce:transition-none', !label && !still && 'group-hover/tile:scale-[1.14] motion-reduce:group-hover/tile:scale-100')}>
+      <span className={cn('block transition-transform duration-touch motion-reduce:transition-none', !label && !still && 'group-hover/tile:scale-[1.14] motion-reduce:group-hover/tile:scale-100')}>
         <Picture item={item} size={size} chosen={chosen} />
       </span>
-      {label && <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', item.look === 'out' && 'text-muted-foreground')}>{item.name}</span>}
+      {label && <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off') && 'text-muted-foreground')}>{item.name}</span>}
       {label && item.iconNote && <span data-icon-note className="mt-1 line-clamp-2 w-full text-center text-[12px] leading-tight text-muted-foreground [overflow-wrap:anywhere]">{item.iconNote}</span>}
     </button>
   );
-});
+}, saysTheSame);
 
 interface CellProps extends Pick<TileProps, 'item' | 'stop' | 'chosen' | 'onOpen'> {
   onTick?: (key: string) => void;
+  /** Endstate looks again, so no tick takes a press. */
+  busy?: boolean;
 }
 
-const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick }: CellProps) {
+const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick, busy }: CellProps) {
   return (
     <div className="relative min-w-0">
       {/* eslint-disable-next-line react/forbid-elements -- one cell of the app list with its own arrow keys; no primitive has this shape */}
@@ -81,11 +92,11 @@ const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick }: CellProp
         aria-label={item.spoken}
         aria-haspopup="dialog"
         tabIndex={stop ? 0 : -1}
-        onClick={() => onOpen(item.key)}
+        onClick={() => onOpen?.(item.key)}
         className={cn('flex h-full w-full min-w-0 flex-col items-center rounded-2xl px-1.5 pb-2.5 pt-3 transition-colors hover:bg-foreground/[0.06]', FOCUS, chosen && 'bg-foreground/10')}
       >
         <Picture item={item} size={56} />
-        <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', item.look === 'out' && 'text-muted-foreground')}>{item.name}</span>
+        <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off') && 'text-muted-foreground')}>{item.name}</span>
         <span className="mt-1 min-h-[16px] w-full break-words text-center text-[12.5px] leading-tight text-muted-foreground">{item.note}</span>
       </button>
       {item.tick && onTick && (
@@ -95,12 +106,13 @@ const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick }: CellProp
           role="checkbox"
           aria-checked={item.tick.on}
           aria-label={item.tick.label}
+          aria-disabled={busy || undefined}
           data-tick={item.key}
           tabIndex={stop ? 0 : -1}
           onClick={() => onTick(item.key)}
           className={cn(
             // Larger than the drawn circle, so that a finger or an unsteady pointer hits it.
-            'absolute left-1/2 top-0.5 ml-3.5 flex h-7 w-7 items-center justify-center rounded-full',
+            'absolute left-1/2 top-0.5 ml-3.5 flex h-7 w-7 items-center justify-center rounded-full aria-disabled:opacity-50',
             FOCUS,
           )}
         >
@@ -120,7 +132,9 @@ function NameTip({ area }: { area: HTMLElement | null }) {
     if (!area) return;
     const show = (event: Event) => {
       const tile = (event.target as HTMLElement).closest<HTMLElement>('[data-tip]');
-      if (!tile) return setTip(null);
+      // The apps can move below a pointer that rests. Nobody asked for a name then.
+      const rests = event instanceof MouseEvent && event.movementX === 0 && event.movementY === 0;
+      if (!tile || rests) return setTip(null);
       const rect = tile.getBoundingClientRect();
       setTip({ name: tile.dataset.tip!, x: rect.left + rect.width / 2, y: rect.top });
     };
@@ -154,7 +168,7 @@ interface AreaProps {
   openKey: string | null;
   className?: string;
   scrollHeight?: number | null;
-  /** The height of a frame that shows all of its apps. It changes slowly. */
+  /** The height of a frame that shows all of its apps. */
   height?: number;
   /** The most that a frame may take which is as high as its apps. It does not shrink again while a person searches. */
   atMost?: number;
@@ -176,12 +190,9 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
   const [at, setAt] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [highest, setHighest] = useState(0);
-  /** The first height comes before the page knows its room, so a new frame takes its place at once. */
-  const [isPlaced, setPlaced] = useState(false);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setPlaced(true));
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  const { frame, edge } = useFrameMotion();
+  /** Only a frame that hides some of its apps cuts them off. In the others an app can pass over the edge on its way. */
+  const cuts = !!(scrollHeight || atMost);
   const stop = reachable.some((item) => item.key === at) ? at! : reachable[0]?.key;
 
   const tiles = useCallback(
@@ -203,6 +214,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
   const lit = shown && [...shown].join('\n');
   useLayoutEffect(() => {
     if (lit === null || !scroller) return;
+    closeEdge(scroller);
     const keys = new Set(lit.split('\n'));
     const area = scroller.getBoundingClientRect();
     const found = tiles().filter((tile) => keys.has(tile.dataset.app!)).map((tile) => tile.getBoundingClientRect());
@@ -213,6 +225,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
   // Only the area moves, never the page.
   useLayoutEffect(() => {
     if (!follow || !scroller) return;
+    closeEdge(scroller);
     const tile = Array.from(scroller.querySelectorAll<HTMLElement>('[data-app]')).find(({ dataset }) => dataset.app === follow)?.getBoundingClientRect();
     const area = scroller.getBoundingClientRect();
     if (tile && (tile.top < area.top || tile.bottom > area.bottom)) scroller.scrollBy({ top: tile.top - area.top - area.height / 2, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
@@ -241,6 +254,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
 
   const showMore = () => {
     if (!scroller) return;
+    closeEdge(scroller);
     const edge = scroller.getBoundingClientRect().bottom;
     // The first app that is not wholly in sight. It is the next stop of the Tab key.
     const next = tiles().find((tile) => tile.getBoundingClientRect().bottom > edge);
@@ -252,40 +266,43 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
   };
 
   return (
-    <div className={cn('relative w-full overflow-hidden rounded-[20px] border-2 border-tone/30 bg-tone/[0.045] lg:rounded-[26px]', className)}>
-      <div
-        ref={setScroller}
-        role="group"
-        aria-label="Apps"
-        aria-hidden={(still && !readable) || undefined}
-        onKeyDown={onKeyDown}
-        onScroll={measure}
-        onFocus={(event) => {
-          const { app, tick } = (event.target as HTMLElement).dataset;
-          const key = app ?? tick;
-          focused.current = key === undefined ? null : { kind: app === undefined ? 'tick' : 'app', key, at: reachable.findIndex((item) => item.key === key) };
-          if (key !== undefined) setAt(key);
-        }}
-        // Blur to nothing is what a moved element does. Blur to another control is the person.
-        onBlur={(event) => { if (event.relatedTarget) focused.current = null; }}
-        className={cn('overflow-x-hidden', scrollHeight || atMost ? 'overflow-y-auto' : 'overflow-hidden', !atMost && isPlaced && 'transition-[height] duration-[450ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none')}
-        style={atMost ? { maxHeight: atMost, minHeight: Math.min(highest, atMost) } : { height: scrollHeight ?? height }}
-      >
-        {children({ stop })}
-      </div>
-      <NameTip area={scroller} />
-      {more && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-16 items-end justify-center bg-gradient-to-t from-background to-transparent pb-3">
-          {!still && <Pill
-            ref={moreButton}
-            onClick={showMore}
-            className="pointer-events-auto h-[30px] border-tone/60 bg-popover px-3.5 text-[13px] font-medium text-popover-foreground hover:bg-secondary"
-          >
-            More below
-            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-          </Pill>}
+    <div ref={frame} data-frame className={cn('relative w-full rounded-[20px] p-0.5 lg:rounded-[26px]', className)}>
+      <div ref={edge} aria-hidden="true" className="pointer-events-none absolute inset-0 origin-top rounded-[inherit] border-2 border-tone/30 bg-tone/[0.045]" />
+      <div className={cn('relative rounded-[18px] lg:rounded-[24px]', cuts && 'overflow-hidden')}>
+        <div
+          ref={setScroller}
+          role="group"
+          aria-label="Apps"
+          aria-hidden={(still && !readable) || undefined}
+          onKeyDown={onKeyDown}
+          onScroll={measure}
+          onFocus={(event) => {
+            const { app, tick } = (event.target as HTMLElement).dataset;
+            const key = app ?? tick;
+            focused.current = key === undefined ? null : { kind: app === undefined ? 'tick' : 'app', key, at: reachable.findIndex((item) => item.key === key) };
+            if (key !== undefined) setAt(key);
+          }}
+          // Blur to nothing is what a moved element does. Blur to another control is the person.
+          onBlur={(event) => { if (event.relatedTarget) focused.current = null; }}
+          className={cuts ? 'overflow-y-auto overflow-x-hidden' : 'flow-root'}
+          style={atMost ? { maxHeight: atMost, minHeight: Math.min(highest, atMost) } : { height: scrollHeight ?? height }}
+        >
+          {children({ stop })}
         </div>
-      )}
+        <NameTip area={scroller} />
+        {more && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-16 items-end justify-center bg-gradient-to-t from-background to-transparent pb-3">
+            {!still && <Pill
+              ref={moreButton}
+              onClick={showMore}
+              className="pointer-events-auto h-[30px] border-tone/60 bg-popover px-3.5 text-[13px] font-medium text-popover-foreground hover:bg-secondary"
+            >
+              More below
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            </Pill>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -295,7 +312,8 @@ interface AppsProps {
   /** The keys that the filter and the search let through, or null for all. */
   shown: ReadonlySet<string> | null;
   openKey: string | null;
-  onOpen: (key: string) => void;
+  /** Absent where an app only shows. */
+  onOpen?: (key: string) => void;
   /** The apps only show, and this many have a place. It is more than there are while others can still come. */
   slots?: number;
   /** All of them are in sight, however small. */
@@ -305,6 +323,8 @@ interface AppsProps {
   readable?: boolean;
   /** The room of the frame, when it is not what the page has left. */
   height?: number;
+  /** The frame is never lower than this. */
+  atLeast?: number;
 }
 
 /** So few apps get their names below the icons: two rows, or one in a small window. */
@@ -315,8 +335,14 @@ const LABEL = 104;
 const NAME_HEIGHT = 45;
 const NOTE_HEIGHT = 34;
 
+/** So few apps that each one has its name in sight, and nobody has to search. */
+export const isFew = (count: number, small: boolean): boolean => count <= (small ? NAMED_SMALL : NAMED);
+
 interface TrayInput {
+  /** What each app is called through all steps. */
   names: readonly string[];
+  looks?: ReadonlyArray<string | undefined>;
+  turns?: ReadonlyArray<string | undefined>;
   /** The apps only show, and this many have a place. */
   slots?: number;
   dense?: boolean;
@@ -326,11 +352,17 @@ interface TrayInput {
   hasNotes?: boolean;
 }
 
-/** How large each tile is, where it stands, and how high the frame around them is. Tiles that get another place move there. */
-export function useTray({ names, slots, dense, room, hasNotes = false }: TrayInput) {
-  const { width, height: free, small } = useRoom();
+/** The frame is never lower than this, and the apps stand in its middle. */
+const atLeastSo = <T extends { height: number }>(box: T, frame: number | undefined, least: number): { box: T & { marginBlock?: number }; frame: number | undefined } => (
+  frame === undefined || frame >= least ? { box, frame } : { box: { ...box, marginBlock: (least - box.height) / 2 }, frame: least }
+);
+
+/** How large each tile is, where it stands, and how high the frame around them is. `motion` stands after the tiles, and moves them. */
+export function useTray({ names, looks, turns, slots, dense, room, hasNotes = false }: TrayInput) {
+  const { width, height: free, small, page } = useRoom();
+  const isOld = useIsOldRoom();
   const height = room ?? free;
-  const named = slots === undefined && names.length <= (small ? NAMED_SMALL : NAMED);
+  const named = slots === undefined && isFew(names.length, small);
   const above = small ? 16 : 22;
   // The frame and the space inside it.
   const inside = height - (small ? 36 : 48);
@@ -342,9 +374,9 @@ export function useTray({ names, slots, dense, room, hasNotes = false }: TrayInp
   const tray = placesOf(names.length, shape, slots);
   const keys = useMemo(() => tileKeys(names), [names]);
   const area = useRef<HTMLDivElement>(null);
-  useGlide(area, keys, tray.places, shape);
   return {
     size, keys, area, places: tray.places,
+    motion: <TileMotion area={area} keys={keys} places={tray.places} shape={shape} looks={looks} turns={turns} isReady={page > 0} isOld={isOld} />,
     /** How wide the name below each icon may be, or nothing without names. */
     label: named ? LABEL : undefined,
     box: { width: tray.width, height: tray.height, marginBlock: above },
@@ -352,10 +384,15 @@ export function useTray({ names, slots, dense, room, hasNotes = false }: TrayInp
   };
 }
 
-export function AppIcons({ items, shown, openKey, onOpen, slots, dense, follow, readable, height }: AppsProps) {
+export function AppIcons(props: AppsProps) {
+  return useDrawn(<Icons {...props} />, <Icons {...props} items={[]} />);
+}
+
+function Icons({ items, shown, openKey, onOpen, slots, dense, follow, readable, height, atLeast = 0 }: AppsProps) {
   const still = slots !== undefined;
-  const names = useMemo(() => items.map(({ name }) => name), [items]);
-  const { size, keys, area, places, label, box, frame } = useTray({ names, slots, dense, room: height, hasNotes: items.some(({ iconNote }) => iconNote) });
+  const names = useMemo(() => items.map(({ seat, name }) => seat ?? name), [items]);
+  const { size, keys, area, places, label, box, frame, motion } = useTray({ names, looks: items.map(({ look }) => look), turns: items.map(({ turn }) => turn), slots, dense, room: height, hasNotes: items.some(({ iconNote }) => iconNote) });
+  const kept = atLeastSo(box, frame.height, atLeast);
 
   return (
     <AppArea
@@ -366,9 +403,10 @@ export function AppIcons({ items, shown, openKey, onOpen, slots, dense, follow, 
       follow={follow}
       readable={readable}
       {...frame}
+      height={kept.frame}
     >
       {({ stop }) => (
-        <div ref={area} className="relative mx-auto" style={box}>
+        <div ref={area} className="relative mx-auto" style={kept.box}>
           {items.map((item, i) => (
             <Tile
               key={keys[i]}
@@ -384,6 +422,7 @@ export function AppIcons({ items, shown, openKey, onOpen, slots, dense, follow, 
               onOpen={onOpen}
             />
           ))}
+          {motion}
         </div>
       )}
     </AppArea>
@@ -395,9 +434,10 @@ interface AppListProps {
   openKey: string | null;
   onOpen: (key: string) => void;
   onTick?: (key: string) => void;
+  busy?: boolean;
 }
 
-export function AppList({ groups, openKey, onOpen, onTick }: AppListProps) {
+export function AppList({ groups, openKey, onOpen, onTick, busy }: AppListProps) {
   const { height } = useRoom();
   return (
     <AppArea reachable={groups.flatMap((group) => group.items)} openKey={openKey} atMost={height - 4}>
@@ -408,11 +448,11 @@ export function AppList({ groups, openKey, onOpen, onTick }: AppListProps) {
               <div className="mb-1 flex min-h-8 items-center justify-between gap-3 px-1.5">
                 <h2 className="text-[15px] font-semibold tabular-nums">{group.title}</h2>
                 {group.all && (
-                  <Button variant="ghost" size="sm" className="h-8 text-muted-foreground" onClick={group.all.onPress}>{group.all.label}</Button>
+                  <Button variant="ghost" size="sm" className="h-8 text-muted-foreground" onClick={(event) => { if (event.detail < 2) group.all!.onPress(); }}>{group.all.label}</Button>
                 )}
               </div>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5">
-                {group.items.map((item) => <Cell key={item.key} item={item} stop={item.key === stop} chosen={item.key === openKey} onOpen={onOpen} onTick={onTick} />)}
+                {group.items.map((item) => <Cell key={item.key} item={item} stop={item.key === stop} chosen={item.key === openKey} onOpen={onOpen} onTick={onTick} busy={busy} />)}
               </div>
             </section>
           ))}
