@@ -1,0 +1,76 @@
+name: mac-trial
+
+# A trial on a branch: builds the app for macOS without signing, starts it and takes a picture.
+on:
+  push:
+    branches: [build/mac-trial]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-start:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read ENGINE_VERSION
+        id: engine
+        run: echo "version=$(tr -d '[:space:]' < ENGINE_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: substrate-systems/endstate
+          ref: v${{ steps.engine.outputs.version }}
+          path: endstate
+          fetch-depth: 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - run: npm ci
+      - name: Download and verify the pinned engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run engine:refresh
+      - name: Stage the engine resources
+        run: npm run engine:stage
+      - name: Build
+        run: npm run tauri build -- --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}'
+      - name: What was built
+        if: always()
+        run: |
+          sw_vers; uname -m
+          find src-tauri/target/release/bundle -maxdepth 4 | head -40
+          ls -la src-tauri/target/release/bundle/macos/Endstate.app/Contents/MacOS || true
+          codesign -dv --verbose=2 src-tauri/target/release/bundle/macos/Endstate.app 2>&1 || true
+      - name: Start it as a person does, and look
+        run: |
+          mkdir -p shots
+          cp -R src-tauri/target/release/bundle/macos/Endstate.app /Applications/
+          open /Applications/Endstate.app
+          for i in 5 15 30; do
+            sleep $((i > 5 ? 12 : 5))
+            screencapture -x "shots/start-$i.png" || true
+          done
+          pgrep -lf Endstate || true
+          osascript -e 'tell application "System Events" to get {name, position, size} of windows of (first process whose name contains "ndstate")' || true
+          osascript -e 'tell application "System Events" to tell (first process whose name contains "ndstate") to get entire contents of window 1' 2>&1 | head -c 6000 || true
+          /Applications/Endstate.app/Contents/MacOS/endstate capabilities --json 2>&1 | head -c 1500 || true
+          log show --last 3m --style compact --predicate 'process CONTAINS[c] "endstate"' 2>/dev/null | tail -40 || true
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: mac-trial-${{ matrix.os }}
+          path: |
+            shots
+            src-tauri/target/release/bundle/dmg/*.dmg
+          retention-days: 5
