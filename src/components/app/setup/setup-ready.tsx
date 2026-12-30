@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useState, type ReactNode } from 'react';
+import { memo, useDeferredValue, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ApplyAction, CommandWarning, DestinationChoice, DestinationChoices, EndstateError, RestoreEntryRow, SaveUnread, StayingItem } from '@/types';
 import { BackendSetupNotice, oneTimePart } from '@/components/app/backend-setup-notice';
@@ -72,6 +72,9 @@ interface SetupReadyProps extends SettingsActions, Pick<SetupBoardProps, 'busy' 
   news?: string;
   /** This run can ask for the one-time setup. */
   asksForSetup: boolean;
+  /** The one-time setup that the person said yes to, by what the engine says of it. Another one is another question. */
+  setsUp: string | null;
+  onSetUp: (what: string) => void;
   /** What the engine waits for before it looks again. */
   waitsFor?: string | null;
   /** No run can start now. */
@@ -353,21 +356,16 @@ const Said = ({ children }: { children: ReactNode }) => <div className="mx-auto 
 
 /**
  * The setup before it does anything, from what the engine says and what the person chose. While Endstate looks and
- * installs, the same board shows how far it is, so that no app leaves its place. A run that stopped is still a part of it,
- * so that the answer to the one-time setup holds.
+ * installs, the same board shows how far it is, so that no app leaves its place. A run that stopped is still a part of it.
  */
 export function SetupReady(props: SetupReadyProps | { work: BoardWork } | { stopped: SetupStoppedProps }) {
   // The page after the look is built in small parts, and the look stays on the screen until all of it is there.
   const last = useDeferredValue(props);
   const isBuilt = 'work' in props || !('work' in last) || last.work.step !== 'looking';
-  // The one-time setup that the person said yes to, by what the engine says of it. Another one is another question.
-  const [setsUp, setSetsUp] = useState<string | null>(null);
-  return <ReadyBoard {...(isBuilt ? props : last)} setsUp={setsUp} onSetUp={setSetsUp} />;
+  return <ReadyBoard {...(isBuilt ? props : last)} />;
 }
 
-interface OneTimeChoice { setsUp: string | null; onSetUp: (what: string) => void }
-
-const ReadyBoard = memo(function ReadyBoard(props: (SetupReadyProps | { work: BoardWork } | { stopped: SetupStoppedProps }) & OneTimeChoice) {
+const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: BoardWork } | { stopped: SetupStoppedProps }) {
   if ('stopped' in props) return <SetupStopped {...props.stopped} />;
   if ('work' in props) return <SetupBoard work={props.work} rows={[]} sub={null} system="" parts={[]} onWalk={() => {}} onChoices={() => {}} />;
   const { from, saveName, system, screen, answer, choices, news, blocked, busy, waitsFor, onStart, onLookAgain } = props;

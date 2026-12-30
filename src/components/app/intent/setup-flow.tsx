@@ -398,6 +398,10 @@ export function SetupFlow({
   // The step of the choices before a run, and what the person picked there. One look covers all of them.
   const [step, setStep] = useState<'board' | 'replace' | 'licence' | 'list' | 'leaving'>('board');
   const [picks, setPicks] = useState<ReadonlyMap<string, string>>(new Map());
+  /** The one-time setup that the person said yes to. It holds also while they answer other questions, until a run ends or they leave this setup. */
+  const [setsUp, setSetsUp] = useState<string | null>(null);
+  const isBeforeResult = phase === 'previewing' || phase === 'preview-done' || phase === 'applying' || phase === 'error';
+  useEffect(() => { if (!isBeforeResult) setSetsUp(null); }, [isBeforeResult]);
   // The list of one count that stands in the place of the board, and how to leave it.
   const [leaveTopic, setLeaveTopic] = useState<(() => void) | null>(null);
   const onTopic = useCallback((leave: (() => void) | null) => setLeaveTopic(() => leave), []);
@@ -483,6 +487,7 @@ export function SetupFlow({
     setBehind(null);
     setStep('board');
     setPicks(new Map());
+    setSetsUp(null);
     setPhase('browse');
   }, [leaveLook]);
 
@@ -1052,6 +1057,8 @@ export function SetupFlow({
         busy={phase === 'previewing'}
         waitsFor={waitsFor}
         asksForSetup={shown.backendSetup.state === 'can-set-up' && !dryRun}
+        setsUp={setsUp}
+        onSetUp={setSetsUp}
         blocked={isBlocked}
         onStart={(answer) => void handleApply(answer)}
         onLookAgain={() => void checkAgain()}

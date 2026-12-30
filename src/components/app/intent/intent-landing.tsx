@@ -141,7 +141,7 @@ export function IntentLanding({
       title: at && !Number.isNaN(Date.parse(at)) ? `Checked on ${onDay(at)}` : undefined,
       act: act && onNoticeAct && { label: NOTICE_ACTIONS[act], onPress: () => onNoticeAct(act) },
     })),
-    ...(update ? [{ id: 'own-update', text: update.text, warns: update.warns, act: update.press ? { label: update.press, onPress: ownUpdate.onPress } : undefined }] : []),
+    ...(update ? [{ id: 'own-update', text: update.text, title: update.title, warns: update.warns, act: update.press ? { label: update.press, onPress: ownUpdate.onPress } : undefined }] : []),
   ];
 
   return (

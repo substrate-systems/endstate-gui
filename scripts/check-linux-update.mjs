@@ -138,21 +138,28 @@ async function closeDriver() {
   driver = undefined;
 }
 
+// What the start screen says of the new version: the words of the line with their button, and the version, which a person
+// sees who points at the line.
+const offerLine = session => session.read(`
+  const line = document.querySelector('[data-testid=start-line-own-update]');
+  return line?.getClientRects().length ? { says: line.innerText.replace(/\\s+/g, ' ').trim(), title: line.title } : null;`);
+
 // Starts N and waits for the offer of N+1 with this one button.
 async function offerOf(label, notOffered) {
   const session = await launch();
   const reported = await session.invoke('plugin:app|version');
   if (reported !== from) fail(`the launched app reports version ${reported}, not ${from}`);
   const button = await waitUntil(`the "${label}" button`, () => session.button(label), { timeoutMs: 120_000 });
-  const offer = await session.pageText();
-  if (!offer.includes(`Endstate ${to} is available`)) fail(`the update offer does not name ${to}: ${offer.slice(0, 300)}`);
+  const offer = await offerLine(session);
+  if (offer?.says !== `A new version of Endstate is ready ${label}`) fail(`the start screen does not offer the update with "${label}": ${offer?.says ?? (await session.pageText()).slice(0, 300)}`);
+  if (offer.title !== `Version ${to}`) fail(`the update offer does not name ${to}: ${offer.title || 'it names no version'}`);
   if (await session.button(notOffered)) fail(`the app also offers "${notOffered}"`);
   return { session, button };
 }
 
-// The offer is a toast that slides in, and WebKit refuses a click on it as "not interactable" until it settles.
+// The offer is a line that slides in, and WebKit refuses a click on it as "not interactable" until it settles.
 // Retry only that refusal, and return any other error: a restart ends the WebDriver session, so a click on
-// "Install and restart" can end in an error that is not a failure.
+// "Restart to update" can end in an error that is not a failure.
 async function press({ session, button }) {
   let clickError = null;
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -165,7 +172,7 @@ async function press({ session, button }) {
 
 async function offersOnlyTheDownload() {
   step(`launch ${from} and wait for it to offer ${to} as a download`);
-  const offer = await offerOf('Download', 'Install and restart');
+  const offer = await offerOf('Download', 'Restart to update');
   const pids = processesNamed(APP);
   if (pids.length === 0) fail('no running app process');
 
@@ -193,7 +200,7 @@ async function updatesItself() {
   const folder = dirname(resolve(binary));
   chmodSync(folder, 0o555);
   try {
-    await offerOf('Download', 'Install and restart');
+    await offerOf('Download', 'Restart to update');
     await closeDriver();
     await stopApps();
   } finally {
@@ -201,14 +208,14 @@ async function updatesItself() {
   }
 
   step(`launch ${from} in a folder of its own and wait for it to offer the install`);
-  const offer = await offerOf('Install and restart', 'Download');
+  const offer = await offerOf('Restart to update', 'Download');
   const { session } = offer;
   const oldPids = processesNamed(APP);
   if (oldPids.length === 0) fail('no running app process to update');
   const oldImage = await runningImage(oldPids[0]);
   if (oldImage.sha256 !== fromSha256) fail(`the running app is not the ${from} executable`);
 
-  step('install and restart');
+  step('press Restart to update');
   const clickError = await press(offer);
   if (clickError) console.error(`the click ended with: ${clickError.message}`);
   let relaunched;

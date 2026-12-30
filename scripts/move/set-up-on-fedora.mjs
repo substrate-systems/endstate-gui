@@ -13,13 +13,13 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { AppSession, sleep, startDriver, waitUntil } from '../linux-webdriver.mjs';
+import { AppSession, sleep, startDriver } from '../linux-webdriver.mjs';
 import {
-  againProblems, Checks, failedProblems, fileProblems, groupProblems, installedTwice, installProblems, labelProblems, menuCommand, menuProblems,
-  openedBy, questionProblems, readPlan, resultProblems, rowsOf, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
+  againProblems, askedAgainProblems, Checks, failedProblems, fileProblems, groupProblems, installedTwice, installProblems, labelProblems, menuCommand, menuProblems,
+  oneTimeProblems, openedBy, questionProblems, readPlan, resultProblems, rowsOf, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
 } from './checks.mjs';
 import {
-  answerQuestions, installButton, isOn, keepEvidence, lookedAgain, MINUTE, namesOf, openSave, press, pressTestId, readList, readSettings, runSetup, titleOf, undo,
+  agreeToOneTime, answerQuestions, installButton, installLabel, isOn, keepEvidence, lookedAgain, MINUTE, namesOf, oneTimeQuestion, openSave, press, pressTestId, readList, readSettings, runSetup, titleOf, undo,
 } from './screens.mjs';
 
 const { values: options } = parseArgs({ options: { save: { type: 'string' }, out: { type: 'string' }, plan: { type: 'string' } } });
@@ -138,8 +138,16 @@ try {
   console.log(`    the screen: ${before.words}`);
   checks.report('every program stands in one group, and each that does not come says why', problemsOf(before, 'before'));
   if (programs) checks.report('the rows say what the person has to know', wordProblems(rowsOf(before.groups), programs, 'says'));
-  const hasSettings = (await isOn(session, BRING)) !== null;
-  if (hasSettings || programs) checks.report('the settings are off before the person turns them on', (await isOn(session, BRING)) === false ? [] : ['the switch for the settings is on, or not there']);
+
+  checks.step('say yes to the one-time setup');
+  // Settings whose program waits for it have their switch after the yes.
+  const offBefore = (await isOn(session, BRING)) !== true;
+  const question = await oneTimeQuestion(session);
+  if (question || programs) checks.report('the app asks for the one-time setup, and says what it is for', oneTimeProblems({ question, agreed: question && await agreeToOneTime(session), rows: rowsOf(before.groups) }));
+  else checks.skip('the one-time setup', 'the app does not ask for it');
+  const settingsOn = await isOn(session, BRING);
+  const hasSettings = settingsOn !== null;
+  if (hasSettings || programs) checks.report('the settings are off before the person turns them on', offBefore && settingsOn === false ? [] : ['the switch for the settings is on, or not there']);
 
   checks.step('answer the questions');
   const asked = [];
@@ -156,6 +164,7 @@ try {
   else checks.skip('the questions', 'the app put none');
   const chosen = await readList(session, IN_SETUP);
   console.log(`    the screen: ${chosen.words}`);
+  if (question) checks.report('one yes to the one-time setup is for every program', askedAgainProblems(await oneTimeQuestion(session), rowsOf(chosen.groups)));
   if (programs) checks.report('a counterpart for the administrator says what to do', wordProblems(rowsOf(chosen.groups), programs, 'saysAfterChoice'));
 
   checks.step('turn the settings on');
@@ -168,7 +177,7 @@ try {
   }
 
   checks.step('install');
-  const label = await session.text(await waitUntil('the button that installs', () => installButton(session)));
+  const label = await installLabel(session);
   console.log(`    the button: ${label}`);
   if (programs) checks.report('the button counts what the person said yes to', labelProblems(label, programs));
   await runSetup(session);

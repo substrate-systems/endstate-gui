@@ -95,6 +95,12 @@ export async function openSave(session, card = null) {
 // The button that installs, or null when there is nothing to do.
 export const installButton = (session) => session.findBy(`${HELPERS} return all('[data-testid=setup-flow-apply]').find(free) ?? null;`);
 
+// What it says. The driver gives no words of a button that still fades in.
+export const installLabel = (session) => waitUntil('the words of the button that installs', async () => {
+  const button = await installButton(session);
+  return button && session.text(button);
+});
+
 // The apps with their counts, and each count with its page: the title, and each app with all that its row says. `spoken` is
 // its name and where it stands for a screen reader.
 export async function readList(session, label) {
@@ -148,6 +154,22 @@ export async function readSettings(session) {
   await session.press('\uE00C');
   await waitUntil('the dialog to close', async () => (await namesOf(session, '[role=dialog]')).length === 0);
   return rows;
+}
+
+const ONE_TIME = '[aria-label="One-time setup"]';
+const oneTimeText = (session, selector) => session.read(`${HELPERS} return flat(all(arguments[0])[0]?.innerText);`, selector);
+
+// The question about the one-time setup of a package manager: its words with the names of its buttons, or null when the
+// app does not ask.
+export async function oneTimeQuestion(session) {
+  const ways = await namesOf(session, `section${ONE_TIME} button`);
+  return ways.includes('Set it up') ? { says: await oneTimeText(session, `section${ONE_TIME}`), ways } : null;
+}
+
+// Says yes to that question. Returns what the page then says that the run will ask for.
+export async function agreeToOneTime(session) {
+  await press(session, 'Set it up', { selector: `section${ONE_TIME} button` });
+  return waitUntil('the line about the one-time setup', async () => !(await oneTimeQuestion(session)) && oneTimeText(session, `[data-part]${ONE_TIME}`));
 }
 
 const QUESTION = /^(?:What should replace|Install part of|Install|Use .+ instead of|Is this the) (.+?)(?: that you had)?\?$/;

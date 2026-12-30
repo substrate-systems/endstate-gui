@@ -57,9 +57,10 @@ export class Checks {
 
 const REPLACE = 'Need a replacement';
 const YOURSELF = 'Get these yourself';
+const ONE_TIME = 'Need the one-time setup';
 
 // The groups in which a program needs no words of its own: the title says all.
-const NEEDS_NO_WORDS = new Set(['Ready to install', 'Already here', 'Installed', 'Turned off']);
+const NEEDS_NO_WORDS = new Set(['Ready to install', ONE_TIME, 'Already here', 'Installed', 'Turned off']);
 
 // Reads a plan, and stops at one with a gap. A field that is not there would switch its check off without a word.
 export function readPlan(text) {
@@ -138,6 +139,27 @@ export function wordProblems(rows, programs, at) {
       .map((words) => `the row of ${program.winget} does not say "${words}". It says: ${row ? row.says || 'nothing' : 'no such row'}`);
   });
 }
+
+// `question`: what the app asks before the one-time setup of a package manager, as `{ says, ways }`, or null. `agreed`: what
+// it says after the yes. `rows`: the list before the yes.
+export function oneTimeProblems({ question, agreed, rows }) {
+  const count = rows.filter(({ group }) => group === ONE_TIME).length;
+  if (count === 0) return ['no program waits for the one-time setup'];
+  if (!question) return [`${count} need the one-time setup, and the app does not ask for it`];
+  const [comes, needs, leave] = count === 1 ? ['1 app comes from it', '1 of these apps needs it', 'Leave that app out'] : [`${count} apps come from it`, `${count} of these apps need it`, 'Leave these apps out'];
+  return [
+    ...[comes, 'password'].filter((words) => !question.says.includes(words)).map((words) => `the question about the one-time setup does not say "${words}". It says: ${question.says}`),
+    ...(question.ways.includes(leave) ? [] : [`the question about the one-time setup has no "${leave}". It has: ${question.ways.join(', ')}`]),
+    ...[needs, 'password'].filter((words) => !agreed?.includes(words)).map((words) => `after the yes to the one-time setup the page does not say "${words}". It says: ${agreed || 'nothing'}`),
+  ];
+}
+
+// `rows`: the list after the yes and after every choice. The person answers it once for all of them.
+export const askedAgainProblems = (question, rows) => [
+  ...(rows.length === 0 ? ['the screen shows no program'] : []),
+  ...(question ? ['the app asks for the one-time setup again'] : []),
+  ...rows.filter(({ group }) => group === ONE_TIME).map(({ name }) => `${name} waits for the one-time setup after the yes to it`),
+];
 
 // `asked`: every question that the app put, as `{ name, licence, marked, says }`: the program, whether it was about its
 // licence, what was marked before the person did anything, and the words of the option that the person took.

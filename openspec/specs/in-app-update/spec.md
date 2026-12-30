@@ -12,6 +12,7 @@ The GUI SHALL check for updates exactly once per app launch when running in the 
 
 - **WHEN** the app starts in the Tauri desktop runtime and an update is available from the configured endpoint
 - **THEN** the start screen SHALL have a line "A new version of Endstate is ready" with the button "Restart to update"
+- **AND** the tooltip of the line SHALL name the new version
 - **AND** no toast SHALL be shown
 
 #### Scenario: Tauri launch with no available update

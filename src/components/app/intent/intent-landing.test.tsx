@@ -135,15 +135,16 @@ describe('the lines below the doors', () => {
 
   it('home-update: says that a new version of Endstate is there, after the lines about the save, and its button starts the update', async () => {
     const onPress = vi.fn();
-    renderLanding({ notices, ownUpdate: { update: { at: 'found', installs: true }, onPress } });
+    renderLanding({ notices, ownUpdate: { update: { at: 'found', version: '9.9.9', installs: true }, onPress } });
     expect(within(screen.getByTestId('start-lines')).getAllByRole('listitem')[2]).toBe(line('own-update'));
     expect(line('own-update')).toHaveTextContent('A new version of Endstate is ready');
+    expect(line('own-update')).toHaveAttribute('title', 'Version 9.9.9');
     await userEvent.click(screen.getByRole('button', { name: 'Restart to update' }));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    [{ at: 'found', installs: false }, 'A new version of Endstate is ready', 'Download'],
+    [{ at: 'found', version: '9.9.9', installs: false }, 'A new version of Endstate is ready', 'Download'],
     [{ at: 'downloading', done: 0, of: 0 }, 'Downloading the new version of Endstate: 0.0 MB', null],
     [{ at: 'downloading', done: 19_922_944, of: 62_914_560 }, 'Downloading the new version of Endstate: 19.0 of 60.0 MB', null],
     [{ at: 'installing' }, 'Installing the new version of Endstate', null],

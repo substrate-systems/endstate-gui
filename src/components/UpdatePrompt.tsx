@@ -89,7 +89,7 @@ async function downloadAndInstall(update: AvailableUpdate): Promise<void> {
 /** Installs what is downloaded. On Windows the installer ends the app at once, so the question comes before it. */
 async function installAndRestart(update: AvailableUpdate): Promise<void> {
   if (!await mayLeave('restart')) {
-    say({ at: 'found', installs: true }, () => void installAndRestart(update));
+    say({ at: 'found', version: update.version, installs: true }, () => void installAndRestart(update));
     return;
   }
   say({ at: 'installing' });
@@ -154,7 +154,7 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
     if (update) {
       isAsked = manual;
       const installs = support === 'install';
-      say({ at: 'found', installs }, installs ? () => void downloadAndInstall(update) : openReleasePage);
+      say({ at: 'found', version: update.version, installs }, installs ? () => void downloadAndInstall(update) : openReleasePage);
     } else if (manual) {
       toast.success('Endstate is up to date');
     }

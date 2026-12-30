@@ -56,6 +56,7 @@ The screen SHALL put each app into one group: ready, not checked, already here, 
 - **WHEN** the person has not answered yet
 - **THEN** the apps that need it are in "need the one-time setup", and the button does not count them
 - **AND** after "Set it up" they are ready, and after "Leave these apps out" they are turned off
+- **AND** the yes holds while the person answers the other questions, and until a run ends or the person leaves this setup
 
 #### Scenario: A run only looks for an app
 - **GIVEN** an app that the person gets themselves, with a place on a network

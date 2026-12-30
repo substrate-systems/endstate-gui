@@ -109,7 +109,7 @@ describe('A new version', () => {
   it('home-update: is a line on the start screen after the check at launch, and no toast', async () => {
     mocks.check.mockResolvedValue(anUpdate());
     render(<UpdatePrompt />);
-    await vi.waitFor(() => expect(line()).toMatchObject({ text: 'A new version of Endstate is ready', press: 'Restart to update' }));
+    await vi.waitFor(() => expect(line()).toMatchObject({ text: 'A new version of Endstate is ready', title: 'Version 9.9.9', press: 'Restart to update' }));
     expect(mocks.toast).not.toHaveBeenCalled();
   });
 
