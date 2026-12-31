@@ -65,7 +65,7 @@ export const knowsEnd = (status: string): boolean => ['updated', 'present', 'ski
 export type Outcome = 'restart' | 'updated' | 'present' | 'unknown' | 'not_started' | 'refused' | 'failed';
 
 /** Each outcome follows from the words of the engine alone. The texts of the versions are only for the screen. */
-export function outcomeOf({ status, reason, rebootRequired, newVersionPresent }: Pick<RunApp, 'status' | 'reason' | 'rebootRequired' | 'newVersionPresent'>): Outcome {
+export function outcomeOf({ status, reason, rebootRequired, newVersionPresent }: Pick<RunApp, 'status' | 'reason'> & Partial<Pick<RunApp, 'rebootRequired' | 'newVersionPresent'>>): Outcome {
   if (status === 'updated') return rebootRequired ? 'restart' : 'updated';
   if (status === 'present') return 'present';
   if (newVersionPresent) return 'unknown';
