@@ -271,7 +271,7 @@ describe('what a run of a setup gets', () => {
     });
     const user = await openSetup(App);
     expect(screen.getByText('Bring back the settings of 1 app')).toBeVisible();
-    expect(screen.getByText(/can’t come along\. “See the settings” says why$/)).toBeVisible();
+    expect(screen.getByText(/1 other can’t come along$/)).toBeVisible();
     await switchSettingsOn(user);
     expect(await settingsTicks(user, 'Clock')).toEqual(['none']);
     await inSettings(user, (dialog) => expect(within(dialog).getByTestId('config-module-selector-desktop')).toHaveTextContent(/Clock.+/));

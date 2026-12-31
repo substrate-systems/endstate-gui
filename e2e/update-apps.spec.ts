@@ -40,7 +40,7 @@ test('picks two apps and updates them with the keyboard alone', async ({ page })
   }
   await expect(title(page)).toHaveText('2 apps picked');
   // The counts below the apps come first, then the button.
-  const counts = page.getByRole('button', { name: /^\d+ (can be updated|changed|stay on their version|as you saved them|you update by hand|not checked)$/ });
+  const counts = page.getByRole('button', { name: /^\d+ (can be updated|changed|stay on their version|as you saved them|you update by hand|not fully checked)$/ });
   for (let left = await counts.count(); left >= 0; left--) await page.keyboard.press('Tab');
   await expect(page.locator(':focus')).toHaveAccessibleName('Update 2');
   await page.keyboard.press('Enter');

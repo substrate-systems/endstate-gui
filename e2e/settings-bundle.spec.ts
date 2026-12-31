@@ -34,7 +34,7 @@ test.describe('Set up from a file with settings, on Linux', () => {
   test('offers only the settings that come from Windows', async ({ page }) => {
     await open(page, 'windows-settings');
     await expect(page.getByText('Bring back the settings of 2 apps')).toBeVisible();
-    await expect(page.getByText(/The settings of 2 apps can’t come along\. “See the settings” says why$/)).toBeVisible();
+    await expect(page.getByText(/2 others can’t come along$/)).toBeVisible();
     await chooseSettings(page);
     await expect(settings(page).and(page.getByRole('checkbox', { checked: true }))).toHaveCount(2);
     // Those that stay are in the list with their reason, and without a box.
@@ -54,7 +54,7 @@ test.describe('Set up from a file with settings, on Linux', () => {
   test('does not offer settings that the engine lists and does not carry', async ({ page }) => {
     await open(page, 'windows-settings-older');
     await expect(page.getByText('Bring back the settings of 3 apps')).toBeVisible();
-    await expect(page.getByText(/The settings of 2 apps can’t come along\. “See the settings” says why$/)).toBeVisible();
+    await expect(page.getByText(/2 others can’t come along$/)).toBeVisible();
     await chooseSettings(page);
     await expect(settings(page)).toHaveCount(3);
     for (const app of ['Poetry', 'Notepad++']) await expect(page.getByTestId('config-module-selector').getByText(`Endstate knows no place on Linux for this setting of ${app}`)).toBeVisible();

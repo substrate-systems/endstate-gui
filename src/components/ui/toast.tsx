@@ -2,6 +2,20 @@ import React from "react"
 import { Toaster as Sonner, toast } from "sonner"
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon } from "lucide-react"
 
+/** When each message came. One that waits for the person is not here. */
+const came = new Map<string | number, number>()
+/** A message can come together with the page that it is about. */
+const TOGETHER = 500
+
+/** Closes the messages of the page before, when a person goes to another one. */
+export function closeEarlierToasts() {
+  for (const [id, at] of came) {
+    if (Date.now() - at < TOGETHER) continue
+    came.delete(id)
+    toast.dismiss(id)
+  }
+}
+
 type ToastType = "info" | "success" | "warning" | "error"
 
 /**
@@ -41,6 +55,8 @@ export function showToast(message: string, type: ToastType = "info", options: { 
       break
   }
   
+  if (options.stays) came.delete(toastId)
+  else came.set(toastId, Date.now())
   return toastId
 }
 
@@ -54,7 +70,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       <Sonner
-        position="bottom-right"
+        // Below the bar, over the heading. No page has a button there, and the buttons of a page are all at its lower edge.
+        position="top-center"
+        offset={64}
+        style={{ "--width": "440px" } as React.CSSProperties}
         closeButton={false}
         className="endstate-sonner"
         icons={{

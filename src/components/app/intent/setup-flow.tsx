@@ -64,7 +64,7 @@ import { SetupChoiceList } from '../setup/setup-choice-list';
 import { SetupFinished } from '../setup/setup-finished';
 import { useSecondTry } from '../setup/use-second-try';
 import { isLeftByRun, noAnswer, REMOVE_APPS } from '../setup/way-back';
-import { iconOf } from '@/lib/known-apps';
+import { iconOf, rememberIcons } from '@/lib/known-apps';
 import { UNDO_LABEL } from '@/lib/undo-copy';
 import { AboutSave } from '../setup/about-save';
 import { isFinished, SetupProgress } from '../setup/setup-progress';
@@ -451,6 +451,9 @@ export function SetupFlow({
   const pickedRows = useMemo(() => withPicks(rows, picks), [rows, picks]);
   const savedIcons = useMemo(() => new Map(rows.flatMap(({ icon, action }) => (icon ? entriesOf(action).map(({ id }) => [id, icon] as const) : []))), [rows]);
   const ranRows = useMemo(() => (look && applyResult ? resultRows(rows, look.answer, applyResult, system) : []), [look, applyResult, rows, system]);
+  useEffect(() => {
+    if (applyResult && !applyResult.dryRun) rememberIcons(ranRows.flatMap(({ icon, action }) => (icon ? entriesOf(action).map(({ ref }) => ({ ref, icon })) : [])));
+  }, [applyResult, ranRows]);
   const saveName = saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save';
   const from = [saveName, savedOn(contents, new Date())].filter(Boolean).join(', ');
   // The settings that this run was about.

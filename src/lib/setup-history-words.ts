@@ -4,11 +4,13 @@ import { UNDO_LABEL } from './undo-copy';
 import { formatCount } from './pluralize';
 import { when } from './save-words';
 import { undoneNote, type SetupDone, type TakesBack } from './setups-done';
-import { plainName, saveNameIn } from './setup-text';
+import { isBundlePath } from './profile-extensions';
+import { briefName, inBrief, plainName, saveNameIn } from './setup-text';
 import { sourceName } from './source-names';
 
 export const setupTitle = ({ name }: Pick<SetupDone, 'name'>): string => {
-  const save = saveNameIn(name);
+  const file = plainName(name);
+  const save = saveNameIn(isBundlePath(file) ? file.replace(/(?<=.)\.[^.]+$/, '') : file);
   return save ? `Set up from ${save}` : 'Set up this computer';
 };
 
@@ -32,12 +34,14 @@ export function setupStays({ apps, installed, restored, undone, runId }: SetupDo
 
 /** What the setup did, one line for each app. */
 export function setupSteps({ apps = [], settingsOf }: SetupDone): Array<{ name: string; ref?: string; source?: string; note: string }> {
-  const names = new Set(apps.map(({ name }) => name));
+  // The save can have a name as the installer of the old computer wrote it, with the version that was there.
+  const shown = inBrief(apps.map(({ name, ref, source }) => ({ name: plainName(name, ref), full: name, ref, source })));
+  const names = new Set(shown.flatMap(({ name, full }) => [name, full]));
   return [
-    ...apps.map(({ name, ref, source }) => ({
-      name: plainName(name, ref), ref, source,
-      note: `Installed${source ? ` from ${sourceName(source)}` : ''}${settingsOf.includes(name) ? ', with its settings' : ''}`,
+    ...shown.map(({ name, full, ref, source }) => ({
+      name, ref, source,
+      note: `Installed${source ? ` from ${sourceName(source)}` : ''}${settingsOf.some((one) => one === full || one === name) ? ', with its settings' : ''}`,
     })),
-    ...settingsOf.filter((name) => !names.has(name)).map((name) => ({ name, note: 'Settings put in place' })),
+    ...settingsOf.filter((name) => !names.has(name) && !names.has(briefName(name))).map((name) => ({ name, note: 'Settings put in place' })),
   ].sort((a, b) => a.name.localeCompare(b.name));
 }

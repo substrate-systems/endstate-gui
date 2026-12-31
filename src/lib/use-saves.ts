@@ -19,13 +19,15 @@ const undoSave = (settings: AppSettings, id: string, { to, preview }: { to?: str
 
 /**
  * Tells the engine that this file is the save of this computer now, and gives the lines that the person has to know.
+ * `cause`: what stopped it, in the words of the system. It is for the details.
  * It never throws, because the file is there whatever the engine says.
  */
-export async function noteSave(settings: AppSettings, file: string): Promise<string[]> {
+export async function noteSave(settings: AppSettings, file: string): Promise<{ lines: string[]; cause?: string }> {
   try {
-    return keptLines(await askEngine(settings, 'saves', ['keep', '--from', file], parseKept));
+    return { lines: keptLines(await askEngine(settings, 'saves', ['keep', '--from', file], parseKept)) };
   } catch (err) {
-    return [(err instanceof EngineSaidNo && err.code === 'MANIFEST_VALIDATION_ERROR' ? cannotUseLine : notNotedLine)(problemOf(err))];
+    const problem = problemOf(err);
+    return { lines: [(err instanceof EngineSaidNo && err.code === 'MANIFEST_VALIDATION_ERROR' ? cannotUseLine : notNotedLine)(problem)], cause: problem.cause };
   }
 }
 

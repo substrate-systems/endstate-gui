@@ -28,6 +28,27 @@ test.describe('Toast Auto-Dismiss', () => {
     await page.waitForLoadState('networkidle');
   });
 
+  for (const [width, height] of [[800, 600], [1152, 752]] as const) {
+    test(`A message covers no button and goes with its page at ${width} by ${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const covers = () => page.evaluate(() => {
+        const message = document.querySelector('[data-sonner-toast]')!.getBoundingClientRect();
+        return [...document.querySelectorAll<HTMLElement>('header button, main button')].filter((button) => {
+          const { left, right, top, bottom, width } = button.getBoundingClientRect();
+          return width > 1 && left < message.right && right > message.left && top < message.bottom && bottom > message.top;
+        }).map((button) => button.getAttribute('aria-label') ?? button.textContent);
+      });
+      const message = 'Your settings could not be saved. Endstate goes on with those from before, and tries again the next time that you change one of them.';
+      await page.evaluate((text) => (window as any).__endstate_e2e_showToast(text, 'error'), message);
+      const toasts = page.locator('[data-sonner-toast]');
+      await expect(toasts).toBeInViewport({ ratio: 1 });
+      await page.waitForTimeout(600);
+      expect(await covers()).toEqual([]);
+      await page.getByTestId('intent-setup').click();
+      await expect(toasts).toHaveCount(0, { timeout: 1500 });
+    });
+  }
+
   test('Success toast auto-dismisses within expected duration', async ({ page }) => {
     // Trigger a success toast using E2E test hook
     await page.evaluate(() => {

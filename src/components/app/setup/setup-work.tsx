@@ -9,6 +9,7 @@ import { settingsKind } from '@/lib/settings-kind';
 import { plainName } from '@/lib/setup-text';
 import type { BoardItem } from '../board/item';
 import { Legend, StepButtons } from '../board/parts';
+import { useRoom } from '../board/room';
 import { needsSetup, type AppRow } from './app-rows';
 import { appCount, boardItem, isInRun, trayOrder } from './rows';
 import type { BoardWork } from './setup-board';
@@ -51,6 +52,11 @@ function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[
   };
 }
 
+/** As high as the box of the settings, which comes in its place. */
+function SettingsPlace() {
+  return <div className={useRoom().close ? 'mt-2 h-[51px] lg:mt-2.5' : 'mt-3 h-[59px] lg:mt-4'} />;
+}
+
 interface LookingAt {
   /** The save and its day. */
   sub: string;
@@ -69,7 +75,7 @@ export function lookingWork({ sub, contents, events, waitsFor }: LookingAt): Boa
     below: (
       <>
         <Legend keep chosen={null} onChoose={() => {}} entries={[]} />
-        {!!contents?.data.settingsApps.length && <div className="mt-3 h-[59px] lg:mt-4" />}
+        {!!contents?.data.settingsApps.length && <SettingsPlace />}
         <StepButtons>
           {/* As large as the button that comes here. Its words are no text of the page. */}
           <span aria-hidden="true" data-label={`Install ${appCount(total)}`} className="invisible inline-flex h-11 px-7 text-[16px] font-semibold before:content-[attr(data-label)] lg:h-12" />

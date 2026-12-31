@@ -62,13 +62,30 @@ for (const [width, height] of [[800, 600], [1152, 752]] as const) {
     await start(page, 'many');
     await page.getByTestId('intent-manage').click();
     await expect(title(page)).toHaveText('31 apps can be updated');
-    await expect(page.getByRole('button', { name: /\d+ not checked$/ })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: /\d+ not fully checked$/ })).toBeInViewport({ ratio: 1 });
     for (const name of ['Daily check', 'Check again']) await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     // The last app can be reached.
     const last = page.locator('[data-app]').last();
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport({ ratio: 0.9 });
+  });
+}
+
+for (const [width, height] of [[800, 600], [1152, 752]] as const) {
+  test(`what nobody looked at is a whole line at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, 'system_packages');
+    await page.getByTestId('intent-manage').click();
+    const line = page.getByTestId('manage-not-looked-at');
+    await expect(line).toBeAttached();
+    await line.scrollIntoViewIfNeeded();
+    await expect(line).toBeInViewport({ ratio: 1 });
+    // The buttons at the foot stay in sight, and none of them lies over the line.
+    expect(await line.evaluate((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return [top + 2, (top + bottom) / 2, bottom - 2].every((y) => element.contains(document.elementFromPoint((left + right) / 2, y)));
+    })).toBe(true);
   });
 }
 

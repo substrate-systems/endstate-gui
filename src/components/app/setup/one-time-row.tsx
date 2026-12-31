@@ -26,7 +26,7 @@ export function OneTimeRow({ driver, count, disabled, onLeaveOut, onSetUp }: One
   return (
     <section aria-label="One-time setup">
       <LeftRows
-        className="mx-auto w-full max-w-[600px] border-t border-border"
+        className="mx-auto w-full max-w-[720px] border-t border-border"
         things={[{
           key: 'one-time', name, picture: <Picture item={{ name, icon: iconOf({ name }), look: 'plain' }} size={36} />, says: `${what}. ${comes}`,
           act: <>

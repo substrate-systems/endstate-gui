@@ -108,6 +108,10 @@ describe('the words', () => {
     expect(setupNote(setup({ installed: 0, apps: [], restored: false }), now)).toMatch(/, nothing new$/);
   });
 
+  it('leave out the ending of the file', () => {
+    expect([setupTitle({ name: 'my-computer.endstate' }), setupTitle({ name: 'desk.v2.zip' }), setupTitle({ name: 'desk.v2' })]).toEqual(['Set up from my-computer', 'Set up from desk.v2', 'Set up from desk.v2']);
+  });
+
   it('say on Windows that the apps stay, and why there is no undo', () => {
     expect(setupStays(setup(), 'settings', true)).toMatch(/^The apps stay/);
     expect(setupStays(setup({ restored: false }), null, true)).toBe('There is no undo for this. The apps stay, and you can remove them in the Windows settings.');
@@ -117,5 +121,11 @@ describe('the words', () => {
 
   it('have one line for each app', () => {
     expect(setupSteps(setup({ settingsOf: ['Maple Chat', 'Fern'] }))).toEqual([{ name: 'Fern', note: 'Settings put in place' }, { name: 'Maple Chat', ref: undefined, note: 'Installed, with its settings' }]);
+  });
+
+  it('have the short name of an app, also where the old computer had its version in the name', () => {
+    const [app] = setup().apps!;
+    const steps = setupSteps(setup({ apps: [{ ...app, name: 'Maple Chat 4.2.1 (x64 en-US)' }], settingsOf: ['Maple Chat 4.2.1 (x64 en-US)'] }));
+    expect(steps.map(({ name, note }) => [name, note])).toEqual([['Maple Chat', 'Installed, with its settings']]);
   });
 });

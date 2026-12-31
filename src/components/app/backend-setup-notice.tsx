@@ -8,7 +8,7 @@ import { SeeThem, type SetupPartInfo } from './setup/setup-part';
 
 type Shown = Parameters<typeof waitingPrograms>[0];
 
-const WAITING = 'Programs that wait for the setup';
+const WAITING = 'Apps that wait for the setup';
 
 function WaitingPrograms({ shown }: { shown: Shown }) {
   const { names, more } = waitingPrograms(shown);
@@ -54,9 +54,11 @@ export function oneTimePart(setup: BackendSetup, shown: Shown): SetupPartInfo | 
  * apps that wait. `shown` are the apps that the screen counts as waiting, so that one thing never has two numbers.
  * `children` are the buttons of the next step.
  */
-export function BackendSetupNotice({ setup, shown, brief, children }: {
+export function BackendSetupNotice({ setup, shown, says, brief, children }: {
   setup: BackendSetup;
   shown: Shown;
+  /** What stands here in the place of the sentence of the engine, which is behind "See them" then. */
+  says?: ReactNode;
   /** A line of what is left, not a box: the button in it does what the message asks for, so its first sentence is enough. The rest stands behind "See them". */
   brief?: boolean;
   children?: ReactNode;
@@ -70,7 +72,7 @@ export function BackendSetupNotice({ setup, shown, brief, children }: {
       <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
         {brief && <span className="grid h-[34px] w-[34px] shrink-0 place-items-center"><Lock className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" /></span>}
         <div className={cn('min-w-0 flex-1 break-words', brief ? 'basis-[240px]' : 'basis-[320px]')}>
-          {end < 0 ? <MessageWords parts={parts} /> : parts[0].text.slice(0, end + 1)}
+          {says ? <p>{says}</p> : end < 0 ? <MessageWords parts={parts} /> : parts[0].text.slice(0, end + 1)}
         </div>
         {shown.length > 0 && (
           <SeeThem about={parts.map(({ text }) => text).join('')} title={WAITING}>

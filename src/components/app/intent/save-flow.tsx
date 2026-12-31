@@ -129,6 +129,8 @@ export interface SaveFlowProps {
   onWrittenAt?: (fileName: string) => Promise<string | null>;
   onSaveToFile: (result: CaptureResult, target: SaveTarget) => Promise<SaveOutcome>;
   onOpenSavedFolder?: (savedPath: string) => void | Promise<void>;
+  /** What the engine says of its own copy of the file at this place. */
+  saveNote?: { path: string; lines: string[]; cause?: string } | null;
   /** Reports that the current capture has a durable saved copy. */
   onSaved?: (savedPath?: string) => void;
   /** Called when the flow lets go of its result (look again, leave). */
@@ -223,6 +225,7 @@ export function SaveFlow({
   onWrittenAt,
   onSaveToFile,
   onOpenSavedFolder,
+  saveNote,
   onSaved,
   onFlowReset,
   onPushToHostedBackup,
@@ -657,6 +660,7 @@ export function SaveFlow({
               act: onOpenHostedBackup && { label: 'See your saves', onPress: onOpenHostedBackup },
             } : copyFailure && { text: `The copy to ${cloudName} failed. ${copyFailure.message}`, warns: true }}
             onLookAgain={lookAgain}
+            note={saveNote && saveNote.path === saved.to.path && saveNote.lines.length > 0 ? saveNote : null}
             backup={autoBackupState === 'idle' || autoBackupState === 'full' ? null : { name: cloudName, state: autoBackupState, onSignIn: onOpenHostedBackup }}
             invitation={cloudInvitationVisible ? { onOpen: () => { if (dismissCloudInvitation()) onOpenHostedBackup?.(); }, onClose: dismissCloudInvitation } : null}
             dailySave={saved.to.path && !saved.held.partial ? dailySave : null}

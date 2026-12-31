@@ -89,7 +89,7 @@ export function SetupStopped({ title, rows: before, ran, system, message, remedi
   const says = [far, ...(isPart ? [] : [message, remediation])].flatMap((text) => (text ? withoutStop(text) : []));
   if (apps.topic) return <SetupTopic apps={apps} topic={apps.topic} rows={rows} system={system} busy={blocked} onOpenLink={onOpenLink} />;
   return (
-    <Column tight onKeyDown={apps.onKeyDown} data-testid="setup-stopped">
+    <Column tight apps={rows.length} asList={apps.view === 'list'} onKeyDown={apps.onKeyDown} data-testid="setup-stopped">
       <AppsHeading apps={apps} rows={rows} sub={<span className="text-status-warning">{says.map((text, at) => <Fragment key={text}>{at > 0 && '. '}<span>{text}</span></Fragment>)}</span>} system={system} step="stopped">{title}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="What came before it stopped" onOpenLink={onOpenLink} />
       <StepButtons low={<>

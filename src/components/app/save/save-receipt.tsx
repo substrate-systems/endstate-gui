@@ -54,6 +54,8 @@ interface SaveReceiptProps {
   /** What failed after the file was saved. It takes the place of the line that says where the file is. */
   problem?: Fact | null;
   onLookAgain: () => void;
+  /** What the engine says of its own copy of this save. `cause` is in the words of the system. */
+  note?: { lines: string[]; cause?: string } | null;
   /** The daily check that adds to this save, when the engine has one. */
   dailySave?: SaveSwitch | null;
   /** How far the automatic copy of this save is. */
@@ -153,7 +155,7 @@ function WhatElse({ known: { stays, leftOut, notes: all, problems } }: { known: 
 }
 
 /** What was saved, where it is, what is not in it, and the next step. */
-export function SaveReceipt({ fileName, known, problem, onLookAgain, dailySave, backup, invitation, onShowFile, copyTo, onSaveAnother, onDone }: SaveReceiptProps) {
+export function SaveReceipt({ fileName, known, problem, onLookAgain, note, dailySave, backup, invitation, onShowFile, copyTo, onSaveAnother, onDone }: SaveReceiptProps) {
   const { gone, stillIn } = known;
   // An app that can bring its settings the next time stands under the file with its picture, and in no list again.
   const again = known.missing.flatMap((loss): LeftThing[] => {
@@ -187,6 +189,14 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, dailySave, 
         </section>
       )}
 
+      {note && (
+        <section role="status" aria-label="About “Manage this computer”" className={cn('mx-auto mt-3 max-w-[508px] rounded-[14px] border border-border px-4 text-[14px]', ARRIVES_LATE)}>
+          <More open label="Something to know about “Manage this computer”">
+            <div className="space-y-1.5 break-words text-muted-foreground">{note.lines.map((line) => <p key={line}>{line}</p>)}</div>
+            {note.cause && <DetailsDisclosure className="mt-1.5"><p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{note.cause}</p></DetailsDisclosure>}
+          </More>
+        </section>
+      )}
       {backup && <OnlineCopyRow copy={backup} />}
       {invitation && <Invitation {...invitation} />}
       {dailySave && dailySave.on !== null && (

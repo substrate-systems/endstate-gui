@@ -118,7 +118,7 @@ The GUI SHALL show the apps, the changes and the updates of the two answers, and
 
 ### Requirement: "Not checked" is an answer of its own
 
-The screen SHALL say how many apps were not checked, for updates or against the save, with each app counted once, and SHALL open them. It SHALL name each source, or part of one, that failed, with the reason that the engine gives. The card SHALL say what was not checked and why.
+The screen SHALL say how many apps were not checked, for updates or against the save, with each app counted once, and SHALL open them. The number, the filter and the card SHALL say what was not checked, because the same app can count as saved. It SHALL name each source, or part of one, that failed, with the reason that the engine gives. The card SHALL say what was not checked and why.
 
 #### Scenario: A package manager fails
 
@@ -217,7 +217,7 @@ The screen SHALL show all apps as icons, and as a list with names. An app with a
 
 - **GIVEN** an app with an update that was not compared with the save
 - **WHEN** the screen shows it
-- **THEN** it has the mark of the update and the mark "not checked"
+- **THEN** it has the mark of the update and the mark "not checked against your save"
 
 ### Requirement: Find an app
 

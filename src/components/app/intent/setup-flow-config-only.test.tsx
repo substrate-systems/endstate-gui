@@ -218,7 +218,7 @@ describe('SetupFlow — settings whose app is not in the setup', () => {
       ...preview,
       configResolutions: [{ captureId: 'capture-1', moduleId: 'apps.claude-code', configSetId: 'legacy', targetCandidates: [], resolution: 'legacy_unverified', status: 'skipped', reason: 'payload_integrity_failed', migrationPath: [], resolvedTargets: [], label: 'Label', message: 'The captured settings payload failed integrity verification.', remediation: null }],
     });
-    expect(boxOf('Bring back the settings of 2 apps')).toHaveTextContent(/The settings of 1 app can’t come along/);
+    expect(boxOf('Bring back the settings of 2 apps')).toHaveTextContent(/1 other can’t come along/);
     expect(await settingsList()).toContainEqual(expect.stringMatching(/^Claude Code.*damaged/));
   });
 

@@ -14,7 +14,7 @@ import type { BoardGroup, BoardItem } from './item';
 import { nextApp } from './move-between-apps';
 import { Picture } from './picture';
 import { placesOf, tileKeys, type TileShape } from './places';
-import { useDrawn, useIsOldRoom, useRoom } from './room';
+import { edgeOf, useDrawn, useIsOldRoom, useRoom } from './room';
 import { closeEdge, restOf, TileMotion } from './tile-motion';
 import { useFrameMotion } from './frame-motion';
 
@@ -387,13 +387,13 @@ const atLeastSo = <T extends { height: number }>(box: T, frame: number | undefin
 
 /** How large each tile is, where it stands, and how high the frame around them is. `motion` stands after the tiles, and moves them. */
 export function useTray({ names, looks, turns, slots, dense, room, share, wide = false, hasNotes = false, most: widest }: TrayInput) {
-  const { width: all, height: free, small, page } = useRoom();
+  const { width: all, height: free, small, close, page } = useRoom();
   const width = Math.min(all, widest ?? all);
   const isOld = useIsOldRoom();
   const named = slots === undefined && isFew(names.length, small);
-  const above = small ? 16 : 22;
   // The frame and the space inside it.
-  const edge = small ? 36 : 48;
+  const edge = edgeOf(small, close);
+  const above = edge / 2 - 2;
   const height = room ?? (share && page > 0 ? Math.min(free, Math.round(page * SHARES[share][small ? 1 : 0]) + edge) : free);
   const fit = named ? null : fitIcons(Math.max(names.length, slots ?? 0), width - (share && page > 0 ? (small ? 120 : 60) : 24), height - edge, small, dense);
   const size = fit?.size ?? (small ? 56 : 72);

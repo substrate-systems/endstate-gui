@@ -112,7 +112,9 @@ test('a file that the engine cannot note is still saved', async ({ page }) => {
   await start(page, 'write_failed');
   await saveByHand(page);
   await expect(saved(page)).toBeVisible();
-  await expect(page.getByText(/^Your file is saved, but Endstate could not note it for “Manage this computer”\. Endstate could not finish its copy of the save\. Nothing has changed\./)).toBeVisible();
+  await expect(page.getByText(/^Your file is saved, but Endstate could not note it for “Manage this computer”\. Endstate could not finish its copy of the save\. Nothing has changed\./)).toBeInViewport({ ratio: 1 });
+  // It stands on the page, so it covers no button and goes when the person leaves.
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
 });
 
 test('a file that the engine refuses is no save for Manage, and the earlier ones stay', async ({ page }) => {

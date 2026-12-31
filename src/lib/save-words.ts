@@ -107,7 +107,7 @@ export function notReadLines({ sources, apps, settings, notKept }: NotRead): str
 
 /** The file is good. Only "Manage this computer" does not know it, so its changes still count from the save before. */
 export const notNotedLine = (problem?: Problem): string =>
-  ['Your file is saved, but Endstate could not note it for “Manage this computer”.', problem && (problem.installer ? installerLine(problem.installer, new Date()) : problemText(problem))].filter(Boolean).join(' ');
+  ['Your file is saved, but Endstate could not note it for “Manage this computer”.', problem && (problem.installer ? installerLine(problem.installer, new Date()) : problemText({ ...problem, cause: undefined }))].filter(Boolean).join(' ');
 
 /** The engine refuses the file itself, and nothing in its list changes. Its reason says what is wrong with the file. */
 export const cannotUseLine = (problem: Problem): string =>
