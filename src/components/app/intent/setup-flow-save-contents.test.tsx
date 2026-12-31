@@ -1,6 +1,6 @@
 /** What a save holds shows before anything is chosen, and stays in sight from the list of saves to the run. */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiscoveredProfile } from '../../../file-discovery';
 import { forgetKnownApps, rememberApps } from '../../../lib/known-apps';
 import { forgetContents } from '../../../lib/save-contents';
@@ -39,7 +39,9 @@ const tiles = () => Array.from(document.querySelectorAll<HTMLElement>('[data-app
 const looksOf = () => Object.fromEntries(tiles().map((tile) => [tile.getAttribute('aria-label')!.split(',')[0], tile.dataset.look]));
 const iconOfTile = (name: string) => tiles().find((tile) => tile.getAttribute('aria-label')!.startsWith(name))!.querySelector('img')?.getAttribute('src') ?? null;
 
-beforeEach(() => { forgetContents(); forgetKnownApps(); });
+// In the year of the saves, so that their dates have no year.
+beforeEach(() => { vi.setSystemTime(new Date(2026, 11, 20, 12)); forgetContents(); forgetKnownApps(); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('the list of saves', () => {
   it('setup-from: opens the card of a save beside its row, and does with the file what the person chooses there', async () => {

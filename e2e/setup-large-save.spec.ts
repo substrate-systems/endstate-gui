@@ -1,14 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { ApplyAction, EndstateCapabilitiesData } from '../src/types';
 import { capabilitiesOf, type FakeModule, type FakeSetup } from '../src/test/fake-setup-engine';
-import { installStandInEngine } from './helpers/stand-in-engine';
+import { installStandInEngine, type Choices } from './helpers/stand-in-engine';
 import { installButton, openApp, openSetupOf, runSetup } from './helpers/ui-mode';
 import { hasWideFont, useWideFont } from './helpers/wide-font';
 
 /** A save with many apps: the apps are the page. Only a browser has the sizes. */
 
 /** 170 invented apps, some in each group that a setup knows, and settings that cannot come to this system. */
-function largeSetup(): FakeSetup {
+function largeSetup(choices: Choices = {}): FakeSetup {
   let n = 0;
   const some = (count: number, more: (id: string, sourceId: string) => Partial<ApplyAction>): ApplyAction[] => Array.from({ length: count }, () => {
     n += 1;
@@ -19,7 +19,15 @@ function largeSetup(): FakeSetup {
   const ready = some(26, () => ({}));
   const once = some(16, (id) => ({ driver: 'nix', ref: `nixpkgs#${id}`, status: 'skipped', reason: 'backend_unavailable' }));
   const here = some(8, () => ({ status: 'present', reason: 'already_installed' }));
-  const replace = some(38, skipped('unsupported_on_linux', { suggestions: [{ id: 'other', name: 'Other App', note: 'It opens the same files.' }] }));
+  const other = { id: 'other', name: 'Other App', note: 'It opens the same files.' };
+  const replace = some(38, (id, sourceId) => {
+    // A few of the others lack something.
+    const suggestions = [{ ...other, ...(n % 5 === 0 ? { facts: { lose: 'It cannot open old files.' } } : {}) }];
+    if (choices[sourceId]?.alternative !== 'other') return skipped('unsupported_on_linux', { suggestions })(id, sourceId);
+    // A person installs a system package themselves.
+    if (n % 12 === 0) return { ref: undefined, status: 'skipped', reason: 'native_approval_unavailable', mapping: { sourceId, class: 'equivalent', alternative: 'other', reason: 'native_approval_unavailable', suggestions, native: { transport: 'dnf5', package: 'other-app' } } } as Partial<ApplyAction>;
+    return { ref: `org.example.Other${n}`, name: `Other App ${n}`, mapping: { sourceId, class: 'equivalent', outcome: 'stand_in', alternative: 'other', suggestions } } as Partial<ApplyAction>;
+  });
   const licence = some(4, (id, sourceId) => ({ driver: 'nix', ref: `nixpkgs#${id}`, status: 'skipped', reason: 'unfree_consent_required', mapping: { sourceId, class: 'exact', requiresUnfree: true, reason: 'unfree_consent_required' } }));
   const self = some(28, () => ({ ref: undefined, driver: 'manual', status: 'skipped', reason: 'manual_required', manual: { instructions: 'Get it from its maker.' } }));
   const behind = some(50, skipped('unsupported_on_linux', {}));
@@ -38,10 +46,12 @@ function largeSetup(): FakeSetup {
 async function open(page: Page, size: { width: number; height: number }) {
   await page.setViewportSize(size);
   await useWideFont(page);
-  await installStandInEngine(page, () => ({ setup: largeSetup(), capabilities: capabilitiesOf({ os: 'linux' }) as EndstateCapabilitiesData }));
+  await installStandInEngine(page, ({ choices }) => ({ setup: largeSetup(choices), capabilities: capabilitiesOf({ os: 'linux' }) as EndstateCapabilitiesData }));
   await openApp(page);
   await expect.poll(() => hasWideFont(page)).toBe(true);
   await openSetupOf(page);
+  // The look can have its answer a moment before the board is drawn.
+  await expect(page.locator('[data-app]')).toHaveCount(170);
 }
 
 /** How the apps lie: the size of an icon, the rows in sight, what the board and the page hide, and what lies half under the foot. */
@@ -78,7 +88,6 @@ const halfUnderFoot = (page: Page) => page.evaluate(() => {
 
 test('all 170 apps are in sight before the run, in it and after it', async ({ page }) => {
   await open(page, { width: 1152, height: 752 });
-  await expect(page.locator('[data-app]')).toHaveCount(170);
   await expect.poll(() => lies(page)).toMatchObject({ boardHides: 0, pageHides: 0, empty: 0 });
   const before = await lies(page);
   expect(before.icon).toBeGreaterThanOrEqual(24);
@@ -103,6 +112,23 @@ test('all 170 apps are in sight before the run, in it and after it', async ({ pa
   await expect.poll(() => lies(page)).toMatchObject({ boardHides: 0, pageHides: 0, empty: 0 });
   expect((await lies(page)).icon).toBeGreaterThanOrEqual(24);
   await expect.poll(() => halfUnderFoot(page)).toEqual([]);
+});
+
+test('nothing scrolls after Endstate chose for the person, and in the result', async ({ page }) => {
+  await open(page, { width: 1152, height: 752 });
+  await page.getByRole('button', { name: 'Let Endstate choose' }).click();
+  await page.getByRole('button', { name: /^Tick all/ }).click();
+  await page.getByRole('button', { name: /^Use / }).click();
+  await expect(installButton(page)).toHaveText('Install 61 apps');
+  await expect(page.getByText(/35 are another app than before/)).toBeVisible();
+  await expect(page.getByText('3 apps need the administrator password')).toBeVisible();
+  const isWhole = async () => {
+    await expect.poll(() => lies(page)).toMatchObject({ boardHides: 0, pageHides: 0, empty: 0 });
+    expect((await lies(page)).icon).toBeGreaterThanOrEqual(24);
+  };
+  await isWhole();
+  await runSetup(page);
+  await isWhole();
 });
 
 test('a small window shows at least four rows, and no line half under the buttons', async ({ page }) => {

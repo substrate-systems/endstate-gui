@@ -8,9 +8,14 @@ import { isBundlePath } from './profile-extensions';
 import { briefName, inBrief, plainName, saveNameIn } from './setup-text';
 import { sourceName } from './source-names';
 
-export const setupTitle = ({ name }: Pick<SetupDone, 'name'>): string => {
+/** The save of a setup, as a word of a sentence. A save file goes without its ending. */
+export const saveOf = ({ name }: Pick<SetupDone, 'name'>): string => {
   const file = plainName(name);
-  const save = saveNameIn(isBundlePath(file) ? file.replace(/(?<=.)\.[^.]+$/, '') : file);
+  return saveNameIn(isBundlePath(file) ? file.replace(/(?<=.)\.[^.]+$/, '') : file);
+};
+
+export const setupTitle = (setup: Pick<SetupDone, 'name'>): string => {
+  const save = saveOf(setup);
   return save ? `Set up from ${save}` : 'Set up this computer';
 };
 

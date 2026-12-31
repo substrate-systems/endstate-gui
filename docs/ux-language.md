@@ -508,6 +508,9 @@ has every group with its words.
 - **A failed app has a reason in plain words** (`src/lib/setup-reasons.ts`), such
   as “Couldn’t download or build this app”. The words of its installer can name
   paths, so they stand in the details of the app.
+- **An app in place of another one** has the icon of the saved app until the run starts,
+  so that a person finds it. From the start of the run, in the result and in the undo it
+  has its own icon, where Endstate knows one (`asComes`).
 - **One main button.** It says how much it does: “Install 3 apps”, “Bring back
   the settings”. With nothing ready it leads to the next choice, such as “Choose
   2 replacements”. When every look failed it is “Check again”. With nothing left
@@ -1226,6 +1229,7 @@ Artifact visibility is required (the produced artifact is always surfaced).
 - An entry with a state that the app does not know says “1 setting may not have gone back” or “1 app preference may not have gone back”. What the engine notes at an entry that went back is shown with the name of the file. Such a note gives “Partly undone”, except for a folder that stays because it holds other files.
 - When nothing says whether the setup also put back settings or files, the result says “If the setup also put back settings or files, they are not part of this undo”.
 - A preview never says that files stay while it offers to put them back.
+- An undo from the history asks “Undo the setup from desktop?”, or “Undo the settings from desktop?” on Windows. The name of the save has no ending of a file, as in the history, and stands in one line when it fits in one. With a long name the title is smaller.
 - The page before an undo has one line for each part: “71 apps”, “Added by this setup. They leave” (“that setup” in an undo from the history); “5 settings”, “Go back to how they were before the setup. What you changed since is then only in a backup”, with the files behind “Show the files”; and “Your apps”, “Stay on this computer”, when only settings go back.
 - It says “Your documents and photos”, “Not touched” only when each file or setting that goes back is in a place where apps keep their settings (`areSettingsPlaces`). A setup can also bring files of the person, and an undo takes those back too.
 - While an undo runs, the page shows its apps and which part is at work. It has no count and no app at work, because the engine names neither.

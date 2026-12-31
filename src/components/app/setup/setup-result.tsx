@@ -96,7 +96,9 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
   const inSight = ({ small, close }: ReturnType<typeof useRoom>) => Math.max(first.length, small || close || crowded || lead ? 1 : 2);
   const again = left.flatMap(({ press, row }) => (press?.label === 'Try again' && (apps.topic === 'left' || row?.group === apps.topic) ? [press.what] : []));
   const openCard = (key: string) => apps.set({ open: { key, at: 'left' } });
-  const list = (whole: boolean, some = left) => <LeftForYou whole={whole} lead={whole ? undefined : lead} rows={some} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />;
+  /** So many apps in a small window push the first of these rows below the buttons. It then stands with them. */
+  const isAtButtons = ({ small, close }: ReturnType<typeof useRoom>) => !!lead && small && !!close;
+  const list = (whole: boolean, some = left, isWithLead = !whole) => <LeftForYou whole={whole} lead={isWithLead && lead} rows={some} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />;
 
   if (apps.topic) {
     return (
@@ -115,11 +117,12 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
     <Column tight apps={rows.length} asList={apps.view === 'list'} onKeyDown={apps.onKeyDown} data-testid="setup-result">
       <AppsHeading apps={apps} rows={rows} sub={sub} system={system} step="result" crowded={crowded}>{heading ?? resultHeadingOf(rows)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} atWork={atWork} marked={marked} label="The result" onOpenLink={onOpenLink} />
-      {apps.view === 'icons' ? (left.length > 0 || lead) && <InRoom>{(room) => list(false, left.slice(0, inSight(room)))}</InRoom> : (first.length > 0 || lead) && list(false, first)}
+      {apps.view === 'icons' ? (left.length > 0 || lead) && <InRoom>{(room) => list(false, left.slice(0, inSight(room)), !isAtButtons(room))}</InRoom>
+        : (first.length > 0 || lead) && <InRoom>{(room) => list(false, first, !isAtButtons(room))}</InRoom>}
       {apps.view === 'icons' && children}
       {checked}
       <StepButtons
-        above={<>{above}{(wayBack.text || reminder) && (
+        above={<>{lead && <InRoom>{(room) => isAtButtons(room) && <div className="mx-auto max-w-[760px]">{lead}</div>}</InRoom>}{above}{(wayBack.text || reminder) && (
           <p className="text-balance break-words text-center text-[13px] text-muted-foreground">
             {wayBack.text && <span data-testid="way-back">{wayBack.text}</span>}{wayBack.text && reminder && (wayBack.text.endsWith('.') ? ' ' : '. ')}{reminder && <span>{reminder}</span>}
           </p>

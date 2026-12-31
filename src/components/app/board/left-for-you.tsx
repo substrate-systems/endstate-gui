@@ -78,11 +78,12 @@ interface LeftForYouProps {
 
 /** "Left for you", below the apps. */
 export function LeftForYou({ title = 'Left for you', isBare = false, things, lead }: LeftForYouProps) {
-  const { small } = useRoom();
+  const { small, close } = useRoom();
   if (things.length === 0 && !lead) return null;
   return (
-    <section aria-label={title} className={cn('mx-auto w-full max-w-[600px]', isBare ? 'mt-3' : 'mt-2')}>
-      {!small && !isBare && <h2 className="mb-1 text-[14px] font-semibold text-muted-foreground">{title}</h2>}
+    <section aria-label={title} className={cn('mx-auto w-full', close ? 'max-w-[760px]' : 'max-w-[600px]', isBare ? 'mt-3' : 'mt-2')}>
+      {/* In little room the rows say it themselves. */}
+      {!small && !close && !isBare && <h2 className="mb-1 text-[14px] font-semibold text-muted-foreground">{title}</h2>}
       <div className="border-t border-border">
         {lead && <div className="border-b border-border py-1.5">{lead}</div>}
         <LeftRows things={things} />

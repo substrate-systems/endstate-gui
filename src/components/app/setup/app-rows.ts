@@ -30,6 +30,18 @@ export interface AppRow extends SetupRow {
   /** What the engine calls the app of the file. A choice belongs to it. */
   sourceId?: string;
   also?: AppRow[];
+  /** It comes in place of another app and has the icon of that one, because Endstate knows none of its own. */
+  hasOldIcon?: boolean;
+}
+
+/**
+ * From the start of a run an app that comes in place of another one has its own icon. Before that it has the one of the app
+ * that was saved, so that a person finds it.
+ */
+export function asComes<Row extends AppRow>(row: Row): Row {
+  if (!row.replacement) return row;
+  const own = row.choice?.options.find(({ id }) => id === row.choice?.chosen)?.icon ?? iconOf({ refs: entriesOf(row.action).map(({ ref }) => ref), name: row.name });
+  return own ? { ...row, icon: own } : { ...row, hasOldIcon: true };
 }
 
 const ALLOW_PART = 'allow-part';

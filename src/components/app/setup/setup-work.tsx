@@ -10,7 +10,7 @@ import { plainName } from '@/lib/setup-text';
 import type { BoardItem } from '../board/item';
 import { Legend, StepButtons } from '../board/parts';
 import { useRoom } from '../board/room';
-import { needsSetup, type AppRow } from './app-rows';
+import { asComes, needsSetup, type AppRow } from './app-rows';
 import { appCount, boardItem, isInRun, trayOrder } from './rows';
 import type { BoardWork } from './setup-board';
 import { isFinished, NowCard, runItem, type RunRow } from './setup-progress';
@@ -86,7 +86,8 @@ export function lookingWork({ sub, contents, events, waitsFor }: LookingAt): Boa
 }
 
 /** An app of the setup that this run does not install. Nothing asks about it while the run works. */
-export function besideRun(row: AppRow): BoardItem {
+export function besideRun(before: AppRow): BoardItem {
+  const row = asComes(before);
   const item = boardItem(needsSetup(row) ? { ...row, word: undefined, group: isInRun(row) ? 'setup' : row.group } : row);
   return { ...item, look: item.look === 'plain' ? 'plain' : 'out' };
 }

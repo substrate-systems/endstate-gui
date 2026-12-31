@@ -115,6 +115,11 @@ While a run installs apps, the board SHALL keep its size and every app its tile.
 - **WHEN** the person starts the setup
 - **THEN** the apps stay where they are, and those of the run become dim until the engine has them
 
+#### Scenario: An app comes in place of another one
+- **WHEN** the run starts with an app that comes in place of one of the save
+- **THEN** its tile changes to its own icon with the first movement of the run, where Endstate knows that icon, and else keeps the one of the saved app
+- **AND** it has the same icon in the result and in the undo
+
 #### Scenario: The settings are turned on
 - **WHEN** the line of the settings gets longer because the person turned them on
 - **THEN** the frame of the apps keeps its size, and the page scrolls when it is longer than the window

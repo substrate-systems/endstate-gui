@@ -22,8 +22,8 @@ function linesOf(root: HTMLElement): Line[] {
 /** The old words are for the eye alone: they are no text of the page, so nobody hears or finds them twice. */
 function fadeOut({ text, className, left: x, top, width }: Line, root: HTMLElement) {
   const now = root.getBoundingClientRect();
-  // On a page of another shape they would lie over something else.
-  if (!text || Math.abs(top - now.top) > FAR) return;
+  // On a page of another shape they would lie over something else. A line without a width was measured while nobody saw it.
+  if (!text || !width || Math.abs(top - now.top) > FAR) return;
   const old = document.createElement('div');
   old.dataset.was = text;
   old.setAttribute('aria-hidden', 'true');

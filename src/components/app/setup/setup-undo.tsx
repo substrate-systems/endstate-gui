@@ -22,6 +22,14 @@ export const UndoButton = forwardRef<HTMLButtonElement, ButtonProps>(({ classNam
 ));
 UndoButton.displayName = 'UndoButton';
 
+/** A longer name of a save takes a line of its own, and a title in a smaller size. */
+export const isLongName = (save?: string | null): boolean => (save?.length ?? 0) > 28;
+
+/** The title before an undo. The name of the save goes to the next line as a whole when both do not fit in one. */
+export const UndoQuestion = ({ what, save }: { what: string; save?: string | null }) => (
+  <>Undo {what}{save ? <> from <span className="inline-block max-w-full">{save}?</span></> : '?'}</>
+);
+
 /** The apps of an undo. Their names stand below them, or come up at the pointer and with the arrow keys. */
 function Apps({ apps, areGone, busy }: { apps: readonly UndoApp[]; areGone: boolean; busy?: boolean }) {
   const { page, small } = useRoom();
@@ -57,6 +65,8 @@ interface UndoPageProps {
   /** A new step moves the focus to its heading. */
   step: string;
   heading: ReactNode;
+  /** The heading has a long name in it. */
+  isLong?: boolean;
   sub?: ReactNode;
   /** The apps that leave this computer, or whose settings go back. */
   apps?: readonly UndoApp[];
@@ -71,10 +81,10 @@ interface UndoPageProps {
 }
 
 /** One step of an undo: before it, while it runs and after it. */
-export function UndoPage({ step, heading, sub, apps = [], areGone = false, busy, now, children, buttons }: UndoPageProps) {
+export function UndoPage({ step, heading, isLong, sub, apps = [], areGone = false, busy, now, children, buttons }: UndoPageProps) {
   return (
     <Column aria-busy={busy}>
-      <StepHeading step={step} sub={sub}>{heading}</StepHeading>
+      <StepHeading step={step} sub={sub} question={isLong}>{heading}</StepHeading>
       {apps.length > 0 && <Apps apps={apps} areGone={areGone} busy={busy} />}
       {now && <NowCard text={now} />}
       {children && <div className={cn('mx-auto mt-3 max-w-[600px] divide-y divide-border border-y border-border text-[14px] leading-snug empty:hidden lg:mt-[18px] [&>*]:py-2', ARRIVES)}>{children}</div>}

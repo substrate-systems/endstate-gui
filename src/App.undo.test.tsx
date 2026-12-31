@@ -173,13 +173,15 @@ it('undo: gives each app the name that the setup kept, also after a restart', as
   host.os = 'linux';
   host.undo = new UndoEngine([{ id: NEW_RUN, apps: ['org.example.cog'] }]);
   files.set('/test/profiles/Runs/one/summary.json', JSON.stringify({
-    runId: 'one', stateRunId: NEW_RUN, command: 'apply', mode: 'apply', dryRun: false, timestamp: '2026-12-21T08:00:00Z', profileName: 'desk', outcome: 'success',
+    runId: 'one', stateRunId: NEW_RUN, command: 'apply', mode: 'apply', dryRun: false, timestamp: '2026-12-21T08:00:00Z', profileName: 'my-desk.endstate', outcome: 'success',
     apps: [{ name: 'The Cog', ref: 'org.example.cog', source: 'flatpak' }], restored: false, settingsOf: [],
   }));
   const user = await openHistory();
   await user.click(await screen.findByRole('button', { name: 'Undo' }));
   await screen.findByRole('button', { name: 'Undo 1 app' });
   expect(leaving()).toEqual(['The Cog']);
+  // The save goes without the ending of its file, as in the history.
+  expect(screen.getByRole('heading', { name: 'Undo the setup from my-desk?' })).toBeVisible();
 });
 
 it('undo-windows: takes back the settings alone from the history', async () => {

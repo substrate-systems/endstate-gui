@@ -4,6 +4,7 @@ import { CommandWarningDetails } from '@/components/app/command-warning-list';
 import { CopyButton } from '@/components/app/copy-button';
 import { messageParts, setupMessage, waitingPrograms, type BackendSetup } from '@/lib/backend-setup';
 import { cn } from '@/lib/utils';
+import { useRoom } from './board/room';
 import { SeeThem, type SetupPartInfo } from './setup/setup-part';
 
 type Shown = Parameters<typeof waitingPrograms>[0];
@@ -63,12 +64,13 @@ export function BackendSetupNotice({ setup, shown, says, brief, children }: {
   brief?: boolean;
   children?: ReactNode;
 }) {
+  const { close } = useRoom();
   if (setup.state === 'none') return null;
   const parts = messageParts(setupMessage(setup, shown));
   const end = brief && shown.length > 0 ? parts[0].text.indexOf('. ') : -1;
 
   return (
-    <section aria-label="One-time setup" className={cn('text-[14px] leading-snug text-foreground', !brief && 'mx-auto max-w-[760px] rounded-2xl border border-warning/40 bg-warning/10 px-4 py-1.5')}>
+    <section aria-label="One-time setup" className={cn('text-[14px] leading-snug text-foreground', !brief && 'mx-auto rounded-2xl border border-warning/40 bg-warning/10 px-4 py-1.5', !brief && (close ? 'max-w-[880px]' : 'max-w-[760px]'))}>
       <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
         {brief && <span className="grid h-[34px] w-[34px] shrink-0 place-items-center"><Lock className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" /></span>}
         <div className={cn('min-w-0 flex-1 break-words', brief ? 'basis-[240px]' : 'basis-[320px]')}>

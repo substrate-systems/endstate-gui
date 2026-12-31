@@ -116,3 +116,28 @@ it('gives a control its focus back after it was off while Endstate worked', () =
   rerender(page(false));
   expect(document.body).toHaveFocus();
 });
+
+describe('the heading of a new step', () => {
+  /** The words before it that fade, when the browser measured the lines with this width. */
+  const fading = async (width: number) => {
+    const goes = vi.fn(() => ({}));
+    Element.prototype.animate = goes as never;
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width } as DOMRect);
+    try {
+      const { rerender, container } = renderWithProviders(<StepHeading step="one">First words</StepHeading>);
+      await new Promise((drawn) => { requestAnimationFrame(() => requestAnimationFrame(drawn)); });
+      rerender(<StepHeading step="two">Other words</StepHeading>);
+      return [...container.querySelectorAll<HTMLElement>('[data-was]')].map((line) => line.dataset.was);
+    } finally {
+      box.mockRestore();
+      vi.unstubAllGlobals();
+      delete (Element.prototype as { animate?: unknown }).animate;
+    }
+  };
+
+  it('fades the old words, but not a line without a width, which would be a column of letters', async () => {
+    expect(await fading(300)).toEqual(['First words']);
+    expect(await fading(0)).toEqual([]);
+  });
+});

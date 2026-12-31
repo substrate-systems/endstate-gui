@@ -20,11 +20,12 @@ export const ARRIVES_LATE = 'animate-arrive-late motion-reduce:animate-none';
 export function StepHeading({ children, sub, afterSub, step, small = false, middle = false, question = false }: { children: ReactNode; sub?: ReactNode; afterSub?: ReactNode; step: string; /** Where the content below needs the room. */ small?: boolean; /** Above the file of a save that is not there yet. */ middle?: boolean; /** One of a row of questions, with its own picture above it. */ question?: boolean }) {
   const heading = useStepFocus(step);
   const root = useHeadingMotion(step);
+  const { close } = useRoom();
   return (
     <div ref={root} className="relative text-center">
       <h1 ref={heading} tabIndex={-1} className={cn('break-words font-semibold tracking-[-0.032em] outline-none', small ? 'text-[24px] leading-[1.12] lg:text-[30px] lg:leading-[1.12]' : question ? 'text-[27px] leading-[1.12] lg:text-[36px] lg:leading-[1.12]' : middle ? 'text-[30px] leading-[1.12] lg:text-[38px] lg:leading-[1.12]' : 'text-[34px] leading-[1.08] lg:text-[46px] lg:leading-[1.08]')}>{children}</h1>
       {/* A button in this line does not make it higher, so nothing below it moves when the button comes and goes. */}
-      {sub !== undefined && <p className={cn('mx-auto min-h-[1.4em] max-w-[720px] text-balance text-muted-foreground [&_button]:-my-1.5', small ? 'mt-0.5 text-[14px] leading-snug lg:mt-1 lg:text-[15px] lg:leading-snug' : middle ? 'mt-1 text-[15px] leading-snug lg:mt-1.5 lg:text-[17px] lg:leading-snug' : 'mt-1.5 text-[15px] leading-snug lg:mt-2.5 lg:text-[17px] lg:leading-snug')}>{sub}</p>}
+      {sub !== undefined && <p className={cn('mx-auto min-h-[1.4em] text-balance text-muted-foreground [&_button]:-my-1.5', close ? 'max-w-[940px]' : 'max-w-[720px]', small ? 'mt-0.5 text-[14px] leading-snug lg:mt-1 lg:text-[15px] lg:leading-snug' : middle ? 'mt-1 text-[15px] leading-snug lg:mt-1.5 lg:text-[17px] lg:leading-snug' : 'mt-1.5 text-[15px] leading-snug lg:mt-2.5 lg:text-[17px] lg:leading-snug')}>{sub}</p>}
       {afterSub}
     </div>
   );
@@ -216,7 +217,7 @@ SideButton.displayName = 'SideButton';
  * longer. The negative margin takes back the space below a `Column`, so that nothing shows under them.
  */
 export const StepButtons = ({ children, above, low, className }: { children: ReactNode; /** What a person has to have seen before they press. It is in sight whenever the buttons are. */ above?: ReactNode; /** Quiet buttons in a row of their own. */ low?: ReactNode; className?: string }) => (
-  <div data-testid="step-buttons" data-steps className={cn('sticky -bottom-4 z-10 -mb-4 mt-3 bg-background pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-3 before:h-3 before:bg-gradient-to-t before:from-background lg:-bottom-6 lg:-mx-14 lg:-mb-6 lg:px-14 lg:pb-6', useRoom().close ? 'lg:mt-3' : 'lg:mt-5', className)}>
+  <div data-testid="step-buttons" data-steps className={cn('sticky -bottom-4 z-10 -mb-4 mt-3 bg-background pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-3 before:h-3 before:bg-gradient-to-t before:from-background lg:-mx-14 lg:px-14', useRoom().close ? 'lg:mt-3' : 'lg:-bottom-6 lg:-mb-6 lg:mt-5 lg:pb-6', className)}>
     {above && <div className="mb-2.5 space-y-1 empty:hidden lg:mb-3 lg:space-y-2">{above}</div>}
     <div data-row className="flex flex-wrap items-center justify-center gap-2.5 motion-safe:[&>*]:animate-arrive">{children}</div>
     {low && <div data-low className="mt-1 flex min-h-9 flex-wrap items-center justify-center gap-x-1 empty:hidden lg:mt-1.5">{low}</div>}

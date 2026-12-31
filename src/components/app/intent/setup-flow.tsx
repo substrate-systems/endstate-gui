@@ -34,6 +34,7 @@ import { profileKeyFor } from '@/lib/profile-key';
 import { findIn, savedOn, saveNames, useSaveContents } from '@/lib/save-contents';
 import type { SetupDone } from '@/lib/setups-done';
 import { when } from '@/lib/save-words';
+import { saveOf } from '@/lib/setup-history-words';
 import { asLine, plainName, quotedName, saveNameIn } from '@/lib/setup-text';
 import type { SourceInventory } from '@/lib/source-inventory';
 import { SYSTEM_NAMES, useHostOs } from '@/lib/host-os';
@@ -57,7 +58,7 @@ import { computerState } from '@/lib/computer-state';
 import { FlowBar } from '../board/flow-bar';
 import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
-import { appRows, matchOf, needsSetup, setupIn, withPicks } from '../setup/app-rows';
+import { appRows, asComes, matchOf, needsSetup, setupIn, withPicks } from '../setup/app-rows';
 import { appCount, askingRows, countRows, isOpen, trayOrder, withAlso, type SetupRow } from '../setup/rows';
 import { asLeftOut, progressRows, resultRows, stayedOut, versionNews, wasPassed } from '../setup/run-rows';
 import { SetupChoiceList } from '../setup/setup-choice-list';
@@ -71,7 +72,7 @@ import { isFinished, SetupProgress } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
 import { SetupStart, type CloudSaves } from '../setup/setup-start';
-import { SettingsGoBack, UndoButton, UndoLine, UndoPage } from '../setup/setup-undo';
+import { isLongName, SettingsGoBack, UndoButton, UndoLine, UndoPage, UndoQuestion } from '../setup/setup-undo';
 import { SetupWalk } from '../setup/setup-walk';
 import { besideRun, lookingWork, runWork, stoppedWork } from '../setup/setup-work';
 import { ConfigMigrationProgress } from './config-migration-progress';
@@ -449,10 +450,10 @@ export function SetupFlow({
     screen: shown, setup: setupIn(shown.backendSetup, !dryRun), answer: look.answer, matches: look.answer.destinationChoices, looks, system, restores: choices.restores,
   }) : []), [look, shown, dryRun, looks, system, choices.restores]);
   const pickedRows = useMemo(() => withPicks(rows, picks), [rows, picks]);
-  const savedIcons = useMemo(() => new Map(rows.flatMap(({ icon, action }) => (icon ? entriesOf(action).map(({ id }) => [id, icon] as const) : []))), [rows]);
   const ranRows = useMemo(() => (look && applyResult ? resultRows(rows, look.answer, applyResult, system) : []), [look, applyResult, rows, system]);
+  const icons = useMemo(() => new Map((applyResult ? ranRows : rows.map(asComes)).flatMap(({ icon, action }) => (icon ? entriesOf(action).map(({ id }) => [id, icon] as const) : []))), [applyResult, ranRows, rows]);
   useEffect(() => {
-    if (applyResult && !applyResult.dryRun) rememberIcons(ranRows.flatMap(({ icon, action }) => (icon ? entriesOf(action).map(({ ref }) => ({ ref, icon })) : [])));
+    if (applyResult && !applyResult.dryRun) rememberIcons(ranRows.flatMap(({ icon, hasOldIcon, action }) => (icon && !hasOldIcon ? entriesOf(action).map(({ ref }) => ({ ref, icon })) : [])));
   }, [applyResult, ranRows]);
   const saveName = saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save';
   const from = [saveName, savedOn(contents, new Date())].filter(Boolean).join(', ');
@@ -924,7 +925,7 @@ export function SetupFlow({
         if (pendingUndo === true) handleStartUndo();
       } else {
         setFromHistory(pendingUndo);
-        handleUndoRun(pendingUndo.runId!, `the setup${pendingUndo.name ? ` from ${saveNameIn(pendingUndo.name)}` : ''}`);
+        handleUndoRun(pendingUndo.runId!, 'the setup');
       }
       onPendingUndoConsumed?.();
     }
@@ -1249,6 +1250,7 @@ export function SetupFlow({
             // Keyed by the run, so a different run's undo starts from its own preview.
             key={runId}
             setup={setup}
+            save={fromHistory ? saveOf(fromHistory) : undefined}
             ranAt={fromHistory ? when(fromHistory.at, new Date()) : undefined}
             initialRollback={rollback}
             initialRevert={revert}
@@ -1261,7 +1263,7 @@ export function SetupFlow({
             onUndoing={setCardUndoing}
             actions={own?.actions}
             earlierActions={fromHistory?.apps ?? appliedActions}
-            icons={savedIcons}
+            icons={icons}
             settings={own?.settings}
             homeManager={activatedHome(main!)}
             oneTimeSetup={oneTimeSetups.current.has(runId!)}
@@ -1307,11 +1309,12 @@ export function SetupFlow({
         const { runId, setup, revert } = main!;
         const preview = (revert as Extract<RevertResult, { success: true }>).envelope.data;
         const paths = revertChanges(preview).map(({ targetPath }) => targetPath);
-        const from = fromHistory && saveNameIn(fromHistory.name);
+        const from = fromHistory && saveOf(fromHistory);
         return (
           <UndoPage
             step="undo-confirm"
-            heading={from ? `Undo the settings from ${from}?` : 'Undo the settings?'}
+            heading={<UndoQuestion what="the settings" save={from} />}
+            isLong={isLongName(from)}
             sub={!fromHistory ? settingsPhrase(paths.length, setup) : hostOs === 'windows' ? `The apps stay, and ${REMOVE_APPS}` : undefined}
             apps={settingsApps}
             buttons={<><UndoButton onClick={handleExecuteUndo}>Undo the settings</UndoButton><SideButton onClick={leaveUndo}>Cancel</SideButton></>}

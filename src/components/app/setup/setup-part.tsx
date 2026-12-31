@@ -83,9 +83,10 @@ const LONG = 62;
 
 /** What a part says and nobody can change. */
 function PartLine({ part }: { part: SetupPartInfo }) {
+  const { close } = useRoom();
   const note = part.note && withoutStop(part.note);
   return (
-    <div data-part={part.id} role={part.place && 'region'} aria-label={part.place} className={cn('flex min-h-11 items-center gap-3', Math.max(part.text.length, note?.length ?? 0) > LONG ? 'max-w-[720px] lg:max-w-[940px]' : 'max-w-[440px]')}>
+    <div data-part={part.id} role={part.place && 'region'} aria-label={part.place} className={cn('flex items-center gap-3', close ? 'min-h-9' : 'min-h-11', Math.max(part.text.length, note?.length ?? 0) > LONG ? 'max-w-[720px] lg:max-w-[940px]' : 'max-w-[440px]')}>
       {part.isLock && <Lock className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />}
       <span className="min-w-0 text-[14.5px] font-semibold leading-snug [overflow-wrap:anywhere]">
         {part.text}

@@ -4,6 +4,8 @@ import { sourceName } from '@/lib/source-names';
 import { LeftRows } from '../board/left-for-you';
 import { WorkingButton } from '../board/parts';
 import { Picture } from '../board/picture';
+import { useRoom } from '../board/room';
+import { cn } from '@/lib/utils';
 import { appCount } from './rows';
 
 interface OneTimeRowProps {
@@ -19,6 +21,7 @@ interface OneTimeRowProps {
 }
 
 export function OneTimeRow({ driver, count, disabled, onLeaveOut, onSetUp }: OneTimeRowProps) {
+  const { close } = useRoom();
   const name = driver ? sourceName(driver) : 'One-time setup';
   // Windows asks for a yes, and Linux for the password.
   const what = driver === 'chocolatey' ? 'A free service' : 'Set up once, with your password';
@@ -26,7 +29,7 @@ export function OneTimeRow({ driver, count, disabled, onLeaveOut, onSetUp }: One
   return (
     <section aria-label="One-time setup">
       <LeftRows
-        className="mx-auto w-full max-w-[720px] border-t border-border"
+        className={cn('mx-auto w-full border-t border-border', close ? 'max-w-[800px]' : 'max-w-[720px]')}
         things={[{
           key: 'one-time', name, picture: <Picture item={{ name, icon: iconOf({ name }), look: 'plain' }} size={36} />, says: `${what}. ${comes}`,
           act: <>

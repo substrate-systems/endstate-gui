@@ -185,7 +185,7 @@ export function Column({ children, className, tight = false, top = false, page, 
 
   return (
     <RoomContext.Provider value={value}><OldRoomContext.Provider value={isOld}>
-      <div {...props} ref={outer} onFocusCapture={(event) => { last.current = event.target; off.current = null; }} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 pb-4 pt-3 lg:pb-6 lg:pt-4', className)}>
+      <div {...props} ref={outer} onFocusCapture={(event) => { last.current = event.target; off.current = null; }} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 pb-4 pt-3', !room.close && 'lg:pb-6 lg:pt-4', className)}>
         <div ref={column} style={push > 0 ? { paddingTop: push } : undefined} className={cn('mx-auto w-full max-w-[940px]', !top && 'my-auto')}><Before run={measure} />{children}</div>
       </div>
     </OldRoomContext.Provider></RoomContext.Provider>

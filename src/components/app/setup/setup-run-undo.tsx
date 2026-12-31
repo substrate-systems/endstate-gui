@@ -18,13 +18,15 @@ import { SideButton } from '../board/parts';
 import { Picture } from '../board/picture';
 import { appCount } from './rows';
 import { iconOf } from '@/lib/known-apps';
-import { SettingsGoBack, UndoButton, UndoLine, UndoPage, type UndoApp } from './setup-undo';
+import { isLongName, SettingsGoBack, UndoButton, UndoLine, UndoPage, UndoQuestion, type UndoApp } from './setup-undo';
 
 type CheckResult<T> = EngineExecResult<EndstateEnvelope<T>>;
 
 interface SetupRunUndoProps {
   /** The setup as the undo names it, such as "your last setup (“Work”, 3 hours ago)". */
   setup: string;
+  /** The save that it came from, if `setup` does not say it. */
+  save?: string;
   /** When it ran, such as "Today, 18:03", if `setup` does not say it. */
   ranAt?: string;
   onRollback: (dryRun: boolean) => Promise<CheckResult<EndstateRollbackData>>;
@@ -62,7 +64,7 @@ interface SetupRunUndoProps {
 }
 
 /** The undo of one whole setup: its apps, and the settings and files that it brought. */
-export function SetupRunUndo({ setup, ranAt, onRollback, onRevert, runId, restored = false, onUndone, onClosed, onUndoing, actions, earlierActions, icons, settings, homeManager, oneTimeSetup, initialRollback, initialRevert, children, onLeave, onHistory }: SetupRunUndoProps) {
+export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, restored = false, onUndone, onClosed, onUndoing, actions, earlierActions, icons, settings, homeManager, oneTimeSetup, initialRollback, initialRevert, children, onLeave, onHistory }: SetupRunUndoProps) {
   const [pending, setPending] = useState('');
   /** The part of the undo at work. The engine says nothing of single apps while it undoes, so nor does the page. */
   const [doing, setDoing] = useState<'apps' | 'files' | null>(null);
@@ -112,7 +114,7 @@ export function SetupRunUndo({ setup, ranAt, onRollback, onRevert, runId, restor
   const filesPreview = filesShown && previewed && files.state !== 'ran' ? files : null;
   const refusal = appsPreview && !appsPreview.success && (!appsNone || homeManagerStays) ? problem(false, engineRefusal(appsPreview)) : [];
   const [, which = setup, facts = ranAt] = /^(.*?) \((.*)\)$/.exec(setup) ?? [];
-  const title = canConfirm ? `Undo ${which}?`
+  const title = canConfirm ? <UndoQuestion what={which} save={save} />
     : !previewed ? result.title
     : !rollback && !files ? 'Undo a setup'
     : !appsHeld && !homeManagerStays && files?.state !== 'held' ? 'Nothing to undo'
@@ -204,6 +206,7 @@ export function SetupRunUndo({ setup, ranAt, onRollback, onRevert, runId, restor
     <UndoPage
       step={canConfirm ? 'undo' : previewed ? 'undo-none' : 'undone'}
       heading={title}
+      isLong={canConfirm && isLongName(save)}
       sub={canConfirm ? facts && asLine(facts)
         : stay.length > 0 ? `${appCount(stay.length)} ${stay.length === 1 ? 'is' : 'are'} still here`
         : ranAt && result.title === 'Back to how it was' && !previewed ? `As it was before ${ranAt.replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}` : undefined}

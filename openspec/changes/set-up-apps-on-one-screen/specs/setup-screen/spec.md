@@ -427,6 +427,7 @@ The rules of the Save screen for the keyboard, the names of the tiles, Escape, r
 - **GIVEN** a save with 170 apps
 - **WHEN** the setup, its run or its result shows in a window of 1200 by 800
 - **THEN** the icon of each app is in sight at once, and so is the main button
+- **AND** nothing scrolls there, also after Endstate chose the replacements
 - **AND** in a window of 800 by 600 at least four rows are in sight, and no line lies half under the buttons
 
 #### Scenario: The computer needs a one-time setup
