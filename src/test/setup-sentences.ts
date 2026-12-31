@@ -558,8 +558,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'Choose another save', where: 'button', when: 'It leaves this setup', holds: isBroken, must: isBroken },
 
   // The way back.
-  { says: 'The apps stay, and you can remove them in the Windows settings', where: 'way', when: 'On Windows: this run installed an app, and its undo is about the settings', holds: (w) => w.windows && changed(w) > 0 && wroteSettings(w), must: (w) => isAfter(w) && w.windows && changed(w) > 0 && wroteSettings(w) },
-  { says: 'There is no undo for this. The apps stay, and you can remove them in the Windows settings.', where: 'way', when: 'On Windows: this run installed an app and brought no settings', holds: (w) => isAfter(w) && w.windows && !w.unclear && changed(w) > 0 && !wroteSettings(w) },
+  { says: 'The apps stay, and you can remove them in the Windows settings', where: 'way', when: 'On Windows: this run installed an app', holds: (w) => isAfter(w) && w.windows && changed(w) > 0, must: (w) => isAfter(w) && w.windows && changed(w) > 0 && (wroteSettings(w) || !w.unclear && count(w, 'unclear') === 0) },
   { says: 'Nothing was installed, so there is nothing to undo', where: 'way', when: 'This run changed nothing', holds: (w) => changedNothing(w) && w.setUp === undefined, must: (w) => changedNothing(w) && w.setUp === undefined },
   { says: 'No app was installed, so there is none to undo. The one-time setup stays on this computer.', where: 'way', when: 'The one-time setup worked, and this run changed nothing else', holds: (w) => changedNothing(w) && w.setUp === true, must: (w) => changedNothing(w) && w.setUp === true },
   { says: 'No app was installed, so there is none to undo', where: 'way', when: 'The one-time setup stopped, and this run changed nothing else', holds: (w) => changedNothing(w) && w.setUp === false, must: (w) => changedNothing(w) && w.setUp === false },

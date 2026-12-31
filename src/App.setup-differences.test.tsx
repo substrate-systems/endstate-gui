@@ -28,7 +28,7 @@ const inspection: ProfileInspectionData = {
   ],
   settingsApps: [], warnings: [],
 };
-const moveReminder = /Not in a save: your documents, photos, mail, browser bookmarks, browser passwords and app licences\. Copy them before you erase the old computer/;
+const moveReminder = /Not in a save: documents, photos, mail and browser passwords/;
 
 it('keeps the name from the save when another replacement is picked, and checks its new loss before running', async () => {
   const original = 'Copper Editor';

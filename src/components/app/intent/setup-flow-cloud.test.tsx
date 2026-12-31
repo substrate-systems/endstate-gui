@@ -31,6 +31,12 @@ describe('SetupFlow: the saves that are online', () => {
     expect(place().getAllByRole('listitem').map((item) => item.textContent)).toEqual([expect.stringMatching(/^studioSaved /), expect.stringMatching(/^tabletSaved /)]);
   });
 
+  it('setup-from: says how many apps a save has when the engine sends the number, and never a number that is none', () => {
+    const items = [{ ...studio, profile: { appCount: 12 } }, { ...tablet, profile: { appCount: -1 } }, { ...tablet, id: 'b-3', name: 'old', profile: {} }];
+    renderWithProviders(flow({ cloudSaves: { state: 'known', items } }));
+    expect(place().getAllByRole('listitem').map((item) => item.textContent)).toEqual([expect.stringMatching(/^studio12 apps, saved /), expect.stringMatching(/^tabletSaved /), expect.stringMatching(/^oldSaved /)]);
+  });
+
   it.each([
     ['endstate-cloud', 'Endstate Cloud'], ['self-hosted', 'Self-hosted backup'], ['unknown', 'Online backup'],
   ] as const)('names the service of %s', (kind, name) => {

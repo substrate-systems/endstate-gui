@@ -112,6 +112,24 @@ describe('the receipt', () => {
     expect(!!screen.queryByText('Settings of 1 app are missing')).toBe(!canWork);
   });
 
+  it('saved-notes: has one app in sight in a small window, and the others behind a button', async () => {
+    const [width, height] = [window.innerWidth, window.innerHeight];
+    Object.assign(window, { innerWidth: 800, innerHeight: 600 });
+    // The page has a size only where it is laid out.
+    const page = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(520);
+    try {
+      await openSave(looks({ configModules: base.configModules!.map((module) => ({ ...module, reason: 'not_readable', status: 'error', filesCaptured: 0 })) }));
+      await saveNow();
+      expect(within(again()!).getAllByRole('button', { name: /^Try again/ })).toHaveLength(1);
+      const more = screen.getByRole('button', { name: /^Show \d+ more for you$/ });
+      fireEvent.click(more);
+      expect(more).toHaveTextContent(`Show ${within(screen.getByRole('dialog')).getAllByRole('button', { name: /^Try again/ }).length} more for you`);
+    } finally {
+      page.mockRestore();
+      Object.assign(window, { innerWidth: width, innerHeight: height });
+    }
+  });
+
   it('names the app of settings that failed, and has the words of the engine behind the details alone', async () => {
     const RAW = 'module apps.paint: open settings.db: resource busy';
     const failed = (configModules: typeof base.configModules) => looks({ configModules, configsCaptureErrors: [RAW, RAW] });

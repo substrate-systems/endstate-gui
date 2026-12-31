@@ -109,6 +109,16 @@ describe('until Install', () => {
     expect(within(screen.getByRole('region', { name: 'Need a replacement, 1' })).queryByRole('checkbox')).toBeNull();
   });
 
+  it('setup-list: has a choice of kinds once the save has tools beside its apps, and shows only the chosen kind', async () => {
+    const user = await begin({ apps: [app('Browser'), app('Runtime', { kind: 'tool' } as Partial<ApplyAction>)] }, onWindows);
+    await user.click(press('List'));
+    const kinds = within(screen.getByRole('group', { name: 'What to show' }));
+    expect(kinds.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['Everything', 'Apps', 'Tools and libraries']);
+    await user.click(kinds.getByRole('button', { name: 'Tools and libraries' }));
+    expect(screen.getByRole('checkbox', { name: 'Install “Runtime”' })).toBeVisible();
+    expect(screen.queryByRole('checkbox', { name: 'Install “Browser”' })).toBeNull();
+  });
+
   it('setup-choose: asks about one app at a time, with what each option gives and takes', async () => {
     const user = await begin({ apps: [replaced('Painter'), replaced('Sketcher')] }, onLinux);
     await user.click(press('Choose 2 replacements'));
@@ -237,7 +247,7 @@ describe('the run and its end', () => {
   it('setup-stopped: says how far it came, and carries on with the apps that did not come', async () => {
     const user = await breaksOff();
     expect(line()).toBe('1 of 3 apps is here. The other 2 are waiting');
-    expect(counts('What came before it stopped')).toEqual(['2 ready', '1 installed', '1 already here']);
+    expect(counts('What came before it stopped')).toEqual(['1 installed', '2 ready', '1 already here']);
     expect(buttons().slice(0, 2)).toEqual(['Carry on with 2 apps', 'See what happened']);
     // The reason, and what can go back, stand behind a button.
     await user.click(press('See what happened'));
@@ -281,7 +291,8 @@ describe('the run and its end', () => {
     // Only settings can go back on Windows, and none came.
     expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
     expect(screen.queryByText(/settings stayed/i)).toBeNull();
-    expect(screen.getByText(/^Not in a save: your /)).toBeVisible();
+    // One line, with what stays and what no save brings.
+    expect(screen.getByText('Not in a save: documents, photos, mail and browser passwords').parentElement).toHaveTextContent(/^The apps stay, and you can remove them in the Windows settings\. Not in a save: documents, photos, mail and browser passwords$/);
   });
 
   it('setup-left-for-you: has a row for the app that failed, and the licences behind the main button', async () => {

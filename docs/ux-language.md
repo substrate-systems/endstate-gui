@@ -612,7 +612,7 @@ On the card of an app the switches are “Save this app”, “Save its settings
 copy of files that a setup does not bring back”. Files are counted as “3 files and folders”, because the engine counts
 entries, and one of them can be a folder.
 
-**The receipt.** The title is “Saved”. The line below it says where the file is, and “Copy it off before you wipe this
+**The receipt.** The title is “Saved”. The line below it says where the file is, for example “In Documents, in the Endstate folder”, and “Copy it off before you wipe this
 computer” when it is on the disk of this computer.
 
 - **“Saved” has a tick, and promises what is in the file, and nothing more.** An app that is in the file without its
@@ -997,8 +997,7 @@ table.
 | Back to your choices | Buttons | It looks at the computer again and shows the ticks |
 | Go on without the settings | Buttons | The same, with the settings turned off, and with them the files of the setup |
 | Choose another save | Buttons | It leaves this setup |
-| The apps stay, and you can remove them in the Windows settings | Above the buttons after a run | On Windows: this run installed an app, and its undo is about the settings |
-| There is no undo for this. The apps stay, and you can remove them in the Windows settings. | Above the buttons after a run | On Windows: this run installed an app and brought no settings |
+| The apps stay, and you can remove them in the Windows settings | Above the buttons after a run | On Windows: this run installed an app |
 | Nothing was installed, so there is nothing to undo | Above the buttons after a run | This run changed nothing |
 | No app was installed, so there is none to undo. The one-time setup stays on this computer. | Above the buttons after a run | The one-time setup worked, and this run changed nothing else |
 | No app was installed, so there is none to undo | Above the buttons after a run | The one-time setup stopped, and this run changed nothing else |

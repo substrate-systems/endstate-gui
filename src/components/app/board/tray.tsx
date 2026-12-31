@@ -66,7 +66,7 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, x, y, st
       style={{ width: label ?? size, transform: `translate(${x}px, ${y}px)` }}
     >
       <span className={cn('block transition-transform duration-touch motion-reduce:transition-none', !label && !still && 'group-hover/tile:scale-[1.14] motion-reduce:group-hover/tile:scale-100')}>
-        <Picture item={item} size={size} chosen={chosen} />
+        <Picture item={item} size={size} chosen={chosen} waits />
       </span>
       {label && <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off') && 'text-muted-foreground')}>{item.name}</span>}
       {label && item.iconNote && <span data-icon-note className="mt-1 line-clamp-2 w-full text-center text-[12px] leading-tight text-muted-foreground [overflow-wrap:anywhere]">{item.iconNote}</span>}

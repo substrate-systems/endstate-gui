@@ -42,7 +42,7 @@ function Mark({ look, size }: { look: Look; size: number }) {
 }
 
 /** The icon with its state. The button around it says all of this in words, so it is hidden from a screen reader. */
-export const Picture = memo(function Picture({ item, size, chosen = false, marks = true }: { item: Pick<BoardItem, 'name' | 'letters' | 'icon' | 'glyph' | 'look'>; size: number; chosen?: boolean; marks?: boolean }) {
+export const Picture = memo(function Picture({ item, size, chosen = false, marks = true, waits = false }: { item: Pick<BoardItem, 'name' | 'letters' | 'icon' | 'glyph' | 'look'>; size: number; chosen?: boolean; marks?: boolean; /** An app that needs an answer is dim, as among many others on a board. */ waits?: boolean }) {
   return (
     <span aria-hidden="true" className="relative block shrink-0" style={{ width: size, height: size }}>
       <span
@@ -50,6 +50,7 @@ export const Picture = memo(function Picture({ item, size, chosen = false, marks
           'block h-full w-full overflow-hidden rounded-[24%]',
           SLOWLY,
           LOOKS[item.look],
+          waits && item.look === 'ask' && !chosen && 'opacity-55',
         )}
       >
         <Face name={item.letters ?? item.name} icon={item.icon} glyph={item.glyph} size={size} />

@@ -12,6 +12,7 @@ import { NOT_READABLE } from '@/lib/save-model';
 import type { SaveSwitch } from '../manage/daily-panel';
 import { FactButton, FactLine, type Fact } from '../board/fact-line';
 import { LeftForYou, MoreForYou, ROWS_IN_SIGHT, type LeftThing } from '../board/left-for-you';
+import { useRoom } from '../board/room';
 import { ARRIVES_LATE, GoButton, LowButton, SideButton, StepButtons, StepHeading, WorkingButton } from '../board/parts';
 import { Picture } from '../board/picture';
 import { SwitchBox } from '../board/switch-box';
@@ -164,13 +165,15 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, dailySave, 
   });
   const missing = known.missing.filter((loss) => !again.some(({ key }) => key === loss.key));
   const unsure = [...known.unsure, ...known.notes.filter(isLack)];
+  // A small window has room for one, so that the last lines are not cut.
+  const inSight = useRoom().small ? 1 : ROWS_IN_SIGHT;
 
   return (
     <div data-testid="save-receipt">
       <StepHeading step="saved" sub={problem ? <span role="status" data-testid="save-problem"><FactLine {...problem} /></span> : known.where}>{known.title}</StepHeading>
       <div className={cn('mt-4', again.length < 2 && 'lg:mt-7')}><SaveBox name={fileName} contents={known.inBox} items={known.rows.filter(isPacked)} whole={known.whole} low={again.length > 1} /></div>
 
-      <LeftForYou title="Apps without all of their settings" isBare things={again.slice(0, ROWS_IN_SIGHT)} />
+      <LeftForYou title="Apps without all of their settings" isBare things={again.slice(0, inSight)} />
 
       {(!!known.unreadWords || unsure.length + gone.length + missing.length > 0) && <section aria-label="What this save may lack" className={cn('mx-auto mt-3 max-w-[508px] rounded-[14px] border border-border px-4 text-[14px]', ARRIVES_LATE)}>
         <SaveUnknown known={{ ...known, unsure }}><FactButton className="ml-0" onClick={onLookAgain}>Look again</FactButton></SaveUnknown>
@@ -190,7 +193,7 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, dailySave, 
       )}
       <StepButtons
         low={<>
-          <MoreForYou things={again.slice(ROWS_IN_SIGHT)} title="Apps without all of their settings" tone="tone-save" />
+          <MoreForYou things={again.slice(inSight)} title="Apps without all of their settings" tone="tone-save" />
           <LowButton onClick={onSaveAnother}>Save another copy</LowButton>
           {onShowFile && <LowButton onClick={onDone}>Done</LowButton>}
         </>}

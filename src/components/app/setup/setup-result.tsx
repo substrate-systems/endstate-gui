@@ -50,7 +50,7 @@ interface SetupResultProps {
   lead?: ReactNode;
   /** What is left before all of it can come, right above the buttons. */
   above?: ReactNode;
-  /** What is good to know after all of it. It scrolls with the page, so that it lies over no app. */
+  /** What no setup brings, in a few words. It stands in one line with the way back. */
   reminder?: ReactNode;
   /** `above` takes so much room that a small window has none left for the settings. */
   crowded?: boolean;
@@ -115,9 +115,12 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
       {apps.view === 'icons' ? (left.length > 0 || lead) && list(false) : (first.length > 0 || lead) && list(false, first)}
       {apps.view === 'icons' && children}
       {checked}
-      {apps.view === 'icons' && reminder}
       <StepButtons
-        above={<>{above}{wayBack.text && <p data-testid="way-back" className="mx-auto max-w-[680px] break-words text-center text-[13px] text-muted-foreground">{wayBack.text}</p>}</>}
+        above={<>{above}{(wayBack.text || reminder) && (
+          <p className="text-balance break-words text-center text-[13px] text-muted-foreground">
+            {wayBack.text && <span data-testid="way-back">{wayBack.text}</span>}{wayBack.text && reminder && (wayBack.text.endsWith('.') ? ' ' : '. ')}{reminder && <span>{reminder}</span>}
+          </p>
+        )}</>}
         low={<>
           <MoreLeft rows={left.slice(shown.length)} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />
           {extra}

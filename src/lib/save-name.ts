@@ -48,6 +48,12 @@ export function folderInWords(path: string): string {
   return (names.length > 4 ? [names[0], '…', ...names.slice(-2)] : names).join(' › ') || path;
 }
 
+/** The same as a person says it, where the card of this computer has little room. */
+export const folderOfSaves = (path: string): string => {
+  const words = folderInWords(path);
+  return PERSONAL.test(path) && /^Documents › Endstate(?: › Profiles)?$/.test(words) ? 'Documents, in the Endstate folder' : words;
+};
+
 /** Folders that a service copies to other computers. What is in them does not end with this disk. */
 const SYNCED = /^(?:onedrive|dropbox|google ?drive|my drive|icloud ?drive|nextcloud|proton ?drive)(?![a-z])/i;
 

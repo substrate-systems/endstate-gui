@@ -11,7 +11,7 @@ import { homeManagerOutcome } from '@/lib/home-manager-item';
 import { allEntries, entriesOf } from '@/lib/join-apps';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
 import { claimedApps, claimedPhrase, countOfEntries, entryText } from '@/lib/restore-entries';
-import { NOT_IN_A_SAVE } from '@/lib/save-known';
+import { NOT_IN_ANY_SAVE } from '@/lib/save-known';
 import { NOT_IN_THE_SAVE, SAVE_AGAIN, unreadInSave } from '@/lib/save-unread';
 import { STAYS_SAVED } from '@/lib/saved-versions';
 import { isLeftToDo, staysList } from '@/lib/settings-staying';
@@ -297,7 +297,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       checked={check.result}
       crowded={(setup.state !== 'none' && !CAN_RETRY.has(setup.state)) || declinedSetup}
       lead={CAN_RETRY.has(setup.state) && notice}
-      reminder={result.showMoveReminder && <p className="mx-auto mt-2 max-w-[920px] text-balance break-words text-center text-[13px] leading-snug text-muted-foreground lg:mt-2.5">Not in a save: your {NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again</p>}
+      reminder={result.showMoveReminder && NOT_IN_ANY_SAVE}
       above={<>
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
         {props.since && <p data-testid="since" className="text-center text-[14px] font-medium">{props.since === 'lost' ? 'One run of this setup ended without an answer, so this may no longer be true'

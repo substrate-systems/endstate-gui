@@ -8,7 +8,7 @@ import type { CaptureWarning } from '@/types';
 import { keptOf, toName, wants, type Piece, type Table, type TableRow, type Thing } from './save-choices';
 import { causeSaid, personSentences } from './engine-sentence';
 import { knowsWarning, warningWords } from './engine-warnings';
-import { folderInWords } from './save-name';
+import { folderOfSaves } from './save-name';
 import { moduleName } from './module-names';
 import { isAbout, labelsOf, unreadBy, type Look, type Reason, type SaveRowKind } from './save-model';
 import { countSettingsPhrase, joinPhrases, NON_APP_SETTINGS_KINDS, SETTINGS_GROUP_COPY, settingsKind } from './settings-kind';
@@ -17,8 +17,10 @@ import { packageCountPhrases, type SourceInventoryCounts } from './source-invent
 import { sourceName } from './source-names';
 import { ownEntry } from './own-entry';
 
-/** What no save brings. The receipt says it before a person erases a computer, and the end of a setup says it again. */
+/** What no save brings. The receipt says it before a person erases a computer. */
 export const NOT_IN_A_SAVE = 'documents, photos, mail, browser bookmarks, browser passwords and app licences';
+/** What matters most of it, for the one line that the end of a setup has room for. */
+export const NOT_IN_ANY_SAVE = 'Not in a save: documents, photos, mail and browser passwords';
 
 export interface SavedTo {
   place: 'folder' | 'elsewhere' | 'cloud';
@@ -485,5 +487,5 @@ function wordsFor(missing: readonly Loss[], rows: readonly KnownRow[]): string {
 function whereIs({ place, path, onThisDisk }: SavedTo): string {
   if (place === 'cloud') return 'Sign in to Endstate on any computer and it’s there';
   if (!path) return 'Your browser chose the folder';
-  return `In ${folderInWords(path.replace(/[\\/][^\\/]*$/, ''))}${onThisDisk ? '. Copy it off before you wipe this computer' : ''}`;
+  return `In ${folderOfSaves(path.replace(/[\\/][^\\/]*$/, ''))}${onThisDisk ? '. Copy it off before you wipe this computer' : ''}`;
 }

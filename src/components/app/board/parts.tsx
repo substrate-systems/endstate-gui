@@ -87,7 +87,7 @@ export function Tools({ search, onSearch, view, onView, children }: ToolsProps) 
         />
         {search && (
           <Button variant="ghost" size="icon" aria-label="Clear the search" onClick={() => { onSearch(''); field.current?.focus(); }} className="absolute right-1 top-1 h-8 w-8 rounded-full text-muted-foreground">
-            <X className="h-4 w-4" aria-hidden="true" />
+            <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-foreground/15 text-foreground"><X className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" /></span>
           </Button>
         )}
       </div>}

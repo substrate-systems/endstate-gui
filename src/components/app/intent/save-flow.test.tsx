@@ -511,7 +511,7 @@ describe('the receipt', () => {
   it('saved: says what was saved, where, and what is not in it', async () => {
     const { props } = await openSave();
     await saveNow();
-    expect(screen.getByText('In Documents › Endstate › Profiles. Copy it off before you wipe this computer')).toBeVisible();
+    expect(screen.getByText('In Documents, in the Endstate folder. Copy it off before you wipe this computer')).toBeVisible();
     expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('my-computer.endstate');
     expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent('3 apps, 2 with settings');
     expect(screen.getByRole('region', { name: 'Not in this file' })).toHaveTextContent('Not in this file: documents, photos, mail, browser bookmarks, browser passwords and app licences');

@@ -310,8 +310,8 @@ describe('the way back from a run', () => {
   });
 
   it('is said to be missing when there is none', () => {
-    expect(way(['installed'], { undoes: null, ...WINDOWS })).toEqual([null, 'There is no undo for this. The apps stay, and you can remove them in the Windows settings.']);
-    expect(way(['restart'], { undoes: null, ...WINDOWS })).toEqual([null, 'There is no undo for this. The apps stay, and you can remove them in the Windows settings.']);
+    expect(way(['installed'], { undoes: null, ...WINDOWS })).toEqual([null, 'The apps stay, and you can remove them in the Windows settings']);
+    expect(way(['restart'], { undoes: null, ...WINDOWS })).toEqual([null, 'The apps stay, and you can remove them in the Windows settings']);
     expect(way(['here', 'failed'], { undoes: null, ...WINDOWS })).toEqual([null, 'Nothing was installed, so there is nothing to undo']);
     // A try changes nothing.
     expect(way(['ready'], { undoes: null, ...WINDOWS }, { dryRun: true })).toEqual([null, null]);

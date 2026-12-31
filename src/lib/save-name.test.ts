@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, firstName, folderInWords, freeName, isOnOwnDisk, nameProblem } from './save-name';
+import { cleanName, firstName, folderInWords, folderOfSaves, freeName, isOnOwnDisk, nameProblem } from './save-name';
 
 describe('the name of a save', () => {
   it('starts with the day', () => {
@@ -42,6 +42,11 @@ describe('the name of a save', () => {
     expect(folderInWords('E:\\Saves\\2026\\January\\Old\\Laptop')).toBe('E: › … › Old › Laptop');
     expect(folderInWords('/home/example/Documents/Old/Laptop/Saves')).toBe('… › Old › Laptop › Saves');
     expect(folderInWords('/home/example/')).toBe('your own folder');
+    // The card of this computer says the usual folder as a person does, and any other one as it is.
+    expect(folderOfSaves('C:\\Users\\example\\Documents\\Endstate\\Profiles')).toBe('Documents, in the Endstate folder');
+    expect(folderOfSaves('/home/example/Documents/Endstate')).toBe('Documents, in the Endstate folder');
+    expect(folderOfSaves('E:\\Documents\\Endstate')).toBe('E: › Documents › Endstate');
+    expect(folderOfSaves('/home/example/Documents/Endstate/Old')).toBe('Documents › Endstate › Old');
   });
 
   it('gives no name when a folder says of every name that it is taken', async () => {

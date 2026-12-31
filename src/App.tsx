@@ -67,7 +67,7 @@ import { loadLifecycleState, recordLifecycleEvent, formatRelativeTime, type Life
 import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow, type OpenWork, type SetupPreviewOptions } from './components/app/intent';
 import type { CaptureResult } from './components/app/intent/save-flow';
 import { FlowBar, SettingsButton } from './components/app/board/flow-bar';
-import { folderInWords, isOnOwnDisk } from './lib/save-name';
+import { folderOfSaves, isOnOwnDisk } from './lib/save-name';
 import { ManageScreen } from './components/app/manage';
 import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
 import { engineHasCommand, engineTakes } from './lib/manage-capabilities';
@@ -3087,7 +3087,7 @@ function AppContent() {
               }
               onStartCapture={() => captureForSave()}
               onCaptureWithout={captureForSave}
-              folder={saveFolder && folderInWords(saveFolder)}
+              folder={saveFolder && folderOfSaves(saveFolder)}
               choosesFolder={isTauriRuntime()}
               onIsTaken={isTauriRuntime() ? async (fileName) => {
                 const storageDir = await getProfilesDirectory(settingsRef.current.storageDestination);
@@ -3217,7 +3217,7 @@ function AppContent() {
               onHistory={openHistory}
               onPark={() => setCurrentPage('landing')}
               onOpenWork={setOpenSetup}
-              folder={saveFolder && folderInWords(saveFolder)}
+              folder={saveFolder && folderOfSaves(saveFolder)}
               cloudSaves={{ state: cloudBackupIndex.authoritative ? 'known' : cloudBackupIndex.error ? 'unreachable' : 'looking', items: [...cloudBackupIndex.byId.values()] }}
               onGetCloudSave={getCloudSave}
               profiles={profiles}

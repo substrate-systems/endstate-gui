@@ -6,7 +6,7 @@ Someone who sets up a new computer needs to see which apps changed and what they
 
 - Show replacement names and known losses on the setup preview and result.
 - Name unread sources and apps on the Save receipt and give the reason for missing settings. Settings that Endstate leaves out by rule are listed and do not change the title.
-- Say on the Save receipt, and again after every real setup of more than one app, that documents, photos, mail, browser bookmarks, browser passwords and app licences are not in a save.
+- Say on the Save receipt that documents, photos, mail, browser bookmarks, browser passwords and app licences are not in a save. Say it again in one short line after every real setup of more than one app, with documents, photos, mail and browser passwords.
 - Name the settings switch in the result when it stayed off.
 - Name the apps that Undo leaves because Endstate cannot tell who installed them, and close a successful rollback that left them. The engine sends this answer from the release after 2.40.0; older engines keep the present texts.
 

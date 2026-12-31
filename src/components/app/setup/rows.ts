@@ -137,13 +137,13 @@ interface GroupInfo {
 }
 
 const GROUPS: Record<SetupGroup, GroupInfo> = {
-  ready: { title: 'Ready', one: 'ready', many: 'ready', look: 'plain', mark: 'solid' },
   installed: { title: 'Installed', one: 'installed', many: 'installed', look: 'done', mark: 'done' },
+  ready: { title: 'Ready', one: 'ready', many: 'ready', look: 'plain', mark: 'solid' },
   here: { title: 'Already here', one: 'already here', many: 'already here', look: 'plain', mark: 'soft' },
   failed: { title: 'Didn’t install', one: 'didn’t install', many: 'didn’t install', look: 'bad', mark: 'warn' },
   noyes: { title: 'Did not get your yes', one: 'did not get your yes', many: 'did not get your yes', look: 'look', mark: 'warn' },
   unclear: { title: 'Without an answer', one: 'without an answer', many: 'without an answer', look: 'look', mark: 'warn' },
-  restart: { title: 'Need a restart', one: 'needs a restart', many: 'need a restart', look: 'ask', mark: 'restart' },
+  restart: { title: 'Need a restart', one: 'needs a restart', many: 'need a restart', look: 'ask', mark: 'ring' },
   flawed: { title: 'Installed with a problem', one: 'installed with a problem', many: 'installed with a problem', look: 'look', mark: 'warn' },
   look: { title: 'To look at first', one: 'to look at first', many: 'to look at first', look: 'look', mark: 'warn' },
   replace: { title: 'Need a replacement', one: 'needs a replacement', many: 'need a replacement', short: 'to replace', look: 'ask', mark: 'ring' },

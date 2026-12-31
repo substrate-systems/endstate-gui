@@ -62,6 +62,9 @@ export interface SetupStartProps {
   onOpenCloudSave?: (backupId: string) => void;
 }
 
+/** An engine may leave the number of apps out. */
+const isCount = (count: number | undefined): count is number => Number.isInteger(count) && count! >= 0;
+
 /** The first step: where the setup comes from. */
 export function SetupStart(props: SetupStartProps) {
   const { profiles, recentlyImportedProfile, folder, profilesReadError, profilesFolderMissing, blocked, importing, cloudProvider, signedIn, cloudSaves, onOpenCloud, onOpenCloudSave, contentsOf } = props;
@@ -134,7 +137,7 @@ export function SetupStart(props: SetupStartProps) {
     id: 'cloud', icon: Cloud, title: service,
     note: signedIn ? 'Signed in' : 'Not signed in',
     saves: signedIn && onOpenCloudSave ? items.map((item) => ({
-      key: item.id, name: plainName(item.name) || item.id, detail: `Saved ${day(item.updatedAt, now)}`,
+      key: item.id, name: plainName(item.name) || item.id, detail: isCount(item.profile?.appCount) ? `${appCount(item.profile.appCount)}, saved ${day(item.updatedAt, now)}` : `Saved ${day(item.updatedAt, now)}`,
       onOpen: blocked || props.fetching ? undefined : () => onOpenCloudSave(item.id),
     })) : [],
     looking: signedIn && cloudSaves?.state === 'looking',

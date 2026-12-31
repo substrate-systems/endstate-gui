@@ -36,7 +36,7 @@ export function saveProps(more: Partial<SaveFlowProps> = {}): SaveFlowProps {
     onCaptureWithout: vi.fn().mockResolvedValue(capture({ partial: true })),
     onSaveToFile: vi.fn().mockResolvedValue({ saved: true, path: 'C:\\Users\\example\\Documents\\Endstate\\Profiles\\my-computer.endstate', onThisDisk: true }),
     onOpenSavedFolder: vi.fn(),
-    folder: 'Documents › Endstate › Profiles',
+    folder: 'Documents, in the Endstate folder',
     ...more,
   };
 }

@@ -450,7 +450,7 @@ describe('Windows, where no undo takes an app back', () => {
   it('has no undo after a setup of apps only, and the page for it says what it cannot do', async () => {
     const { engine } = await setUp([BOTH], { windows: true });
     await isResult(null);
-    expect(screen.getByTestId('way-back')).toHaveTextContent('There is no undo for this. The apps stay, and you can remove them in the Windows settings');
+    expect(screen.getByTestId('way-back')).toHaveTextContent('The apps stay, and you can remove them in the Windows settings');
     await back();
     await press('Undo changes');
     await waitFor(() => expect(title()).toBe('Nothing to undo'));

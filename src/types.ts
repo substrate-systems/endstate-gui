@@ -540,6 +540,8 @@ export interface BackupListItem {
   totalSize: number;
   /** ISO 8601 timestamp of the latest version. */
   updatedAt: string;
+  /** What the latest version holds. Absent when the engine does not say it. */
+  profile?: { appCount?: number };
 }
 
 /** Response shape for `endstate backup list --json`. */
