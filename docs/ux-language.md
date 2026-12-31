@@ -621,7 +621,7 @@ computer” when it is on the disk of this computer.
   without settings” when another try cannot help. Then there is no tick.
 - A row of “Left for you” names each app whose settings can come with another try: “Its settings could not be read, so
   only the app is saved”, with the button “Try again”.
-- “Keep it up to date” is the switch that Manage and the settings call “Save what changed”, with “Versions, and apps you add. Settings only when you save”.
+- “Keep it up to date” is the switch of Manage and the settings too, with “Versions, and apps you add. Settings are saved when you save by hand”.
 - The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. Below them are “Save another copy”
   and “Done”.
 - When the online backup has no room, the line below the title is amber: “Endstate Cloud is full, so the file is only on this
@@ -1397,7 +1397,7 @@ Three boxes, and one row for each thing. A row has its name, below it what is so
 
 | Box | Rows |
 |-----|------|
-| "Daily check" | "Save what changed", "Check once a day" with its time, and "Then copy what changed to Endstate Cloud" |
+| "Daily check" | "Keep it up to date", "Check once a day" with its time, and "Then copy what changed to Endstate Cloud" |
 | "Your saves" | "Where they are kept", then a row each for being signed in, for the copies, for what is there, for the plan and for the account. Who is not signed in has "Sign in" and "A purchase code" |
 | "Endstate" | The version, "Something not working?", and "More" |
 
@@ -1450,6 +1450,25 @@ The screen shows the answers of `scan` and `updates`. `src/lib/manage-known.ts` 
 are in `src/lib/manage-model.ts`, and the names that can still change are in `src/lib/manage-names.ts`. This screen speaks of apps that a person had when they
 saved, so its words differ from those of a check of a setup.
 
+### The one line below the title
+
+The title says how it stands with all apps. Below it stands one line, with at most one small button. The first of these that is so has the line:
+
+1. What the person just did: "Saved 2 changes" with "Undo", or why it did not work, in amber.
+2. An update that was cut off, in amber, with "Hide".
+3. What nobody could read or check, in amber, with "Try again": "Winget could not reach its server, so 3 apps could not be checked". For more than one source: "Not checked for updates: Winget (could not reach its server), Flatpak". When no source answered: "No source for updates could be reached".
+4. What changed since the save, with "Save them" or "See them".
+
+A press on a number below the apps shows only these apps, and the line then says what they are: "These are different from your save of 4 May. The new ones are already in it", with "Keep them all". The title stays, except for "5 apps you update by hand".
+
+While another run of Endstate has the package managers, the title is "Waiting for another run of Endstate". When nobody answered about updates, there are no numbers, and no app has a "?".
+
+On the first look the title is "Finding your apps", with the search and the frame below it. On Windows the engine names the programs of the uninstall list while it looks. Each one fills a place, the line has the last name, and "3 found" counts them. Until the first name, and on a system without such names, the line says "Asking the package managers" and there is no number.
+
+"History" stands at the top when the engine keeps saves, also during an update, which goes on. The way back leads to what the person had: the picked apps, the view, the update or its results.
+
+"Checked at 10:05" and "Check again" stand below the apps beside "Daily check". That opens a panel with the switch "Keep it up to date".
+
 ### Changes since the save
 
 | `change` | In the list | On the card |
@@ -1468,7 +1487,7 @@ saved, so its words differ from those of a check of a setup.
 - An app that the save has and the computer lacks is "Gone". "Missing" belongs to a check of a setup, where a person expects the app.
 - "Nothing changed since 4 May" needs everything that "Everything is up to date" needs, below. Otherwise it reads "No changes found since 4 May".
 - A save without the mark of its computer is "from an older Endstate", and never "from another computer".
-- A save that cannot be read is never "no save".
+- A save that cannot be read is never "no save". The line says "Your save can’t be read, so changes are not shown", with the reason of the engine.
 
 ### Updates
 
@@ -1476,7 +1495,7 @@ saved, so its words differ from those of a check of a setup.
 |----------------------|-------------|-------------|
 | A row in `updates` | "New version", or "Also changed" when the app changed too | "Version 2.6.0 is out" |
 | A row with `held` | "Stays on 1.4.0" | "Stays on 1.4.0. Version 1.5.0 is out." |
-| `group: "manual"`, or `source: "by_hand"` | "From its maker" | "You update this app by hand" |
+| `group: "manual"`, or `source: "by_hand"` | "From its maker" | "It comes straight from its maker, so Endstate can’t update it for you" |
 | No row, and the source answered | *(no word)* | "No update found" |
 | The app is in `restartDue` | "Needs a restart" | "Version 2.6.0 waits for a restart of the computer", or "An update waits for a restart of the computer" without a row |
 | The app is in `restartDue` with `start_time_unknown` | "May need a restart", after the other words | The other words, and "A restart may still be needed" |
@@ -1497,44 +1516,51 @@ When an app has a word already and something about it was not checked, the list 
 
 The words are in `src/lib/update-words.ts`. They follow the status of each app in the answer of `install-updates`.
 
-| Status | Before the run | In the results |
+**Picking.** A person can pick any app. The title says "5 apps picked", the line below it "4 of them can be updated", and the button "Update 4".
+
+**Before the run.** Endstate asks "Update 12 apps?" when Windows will ask more than once, when an app stays as it is, or when the engine says something about an app. With nothing to answer, the press that chose the apps starts the update. The question shows only the apps of this update, with "8 ask in Windows" and "4 don't ask" below them. The buttons are "Update 12 apps" and "Only the 4 that don't ask". An app that stays, or that the engine has a word about, has a row. The row of an open app says "It is open. Close it, or it stays as it is", with "Look again".
+
+**During the run.** The title is "Updating 12 apps", with "3 done, 9 left. You can keep using your computer" below it. A card has the app at work and what goes on with it, and below the card stands "Stop after this app".
+
+**After the run.** The title is "9 apps are updated". It says how many did not update only when no app was updated. Below the icons stand the numbers, and then "Left for you": one row for each app that needs the person, with "Try again" or "Ask again". Two rows are in sight, and "Show 3 more for you" has the others. The list shows every app with what became of it, as in the table below. After "Done", the line on the overview says "3 apps did not get your yes" with "Ask again", until the next update.
+
+| Status | Before the run | In the list of the results |
 |--------|----------------|----------------|
-| `to_update` | "Will be updated", with "3.1 to 3.2" and the sentence of the engine about the app | |
-| `skipped` with `cancelled_by_user` | | "Did not get your yes", with the button "Ask again" |
+| `to_update` | Counted in the title. A row when the engine says something about the app | |
+| `skipped` with `cancelled_by_user` | | "Did not get your yes", with "It did not get your yes in Windows" and the button "Ask again" |
 | `installer_closed` | | "Not updated", with "Its installer was closed or stopped. The app was still on version 3.1." and the button "Try again" |
 | `closed_or_not_allowed` | | "Not updated", with "Its installer was closed, or permission was not given. The app was still on version 3.1." and the button "Try again" |
-| `skipped`, `failed` | "Stay as they are", with the reason | "Not updated", with the reason and the button "Try again" |
+| `skipped`, `failed` | A row with the reason | "Not updated", with the reason and the button "Try again" |
 | Any row with `newVersionPresent` | | "Not known", with "Version 3.2 was there", and for a `failed` row "Its update reported an error, and version 3.2 was there. Check that the app works.". It can be another version than the offered one. When only an event told it: "a new version was there" |
 | `not_started` | | "Not started", with the button "Update them now" |
 | `updated`, and the update needed a restart | | "Needed a restart", with "Updated to 3.2. The restart of the computer was still to come." |
 | `updated`, and the new version was there | | "Updated", with "Updated to 3.2" |
-| `present` | "Up to date already" | "Up to date already" |
+| `present` | "1 app is up to date already" in the line below the title, or "Up to date already" as the title when all are | "Up to date already" |
 | No answer about the app, or a status that the app does not know | | "Not known", with "It was not clear whether it was updated" |
 | An app of `alsoChanged` | | "Also new in your save", with "3.1 to 3.2". With more than three apps, the group opens with a press. An app that has a row already is not in the group: its row adds "Version 3.3 was saved" when the save has another version than the row |
 
-The first group that a press can repeat has its button below the list, and "Done" stands beside it. For "Not updated" the
-button counts: "Try both again", "Try all 3 again", or "Try 2 apps again" when it cannot repeat all of them. With several
-such apps, each of them also has "Try again" beside its reason. When an app did not update, the title says so first, and
-the line below it says how many did.
+In the list, the title of a group has its button. For "Not updated" the button counts: "Try both again", "Try all 3 again",
+or "Try 2 apps again" when it cannot repeat all of them. With several such apps, each of them also has "Try again" beside
+its reason.
 
 The results are a record of the run, in the past tense. Nothing that happens later changes them. Only the overview says how the computer is now.
 
-Before the run, the reason is the sentence of the engine. In the results it has words of its own for each `reason` of the contract, in `update-words.ts`, because the sentence of the engine is about a moment that can be over: "Example Notes is open" becomes "The app was open. Close it and try again.". For a `reason` that the app does not know, the results show the sentence of the engine too. Without one, both say "Endstate gave no reason".
+Before the run, the reason is the sentence of the engine. In the results it has words of its own for each `reason` of the contract, in `update-words.ts`, because the sentence of the engine is about a moment that can be over: "Example Notes is open" becomes "It was open. Close it and try again". For a `reason` that the app does not know, the results show the sentence of the engine too. Without one, both say "Endstate gave no reason".
 
 | Situation | Words |
 |-----------|-------|
-| The engine found an update that nobody can start (`updates[].reason`) | "1 app cannot be updated now". Beside the button for all updates: "Left out: “Example Paint”. Endstate couldn't read the new version." For a reason that the app does not know: "Endstate cannot install its new version now". The line names three apps, and the button "and 2 more" opens the names of all |
+| The engine found an update that nobody can start (`updates[].reason`) | "1 app cannot be updated now". Below the apps stands the number "1 cannot be updated now". A press shows only these apps, with "Click an app to see why" below the title. The card says "Endstate couldn't read the new version", or "Endstate cannot install its new version now" for a reason that the app does not know |
 | An update waits for a restart (`restartDue`) | "Restart the computer to finish 1 update", and "Needs a restart" at the app. The group of these apps adds "Choose Restart, not Shut down" on Windows. The app has no button, and "Update 2 apps" does not count it |
 | The engine cannot tell whether the restart is over | "A restart may still be needed", and "May need a restart" at the app, which can still be updated |
-| An update was cut off (`interrupted`) | "The update of “Example Paint” was interrupted. Check that the app works.", with the button "Hide" |
+| An update was cut off (`interrupted`) | "The update of Example Paint was interrupted. Check that the app works", in amber below the title, with the button "Hide" |
 | Another run of Endstate updates apps, and this one waits | "Waiting for the update of “Example Paint”, running since 13:57". When the engine names no app: "Waiting for another run of Endstate to finish" |
-| The engine works on an app | "Updating “Example Paint”", with "Windows may ask for your yes" when a window can open |
+| The engine works on an app | "Updating" below the name of the app, with "Windows may ask for your yes" when a window can open |
 | One app has its result, and the next one did not begin | "Getting the next app ready" |
 | The engine used a word that the app does not know for the end of an app | "The update goes on", and "No result yet" at the app |
 | All apps have a result, and the answer is not there yet | "Finishing" |
-| The person pressed "Stop" | "Stops after this app", or "Stops before the next app" while no app is updated |
+| The person pressed "Stop after this app" | "Stops after this app", or "Stops before the next app" while no app is updated |
 | The stop did not reach the engine | "Endstate could not stop the update yet. It tries again." |
-| The save had the new versions in the list below | "The new versions were saved". With an update that needed a restart: "The other new versions were saved" |
+| The save had the new versions in the list below | "Your save has the new versions". With an update that needed a restart: "The other new versions were saved" |
 | The save had none of them | "The new versions were not saved", with the button "Save this computer" |
 | The save lacked some of them | "Some new versions were not saved", with the same button |
 | Nobody told what the save had, or an app has no clear result | "It was not clear whether all new versions were saved", with the same button |
@@ -1558,7 +1584,7 @@ Before the run, the reason is the sentence of the engine. In the results it has 
 - During the run, each line holds until the app ends. The engine sends no event for a yes, so the words are "may ask", and never "needs your yes" or "waits for you".
 - The number of questions comes from the engine: "Windows asks for your yes 2 times", and "Windows usually asks for your yes 2 times" when it is not certain. The words never promise an upper limit, because an installer can start others that ask again. The words name Windows on Windows only, and say "Your computer" elsewhere.
 - A "no" of the person stays a "no", also when the answer of the engine gets lost. After a "no" or a stop, nothing starts or repeats without a press.
-- An installer that does not end: "“Example Paint” is still being updated, since 13:00. A large app can take long. If Windows asks for your yes or its installer shows a window, answer it there." The last sentence stands only for a package manager of Windows. The overview, a save and a run have this one sentence. In the record of a run it begins with "“Example Paint” was still being updated".
+- An installer that does not end: "“Example Paint” is still being updated, since 13:00. A large app can take long. If Windows asks for your yes or its installer shows a window, answer it there." The last sentence stands only for a package manager of Windows. The overview, a save and the record of a run have this one sentence. During the run, the card has the name already: "Still updating, since 13:00. If its installer shows a window, answer it there". In the record of a run it begins with "“Example Paint” was still being updated".
 
 ### The save that Endstate keeps
 
@@ -1570,9 +1596,9 @@ The words are in `src/lib/save-words.ts`, and the line about the changes is in `
 | The engine does not say whether the save has a change | "2 changes since 4 May", with the button "Save them". The card says nothing about the save |
 | The save has the changes, and the person has not answered them | "2 changes since 4 May, already in your save". The group has the button "Keep them all" |
 | After "Save them" | "Saved 2 changes", or "Kept 2 changes" when the save had them already, with the button "Undo" |
-| The newest save is newer than the file that the person made | "Only this computer has what changed since your file from 4 May.", with the button "Save this computer". It stands below the heading, in the panel of the daily check and below the history. Nobody sees it without a file, or when the file is as new as the save |
+| The newest save is newer than the file that the person made | "Only this computer has what changed since your file from 4 May.", with the button "Save this computer". It stands in the panel of the daily check and below the history. Nobody sees it without a file, or when the file is as new as the save |
 | As above, and the history no longer has the file | "Only this computer has what changed since your last file.", with the same button |
-| After "Undo" | "Undone". The history adds "Your save is as it was before" |
+| After "Undo" | The line has the changes again, with "Save them". The history says "Undone. Your save is as it was before." |
 | The engine cannot save | "Your changes were not saved", with its reason |
 | The engine cannot note a file of the person | "Your file is saved, but Endstate could not note it for “Manage this computer”." |
 | The engine refuses the file, for example because a restore would refuse it | "This save can't be used for “Manage this computer”. The saves there stay as they are.", with its reason |
@@ -1632,8 +1658,8 @@ struck title and "undone" beside the time.
 ### When each sentence is true
 
 The table has the sentences about a save, a restart or a number that "Manage this computer" and its door say about
-the computers of its test: Windows, with apps from Winget and apps that a person updates by hand, with "Save what
-changed" on or off, and while other programs update apps too. `{n}` and `{m}` are numbers, `{version}` is a version,
+the computers of its test: Windows, with apps from Winget and apps that a person updates by hand, with "Keep
+it up to date" on or off, and while other programs update apps too. `{n}` and `{m}` are numbers, `{version}` is a version,
 `{day}` is a time and `{text}` is a sentence of the engine. `{app|apps}` is the first word for one, and the second
 word for more.
 
@@ -1641,7 +1667,6 @@ It does not have the sentences for:
 
 - other sources than Winget, a source that is not read, and other systems than Windows
 - a save that cannot be read, and an engine that lost the mark of this computer
-- the updates that the button for all updates leaves out
 - an Endstate whose engine cannot look for updates: the title is "108 apps on this computer"
 - an installer that does not end
 - "Save them" and "Undo", the history, the panel of the daily check, and the notices on the start screen
@@ -1663,28 +1688,34 @@ each sentence to it. Change both together.
 | new version | Below an app, and for a screen reader | The app has such an update |
 | also changed | Below an app, and for a screen reader | The app has such an update, and it changed since the save |
 | Version {version} is out | Card of an app | The source of the app has this version, and it is another one than on the computer |
+| From {version} to {other} | Card of an app | The app has the first version, and its source has the second one |
 | A new version is out | Card of an app | The source of the app has a new version, and Endstate could not read which one |
 | A new version is out | Title and the line below it | The person looks at the apps that can be updated |
-| Save this computer | Buttons | There is no save of this computer to compare with. This is the button beside the one for the updates |
+| Save this computer | Buttons | There is no save of this computer. This is the button beside the one for the updates |
 | Update {n} {app\|apps} | Buttons | A press updates so many apps |
 | {n} {app\|apps} cannot be updated now | Title and the line below it | So many apps have an update that nobody can start, and none can be updated or waits for a restart |
-| {n} cannot be updated now | Numbers below the icons | So many apps have an update that nobody can start |
+| {n} cannot be updated now | Numbers below the icons | So many apps have an update that nobody can start. A press shows them, and the card of each says why |
 | Cannot be updated now, {n} | Title of a group of apps | The apps below it have such an update, and no other app has one |
 | Everything is up to date | Title and the line below it | Every app was looked at, and none has a new version |
 | Nothing to update | Title and the line below it | Every app was looked at, and only apps that stay on their version have a new one |
 | No updates found | Title and the line below it | No app has a known update. An app without an answer can have one |
+| {n} {app\|apps} did not get your yes | Title and the line below it | In the last update, a window asked about so many apps and got no yes, and each still has its update |
 | No apps found | Title and the line below it | The engine found no app, and the save has none |
 | Your {n} {app\|apps} | Title and the line below it | The person looks at the list of all apps, and so many are on this computer |
-| Click an app to manage it | Title and the line below it | Below that title |
+| Click an app to manage it | Title and the line below it | Below that title, and for a group of apps |
+| Click any app to manage it | Title and the line below it | There is no save to compare with |
 | Click an app to manage it, or tick several | Title and the line below it | As before, and more than one app can be updated |
-| No answer about updates | Title and the line below it | Nobody could say anything about updates, and no app waits for a restart. The reason stands below it |
+| {n} {app\|apps} on this computer | Title and the line below it | So many apps are on this computer. As a title, it says that nobody could look for updates |
+| {n} on this computer | Numbers below the icons | So many apps are on this computer, and there is no save to compare them with |
+| {text}, so {n} {app\|apps} could not be checked | Title and the line below it | The package manager of so many apps did not answer about updates. The text says which one and why |
 | {n} {app\|apps} found | Title and the line below it | The search found so many apps |
+| {n} {app\|apps} found: {text} | Title and the line below it | The search found up to three apps, and these are their names |
 | Restart to finish {n} {update\|updates} | Start screen | As the last look found it. While apps are updated, nobody should restart the computer, so it says nothing until the next look |
 | Restart the computer to finish {n} {update\|updates} | Title and the line below it | So many apps have an update that needs a restart |
 | A restart may still be needed | Start screen | As the last look found it |
 | A restart may still be needed | Title and the line below it | An update needs a restart, and nobody can tell whether the computer started since |
 | A restart may still be needed | Card of an app | The update of this app needs a restart, and nobody can tell whether the computer started since |
-| Choose Restart, not Shut down | Title and the line below it | The person looks at the apps that need a restart, on Windows |
+| Choose Restart, not Shut down | Title and the line below it | An update needs a restart, on Windows |
 | {n} {needs\|need} a restart | Numbers below the icons | As in the title |
 | {n} may need a restart | Numbers below the icons | So many apps have an update after which nobody can tell whether the computer started |
 | Need a restart, {n} | Title of a group of apps | The apps below it wait for a restart, and no other app does |
@@ -1693,28 +1724,28 @@ each sentence to it. Change both together.
 | may need a restart | Below an app, and for a screen reader | Nobody can tell whether the computer started since the update of the app |
 | Version {version} waits for a restart of the computer | Card of an app | The app waits for a restart, and its source has this version. It can be the one that waits or a newer one |
 | An update waits for a restart of the computer | Card of an app | The app waits for a restart, and its source has no other version that Endstate could update it to |
-| The update of {text} was interrupted | What nobody could read or save | Endstate or the computer stopped while this app was updated. No update began since, and the person did not hide it |
-| Check that the app works | What nobody could read or save | As before |
+| The update of {text} was interrupted | Title and the line below it | Endstate or the computer stopped while this app was updated. No update began since, and the person did not hide it |
+| Check that the app works | Title and the line below it | As before |
 | {n} {change\|changes} since {day} | Title and the line below it | So many apps are new, gone or have another version than in the save, and the line does not say that a save has a part of it |
 | {n} {change\|changes} since {day} {is\|are} not in your save yet | Title and the line below it | So many apps changed, and the newest save has none of it |
 | {n} {change\|changes} since {day}, {m} not in your save yet | Title and the line below it | So many apps changed, and the newest save misses the change of so many |
 | {n} {change\|changes} since {day}, already in your save | Title and the line below it | So many apps changed, and the newest save has all of it |
 | {n} {change\|changes} since {day}, {m} already in your save | Title and the line below it | So many apps changed, and the newest save has the change of so many. The others are gone, or stay on their version |
-| {n} not in your save yet | Title and the line below it | The newest save misses the change of so many apps |
-| {n} already in your save | Title and the line below it | The newest save has the change of so many apps |
-| Not in your save yet | Title and the line below it | The newest save misses a change of each of these apps |
-| Already in your save | Title and the line below it | The newest save has every change of these apps |
-| Different from your save | Title and the line below it | The person looks at the apps that changed |
+| {This is\|These are} different from your save of {day} | Title and the line below it | The person looks at the apps that changed |
+| {The new one is\|The new ones are} already in it | Title and the line below it | After that, when the newest save has every change of these apps |
+| {It is\|They are} not in it yet | Title and the line below it | After that, when the newest save misses a change of each of these apps |
+| {n} of them {is\|are} already in it | Title and the line below it | After that, when the newest save has the change of so many of them |
+| {n} of them {is\|are} not in it yet | Title and the line below it | After that, when the newest save misses the change of so many of them |
 | Nothing changed since {day} | Title and the line below it | Every app was looked at, and all are as in the save |
 | No changes found since {day} | Title and the line below it | No app is known to be different from the save |
 | Your apps were not checked against your save | Title and the line below it | There is a save, and no app could be compared with it |
 | {n} changed | Numbers below the icons | So many apps are new, gone or have another version than in the save |
+| On this computer, {n} | Title of a group of apps | The person looks at the apps on this computer |
 | Changed, {n} | Title of a group of apps | The apps below it changed, and no other app did |
 | Other changes, {n} | Title of a group of apps | The apps below it changed. Others did too, and stand in another group |
 | {n} as you saved {it\|them} | Numbers below the icons | So many apps are as in the save |
 | {n} {app\|apps} as you saved {it\|them} | Title and the line below it | So many apps are as in the save |
 | As you saved them, {n} | Title of a group of apps | The apps below it are as in the save |
-| The same as in your save | Title and the line below it | The person looks at these apps |
 | The same as in your save of {day} | Card of an app | The save has the version of the app |
 | New since your save of {day} | Card of an app | The save does not have the app |
 | Version {version} is in your save of {day} | Card of an app | The app is gone, and the save has this version |
@@ -1734,20 +1765,18 @@ each sentence to it. Change both together.
 | It can be an app that you left out | Card of an app | The app is new, and the engine cannot tell whether the person left it out |
 | Save this computer again to decide | Card of an app | After this, because neither the daily save nor “Save them” takes such an app |
 | Keeps it on {version} | Card of an app | The person keeps the app on this version, which the save has |
-| Your changes were not saved: {text} | What nobody could read or save | "Save what changed" is on, and the engine could not finish the save. It says why, what to do and the cause |
+| Your changes were not saved: {text} | Title and the line below it | "Keep it up to date" is on, the engine could not finish the save, and no update was cut off. It says why, what to do and the cause |
 | Endstate could not check {n} {new entry\|new entries} in the list of installed apps | What nobody could read or save | The engine cannot tell what so many new entries are, and it saved none of them |
 | Save this computer, and you also see what changes | Title and the line below it | There is no save of this computer |
 | Your save is from an older Endstate | Title and the line below it | The save has too little to compare with |
 | Save again to see changes | Title and the line below it | The save has too little to compare with |
 | Your save is from another computer | Title and the line below it | The save is from another computer |
-| Your save is from another computer, so changes do not show | Title and the line below it | The save is from another computer, and all of its apps are here |
+| Your save is from another computer, so changes are not shown | Title and the line below it | The save is from another computer, and all of its apps are here |
 | Your save could not be compared with this computer | Title and the line below it | The engine compared no app and did not say why |
 | {n} of its apps {is\|are} not here | Title and the line below it | So many apps of that save are not on this computer |
-| {n} {app\|apps} not here | Title and the line below it | So many apps of that save are not on this computer |
 | Not checked against your save: the save is from another computer | Card of an app | The save is from another computer |
 | Not checked against your save: the save is from an older Endstate | Card of an app | The save has too little to compare with |
 | Not checked against your save | Card of an app | The engine did not find the app, and an update of it waits for a restart |
-| No save yet | Title and the line below it | There is no save of this computer |
 | Save this computer, and changes show up here | Title and the line below it | There is no save of this computer |
 | Not checked against your save | Title and the line below it | There is a save, and no app could be compared with it |
 | {n} {app\|apps} | Title and the line below it | The list has so many apps from a package manager |
@@ -1763,38 +1792,52 @@ each sentence to it. Change both together.
 | stays on its version | Below an app, and for a screen reader | The person keeps the version of the app |
 | {n} you update by hand | Numbers below the icons | No package manager has so many of the apps |
 | {n} {app\|apps} you update by hand | Title and the line below it | No package manager has so many of the apps |
+| It comes straight from its maker, so Endstate can’t update it for you | Card of an app | No package manager has the app |
+| Its settings are saved like any other app’s | Card of an app | As before |
 | You update these by hand, {n} | Title of a group of apps | No package manager has the apps below it |
 | No app that you update by hand | Title and the line below it | A package manager has every app |
-| Endstate still saves the settings | Title and the line below it | The person looks at the apps that Endstate does not update |
+| Endstate still saves {its\|their} settings | Title and the line below it | The person looks at the apps that Endstate does not update |
 | Apps, {n} | Title of a group of apps | The apps below it are all apps that no other group has |
 | Other apps, {n} | Title of a group of apps | The apps below it are not in the groups above it |
 | In this update, {n} | Title of a group of apps | The apps below it are the ones that are updated now |
 | {version} | Card of an app | The engine sees this version. An app that is gone has none |
 | No update found | Card of an app | The source of the app has no other version |
 | {n} {app\|apps} picked | While the person picks apps | The person picked so many apps |
-| Update {n} {app\|apps} | While the person picks apps | The person picked so many apps |
-| Pick all {n} | While the person picks apps | So many apps can be updated |
-| Ready to update {n} {app\|apps} | Preview of an update | The engine will update so many of the apps |
-| {n} {app stays as it is\|apps stay as they are} | Preview of an update | The engine will not update so many of them |
+| It can be updated | While the person picks apps | The person picked one app, and there is an update to start for it |
+| All of them can be updated | While the person picks apps | The person picked several apps, and there is an update to start for each |
+| {n} of them can be updated | While the person picks apps | There is an update to start for so many of the picked apps, and not for all |
+| Update {n} | While the person picks apps | As before. A press updates so many apps |
+| Update {n} {app\|apps}? | Preview of an update | The engine will update so many of the apps |
+| Update {n} {app\|apps} | Preview of an update | The button that starts the update of so many apps |
 | {n} {app is\|apps are} up to date already | Preview of an update | So many of them have the new version already |
 | Nothing can be updated now | Preview of an update | The engine will update none of them |
 | Up to date already | Preview of an update | All of them have the new version already |
-| Will be updated, {n} | Title of a group of results | The engine will update the apps below it |
-| Stay as they are, {n} | Title of a group of results | The engine will not update the apps below it |
+| {n} {asks\|ask} in Windows | Numbers below the icons, for an update | A window can ask about so many of the apps |
+| {n} {doesn’t\|don’t} ask | Numbers below the icons, for an update | No window asks about the others that will be updated |
+| Only the {n} that don’t ask | Preview of an update | As before. This button leaves the others as they are |
 | Windows asks for your yes once | Preview of an update | The engine opens one window that asks |
 | Windows may ask for your yes | Preview of an update | One installer can open a window that asks |
 | Windows asks for your yes {n} times | Preview of an update | The engine opens so many windows that ask |
 | Windows usually asks for your yes {n} times | Preview of an update | As before, and an installer can open more or fewer |
+| once for each marked app | Preview of an update | After the last two sentences. Each window is about another app |
 | Updating {n} {app\|apps} | Start screen. While apps are updated | The engine works on so many apps now |
-| {n} left | While apps are updated | So many of them have no result yet |
+| {n} done, {m} left | While apps are updated | So many of them have a result, and so many have none yet |
+| {n} left | Numbers below the icons, for an update | So many of them have no result yet |
+| {n} updated | Numbers below the icons, for an update | So many have their new version |
+| {n} not updated | Numbers below the icons, for an update | So many stayed as they were |
+| {n} needed a restart | Numbers below the icons, for an update | The updates of so many needed a restart |
+| {n} up to date already | Numbers below the icons, for an update | So many had their new version before the update |
+| {n} without a result yet | Numbers below the icons, for an update | The engine is done with so many, and only its answer can say what became of them |
+| {n} not known | Numbers below the icons, for an update | After the update. Nobody knows what became of so many, or a new version was there and the engine did not call them updated |
+| {n} not started | Numbers below the icons, for an update | The engine did not begin with so many |
 | Nothing was updated | Results | The engine said no before it updated anything |
-| {n} {app\|apps} updated | Results | The run brought a new version to so many of the apps below |
-| {n} {app\|apps} did not update | Results | The update of so many of the apps below did not work, or did not start for a reason |
+| {n} {app is\|apps are} updated | Results | The run brought a new version to so many of the apps below |
+| {n} {app\|apps} did not update | Results | No app was updated, and the update of so many did not work, or did not start for a reason |
 | Restart the computer to finish {n} {update\|updates} | Results | So many of the updates below needed a restart. Endstate itself closes with the restart |
 | No app was updated | Results | The run brought no new version to the apps below, and none of them failed |
 | Up to date already | Results | All of the apps below had the new version before the update |
 | The update ended without a clear result | Results | Nobody knows what became of an app below, or a new version was there and the engine did not call it updated |
-| The new {version was\|versions were} saved | Results | At the end of the run, the save had every new version in the list below |
+| Your save has the new {version\|versions} | Results | At the end of the run, the save had every new version in the list below |
 | The other new {version was\|versions were} saved | Results | As before, and another update below waited for a restart |
 | The new {version was\|versions were} not saved | Results | At the end of the run, the save had none of the new versions in the list below |
 | The other new {version was\|versions were} not saved | Results | As before, and another update below waited for a restart |
@@ -1803,6 +1846,7 @@ each sentence to it. Change both together.
 | It was not clear whether all new versions were saved | Results | Endstate was not told of a new version in the list below whether the save had it |
 | Save this computer, and a new one can get the same apps | Results | The run brought a new version, and there was no save of this computer |
 | Save this computer | Results | There was no save, the save of the run failed, or nobody told Endstate what it has. This is the button. Not when the engine saved and left the app out |
+| Update the other {n} apps | Results | The person stopped the update, and the engine did not begin with so many apps. This is the button |
 | Updated, {n} | Title of a group of results | The run brought a new version to the apps below it |
 | Needed a restart, {n} | Title of a group of results | The updates of the apps below it needed a restart |
 | Not updated, {n} | Title of a group of results | The update of the apps below it did not work, or did not start for a reason |
@@ -1811,22 +1855,23 @@ each sentence to it. Change both together.
 | Not started, {n} | Title of a group of results | The engine did not begin with the apps below it |
 | Up to date already, {n} | Title of a group of results | The apps below it had the new version before the update |
 | Also new in your save, {n} | Title of a group of results | The save took in a new version of the apps below it with the run. The person did not choose them, and no other group has them |
-| Updated to {version} | Below an app in the results | The run brought this version |
-| Updated | Below an app in the results | The engine said that it updated the app, and gave no answer that names the version |
-| The restart of the computer was still to come | Below an app in the results | The update of the app needed a restart |
-| This version was not saved | Below an app in the results | At the end of the run, the save missed the new version of the app, and it had others of the list or nobody knows it |
-| Version {version} was saved | Below an app in the results | The save of a repeat took in this version of the app, after the first run could not save one. Not when the row names this version already |
-| The computer had to restart first | Below an app in the results | The app waited for a restart from before, so the engine did not start its update |
-| Choose Restart, not Shut down | Below an app in the results | As before, on Windows |
-| Its installer was closed or stopped | Below an app in the results | The installer was closed or stopped, and no new version was there |
-| Its installer was closed, or permission was not given | Below an app in the results | One of the two happened, and the engine cannot tell which one |
-| The app was still on version {version} | Below an app in the results | After each of these two. The engine saw this version after it |
-| Its update reported an error, and version {version} was there | Below an app in the results | The update failed, says the engine, and this new version was there all the same. Another program can have brought it |
-| Its update reported an error, and a new version was there | Below an app in the results | As before, and the engine gave no answer that names the version |
-| Version {version} was there | Below an app in the results | The engine did not call the app updated for another reason, and this new version was there all the same |
-| A new version was there | Below an app in the results | As before, and the engine gave no answer that names the version |
-| Check that the app works | Below an app in the results | After each of the two sentences about an error |
-| It was not clear whether it was updated | Below an app in the results | Nobody told Endstate what became of the app |
+| Updated to {version} | What became of one app | The run brought this version |
+| Updated | What became of one app | The engine said that it updated the app, and gave no answer that names the version |
+| The restart of the computer was still to come | What became of one app | The update of the app needed a restart |
+| This version was not saved | What became of one app | At the end of the run, the save missed the new version of the app, and it had others of the list or nobody knows it |
+| Version {version} was saved | What became of one app | The save of a repeat took in this version of the app, after the first run could not save one. Not when the row names this version already |
+| It did not get your yes in Windows | What became of one app | A window asked about the app and got no yes |
+| The computer had to restart first | What became of one app | The app waited for a restart from before, so the engine did not start its update |
+| Choose Restart, not Shut down | What became of one app | As before, on Windows |
+| Its installer was closed or stopped | What became of one app | The installer was closed or stopped, and no new version was there |
+| Its installer was closed, or permission was not given | What became of one app | One of the two happened, and the engine cannot tell which one |
+| The app was still on version {version} | What became of one app | After each of these two. The engine saw this version after it |
+| Its update reported an error, and version {version} was there | What became of one app | The update failed, says the engine, and this new version was there all the same. Another program can have brought it |
+| Its update reported an error, and a new version was there | What became of one app | As before, and the engine gave no answer that names the version |
+| Version {version} was there | What became of one app | The engine did not call the app updated for another reason, and this new version was there all the same |
+| A new version was there | What became of one app | As before, and the engine gave no answer that names the version |
+| Check that the app works | What became of one app | After each of the two sentences about an error |
+| It was not clear whether it was updated | What became of one app | Nobody told Endstate what became of the app |
 <!-- /true-sentences -->
 
 ---

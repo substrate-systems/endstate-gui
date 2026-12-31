@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { AppChange, OfferedUpdate, ScanAnswer, ScannedApp, UncheckedApp, UpdatesAnswer } from './manage-answer';
 import { appKey } from './answer-shape';
 import { whatIsKnown, type KeptSaves, type Known, type LookForUpdates, type Looked } from './manage-known';
-import { changeSentence, cutOffLine, filterRows, groupRows, groupTitle, headingFor, installerLine, keepingSentence, leftOutOf, momentOf, notLookedAtLine, notReadLine, restartLine, restartOnDoor, rowNote, spokenRow, updateSentence } from './manage-model';
+import { changeSentence, cutOffLine, filterRows, groupRows, groupTitle, headingFor, installerLine, keepingSentence, momentOf, notLookedAtLine, notReadLine, restartLine, restartOnDoor, rowNote, spokenRow, updateSentence } from './manage-model';
 import type { SaveChange } from './saves-answer';
 
 const NOW = new Date('2031-05-20T12:00:00Z');
@@ -51,7 +51,7 @@ describe('a word that every object has', () => {
     const look = found({ notChecked: [{ source: word, ref: word, name: word, reason: word }], sources: [{ source: word, status: 'failed', reason: word }] });
     const known = know(answer, look);
     const row = known.rows.find((one) => one.ref === word)!;
-    const said = [changeSentence(row, known, NOW), updateSentence(row), keepingSentence(row, known), rowNote(row), notReadLine(known, NOW), headingFor(known, { filter: 'all', query: '', now: NOW }).sub];
+    const said = [changeSentence(row, known, NOW), updateSentence(row), keepingSentence(row, known), rowNote(row), notReadLine(known, NOW)?.sub, headingFor(known, { filter: 'all', query: '', now: NOW }).sub];
     expect(said.join(' ')).not.toMatch(/native code|\[object|function /);
   });
 });
@@ -129,7 +129,7 @@ describe('the numbers', () => {
   const { rows, counts } = known;
 
   it('counts what was compared, what was not, and what has an update', () => {
-    expect(counts).toEqual({ all: 7, here: 6, updates: 2, restart: 0, cannotStart: 0, held: 1, byHand: 1, changed: 3, same: 2, unchecked: 1 });
+    expect(counts).toEqual({ all: 7, here: 6, updates: 2, restart: 0, cannotStart: 0, held: 1, byHand: 1, changed: 3, same: 2, none: 1, unchecked: 1 });
   });
 
   it('adds up to all apps, as compared with the save and as groups of the list', () => {
@@ -158,7 +158,7 @@ describe('the numbers', () => {
     const { rows, counts } = know(answer, look);
     expect(counts.unchecked).toBe(3);
     expect(filterRows(rows, 'unchecked', '')).toHaveLength(3);
-    expect(heading(answer, look, { filter: 'unchecked' }).title).toBe('3 apps not checked');
+    expect(heading(answer, look, { filter: 'unchecked' }).sub).toBe('3 apps not checked. Click an app to see why');
   });
 
   it('never counts an app that a person updates by hand as an update or as not checked', () => {
@@ -198,11 +198,15 @@ describe('the heading', () => {
 
   it('says that the look for updates runs, and that the apps can be used', () => {
     expect(heading(scan([same]), LOOKING)).toMatchObject({ title: 'Checking for updates', sub: 'You can already click any app' });
-    expect(heading(scan([same]), { phase: 'looking', waiting: {} }).sub).toBe('Waiting for another run of Endstate to finish');
     const waiting = { app: { source: same.source, ref: same.ref }, since: '2031-05-20T08:02:00Z' };
+    expect(heading(scan([same]), { phase: 'looking', waiting })).toMatchObject({ title: 'Waiting for another run of Endstate' });
     expect(heading(scan([same]), { phase: 'looking', waiting }).sub).toMatch(new RegExp(`^Waiting for the update of “${same.name}”, running since \\d\\d:02$`));
     // The apps of the look do not have it, and the engine names only its ref.
     expect(heading(scan([same]), { phase: 'looking', waiting: { app: { source: 'winget', ref: 'Example.Other' } } }).sub).toBe('Waiting for the update of “Example.Other”');
+  });
+
+  it('manage-waiting: says that the page goes on by itself when nobody names the other run', () => {
+    expect(heading(scan([same]), { phase: 'looking', waiting: {} })).toEqual({ title: 'Waiting for another run of Endstate', sub: 'This screen goes on by itself when it is finished' });
   });
 
   it('counts the updates, one and more', () => {
@@ -265,7 +269,7 @@ describe('the heading', () => {
 
   it('counts only the apps on the computer when nobody looked for updates', () => {
     const answer = scan([same, app('Example.D', { change: 'gone' })]);
-    expect(heading(answer, { phase: 'failed', message: 'x' })).toEqual({ title: 'No answer about updates', sub: 'x', asks: true });
+    expect(heading(answer, { phase: 'failed', message: 'x' }).title).toBe('1 app on this computer');
     expect(heading(answer, { phase: 'unsupported' }).title).toBe('1 app on this computer');
     expect(heading(scan([]), found()).title).toBe('No apps found');
   });
@@ -285,15 +289,15 @@ describe('the heading', () => {
   });
 
   it.each([
-    ['other_computer', 'Your save is from another computer, so changes do not show'],
-    ['older_save', 'Your save is from an older Endstate. Save again to see changes.'],
+    ['other_computer', 'Your save is from another computer, so changes are not shown'],
+    ['older_save', 'Your save is from an older Endstate. Save again to see changes'],
     ['source_failed', 'Your apps were not checked against your save'],
   ])('says why nothing was compared: %s', (reason, sub) => {
     const answer = scan([app('Example.F', { change: 'not_checked', reason })]);
     answer.changes!.sameComputer = reason === 'source_failed';
     const result = heading(answer, found());
     expect(result.sub).toBe(sub);
-    expect(result.action).toBe(reason === 'older_save' ? 'save' : undefined);
+    expect(result.action).toBe(reason === 'source_failed' ? undefined : 'save');
     expect(result.sub).not.toMatch(/nothing changed/i);
   });
 
@@ -301,53 +305,50 @@ describe('the heading', () => {
     const answer = scan([app('Example.D', { change: 'gone' }), app('Example.F', { change: 'not_checked', reason: 'other_computer' })]);
     answer.changes!.sameComputer = false;
     expect(heading(answer, found())).toMatchObject({
-      sub: 'Your save is from another computer. 1 of its apps is not here.', action: 'see_changes',
+      sub: 'Your save is from another computer. 1 of its apps is not here', action: 'save',
     });
   });
 
   it('never takes a save that cannot be read for no save', () => {
     const unreadable = { save: 'example.zip', saveError: 'The file is damaged.' };
     const answer = scan([app('Example.A')]);
-    expect(heading(answer, found(), {}, unreadable)).toMatchObject({ sub: 'Save again, and you also see what changes', action: 'save' });
-    expect(heading(answer, LOOKING, {}, unreadable)).toMatchObject({ sub: 'Save again, and you also see what changes', action: 'save' });
-    expect(heading(answer, found(), { filter: 'changed' }, unreadable)).toEqual({
-      title: 'Your save could not be read', sub: 'Save again, and you also see what changes', action: 'save',
-    });
-    expect(notReadLine(know(answer, found(), unreadable), NOW)).toBe('Your save could not be read: The file is damaged.');
-  });
-
-  it('offers a save to a person without one, also while it looks for updates', () => {
-    for (const look of [LOOKING, found()]) {
-      expect(heading(scan([app('Example.A')]), look)).toMatchObject({
-        sub: 'Save this computer, and you also see what changes', action: 'save',
-      });
+    for (const look of [found(), LOOKING]) {
+      for (const filter of ['all', 'changed']) {
+        expect(heading(answer, look, { filter }, unreadable)).toMatchObject({ sub: 'Your save can’t be read, so changes are not shown. The file is damaged.', warns: true, action: 'save' });
+      }
     }
   });
 
-  it('says what a group is, and leads back to all apps', () => {
+  it('manage-no-save: says what a save would add to a person without one', () => {
+    expect(heading(scan([app('Example.A')]), found()).sub).toBe('Click any app to manage it. Save this computer, and you also see what changes');
+    expect(heading(scan([app('Example.A')]), LOOKING).sub).toBe('You can already click any app');
+  });
+
+  it('says below the title what a group is', () => {
     const answer = scan([app('Example.A', { change: 'new' }), same]);
     expect(heading(answer, found(), { filter: 'changed' })).toEqual({
-      title: '1 change since 4 May', sub: 'Different from your save', action: 'show_all',
+      title: 'Everything is up to date', sub: 'This is different from your save of 4 May',
     });
-    expect(heading(answer, found(), { filter: 'same' }).title).toBe('1 app as you saved it');
+    expect(heading(answer, found(), { filter: 'same' })).toEqual({ title: 'Everything is up to date', sub: '1 app as you saved it' });
+    expect(heading(answer, found({ updates: [update] }), { filter: 'updates' })).toEqual({ title: '1 app can be updated', sub: 'A new version is out' });
   });
 
   it.each<[string, any, LookForUpdates, string]>([
     ['updates', 'updates', found(), 'No updates found'],
-    ['updates that nobody looked for yet', 'updates', LOOKING, 'Checking for updates'],
+    ['updates that nobody looked for yet', 'updates', LOOKING, 'Endstate still looks for updates'],
     ['updates that nobody could look for', 'updates', { phase: 'failed', message: 'x' }, 'Updates were not checked'],
     ['changes', 'changed', found(), 'Nothing changed since 4 May'],
     ['apps by hand', 'by_hand', found(), 'No app that you update by hand'],
-  ])('says so when a group is empty: %s', (_name, filter, look, title) => {
-    expect(heading(scan([same]), look, { filter }).title).toBe(title);
+  ])('says so when a group is empty: %s', (_name, filter, look, sub) => {
+    expect(heading(scan([same]), look, { filter })).toMatchObject({ sub, action: 'show_all' });
   });
 
   it('answers a search', () => {
     const answer = scan([same, app('Example.B', { change: 'same' })]);
-    expect(heading(answer, found(), { query: 'example' }).title).toBe('2 apps found');
-    expect(heading(answer, found(), { query: 'zebra' })).toMatchObject({ title: 'No app found', sub: 'No app here is called “zebra”' });
+    expect(heading(answer, found(), { query: 'example' })).toEqual({ title: 'Everything is up to date', sub: '2 apps found: Example.A, Example.B' });
+    expect(heading(answer, found(), { query: 'zebra' })).toMatchObject({ sub: 'No app here is called “zebra”' });
     expect(heading(answer, found(), { query: 'zebra', filter: 'same' })).toMatchObject({
-      title: 'No app found', sub: 'No app in this group is called “zebra”', action: 'show_all',
+      sub: 'No app in this group is called “zebra”', action: 'show_all',
     });
   });
 
@@ -368,15 +369,15 @@ describe('what was not read', () => {
 
   it('names each source that failed, and why', () => {
     const answer = scan([app('Example.A')], { sources: [{ source: 'chocolatey', status: 'failed', reason: 'unreadable' }] });
-    expect(notReadLine(know(answer, LOOKING), NOW)).toBe('Not read: Chocolatey (gave an answer that Endstate cannot read).');
+    expect(notReadLine(know(answer, LOOKING), NOW)).toEqual({ sub: 'Not read: Chocolatey (gave an answer that Endstate cannot read)', warns: true, action: 'look' });
     expect(notReadLine(know(scan([app('Example.A')]), found({
       sources: [{ source: 'winget', status: 'failed', reason: 'unreachable' }, { source: 'flatpak', status: 'failed', reason: 'something_new' }],
-    })), NOW)).toBe('Not checked for updates: Winget (could not reach its server), Flatpak.');
+    })), NOW)!.sub).toBe('Not checked for updates: Winget (could not reach its server), Flatpak');
   });
 
   it('gives the message of the engine when the look for updates failed', () => {
-    expect(notReadLine(know(scan([app('Example.A')]), { phase: 'failed', message: 'Something is wrong.' }), NOW)).toBe('Updates were not checked: Something is wrong.');
-    expect(notReadLine(know(scan([app('Example.A')]), { phase: 'unsupported' }), NOW)).toBe('Updates were not checked: this version of Endstate cannot look for them. Update Endstate and try again.');
+    expect(notReadLine(know(scan([app('Example.A')]), { phase: 'failed', message: 'Something is wrong.' }), NOW)).toEqual({ sub: 'Updates were not checked: Something is wrong', warns: true, action: 'look' });
+    expect(notReadLine(know(scan([app('Example.A')]), { phase: 'unsupported' }), NOW)!.sub).toBe('Updates were not checked: this version of Endstate cannot look for them. Update Endstate and try again.');
   });
 });
 
@@ -387,11 +388,11 @@ describe('what nobody looks at', () => {
     expect(notLookedAtLine(know(answer, look))).toBeNull();
   });
 
-  it('names a source that nobody asks when an app comes from it, and counts the system packages', () => {
+  it('names a source that nobody asks in the group of its apps, and counts the system packages', () => {
     const answer = scan([app('Example.A', { source: 'dnf' })], { sources: [{ source: 'dnf', status: 'succeeded' }], systemPackages: 12 });
     const look = found({ sources: [{ source: 'dnf', status: 'not_checked' }] });
-    expect(notLookedAtLine(know(answer, look)))
-      .toBe('Endstate does not look for updates from dnf. 12 other packages of your system are not checked.');
+    expect(heading(answer, look, { filter: 'unchecked' }).sub).toBe('1 app not checked. Endstate does not look for updates from dnf');
+    expect(notLookedAtLine(know(answer, look))).toBe('12 other packages of your system are not checked.');
   });
 
   it('names a source that the scan left out', () => {
@@ -444,7 +445,7 @@ describe('the words of one app', () => {
     [{}, found({ notChecked: [unanswered('Example.A', 'not_offered')] }), 'Not checked: Winget does not have this app in its list'],
     [{}, found({ notChecked: [unanswered('Example.A', 'updates_itself')] }), 'Not checked: the app updates itself'],
     [{ source: 'uninstall_list' }, found(), 'Not checked: no package manager knows this app'],
-    [{ source: 'other', manual: true }, found(), 'You update this app by hand'],
+    [{ source: 'other', manual: true }, found(), 'It comes straight from its maker, so Endstate can’t update it for you. Its settings are saved like any other app’s.'],
     [{ source: 'nix' }, found({ sources: [{ source: 'nix', status: 'with_endstate' }] }), 'Updates come with Endstate'],
     [{}, { phase: 'failed', message: 'x' }, 'Not checked'],
   ])('says what is known about updates: %j', (more, look, sentence) => {
@@ -461,18 +462,6 @@ describe('the words of one app', () => {
     expect(rowNote(row({}, found({ updates: [offer('Example.A', { reason: 'new_version_unknown', held: true })] })))).toBe('Stays on 1.0');
   });
 
-  it('names all apps that a button for all updates leaves out, for each reason', () => {
-    const leftOut = (...reasons: string[]) => {
-      const names = ['A', 'B', 'C', 'D', 'E'].slice(0, reasons.length);
-      return leftOutOf(know(scan(names.map((name) => app(name))), found({ updates: names.map((name, i) => offer(name, { reason: reasons[i] || undefined })) })));
-    };
-    const why = "Endstate couldn't read the new version";
-    const unread = 'new_version_unknown';
-    expect(leftOut('')).toEqual([]);
-    expect(leftOut('', unread)).toEqual([{ names: ['B'], why }]);
-    expect(leftOut(unread, unread, unread, unread, 'something_new')).toEqual([{ names: ['A', 'B', 'C', 'D'], why }, { names: ['E'], why: 'Endstate cannot install its new version now' }]);
-  });
-
   it('has a group of its own for an update that waits, after the ones that can start', () => {
     const names = ['A', 'B', 'C'];
     const known = know({ ...scan(names.map((name) => app(name, { change: 'moved' }))), ...dueFor('B') }, found({ updates: [offer('A', { reason: 'new_version_unknown' }), offer('B', { available: '2.0' }), offer('C')] }));
@@ -483,7 +472,7 @@ describe('the words of one app', () => {
   it('only shows a newer version of an app that waits for a restart', () => {
     const known = know({ ...scan([app('A', { change: 'same' }), app('B', { change: 'same' }), app('C', { change: 'same' })]), ...dueFor('A', 'B') }, found({ updates: [offer('A', { available: '3.0' }), offer('C', { available: '2.0' })] }));
     const [offered, waits] = known.rows.filter((row) => row.restart);
-    expect(headingFor(known, { filter: 'all', query: '', now: NOW })).toMatchObject({ title: '1 app can be updated', due: 'Restart the computer to finish 2 updates' });
+    expect(headingFor(known, { filter: 'all', query: '', now: NOW })).toMatchObject({ title: '1 app can be updated', sub: 'Restart the computer to finish 2 updates' });
     expect([offered, waits].map(rowNote)).toEqual(['Needs a restart', 'Needs a restart']);
     expect(spokenRow(offered)).toBe('A, needs a restart');
     expect([offered, waits].map(updateSentence)).toEqual(['Version 3.0 waits for a restart of the computer', 'An update waits for a restart of the computer']);
@@ -500,7 +489,7 @@ describe('the words of one app', () => {
   it('says that a restart may be needed when the engine cannot tell whether it is over', () => {
     const known = know({ ...scan([app('A', { change: 'same' }), app('B', { change: 'same' })]), ...maybeFor('A', 'B') }, found({ updates: [offer('A', { available: '3.0' })] }));
     const [offered, other] = known.rows;
-    expect(headingFor(known, { filter: 'all', query: '', now: NOW })).toMatchObject({ title: '1 app can be updated', due: 'A restart may still be needed' });
+    expect(headingFor(known, { filter: 'all', query: '', now: NOW })).toMatchObject({ title: '1 app can be updated', sub: 'A restart may still be needed' });
     expect(restartLine(known)).toBe('A restart may still be needed');
     expect(restartOnDoor(known)).toBe('A restart may still be needed');
     expect([offered, other].map(rowNote)).toEqual(['New version, may need a restart', 'May need a restart']);
@@ -513,14 +502,14 @@ describe('the words of one app', () => {
   it('says on Windows which button finishes the updates, for the apps that wait', () => {
     const at = (windows: boolean, waits = dueFor('A')) => headingFor(know({ ...scan([app('A', { change: 'same' })]), ...waits }, found()), { filter: 'restart', query: '', now: NOW, windows });
     expect(at(true)).toMatchObject({ title: 'Restart the computer to finish 1 update', sub: 'Choose Restart, not Shut down' });
-    expect(at(false).sub).toBeUndefined();
-    expect(at(true, {})).toMatchObject({ title: 'No app waits for a restart', sub: undefined });
+    expect(at(false).sub).not.toContain('Shut down');
+    expect(at(true, {}).sub).toBe('No app waits for a restart');
   });
 
   it('names an update that was cut off, and says nothing of the reason', () => {
     const interrupted = { source: 'winget', ref: 'A', name: 'App A', since: '2031-05-19T09:00:00Z' };
     expect(know({ ...scan([]), interrupted }, found()).cutOff).toEqual(interrupted);
-    expect(cutOffLine(interrupted)).toBe('The update of “App A” was interrupted. Check that the app works.');
+    expect(cutOffLine(interrupted)).toBe('The update of App A was interrupted. Check that the app works');
   });
 
   it('counts an app with two rows once, in each number', () => {
@@ -528,7 +517,7 @@ describe('the words of one app', () => {
     const known = know(scan([...twice, app('B', { change: 'same' })]), found({ updates: [offer('A')] }));
     expect(known.counts).toMatchObject({ all: 2, here: 2, updates: 1, changed: 1, same: 1 });
     expect(headingFor(known, { filter: 'all', query: '', now: NOW })).toMatchObject({ title: '1 app can be updated', sub: expect.stringMatching(/^1 change since/) });
-    expect(headingFor(known, { filter: 'all', query: 'a', now: NOW }).title).toBe('1 app found');
+    expect(headingFor(known, { filter: 'all', query: 'a', now: NOW }).sub).toBe('1 app found: A');
     expect(groupRows(known, 'all').map(groupTitle)).toEqual(['Can be updated, 1', 'Other apps, 1']);
   });
 
@@ -584,13 +573,13 @@ describe('a package manager of which only a part answered', () => {
 
   it('names the part, and calls no app up to date', () => {
     const answer = scan([app('Example.A')]);
-    expect(notReadLine(know(answer, look), NOW)).toBe('Not checked for updates: example-apps in Winget (could not reach its server).');
+    expect(notReadLine(know(answer, look), NOW)!.sub).toBe('Not checked for updates: example-apps in Winget (could not reach its server)');
     expect(updateSentence(buildRows(answer, look)[0])).toBe('Not checked: a part of Winget gave no answer');
     expect(heading(answer, look).title).toBe('No updates found');
   });
 });
 
-describe('the heading of the group "Changed"', () => {
+describe('the line of the group "Changed"', () => {
   const group = (apps: ScannedApp[], sameComputer = true) => {
     const answer = scan(apps);
     answer.changes!.sameComputer = sameComputer;
@@ -599,18 +588,17 @@ describe('the heading of the group "Changed"', () => {
   const same = app('Example.A', { change: 'same' });
   const unchecked = (reason: string) => app('Example.B', { change: 'not_checked', reason });
 
-  it.each<[string, ReturnType<typeof group>, string, string | undefined]>([
-    ['all compared', group([same]), 'Nothing changed since 4 May', undefined],
-    ['some compared', group([same, unchecked('no_version')]), 'No changes found since 4 May', undefined],
-    ['none compared', group([unchecked('source_failed')]), 'Not checked against your save', undefined],
-    ['an older save', group([unchecked('older_save')], false), 'Not checked against your save', 'Your save is from an older Endstate. Save again to see changes.'],
-    ['nobody said why', group([unchecked('something_new')], false), 'Not checked against your save', 'Your save could not be compared with this computer'],
-    ['another computer', group([unchecked('other_computer')], false), 'Not checked against your save', 'Your save is from another computer'],
-    ['another computer, and an app is missing', group([app('Example.C', { change: 'gone' }), unchecked('other_computer')], false), '1 app not here', 'Your save is from another computer'],
-    ['only a missing app, so nobody said why', group([app('Example.C', { change: 'gone' })], false), '1 app not here', 'Your save could not be compared with this computer'],
-  ])('%s', (_name, { title, sub }, wantedTitle, wantedSub) => {
-    expect(title).toBe(wantedTitle);
-    expect(sub).toBe(wantedSub);
+  it.each<[string, ReturnType<typeof group>, string]>([
+    ['all compared', group([same]), 'Nothing changed since 4 May'],
+    ['some compared', group([same, unchecked('no_version')]), 'No changes found since 4 May'],
+    ['none compared', group([unchecked('source_failed')]), 'Not checked against your save'],
+    ['an older save', group([unchecked('older_save')], false), 'Your save is from an older Endstate. Save again to see changes'],
+    ['nobody said why', group([unchecked('something_new')], false), 'Your save could not be compared with this computer'],
+    ['another computer', group([unchecked('other_computer')], false), 'Your save is from another computer, so changes are not shown'],
+    ['another computer, and an app is missing', group([app('Example.C', { change: 'gone' }), unchecked('other_computer')], false), 'Your save is from another computer. 1 of its apps is not here'],
+    ['only a missing app, so nobody said why', group([app('Example.C', { change: 'gone' })], false), 'Your save could not be compared with this computer'],
+  ])('%s', (_name, { sub }, wanted) => {
+    expect(sub).toBe(wanted);
   });
 });
 
@@ -653,10 +641,11 @@ describe('the changes and the save that the engine keeps', () => {
   });
 
   it('offers in the group of changes to save them, or to keep what is in the save', () => {
-    expect(heading(two, found(), { filter: 'changed' }, kept([]))).toMatchObject({ title: '2 changes since 4 May', sub: 'Not in your save yet', keep: 'Save them all', action: 'show_all' });
-    expect(heading(two, found(), { filter: 'changed' }, kept(both))).toMatchObject({ sub: 'Already in your save', keep: 'Keep them all' });
-    expect(heading(scan([gone]), found(), { filter: 'changed' }, kept([]))).toMatchObject({ sub: 'Different from your save', keep: undefined });
-    expect(heading(pair(), found(), { filter: 'changed' }, kept([]))).toMatchObject({ sub: 'Different from your save', keep: 'Save them all' });
+    const line = (answer: ScanAnswer, looked: Partial<Looked>) => heading(answer, found(), { filter: 'changed' }, looked);
+    expect(line(two, kept([]))).toMatchObject({ sub: 'These are different from your save of 4 May. They are not in it yet', keep: 'Save them all' });
+    expect(line(two, kept(both))).toMatchObject({ sub: 'These are different from your save of 4 May. The new ones are already in it', keep: 'Keep them all' });
+    expect(line(scan([gone]), kept([]))).toMatchObject({ sub: 'This is different from your save of 4 May', keep: undefined });
+    expect(line(pair(), kept([]))).toMatchObject({ sub: 'These are different from your save of 4 May', keep: 'Save them all' });
   });
 
   it('says on the card what the save has', () => {
@@ -669,10 +658,10 @@ describe('the changes and the save that the engine keeps', () => {
   });
 
   it('names a failed automatic save once, also when an installer is in the way', () => {
-    const line = (looked: Partial<Looked>, updates = found()) => notReadLine(know(two, updates, looked), NOW);
-    expect(line(kept([], [], { notSaved: { message: 'The disk is full.' } }))).toBe('Your changes were not saved: The disk is full.');
+    const line = (looked: Partial<Looked>, updates = found()) => notReadLine(know(two, updates, looked), NOW)!.sub!;
+    expect(line(kept([], [], { notSaved: { message: 'The disk is full.' } }))).toBe('Your changes were not saved: The disk is full');
     const installer = { source: 'winget', name: 'Example Paint' };
-    expect(line(kept([], [], { notSaved: { message: 'x', installer } }), { phase: 'failed', message: 'x', installer })!.match(/still being updated/g)).toHaveLength(1);
+    expect(line(kept([], [], { notSaved: { message: 'x', installer } }), { phase: 'failed', message: 'x', installer }).match(/still being updated/g)).toHaveLength(1);
     expect(line(kept([], [], { notSaved: { message: 'x', installer } }))).toMatch(/still being updated/);
   });
 
@@ -684,7 +673,7 @@ describe('the changes and the save that the engine keeps', () => {
   it('asks for a new save when the engine no longer knows this computer', () => {
     const answer = scan([app('Example.A', { change: 'not_checked', reason: 'other_computer' })], { changes: { sameComputer: false } });
     expect(heading(answer, found(), {}, kept([], [], { refresh: { status: 'computer_unknown', notSaved: [] } })))
-      .toMatchObject({ sub: 'Endstate cannot tell whether your save is of this computer. Save again to see changes.', action: 'save' });
+      .toMatchObject({ sub: 'Endstate cannot tell whether your save is of this computer. Save again to see changes', action: 'save' });
   });
 });
 

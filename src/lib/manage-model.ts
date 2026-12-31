@@ -12,7 +12,7 @@ import { formatCount } from './pluralize';
 import { joinPhrases } from './settings-kind';
 import { asLine, oneLine, quotedName, shortName } from './setup-text';
 
-export type Filter = 'all' | 'updates' | 'restart' | 'cannot_start' | 'held' | 'changed' | 'same' | 'apps' | 'by_hand' | 'unchecked';
+export type Filter = 'all' | 'updates' | 'restart' | 'cannot_start' | 'held' | 'changed' | 'same' | 'here' | 'none' | 'apps' | 'by_hand' | 'unchecked';
 
 const IN_FILTER: Record<Filter, (row: AppRow) => boolean> = {
   all: () => true,
@@ -22,6 +22,8 @@ const IN_FILTER: Record<Filter, (row: AppRow) => boolean> = {
   held: (row) => row.update.kind === 'held',
   changed: hasChanged,
   same: (row) => row.change === 'same',
+  here: (row) => row.installed === true,
+  none: (row) => row.update.kind === 'none',
   apps: (row) => !row.manual && row.update.kind !== 'only_seen',
   by_hand: (row) => row.manual,
   // For updates or against the save. The card says which.
@@ -50,6 +52,8 @@ const FILTER_GROUP: Record<Exclude<Filter, 'all'>, string> = {
   held: 'Stay on their version',
   changed: 'Changed',
   same: 'As you saved them',
+  here: 'On this computer',
+  none: 'No update found',
   apps: 'Apps',
   by_hand: BY_HAND_GROUP,
   unchecked: 'Not checked',
@@ -104,18 +108,19 @@ function since(iso: string | undefined, now: Date): string {
   return isToday(iso, now) ? `since ${clock(iso, now)} today` : `since ${day(iso, now)}`;
 }
 
-export type HeadingAction = 'see_changes' | 'save' | 'show_all';
+/** `look`: the engine looks again, because something did not answer. */
+export type HeadingAction = 'see_changes' | 'save' | 'show_all' | 'look';
 
 export interface Heading {
   title: string;
-  /** The restart that is due when the title says something else. It stands before `sub`. */
-  due?: string;
+  /** The one line below it. */
   sub?: string;
+  /** Something failed. */
+  warns?: boolean;
+  /** The one small button at the end of the line. */
   action?: HeadingAction;
-  /** The words of the button that puts all changes into the save, or that accepts the ones that are in it. */
+  /** The words of the button that puts all changes into the save, or that accepts the ones that are in it. It is the one of the line then. */
   keep?: string;
-  /** Nobody answered about updates, and the main button asks again. */
-  asks?: boolean;
 }
 
 /** Where the changes are, after "6 changes since 14 Dec". */
@@ -135,7 +140,9 @@ const canBeUpdated = (count: number): string => `${formatCount(count, 'app')} ca
 const cannotBeUpdated = (count: number) => `${formatCount(count, 'app')} cannot be updated now`;
 export const needRestart = (count: number): string => `Restart the computer to finish ${formatCount(count, 'update')}`;
 
-const MAY_NEED_RESTART = 'A restart may still be needed';
+/** Windows does not start anew when a person switches the computer off and on. */
+const RESTART_NOTE = 'Choose Restart, not Shut down';
+export const MAY_NEED_RESTART = 'A restart may still be needed';
 /** What the look knows about a restart of the computer, or null when none is due. */
 export const restartLine = ({ counts, restartsUnsure }: Pick<Known, 'counts' | 'restartsUnsure'>): string | null =>
   (counts.restart === 0 ? null : restartsUnsure ? MAY_NEED_RESTART : needRestart(counts.restart));
@@ -155,68 +162,96 @@ interface Shown {
   windows?: boolean;
 }
 
-/** Nobody could say anything about updates, and nothing else about them is known. */
-const hasNoAnswer = (known: Known): boolean => known.updates === 'failed' && !known.installer && known.counts.updates === 0 && waitingUpdates(known) === null;
+/** So many apps a search names in its line. */
+const NAMED = 3;
 
+/**
+ * The title says how it stands with all apps, and a count or a search changes only the line below it. Only the apps that
+ * a person updates by hand have a title of their own.
+ */
 export function headingFor(known: Known, { filter, query, now, windows = false, list }: Shown): Heading {
   const { counts, rows } = known;
-  if (oneLine(query)) {
-    const found = appsIn(filterRows([...rows, ...known.programs], filter, query));
-    if (found) return { title: `${formatCount(found, 'app')} found`, action: filter === 'all' ? undefined : 'show_all' };
-    return filter === 'all'
-      ? { title: 'No app found', sub: `No app here is called ${quotedName(shortName(query))}` }
-      : { title: 'No app found', sub: `No app in this group is called ${quotedName(shortName(query))}`, action: 'show_all' };
+  if (oneLine(query)) return { title: titleOf(known, list), ...searchLine(known, filter, query) };
+  if (filter === 'by_hand' && counts.byHand > 0) {
+    return {
+      title: `${formatCount(counts.byHand, 'app')} ${BY_HAND_COUNT}`,
+      sub: `${counts.byHand === 1 ? 'It comes straight from its maker. Endstate still saves its settings' : 'They come straight from their makers. Endstate still saves their settings'}`,
+    };
   }
-  if (filter !== 'all') return groupHeading(filter, known, now, windows);
-  if (rows.length === 0) return { title: known.programs.length > 0 ? 'No apps from a package manager' : 'No apps found' };
+  const title = titleOf(known, list);
+  if (filter !== 'all') return { title, ...groupLine(filter, known, title, now, windows) };
+  if (rows.length === 0) return { title };
 
-  const changes = changesHeading(known, now);
-  if (hasNoAnswer(known)) return { title: 'No answer about updates', sub: known.updatesError || 'Endstate does not know why', asks: true };
-  if (known.waiting) return { title: 'Checking for updates', sub: waitingLine(known.waiting, rows, now) };
-  // The updates of one package manager do not wait for the others. A line below says who still looks.
-  if (known.updates === 'looking' && counts.updates > 0) return { title: canBeUpdated(counts.updates), due: restartLine(known) || undefined, ...changes };
-  if (known.updates === 'looking') {
-    return { title: 'Checking for updates', ...(known.save === 'compared' ? { sub: 'You can already click any app' } : changes) };
+  if (known.waiting) return { title, sub: known.waiting.app ? waitingLine(known.waiting, rows, now) : GOES_ON };
+  const changes = changesLine(known, now);
+  const due = restartLine(known);
+  if (due) {
+    if (title === due) return windows ? { title, sub: RESTART_NOTE } : { title, ...changes };
+    if (!changes.keep) return { title, sub: due };
   }
-  if (list && known.updates === 'answered' && counts.here > 0) {
-    return { title: `Your ${formatCount(counts.here, 'app')}`, due: restartLine(known) || undefined, sub: `Click an app to manage it${list.ticks ? ', or tick several' : ''}` };
+  // The updates of one package manager do not wait for the others.
+  if (known.updates === 'looking' && counts.updates === 0 && known.save !== 'unreadable') return { title, sub: 'You can already click any app' };
+  if (list && known.updates === 'answered' && counts.here > 0 && !changes.warns) {
+    return { title, sub: `Click an app to manage it${list.ticks ? ', or tick several' : ''}` };
   }
-  const here = counts.here > 0 && known.programs.length === 0 ? `${formatCount(counts.here, 'app')} on this computer` : 'Your apps';
-  const title = known.updates === 'answered' ? updatesTitle(known) : waitingUpdates(known) ?? here;
-  return { title, due: (counts.updates > 0 && restartLine(known)) || undefined, ...changes };
+  return { title, ...changes };
 }
 
-function updatesTitle(known: Known): string {
-  if (known.counts.updates > 0) return canBeUpdated(known.counts.updates);
+export const WAITING_TITLE = 'Waiting for another run of Endstate';
+/** Below that title, when nobody says what the other run does. */
+export const GOES_ON = 'This screen goes on by itself when it is finished';
+
+function titleOf(known: Known, list: Shown['list']): string {
+  const { counts, rows, programs } = known;
+  if (rows.length === 0) return programs.length > 0 ? 'No apps from a package manager' : 'No apps found';
+  if (known.waiting) return WAITING_TITLE;
+  if (list && known.updates === 'answered' && counts.here > 0) return `Your ${formatCount(counts.here, 'app')}`;
+  if (counts.updates > 0) return canBeUpdated(counts.updates);
+  if (known.updates === 'looking') return 'Checking for updates';
   const waiting = waitingUpdates(known);
   if (waiting) return waiting;
+  if (known.updates !== 'answered' || known.nobodyAnswered) return counts.here > 0 && programs.length === 0 ? `${formatCount(counts.here, 'app')} on this computer` : 'Your apps';
   if (known.everythingUpToDate) return 'Everything is up to date';
   return known.nothingToUpdate ? 'Nothing to update' : 'No updates found';
 }
 
+/** The line below the title, with its button. */
+export type Line = Omit<Heading, 'title'>;
+
+function searchLine(known: Known, filter: Filter, query: string): Line {
+  const found = filterRows([...known.rows, ...known.programs], filter, query);
+  const names = [...new Map(found.map((row) => [appKey(row), row.name])).values()];
+  if (names.length > 0) return { sub: `${formatCount(names.length, 'app')} found${names.length <= NAMED ? `: ${names.join(', ')}` : ''}` };
+  const called = quotedName(shortName(query));
+  return filter === 'all' ? { sub: `No app here is called ${called}` } : { sub: `No app in this group is called ${called}`, action: 'show_all' };
+}
+
+/** With the reason of the engine: a drive that is away needs no new save. */
+const cannotReadSave = (why?: string) => asLine(`Your save can’t be read, so changes are not shown${why ? `. ${why}` : ''}`);
+
 /** Why the save says nothing about new apps and versions, or null when it does. */
-function noComparison({ save }: Known): { why: string; action?: HeadingAction } | null {
+function noComparison({ save, saveError, counts }: Known): Line | null {
   switch (save) {
-    case 'unreadable': return { why: 'Save again, and you also see what changes', action: 'save' };
-    case 'older': return { why: 'Your save is from an older Endstate. Save again to see changes.', action: 'save' };
-    case 'other_computer': return { why: 'Your save is from another computer' };
-    case 'computer_unknown': return { why: 'Endstate cannot tell whether your save is of this computer. Save again to see changes.', action: 'save' };
-    case 'not_comparable': return { why: 'Your save could not be compared with this computer' };
+    case 'unreadable': return { sub: cannotReadSave(saveError), warns: true, action: 'save' };
+    case 'older': return { sub: 'Your save is from an older Endstate. Save again to see changes', action: 'save' };
+    case 'other_computer': return {
+      // Only what is missing can be told from such a save.
+      sub: counts.changed > 0 ? `Your save is from another computer. ${counts.changed} of its apps ${counts.changed === 1 ? 'is' : 'are'} not here` : 'Your save is from another computer, so changes are not shown',
+      action: 'save',
+    };
+    case 'computer_unknown': return { sub: 'Endstate cannot tell whether your save is of this computer. Save again to see changes', action: 'save' };
+    case 'not_comparable': return { sub: 'Your save could not be compared with this computer' };
     default: return null;
   }
 }
 
-/** What changed since the save, as the line below the heading. */
-function changesHeading(known: Known, now: Date): Omit<Heading, 'title'> {
+/** What changed since the save. */
+function changesLine(known: Known, now: Date): Line {
   const { save, counts, savedAt } = known;
-  if (save === 'none') return { sub: 'Save this computer, and you also see what changes', action: 'save' };
+  // The button for it stands below the apps.
+  if (save === 'none') return { sub: 'Click any app to manage it. Save this computer, and you also see what changes' };
   const not = noComparison(known);
-  if (not?.action) return { sub: not.why, action: not.action };
-  if (not) {
-    // Only what is missing can be told from such a save.
-    if (counts.changed === 0) return { sub: save === 'other_computer' ? `${not.why}, so changes do not show` : not.why };
-    return { sub: `${not.why}. ${counts.changed} of its apps ${counts.changed === 1 ? 'is' : 'are'} not here.`, action: 'see_changes' };
-  }
+  if (not) return not;
   if (counts.changed > 0) {
     const sub = `${formatCount(counts.changed, 'change')} ${since(savedAt, now)}${whereChangesAre(known)}`;
     return canSave(known) ? { sub, keep: 'Save them' } : { sub, action: 'see_changes' };
@@ -225,55 +260,49 @@ function changesHeading(known: Known, now: Date): Omit<Heading, 'title'> {
   return { sub: `${known.nothingChanged ? 'Nothing changed' : 'No changes found'} ${since(savedAt, now)}` };
 }
 
-function groupHeading(filter: Exclude<Filter, 'all'>, known: Known, now: Date, windows: boolean): Heading {
+/** What a group says when nothing is in it. */
+const nothing = (sub: string): Line => ({ sub, action: 'show_all' });
+
+/** The line while a person looks at one group. `title` is the title above it, which can say a part of it already. */
+function groupLine(filter: Exclude<Filter, 'all'>, known: Known, title: string, now: Date, windows: boolean): Line {
   const { counts, savedAt } = known;
-  const back = { action: 'show_all' as const };
+  const both = (...parts: Array<string | null>) => ({ sub: parts.filter((part) => part && part !== title).join('. ') });
   switch (filter) {
     case 'updates':
-      if (counts.updates > 0) return { title: canBeUpdated(counts.updates), sub: 'A new version is out', ...back };
-      if (known.updates === 'looking') return { title: 'Checking for updates', ...back };
-      return { title: known.updates === 'answered' ? waitingUpdates(known) ?? 'No updates found' : 'Updates were not checked', ...back };
-    case 'restart': {
-      const title = restartLine(known);
-      // Windows does not start anew when a person switches the computer off and on.
-      return { title: title ?? 'No app waits for a restart', sub: title && windows ? 'Choose Restart, not Shut down' : undefined, ...back };
-    }
-    case 'cannot_start':
-      return counts.cannotStart > 0 ? { title: cannotBeUpdated(counts.cannotStart), sub: 'Click an app to see why', ...back } : { title: 'No update is left out', ...back };
+      if (counts.updates > 0) return both(canBeUpdated(counts.updates), 'A new version is out');
+      if (known.updates === 'looking') return nothing('Endstate still looks for updates');
+      return nothing(waitingUpdates(known) ?? (known.updates === 'answered' && !known.nobodyAnswered ? 'No updates found' : 'Updates were not checked'));
+    case 'restart': return counts.restart > 0 ? both(restartLine(known), windows ? RESTART_NOTE : null) : nothing('No app waits for a restart');
+    case 'cannot_start': return counts.cannotStart > 0 ? both(cannotBeUpdated(counts.cannotStart), 'Click an app to see why') : nothing('No update is left out');
     case 'changed': {
-      if (known.save === 'none') return { title: 'No save yet', sub: 'Save this computer, and changes show up here', action: 'save' };
+      if (known.save === 'none') return { sub: 'Save this computer, and changes show up here' };
       const not = noComparison(known);
-      if (not) {
-        const title = counts.changed > 0 ? `${formatCount(counts.changed, 'app')} not here`
-          : known.save === 'unreadable' ? 'Your save could not be read' : 'Not checked against your save';
-        return { title, sub: not.why, action: not.action ?? 'show_all' };
-      }
-      if (known.nothingCompared) return { title: 'Not checked against your save', ...back };
-      if (counts.changed === 0) return { title: changesHeading(known, now).sub!, ...back };
-      const where = whereChangesAre(known).replace(/^(, | is | are )/, '');
+      if (not) return not;
+      if (known.nothingCompared) return nothing('Not checked against your save');
+      if (counts.changed === 0) return nothing(changesLine(known, now).sub!);
       return {
-        title: `${formatCount(counts.changed, 'change')} ${since(savedAt, now)}`,
-        sub: where ? where[0].toUpperCase() + where.slice(1) : 'Different from your save',
+        sub: `${counts.changed === 1 ? 'This is' : 'These are'} different from your save${savedAt ? ` of ${day(savedAt, now)}` : ''}${whichAreInIt(known)}`,
         keep: canSave(known) ? 'Save them all' : known.keeping?.inSave.size ? 'Keep them all' : undefined,
-        ...back,
       };
     }
-    case 'held':
-      return { title: counts.held === 1 ? '1 app stays on its version' : `${counts.held} apps stay on their version`, sub: 'You asked to keep it that way', ...back };
-    case 'same':
-      return { title: `${formatCount(counts.same, 'app')} as you saved ${counts.same === 1 ? 'it' : 'them'}`, sub: 'The same as in your save', ...back };
-    case 'apps':
-      return { title: formatCount(counts.all - counts.byHand, 'app'), ...back };
-    case 'by_hand':
-      if (counts.byHand === 0) return { title: 'No app that you update by hand', ...back };
-      return {
-        title: `${formatCount(counts.byHand, 'app')} ${BY_HAND_COUNT}`,
-        sub: `${counts.byHand === 1 ? 'It comes straight from its maker' : 'They come straight from their makers'}. Endstate still saves the settings.`, ...back,
-      };
-    case 'unchecked':
-      if (counts.unchecked === 0) return { title: 'No app without an answer', ...back };
-      return { title: `${formatCount(counts.unchecked, 'app')} not checked`, sub: 'Click an app to see why', ...back };
+    case 'held': return counts.held > 0 ? both(counts.held === 1 ? '1 app stays on its version' : `${counts.held} apps stay on their version`, 'You asked to keep it that way') : nothing('No app stays on its version');
+    case 'same': return counts.same > 0 ? both(`${formatCount(counts.same, 'app')} as you saved ${counts.same === 1 ? 'it' : 'them'}`) : nothing('No app is as you saved it');
+    case 'here': return both(`${formatCount(counts.here, 'app')} on this computer`, 'Click any app to manage it');
+    case 'none': return both(`${formatCount(counts.none, 'app')} without an update`, 'Endstate looked, and found no new version');
+    case 'apps': return both(formatCount(counts.all - counts.byHand, 'app'), 'Click an app to manage it');
+    case 'by_hand': return nothing('No app that you update by hand');
+    case 'unchecked': return counts.unchecked > 0 ? both(`${formatCount(counts.unchecked, 'app')} not checked`, known.notLookedAt.length > 0 ? leavesOut(known.notLookedAt) : 'Click an app to see why') : nothing('No app without an answer');
   }
+}
+
+/** Whether the save has the changes, after "These are different from your save of 14 Dec". */
+function whichAreInIt({ rows, counts, keeping }: Known): string {
+  if (!keeping) return '';
+  const [inSave, toSave] = [keeping.inSave, keeping.toSave].map((keys) => appsIn(rows.filter((row) => keys.has(row.key))));
+  if (inSave === counts.changed) return inSave === 1 ? '. The new one is already in it' : '. The new ones are already in it';
+  if (toSave === counts.changed) return toSave === 1 ? '. It is not in it yet' : '. They are not in it yet';
+  if (toSave > 0) return `. ${toSave} of them ${toSave === 1 ? 'is' : 'are'} not in it yet`;
+  return inSave > 0 ? `. ${inSave} of them ${inSave === 1 ? 'is' : 'are'} already in it` : '';
 }
 
 function named(sources: SourceAnswer[]): string {
@@ -288,19 +317,31 @@ function named(sources: SourceAnswer[]): string {
 export const stillLooksLine = ({ stillLooks = [] }: Known): string | null =>
   (stillLooks.length === 0 ? null : `Still looking for updates from ${joinPhrases(stillLooks.map(sourceInList))}`);
 
-/** What failed, by name, or null when nothing did. */
-/** `inTitle`: the title says already that nobody answered about updates. */
-export function notReadLine({ saveError, unread, unasked, updates, updatesError, installer, keeping }: Known, now: Date, inTitle = false): string | null {
+const startsBig = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Which sources did not say whether there are updates, and what that means for the apps. */
+function unaskedLine({ unasked, nobodyAnswered, rows }: Known): string {
+  if (nobodyAnswered && unasked.every(({ reason }) => reason === 'unreachable')) return 'No source for updates could be reached';
+  const [{ source, reason, remotes }, ...others] = unasked;
+  if (others.length > 0 || remotes?.length) return `Not checked for updates: ${named(unasked)}`;
+  const count = appsIn(rows.filter((row) => row.source === source && row.update.kind === 'not_checked'));
+  return `${startsBig(sourceInList(source))} ${whyFailed(reason) ?? 'gave no answer'}${count > 0 ? `, so ${formatCount(count, 'app')} could not be checked` : ''}`;
+}
+
+/** What failed, by name, with the button for another try, or null when nothing did. It stands in the line below the title. */
+export function notReadLine(known: Known, now: Date): Line | null {
+  const { save, unread, unasked, updates, updatesError, installer, keeping } = known;
   const lines: string[] = [];
-  if (saveError !== undefined) lines.push(saveError ? `Your save could not be read: ${saveError}` : 'Your save could not be read.');
   // An installer that is in the way has its own sentence below.
   if (keeping?.notSaved && !installer) lines.push(keeping.notSaved.installer ? installerLine(keeping.notSaved.installer, now) : `Your changes were not saved: ${problemText(keeping.notSaved)}`);
-  if (unread.length) lines.push(`Not read: ${named(unread)}.`);
+  if (unread.length) lines.push(`Not read: ${named(unread)}`);
   if (installer) lines.push(installerLine(installer, now));
-  else if (updates === 'failed' && !inTitle) lines.push(`Updates were not checked: ${updatesError}`);
-  if (updates === 'unsupported') lines.push('Updates were not checked: this version of Endstate cannot look for them. Update Endstate and try again.');
-  if (unasked.length) lines.push(`Not checked for updates: ${named(unasked)}.`);
-  return lines.length ? lines.join(' ') : null;
+  else if (updates === 'failed') lines.push(updatesError ? `Updates were not checked: ${updatesError}` : 'Updates were not checked, and Endstate does not know why');
+  if (updates === 'unsupported') lines.push('Updates were not checked: this version of Endstate cannot look for them. Update Endstate and try again');
+  if (unasked.length) lines.push(unaskedLine(known));
+  if (lines.length === 0) return null;
+  if (save === 'unreadable') lines.push(cannotReadSave(known.saveError));
+  return { sub: asLine(lines.map((line) => line.replace(/\.$/, '')).join('. ')), warns: true, action: updates === 'unsupported' ? undefined : 'look' };
 }
 
 /** The sources of Windows. Only they can wait for a person, in a window of the system or of an installer. */
@@ -316,6 +357,10 @@ export function installerLine({ source, name, since }: LongInstaller, now: Date,
   return `${quotedName(name)} ${verb} still being updated${since ? `, since ${clock(since, now)}` : ''}. A large app can take long.${window}`;
 }
 
+/** The same on the card of the app at work, which has its name. */
+export const stillUpdatingLine = ({ source, since }: LongInstaller, now: Date): string =>
+  `Still updating${since ? `, since ${clock(since, now)}` : ''}${CAN_ASK.includes(source ?? '') ? '. If its installer shows a window, answer it there' : ''}`;
+
 /** What the engine waits for. Its event has no name, so `apps` are the ones on the screen. */
 export function waitingLine({ app, since }: Wait, apps: Array<{ source: string; ref: string; name: string }>, now: Date): string {
   const name = app && (apps.find((one) => appKey(one) === appKey(app))?.name ?? shortName(app.ref));
@@ -324,30 +369,16 @@ export function waitingLine({ app, since }: Wait, apps: Array<{ source: string; 
 }
 
 /** An update that nobody saw the end of. */
-export const cutOffLine = ({ name }: CutOff): string => `The update of ${quotedName(name)} was interrupted. Check that the app works.`;
+export const cutOffLine = ({ name }: CutOff): string => `The update of ${shortName(name)} was interrupted. Check that the app works`;
 
-/** Apps that a button for all updates leaves out for the same reason. */
-export interface LeftOut {
-  names: string[];
-  why: string;
-}
-
-/** The apps that a button for all updates leaves out because nobody can start them. */
-export function leftOutOf({ rows }: Known): LeftOut[] {
-  const byReason = new Map<string, Map<string, string>>();
-  for (const row of rows) {
-    if (row.update.kind !== 'cannot_start') continue;
-    const why = whyNoStart(row.update.reason);
-    byReason.set(why, (byReason.get(why) ?? new Map()).set(appKey(row), row.name));
-  }
-  return [...byReason].map(([why, names]) => ({ why, names: [...names.values()] }));
-}
+const leavesOut = (sources: string[]) => `Endstate does not look for updates from ${sources.map(sourceInList).join(', ')}`;
 
 /** What Endstate does not look at by its own rule. Nothing failed, so this is no warning. */
-export function notLookedAtLine({ notScanned, notLookedAt, systemPackages, keeping }: Known): string | null {
+export function notLookedAtLine({ notScanned, notLookedAt, systemPackages, keeping, counts }: Known): string | null {
   const lines: string[] = [];
   if (notScanned.length) lines.push(`Endstate did not read ${notScanned.map(sourceInList).join(', ')}.`);
-  if (notLookedAt.length) lines.push(`Endstate does not look for updates from ${notLookedAt.map(sourceInList).join(', ')}.`);
+  // The count "not checked" says it of its apps.
+  if (notLookedAt.length && counts.unchecked === 0) lines.push(`${leavesOut(notLookedAt)}.`);
   if (keeping?.newEntries) lines.push(`Endstate could not check ${formatCount(keeping.newEntries, 'new entry', 'new entries')} in the list of installed apps.`);
   if (systemPackages === 'unknown') lines.push('Other packages of your system are not checked.');
   else if (systemPackages) lines.push(`${formatCount(systemPackages, 'other package')} of your system ${systemPackages === 1 ? 'is' : 'are'} not checked.`);
@@ -452,7 +483,7 @@ export function updateSentence(row: AppRow): string {
   return asLine(row.restart === 'maybe' ? `${sentence}. ${MAY_NEED_RESTART}` : sentence);
 }
 
-function lookSentence({ update, version }: AppRow): string {
+function lookSentence({ update, version, maker }: AppRow): string {
   const out = 'available' in update && update.available ? `Version ${versionInText(update.available)} is out` : 'A new version is out';
   switch (update.kind) {
     case 'available': return out;
@@ -462,12 +493,19 @@ function lookSentence({ update, version }: AppRow): string {
     case 'needed': return `Endstate works with this app and does not update it here${update.offered ? `. ${out}` : ''}`;
     case 'looking': return 'Checking';
     case 'none': return 'No update found';
-    case 'by_hand': return 'You update this app by hand';
+    case 'by_hand': return `It comes straight from ${maker ?? 'its maker'}, so Endstate can’t update it for you. Its settings are saved like any other app’s`;
     case 'with_endstate': return 'Updates come with Endstate';
     case 'gone': return 'Not on this computer';
     case 'only_seen': return 'Not checked';
     case 'not_checked': return update.why ? `Not checked: ${update.why}` : 'Not checked';
   }
+}
+
+/** "From 32.1.1 to 33.0.3", or what of it is known. */
+export function newVersionLine({ update, version }: AppRow): string | null {
+  const to = 'available' in update && update.available ? versionInText(update.available) : null;
+  const from = version && versionInText(version);
+  return to && from ? `From ${from} to ${to}` : to ? `To ${to}` : null;
 }
 
 /** Where the app came from, for the card, or null when the engine only knows that it is there. */

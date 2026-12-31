@@ -54,16 +54,16 @@ const says = (title: string, below: string | RegExp) => waitFor(() => {
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 
 describe('changes that are not in the save', () => {
-  it('saves them with one press, and takes them back with another', async () => {
+  it('manage-not-saved: saves them with one press, and takes them back with another', async () => {
     open('off', { slow: true });
-    await says('7 apps can be updated', /^8 changes since 1 Jan 2025, 7 not in your save yetSave them$/);
+    await says('7 apps can be updated', /^8 changes since 1 Jan 2025, 7 not in your save yet Save them$/);
     await press('Save them');
     // The apps stay, without anything of the old look.
     expect(await says('Saving your changes', '')).toHaveFocus();
     expect(document.querySelectorAll('[data-app]').length).toBeGreaterThan(100);
     expect(document.body.textContent).not.toMatch(/changed|can be updated|as you saved/);
     await act(async () => globals.__endstate_e2e_step());
-    await says('7 apps can be updated', /^Saved 7 changesUndo$/);
+    await says('7 apps can be updated', /^Saved 7 changes Undo$/);
     expect(count('saves refresh --by-hand')).toBe(1);
     // An app that is gone stays in the save, so it is the one change that is left.
     expect(screen.getByRole('button', { name: '1 changed' })).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe('changes that are not in the save', () => {
     await press('Undo');
     expect(await says('Taking it back', '')).toHaveFocus();
     await act(async () => globals.__endstate_e2e_step());
-    await says('7 apps can be updated', /7 not in your save yetSave them$/);
+    await says('7 apps can be updated', /7 not in your save yet Save them$/);
     expect(asked.find((one) => one.startsWith('saves undo'))).toMatch(/^saves undo --id answer-3$/);
   });
 
@@ -87,54 +87,57 @@ describe('changes that are not in the save', () => {
 
   it('keeps the changes on the screen and says why when nothing could be saved', async () => {
     open('write_failed');
-    await says('7 apps can be updated', /7 not in your save yetSave them$/);
-    expect(screen.getByTestId('manage-problem')).toHaveTextContent('Your changes were not saved: Endstate could not finish its copy of the save. Nothing has changed. A restore would refuse the new save as a whole. Save this computer again. The cause: the entry "notes/theme.ini" is outside the save.');
-    await press('Save them');
-    await says('7 apps can be updated', /Save them$/);
-    expect(screen.getByTestId('manage-problem').textContent!.match(/were not saved/g)).toHaveLength(1);
+    await says('7 apps can be updated', /Try again$/);
+    expect(document.querySelector('h1 + p')).toHaveTextContent('Your changes were not saved: Endstate could not finish its copy of the save. Nothing has changed. A restore would refuse the new save as a whole. Save this computer again. The cause: the entry "notes/theme.ini" is outside the save Try again');
+    await press('Try again');
+    await says('7 apps can be updated', /Try again$/);
+    expect(document.querySelector('h1 + p')!.textContent!.match(/were not saved/g)).toHaveLength(1);
   });
 });
 
 describe('changes that Endstate saved by itself', () => {
   it('says so, shows them, and can keep them all', async () => {
     open('on');
-    await says('7 apps can be updated', /^8 changes since 1 Jan 2025, 7 already in your saveSee them$/);
+    await says('7 apps can be updated', /^8 changes since 1 Jan 2025, 7 already in your save See them$/);
     await press('See them');
-    await says('8 changes since 1 Jan 2025', /^7 already in your saveKeep them allShow all$/);
+    await says('7 apps can be updated', /^These are different from your save of 1 Jan 2025\. 7 of them are already in it Keep them all$/);
     await userEvent.click(document.querySelector<HTMLButtonElement>('[data-app][aria-label$=", new"]')!);
     expect(within(screen.getByRole('dialog')).getByText('Has it already')).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     await press('Keep them all');
-    await says('7 apps can be updated', /^Kept 7 changesUndo$/);
+    await says('7 apps can be updated', /^Kept 7 changes Undo$/);
   });
 });
 
 describe('a save that is newer than the file of the person', () => {
   const OLDER = 'Only this computer has what changed since your file from 1 Jan 2025. Save this computer';
-  const line = () => document.querySelector('[data-testid=manage-screen] [data-testid=only-here]');
+  /** What the panel of the daily check says of it. */
+  const inPanel = async () => {
+    await press('Daily check');
+    const text = screen.queryByTestId('only-here')?.textContent ?? null;
+    await userEvent.keyboard('{Escape}');
+    return text;
+  };
 
-  it('says so beside "Saved", with one button for a new file, and is silent after an "Undo"', async () => {
-    const { onSave } = open('off');
+  it('says so in the panel of the daily check, and is silent after an "Undo"', async () => {
+    open('off');
     await says('7 apps can be updated', /Save them$/);
     // The file is as new as the save.
-    expect(line()).toBeNull();
+    expect(await inPanel()).toBeNull();
     await press('Save them');
-    await says('7 apps can be updated', /^Saved 7 changesUndo$/);
-    expect(line()).toHaveTextContent(OLDER);
-    await press('Save this computer');
-    expect(onSave).toHaveBeenCalledOnce();
+    await says('7 apps can be updated', /^Saved 7 changes Undo$/);
+    expect(await inPanel()).toContain(OLDER);
     await press('Undo');
     await says('7 apps can be updated', /Save them$/);
-    expect(line()).toBeNull();
+    expect(await inPanel()).toBeNull();
   });
 
-  it('says so beside "already in your save", and in the panel of the daily check', async () => {
+  it('has one button there for a new file', async () => {
     const { onSave } = open('on');
-    await says('7 apps can be updated', /7 already in your saveSee them$/);
-    expect(line()).toHaveTextContent(OLDER);
+    await says('7 apps can be updated', /7 already in your save See them$/);
+    expect(screen.queryByTestId('only-here')).toBeNull();
     await press('Daily check');
     const panel = screen.getByRole('dialog', { name: 'Daily check' });
-    expect(within(panel).getByTestId('only-here')).toHaveTextContent(OLDER);
     await userEvent.click(within(panel).getByRole('button', { name: 'Save this computer' }));
     expect(onSave).toHaveBeenCalledOnce();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -143,20 +146,20 @@ describe('a save that is newer than the file of the person', () => {
   it('says nothing of a file with an engine that keeps no saves', async () => {
     open(undefined);
     await says('7 apps can be updated', /./);
-    expect(line()).toBeNull();
+    expect(screen.queryByTestId('only-here')).toBeNull();
   });
 });
 
 describe('the panel "Daily check"', () => {
-  it('has the one switch, and gives the focus back', async () => {
+  it('manage-daily: has the one switch, and gives the focus back', async () => {
     const onChange = vi.fn();
     open('on', { saveSwitch: { ...SWITCH, onChange } });
     await says('7 apps can be updated', /./);
     await press('Daily check');
     const panel = screen.getByRole('dialog', { name: 'Daily check' });
-    const theSwitch = within(panel).getByRole('switch', { name: 'Save what changed' });
+    const theSwitch = within(panel).getByRole('switch', { name: 'Keep it up to date' });
     expect(theSwitch).toBeChecked();
-    expect(theSwitch).toHaveAccessibleDescription('Versions, and apps you add. Settings only when you save');
+    expect(theSwitch).toHaveAccessibleDescription('Versions, and apps you add. Settings are saved when you save by hand');
     expect(within(panel).getAllByRole('switch')).toHaveLength(1);
     await userEvent.click(theSwitch);
     expect(onChange).toHaveBeenCalledWith(false);
@@ -167,7 +170,7 @@ describe('the panel "Daily check"', () => {
 
   it('asks for a save first when the engine keeps none yet', async () => {
     const { onSave } = open('first', { saveSwitch: { ...SWITCH, on: false } });
-    await says('7 apps can be updated', /^8 changes since 1 Jan 2025See them$/);
+    await says('7 apps can be updated', /^8 changes since 1 Jan 2025 See them$/);
     await press('Daily check');
     expect(screen.getByRole('switch')).toBeDisabled();
     await press('Save this computer again first');
@@ -182,18 +185,21 @@ describe('the panel "Daily check"', () => {
     expect(screen.getByText('Endstate could not read whether this is on')).toBeInTheDocument();
   });
 
-  it('is not there before the first save', async () => {
-    open('first', { save: '' });
-    await says('7 apps can be updated', /Save this computer/);
-    expect(screen.queryByRole('button', { name: 'Daily check' })).toBeNull();
+  it('asks for the first save when there is none', async () => {
+    const { onSave } = open('first', { save: '', saveSwitch: { ...SWITCH, on: false } });
+    await says('7 apps can be updated', /^Click any app/);
+    await press('Daily check');
+    expect(screen.getByRole('switch')).toBeDisabled();
+    await press('Save this computer first');
+    expect(onSave).toHaveBeenCalled();
   });
 });
 
 it('has nothing of it with an engine that keeps no saves', async () => {
   open(undefined);
-  await says('7 apps can be updated', /^8 changes since 1 Jan 2025See them$/);
+  await says('7 apps can be updated', /^8 changes since 1 Jan 2025 See them$/);
   await press('See them');
-  await says('8 changes since 1 Jan 2025', /^Different from your saveShow all$/);
+  await says('7 apps can be updated', /^These are different from your save of 1 Jan 2025$/);
   expect(screen.queryByRole('button', { name: 'Daily check' })).toBeNull();
   expect(count('saves')).toBe(0);
 });
