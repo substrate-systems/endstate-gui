@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Pill } from '@/components/ui/pill';
 import { cn } from '@/lib/utils';
 import { useHeadingMotion } from './heading-motion';
+import { useRoom } from './room';
 import { WorkRing } from './work-ring';
 
 /** What comes with a new step. */
@@ -66,8 +67,9 @@ export interface ToolsProps {
 export function Tools({ search, onSearch, view, onView, children }: ToolsProps) {
   const views = [['icons', 'Icons', LayoutGrid], ['list', 'List', List]] as const;
   const field = useRef<HTMLInputElement>(null);
+  const { close } = useRoom();
   return (
-    <div className={cn('mt-3 flex items-center justify-between gap-3 lg:mt-5', ARRIVES)}>
+    <div className={cn('flex items-center justify-between gap-3', close ? 'mt-2 lg:mt-2.5' : 'mt-3 lg:mt-5', ARRIVES)}>
       {!onSearch ? <span /> : <div className="relative w-full max-w-[220px]">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
@@ -166,7 +168,8 @@ const COUNT = 'inline-flex h-8 items-center gap-[7px] whitespace-nowrap rounded-
 
 /** What the page holds, in numbers. A press shows only these apps, and a second one shows all again. */
 export function Legend({ title, label = 'In this save', entries, chosen, onChoose, keep, children }: { title?: string; /** Keeps its place while there is nothing to count. */ keep?: boolean; /** Its name for a screen reader, when it has no title. */ label?: string; entries: LegendEntry[]; chosen: string | null; onChoose: (id: string | null) => void; children?: ReactNode }) {
-  if (entries.length === 0 && !children) return keep ? <div className="mt-1.5 h-8 lg:mt-2.5 lg:h-10" /> : null;
+  const { close } = useRoom();
+  if (entries.length === 0 && !children) return keep ? <div className={close ? 'mt-1 h-7 lg:mt-2 lg:h-8' : 'mt-1.5 h-8 lg:mt-2.5 lg:h-10'} /> : null;
   const inside = (entry: LegendEntry) => (
     <>
       <Mark mark={entry.mark} />
@@ -175,7 +178,7 @@ export function Legend({ title, label = 'In this save', entries, chosen, onChoos
   );
   // Five counts of Manage need a little more than the width of the apps.
   return (
-    <div role="group" aria-label={title ?? label} className={cn('mt-1.5 flex flex-wrap items-center justify-center lg:-mx-5 lg:mt-2.5', entries.length > 5 ? '[&>*]:lg:px-2.5 [&>*]:lg:text-[14px]' : 'gap-x-0.5 lg:gap-x-1.5', ARRIVES)}>
+    <div data-lines role="group" aria-label={title ?? label} className={cn('flex flex-wrap items-center justify-center', close ? 'mt-1 lg:-mx-14 lg:mt-2 [&>*]:h-7 [&>*]:px-2 [&>*]:text-[13px] lg:[&>*]:h-8 lg:[&>*]:px-2 lg:[&>*]:text-[13.5px]' : cn('mt-1.5 lg:-mx-5 lg:mt-2.5', entries.length > 5 ? '[&>*]:lg:px-2.5 [&>*]:lg:text-[14px]' : 'gap-x-0.5 lg:gap-x-1.5'), ARRIVES)}>
       {title && <span className="mr-1 text-[13.5px] text-muted-foreground lg:text-[15px]">{title}</span>}
       {entries.map((entry) => entry.fixed || entry.count === null ? (
         <span key={entry.id} className={cn(COUNT, 'text-foreground/85')}>{inside(entry)}</span>
@@ -213,7 +216,7 @@ SideButton.displayName = 'SideButton';
  * longer. The negative margin takes back the space below a `Column`, so that nothing shows under them.
  */
 export const StepButtons = ({ children, above, low, className }: { children: ReactNode; /** What a person has to have seen before they press. It is in sight whenever the buttons are. */ above?: ReactNode; /** Quiet buttons in a row of their own. */ low?: ReactNode; className?: string }) => (
-  <div data-testid="step-buttons" data-steps className={cn('sticky -bottom-4 z-10 -mb-4 mt-3 bg-background pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-3 before:h-3 before:bg-gradient-to-t before:from-background lg:-bottom-6 lg:-mb-6 lg:mt-5 lg:pb-6', className)}>
+  <div data-testid="step-buttons" data-steps className={cn('sticky -bottom-4 z-10 -mb-4 mt-3 bg-background pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-3 before:h-3 before:bg-gradient-to-t before:from-background lg:-bottom-6 lg:-mx-14 lg:-mb-6 lg:px-14 lg:pb-6', useRoom().close ? 'lg:mt-3' : 'lg:mt-5', className)}>
     {above && <div className="mb-2.5 space-y-1 empty:hidden lg:mb-3 lg:space-y-2">{above}</div>}
     <div data-row className="flex flex-wrap items-center justify-center gap-2.5 motion-safe:[&>*]:animate-arrive">{children}</div>
     {low && <div data-low className="mt-1 flex min-h-9 flex-wrap items-center justify-center gap-x-1 empty:hidden lg:mt-1.5">{low}</div>}

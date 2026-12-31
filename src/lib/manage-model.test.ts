@@ -158,7 +158,7 @@ describe('the numbers', () => {
     const { rows, counts } = know(answer, look);
     expect(counts.unchecked).toBe(3);
     expect(filterRows(rows, 'unchecked', '')).toHaveLength(3);
-    expect(heading(answer, look, { filter: 'unchecked' }).sub).toBe('3 apps not checked. Click an app to see why');
+    expect(heading(answer, look, { filter: 'unchecked' }).sub).toBe('3 apps not fully checked. Click an app to see why');
   });
 
   it('never counts an app that a person updates by hand as an update or as not checked', () => {
@@ -391,7 +391,7 @@ describe('what nobody looks at', () => {
   it('names a source that nobody asks in the group of its apps, and counts the system packages', () => {
     const answer = scan([app('Example.A', { source: 'dnf' })], { sources: [{ source: 'dnf', status: 'succeeded' }], systemPackages: 12 });
     const look = found({ sources: [{ source: 'dnf', status: 'not_checked' }] });
-    expect(heading(answer, look, { filter: 'unchecked' }).sub).toBe('1 app not checked. Endstate does not look for updates from dnf');
+    expect(heading(answer, look, { filter: 'unchecked' }).sub).toBe('1 app not checked for updates. Endstate does not look for updates from dnf');
     expect(notLookedAtLine(know(answer, look))).toBe('12 other packages of your system are not checked.');
   });
 
@@ -439,15 +439,15 @@ describe('the words of one app', () => {
 
   it.each<[Partial<ScannedApp>, LookForUpdates, string]>([
     [{}, LOOKING, 'Checking'],
-    [{ source: 'msstore' }, found({ sources: [{ source: 'msstore', status: 'not_checked' }] }), 'Not checked: Endstate does not look at the Microsoft Store'],
-    [{}, found({ sources: [{ source: 'winget', status: 'failed', reason: 'timed_out' }] }), 'Not checked: Winget did not answer in two minutes'],
-    [{}, found({ notChecked: [unanswered('Example.A', 'no_version')] }), 'Not checked: the installed version is not known'],
-    [{}, found({ notChecked: [unanswered('Example.A', 'not_offered')] }), 'Not checked: Winget does not have this app in its list'],
-    [{}, found({ notChecked: [unanswered('Example.A', 'updates_itself')] }), 'Not checked: the app updates itself'],
-    [{ source: 'uninstall_list' }, found(), 'Not checked: no package manager knows this app'],
+    [{ source: 'msstore' }, found({ sources: [{ source: 'msstore', status: 'not_checked' }] }), 'Not checked for updates: Endstate does not look at the Microsoft Store'],
+    [{}, found({ sources: [{ source: 'winget', status: 'failed', reason: 'timed_out' }] }), 'Not checked for updates: Winget did not answer in two minutes'],
+    [{}, found({ notChecked: [unanswered('Example.A', 'no_version')] }), 'Not checked for updates: the installed version is not known'],
+    [{}, found({ notChecked: [unanswered('Example.A', 'not_offered')] }), 'Not checked for updates: Winget does not have this app in its list'],
+    [{}, found({ notChecked: [unanswered('Example.A', 'updates_itself')] }), 'Not checked for updates: the app updates itself'],
+    [{ source: 'uninstall_list' }, found(), 'Not checked for updates: no package manager knows this app'],
     [{ source: 'other', manual: true }, found(), 'It comes straight from its maker, so Endstate can’t update it for you. Its settings are saved like any other app’s.'],
     [{ source: 'nix' }, found({ sources: [{ source: 'nix', status: 'with_endstate' }] }), 'Updates come with Endstate'],
-    [{}, { phase: 'failed', message: 'x' }, 'Not checked'],
+    [{}, { phase: 'failed', message: 'x' }, 'Not checked for updates'],
   ])('says what is known about updates: %j', (more, look, sentence) => {
     expect(updateSentence(row(more, look))).toBe(sentence);
   });
@@ -528,7 +528,9 @@ describe('the words of one app', () => {
   });
 
   it('also says that something was not checked when it has something else to say', () => {
-    expect(rowNote(row({ change: 'not_checked' }))).toBe('Not checked');
+    expect(rowNote(row({ change: 'not_checked' }))).toBe('Not checked against your save');
+    expect(rowNote(row({ change: 'same' }, found({ notChecked: [unanswered('Example.A', 'no_version')] })))).toBe('Not checked for updates');
+    expect(rowNote(row({ change: 'not_checked' }, found({ notChecked: [unanswered('Example.A', 'no_version')] })))).toBe('Not checked');
     expect(rowNote(row({ change: 'not_checked' }, found({ updates: [offer('Example.A')] })))).toBe('New version, not all checked');
     expect(rowNote(row({ change: 'new' }, found({ notChecked: [unanswered('Example.A', 'no_version')] })))).toBe('New, not all checked');
   });
@@ -547,7 +549,7 @@ describe('the words of one app', () => {
     expect(spokenRow(row({ name: 'Blue Notes', change: 'new' }, found({ updates: [update] })))).toBe('Blue Notes, can be updated, new');
     expect(spokenRow(row({ name: 'Blue Notes', change: 'same' }))).toBe('Blue Notes');
     expect(spokenRow(row({ name: 'Blue Notes', change: 'gone' }))).toBe('Blue Notes, gone');
-    expect(spokenRow(row({ name: 'Blue Notes', change: 'not_checked' }))).toBe('Blue Notes, not checked');
+    expect(spokenRow(row({ name: 'Blue Notes', change: 'not_checked' }))).toBe('Blue Notes, not checked against your save');
     expect(spokenRow(row({ name: 'Blue Notes', change: 'left_out' }))).toBe('Blue Notes, not in your save');
   });
 });
@@ -574,7 +576,7 @@ describe('a package manager of which only a part answered', () => {
   it('names the part, and calls no app up to date', () => {
     const answer = scan([app('Example.A')]);
     expect(notReadLine(know(answer, look), NOW)!.sub).toBe('Not checked for updates: example-apps in Winget (could not reach its server)');
-    expect(updateSentence(buildRows(answer, look)[0])).toBe('Not checked: a part of Winget gave no answer');
+    expect(updateSentence(buildRows(answer, look)[0])).toBe('Not checked for updates: a part of Winget gave no answer');
     expect(heading(answer, look).title).toBe('No updates found');
   });
 });

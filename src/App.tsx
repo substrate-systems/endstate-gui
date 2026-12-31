@@ -89,7 +89,7 @@ import { AppShell } from './components/layout/app-shell';
 import { CommandPalette } from './components/layout/command-palette';
 import { PageHeader } from './components/app/page-header';
 import { LogViewerModal } from './components/app/log-viewer-modal';
-import { ToastProvider, useToast } from './components/ui/toast';
+import { closeEarlierToasts, ToastProvider, useToast } from './components/ui/toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
@@ -197,6 +197,10 @@ function AppContent() {
   );
   const cloudInvitationConsumptionRef = useRef(cloudInvitationConsumption);
   const [currentPage, setCurrentPage] = useState<PageType>('landing');
+  // A message is about the page where it came.
+  useEffect(closeEarlierToasts, [currentPage]);
+  /** What the engine says of the last save by hand. The page of that save shows it. */
+  const [saveNote, setSaveNote] = useState<{ path: string; lines: string[]; cause?: string } | null>(null);
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
   /** Where Back leads from a page that belongs to no flow, the nearest last. */
@@ -3019,6 +3023,7 @@ function AppContent() {
               tools={currentPage === 'save' && <SettingsButton onClick={() => void handleNavigate('settings')} />}
               onHistory={openHistory}
               onBack={leaveSave}
+              saveNote={saveNote}
               onFlowReset={() => { setCaptureStage(null); setFlowHasWork(prev => ({ ...prev, save: false })); setSaveFlowCompleted(false); }}
               onSaved={() => setSaveFlowCompleted(true)}
               dailySave={saveSwitch}
@@ -3188,10 +3193,12 @@ function AppContent() {
                         .catch((err) => console.warn('schedule re-point failed:', err));
                     }
                   }
+                  // What was said of an earlier save is not about this one, also at the same place.
+                  setSaveNote(null);
                   // The file is good whatever comes of this, so nobody waits for it. Without an app that the person
                   // left out, it is not the whole computer.
                   if (!captureResult.partial && engineTakes(state.capabilities?.data, 'saves', '--from')) {
-                    void noteSave(settingsRef.current, savePath).then((lines) => lines.forEach((line) => showToast(line, 'warning', { duration: 12_000 })));
+                    void noteSave(settingsRef.current, savePath).then((said) => setSaveNote({ path: savePath, ...said }));
                   }
                 } else {
                   // Web / browser-bridge: browser download.

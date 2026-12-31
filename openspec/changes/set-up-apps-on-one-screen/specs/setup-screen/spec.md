@@ -209,6 +209,11 @@ Each row of the engine's `restoreEntries` SHALL be with settings that have a box
 
 While a run works, the screen SHALL show how many of the apps are done, the app at work and what happens to it, and the state of each app on its tile. Each tile SHALL say its state in words. The numbers SHALL come from the events of the run. Undo and Back SHALL NOT be offered while it runs. During a look Back SHALL stay, and the answer of a look that nobody waits for SHALL change nothing.
 
+#### Scenario: The run has more room than the page before it
+- **WHEN** the run starts
+- **THEN** no icon gets smaller, and all icons can get larger once, in one move
+- **AND** no icon changes its place after that until the run ends
+
 #### Scenario: The run skips an app
 - **WHEN** the run says that it skipped an app that it was to install
 - **THEN** its tile says that it was not installed, and never that it is done
@@ -418,10 +423,16 @@ The rules of the Save screen for the keyboard, the names of the tiles, Escape, r
 - **WHEN** a person uses only the keyboard
 - **THEN** they can open a save, choose a replacement, turn settings on, start the run and undo it
 
+#### Scenario: A save with many apps
+- **GIVEN** a save with 170 apps
+- **WHEN** the setup, its run or its result shows in a window of 1200 by 800
+- **THEN** the icon of each app is in sight at once, and so is the main button
+- **AND** in a window of 800 by 600 at least four rows are in sight, and no line lies half under the buttons
+
 #### Scenario: The computer needs a one-time setup
 - **WHEN** the engine reports it before or after a run, in a window of 800 by 600
 - **THEN** its message and what the person can do about it stand beside the buttons of the step, all in sight
-- **AND** the line of the settings is in sight too, before the person scrolls
+- **AND** the line of the settings is in sight too, or, when the apps take its room, the button "See the settings", before the person scrolls
 
 #### Scenario: The person leaves out the app that needs the one-time setup
 - **WHEN** the engine looks again without that app

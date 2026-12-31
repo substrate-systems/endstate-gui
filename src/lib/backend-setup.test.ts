@@ -47,29 +47,29 @@ describe('setupMessage', () => {
     ['backend_setup_manual', `${NEEDS} Run this command in a terminal, then try again: \`example-tool setup --count 3 --once\``,
       'Some apps here need a setup that happens once on this computer and needs the administrator password. Run this command in a terminal, then try again: `example-tool setup --count 3 --once`'],
     ['backend_setup_cancelled', 'The one-time setup was cancelled, so 3 programs were skipped. To finish it, apply again and enter the administrator password.',
-      'The one-time setup was cancelled, so the programs that need it were left out. To finish it, apply again and enter the administrator password.'],
+      'The one-time setup was cancelled, so the apps that need it were left out. To finish it, apply again and enter the administrator password.'],
     ['backend_setup_not_authorized', 'The one-time setup did not get the administrator password, so 3 programs were skipped. Apply again to enter it, or run this command in a terminal first: `example-tool setup`',
-      'The one-time setup did not get the administrator password, so the programs that need it were left out. Apply again to enter it, or run this command in a terminal first: `example-tool setup`'],
+      'The one-time setup did not get the administrator password, so the apps that need it were left out. Apply again to enter it, or run this command in a terminal first: `example-tool setup`'],
     ['backend_setup_blocked', 'A system update waits for a restart, so the one-time setup did not start and 3 programs were skipped. Restart to finish the update, then try again.',
-      'A system update waits for a restart, so the one-time setup did not start and the programs that need it were left out. Restart to finish the update, then try again.'],
+      'A system update waits for a restart, so the one-time setup did not start and the apps that need it were left out. Restart to finish the update, then try again.'],
     ['backend_setup_blocked', 'A downloaded system update waits, so the one-time setup did not start and 3 programs were skipped. Run `sudo dnf5 offline reboot` in a terminal to install the update, or `sudo dnf5 offline clean` to discard it, then try again.',
-      'A downloaded system update waits, so the one-time setup did not start and the programs that need it were left out. Run `sudo dnf5 offline reboot` in a terminal to install the update, or `sudo dnf5 offline clean` to discard it, then try again.'],
+      'A downloaded system update waits, so the one-time setup did not start and the apps that need it were left out. Run `sudo dnf5 offline reboot` in a terminal to install the update, or `sudo dnf5 offline clean` to discard it, then try again.'],
     ['backend_setup_failed', 'The one-time setup did not finish, so 3 programs were skipped. Run this command in a terminal to see the cause, then try again: `example-tool setup`',
-      'The one-time setup did not finish, so the programs that need it were left out. Run this command in a terminal to see the cause, then try again: `example-tool setup`'],
+      'The one-time setup did not finish, so the apps that need it were left out. Run this command in a terminal to see the cause, then try again: `example-tool setup`'],
     ['backend_setup_failed', "The system's package repositories could not provide the one-time setup, so 3 programs were skipped. Check the internet connection and that the standard Fedora repositories are enabled, then try again.",
-      "The system's package repositories could not provide the one-time setup, so the programs that need it were left out. Check the internet connection and that the standard Fedora repositories are enabled, then try again."],
+      "The system's package repositories could not provide the one-time setup, so the apps that need it were left out. Check the internet connection and that the standard Fedora repositories are enabled, then try again."],
   ];
 
   it.each(SENTENCES)('has the number of the engine only while the screen counts as many: %s', (code, message, other) => {
     const setup = box(code, message);
-    expect(setupMessage(setup, apps(3))).toBe(message);
+    expect(setupMessage(setup, apps(3))).toBe(message.replace('3 programs', '3 apps'));
     expect(setupMessage(setup, apps(2))).toBe(other);
     for (const count of [0, 1, 4]) expect(setupMessage(setup, apps(count)).replace(/`[^`]*`/g, '')).not.toMatch(/\d/);
   });
 
   it('reads one program as a number too, and speaks of one app as one', () => {
     const one = box('backend_setup_required', NEEDS.replace('3 programs need', '1 program needs'));
-    expect(setupMessage(one, apps(1))).toBe(one.warning.message);
+    expect(setupMessage(one, apps(1))).toBe(one.warning.message.replace('1 program', '1 app'));
     expect(setupMessage(one, apps(2))).toMatch(/^Some apps here need a setup /);
     expect(setupMessage(box('backend_setup_required', NEEDS), apps(1))).toMatch(/^An app here needs a setup /);
     expect(setupMessage(one, [])).toMatch(/^Something here needs a setup /);

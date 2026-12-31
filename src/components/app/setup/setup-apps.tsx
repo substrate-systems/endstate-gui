@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FactLine } from '../board/fact-line';
 import { KindChips, Legend, StepHeading, Tools, type Kind, type View } from '../board/parts';
-import { useRoom } from '../board/room';
+import { edgeOf, useIsOldRoom, useRoom } from '../board/room';
+import { fitIcons } from '../board/fit';
 import { AppIcons, AppList, isFew } from '../board/tray';
 import { PARTS_TITLE } from '@/lib/app-part';
 import type { BoardGroup, BoardItem } from '../board/item';
@@ -95,7 +96,7 @@ const MANY_FOUND = 3;
 
 /** The heading, with one line about what is in view, and beside it the way to what the line is about. */
 export function AppsHeading({ apps, rows, sub, system, step, crowded, onTurnOn, children }: AppsHeadingProps) {
-  const { small } = useRoom();
+  const { small, close } = useRoom();
   const differences = appDifferences(rows);
   const { search, filter, found } = apps;
   const off = filter === 'out' && onTurnOn ? rows.filter((row) => row.group === 'out' && row.ticked === false) : [];
@@ -112,7 +113,7 @@ export function AppsHeading({ apps, rows, sub, system, step, crowded, onTurnOn, 
     />;
   } else if (apps.view === 'list') line = 'Click an app to open it';
   return (
-    <StepHeading step={step} sub={line} small={crowded && small}>{children}</StepHeading>
+    <StepHeading step={step} sub={line} small={close || (crowded && small)}>{children}</StepHeading>
   );
 }
 
@@ -172,20 +173,42 @@ function useKeptHeight(isBoard: boolean) {
   return now;
 }
 
+/** A run needs less room besides the apps than the page before it. Its icons take that room when they are so much larger then. */
+const WORTH_A_MOVE = 1.1;
+
+/** The height of the frame in a run. It is decided once, at the start, so that no app moves while Endstate installs. */
+function useRunHeight(isRun: boolean, count: number, kept: number | undefined): { height: number | undefined; grew: boolean } {
+  const { width, height, page, small, close, isUnknown } = useRoom();
+  const isOldRoom = useIsOldRoom();
+  const begun = useRef<{ width: number; page: number; height: number; grew: boolean } | null>(null);
+  let now = begun.current?.width === width && begun.current.page === page ? begun.current : null;
+  if (!now) {
+    const fit = (room: number) => fitIcons(count, width - 24, room - edgeOf(small, close), small);
+    const grew = kept !== undefined && height > kept && (fit(kept).scrollHeight !== null || fit(height).size >= fit(kept).size * WORTH_A_MOVE);
+    now = { width, page, grew, height: grew ? height : kept ?? height };
+  }
+  // The first pass can still have the room of the page before.
+  useEffect(() => { begun.current = isRun && !isUnknown && !isOldRoom.current ? now : null; });
+  return isRun ? now : { height: kept, grew: false };
+}
+
 /** The apps as icons or as a list, their counts, and the card of the open one. These are the children of a `Column`. */
 export function SetupApps({ rows, apps, work, label, busy, atWork, marked, onTick, onChoose, onOpenLink, onCheckAgain, bringOf }: SetupAppsProps) {
   const { view, kind, filter, found, set } = apps;
   const items = useMemo(() => trayOrder(rows).map(boardItem).map((item): BoardItem => (atWork?.has(item.key) ? { ...item, look: 'busy' } : marked?.has(item.key) ? { ...item, look: 'look' } : item)), [rows, atWork, marked]);
   const kept = useKeptHeight(!work && view === 'icons');
-  const height = work?.isLow && kept !== undefined ? Math.max(LOW_TRAY, kept - STEPS_HEIGHT) : kept;
-  const { small } = useRoom();
+  const { small, close, height: left } = useRoom();
+  const run = useRunHeight(!!work?.isRun, work?.items.length ?? 0, kept);
+  // The list of the steps is open by the wish of the person, and takes a part of the room.
+  const height = !work?.isLow || run.height === undefined ? run.height : run.grew ? left : Math.max(LOW_TRAY, run.height - STEPS_HEIGHT);
+  const trayClass = close ? 'mt-2 lg:mt-2.5' : 'mt-2.5 lg:mt-3';
   if (work?.canSearch) {
     const words = apps.search.trim().toLowerCase();
     const inView = words ? work.items.filter(({ name }) => name.toLowerCase().includes(words)) : work.items;
     return (
       <>
         <Tools search={apps.search} onSearch={isFew(work.items.length, small) && !apps.search ? undefined : (search) => set({ search })} view={view} onView={(next) => set({ view: next, filter: null })} />
-        <div data-tray className="mt-2.5 lg:mt-3">
+        <div data-tray className={trayClass}>
           {view === 'icons'
             ? work.items.length > 0 && <AppIcons height={kept} items={work.items} slots={work.items.length} follow={work.busy} shown={words ? new Set(inView.map(({ key }) => key)) : null} openKey={null} />
             : <AppList groups={[{ id: 'save', title: `In this save, ${inView.length}`, items: inView }]} openKey={null} />}
@@ -197,7 +220,7 @@ export function SetupApps({ rows, apps, work, label, busy, atWork, marked, onTic
     return (
       <>
         <div className="h-[18px] lg:h-[26px]" />
-        <div data-tray className="mt-2.5 lg:mt-3">{work.items.length > 0 && <AppIcons height={height} items={work.items} slots={work.items.length} dense={work.isRun} hugs={work.isRun} readable={work.readable} follow={work.busy} shown={null} openKey={null} onOpen={() => {}} />}</div>
+        <div data-tray className="mt-2.5 lg:mt-3">{work.items.length > 0 && <AppIcons height={height} items={work.items} slots={work.items.length} hugs={work.isRun} readable={work.readable} follow={work.busy} shown={null} openKey={null} onOpen={() => {}} />}</div>
       </>
     );
   }
@@ -227,7 +250,7 @@ export function SetupApps({ rows, apps, work, label, busy, atWork, marked, onTic
       <Tools search={apps.search} onSearch={isFew(rows.length, small) && !apps.search ? undefined : (search) => set({ search })} view={view} onView={(next) => set({ view: next, filter: null })}>
         {view === 'list' && rows.some(({ part }) => part) && rows.some(({ part }) => !part) && <KindChips kind={kind} onKind={(next) => set({ kind: next })} />}
       </Tools>
-      <div data-tray className="mt-2.5 lg:mt-3">
+      <div data-tray className={trayClass}>
         {view === 'icons'
           ? <AppIcons height={height} items={items} shown={filter || apps.search.trim() ? found : null} openKey={apps.open?.key ?? null} onOpen={openTile} />
           : <AppList groups={groups} openKey={apps.open?.key ?? null} onOpen={openTile} busy={busy} onTick={onTick && ((key) => { const row = rows.find((one) => one.key === key); if (row) onTick([row], !row.ticked); })} />}

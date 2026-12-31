@@ -28,7 +28,7 @@ import { cameBack, cameBackText, hasPlainEnd, sameTogether } from './came-back';
 import { isLost, isToldAsLoss, lostSettings, MANY, OWN_FILES, settingsNews, stayedAfter, type NewsLine, type StayedOut, type VersionNews } from './run-rows';
 import { countRows, LEFT } from './rows';
 import { useSetupCheck } from './setup-check';
-import { SetupParts, type SetupPartInfo } from './setup-part';
+import { LowParts, noteButton, SetupParts, type SetupPartInfo } from './setup-part';
 import { settingsLeft, type SettingsRowLeft } from './settings-left';
 import { appModuleKey } from '@/lib/settings-kind';
 import type { TryAgain, TryState } from './left-for-you';
@@ -183,17 +183,20 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   // The line about these settings has the words of the engine already.
   const notes = withoutBackendSetup(warnings).filter((warning) => !needsALook(warning) && isNews(warning) && !isToldAsLoss(warning, left, [...ranModules, ...ownModules]));
   if (notes.length > 0) {
-    const [first, ...more] = warningTexts({ warnings: notes, actions, moduleNames: fileModuleNames });
+    const [first] = warningTexts({ warnings: notes, actions, moduleNames: fileModuleNames });
     (notes.some((warning) => isInPart(warning, result.staying !== undefined)) ? troubles : facts).push({
-      id: 'notes', label: 'Notes', text: more.length > 0 ? `${notes.length} notes about this setup` : first,
+      id: 'notes', label: 'Notes', ...noteButton(notes, first),
       details: { title: 'Notes about this setup', content: <CommandWarningList warnings={notes} actions={actions} moduleNames={fileModuleNames} /> },
     });
   }
   const others = troubles.length + facts.length + counted.length;
   const news = settingsNews(rest, versions, !!dryRun, others);
   const isLoss = ({ id }: NewsLine) => id.startsWith('left-');
-  const parts = [...news.filter(isLoss).map(newsPart), ...troubles, ...news.filter((line) => !isLoss(line)).map(newsPart), ...facts, ...counted];
-  return parts.length > MANY ? [parts[0], theRest(parts.slice(1))] : parts;
+  // A list of notes is a quiet button below, as it was before the run.
+  const isQuiet = ({ isLow }: SetupPartInfo) => !!isLow;
+  const all = [...news.filter(isLoss).map(newsPart), ...troubles, ...news.filter((line) => !isLoss(line)).map(newsPart), ...facts, ...counted];
+  const parts = all.filter((part) => !isQuiet(part));
+  return parts.length > MANY ? [parts[0], theRest([...parts.slice(1), ...all.filter(isQuiet)])] : all;
 }
 
 const sortFailedFirst = (events: AppEvent[]) => [...events].sort((a, b) => Number(b.restoreStatus === 'failed') - Number(a.restoreStatus === 'failed'));
@@ -268,9 +271,15 @@ export function SetupFinished(props: SetupFinishedProps) {
   const left = result.dryRun ? { own: [], rest: props.left ?? [] } : settingsLeft(props.left ?? [], rows);
   const kept = result.dryRun ? null : keptRow(props, left.own);
   const check = useSetupCheck({ onVerify: onVerify ?? (async () => { throw new Error(); }), actions: result.actions, settings: result.settings, disabled: blocked });
+  const parts = partsOf({ ...props, rest: left.rest, isKeptTold: !!kept }, showDetails);
+  // The person said no, so the box says what came of it, with the way to a yes in the same row.
+  const isDeclined = !!declinedSetup && setup.state === 'can-set-up';
+  const again = <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Set up and install</Button>;
+  const notRun = <>The one-time setup was not run. Everything that needs it was left out.{props.declinedSettings && <> Some settings stayed in the save.</>}</>;
   const notice = setup.state !== 'none' && (
-    <BackendSetupNotice setup={setup} brief={CAN_RETRY.has(setup.state)} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
+    <BackendSetupNotice setup={setup} says={isDeclined ? notRun : undefined} brief={CAN_RETRY.has(setup.state)} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
       {CAN_RETRY.has(setup.state) && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Try again</Button>}
+      {isDeclined && again}
       {(setup.state === 'needs-terminal' || setup.state === 'blocked') && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={onLookAgain}>Check again</Button>}
     </BackendSetupNotice>
   );
@@ -293,7 +302,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       onDone={onDone}
       onLater={props.onLater}
       blocked={blocked}
-      extra={onVerify && check.button}
+      extra={<><LowParts parts={parts} />{onVerify && check.button}</>}
       checked={check.result}
       crowded={(setup.state !== 'none' && !CAN_RETRY.has(setup.state)) || declinedSetup}
       lead={CAN_RETRY.has(setup.state) && notice}
@@ -303,11 +312,11 @@ export function SetupFinished(props: SetupFinishedProps) {
         {props.since && <p data-testid="since" className="text-center text-[14px] font-medium">{props.since === 'lost' ? 'One run of this setup ended without an answer, so this may no longer be true'
           : `You started an undo since, so this may no longer be true${undoes ? `. “${UNDO_LABEL}” shows what can still go back.` : ''}`}</p>}
         {!CAN_RETRY.has(setup.state) && notice}
-        {declinedSetup && (
+        {declinedSetup && !isDeclined && (
           <div className="mx-auto flex max-w-[680px] flex-wrap items-center justify-center gap-3 text-[14px]">
-            <p>The one-time setup was not run. Everything that needs it was left out.{props.declinedSettings && <> Some settings stayed in the save.</>}</p>
+            <p>{notRun}</p>
             {/* The same choices again with a yes: what this run installed is then here. */}
-            <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Set up and install</Button>
+            {again}
           </div>
         )}
       </>}
@@ -318,7 +327,7 @@ export function SetupFinished(props: SetupFinishedProps) {
           {result.error.remediation && <p className="text-muted-foreground">{result.error.remediation}</p>}
         </div>
       )}
-      <SetupParts parts={partsOf({ ...props, rest: left.rest, isKeptTold: !!kept }, showDetails)} />
+      <SetupParts parts={parts} />
     </SetupResult>
   );
 }

@@ -2,9 +2,12 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { isOfTheOldComputer } from '@/lib/engine-warnings';
 import { withoutStop } from '@/lib/setup-text';
 import { cn } from '@/lib/utils';
+import type { CommandWarning } from '@/types';
 import { LowButton } from '../board/parts';
+import { useRoom } from '../board/room';
 import { SwitchBox } from '../board/switch-box';
 
 /** A part of a setup that is no app: the settings, and what the setup writes itself. */
@@ -29,6 +32,12 @@ export interface SetupPartInfo {
   isLow?: boolean;
   /** `see`: the button for it, when the part has a box. It stands with the small buttons below then. */
   details?: { title: string; content: ReactNode; see?: string };
+}
+
+/** A single note stands on the page itself. Several, or one that is about nothing a person made, wait behind a quiet button. */
+export function noteButton(notes: readonly CommandWarning[], first: string): Pick<SetupPartInfo, 'isLow' | 'text'> {
+  if (notes.length === 1 && !isOfTheOldComputer(notes[0])) return { text: first };
+  return { isLow: true, text: notes.length === 1 ? '1 note about this setup' : `${notes.length} notes about this setup` };
 }
 
 interface SeeThemProps {
@@ -87,15 +96,16 @@ function PartLine({ part }: { part: SetupPartInfo }) {
   );
 }
 
-/** So much text in a box of the usual width would be higher than the row of the apps that it takes away. */
-const WIDE = 130;
+/** So much text in a box of the usual width would take a second line, and a row of the apps with it. */
+const WIDE = 64;
 
 /** One choice in its box. What it is about stands behind a button below. */
 function PartBox({ part, isAlone }: { part: SetupPartInfo; isAlone: boolean }) {
+  const { close } = useRoom();
   const says = withoutStop([part.text !== part.label && part.text, part.note].filter(Boolean).join('. '));
   return (
     <div data-part={part.id} className={cn('min-w-0 flex-1 basis-[340px]', isAlone && says.length > WIDE ? 'max-w-[720px]' : 'max-w-[508px]')}>
-      <SwitchBox title={part.label} says={says} on={!!part.on} onChange={part.onChange!} busy={part.busy} className="mt-0 h-full max-w-none lg:mt-0" />
+      <SwitchBox title={part.label} says={says} on={!!part.on} onChange={part.onChange!} busy={part.busy} className={cn('mt-0 h-full max-w-none lg:mt-0', close && 'py-1.5')} />
     </div>
   );
 }
@@ -113,13 +123,32 @@ export const LowParts = ({ parts }: { parts: readonly SetupPartInfo[] }) => part
   );
 });
 
+/** What stands in lines, and what the system asks in one row, so that it does not take two from the apps. */
+function PartLines({ lines }: { lines: readonly SetupPartInfo[] }) {
+  const { close } = useRoom();
+  const inOneRow = lines.length === 2 && lines.every(({ isLock }) => isLock);
+  return lines.length === 0 ? null : (
+    <div className={cn('mt-2 flex items-center justify-center gap-y-1.5', inOneRow ? 'gap-x-5 lg:gap-x-8 [&>*]:max-w-[460px]' : 'flex-wrap gap-x-8', close ? 'lg:mt-1.5' : 'lg:mt-3')}>{lines.map((part) => <PartLine key={part.id} part={part} />)}</div>
+  );
+}
+
+const isAsked = (part: SetupPartInfo) => !!part.isLock && !part.isLow && !isBox(part);
+/** So many apps in a small window push what stands below them out of sight. What the system asks then stands with the buttons. */
+const useAsksAtButtons = () => { const { close, small } = useRoom(); return !!close && small; };
+
+/** What the system asks of the person, when it stands with the buttons. */
+export function AskedParts({ parts }: { parts: readonly SetupPartInfo[] }) {
+  return useAsksAtButtons() ? <PartLines lines={parts.filter(isAsked)} /> : null;
+}
+
 export function SetupParts({ parts: all }: { parts: readonly SetupPartInfo[] }) {
+  const { close } = useRoom();
+  const atButtons = useAsksAtButtons();
   const boxes = all.filter(isBox);
-  const lines = all.filter((part) => !part.isLow && !isBox(part));
   return (
     <>
-      {boxes.length > 0 && <div className="mt-3 flex flex-wrap items-stretch justify-center gap-2.5 lg:mt-4">{boxes.map((part) => <PartBox key={part.id} part={part} isAlone={boxes.length === 1} />)}</div>}
-      {lines.length > 0 && <div className="mt-2 flex flex-wrap items-center justify-center gap-x-8 gap-y-1.5 lg:mt-3">{lines.map((part) => <PartLine key={part.id} part={part} />)}</div>}
+      {boxes.length > 0 && <div className={cn('flex flex-wrap items-stretch justify-center gap-2.5', close ? 'mt-2 lg:mt-2.5' : 'mt-3 lg:mt-4')}>{boxes.map((part) => <PartBox key={part.id} part={part} isAlone={boxes.length === 1} />)}</div>}
+      <PartLines lines={all.filter((part) => !part.isLow && !isBox(part) && !(atButtons && isAsked(part)))} />
     </>
   );
 }

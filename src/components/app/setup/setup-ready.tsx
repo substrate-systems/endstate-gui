@@ -25,12 +25,13 @@ import { SetupSettingResults } from '../intent/destination-setup-details';
 import { EntryRows, SettingsUndoLeaves, SetupOwnFiles } from '../intent/setup-own-files';
 import { CLASHES_WITH_SETUP, comesAlong, comesInPart, isUnseen, needsSetup, waitsForClose, type AppRow } from './app-rows';
 import { lookFirst, needsALook } from './look-first';
+import { saysWhatStays } from '@/lib/engine-warnings';
 import { heldFile, isBesideAnApp } from './run-rows';
 import { appCount, isInRun, isLookedFor, type OtherWork, type SetupRow } from './rows';
 import { SetupBoard, type BoardWork, type SetupBoardProps } from './setup-board';
 import { SetupStopped, type SetupStoppedProps } from './setup-stopped';
 import { OneTimeRow } from './one-time-row';
-import type { SetupPartInfo } from './setup-part';
+import { noteButton, type SetupPartInfo } from './setup-part';
 import { VersionQuestions } from './version-questions';
 import { WithCommands } from './with-commands';
 
@@ -83,9 +84,12 @@ interface SetupReadyProps extends SettingsActions, Pick<SetupBoardProps, 'busy' 
   onLookAgain: () => void;
 }
 
+/** One for each setting, and not for the module that holds some of them. */
+const settingIdsOf = (rows: readonly SettingsRow[]): string[] => settingIdsOfModules(rows.map(({ id }) => id), new Map(rows.flatMap(({ id, preferences }) => (preferences.length && settingsKind(id) !== 'app' ? [[id, preferences.length] as const] : []))));
+
 /** "The settings of 5 apps and 7 Windows settings". It counts settings, and not the modules that hold them. */
 function settingsPhrase(rows: readonly SettingsRow[]): string {
-  const ids = settingIdsOfModules(rows.map(({ id }) => id), new Map(rows.flatMap(({ id, preferences }) => (preferences.length && settingsKind(id) !== 'app' ? [[id, preferences.length] as const] : []))));
+  const ids = settingIdsOf(rows);
   const count = (kind: ReturnType<typeof settingsKind>) => ids.filter((id) => settingsKind(id) === kind).length;
   return joinPhrases([
     ...(count('app') > 0 ? [`the settings of ${appCount(count('app'))}`] : []),
@@ -273,7 +277,8 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
       [idle, () => `${say(idle, isOne(idle) ? 'is' : 'are')} ticked, but not in this run.`],
       [off, () => `${say(off, isOne(off) ? 'stays' : 'stay')} off until you choose ${isOne(off) ? 'it' : 'them'}.`],
       [asking.length < settings.length ? asking : [], () => `${say(asking, 'wait for a choice from you')}. ${see} has it.`],
-      [lost, () => `${say(lost, 'can’t come along')}. ${see} says why.`],
+      // The list behind the button below says which ones, and why.
+      [lost, () => { const many = settingIdsOf(lost).length; return `${many === 1 ? '1 other' : `${many} others`} can’t come along.`; }],
       [waitsForSetup, () => `${say(waitsForSetup, isOne(waitsForSetup) ? 'waits' : 'wait')} for the one-time setup.`],
     ] as Array<[typeof settings, () => string]>).filter(([rows]) => rows.length > 0);
     const about = new Set(facts.flatMap(([rows]) => rows));
@@ -330,11 +335,13 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
   }
   const missing = unreadInSave(answer.unread);
   if (missing) parts.push({ id: 'unread', label: NOT_IN_THE_SAVE, text: missing.text, details: { title: NOT_IN_THE_SAVE, content: <div className="space-y-3 text-[13.5px]"><p>{SAVE_AGAIN}</p><EntryRows rows={missing.list.map(({ name, says }) => ({ place: name, notes: [says] }))} /></div> } });
-  if (warnings.length > 0) {
-    const [first, ...more] = warningTexts({ warnings, actions: answer.actions, moduleNames: answer.moduleNames });
+  // The box of the settings says how many stay behind, and its list has the reason for each.
+  const notes = settings.some(({ works }) => !works) ? warnings.filter((warning) => !saysWhatStays(warning)) : warnings;
+  if (notes.length > 0) {
+    const [first, ...more] = warningTexts({ warnings: notes, actions: answer.actions, moduleNames: answer.moduleNames });
     parts.push({
-      id: 'notes', label: 'Notes', isLow: more.length > 0, text: more.length > 0 ? `${warnings.length} notes about this setup` : first,
-      details: { title: more.length > 0 ? 'Notes about this setup' : 'Note about this setup', content: <CommandWarningList warnings={warnings} actions={answer.actions} moduleNames={answer.moduleNames} /> },
+      id: 'notes', label: 'Notes', ...noteButton(notes, first),
+      details: { title: more.length > 0 ? 'Notes about this setup' : 'Note about this setup', content: <CommandWarningList warnings={notes} actions={answer.actions} moduleNames={answer.moduleNames} /> },
     });
   }
   return parts;

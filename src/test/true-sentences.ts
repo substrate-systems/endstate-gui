@@ -70,6 +70,15 @@ const each = (world: World, about: About) => world.apps.filter((app) => isListed
 
 const isHere: About = (_, app) => app.here;
 const isUnchecked: About = (world, app) => isUnasked(world, app) || isNotCompared(world, app);
+/** Which answer the unchecked ones of these apps lack. */
+const lacks = (world: World, apps: readonly ModelApp[]): 'UPDATES' | 'SAVE' | 'BOTH' | 'MIXED' | null => {
+  const them = apps.filter((app) => isUnchecked(world, app));
+  const [updates, save] = [them.filter((app) => isUnasked(world, app)).length, them.filter((app) => isNotCompared(world, app)).length];
+  if (them.length === 0) return null;
+  if (save === 0) return 'UPDATES';
+  if (updates === 0) return 'SAVE';
+  return updates === them.length && save === them.length ? 'BOTH' : 'MIXED';
+};
 /** Both looks gave an answer for every app, and nothing waits. Only then may a sentence speak of all apps. */
 const allKnown = (world: World) => world.source === 'answers' && !world.looking && count(world, isUnchecked) === 0 && count(world, waits) === 0 && count(world, () => true) > 0;
 /** A restart is due, or may be. */
@@ -80,6 +89,7 @@ const number = (about: About) => ({ world }: Moment, { n }: Said) => n === count
 /** The number is the one of the apps below the title, and all of them are such apps. */
 const below = (about: About) => ({ world, under }: Moment, { n }: Said) => n === under!.length && under!.every((app) => about(world, app));
 const whole = (about: About) => (moment: Moment, said: Said) => below(about)(moment, said) && said.n === count(moment.world, about);
+const lackingThe = (what: ReturnType<typeof lacks>) => (moment: Moment, said: Said) => number(isUnchecked)(moment, said) && lacks(moment.world, those(moment.world, isUnchecked)) === what;
 const ofApp = (about: About) => ({ world, app }: Moment) => about(world, app!);
 /** Without a group or a search, the title above the icons speaks of all apps. */
 const ofAll = ({ chosen, list }: Moment) => chosen === undefined && !list;
@@ -278,11 +288,22 @@ export const SENTENCES: Sentence[] = [
 
   // The other groups.
   { says: '{n} {app|apps}', where: ['heading'], when: 'The list has so many apps from a package manager', holds: number((_, app) => !app.manual) },
-  { says: 'not checked', where: ['app'], when: 'The app has no answer about updates or about the save', holds: ofApp(isUnchecked) },
+  { says: 'not checked for updates', where: ['app'], when: 'The app has no answer about updates', holds: ({ world, app }) => lacks(world, [app!]) === 'UPDATES' },
+  { says: 'not checked against your save', where: ['app'], when: 'The app has no answer about the save', holds: ({ world, app }) => lacks(world, [app!]) === 'SAVE' },
+  { says: 'not checked', where: ['app'], when: 'The app has neither answer', holds: ({ world, app }) => lacks(world, [app!]) === 'BOTH' },
   { says: 'not all checked', where: ['app'], when: 'The app has no answer about updates or about the save, and something else is known', holds: ofApp(isUnchecked) },
-  { says: '{n} not checked', where: ['numbers'], when: 'So many apps have no answer about updates or about the save', holds: number(isUnchecked) },
-  { says: '{n} {app|apps} not checked', where: ['heading'], when: 'So many apps have no answer about updates or about the save', holds: number(isUnchecked) },
-  { says: 'Not checked, {n}', where: ['group'], when: 'The apps below it have no answer about updates or about the save', holds: whole(isUnchecked) },
+  { says: '{n} not checked for updates', where: ['numbers'], when: 'So many apps have no answer about updates, and each app has one about the save, or there is no save', holds: lackingThe('UPDATES') },
+  { says: '{n} {app|apps} not checked for updates', where: ['heading'], when: 'So many apps have no answer about updates, and each app has one about the save, or there is no save', holds: lackingThe('UPDATES') },
+  { says: 'Not checked for updates, {n}', where: ['group'], when: 'The apps below it have no answer about updates, and each app has one about the save, or there is no save', holds: (moment, said) => whole(isUnchecked)(moment, said) && lacks(moment.world, those(moment.world, isUnchecked)) === 'UPDATES' },
+  { says: '{n} not checked against your save', where: ['numbers'], when: 'So many apps have no answer about the save, and each app has one about updates', holds: lackingThe('SAVE') },
+  { says: '{n} {app|apps} not checked against your save', where: ['heading'], when: 'So many apps have no answer about the save, and each app has one about updates', holds: lackingThe('SAVE') },
+  { says: 'Not checked against your save, {n}', where: ['group'], when: 'The apps below it have no answer about the save, and each app has one about updates', holds: (moment, said) => whole(isUnchecked)(moment, said) && lacks(moment.world, those(moment.world, isUnchecked)) === 'SAVE' },
+  { says: '{n} not checked', where: ['numbers'], when: 'So many apps have neither answer, and all others have both', holds: lackingThe('BOTH') },
+  { says: '{n} {app|apps} not checked', where: ['heading'], when: 'So many apps have neither answer, and all others have both', holds: lackingThe('BOTH') },
+  { says: 'Not checked, {n}', where: ['group'], when: 'The apps below it have neither answer, and all others have both', holds: (moment, said) => whole(isUnchecked)(moment, said) && lacks(moment.world, those(moment.world, isUnchecked)) === 'BOTH' },
+  { says: '{n} not fully checked', where: ['numbers'], when: 'So many apps lack an answer, and not all of them the same one', holds: lackingThe('MIXED') },
+  { says: '{n} {app|apps} not fully checked', where: ['heading'], when: 'So many apps lack an answer, and not all of them the same one', holds: lackingThe('MIXED') },
+  { says: 'Not fully checked, {n}', where: ['group'], when: 'The apps below it lack an answer, and not all of them the same one', holds: (moment, said) => whole(isUnchecked)(moment, said) && lacks(moment.world, those(moment.world, isUnchecked)) === 'MIXED' },
   { says: '{n} {stays|stay} on {its|their} version', where: ['numbers'], when: 'So many apps have a new version, and the person keeps the old one', holds: number(isHeld) },
   { says: '{n} {app|apps} {stays|stay} on {its|their} version', where: ['heading'], when: 'So many apps have a new version, and the person keeps the old one', holds: number(isHeld) },
   { says: 'Stay on their version, {n}', where: ['group'], when: 'The apps below it have a new version, and the person keeps the old one', holds: whole(isHeld) },

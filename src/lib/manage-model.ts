@@ -61,7 +61,7 @@ const FILTER_GROUP: Record<Exclude<Filter, 'all'>, string> = {
 
 /** The groups of the list. Each app is in one, so their numbers add up. `shown` are the rows after a search. */
 export function groupRows({ rows, restartsUnsure }: Known, filter: Filter, shown: AppRow[] = rows): RowGroup[] {
-  const nameOf = (filter: Exclude<Filter, 'all'>) => (filter === 'restart' && restartsUnsure ? 'May need a restart' : FILTER_GROUP[filter]);
+  const nameOf = (filter: Exclude<Filter, 'all'>) => (filter === 'restart' && restartsUnsure ? 'May need a restart' : filter === 'unchecked' ? startsBig(uncheckedWords(rows)) : FILTER_GROUP[filter]);
   if (filter !== 'all') return shown.length ? [{ id: filter, title: nameOf(filter), rows: shown }] : [];
   const elsewhere = (test: (row: AppRow) => boolean, group: Group) => rows.some((row) => test(row) && groupOf(row) !== group);
   const titles: Record<Group, string> = {
@@ -291,7 +291,7 @@ function groupLine(filter: Exclude<Filter, 'all'>, known: Known, title: string, 
     case 'none': return both(`${formatCount(counts.none, 'app')} without an update`, 'Endstate looked, and found no new version');
     case 'apps': return both(formatCount(counts.all - counts.byHand, 'app'), 'Click an app to manage it');
     case 'by_hand': return nothing('No app that you update by hand');
-    case 'unchecked': return counts.unchecked > 0 ? both(`${formatCount(counts.unchecked, 'app')} not checked`, known.notLookedAt.length > 0 ? leavesOut(known.notLookedAt) : 'Click an app to see why') : nothing('No app without an answer');
+    case 'unchecked': return counts.unchecked > 0 ? both(`${formatCount(counts.unchecked, 'app')} ${uncheckedWords(known.rows)}`, known.notLookedAt.length > 0 ? leavesOut(known.notLookedAt) : 'Click an app to see why') : nothing('No app without an answer');
   }
 }
 
@@ -317,7 +317,7 @@ function named(sources: SourceAnswer[]): string {
 export const stillLooksLine = ({ stillLooks = [] }: Known): string | null =>
   (stillLooks.length === 0 ? null : `Still looking for updates from ${joinPhrases(stillLooks.map(sourceInList))}`);
 
-const startsBig = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const startsBig = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Which sources did not say whether there are updates, and what that means for the apps. */
 function unaskedLine({ unasked, nobodyAnswered, rows }: Known): string {
@@ -401,6 +401,15 @@ export const versionInText = (version: string): string => (/^[\w.+~:-]+$/.test(v
 /** Why nobody can start an update that the engine found. */
 const whyNoStart = (reason: string) => wordFor(CANNOT_START, reason) ?? 'Endstate cannot install its new version now';
 
+/** What was not checked of these apps. An app can be as it is in the save, while nobody looked for its updates. */
+export function uncheckedWords(rows: readonly AppRow[]): string {
+  const apps = rows.filter(isUnchecked);
+  const [updates, save] = [apps.filter(({ update }) => update.kind === 'not_checked').length, apps.filter(({ change }) => change === 'not_checked').length];
+  if (save === 0) return 'not checked for updates';
+  if (updates === 0) return 'not checked against your save';
+  return updates === apps.length && save === apps.length ? 'not checked' : 'not fully checked';
+}
+
 /** The short line under a name in the list. */
 export function rowNote(row: AppRow): string {
   const changed = changeWord(row);
@@ -412,7 +421,7 @@ export function rowNote(row: AppRow): string {
       : row.change === 'left_out' ? 'Not in your save' : '');
   const note = row.restart !== 'maybe' ? own : own ? `${own}, may need a restart` : 'May need a restart';
   if (!isUnchecked(row)) return note;
-  return note ? `${note}, not all checked` : 'Not checked';
+  return note ? `${note}, not all checked` : startsBig(uncheckedWords([row]));
 }
 
 /** What a screen reader reads for an app: its name and everything that its marks say. */
@@ -425,7 +434,7 @@ export function spokenRow(row: AppRow): string {
   if (row.manual) parts.push(BY_HAND_COUNT);
   const changed = changeWord(row);
   if (changed) parts.push(changed.toLowerCase());
-  if (isUnchecked(row)) parts.push('not checked');
+  if (isUnchecked(row)) parts.push(uncheckedWords([row]));
   if (row.change === 'left_out') parts.push('not in your save');
   return parts.join(', ');
 }
@@ -497,7 +506,7 @@ function lookSentence({ update, version, maker }: AppRow): string {
     case 'with_endstate': return 'Updates come with Endstate';
     case 'gone': return 'Not on this computer';
     case 'only_seen': return 'Not checked';
-    case 'not_checked': return update.why ? `Not checked: ${update.why}` : 'Not checked';
+    case 'not_checked': return update.why ? `Not checked for updates: ${update.why}` : 'Not checked for updates';
   }
 }
 

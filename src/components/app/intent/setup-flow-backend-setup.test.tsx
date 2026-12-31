@@ -108,11 +108,13 @@ async function openPreview(options: {
   return { ...view, onPreview, onApply };
 }
 
+/** The engine says "programs", and the screen says "apps". */
+const inApps = (text: string) => text.replace(/(\d+) program/, '$1 app');
 const setupRegion = () => screen.getByRole('region', { name: 'One-time setup' });
 /** The programs that wait, behind the button beside the sentence that counts them. */
 async function waitingPrograms() {
   await userEvent.click(within(setupRegion()).getByRole('button', { name: /^See them: / }));
-  const names = within(screen.getByRole('dialog', { name: 'Programs that wait for the setup' })).getAllByRole('listitem').map((item) => item.textContent);
+  const names = within(screen.getByRole('dialog', { name: 'Apps that wait for the setup' })).getAllByRole('listitem').map((item) => item.textContent);
   await closeDialog();
   return names;
 }
@@ -271,7 +273,7 @@ describe('SetupFlow one-time setup', () => {
   it('asks for no consent in a dry run, which sets nothing up', async () => {
     const { onApply } = await openPreview({ previewResult: mixedPreview(), props: { dryRun: true } });
 
-    expect(setupRegion()).toHaveTextContent(REQUIRED);
+    expect(setupRegion()).toHaveTextContent(inApps(REQUIRED));
     expect(await startButton()).toHaveTextContent(/^Install 1 app$/);
     await install();
     expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['browser', 'editor', 'player'], everyApp: true, manifestHash: 'the-file', selectedModules: [] });
@@ -283,7 +285,7 @@ describe('SetupFlow one-time setup', () => {
     expect(await startButton()).toHaveTextContent(/^Install 1 app$/);
     expect(within(setupRegion()).getByText('example-tool setup').tagName).toBe('CODE');
     // The marks around the command are the engine's, and no part of what a person reads or hears.
-    expect(within(setupRegion()).getByRole('button', { name: /^See them: / })).toHaveAccessibleName(`See them: ${REQUIRED} Run this command in a terminal, then try again: example-tool setup`);
+    expect(within(setupRegion()).getByRole('button', { name: /^See them: / })).toHaveAccessibleName(`See them: ${inApps(REQUIRED)} Run this command in a terminal, then try again: example-tool setup`);
     await userEvent.click(within(setupRegion()).getByRole('button', { name: 'Copy command' }));
     expect(copyText).toHaveBeenCalledWith('example-tool setup');
 
@@ -342,7 +344,7 @@ describe('SetupFlow one-time setup', () => {
     await install();
     await screen.findByRole('group', { name: 'The result' });
     // “Try again” is the way on, so the rest of the message stands behind the button that also names the programs.
-    expect(setupRegion()).toHaveTextContent(message.slice(0, message.indexOf('. ') + 1));
+    expect(setupRegion()).toHaveTextContent(inApps(message.slice(0, message.indexOf('. ') + 1)));
     expect(screen.getByRole('region', { name: 'Left for you' })).toContainElement(setupRegion());
     expect(await waitingPrograms()).toEqual(['“Editor”', '“Player”']);
     await showList();

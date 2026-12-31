@@ -45,7 +45,7 @@ const OTHER = [
   /^(Show all|See them|Save them|Save them all|Keep them all|Check again|Pick several|Pick all|Cancel|Done|Back to your apps|Only the one that doesn’t ask|Update the other app|Stop|Stop after this app|Show \d more for you|Update|Try (again|both again|all \d+ again|\d+ apps? again)|Ask again|Update them now)$/,
   /^(Click an app to see why|Click the apps to update|Pick some apps|They come straight from their makers|It comes straight from its maker)$/,
   /^(You asked to keep it that way|You left it out|You update this app by hand|Not on this computer|Winget|Its own installer|Checking|From its maker|you update by hand|Endstate looks at this app again)$/i,
-  /^(Endstate couldn't read the new version|Not checked|Not checked: .*|Updates were not checked(: .*)?|Not checked for updates: .*|Winget did not answer in two minutes)$/i,
+  /^(Endstate couldn't read the new version|Not checked|Not checked: .*|Updates were not checked(: .*)?|Not checked for updates(: .*)?|Winget did not answer in two minutes)$/i,
   // The marks of an update. `markOf` holds them to what became of the app.
   /^(waits|updating|done|not updated|no result yet|needed a restart|up to date already|not started|not known|can ask for your yes|does not ask|stays as it is)$/i,
   /^(App \w is open|Close it, then try again|Endstate cannot tell whether App \w is open|Save your work and close it first|App \w waits for a restart|Choose Restart in Windows; switching off and on is not enough|\d\.\d to \d\.\d|\d\.\d|It is open|Close it, or it stays as it is)$/,
@@ -851,6 +851,8 @@ const PLAYS: Play[] = [
     { world: { apps: appsWith(CURRENT), save, keeps: false } },
     { world: { apps: appsWith({ here: false, waits: true }), save, keeps: false } },
   ]),
+  // An app that may only be away until a restart: no answer about updates, about both, and beside an app without one about the save.
+  ...(['none', 'compared', 'other_computer'] as const).map((save): Play => ({ world: { apps: appsWith(CURRENT, { here: false, waits: true, ...NEW }), save, keeps: false, noStartTime: true } })),
   // "Keep it up to date" is on, and each app that it leaves out has another reason.
   ...(['on', 'fails'] as const).map((auto): Play => ({ world: { apps: appsWith({ base: '0.5', saved: '0.5' }, { ...NEW, asks: 'may_be_left_out' }, { base: '0.5', saved: '0.5', asks: 'undone' }, { base: '0.5', saved: '0.5', held: true }), auto, newEntries: 1 } })),
   // A restart that is due, that may be, and an update that was cut off.

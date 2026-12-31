@@ -172,7 +172,7 @@ Successful capture may include distinct non-fatal warnings:
 | `left_out_joined` | The sentence of the engine, and “To leave it out, save this computer again without it.” |
 | `excluded_same_app_left_out` | The app that left stands in “… that Endstate found before is not in it”, with the reason “It is the same app as one that you left out”. When the app cannot place it, the sentence of the engine |
 | `uncertain_match` | The sentence of the engine. When it is about an app that the person left out, also “If you do not want that one either, save this computer again without it.” |
-| `config_not_carried` | For a save of this computer, the sentence of the engine. On a setup, “Some settings of “Notes” do not come along”: the sentence has names as the setup calls them, and the list of the settings has the reason for each app. A sentence that names nothing of the setup stays as it is |
+| `config_not_carried` | For a save of this computer, the sentence of the engine. On a setup, “Endstate cannot bring the settings files of “Notes” to Linux, so they stay in the save.”: the sentence has names as the setup calls them. The page before the run leaves it out where the box of the settings says how many cannot come along. The sentence about checks and Home Manager is in plain words, and waits behind “1 note about this setup” when it is the only one. Another sentence that names nothing of the setup stays as it is |
 | `apps_wait` | “At least one app of this setup waits, because it can be a program that was left out of the save. This run does not install it.” The names stand only in the sentence of the engine, so they are for the details |
 
 Warnings do not hide captured apps, the produced artifact, or the successful result.
@@ -588,8 +588,8 @@ that has the group shows it.
 - **A look never changes a switch.** Only a press does, and the newest press wins:
   who saves both parts of a left-out app also saves that app when it is back.
 - **A line gives the true reason**, from what the engine says and what the person did.
-- The switch of the settings stays in sight at 800 by 600. The icons give up room for it when the one-time setup asks
-  for something.
+- The switch of the settings stays in sight at 800 by 600. With more apps than four rows of icons can hold, a person may
+  have to scroll to it, and “See the settings” stays in sight.
 - **One line stands below the title**, with its button. The others, and the notes of the engine, are behind the button
   “3 notes”. A thing that was in the save and is not found now comes first, then a place that could not be read. So the
   line about a loss stays in sight at 800 by 600. While a place could not be read, its button is “Look again”, and
@@ -795,6 +795,7 @@ table.
 | The other one is waiting | Line below the title | The same, for one |
 | The other one waits here until you choose | Line below the title | One app waits for a choice |
 | The other {n} wait here until you choose | Line below the title | So many apps wait for a choice |
+| {n} {waits\|wait} for your choice, and {m} for the one-time setup | Line below the title | So many apps wait for a choice, and `{m}` others for the one-time setup of their package manager |
 | {n} to replace | Counts below the apps | The same as “need a replacement”, where more than five counts stand in one line |
 | {n} licences | Counts below the apps | The same as “licences to accept”, where more than five counts stand in one line |
 | {n} left for you | Counts below the apps | One count in place of several: so many apps failed, did not get a yes, are without an answer or have a problem |
@@ -880,7 +881,7 @@ table.
 | {settings} can’t come along | Settings, in their box or line | The engine cannot bring them back, or their app does not come here, could not be checked, or waits for an answer |
 | No settings come along | Settings, in their box or line | The person ticked settings, and the run brings none of them |
 | No settings are chosen | Settings, in their box or line | The settings are on, and the person ticked none |
-| {settings} can’t come along. “See the settings” says why. | Settings, in their box or line | The same, while other settings can come. The list has the reason for each |
+| {n} {other\|others} can’t come along | Settings, in their box or line | The settings of so many apps, and so many settings of the desktop, cannot come, while others can. “See the settings” below has the reason for each |
 | Close {name} first, or {its\|their} settings stay as they are | Settings, in their box or line | These apps are open, and the engine writes no settings of an open app |
 | Close {name} first, or some of {its\|their} settings stay as they are | Settings, in their box or line | The same, and the run writes the other settings of the app |
 | Endstate could not check whether {name} {is\|are} open | Settings, in their box or line | The engine could not read which apps run, so closing one helps nobody |
@@ -1503,11 +1504,11 @@ On the first look the title is "Finding your apps", with the search and the fram
 | No row, and the source answered | *(no word)* | "No update found" |
 | The app is in `restartDue` | "Needs a restart" | "Version 2.6.0 waits for a restart of the computer", or "An update waits for a restart of the computer" without a row |
 | The app is in `restartDue` with `start_time_unknown` | "May need a restart", after the other words | The other words, and "A restart may still be needed" |
-| `notChecked`, or a source without an answer | "Not checked" | "Not checked", with the reason |
+| `notChecked`, or a source without an answer | "Not checked for updates" | "Not checked for updates", with the reason |
 | `with_endstate` | *(no word)* | "Updates come with Endstate" |
 | `neededByEndstate`, and its source answered | *(no word)* | "Endstate works with this app and does not update it here" |
 
-When an app has a word already and something about it was not checked, the list adds "not all checked".
+When an app has a word already and something about it was not checked, the list adds "not all checked". The number below the icons, the filter, the group and the title say what was not checked, all with the same words: an app can be as the person saved it while nobody could look for its updates.
 
 **MUST rules:**
 
@@ -1605,7 +1606,7 @@ The words are in `src/lib/save-words.ts`, and the line about the changes is in `
 | The switch "Keep it up to date" | In the panel and in the settings: "Once a day, in the copy on this computer. Settings only when you save". On Windows the panel adds "New apps are added when you open this screen". Without "Once a day" when the daily run is weekly, or cannot be there |
 | After "Undo" | The line has the changes again, with "Save them". The history says "Undone. Your save is as it was before." |
 | The engine cannot save | "Your changes were not saved", with its reason |
-| The engine cannot note a file of the person | "Your file is saved, but Endstate could not note it for “Manage this computer”." |
+| The engine cannot note a file of the person | On the page of the saved file: "Your file is saved, but Endstate could not note it for “Manage this computer”.", with what the person can do. The words of the system stand behind "Details" |
 | The engine refuses the file, for example because a restore would refuse it | "This save can't be used for “Manage this computer”. The saves there stay as they are.", with its reason |
 | The file is older than the newest save | "Your file is saved. “Manage this computer” goes on with a later save." |
 
@@ -1785,11 +1786,22 @@ each sentence to it. Change both together.
 | Save this computer, and changes show up here | Title and the line below it | There is no save of this computer |
 | Not checked against your save | Title and the line below it | There is a save, and no app could be compared with it |
 | {n} {app\|apps} | Title and the line below it | The list has so many apps from a package manager |
-| not checked | Below an app, and for a screen reader | The app has no answer about updates or about the save |
+| not checked for updates | Below an app, and for a screen reader | The app has no answer about updates |
+| not checked against your save | Below an app, and for a screen reader | The app has no answer about the save |
+| not checked | Below an app, and for a screen reader | The app has neither answer |
 | not all checked | Below an app, and for a screen reader | The app has no answer about updates or about the save, and something else is known |
-| {n} not checked | Numbers below the icons | So many apps have no answer about updates or about the save |
-| {n} {app\|apps} not checked | Title and the line below it | So many apps have no answer about updates or about the save |
-| Not checked, {n} | Title of a group of apps | The apps below it have no answer about updates or about the save |
+| {n} not checked for updates | Numbers below the icons | So many apps have no answer about updates, and each app has one about the save, or there is no save |
+| {n} {app\|apps} not checked for updates | Title and the line below it | So many apps have no answer about updates, and each app has one about the save, or there is no save |
+| Not checked for updates, {n} | Title of a group of apps | The apps below it have no answer about updates, and each app has one about the save, or there is no save |
+| {n} not checked against your save | Numbers below the icons | So many apps have no answer about the save, and each app has one about updates |
+| {n} {app\|apps} not checked against your save | Title and the line below it | So many apps have no answer about the save, and each app has one about updates |
+| Not checked against your save, {n} | Title of a group of apps | The apps below it have no answer about the save, and each app has one about updates |
+| {n} not checked | Numbers below the icons | So many apps have neither answer, and all others have both |
+| {n} {app\|apps} not checked | Title and the line below it | So many apps have neither answer, and all others have both |
+| Not checked, {n} | Title of a group of apps | The apps below it have neither answer, and all others have both |
+| {n} not fully checked | Numbers below the icons | So many apps lack an answer, and not all of them the same one |
+| {n} {app\|apps} not fully checked | Title and the line below it | So many apps lack an answer, and not all of them the same one |
+| Not fully checked, {n} | Title of a group of apps | The apps below it lack an answer, and not all of them the same one |
 | {n} {stays\|stay} on {its\|their} version | Numbers below the icons | So many apps have a new version, and the person keeps the old one |
 | {n} {app\|apps} {stays\|stay} on {its\|their} version | Title and the line below it | So many apps have a new version, and the person keeps the old one |
 | Stay on their version, {n} | Title of a group of apps | The apps below it have a new version, and the person keeps the old one |

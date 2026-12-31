@@ -92,7 +92,7 @@ describe('An app that waits for the one-time setup', () => {
     expect(screen.queryByRole('region', { name: 'One-time setup' })).toBeNull();
 
     await tick(user, 'editor');
-    expect(screen.getByRole('region', { name: 'One-time setup' })).toHaveTextContent(oneTime === 'works' ? 'NixSet up once, with your password. 1 app comes from it' : '1 program needs a setup that happens once on this computer.');
+    expect(screen.getByRole('region', { name: 'One-time setup' })).toHaveTextContent(oneTime === 'works' ? 'NixSet up once, with your password. 1 app comes from it' : '1 app needs a setup that happens once on this computer.');
     expect(screen.getByTestId('setup-flow-apply')).toHaveTextContent('Install 1 app');
   });
 
@@ -113,7 +113,7 @@ describe('An app that waits for the one-time setup', () => {
       expect(counts()).toHaveTextContent('3 need the one-time setup');
       await user.click(screen.getByRole('button', { name: 'Set it up' }));
     }
-    expect(question()).toHaveTextContent(oneTime === 'works' ? '3 of these apps need it' : '3 programs need a setup');
+    expect(question()).toHaveTextContent(oneTime === 'works' ? '3 of these apps need it' : '3 apps need a setup');
     if (oneTime === 'terminal') expect(counts()).toHaveTextContent('3 need the one-time setup');
     expect(await listed()).toEqual(['“editor”', '“painter”', '“player”']);
 
@@ -128,7 +128,7 @@ describe('An app that waits for the one-time setup', () => {
     expect(await listed()).toEqual(['“painter”', '“player”']);
   });
 
-  it.each([['fails', 'The one-time setup did not work, so the programs that need it were left out.'], ['terminal', 'Some apps here need a setup that happens once on this computer and needs the administrator password.']] as const)(
+  it.each([['fails', 'The one-time setup did not work, so the apps that need it were left out.'], ['terminal', 'Some apps here need a setup that happens once on this computer and needs the administrator password.']] as const)(
     'has one number after the run too, when two packages are one app (%s)', async (oneTime, words) => {
       const packages = ['windows:winget:Painter.Painter', 'windows:chocolatey:painter'].map((sourceId, at) => ({ ...apps[1], id: `painter-${at}`, name: 'Painter', ref: `nixpkgs#painter-${at}`, mapping: { sourceId } }));
       installSetup({ apps: [...apps, ...packages], oneTime });

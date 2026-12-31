@@ -59,8 +59,8 @@ describe('the look, as a person sees it', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Finding your apps');
     await heading('Checking for updates');
     expect(screen.getByText('You can already click any app')).toBeInTheDocument();
-    // Nobody has an answer yet, so there is no number of updates, and only what was not compared is "not checked".
-    expect(numberOf('not checked')).toBe(3);
+    // Nobody has an answer yet, so there is no number of updates, and only what was not compared is counted as not checked.
+    expect(numberOf('not checked against your save')).toBe(3);
     expect(screen.queryByRole('button', { name: /can be updated/ })).not.toBeInTheDocument();
     await userEvent.click(apps()[0]);
     expect(within(screen.getByRole('dialog')).getByText('Checking')).toBeInTheDocument();
@@ -217,7 +217,7 @@ describe('what nobody checked', () => {
     open('source_fails');
     await heading('1 app can be updated');
     await line(/^Winget could not reach its server, so 87 apps could not be checked ?Try again$/);
-    expect(numberOf('not checked')).toBeGreaterThan(50);
+    expect(numberOf('not fully checked')).toBeGreaterThan(50);
     expect(screen.queryByText(/up to date/i)).not.toBeInTheDocument();
   });
 
@@ -237,10 +237,10 @@ describe('what nobody checked', () => {
   it('opens the apps that were not checked, and each card says what was not checked', async () => {
     open('usual');
     await heading('7 apps can be updated');
-    const unchecked = numberOf('not checked');
-    await userEvent.click(screen.getByRole('button', { name: `${unchecked} not checked` }));
+    const unchecked = numberOf('not fully checked');
+    await userEvent.click(screen.getByRole('button', { name: `${unchecked} not fully checked` }));
     expect(apps().filter((tile) => !tile.disabled)).toHaveLength(unchecked);
-    await line(new RegExp(`^${unchecked} apps not checked\\. `));
+    await line(new RegExp(`^${unchecked} apps not fully checked\\. `));
     const cards: string[] = [];
     for (const tile of apps().filter((one) => !one.disabled)) {
       fireEvent.click(tile);
@@ -250,9 +250,9 @@ describe('what nobody checked', () => {
     }
     expect(cards.filter((card) => !card.includes('Not checked'))).toEqual([]);
     expect(cards.some((card) => card.includes('Not checked against your save: '))).toBe(true);
-    expect(cards.some((card) => card.includes('The same as in your save') && card.includes('Not checked: '))).toBe(true);
+    expect(cards.some((card) => card.includes('The same as in your save') && card.includes('Not checked for updates: '))).toBe(true);
     // The same count leads back to all apps.
-    await userEvent.click(screen.getByRole('button', { name: `${unchecked} not checked` }));
+    await userEvent.click(screen.getByRole('button', { name: `${unchecked} not fully checked` }));
     await heading('7 apps can be updated');
     expect(apps().filter((tile) => tile.disabled)).toHaveLength(0);
   });
@@ -260,7 +260,7 @@ describe('what nobody checked', () => {
   it('says what Endstate does not look at', async () => {
     open('system_packages');
     expect(await screen.findByText(/12 other packages of your system are not checked$/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /^\d+ not checked$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^\d+ not fully checked$/ }));
     await line(/Endstate does not look for updates from dnf/);
   });
 

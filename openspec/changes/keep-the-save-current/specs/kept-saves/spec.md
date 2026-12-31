@@ -168,6 +168,7 @@ A failed automatic save SHALL show on Manage when it happened there, and on the 
 - **GIVEN** a setup, and a save that is older
 - **WHEN** a person opens the history
 - **THEN** the setup stands before the save, with each app that it installed
+- **AND** each app has the short name that the setup showed, and its icon where Endstate has seen one
 
 #### Scenario: The file of an older Endstate
 

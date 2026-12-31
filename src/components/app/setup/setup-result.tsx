@@ -56,9 +56,11 @@ interface SetupResultProps {
   crowded?: boolean;
 }
 
+/** For a part of the page that depends on how much room it has. */
+const InRoom = ({ children }: { children: (room: ReturnType<typeof useRoom>) => ReactNode }) => <>{children(useRoom())}</>;
+
 /** One state for each app after a run, what is left for the person, and the undo of the whole setup. */
 export function SetupResult({ rows: before, settings = [], looks = [], system, heading, trouble, children, tries = NOTHING_TRIED, onTryAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, onLater = onDone, onTopic, blocked, extra, checked, lead, above, reminder, crowded }: SetupResultProps) {
-  const { small } = useRoom();
   const rows = useMemo(() => asResult(before), [before]);
   const apps = useAppsView(rows, onTopic);
   const first = lookRows(looks);
@@ -81,7 +83,8 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
   const says = [
     trouble || missed,
     restart > 0 && `Restart the computer to finish ${appCount(restart)}`,
-    waiting > 0 && `The other ${waiting === 1 ? 'one waits' : `${waiting} wait`} here until you choose`,
+    // Only a choice is for the person to make here. The apps that wait for the one-time setup are more than those.
+    waiting > 0 && (setup > 0 ? `${waiting === 1 ? '1 waits' : `${waiting} wait`} for your choice, and ${setup} for the one-time setup` : `The other ${waiting === 1 ? 'one waits' : `${waiting} wait`} here until you choose`),
   ].filter(Boolean);
   // The box of the one-time setup stands at the buttons. The apps that wait for it are the largest part of what is open.
   const sub = trouble === '' && mustSee === 0 ? ''
@@ -90,10 +93,10 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
         : setup > 0 ? `${setup === 1 ? '1 other needs' : `${setup} others need`} the one-time setup first` : end;
   // A small window has room for one row beside the settings and the buttons.
   // What can do harm when nobody reads it is always in sight, and never behind a button.
-  const shown = left.slice(0, Math.max(first.length, small || crowded || lead ? 1 : 2));
+  const inSight = ({ small, close }: ReturnType<typeof useRoom>) => Math.max(first.length, small || close || crowded || lead ? 1 : 2);
   const again = left.flatMap(({ press, row }) => (press?.label === 'Try again' && (apps.topic === 'left' || row?.group === apps.topic) ? [press.what] : []));
   const openCard = (key: string) => apps.set({ open: { key, at: 'left' } });
-  const list = (whole: boolean, some = whole ? left : shown) => <LeftForYou whole={whole} lead={whole ? undefined : lead} rows={some} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />;
+  const list = (whole: boolean, some = left) => <LeftForYou whole={whole} lead={whole ? undefined : lead} rows={some} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />;
 
   if (apps.topic) {
     return (
@@ -109,10 +112,10 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
     );
   }
   return (
-    <Column tight onKeyDown={apps.onKeyDown} data-testid="setup-result">
+    <Column tight apps={rows.length} asList={apps.view === 'list'} onKeyDown={apps.onKeyDown} data-testid="setup-result">
       <AppsHeading apps={apps} rows={rows} sub={sub} system={system} step="result" crowded={crowded}>{heading ?? resultHeadingOf(rows)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} atWork={atWork} marked={marked} label="The result" onOpenLink={onOpenLink} />
-      {apps.view === 'icons' ? (left.length > 0 || lead) && list(false) : (first.length > 0 || lead) && list(false, first)}
+      {apps.view === 'icons' ? (left.length > 0 || lead) && <InRoom>{(room) => list(false, left.slice(0, inSight(room)))}</InRoom> : (first.length > 0 || lead) && list(false, first)}
       {apps.view === 'icons' && children}
       {checked}
       <StepButtons
@@ -122,7 +125,7 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
           </p>
         )}</>}
         low={<>
-          <MoreLeft rows={left.slice(shown.length)} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />
+          <InRoom>{(room) => <MoreLeft rows={left.slice(inSight(room))} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />}</InRoom>
           {extra}
           {onUndo && <LowButton onClick={onUndo} disabled={blocked}>{wayBack.button ?? 'Undo'}</LowButton>}
           {onChooseMore && waiting > 0 && <LowButton onClick={onLater} disabled={blocked}>Later</LowButton>}

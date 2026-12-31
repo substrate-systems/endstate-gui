@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
-import { Column } from '../board/room';
+import { Column, useRoom } from '../board/room';
 import { askingRows, countRows, headingOf, isInRun, isLookedFor, isOpen, startLabelOf, uncheckedText, type OtherWork, type SetupRow } from './rows';
 import { LeftForYou, lookRows } from './left-for-you';
 import type { LookFirst } from './look-first';
 import { AppsHeading, SetupApps, useAppsView, type AppsAtWork } from './setup-apps';
-import { LowParts, SetupParts, type SetupPartInfo } from './setup-part';
+import { AskedParts, LowParts, SetupParts, type SetupPartInfo } from './setup-part';
 import { Steps } from './setup-progress';
 import { SetupTopic } from './setup-topic';
 
@@ -72,6 +72,12 @@ export function choicesLeft(rows: readonly SetupRow[]): { replace: number; licen
   return { replace, licences, label: replace > 0 ? `Choose ${replace === 1 ? '1 replacement' : `${replace} replacements`}` : `Go through ${licences === 1 ? '1 licence' : `${licences} licences`}` };
 }
 
+/** Without a search below it, the heading stands lower, and the apps stay where they are. */
+function WorkHeading({ work, isLow }: { work: BoardWork; isLow: boolean }) {
+  const { close } = useRoom();
+  return <div className={work.canSearch || isLow ? undefined : 'pt-[34px]'}><StepHeading small={close && work.canSearch} question={isLow} step={work.step} sub={work.sub}>{work.title}</StepHeading></div>;
+}
+
 /** Everything that a setup does here, before it does anything. */
 export function SetupBoard(props: SetupBoardProps) {
   const { work, rows, sub, system, other, parts, looks = [], obstacle, busy = false, children, crowded, onTick, onChoose, onOpenLink, bringOf, onWalk, onChoices, onRestart, onStart, setsUp = false, onDone, onSelectAll, again } = props;
@@ -103,9 +109,8 @@ export function SetupBoard(props: SetupBoardProps) {
   if (work) {
     const isLow = hasSteps && !!work.steps;
     return (
-      <Column top page={work.step} aria-busy={work.step !== 'error'}>
-        {/* Without a search below it, the heading stands lower, and the apps stay where they are. */}
-        <div className={work.canSearch || isLow ? undefined : 'pt-[34px]'}><StepHeading question={isLow} step={work.step} sub={work.sub}>{work.title}</StepHeading></div>
+      <Column top page={work.step} apps={work.items.length} asList={!!work.canSearch && apps.view === 'list'} aria-busy={work.step !== 'error'}>
+        <WorkHeading work={work} isLow={isLow} />
         {/* The second child here and below, so that it is the same one. */}
         <SetupApps rows={rows} apps={apps} work={isLow ? { ...work, isLow } : work} label="In this setup" />
         {work.below}
@@ -118,7 +123,7 @@ export function SetupBoard(props: SetupBoardProps) {
     return <SetupTopic apps={apps} topic={apps.topic} rows={rows} system={system} busy={busy} onTick={whenIdle(onTick)} onChoose={whenIdle(onChoose)} onOpenLink={onOpenLink} onCheckAgain={onCheckAgain} bringOf={bringOf} onChoices={onChoices} />;
   }
   return (
-    <Column top page="ready" onKeyDown={apps.onKeyDown} aria-busy={busy} tight={crowded && apps.view === 'icons'}>
+    <Column top page="ready" apps={rows.length} asList={apps.view === 'list'} onKeyDown={apps.onKeyDown} aria-busy={busy} tight={crowded && apps.view === 'icons'}>
       <AppsHeading apps={apps} rows={rows} sub={(!busy && uncheckedText(rows)) || sub} system={system} step="ready" crowded={crowded} onTurnOn={onTick && whenIdle((some: SetupRow[]) => onTick(some, true))}>{headingOf(rows, other, !!obstacle)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="In this setup" busy={busy} onTick={whenIdle(onTick)} onChoose={whenIdle(onChoose)} onOpenLink={onOpenLink} onCheckAgain={onCheckAgain} bringOf={bringOf} />
       {looks.length > 0 && <LeftForYou title="Left for you after the setup" rows={lookRows(looks)} onOpen={(key) => apps.set({ open: { key, at: 'left' } })} />}
@@ -126,7 +131,7 @@ export function SetupBoard(props: SetupBoardProps) {
       <StepButtons
         // One row of buttons in a small window, so that the line of the settings stays in sight above them.
         className={crowded ? 'max-lg:[&_[data-row]]:gap-2 max-lg:[&_[data-row]>button]:h-10 max-lg:[&_[data-row]>button]:px-3 max-lg:[&_[data-row]>button]:text-[14px] max-lg:[&>div:first-child]:mb-1.5 max-lg:[&_[data-low]]:mt-0 max-lg:[&_[data-low]]:min-h-7 max-lg:[&_[data-low]_button]:h-7' : undefined}
-        above={<>{children}{obstacle && <p role="alert" className="mx-auto max-w-[680px] break-words text-center text-[14px] text-status-warning">{obstacle}</p>}</>}
+        above={<><AskedParts parts={parts} />{children}{obstacle && <p role="alert" className="mx-auto max-w-[680px] break-words text-center text-[14px] text-status-warning">{obstacle}</p>}</>}
         low={<>
           {again && isAside && <LowButton onClick={again.onPress} disabled={busy}>Check again</LowButton>}
           <LowParts parts={parts} />

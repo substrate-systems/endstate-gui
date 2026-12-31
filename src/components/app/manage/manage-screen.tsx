@@ -19,7 +19,7 @@ import { useProgramsHere } from '@/lib/known-apps';
 import type { LastUpdateCheck } from '@/lib/last-update-check';
 import type { OfferedUpdate } from '@/lib/manage-answer';
 import { saidOf, whatIsKnown, type AppRow, type Known, type LookForUpdates } from '@/lib/manage-known';
-import { clock, cutOffLine, filterRows, GOES_ON, groupRows, headingFor, installerLine, notLookedAtLine, notReadLine, restartOnDoor, seenBefore, stillLooksLine, WAITING_TITLE, waitingLine, type Filter, type HeadingAction, type Line, type RowGroup } from '@/lib/manage-model';
+import { clock, cutOffLine, filterRows, GOES_ON, groupRows, headingFor, installerLine, notLookedAtLine, notReadLine, restartOnDoor, seenBefore, startsBig, stillLooksLine, uncheckedWords, WAITING_TITLE, waitingLine, type Filter, type HeadingAction, type Line, type RowGroup } from '@/lib/manage-model';
 import { BY_HAND, BY_HAND_COUNT } from '@/lib/manage-names';
 import { formatCount } from '@/lib/pluralize';
 import { asLine, withoutStop } from '@/lib/setup-text';
@@ -451,7 +451,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
         {(hasTray && !question || (results && area.rows.length > 0)) && (
           <Tools search={query} onSearch={setQuery} view={view} onView={setView}>
-            {view === 'list' && lastCounts.current && (known || bare) && !results ? <Chips filter={filter} counts={bare && filter !== 'unchecked' ? { ...lastCounts.current, unchecked: 0 } : lastCounts.current} onChoose={setFilter} /> : <span className="flex-1" />}
+            {view === 'list' && lastCounts.current && (known || bare) && !results ? <Chips filter={filter} unchecked={uncheckedWords(known?.rows ?? lastRows.current)} counts={bare && filter !== 'unchecked' ? { ...lastCounts.current, unchecked: 0 } : lastCounts.current} onChoose={setFilter} /> : <span className="flex-1" />}
             {view === 'icons' && picks && (
               <Pill aria-pressed={!!picking} onClick={picking ? stopPicking : startPicking} className={cn('h-10 shrink-0 border-foreground/15 bg-card px-[18px] text-[14px] font-semibold text-foreground hover:bg-foreground/[0.07]', picking && 'border-tone bg-tone/[0.16]')}>
                 Pick several
@@ -509,6 +509,8 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
           </StepButtons>
         )}
 
+        {/* The lower edge of the buttons covers what stands after them. */}
+        {known && !run && !picking && notLookedAt && <p data-testid="manage-not-looked-at" className="mx-auto mt-2 max-w-[720px] text-center text-[13px] text-muted-foreground">{asLine(notLookedAt)}</p>}
         {known && !run && !picking && (view === 'icons' || stillLooks) && (
           <StepButtons
             low={
@@ -534,7 +536,6 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
             {rests && isFirst && <SideButton onClick={onSave}>Save this computer</SideButton>}
           </StepButtons>
         )}
-        {known && !run && !picking && notLookedAt && <p data-testid="manage-not-looked-at" className="mx-auto mt-2 max-w-[720px] text-center text-[13px] text-muted-foreground">{asLine(notLookedAt)}</p>}
       </Column>
 
       {card && bare && <RunCard row={card} note={results ? noteAfter(results, appKey(card)) : runStates ? undefined : 'Endstate looks at this app again'} state={runStates?.get(appKey(card))} anchor={() => tileOf(card.key)} onClose={() => setOpenKey(null)} />}
@@ -553,10 +554,10 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 }
 
 /** The groups of the list. */
-function Chips({ filter, counts, onChoose }: { filter: Filter; counts: Known['counts']; onChoose: (filter: Filter) => void }) {
+function Chips({ filter, counts, unchecked, onChoose }: { filter: Filter; counts: Known['counts']; /** What was not checked of the apps in that group. */ unchecked: string; onChoose: (filter: Filter) => void }) {
   const chips: Array<[Filter, string]> = [
     ['all', 'All'], ['updates', 'Updates'], ['changed', 'Changed'], ['apps', 'Apps'], ['by_hand', BY_HAND],
-    ...(counts.unchecked > 0 ? [['unchecked', 'Not checked'] as [Filter, string]] : []),
+    ...(counts.unchecked > 0 ? [['unchecked', startsBig(unchecked)] as [Filter, string]] : []),
   ];
   return (
     <div role="group" aria-label="Show" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-1 lg:gap-1.5">
@@ -595,7 +596,7 @@ function Numbers({ known, filter, onChoose }: { known: Known; filter: Filter; on
     { id: 'none', count: isPartly ? counts.none : 0, label: 'no update found', mark: 'solid' },
     { id: 'here', count: save !== 'compared' && !isPartly ? counts.here : 0, label: 'on this computer', mark: 'solid' },
     { id: 'by_hand', count: counts.byHand, label: BY_HAND_COUNT, mark: 'dashed' },
-    { id: 'unchecked', count: counts.unchecked, label: 'not checked', mark: 'unknown' },
+    { id: 'unchecked', count: counts.unchecked, label: uncheckedWords(known.rows), mark: 'unknown' },
   ];
   if (saysNothing(known) || known.waiting) return null;
   return <Legend keep label="How many" entries={all.filter(({ count }) => count! > 0)} chosen={filter} onChoose={(id) => onChoose((id ?? 'all') as Filter)} />;

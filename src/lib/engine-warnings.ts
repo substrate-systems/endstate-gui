@@ -45,10 +45,16 @@ const withList = (words: string, mark = ': '): Words => ({ message }) => {
  * The sentences of `config_not_carried` that hold no text of the setup, each as a whole. The others name apps and files
  * as the setup calls them, without quotation marks, so on a setup they would read as words of Endstate.
  */
+const OF_THE_OLD_COMPUTER = /^The setup's own checks and Home Manager configuration are for the old computer and do not come to this system\.$/;
 const NAMES_NOTHING = [
-  /^The setup's own checks and Home Manager configuration are for the old computer and do not come to this system\.$/,
   /^Entries of the setup that are [A-Za-z ,]+: \d+\.$/,
 ];
+/** The rest names apps, as the setup calls them. */
+const FILES_THAT_STAY = /^Endstate cannot bring the settings files of .+ to (Linux|macOS|Windows), so they stay in the save\.$/;
+/** The list of the settings has these apps, each with its reason. */
+export const saysWhatStays = ({ code, message }: CommandWarning): boolean => code === 'config_not_carried' && FILES_THAT_STAY.test(oneLine(message));
+/** Parts of a setup that most people never made, so a note about them alone waits behind a button. */
+export const isOfTheOldComputer = ({ code, message }: CommandWarning): boolean => code === 'config_not_carried' && OF_THE_OLD_COMPUTER.test(oneLine(message));
 /** A place of a setup in quotation marks. A long one keeps its end, because the name of the file is there. */
 const quotedPlace = (place = ''): string => {
   const characters = [...place];
@@ -93,12 +99,12 @@ const WORDS: Record<string, Words> = {
   skip_name_unused: 'An app that you left out is not in this setup any more, so that choice changes nothing.',
 
   // The one-time setup of a package manager. Its notice has the whole sentence with the command to copy.
-  backend_setup_required: 'Some programs need a one-time setup of this computer first.',
-  backend_setup_manual: 'Some programs need a one-time setup of this computer first, which you run yourself.',
-  backend_setup_cancelled: 'The one-time setup was cancelled, so the programs that need it were left out.',
-  backend_setup_not_authorized: 'The one-time setup did not get the rights of an administrator, so the programs that need it were left out.',
-  backend_setup_blocked: 'Something on this computer has to be put right before the one-time setup, so the programs that need it were left out.',
-  backend_setup_failed: 'The one-time setup did not work, so the programs that need it were left out.',
+  backend_setup_required: 'Some apps need a one-time setup of this computer first.',
+  backend_setup_manual: 'Some apps need a one-time setup of this computer first, which you run yourself.',
+  backend_setup_cancelled: 'The one-time setup was cancelled, so the apps that need it were left out.',
+  backend_setup_not_authorized: 'The one-time setup did not get the rights of an administrator, so the apps that need it were left out.',
+  backend_setup_blocked: 'Something on this computer has to be put right before the one-time setup, so the apps that need it were left out.',
+  backend_setup_failed: 'The one-time setup did not work, so the apps that need it were left out.',
 
   // The settings of a setup, and the files that it writes itself.
   restore_filter_unknown_module: 'This setup has settings that this version of Endstate does not know, so it did not check them.',
@@ -115,7 +121,13 @@ const WORDS: Record<string, Words> = {
   restored_before_first_start: 'This setup writes files into the settings of an app that shows no sign of a start on this computer. Its first start can replace them. Start the app once, close it, then set up again.',
   restore_entries_unattributed: 'Endstate could not tell which apps the saved settings of this setup belong to, so none of them can come back.',
   only_settings_left_out: ofNoApp('Some settings do not come along, because no app in this run is known to use them. They stay in the setup.'),
-  config_not_carried: ({ message }, name) => (NAMES_NOTHING.some((whole) => whole.test(oneLine(message))) ? oneLine(message) : `Some ${settingsOf(name)} do not come along.`),
+  config_not_carried: ({ message }, name) => {
+    const text = oneLine(message);
+    const [, system] = FILES_THAT_STAY.exec(text) ?? [];
+    if (OF_THE_OLD_COMPUTER.test(text)) return 'This setup also has checks of its own or files for the tool Home Manager. They only work on the old computer, so they stay in the save.';
+    if (system) return `Endstate cannot bring the settings files of ${name ?? 'some apps'} to ${system}, so they stay in the save.`;
+    return NAMES_NOTHING.some((whole) => whole.test(text)) ? text : `Some ${settingsOf(name)} do not come along.`;
+  },
   home_manager_secrets_not_placed: 'This setup names secrets for Home Manager, such as passwords, and has nothing that would place them, so they do not come.',
   home_manager_collision_check_incomplete: 'Endstate checked only a part of the files of Home Manager now. The run checks all of them before it writes.',
   home_manager_not_evaluated: 'This setup brings its own Home Manager configuration. Endstate did not check it, because it can run programs and contact other computers. Read it before you set up.',

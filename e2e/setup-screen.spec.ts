@@ -247,14 +247,20 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     });
     const region = page.getByRole('region', { name: 'One-time setup' });
     const settings = page.getByRole('switch', { name: /^Bring back / });
+    // In a small window so many apps leave no room for the settings above the buttons. A person scrolls to them.
+    const expectSettingsInSight = async () => {
+      if (size.width < 1024) await settings.scrollIntoViewIfNeeded();
+      await expectWholeInSight(settings);
+    };
 
-    // A setup that only a terminal can do: the command is there to copy, and the settings are still in sight.
+    // A setup that only a terminal can do: the command is there to copy, and the settings can still be read.
     await openSetupOf(page);
     await setupIsReady(page);
-    for (const part of [region, region.getByText('example-tool setup --once', { exact: true }), region.getByRole('button', { name: 'Copy command' }), installButton(page), settings]) await expectWholeInSight(part);
+    for (const part of [region, region.getByText('example-tool setup --once', { exact: true }), region.getByRole('button', { name: 'Copy command' }), installButton(page)]) await expectWholeInSight(part);
+    await expectSettingsInSight();
     // The question and the count below the apps are about the same apps.
     const waiting = Number(/(\d+) (?:need the )?one-time setup/.exec(await setupCounts(page).innerText())![1]);
-    await expect(region).toContainText(`${waiting} programs need`);
+    await expect(region).toContainText(`${waiting} apps need`);
     // What stands below the settings can be scrolled past the buttons, all of it.
     const own = page.locator('[data-part=own]');
     await expect(own).toContainText('This setup writes 1 file itself');
@@ -267,12 +273,14 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
 
     // The run installs the others until the person says yes to it.
     const go = button(page, /^Install \d+ apps$/);
-    for (const part of [region, go, region.getByRole('button', { name: 'Leave these apps out' }), region.getByRole('button', { name: 'Set it up' }), settings]) await expectWholeInSight(part);
+    for (const part of [region, go, region.getByRole('button', { name: 'Leave these apps out' }), region.getByRole('button', { name: 'Set it up' })]) await expectWholeInSight(part);
+    await expectSettingsInSight();
     await region.getByRole('button', { name: 'Set it up' }).click();
-    for (const part of [region, go, settings]) await expectWholeInSight(part);
+    for (const part of [region, go]) await expectWholeInSight(part);
+    await expectSettingsInSight();
     await expect(region).toContainText(`${waiting} of these apps need it`);
     await region.getByRole('button', { name: 'See them: Your password, once' }).click();
-    await expect(page.getByRole('dialog', { name: 'Programs that wait for the setup' }).getByRole('listitem')).toHaveCount(9);
+    await expect(page.getByRole('dialog', { name: 'Apps that wait for the setup' }).getByRole('listitem')).toHaveCount(9);
     await page.keyboard.press('Escape');
 
     // The person closed the question for the password. The way to a second try is where the result says so.
