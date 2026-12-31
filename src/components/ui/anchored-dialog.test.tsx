@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, userEvent } from '@/test/test-utils';
-import { AnchoredDialog, placeAbove, placeBeside } from './anchored-dialog';
+import { AnchoredDialog, placeAbove, placeBeside, placeOver } from './anchored-dialog';
 import { DialogDescription, DialogTitle } from './dialog';
 import { Button } from './button';
 
@@ -27,6 +27,18 @@ describe('a menu above its button', () => {
 
   it('stands below it when there is no room above', () => {
     expect(placeAbove({ left: 100, top: 60, bottom: 104 }, card, view).top).toBe(116);
+  });
+});
+
+describe('a list above a control in the middle', () => {
+  it('has its middle over the middle of the control, inside the window', () => {
+    expect(placeOver({ left: 300, right: 500, top: 520, bottom: 564 }, card, view)).toEqual({ left: 230, top: 308 });
+    expect(placeOver({ left: 0, right: 100, top: 520, bottom: 564 }, card, view).left).toBe(12);
+  });
+
+  it('reads the rectangle of an element, which has no values of its own', () => {
+    const rect = Object.create({ left: 300, right: 500, top: 520, bottom: 564 });
+    expect(placeOver(rect, card, view)).toEqual({ left: 230, top: 308 });
   });
 });
 

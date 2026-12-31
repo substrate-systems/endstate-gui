@@ -327,7 +327,7 @@ find it:
 `installer_closed`, `installer_running`, `invalid_setting`,
 `inventory_incomplete`, `lock_unavailable`, `needs_answer`, `network`,
 `new_version_unknown`, `no_restore`, `no_version`, `not_available`, `not_found`,
-`not_installed`, `not_readable`, `not_supported`, `older_save`,
+`not_installed`, `not_readable`, `not_started`, `not_supported`, `older_save`,
 `other_computer`, `other_source`, `other_system`, `package_manager_itself`,
 `playback_discovery_failed`, `playback_unavailable`, `reboot_required`,
 `remote_failed`, `required_file_missing`, `restore_disabled`, `saves_damaged`,

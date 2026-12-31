@@ -12,9 +12,9 @@ On Windows the system asks for permission in a window of its own, by default onc
 
 ## Decisions
 
-### 1. The run starts with a second press
+### 1. The run starts with a second press where the person has something to answer
 
-"Update N apps" runs the dry run and opens a list. "Update now" starts the run. `docs/ux-guardrails.md` forbids a run that follows a preview by itself, and here the list has something to decide on: which apps are open, and how many questions come. The dry run answers from the computer, so the list opens at once.
+"Update N apps" runs the dry run. It opens a question when there is something to decide on: the system will ask more than once, an app stays as it is, or the engine has a word about an app. "Update N apps" on that page starts the run. With nothing to answer, the page would only ask again what the person just said, so the run starts with the first press. The dry run answers from the computer, so the question opens at once. "Look again" is a new dry run, and it never starts a run.
 
 ### 2. The app hands back the rows that it got
 
@@ -32,7 +32,7 @@ All rows without `held`, `neededByEndstate` and `reason` that do not wait for a 
 | Number | From |
 |--------|------|
 | "Update 12 apps" before the list | the rows of `updates` without `held`, `neededByEndstate` and `reason` that do not wait for a restart, or the picked ones |
-| "Update now" and the title of the list | the rows of the dry run with `to_update` |
+| The button and the title of the question | the rows of the dry run with `to_update` |
 | How often the system asks | the entries of `permission.asks`. "usually" when one of them has `certain` `false` |
 | "3 left" during the run | the apps without a final event |
 | The result | the rows of the answer. The events only for an app without a row, see decision 8 |
@@ -42,7 +42,7 @@ A repeated run gives new rows for its apps. They replace the old ones, so the re
 ### 5. A question of the system
 
 - The event has the number of the ask and its apps. Whether the window is certain is in `asks[].certain` of the preview.
-- The line below the apps says "Updating “Example Paint”. Windows may ask for your yes". It stands out, because the window can be behind another one, but not as a warning: the person can have said yes already, and no event says so.
+- The card below the apps has the name of the app and says "Updating. Windows may ask for your yes". It stands out, because the window can be behind another one, but not as a warning: the person can have said yes already, and no event says so.
 - The title does not become "Waiting for your answer". The event comes before the work on the app, and the window can open minutes later, so nobody knows that the run waits now.
 - The question stands until the app ends or the next one begins. The status `updating` does not end it.
 - The words name Windows on Windows only.

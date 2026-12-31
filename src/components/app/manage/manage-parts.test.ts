@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { placeBeside } from '@/components/ui/anchored-dialog';
 import { lettersOf } from '../board/face';
 import { fitIcons } from '../board/fit';
-import { nextApp } from './move-between-apps';
+import { nextApp } from '../board/move-between-apps';
 
 describe('the letters of an app without an icon', () => {
   it.each([

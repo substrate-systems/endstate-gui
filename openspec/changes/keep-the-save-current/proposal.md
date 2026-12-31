@@ -7,7 +7,7 @@ The engine now keeps the saves of a computer. It can put changes into the newest
 ## What Changes
 
 - Manage says whether the changes are in the save already. "Save them" puts them in, and "Undo" takes them out again.
-- The panel "Daily check" has the switch "Save what changed". With it on, Endstate saves once a day and when Manage opens. The daily save on Windows adds no new apps, except packages of Chocolatey. Those come when Manage opens. It takes the place of the switch "Check once a day".
+- The panel "Daily check" has the switch "Keep it up to date". With it on, Endstate saves once a day and when Manage opens. The daily save on Windows adds no new apps, except packages of Chocolatey. Those come when Manage opens. It takes the place of the switch "Check once a day".
 - The view "History" shows each save with its changes. The newest change can be undone, and a save by hand can become the current one again.
 - After a save by hand, the engine notes the file as the save of this computer.
 - Each part shows only when the engine reports it.

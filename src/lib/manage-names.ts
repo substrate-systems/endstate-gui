@@ -5,10 +5,9 @@ import { shortName } from './setup-text';
 
 export const DAILY_CHECK = 'Daily check';
 export const DAILY_CHECK_SWITCH = 'Check once a day';
-/** The switch that lets the daily check add to the save: its name in Manage and in the settings, its name on the receipt of a save, and what it does. */
-export const SAVE_CHANGES_SWITCH = 'Save what changed';
+/** The switch that lets the daily check add to the save, and what it does. It has one name on each screen. */
 export const KEEP_SAVE_SWITCH = 'Keep it up to date';
-export const KEPT_BY_ITSELF = 'Versions, and apps you add. Settings only when you save';
+export const KEPT_BY_ITSELF = 'Versions, and apps you add. Settings are saved when you save by hand';
 
 export const BY_HAND = 'By hand';
 export const BY_HAND_GROUP = 'You update these by hand';

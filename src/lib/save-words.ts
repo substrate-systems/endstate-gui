@@ -22,9 +22,8 @@ export interface StepLine {
   undo?: SaveEntry;
 }
 
-/** What the last press on "Save them" or "Undo" did, or null while nothing came of it. */
+/** What the last press on "Save them" did, or null while nothing came of it. After "Undo", the line has the changes again. */
 export function stepLine(step: SaveStep | null): StepLine | null {
-  if (step?.phase === 'undone') return { text: 'Undone' };
   if (step?.phase !== 'saved') return null;
   const { status, save } = step.answer;
   if (status !== 'saved' || !save) return { text: 'Nothing was saved' };

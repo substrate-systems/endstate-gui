@@ -9,7 +9,7 @@
 ## 2. Screens
 
 - [x] 2.1 "Update N apps", "Pick several", the ticks in the list, and the button on the card.
-- [x] 2.2 The list before the run.
+- [x] 2.2 The question before the run.
 - [x] 2.3 The run as icons and as a list, the question of the system, and "Stop".
 - [x] 2.4 The result with "Ask again", "Try again" and "Update them now".
 - [x] 2.5 The door of the start screen while apps are updated.
@@ -25,7 +25,7 @@
 ## 4. Words that hold in every state
 
 - [x] 4.1 "Updated" only for a new version that is there. A restart has its own group, its own number and its own words, also after the result.
-- [x] 4.2 One table with words for each `reason` of the contract, for the list before the run and the result.
+- [x] 4.2 One table with words for each `reason` of the contract, for the question before the run and the result.
 - [x] 4.3 The last word of the person counts: a "no" without an answer, a stop that comes early or does not reach the engine, and a press after Escape.
 - [x] 4.4 Lines during the run that hold until the app ends.
 - [x] 4.5 An update that nobody can start: named, without a tick, and left out of the button for all updates.
@@ -46,7 +46,7 @@
 - [x] 6.1 The result is in the past tense and uses only the answers of the run. No look changes a row, a number or the line about the save.
 - [x] 6.2 Words of its own for each `reason` in the result. The sentence of the engine stands in the preview, and in the result only for a reason that the GUI does not know.
 - [x] 6.3 Without a word of the engine about the save, nobody knows what it has.
-- [x] 6.4 The walks let other programs update apps during a run and while its result is open, and have "Save what changed" switched on in a part of them.
+- [x] 6.4 The walks let other programs update apps during a run and while its result is open, and have "Keep it up to date" switched on in a part of them.
 - [x] 6.5 `docs/ux-language.md` says which computers and screens the table covers.
 
 ## 7. The answers of the finished engine

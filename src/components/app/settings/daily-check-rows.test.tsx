@@ -119,7 +119,7 @@ describe('the daily comparison in the settings', () => {
 });
 
 describe('saving what changed, in the settings', () => {
-  const row = () => screen.getByRole('switch', { name: 'Save what changed' });
+  const row = () => screen.getByRole('switch', { name: 'Keep it up to date' });
 
   it('has the switch of the page Manage, and asks once for what nobody knew', async () => {
     const onChange = vi.fn();

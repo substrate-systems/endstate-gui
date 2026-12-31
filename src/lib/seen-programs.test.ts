@@ -69,6 +69,6 @@ describe('what the screen says with such programs', () => {
   });
 
   it('finds them by name', () => {
-    expect(headingFor(known(seen), { filter: 'all', query: 'scanner', now: new Date() }).title).toBe('1 app found');
+    expect(headingFor(known(seen), { filter: 'all', query: 'scanner', now: new Date() }).sub).toBe('1 app found: Harbour Scanner');
   });
 });

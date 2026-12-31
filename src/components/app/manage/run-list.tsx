@@ -15,12 +15,10 @@ interface RunListProps {
   /** The row of an app from the last look, which has its icon. */
   rowOf: (app: RunGroup['apps'][number]['app']) => AppRow | undefined;
   onRepeat: (keys: string[]) => void;
-  /** The group whose button stands below the list. */
-  main?: RunGroup;
 }
 
-/** The apps of a preview or of the results, each with a line that says what happens or happened to it. */
-export function RunList({ name, groups, rowOf, onRepeat, main }: RunListProps) {
+/** The results as a list: each app with a line that says what happened to it. */
+export function RunList({ name, groups, rowOf, onRepeat }: RunListProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [opened, setOpened] = useState(false);
   const { height } = useRoom();
@@ -47,18 +45,17 @@ export function RunList({ name, groups, rowOf, onRepeat, main }: RunListProps) {
                   </Button>
                 ) : `${group.title}, ${group.apps.length}`}
               </h2>
-              {group.repeat && group !== main && <Button variant="secondary" size="sm" className="rounded-full" onClick={() => onRepeat(group.apps.map(({ app }) => app.key))}>{group.repeat}</Button>}
+              {group.repeat && <Button variant="secondary" size="sm" className="rounded-full" onClick={() => onRepeat(group.apps.map(({ app }) => app.key))}>{group.repeat}</Button>}
             </div>
             {(!group.folded || opened) && <ul className={group.trouble ? 'divide-y divide-border border-y border-border' : 'grid gap-x-6 lg:grid-cols-2'}>
-              {group.apps.map(({ app, note, tag, again }) => (
+              {group.apps.map(({ app, note, again }) => (
                 <li key={app.key} className="flex min-w-0 items-center gap-3.5 py-2">
                   <AppIcon row={rowOf(app) ?? { ...app, manual: false, update: { kind: 'none' } }} size={40} marks={false} />
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 break-words text-[15px] font-medium leading-snug">{app.name}</p>
                     {note && <p className={cn('break-words text-[13px] leading-snug', group.trouble ? 'text-status-warning' : 'text-muted-foreground')}>{note}</p>}
                   </div>
-                  {tag && <span className="shrink-0 rounded-full border border-manage/50 px-2.5 py-0.5 text-xs">{tag}</span>}
-                  {/* One app alone has the button below the list. */}
+                  {/* One app alone has the button beside the title of its group. */}
                   {group.trouble && again && group.apps.length > 1 && <Button variant="secondary" size="sm" className="shrink-0 rounded-full border border-foreground/15" aria-label={`Try again: ${app.name}`} onClick={() => onRepeat([app.key])}>Try again</Button>}
                 </li>
               ))}

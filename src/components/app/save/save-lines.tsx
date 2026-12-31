@@ -35,8 +35,9 @@ const isOneThing = (names: readonly string[]) => names.length === 1 && !/^(Some 
 const LOOK_AGAIN = 'Look again';
 /** So many names have room in the line below the title. */
 const MOST_NAMES = 3;
-/** A sentence with all names, and with the first ones when they are many. */
-function sayOf(names: readonly string[], sentence: (names: string) => string): Pick<Line, 'text' | 'brief'> {
+/** A sentence with all names, and with the first ones when they are many. No name begins the sentence. */
+function sayOf(all: readonly string[], sentence: (names: string) => string): Pick<Line, 'text' | 'brief'> {
+  const names = all.map((name) => name.replace(/^(Some s|S)ettings of /, (start) => start.toLowerCase()));
   const isLong = names.length > MOST_NAMES;
   return { text: sentence(joinPhrases(names)), ...(isLong && { brief: sentence(`${names.slice(0, MOST_NAMES - 1).join(', ')} and ${names.length - MOST_NAMES + 1} more`) }) };
 }

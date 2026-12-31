@@ -124,7 +124,7 @@ The screen SHALL say how many apps were not checked, for updates or against the 
 
 - **GIVEN** an answer of `updates` without updates in which one source failed
 - **WHEN** the screen shows it
-- **THEN** it says "No updates found" and names the source and the reason
+- **THEN** it says "No updates found", and the line below names the source, the reason and how many apps it leaves without an answer
 - **AND** it does not say "Everything is up to date"
 
 #### Scenario: An app that Endstate works with was not checked
@@ -172,8 +172,23 @@ The screen SHALL say "Everything is up to date" and "Nothing changed since" only
 #### Scenario: The save is from another computer
 
 - **WHEN** no app could be compared, because the save is from another computer
-- **THEN** the screen says so
+- **THEN** the screen says so, and how many apps of the save are not here
 - **AND** it does not say that nothing changed
+
+### Requirement: One line says what matters most
+
+The title SHALL say how it stands with all apps, and SHALL stay when a person looks at one group, except for the apps that a person updates by hand. Below it SHALL stand one line with at most one button: what the person just did, else what went wrong, in amber, else what changed since the save. An app SHALL keep its place from the look to the answer. The marks SHALL come one after the other, and all at once with reduced motion.
+
+#### Scenario: One package manager did not answer
+
+- **GIVEN** changes since the save, and a source that failed
+- **WHEN** the look ends
+- **THEN** the line names the source and has the button "Try again", and the number "changed" still stands below the apps
+
+#### Scenario: Nobody answered
+
+- **WHEN** no source for updates could be reached
+- **THEN** the line says so, and there are no numbers and no marks at the apps
 
 ### Requirement: Apps as icons and as a list
 

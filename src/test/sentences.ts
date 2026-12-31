@@ -20,7 +20,8 @@ export interface Said { n: number; m: number; name: string; settings: string; na
 export interface Reading<S extends Words> { sentence: S; said: Said }
 
 /** The names of a list: "A, B and C". An app with its settings is one thing of it. */
-const listed = (text = ''): string[] => (text === '' ? [] : text.replace(/ and ((some of )?its settings)/g, '+$1').split(/, | and /).map((name) => name.replace('+', ' and ')));
+/** Inside a sentence the settings of an app begin with a small letter. Here they have the name of their tile. */
+const listed = (text = ''): string[] => (text === '' ? [] : text.replace(/ and ((some of )?its settings)/g, '+$1').split(/, | and /).map((name) => name.replace('+', ' and ').replace(/^(some s|s)ettings of /, (start) => start[0].toUpperCase() + start.slice(1))));
 
 const SETTINGS = String.raw`(?:(?:the settings of|settings for) \d+ apps?(?: and \d+ desktop settings?)?|\d+ desktop settings?)`;
 const FILES = String.raw`“[^”]+”(?: and “[^”]+”| and \d+ more)?`;

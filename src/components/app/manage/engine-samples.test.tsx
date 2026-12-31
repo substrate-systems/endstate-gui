@@ -84,7 +84,7 @@ function engine(step: SampleStep, install: (args: string[], onEvent: (event: unk
 
 const words = () => {
   const main = document.querySelector('h1')!.closest('[data-testid="manage-screen"]') ?? document.body;
-  return Array.from(main.querySelectorAll('h1, h1 + p, h2, h3, li p, button')).map((one) => `${one.tagName} ${one.textContent}${one.hasAttribute('disabled') ? ' (off)' : ''}`);
+  return Array.from(main.querySelectorAll('h1, h1 + p, h2, h3, li p, li[data-row], button')).map((one) => `${one.tagName} ${one.textContent}${one.hasAttribute('disabled') ? ' (off)' : ''}`);
 };
 const button = (start: RegExp) => Array.from(document.querySelectorAll('button')).find((one) => start.test(one.textContent!) && !one.disabled);
 const press = async (start: RegExp) => {
@@ -103,12 +103,19 @@ async function walk(run: ReturnType<typeof engine>, step: SampleStep) {
   const { unmount } = open(step.answer.data.save?.status === 'no_save' ? '' : 'C:/Example/save.zip');
   const said: Record<string, string[]> = {};
   await press(/^Update \d+ apps?$/);
-  await waitFor(() => expect(document.querySelector('h1')!.textContent).toMatch(/^(Ready to update|Nothing can be updated|Up to date already)/));
-  said.preview = words();
-  if (button(/^Update now$/)) {
-    await press(/^Update now$/);
-    await waitFor(() => expect(document.querySelector('h1')!.textContent).toMatch(/updated$|did not update$|^Restart the computer|clear result|^Up to date already/));
+  const isOver = () => !!document.querySelector('[data-testid="manage-screen"] input') && /updated$|did not update$|^Restart the computer|clear result|^Up to date already/.test(document.querySelector('h1')!.textContent!);
+  await waitFor(() => expect(isOver() || /^(Update .*\?$|Nothing can be updated|Up to date already)/.test(document.querySelector('h1')!.textContent!)).toBe(true));
+  if (!isOver()) {
+    said.preview = words();
+    if (button(/^Update \d+ apps?$/)) {
+      await press(/^Update \d+ apps?$/);
+      await waitFor(() => expect(isOver()).toBe(true));
+    }
+  }
+  if (isOver()) {
     said.results = words();
+    await press(/^List$/);
+    said.list = words();
   }
   await act(async () => unmount());
   return said;
@@ -160,7 +167,7 @@ describe('the restarts and the update that was cut off, as the engine says them'
     const seen = {
       title: document.querySelector('h1')!.textContent,
       app: document.querySelector('[data-app]')!.getAttribute('aria-label'),
-      cutOff: document.querySelector('[data-testid=manage-cut-off] p')?.textContent,
+      cutOff: document.querySelector('h1 + p')!.textContent!.match(/^The update of .*$/)?.[0],
     };
     await act(async () => unmount());
     return seen;
@@ -175,7 +182,7 @@ describe('the restarts and the update that was cut off, as the engine says them'
     expect(await overview(step)).toEqual({
       title: due && !due.reason ? 'Restart the computer to finish 1 update' : '1 app can be updated',
       app: due && !due.reason ? `${name}, needs a restart` : due ? `${name}, can be updated, may need a restart` : `${name}, can be updated`,
-      cutOff: interrupted && `The update of “${interrupted.name}” was interrupted. Check that the app works. Hide`,
+      cutOff: interrupted && `The update of ${interrupted.name} was interrupted. Check that the app works Hide`,
     });
   });
 

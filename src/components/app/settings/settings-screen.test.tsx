@@ -44,7 +44,7 @@ describe('the page of the settings', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent)).toEqual(['Daily check', 'Your saves', 'Endstate']);
 
     const daily = within(screen.getByRole('region', { name: 'Daily check' }));
-    await userEvent.click(daily.getByRole('switch', { name: 'Save what changed' }));
+    await userEvent.click(daily.getByRole('switch', { name: 'Keep it up to date' }));
     expect(act.onSaveSwitch).toHaveBeenCalledWith(false);
 
     const saves = within(screen.getByRole('region', { name: 'Your saves' }));

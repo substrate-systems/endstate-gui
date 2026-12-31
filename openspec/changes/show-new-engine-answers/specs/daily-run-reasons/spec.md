@@ -2,7 +2,7 @@
 
 ### Requirement: The panel says why there is no daily run
 
-With "Save what changed" on, the panel "Daily check" SHALL say when `daily.registered` is `false`, why, that Endstate saves only when this screen opens, and what the person can do. Each reason that the engine documents SHALL have words of its own. The remedy of the engine SHALL stand there unless it is a command for a terminal. An unknown reason SHALL be said as a daily run that is not set up.
+With "Keep it up to date" on, the panel "Daily check" SHALL say when `daily.registered` is `false`, why, that Endstate saves only when this screen opens, and what the person can do. Each reason that the engine documents SHALL have words of its own. The remedy of the engine SHALL stand there unless it is a command for a terminal. An unknown reason SHALL be said as a daily run that is not set up.
 
 #### Scenario: The daily run of another account
 - **WHEN** the reason is `OTHER_ACCOUNT`

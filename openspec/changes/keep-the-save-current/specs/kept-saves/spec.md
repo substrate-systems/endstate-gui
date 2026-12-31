@@ -40,13 +40,13 @@ The line below the title SHALL say whether the save has the changes. A change SH
 
 ### Requirement: The screen says when the file of the person is older
 
-The engine keeps its saves on this computer alone. When the newest save is newer than the last save with a file of the person in `places[]`, the overview, the panel of the daily check and the history SHALL say in one sentence that only this computer has what changed since that file, with the day of the file, and SHALL have one button that begins a save to a file. They SHALL NOT say it when there was no such file, or when that file is as new as the newest save or newer.
+The engine keeps its saves on this computer alone. When the newest save is newer than the last save with a file of the person in `places[]`, the panel of the daily check and the history SHALL say in one sentence that only this computer has what changed since that file, with the day of the file, and SHALL have one button that begins a save to a file. They SHALL NOT say it when there was no such file, or when that file is as new as the newest save or newer.
 
 #### Scenario: A later save
 
 - **GIVEN** a file from 4 May, and a later save that only the engine has
-- **WHEN** the person opens Manage, or presses "Save them"
-- **THEN** a line says "Only this computer has what changed since your file from 4 May.", with the button "Save this computer"
+- **WHEN** the person opens "Daily check"
+- **THEN** the panel says "Only this computer has what changed since your file from 4 May.", with the button "Save this computer"
 
 #### Scenario: The history no longer has the file
 
@@ -88,7 +88,7 @@ While the engine changes the save, and until the look after it has an answer, th
 
 ### Requirement: One switch decides about the automatic save
 
-The panel "Daily check" SHALL have the switch "Save what changed", and the receipt of a save SHALL have the same switch as "Keep it up to date". Both SHALL say that settings are saved only when the person saves. The state SHALL come from `schedule status`. An unknown state SHALL disable the switch and SHALL NOT show as off without a word. The panel SHALL say when the daily run is not set up, with the remedy of the engine, and when it runs once a week.
+The panel "Daily check" and the receipt of a save SHALL have the same switch, "Keep it up to date". Both SHALL say that settings are saved only when the person saves. The state SHALL come from `schedule status`. An unknown state SHALL disable the switch and SHALL NOT show as off without a word. The panel SHALL say when the daily run is not set up, with the remedy of the engine, and when it runs once a week.
 
 #### Scenario: Turn it on
 

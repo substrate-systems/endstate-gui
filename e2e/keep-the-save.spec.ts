@@ -30,7 +30,7 @@ test('saves what changed, takes it back, and turns the automatic save on, with t
   await expect(page.getByText('8 changes since 1 Jan 2025, 7 not in your save yet')).toBeVisible();
 
   await page.getByRole('button', { name: 'Daily check' }).press('Enter');
-  const theSwitch = page.getByRole('switch', { name: 'Save what changed' });
+  const theSwitch = page.getByRole('switch', { name: 'Keep it up to date' });
   // A second press of Enter must not turn anything on, so the close button comes first.
   await expect(page.locator(':focus')).toHaveAccessibleName('Close');
   await page.keyboard.press('Tab');

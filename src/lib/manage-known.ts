@@ -97,6 +97,8 @@ export interface Counts {
   byHand: number;
   changed: number;
   same: number;
+  /** The source answered, and it has no new version. */
+  none: number;
   /** For updates or against the save, each app once. */
   unchecked: number;
 }
@@ -154,6 +156,8 @@ export interface Known {
   /** The sources without an answer, and the ones that the engine leaves out by its own rule. */
   unread: SourceAnswer[];
   unasked: SourceAnswer[];
+  /** Endstate asked for updates, and not one source gave an answer. */
+  nobodyAnswered: boolean;
   notScanned: string[];
   notLookedAt: string[];
   /** Packages of the distribution that nobody checked. `unknown`: the engine did not count them. */
@@ -310,6 +314,7 @@ function countsOf(rows: AppRow[]): Counts {
     byHand: count((row) => row.manual),
     changed: count(hasChanged),
     same: count((row) => row.change === 'same'),
+    none: count((row) => row.update.kind === 'none'),
     unchecked: count(isUnchecked),
   };
 }
@@ -403,6 +408,8 @@ export function whatIsKnown(looked: Looked): Known {
     checkedAt: updates.phase === 'answered' ? [looked.at, updates.answer.checkedAt].sort((a, b) => Date.parse(a) - Date.parse(b))[0] : null,
     unread: scan.sources.filter((source) => source.status === 'failed'),
     unasked: asked.filter((source) => source.status === 'failed'),
+    // Of a source with a list of parts, the other parts answered.
+    nobodyAnswered: asked.some((source) => source.status === 'failed') && !asked.some((source) => source.status === 'succeeded' || source.remotes?.length),
     notScanned: scan.sources.filter((source) => source.status === 'not_checked').map((source) => source.source),
     notLookedAt: asked.filter((source) => source.status === 'not_checked' && rows.some((row) => row.source === source.source)).map((source) => source.source),
     systemPackages,

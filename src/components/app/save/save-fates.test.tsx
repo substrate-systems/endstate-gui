@@ -55,7 +55,7 @@ describe('a wanted thing that is gone at the next look', () => {
     flip('Example Paint');
     walk.change(linux(['Mail', 'Notes', 'Suite']));
     await next();
-    expect(lines()[0]).toBe('Endstate found Settings of Example Notes before. They are no longer on this computer.');
+    expect(lines()[0]).toBe('Endstate found settings of Example Notes before. They are no longer on this computer.');
     expect(await save()).toBe(true);
     expect(receipt()).toMatchObject({ hasTick: false, gone: { 'Settings of Example Notes': expect.any(String) } });
   });
@@ -324,6 +324,6 @@ describe('an app with two entries in the list of installed programs', () => {
     expect(lines().join()).toContain('Endstate can’t say if they are still on this computer');
     walk.change(windows('Suite', true, away));
     await next();
-    expect(lines().join()).toMatch(/You left out Settings of Example Suite.*no longer on this computer/);
+    expect(lines().join()).toMatch(/You left out settings of Example Suite.*no longer on this computer/);
   });
 });

@@ -30,13 +30,22 @@ export function placeAbove(
   };
 }
 
+/** The same, with the middle of the card over the middle of the anchor. */
+export function placeOver(anchor: { left: number; right: number; top: number; bottom: number }, card: { width: number; height: number }, view: { width: number; height: number }): { left: number; top: number } {
+  // The rectangle of an element has no values of its own, so a spread would copy none.
+  const { left, right, top, bottom } = anchor;
+  return placeAbove({ left: (left + right - card.width) / 2, top, bottom }, card, view);
+}
+
+const PLACES = { beside: placeBeside, above: placeAbove, over: placeOver };
+
 export interface AnchoredDialogProps {
   open: boolean;
   onClose: () => void;
   /** The element that the dialog belongs to. It gets the focus back. */
   anchor: () => HTMLElement | null;
-  /** Beside the anchor by default. A menu of a button stands above it. */
-  side?: 'beside' | 'above';
+  /** Beside the anchor by default. A menu of a button stands above it, and `over` puts it in the middle there. */
+  side?: keyof typeof PLACES;
   className?: string;
   children: React.ReactNode;
 }
@@ -59,7 +68,7 @@ export function AnchoredDialog({ open, onClose, anchor, side = 'beside', classNa
       const rect = anchorRef.current()?.getBoundingClientRect() ?? { left: 0, right: 0, top: 0, bottom: 0 };
       // offsetWidth, not the rectangle: the opening animation scales the latter.
       const card = { width: content.offsetWidth, height: content.offsetHeight };
-      setPlace((side === 'above' ? placeAbove : placeBeside)(rect, card, { width: window.innerWidth, height: window.innerHeight }));
+      setPlace(PLACES[side](rect, card, { width: window.innerWidth, height: window.innerHeight }));
     };
     put();
     window.addEventListener('resize', put);

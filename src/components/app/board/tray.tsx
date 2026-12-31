@@ -175,6 +175,8 @@ interface AreaProps {
   maxWidth?: number;
   /** The most that a frame may take which is as high as its apps. It does not shrink again while a person searches. */
   atMost?: number;
+  /** The frame has the height of `atMost`, also around a few apps. */
+  fills?: boolean;
   /** The apps that are not dim. The area moves to the first of them when none is in sight. */
   shown?: ReadonlySet<string> | null;
   /** The apps only show, so there is nothing to press or to read out. */
@@ -189,7 +191,7 @@ interface AreaProps {
 }
 
 /** The frame with the arrow keys, the names on hover and the button "More below". */
-export function AppArea({ reachable, openKey, className, scrollHeight, height, maxWidth, atMost, shown = null, still, follow, readable, around, children }: AreaProps) {
+export function AppArea({ reachable, openKey, className, scrollHeight, height, maxWidth, atMost, fills, shown = null, still, follow, readable, around, children }: AreaProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const [at, setAt] = useState<string | null>(null);
@@ -291,7 +293,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, m
           // Blur to nothing is what a moved element does. Blur to another control is the person.
           onBlur={(event) => { if (event.relatedTarget) focused.current = null; }}
           className={cuts ? 'overflow-y-auto overflow-x-hidden' : 'flow-root'}
-          style={atMost ? { maxHeight: atMost, minHeight: Math.min(highest, atMost) } : { height: scrollHeight ?? height }}
+          style={atMost ? { maxHeight: atMost, minHeight: fills ? atMost : Math.min(highest, atMost) } : { height: scrollHeight ?? height }}
         >
           {children({ stop })}
         </div>
@@ -371,6 +373,8 @@ interface TrayInput {
   wide?: boolean;
   /** Something stands below the names. */
   hasNotes?: boolean;
+  /** The frame is no wider than this. */
+  most?: number;
 }
 
 /** Left and right of the apps, in a frame that stands close around them. */
@@ -382,8 +386,9 @@ const atLeastSo = <T extends { height: number }>(box: T, frame: number | undefin
 );
 
 /** How large each tile is, where it stands, and how high the frame around them is. `motion` stands after the tiles, and moves them. */
-export function useTray({ names, looks, turns, slots, dense, room, share, wide = false, hasNotes = false }: TrayInput) {
-  const { width, height: free, small, page } = useRoom();
+export function useTray({ names, looks, turns, slots, dense, room, share, wide = false, hasNotes = false, most: widest }: TrayInput) {
+  const { width: all, height: free, small, page } = useRoom();
+  const width = Math.min(all, widest ?? all);
   const isOld = useIsOldRoom();
   const named = slots === undefined && isFew(names.length, small);
   const above = small ? 16 : 22;
@@ -406,7 +411,7 @@ export function useTray({ names, looks, turns, slots, dense, room, share, wide =
     /** How wide the name below each icon may be, or nothing without names. */
     label: named ? label : undefined,
     box: { width: tray.width, height: tray.height, marginBlock: above },
-    frame: { scrollHeight: fit?.scrollHeight ? Math.min(height - 4, fit.scrollHeight + 22) : null, height: fit?.scrollHeight ? undefined : tray.height + 2 * above, maxWidth: fit && small && share === 'board' ? tray.width + edge : undefined },
+    frame: { scrollHeight: fit?.scrollHeight ? Math.min(height - 4, fit.scrollHeight + 22) : null, height: fit?.scrollHeight ? undefined : tray.height + 2 * above, maxWidth: fit && small && share === 'board' ? tray.width + edge : widest },
   };
 }
 

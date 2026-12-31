@@ -433,6 +433,7 @@
   "= \"The source no longer has this version of \" + a.title() + \". Look for updates again.\" + stays"
  ],
  "not_readable": [],
+ "not_started": [],
  "not_supported": [],
  "older_save": [],
  "only_another_folder_fits": [
