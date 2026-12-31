@@ -72,6 +72,15 @@ export interface UndoResult {
   unfinished?: UndoRefusal;
 }
 
+/** What of a setup went back: its apps, its settings, or both. */
+export type SetupUndone = 'all' | 'apps' | 'settings';
+
+/** Null while the engine still has something of it to do. `lookedAtFiles`: the undo was about the settings too, also when there were none. */
+export function undoneOf({ apps, settings }: Pick<UndoResult, 'apps' | 'settings'>, lookedAtFiles = !!settings): SetupUndone | null {
+  if (apps === 'open' || settings === 'open' || !(apps || settings)) return null;
+  return !apps ? 'settings' : lookedAtFiles ? 'all' : 'apps';
+}
+
 const counted = (count: number, noun: string, one: string, many: string) => count > 0 && `${count} ${noun}${count > 1 ? `s ${many}` : ` ${one}`}`;
 
 /** " of <setup>", only for a run that an answer names. "Another setup" is known only beside a run that was asked for. */

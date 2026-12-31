@@ -1594,8 +1594,34 @@ The words are in `src/lib/save-words.ts`, and the line about the changes is in `
 - "Undo" and "Go back to this save" change the save, and nothing on the computer. The history says so beside the button, and the question before going back says it too.
 - "Daily check" and "once a day" need a daily run that the system has. Without it, the panel says that Endstate saves only when this screen opens.
 - The panel says why there is no daily run, in words for each reason: "The daily run belongs to another account of this computer", "Windows cannot say now whose the daily run is, so Endstate leaves it as it is", "Something else has the name of the daily run, and Endstate leaves it as it is", "The folder of the daily run is not here, for example because its drive is away". Then it says that Endstate saves only when this screen opens, and what helps. When the system did not answer, it says neither that there is a daily run nor that there is none.
-- A list of saves that cannot be read is never "Nothing has changed yet".
+- A list that cannot be read is never "Nothing has changed yet". See "The history".
 - A file that is written is "saved", whatever the engine says after it.
+
+### The history
+
+The history has the saves that the engine keeps and the setups that Endstate ran, in one list with the newest first. The
+words about a save are above, and those about a setup are in `src/lib/setup-history-words.ts`. A square says what an
+entry is: green for a setup, blue for a save, the colour of Manage for updates. What was undone has an empty square, a
+struck title and "undone" beside the time.
+
+| Situation | Words |
+|-----------|-------|
+| A setup | "Set up from desktop", with the time and "71 apps" below it. A name that is not one word has quotation marks |
+| What it did, one line for each app | "Installed from Flatpak, with its settings", "Installed from Nix", or "Settings put in place" for an app that was here |
+| It can go back | "Undo". On Windows "Undo the settings", with "The apps stay, and you can remove them in the Windows settings" |
+| A later setup can go back too | "The setups after this one go back first", and no button |
+| Only a part went back | "settings undone" or "apps undone" |
+| Endstate changes the computer now | "You can undo this when Endstate is done with your apps" |
+| An older Endstate ran it, or the engine gave it no name | "“Undo changes”, on the page with your saves, shows what can go back", where there is no button |
+| Nothing is in it | "Nothing has changed yet" and "Every change Endstate makes is kept here", with "Set up this computer" and "Save this computer" |
+| Neither the saves nor the setups can be shown, and one of them could not be read | "The history can’t be read" and "Your apps and your saves are as they were", with the reason of the engine and "Try again" |
+| One of the two could not be read | The other one, and below it "Your saves can’t be read" or "The setups can’t be read", with the reason and "Try again" |
+
+**MUST rules:**
+
+- What the history says about a setup comes from the file that Endstate wrote after its run. It never says how the computer is now, and it gives no time for a single app.
+- The history does not say that each change can be undone, or that nothing in it is deleted. Neither is true.
+- On Windows, "Undo the settings" is there only when the setup brought settings.
 
 ### When each sentence is true
 

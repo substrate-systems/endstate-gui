@@ -130,7 +130,39 @@ A failed automatic save SHALL show on Manage when it happened there, and on the 
 #### Scenario: The list cannot be read
 
 - **WHEN** `saves list` fails
-- **THEN** the view says that the history could not be read and why, and never that it is empty
+- **THEN** the view says that the history can't be read and why, with a button that reads it again, and never that it is empty
+
+### Requirement: The history shows each setup
+
+"History" SHALL show the setups that Endstate ran among the saves, by their time, from the files that it wrote after each run. A look SHALL NOT be a setup. Each setup SHALL say when it ran, what it installed and which settings came, and what of it was undone since. When only the saves or only the setups can be read, the view SHALL show those and say what is missing.
+
+#### Scenario: A setup and a save
+
+- **GIVEN** a setup, and a save that is older
+- **WHEN** a person opens the history
+- **THEN** the setup stands before the save, with each app that it installed
+
+#### Scenario: The file of an older Endstate
+
+- **GIVEN** a run whose file has only the number of its apps
+- **WHEN** a person opens the history
+- **THEN** the setup shows that number, and no list of apps
+
+### Requirement: The history leads to the undo of one setup
+
+The newest setup that can still go back SHALL have the button "Undo". On Windows the button SHALL be "Undo the settings", and only when settings came. It SHALL open the page that says what goes back, and SHALL change nothing itself. The end of that undo, "Cancel" and Back SHALL lead to the history again. While Endstate changes the computer, the button SHALL NOT work, and the view SHALL say why.
+
+#### Scenario: Undo a setup from the history
+
+- **GIVEN** a setup of this computer
+- **WHEN** the person presses "Undo", confirms it and presses "Done"
+- **THEN** the history shows the setup as undone
+
+#### Scenario: An older setup
+
+- **GIVEN** two setups that can go back
+- **WHEN** the person opens the older one
+- **THEN** it has no button, and says that the setups after it go back first
 
 ### Requirement: The newest change can be undone
 

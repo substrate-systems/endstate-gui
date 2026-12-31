@@ -84,7 +84,7 @@ export type SavesShown = { phase: 'reading' } | { phase: 'read'; list: SavesList
  * The list of saves while its screen is open. It is read again when a command that can change the saves begins or ends,
  * and when a `step` failed, because the list on screen can be older than the saves.
  */
-export function useSavesList(settings: AppSettings, open: boolean, step?: SaveStep | null): SavesShown {
+export function useSavesList(settings: AppSettings, open: boolean, step?: SaveStep | null, /** A new number reads the list again. */ times = 0): SavesShown {
   const [shown, setShown] = useState<SavesShown>({ phase: 'reading' });
   const { changes } = useComputerState();
   const failed = step?.phase === 'failed' ? step : null;
@@ -98,6 +98,6 @@ export function useSavesList(settings: AppSettings, open: boolean, step?: SaveSt
       (err) => { if (wanted) setShown({ phase: 'failed', problem: problemOf(err) }); },
     );
     return () => { wanted = false; };
-  }, [open, changes, failed]);
+  }, [open, changes, failed, times]);
   return shown;
 }

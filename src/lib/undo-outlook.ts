@@ -148,6 +148,13 @@ async function readHistory(generations: NonNullable<UndoSources['generations']>)
   return { recordsOf, recorded, open };
 }
 
+/** Whether the engine's history says that this run activated a Home Manager configuration. */
+export async function ranHomeManager({ generations }: Pick<UndoSources, 'generations'>, runId: string): Promise<boolean> {
+  if (!generations) return false;
+  const { recordsOf } = await readHistory(generations);
+  return !!recordsOf?.(runId).some(activatedHome);
+}
+
 async function lookAtApps({ rollback, generations }: UndoSources): Promise<AppsLook> {
   if (!rollback || !generations) return { recorded: [] };
   const { failed, recordsOf, recorded, open } = await readHistory(generations);

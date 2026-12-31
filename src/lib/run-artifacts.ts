@@ -44,6 +44,16 @@ export const RunSummarySchema = z.object({
     eventsFile: z.string().optional(),
     stateFile: z.string().optional(),
   }).optional(),
+  // For the history of the setups. A run of an older Endstate has none of these, and a damaged one does not hide its run.
+  /** The run was a try, which changes nothing. */
+  dryRun: z.boolean().optional().catch(undefined),
+  /** The apps that it installed. */
+  apps: z.array(z.object({ name: z.string(), ref: z.string().optional(), source: z.string().optional() })).optional().catch(undefined),
+  /** It brought settings, and the apps that they belong to. */
+  restored: z.boolean().optional().catch(undefined),
+  settingsOf: z.array(z.string()).optional().catch(undefined),
+  /** What of it went back since. */
+  undone: z.enum(['all', 'apps', 'settings']).optional().catch(undefined),
 });
 
 export type RunSummary = z.infer<typeof RunSummarySchema>;

@@ -10,6 +10,8 @@ interface QuestionProps {
   title: string;
   /** What is lost with the other answer. */
   text: ReactNode;
+  /** What the answer changes, one by one, when there is more than a sentence of it. */
+  list?: ReactNode;
   /** The answer that loses nothing comes first, and it has the focus. */
   children: ReactNode;
   /** What asked the question, when it cannot keep the focus while Endstate looks. It gets the focus back. */
@@ -18,7 +20,7 @@ interface QuestionProps {
 }
 
 /** A question in the middle of the window. It is only there when going on could lose something. */
-export function Question({ open, onClose, title, text, children, from, className }: QuestionProps) {
+export function Question({ open, onClose, title, text, list, children, from, className }: QuestionProps) {
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     if (content) play(content, [{ opacity: 0, transform: 'scale(.86)' }, { opacity: 1, transform: 'none' }], { ms: MS.peek });
@@ -34,6 +36,7 @@ export function Question({ open, onClose, title, text, children, from, className
         >
           <DialogPrimitive.Title className="break-words text-[21px] font-semibold leading-tight tracking-[-0.02em]">{title}</DialogPrimitive.Title>
           <DialogPrimitive.Description className="mt-2 text-[15px] leading-[1.45] text-foreground/80">{text}</DialogPrimitive.Description>
+          {list}
           <div className="mt-[22px] flex flex-wrap justify-center gap-2.5 [&>button]:h-11 lg:[&>button]:h-11">{children}</div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

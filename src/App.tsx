@@ -160,6 +160,8 @@ import { friendlyBackupError } from './lib/backup-errors';
 import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
+import { noteUndone, readSetups, setupRecord, SetupHistoryContext, type SetupDone, type SetupHistory } from './lib/setups-done';
+import type { SetupUndone } from './lib/undo-result';
 import { joinAppActions, joinAppEvents, rowFinder, warningsApart } from './lib/join-apps';
 import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
 import { PushProgressDialog } from './components/app/backup/push-progress-dialog';
@@ -693,7 +695,7 @@ function AppContent() {
   }, [currentPage, isRunning, profilesDirectory, lifecycleState]);
   
   // Undo settings — navigates to setup flow and triggers inline undo
-  const [setupPendingUndo, setSetupPendingUndo] = useState(false);
+  const [setupPendingUndo, setSetupPendingUndo] = useState<boolean | SetupDone>(false);
 
   // Log viewer modal state
   const [showLogViewerModal, setShowLogViewerModal] = useState(false);
@@ -745,6 +747,38 @@ function AppContent() {
     setCurrentPage(open ? 'manage' : historyFrom.current);
   };
   const openHistory = keepsHistory ? () => showHistory(true) : undefined;
+  /** The setup whose undo the history opened. The way back leads to it. */
+  const [undoneRun, setUndoneRun] = useState<string>();
+  /** What an undo writes down about its setup. The history waits for it. */
+  const noting = useRef<Promise<void>>(Promise.resolve());
+  const runsFolder = async () => {
+    const folder = profilesDirectory || (await loadProfilesDirectory());
+    if (!folder) throw new Error('Endstate does not know the folder of its runs');
+    return folder;
+  };
+  const noteSetupUndone = (runId: string, undone: SetupUndone) => {
+    noting.current = noting.current.then(async () => noteUndone(await runsFolder(), runId, undone)).catch((err) => console.error('[setups]', err));
+  };
+  const runsFolderNow = useRef(runsFolder);
+  runsFolderNow.current = runsFolder;
+  const readDoneSetups = useCallback(async () => {
+    await noting.current;
+    return readSetups(await runsFolderNow.current());
+  }, []);
+  const setupHistory: SetupHistory = {
+    read: readDoneSetups,
+    canRemoveApps: isUnixHost(hostOs),
+    isBusy: isAtWork,
+    runId: undoneRun,
+    onUndo: (setup) => {
+      if (blockProfileImportNavigation()) return;
+      setUndoneRun(setup.runId);
+      setHistoryOpen(false);
+      setSetupPendingUndo(setup);
+      setCurrentPage('setup');
+    },
+    onSetUp: () => { setHistoryOpen(false); void handleNavigate('setup'); },
+  };
   const [openSetup, setOpenSetup] = useState<OpenWork | null>(null);
   const handleBack = () => {
     if (blockProfileImportNavigation()) return;
@@ -2748,6 +2782,11 @@ function AppContent() {
           eventsFile: runBundle.eventsPath,
         },
         stateRunId: envelopeData?.stateRunId,
+        dryRun,
+        ...setupRecord({
+          rows, events: reconciledEvents, resolutions: envelopeData?.configResolutions, settings: envelopeData?.settings,
+          modules: restoreOptions.restoreModulesAvailable,
+        }),
       });
     }
     
@@ -3422,32 +3461,37 @@ function AppContent() {
               onUndoComplete={(result) => showToast(result.title, ['Back to how it was', 'The settings are back'].includes(result.title) ? 'success' : 'info')}
               pendingUndo={setupPendingUndo}
               onPendingUndoConsumed={() => setSetupPendingUndo(false)}
+              onSetupUndone={noteSetupUndone}
+              // The history stays where the person opened it from.
+              onLeaveToHistory={() => { setHistoryOpen(true); setCurrentPage('manage'); }}
             />
           </ScreenBoundary>
         </div>
         <div className="h-full" style={{ display: currentPage === 'manage' ? undefined : 'none' }}>
           <ScreenBoundary tone="tone-manage" onStart={() => void handleNavigate('landing')}>
-            <ManageScreen
-              settings={settings}
-              open={currentPage === 'manage'}
-              atStart={currentPage === 'landing'}
-              canLookForUpdates={engineHasCommand(state.capabilities?.data, 'updates')}
-              canUpdate={engineHasCommand(state.capabilities?.data, 'install-updates')}
-              keepsSaves={engineHasCommand(state.capabilities?.data, 'saves')}
-              onRunning={setUpdatingApps}
-              onRestarts={setRestartLine}
-              save={settings.scheduleManifestPath ?? ''}
-              saveMark={scheduleStatusData ? scheduleStatusData.lastRun?.timestampUtc ?? '' : null}
-              dailyCheck={scheduleSupported && !scheduleRegistrationBlocked
-                ? { on: settings.scheduleEnabled, busy: scheduleBusy, onChange: (on) => void handleScheduleToggle(on) }
-                : null}
-              saveSwitch={saveSwitch}
-              onChecked={(check) => { saveLastUpdateCheck(check); setLastUpdateCheck(check); }}
-              history={historyOpen}
-              onHistory={showHistory}
-              onSave={() => { setSaveAsked((times) => times + 1); void handleNavigate('save'); }}
-              onBack={() => void handleNavigate('landing')}
-            />
+            <SetupHistoryContext.Provider value={setupHistory}>
+              <ManageScreen
+                settings={settings}
+                open={currentPage === 'manage'}
+                atStart={currentPage === 'landing'}
+                canLookForUpdates={engineHasCommand(state.capabilities?.data, 'updates')}
+                canUpdate={engineHasCommand(state.capabilities?.data, 'install-updates')}
+                keepsSaves={engineHasCommand(state.capabilities?.data, 'saves')}
+                onRunning={setUpdatingApps}
+                onRestarts={setRestartLine}
+                save={settings.scheduleManifestPath ?? ''}
+                saveMark={scheduleStatusData ? scheduleStatusData.lastRun?.timestampUtc ?? '' : null}
+                dailyCheck={scheduleSupported && !scheduleRegistrationBlocked
+                  ? { on: settings.scheduleEnabled, busy: scheduleBusy, onChange: (on) => void handleScheduleToggle(on) }
+                  : null}
+                saveSwitch={saveSwitch}
+                onChecked={(check) => { saveLastUpdateCheck(check); setLastUpdateCheck(check); }}
+                history={historyOpen}
+                onHistory={showHistory}
+                onSave={() => { setSaveAsked((times) => times + 1); void handleNavigate('save'); }}
+                onBack={() => void handleNavigate('landing')}
+              />
+            </SetupHistoryContext.Provider>
           </ScreenBoundary>
         </div>
       </>

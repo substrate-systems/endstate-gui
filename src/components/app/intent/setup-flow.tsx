@@ -32,13 +32,15 @@ import { ownEntry, plainList } from '@/lib/own-entry';
 import { saidSettings } from '@/lib/setup-reasons';
 import { profileKeyFor } from '@/lib/profile-key';
 import { findIn, savedOn, saveNames, useSaveContents } from '@/lib/save-contents';
+import type { SetupDone } from '@/lib/setups-done';
+import { when } from '@/lib/save-words';
 import { asLine, plainName, quotedName, saveNameIn } from '@/lib/setup-text';
 import type { SourceInventory } from '@/lib/source-inventory';
 import { SYSTEM_NAMES, useHostOs } from '@/lib/host-os';
 import { openExternal } from '@/lib/tauri-bridge';
 import { readBackendSetup, type BackendSetupAnswer } from '@/lib/backend-setup';
 import { asked, finishRestore, passRestore, revertChanges, undoRunFiles, type RevertResult, type RollbackResult } from '@/lib/run-undo';
-import { lookAtOwnUndo, lookAtUndo, offerWaits, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
+import { lookAtOwnUndo, lookAtUndo, offerWaits, ranHomeManager, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { administratorNews } from '@/lib/administrator-step';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { NO_CHOICES, forgetApps, tickBoxes, tickOwn, waitsForSetup, type SetupChoices } from '@/lib/setup-choices';
@@ -49,7 +51,7 @@ import { isEmptyScope, restoresAny } from '@/lib/setup-scope';
 import { pickVersion, tickSettings, withoutRestore } from '@/lib/setup-settings';
 import { allEntries, appOfSource, entriesOf, entriesOfApp } from '@/lib/join-apps';
 import { GOES_ON, type UndoRefusal } from '@/lib/undo-refusal';
-import { HOME_MANAGER_NOT_BACK, problem, settingFacts, undoResult, type UndoResult } from '@/lib/undo-result';
+import { HOME_MANAGER_NOT_BACK, problem, settingFacts, undoneOf, undoResult, type SetupUndone, type UndoResult } from '@/lib/undo-result';
 import { useOneRun } from '@/lib/use-one-run';
 import { computerState } from '@/lib/computer-state';
 import { FlowBar } from '../board/flow-bar';
@@ -208,6 +210,10 @@ export interface SetupFlowProps {
   tools?: ReactNode;
   /** Opens what changed on this computer. Absent when the engine keeps no history. */
   onHistory?: () => void;
+  /** Back to the history that asked for the undo. */
+  onLeaveToHistory?: () => void;
+  /** The engine has no more to do for this part of a setup. */
+  onSetupUndone?: (runId: string, undone: SetupUndone) => void;
   /** Leaves for the first screen, and what stands here stays open. */
   onPark?: () => void;
   /** What stands open here, for the first screen. Null when nothing does. */
@@ -220,7 +226,8 @@ export interface SetupFlowProps {
   cloudSaves?: CloudSaves;
   /** The setups that this app saved, to name the one that an undo is about. */
   onListSavedSetups?: () => Promise<SavedSetup[]>;
-  pendingUndo?: boolean;
+  /** The undo to open at once: of everything that can go back, or of this one setup, which the history asked for. */
+  pendingUndo?: boolean | SetupDone;
   onPendingUndoConsumed?: () => void;
   /** Increment to reset internal state (used when parent keeps component mounted) */
   resetKey?: number;
@@ -297,6 +304,8 @@ function settingsPhrase(count: number, setup: string): string {
 export function SetupFlow({
   tools,
   onHistory,
+  onLeaveToHistory,
+  onSetupUndone,
   onPark,
   onOpenWork,
   banner,
@@ -420,6 +429,8 @@ export function SetupFlow({
   const [behind, setBehind] = useState<{ look: typeof look; choices: SetupChoices; result: ApplyResult; setupAnswer: typeof setupAnswer; since?: typeof since } | null>(null);
   // The state of the computer when the person left a review, or a run that stopped, for an undo. That page still holds when nothing changed since.
   const leftReviewAt = useRef<number | null>(null);
+  /** The setup whose undo the history asked for. */
+  const [fromHistory, setFromHistory] = useState<SetupDone | null>(null);
   // Counts the looks, so that the answer of an earlier one changes nothing.
   const lookRef = useRef(0);
   // How many looks are on, at the setup or at what can be undone. The engine has one of them, and the others wait.
@@ -828,6 +839,9 @@ export function SetupFlow({
     ({ main, obstacle }) => goesOn && !obstacle && (!main || isOfOther(main)),
   );
 
+  /** The mark of a review that an undo leaves, or null when none is on screen. */
+  const reviewNow = () => (phase === 'preview-done' || (phase === 'error' && stop?.isRun) ? computerState().changes : null);
+
   /**
    * Look at what can be undone and show it.
    * `ownRunId` is set by a setup's own card, which may undo that setup's settings and no other.
@@ -835,19 +849,22 @@ export function SetupFlow({
   const handleStartUndo = (ownRunId?: string, goesOn?: boolean) => oneRun(async () => {
     // A second undo beside a running one could revert a restore that the first one is about to reach.
     if (!onUndoDryRun || isRunning || cardUndoing) return;
-    leftReviewAt.current = phase === 'preview-done' || (phase === 'error' && stop?.isRun) ? computerState().changes : null;
+    leftReviewAt.current = reviewNow();
     await lookForUndo(ownRunId, goesOn);
   });
 
   /** The undo of the one run on screen: its apps, and what it put back. */
-  const handleUndoRun = (runId: string) => {
+  const handleUndoRun = (runId: string, setup = 'this setup') => {
     if (!onRollbackRun) return handleStartUndo(runId);
     return oneRun(async () => {
       if (isRunning) return;
+      leftReviewAt.current = reviewNow();
       await lookAtUndoWith(async (ask) => {
         const rollback = await asked(() => ask.rollback!(runId, true));
         const revert = onUndoDryRun && onUndoExecute ? await asked(() => ask.revert(true)) : undefined;
-        return { main: { runId, setup: 'this setup', rollback, revert }, obstacle: null, others: [], nameOf: () => 'this setup' };
+        // The result on screen knows this of its own run. For any other run only the engine's history does.
+        const homeManager = !ownResult(runId) && await ranHomeManager(ask, runId);
+        return { main: { runId, setup, rollback, revert, homeManager }, obstacle: null, others: [], nameOf: () => 'this setup' };
       }, runId);
     });
   };
@@ -885,6 +902,8 @@ export function SetupFlow({
     setUnfinishedRestore(result.unfinished ?? null);
     setUndo({ ...undo, result });
     setPhase('undo-done');
+    const undone = undoneOf(result);
+    if (runId && undone) onSetupUndone?.(runId, undone);
     if (!result.changed) return;
     noteChanged();
     onUndoComplete?.(result);
@@ -893,7 +912,14 @@ export function SetupFlow({
   // Auto-start undo when triggered from Command Palette
   useEffect(() => {
     if (pendingUndo && onUndoDryRun) {
-      handleStartUndo();
+      // Beside another run this undo does not open, and then nothing leads back to the history.
+      if (pendingUndo === true || isRunning || cardUndoing) {
+        setFromHistory(null);
+        if (pendingUndo === true) handleStartUndo();
+      } else {
+        setFromHistory(pendingUndo);
+        handleUndoRun(pendingUndo.runId!, `the setup${pendingUndo.name ? ` from ${saveNameIn(pendingUndo.name)}` : ''}`);
+      }
       onPendingUndoConsumed?.();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -919,6 +945,10 @@ export function SetupFlow({
   const leaveUndo = () => {
     leaveLook();
     setUndo(null);
+    if (fromHistory) {
+      setFromHistory(null);
+      onLeaveToHistory?.();
+    }
     if (look && leftReviewAt.current === computerState().changes) setPhase(stop?.isRun ? 'error' : 'preview-done');
     else if (applyResult) setPhase('apply-done');
     else if (behind) showResultAgain();
@@ -1211,13 +1241,15 @@ export function SetupFlow({
             // Keyed by the run, so a different run's undo starts from its own preview.
             key={runId}
             setup={setup}
+            ranAt={fromHistory ? when(fromHistory.at, new Date()) : undefined}
             initialRollback={rollback}
             initialRevert={revert}
             onRollback={dryRun => undoSources.rollback!(runId!, dryRun)}
             onRevert={revert && (dryRun => undoSources.revert(dryRun, skipPending))}
             runId={runId!}
-            restored={own ? runRestored : !!revert}
+            restored={own ? runRestored : fromHistory ? !!fromHistory.restored : !!revert}
             onUndone={noteChanged}
+            onClosed={(undone) => onSetupUndone?.(runId!, undone)}
             onUndoing={setCardUndoing}
             actions={own?.actions}
             earlierActions={appliedActions}
