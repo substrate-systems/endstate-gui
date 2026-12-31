@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
 import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { DAILY_CHECK, KEPT_BY_ITSELF, SAVE_CHANGES_SWITCH } from '@/lib/manage-names';
+import { DAILY_CHECK, DAILY_CHECK_SWITCH, KEEP_SAVE_SWITCH, KEPT_BY_ITSELF } from '@/lib/manage-names';
 import { dailyLine } from '@/lib/save-words';
+import { cn } from '@/lib/utils';
 import type { ScheduleDailyRun } from '@/types';
+import { LowButton } from '../board/parts';
 import { OnlyHere } from './only-here';
 
 export interface SaveSwitch {
@@ -19,50 +20,51 @@ export interface SaveSwitch {
   onLook?: () => void;
 }
 
-interface DailyPanelProps extends SaveSwitch {
-  /** Whether the engine has a save that it can add to. */
+interface DailyPanelProps {
+  /** The switch that lets the engine add to the save, or null for an engine without it. */
+  save: SaveSwitch | null;
+  /** The switch of the check alone, for an engine without the other one. */
+  check: Pick<SaveSwitch, 'busy' | 'onChange'> & { on: boolean } | null;
+  /** There is a save that the switch can work with. Without one, it can only be turned off. */
   hasSave: boolean;
+  /** This computer was never saved. */
+  isFirst: boolean;
   /** The sentence about a file that is older than the save, or null when none is. */
   onlyHere: string | null;
   onSave: () => void;
 }
 
-/** The button "Daily check" and its panel, with the switch for the automatic save. */
-export function DailyPanel({ on, busy, onChange, daily, onLook, hasSave, onlyHere, onSave }: DailyPanelProps) {
+/** The quiet button "Daily check" and its card, with the switch and what the daily run says of itself. */
+export function DailyPanel({ save, check, hasSave, isFirst, onlyHere, onSave }: DailyPanelProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const line = dailyLine(on === true, daily);
+  const { on, busy, onChange } = save ?? check!;
+  const line = !save ? null : on === null ? { text: 'Endstate could not read whether this is on', warn: false } : dailyLine(on, save.daily);
   return (
     <>
-      <Button ref={button} variant="link" size="inline" aria-haspopup="dialog" className="text-foreground" onClick={() => { setOpen(true); onLook?.(); }}>{DAILY_CHECK}</Button>
-      <AnchoredDialog open={open} onClose={() => setOpen(false)} anchor={() => button.current} side="above" className="w-[420px] p-5">
-        <DialogTitle className="pr-8 text-base font-semibold leading-tight tracking-normal">{DAILY_CHECK}</DialogTitle>
+      <LowButton ref={button} aria-haspopup="dialog" onClick={() => { setOpen(true); save?.onLook?.(); }}>{DAILY_CHECK}</LowButton>
+      <AnchoredDialog open={open} onClose={() => setOpen(false)} anchor={() => button.current} side="over" className="tone-manage w-[420px] p-5">
+        <DialogTitle className="pr-8 text-[16px] font-semibold leading-tight tracking-normal">{DAILY_CHECK}</DialogTitle>
         <div className="mt-4 flex items-center justify-between gap-5">
           <div className="min-w-0">
-            <label htmlFor="manage-save-changes" className="text-[15px]">{SAVE_CHANGES_SWITCH}</label>
-            <DialogDescription id="manage-save-changes-note" className="text-[13px] leading-snug text-muted-foreground">{KEPT_BY_ITSELF}</DialogDescription>
+            <label htmlFor="manage-daily" className="block text-[15px] leading-snug">{save ? KEEP_SAVE_SWITCH : DAILY_CHECK_SWITCH}</label>
+            <DialogDescription id="manage-daily-note" className="text-[13px] leading-snug text-muted-foreground">{save ? KEPT_BY_ITSELF : 'Compares this computer with your save'}</DialogDescription>
           </div>
           <Switch
-            id="manage-save-changes"
-            className="data-[state=checked]:bg-manage-solid"
-            aria-describedby="manage-save-changes-note"
+            id="manage-daily"
+            className="data-[state=checked]:bg-tone-solid"
+            aria-describedby="manage-daily-note"
             checked={on === true}
             disabled={busy || on === null || (!hasSave && !on)}
             onCheckedChange={onChange}
           />
         </div>
+        {line && <p role="status" className={cn('mt-4 break-words rounded-[10px] bg-foreground/[0.07] px-3.5 py-3 text-[13.5px] leading-snug', line.warn ? 'text-status-warning' : 'text-popover-foreground')}>{line.text}</p>}
         {hasSave && onlyHere && <OnlyHere line={onlyHere} onSave={() => { setOpen(false); onSave(); }} className="mt-4 text-[13px] text-muted-foreground" />}
         {!hasSave && (
           <Button variant="link" size="inline" className="mt-4 text-[13px] font-medium text-manage" onClick={() => { setOpen(false); onSave(); }}>
-            Save this computer again first
+            {isFirst ? 'Save this computer first' : 'Save this computer again first'}
           </Button>
-        )}
-        {on === null && <p className="mt-4 text-[13px] text-muted-foreground">Endstate could not read whether this is on</p>}
-        {line && (
-          <p role="status" className="mt-4 flex items-start gap-2 text-[13px] text-muted-foreground">
-            {line.warn && <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />}
-            <span className="min-w-0 break-words">{line.text}</span>
-          </p>
         )}
       </AnchoredDialog>
     </>

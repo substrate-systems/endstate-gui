@@ -42,13 +42,19 @@ const heading = (text: string) => waitFor(() => {
   return title;
 });
 const apps = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-app]'));
+/** The one line below the title, with its button. */
+const line = (text: string | RegExp) => waitFor(() => {
+  const below = document.querySelector<HTMLElement>('h1 + p')!;
+  expect(below).toHaveTextContent(text);
+  return below;
+});
 const numberOf = (text: string) => {
   const count = Array.from(document.querySelectorAll('button')).find((button) => new RegExp(`^\\d+ ${text}$`).test(button.textContent!));
   return Number(count!.textContent!.match(/\d+/)![0]);
 };
 
 describe('the look, as a person sees it', () => {
-  it('shows that it scans, then the apps while it looks for updates, then the answer', async () => {
+  it('manage-looking: shows that it scans, then the apps while it looks for updates, then the answer', async () => {
     open('checking');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Finding your apps');
     await heading('Checking for updates');
@@ -83,9 +89,13 @@ describe('the look, as a person sees it', () => {
     expect(names()).toEqual(['Brush', 'Zebra', 'Codec Runtime', 'KB1234567']);
   });
 
-  it('says that it waits for another run of Endstate', async () => {
+  it('manage-waiting: says that another run goes first, and offers nothing but the apps', async () => {
     open('waiting');
-    expect(await screen.findByText('Waiting for another run of Endstate to finish')).toBeInTheDocument();
+    await heading('Waiting for another run of Endstate');
+    await line(/^This screen goes on by itself when it is finished$/);
+    expect(screen.queryByRole('group', { name: 'How many' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(Update|Done|Save|Daily check)/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'List' })).toBeInTheDocument();
   });
 
   it('names the app that another run updates, and since when', async () => {
@@ -97,8 +107,8 @@ describe('the look, as a person sees it', () => {
 
   it('says why no look is possible while an installer runs, with the one sentence for it', async () => {
     open('installer_in_the_way');
-    await heading('Your apps could not be read');
-    expect(screen.getByText(/^“Example Paint” is still being updated, since \d\d:00 on 1 Jan 2025\. A large app can take long\. If Windows asks for your yes or its installer shows a window, answer it there\.$/)).toBeInTheDocument();
+    await heading('Endstate could not read your apps');
+    expect(screen.getByText(/^“Example Paint” is still being updated, since \d\d:00 on 1 Jan 2025\. A large app can take long\. If Windows asks for your yes or its installer shows a window, answer it there/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
@@ -108,13 +118,13 @@ describe('the look, as a person sees it', () => {
   });
 
   it.each<[ManageScene, string, string]>([
-    ['scan_fails', 'Your apps could not be read', 'The list of installed apps could not be read'],
-    ['other_shape', 'Your apps could not be read', 'Endstate cannot read the answer of its engine'],
-  ])('shows no apps and no "nothing changed" when the scan has no answer: %s', async (scene, title, text) => {
+    ['scan_fails', 'Endstate could not read your apps', 'The list of installed apps could not be read'],
+    ['other_shape', 'Endstate could not read your apps', 'Endstate cannot read the answer of its engine'],
+  ])('manage-nothing: shows no apps and no "nothing changed" when the scan has no answer: %s', async (scene, title, text) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     open(scene);
     await heading(title);
-    expect(screen.getByText(text)).toBeInTheDocument();
+    await line(`${text}. Nothing on this computer has changed`);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(apps()).toHaveLength(0);
     expect(screen.queryByText(/nothing changed|up to date/i)).not.toBeInTheDocument();
@@ -182,7 +192,7 @@ describe('the look, as a person sees it', () => {
     await act(async () => { await whileComputerChanges(command, [], async () => undefined); });
     set({ open: true });
     await heading('Finding your apps');
-    expect(screen.getByTestId('manage-look')).toHaveTextContent(/^You see what Endstate found at \d\d:\d\d$/);
+    await line(/^You see what Endstate found at \d\d:\d\d$/);
     expect(apps().length).toBeGreaterThan(0);
     // The name, and nothing about an update or a change.
     for (const tile of apps()) expect(tile).toBeDisabled();
@@ -203,22 +213,25 @@ describe('the look, as a person sees it', () => {
 });
 
 describe('what nobody checked', () => {
-  it('names the source that failed, and never says that all is up to date', async () => {
+  it('manage-not-checked: names the source that failed, and never says that all is up to date', async () => {
     open('source_fails');
-    expect(await screen.findByTestId('manage-problem')).toHaveTextContent('Not checked for updates: Winget (could not reach its server). Check again');
+    await heading('1 app can be updated');
+    await line(/^Winget could not reach its server, so 87 apps could not be checked ?Try again$/);
     expect(numberOf('not checked')).toBeGreaterThan(50);
     expect(screen.queryByText(/up to date/i)).not.toBeInTheDocument();
   });
 
-  it('keeps the apps when nobody could look for updates', async () => {
+  it('manage-offline: keeps the apps when nobody could look for updates, and gives no numbers', async () => {
     const props = open('updates_fail');
-    await heading('No answer about updates');
-    expect(screen.getByText('The package managers could not be asked')).toBeInTheDocument();
-    expect(screen.queryByTestId('manage-problem')).not.toBeInTheDocument();
-    expect(numberOf('not checked')).toBeGreaterThan(50);
-    expect(screen.getByRole('button', { name: 'Ask again' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /can be updated/ })).not.toBeInTheDocument();
+    await heading('108 apps on this computer');
+    await line(/^Updates were not checked: The package managers could not be asked ?Try again$/);
+    expect(apps().length).toBeGreaterThan(100);
+    expect(screen.queryByRole('group', { name: 'How many' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Update/ })).not.toBeInTheDocument();
     expect(props.onChecked).not.toHaveBeenCalled();
+    choose('usual');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await heading('7 apps can be updated');
   });
 
   it('opens the apps that were not checked, and each card says what was not checked', async () => {
@@ -227,7 +240,7 @@ describe('what nobody checked', () => {
     const unchecked = numberOf('not checked');
     await userEvent.click(screen.getByRole('button', { name: `${unchecked} not checked` }));
     expect(apps().filter((tile) => !tile.disabled)).toHaveLength(unchecked);
-    await heading(`${unchecked} apps not checked`);
+    await line(new RegExp(`^${unchecked} apps not checked\\. `));
     const cards: string[] = [];
     for (const tile of apps().filter((one) => !one.disabled)) {
       fireEvent.click(tile);
@@ -238,13 +251,17 @@ describe('what nobody checked', () => {
     expect(cards.filter((card) => !card.includes('Not checked'))).toEqual([]);
     expect(cards.some((card) => card.includes('Not checked against your save: '))).toBe(true);
     expect(cards.some((card) => card.includes('The same as in your save') && card.includes('Not checked: '))).toBe(true);
-    await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    // The same count leads back to all apps.
+    await userEvent.click(screen.getByRole('button', { name: `${unchecked} not checked` }));
+    await heading('7 apps can be updated');
     expect(apps().filter((tile) => tile.disabled)).toHaveLength(0);
   });
 
   it('says what Endstate does not look at', async () => {
     open('system_packages');
-    expect(await screen.findByText('Endstate does not look for updates from dnf. 12 other packages of your system are not checked.')).toBeInTheDocument();
+    expect(await screen.findByText(/12 other packages of your system are not checked$/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^\d+ not checked$/ }));
+    await line(/Endstate does not look for updates from dnf/);
   });
 
   it('says on Linux that nobody counted the other packages of the system', async () => {
@@ -254,54 +271,69 @@ describe('what nobody checked', () => {
     expect(screen.getByText(/Other packages of your system are not checked/)).toBeInTheDocument();
   });
 
-  it('still shows the apps when the save cannot be read', async () => {
+  it('manage-save-not-read: still shows the apps, and says once that the save cannot be read', async () => {
     const props = open('save_unreadable');
     await heading('7 apps can be updated');
-    expect(screen.getByTestId('manage-problem')).toHaveTextContent('Your save could not be read: The saved setup was not found.');
+    const below = await line(/^Your save can’t be read, so changes are not shown/);
     expect(screen.queryByRole('button', { name: /changed$/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Save again, and you also see what changes')).toBeInTheDocument();
+    await userEvent.click(within(below).getByRole('button', { name: 'Save this computer' }));
+    expect(props.onSave).toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'List' }));
     await userEvent.click(screen.getByRole('button', { name: 'Changed' }));
-    await heading('Your save could not be read');
-    expect(screen.queryByText(/No save yet/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Save this computer' }));
+    await line(/^Your save can’t be read/);
+  });
+
+  it('manage-other-computer: says whose save it is and which of its apps are not here, and offers a new save', async () => {
+    const props = open('other_computer');
+    const below = await line(/^Your save is from another computer\. 1 of its apps is not here/);
+    await userEvent.click(within(below).getByRole('button', { name: 'Save this computer' }));
     expect(props.onSave).toHaveBeenCalled();
+  });
+
+  it('manage: counts the updates in the title, and has every app in its place with one main button', async () => {
+    open('usual', { canUpdate: true });
+    await heading('7 apps can be updated');
+    expect(screen.getByRole('button', { name: 'Update 7 apps' })).toBeEnabled();
+    expect(numberOf('can be updated')).toBe(7);
+    expect(apps().length).toBeGreaterThan(7);
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
   });
 
   it('asks for a new save when the save is from an older Endstate, and names no other computer', async () => {
     open('older_save');
-    expect(await screen.findByText('Your save is from an older Endstate. Save again to see changes.')).toBeInTheDocument();
+    await line(/^Your save is from an older Endstate\. Save again to see changes/);
     expect(document.body).not.toHaveTextContent(/another computer/);
   });
 });
 
 describe('before and after the first save', () => {
-  it('offers a save, and speaks of no changes and no daily check', async () => {
+  it('manage-no-save: offers a save, and speaks of no changes and no daily check', async () => {
     const props = open('few', { save: '' });
     await heading('1 app can be updated');
-    expect(screen.getByText('Save this computer, and you also see what changes')).toBeInTheDocument();
+    await line('Click any app to manage it. Save this computer, and you also see what changes');
     expect(screen.queryByRole('button', { name: /changed|as you saved|against your save/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save this computer' }));
     expect(props.onSave).toHaveBeenCalled();
   });
 
-  it('has the switch of the daily check after a save, where the engine can run one', async () => {
+  it('manage-daily-off: has the switch of the daily check behind one button, where the engine can run one', async () => {
     const onChange = vi.fn();
     open('few', { dailyCheck: { on: false, busy: false, onChange } });
-    await userEvent.click(await screen.findByRole('switch', { name: 'Check once a day' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Daily check' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('switch', { name: 'Check once a day' }));
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
   it('has no switch where the engine cannot run a daily check', async () => {
     open('few', { dailyCheck: null });
     await heading('1 app can be updated');
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Daily check' })).not.toBeInTheDocument();
   });
 });
 
 describe('the list', () => {
-  it('has each app in one group, with numbers that add up, and says "Gone"', async () => {
+  it('manage-list: has each app in one group, with numbers that add up, and says "Gone"', async () => {
     open('usual');
     await heading('7 apps can be updated');
     const total = apps().length;
@@ -317,18 +349,20 @@ describe('the list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Changed' }));
     expect(apps()).toHaveLength(changed);
     await userEvent.click(screen.getByRole('button', { name: 'By hand' }));
+    await heading('4 apps you update by hand');
+    await line('They come straight from their makers. Endstate still saves their settings');
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('You update these by hand, 4');
   });
 
-  it('finds an app, and says so when there is none', async () => {
+  it('manage-search: finds an app, and says so when there is none', async () => {
     open('usual');
     await heading('7 apps can be updated');
     await userEvent.click(screen.getByRole('button', { name: 'List' }));
     await userEvent.type(screen.getByRole('searchbox', { name: 'Find an app' }), 'willow');
-    await heading('1 app found');
+    await line('1 app found: Willow Clock');
     expect(apps().map((cell) => cell.getAttribute('aria-label'))).toEqual(['Willow Clock, gone']);
     await userEvent.type(screen.getByRole('searchbox'), 'x');
-    await heading('No app found');
+    await line('No app here is called “willowx”');
     expect(apps()).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Clear the search' }));
     await heading('Your 108 apps');
@@ -337,7 +371,7 @@ describe('the list', () => {
 });
 
 describe('the card of an app', () => {
-  it('says what is known, and gives the focus back', async () => {
+  it('manage-app: says what is known, and gives the focus back', async () => {
     open('usual');
     await heading('7 apps can be updated');
     const tile = screen.getByRole('button', { name: 'Birch Sheets, newer version' });
@@ -353,7 +387,7 @@ describe('the card of an app', () => {
 
   it.each<[ManageScene, string, string]>([
     ['usual', '7 apps can be updated', 'Check again'],
-    ['scan_fails', 'Your apps could not be read', 'Try again'],
+    ['scan_fails', 'Endstate could not read your apps', 'Try again'],
   ])('gives the focus to the title when a new look takes the pressed button away, so that Escape still leaves (%s)', async (scene, title, button) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { onBack } = open(scene);
@@ -435,6 +469,64 @@ describe('more apps than fit', () => {
   });
 });
 
+describe('the states that say how it stands', () => {
+  it('manage-up-to-date: says so, and "Done" goes back', async () => {
+    const { onBack } = open('up_to_date');
+    await heading('Everything is up to date');
+    await line('Nothing changed since 1 Jan 2025');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('manage-changes: keeps the title, lights the changed apps, and the line says how they differ', async () => {
+    open('usual');
+    await heading('7 apps can be updated');
+    await userEvent.click(screen.getByRole('button', { name: 'See them' }));
+    await line(/^These are different from your save of 1 Jan 2025/);
+    await heading('7 apps can be updated');
+    expect(apps().filter((tile) => !tile.disabled)).toHaveLength(8);
+    expect(screen.getByRole('button', { name: '8 changed' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('manage-by-hand: the count opens the list with only these apps', async () => {
+    open('usual');
+    await heading('7 apps can be updated');
+    await userEvent.click(screen.getByRole('button', { name: '4 you update by hand' }));
+    await heading('4 apps you update by hand');
+    expect(apps()).toHaveLength(4);
+    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('manage-app-by-hand: says why Endstate cannot update the app, and offers no update', async () => {
+    open('usual');
+    await heading('7 apps can be updated');
+    await userEvent.click(screen.getByRole('button', { name: /^Birch Backup/ }));
+    const card = screen.getByRole('dialog');
+    expect(card).toHaveTextContent('It comes straight from its maker, so Endstate can’t update it for you. Its settings are saved like any other app’s');
+    expect(within(card).getAllByRole('button').map((button) => button.textContent)).toEqual(['Close']);
+  });
+
+  it('manage-first-look: names what it finds, and counts it', async () => {
+    (window as any).__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming: (_settings: any, command: string, _args: any, _out: any, options: any) => new Promise(() => {
+      if (command === 'scan') for (const name of ['Cedar Notes', 'Harbour Scanner']) options.onNdjsonEvent({ version: 1, runId: 'r', timestamp: 't', event: 'installed-app', name });
+    }) };
+    renderWithProviders(<ManageScreen {...propsOf()} />);
+    await heading('Finding your apps');
+    await line('Harbour Scanner');
+    expect(await screen.findByText(/found$/)).toHaveTextContent('2 found');
+  });
+
+  it('manage-first-look: has the search and the frame in place, and no number, before the engine names an app', async () => {
+    (window as any).__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming: () => new Promise(() => {}) };
+    renderWithProviders(<ManageScreen {...propsOf()} />);
+    await line('Asking the package managers');
+    expect(screen.getByRole('searchbox')).toBeInTheDocument();
+    expect(document.querySelector('[data-tray]')).toBeInTheDocument();
+    expect(apps()).toHaveLength(0);
+    expect(screen.queryByText(/found$/)).not.toBeInTheDocument();
+  });
+});
+
 describe('the keyboard', () => {
   it('has one stop for all apps, and moves between them with the arrow keys', async () => {
     open('few');
@@ -448,7 +540,17 @@ describe('the keyboard', () => {
     expect(apps().slice(-1)[0]).toHaveFocus();
   });
 
-  it.each([['Icons', '7 apps can be updated'], ['List', 'Your 108 apps']])('stays on its app when the answer about updates moves it (%s)', async (view, title) => {
+  it('keeps each app at its place when the answer about updates comes', async () => {
+    open('checking');
+    await heading('Checking for updates');
+    const before = apps().map((app) => app.dataset.app);
+    await release();
+    await heading('7 apps can be updated');
+    expect(apps().map((app) => app.dataset.app)).toEqual(before);
+  });
+
+  it('stays on its app when the answer about updates moves it in the list', async () => {
+    const [view, title] = ['List', 'Your 108 apps'];
     open('checking');
     await heading('Checking for updates');
     await userEvent.click(screen.getByRole('button', { name: view }));
@@ -474,12 +576,12 @@ describe('the keyboard', () => {
     const props = open('usual');
     await heading('7 apps can be updated');
     await userEvent.click(screen.getByRole('button', { name: 'See them' }));
-    await heading('8 changes since 1 Jan 2025');
+    await line(/^These are different from your save of 1 Jan 2025/);
     await userEvent.type(screen.getByRole('searchbox'), 'w');
     await userEvent.keyboard('{Escape}');
-    await heading('8 changes since 1 Jan 2025');
+    await line(/^These are different from your save of 1 Jan 2025/);
     await userEvent.keyboard('{Escape}');
-    await heading('7 apps can be updated');
+    await line(/^8 changes since/);
     expect(props.onBack).not.toHaveBeenCalled();
     await userEvent.keyboard('{Escape}');
     expect(props.onBack).toHaveBeenCalledTimes(1);

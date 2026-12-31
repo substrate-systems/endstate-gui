@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { stepsOf } from '@/test/contract-samples';
 import { parseInstallUpdates, type AlsoChanged, type RunAnswer, type RunApp } from './update-answer';
-import { askingLine, planGroups, resultGroups, runHeading, runningLine, wantsSave } from './update-words';
+import { askingLine, needsAnswer, planQuestion, resultGroups, rowsForYou, runHeading, runningLine, wantsSave } from './update-words';
 import type { RunProgress, UpdateRun } from './use-update-run';
 
 const NOW = new Date(2031, 4, 4, 15, 30);
@@ -24,7 +24,7 @@ const SAVE: Record<string, Partial<RunApp>> = {
 const updated = (name: string, save?: string) => app(name, { status: 'updated', installedVersion: '3.2', ...(save && SAVE[save]) });
 const groupsOf = (results: RunApp[], alsoChanged: AlsoChanged[] = []) => resultGroups({ results, alsoChanged });
 const waiting = (name: string) => app(name, { status: 'updated', rebootRequired: true });
-const notes = (groups: ReturnType<typeof planGroups>) => groups.map(({ title, repeat, apps }) => [title, repeat, apps.map(({ app: { name }, note }) => `${name}: ${note}`)]);
+const notes = (groups: ReturnType<typeof resultGroups>) => groups.map(({ title, repeat, apps }) => [title, repeat, apps.map(({ app: { name }, note }) => `${name}: ${note}`)]);
 
 describe('the list before the run', () => {
   it.each<[string | null, boolean[], boolean]>([
@@ -36,41 +36,56 @@ describe('the list before the run', () => {
     ['Your computer asks for your yes once', [true], false],
   ])('%s', (line, certain, windows) => expect(askingLine(asks(...certain), windows)).toBe(line));
 
+  /** The question of a preview, with its rows as text. */
+  const asked = (...args: Parameters<typeof plan>) => {
+    const { rows, ...question } = planQuestion(plan(...args), true);
+    return { ...question, rows: rows.map(({ app: { name }, says, stays, again }) => [name, says, stays, again]) };
+  };
+
   it('says what the engine says about an app that it will update', () => {
-    const [group] = planGroups(plan([app('Paint', { message: 'Endstate cannot tell whether Paint is open. Save your work and close it first.' }), app('Notes', { open: false })]), true);
-    expect(notes([group])[0][2]).toEqual(['Paint: 3.1 to 3.2. Endstate cannot tell whether Paint is open. Save your work and close it first.', 'Notes: 3.1 to 3.2']);
+    expect(asked([app('Paint', { message: 'Endstate cannot tell whether Paint is open. Save your work and close it first.' }), app('Notes', { open: false })]).rows)
+      .toEqual([['Paint', 'Endstate cannot tell whether Paint is open. Save your work and close it first.', false, false]]);
   });
 
-  it('has the versions, the questions, and why an app stays as it is', () => {
-    const groups = planGroups(plan([
+  it('has the apps that ask, and why an app stays as it is', () => {
+    expect(asked([
       app('Paint', { permission: 'needed' }),
       app('Notes', { permission: 'unknown', version: undefined }),
       app('Chat', { newest: true }),
-      app('Mail', { status: 'skipped', message: 'The app is open. Close it and try again.', canRetry: true }),
+      app('Mail', { status: 'skipped', reason: 'app_open', message: 'The app is open. Close it and try again.', canRetry: true }),
       app('Radio', { status: 'postponed' }),
       app('Draw', { status: 'present', reason: 'already_current' }),
       app('Maps', { status: 'skipped', reason: 'new_version_unknown', available: undefined }),
-    ], true, false), true);
-    expect(notes(groups)).toEqual([
-      ['Will be updated', undefined, ['Paint: 3.1 to 3.2', 'Notes: 3.2', 'Chat: 3.1 to the newest version']],
-      ['Stay as they are', 'Check again', ['Mail: The app is open. Close it and try again.', 'Radio: Endstate gave no reason', "Maps: Endstate couldn't read the new version"]],
-      ['Up to date already', undefined, ['Draw: 3.2']],
-    ]);
-    expect(groups[0].apps.map(({ tag }) => tag)).toEqual(['Windows asks', 'Windows may ask', undefined]);
+    ], true, false)).toEqual({
+      title: 'Update 3 apps?',
+      sub: 'Windows usually asks for your yes 2 times, once for each marked app. 1 app is up to date already.',
+      asks: ['Paint', 'Notes'], free: ['Chat'],
+      rows: [
+        ['Mail', 'It is open. Close it, or it stays as it is.', true, true],
+        ['Radio', 'Endstate gave no reason', true, false],
+        ['Maps', "Endstate couldn't read the new version", true, false],
+      ],
+    });
   });
 
   it('counts only what will be updated', () => {
-    expect(runHeading(listed([app('Paint'), app('Notes', { status: 'skipped' })], true), true)).toEqual({ title: 'Ready to update 1 app', sub: 'Windows asks for your yes once. 1 app stays as it is.' });
-    expect(runHeading(listed([app('Notes', { status: 'skipped' })]), true)).toEqual({ title: 'Nothing can be updated now' });
-    expect(runHeading(listed([app('Paint'), app('Notes', { status: 'present' })]), true).sub).toBe('1 app is up to date already');
-    expect(runHeading(listed([app('Notes', { status: 'present' })]), true)).toEqual({ title: 'Up to date already' });
+    expect(runHeading(listed([app('Paint'), app('Notes', { status: 'skipped' })], true), true)).toMatchObject({ title: 'Update 1 app?', sub: 'Windows asks for your yes once' });
+    expect(runHeading(listed([app('Notes', { status: 'skipped' })]), true)).toMatchObject({ title: 'Nothing can be updated now', sub: undefined });
+    expect(runHeading(listed([app('Notes', { status: 'present' })]), true)).toMatchObject({ title: 'Up to date already', sub: undefined });
   });
 
-  it('says "asks" only of a window that is certain to open', () => {
-    const tags = (windows: boolean, ...certain: boolean[]) => planGroups(plan([app('Paint', { permission: 'needed' }), app('Notes', { permission: 'not_needed' })], ...certain), windows)[0].apps.map(({ tag }) => tag);
-    expect(tags(true, true)).toEqual(['Windows asks', undefined]);
-    expect(tags(true, false)).toEqual(['Windows may ask', undefined]);
-    expect(tags(false)).toEqual(['Your computer may ask', undefined]);
+  it.each<[string, boolean, Parameters<typeof plan>]>([
+    ['one window or none', false, [[app('Paint'), app('Notes')], true]],
+    ['an app that is up to date already', false, [[app('Paint'), app('Draw', { status: 'present', message: 'The newest version is there.' })]]],
+    ['several windows', true, [[app('Paint'), app('Notes')], true, true]],
+    ['an app that stays as it is', true, [[app('Paint'), app('Notes', { status: 'skipped' })]]],
+    ['a word of the engine about an app', true, [[app('Paint', { message: 'Save your work first.' })]]],
+    ['nothing to update', true, [[app('Draw', { status: 'present' })]]],
+  ])('asks the person first for %s: %s', (_, first, args) => expect(needsAnswer(plan(...args))).toBe(first));
+
+  it('names each app once only where each window is about one marked app', () => {
+    const two = { asks: [{ certain: true, apps: ['Paint', 'Notes'] }, { certain: true, apps: ['Paint'] }], apps: [app('Paint'), app('Notes')], alsoChanged: [] };
+    expect(planQuestion(two, true)).toMatchObject({ sub: 'Windows asks for your yes 2 times', asks: ['Paint', 'Notes'], free: [] });
   });
 });
 
@@ -79,26 +94,30 @@ describe('the line of a run', () => {
   const since = new Date(2031, 4, 4, 13, 0).toISOString();
 
   const [done, no] = [{ status: 'updated' }, { status: 'skipped', reason: 'cancelled_by_user' }];
-  it.each<[string, string, Partial<RunProgress>]>([
-    ['Getting ready', 'busy', {}],
-    ['Updating “Paint”', 'busy', { current: 'Paint' }],
-    ['Updating “Paint”. Windows may ask for your yes.', 'may_ask', { current: 'Paint', mayAsk: true }],
-    ['Getting the next app ready', 'busy', { said: { Paint: no } }],
-    ['Finishing', 'busy', { said: { Paint: done, Notes: no } }],
-    ['The update goes on', 'busy', { said: { Paint: { status: 'put_in_line' } }, unsure: true }],
-    ['Waiting for another run of Endstate to finish', 'busy', { waiting: {} }],
-    ['Waiting for the update of “Example.Other”, running since 13:00', 'busy', { waiting: { app: { source: 'winget', ref: 'Example.Other' }, since } }],
-    ['“Paint” is still being updated, since 13:00. A large app can take long. If Windows asks for your yes or its installer shows a window, answer it there.', 'look', { current: 'Paint', installer: { source: 'winget', name: 'Paint', since } }],
-    ['“Paint” is still being updated, since 13:00. A large app can take long.', 'look', { current: 'Paint', installer: { source: 'flatpak', name: 'Paint', since } }],
-  ])('%s', (text, tone, more) => expect(runningLine(progress(more), true, NOW)).toEqual({ text, tone }));
+  it.each<[string, string | undefined, Partial<RunProgress>]>([
+    ['Getting ready', undefined, {}],
+    ['Updating', 'Paint', { current: 'Paint' }],
+    ['Updating. Windows may ask for your yes', 'Paint', { current: 'Paint', mayAsk: true }],
+    ['Getting the next app ready', undefined, { said: { Paint: no } }],
+    ['Finishing', undefined, { said: { Paint: done, Notes: no } }],
+    ['The update goes on', undefined, { said: { Paint: { status: 'put_in_line' } }, unsure: true }],
+    ['Waiting for another run of Endstate to finish', undefined, { waiting: {} }],
+    ['Waiting for the update of “Example.Other”, running since 13:00', undefined, { waiting: { app: { source: 'winget', ref: 'Example.Other' }, since } }],
+    ['Still updating, since 13:00. If its installer shows a window, answer it there', 'Paint', { current: 'Paint', installer: { source: 'winget', name: 'Paint', since } }],
+    ['Still updating, since 13:00', 'Paint', { current: 'Paint', installer: { source: 'flatpak', name: 'Paint', since } }],
+  ])('%s', (text, name, more) => {
+    const line = runningLine(progress(more), true, NOW);
+    expect([line.text, line.app?.name]).toEqual([text, name]);
+  });
 
   it('names no Windows elsewhere', () => {
-    expect(runningLine(progress({ current: 'Paint', mayAsk: true }), false, NOW).text).toBe('Updating “Paint”. Your computer may ask for your yes.');
+    expect(runningLine(progress({ current: 'Paint', mayAsk: true }), false, NOW).text).toBe('Updating. Your computer may ask for your yes');
+    expect(notes(resultGroups({ results: [app('Paint', { status: 'skipped', reason: 'cancelled_by_user' })], alsoChanged: [] }, false))[0][2]).toEqual(['Paint: It did not get your yes']);
   });
 
   it('says how many are left, and that it stops', () => {
     const run = (more: Partial<RunProgress>): UpdateRun => ({ phase: 'running', chosen: [], progress: progress(more) });
-    expect(runHeading(run({ said: { Paint: done, Notes: { status: 'updating' } } }), true)).toEqual({ title: 'Updating 2 apps', sub: '1 left. You can keep using your computer.' });
+    expect(runHeading(run({ said: { Paint: done, Notes: { status: 'updating' } } }), true)).toEqual({ title: 'Updating 2 apps', sub: '1 done, 1 left. You can keep using your computer' });
     expect(runHeading(run({ stop: 'told', current: 'Paint' }), true).sub).toBe('Stops after this app');
     expect(runHeading(run({ stop: 'told' }), true).sub).toBe('Stops before the next app');
     expect(runHeading(run({ stop: 'not_told', current: 'Paint' }), true).sub).toBe('Endstate could not stop the update yet. It tries again.');
@@ -123,7 +142,7 @@ describe('the results', () => {
       app('Radar', { status: 'failed', reason: 'update_failed', installedVersion: '3.2', newVersionPresent: true, message: 'The update of Radar reported an error.' }),
       app('Lamps', { status: 'failed', reason: 'update_failed', newVersionPresent: true, onlyEvent: true }),
     ]))).toEqual([
-      ['Did not get your yes', 'Ask again', ['Notes: ']],
+      ['Did not get your yes', 'Ask again', ['Notes: It did not get your yes in Windows']],
       ['Not updated', 'Try 2 apps again', ['Chat: Endstate gave no reason', 'Atlas: Its installer was closed or stopped. The app was still on version 3.1.', 'Maps: The source has it no longer']],
       ['Not known', undefined, [
         'Draw: It was not clear whether it was updated', 'Later: It was not clear whether it was updated',
@@ -136,33 +155,47 @@ describe('the results', () => {
     ]);
   });
 
+  it('has a row for each app that needs the person, what went wrong first', () => {
+    const rows = rowsForYou(groupsOf([
+      updated('Draw', 'has'), app('Clock', { status: 'updated', installedVersion: '3.2', open: true }), app('Notes', { status: 'skipped', reason: 'cancelled_by_user', canRetry: true }),
+      app('Chat', { status: 'failed', reason: 'app_open', canRetry: true }), app('Maps', { status: 'failed', reason: 'disk_full' }), app('Radio', { status: 'unknown' }), app('Mail', { status: 'not_started', canRetry: true }),
+    ]));
+    expect(rows.map(({ app: { name }, says, act, warns }) => [name, says, act, warns])).toEqual([
+      ['Chat', 'It was open. Close it and try again.', 'Try again', true],
+      ['Maps', 'The disk had too little space', undefined, true],
+      ['Notes', 'It did not get your yes in Windows', 'Ask again', true],
+      ['Radio', 'It was not clear whether it was updated', undefined, true],
+      ['Clock', 'It was open. Close it and open it again to use the new version.', undefined, false],
+    ]);
+  });
+
   it.each(['postponed', '', 'constructor'])('does not claim to know what the status "%s" says', (status) => {
     expect(groupsOf([app('Paint', { status })])).toMatchObject([{ id: 'unknown', title: 'Not known' }]);
     expect(runHeading(ended([app('Paint', { status })]), true).title).toBe('The update ended without a clear result');
   });
 
   it.each<[string, string | undefined, boolean, UpdateRun]>([
-    ['2 apps updated', 'The new versions were saved', false, ended([updated('a', 'has'), updated('b', 'has')])],
-    ['1 app updated', 'Save this computer, and a new one can get the same apps', true, ended([updated('a', 'no_save')])],
-    ['1 app updated', 'The new version was saved', false, ended([updated('a', 'has')])],
-    ['1 app updated', 'The new version was not saved', true, ended([updated('a', 'lacks')])],
-    ['2 apps updated', 'The new versions were not saved', true, ended([updated('a', 'lacks'), updated('b', 'lacks')])],
-    ['2 apps updated', 'Some new versions were not saved', true, ended([updated('a', 'lacks'), updated('b', 'has')])],
-    ['1 app updated', 'It was not clear whether all new versions were saved', true, ended([updated('a')])],
+    ['2 apps are updated', 'Your save has the new versions', false, ended([updated('a', 'has'), updated('b', 'has')])],
+    ['1 app is updated', 'Save this computer, and a new one can get the same apps', true, ended([updated('a', 'no_save')])],
+    ['1 app is updated', 'Your save has the new version', false, ended([updated('a', 'has')])],
+    ['1 app is updated', 'The new version was not saved', true, ended([updated('a', 'lacks')])],
+    ['2 apps are updated', 'The new versions were not saved', true, ended([updated('a', 'lacks'), updated('b', 'lacks')])],
+    ['2 apps are updated', 'Some new versions were not saved', true, ended([updated('a', 'lacks'), updated('b', 'has')])],
+    ['1 app is updated', 'It was not clear whether all new versions were saved', true, ended([updated('a')])],
     // The engine saved, and left the app out as the person wants it.
-    ['1 app updated', 'The new version was not saved', false, ended([updated('a', 'left_out')])],
+    ['1 app is updated', 'The new version was not saved', false, ended([updated('a', 'left_out')])],
     ['1 app did not update', undefined, false, ended([app('a', { status: 'failed' })])],
-    ['2 apps did not update', '1 app updated. The new version was saved.', false, ended([updated('a', 'has'), app('b', { status: 'failed' }), app('c', { status: 'failed' })])],
+    ['1 app is updated', 'Your save has the new version', false, ended([updated('a', 'has'), app('b', { status: 'failed' }), app('c', { status: 'failed' })])],
     ['No app was updated', undefined, false, ended([app('a', { status: 'present' }), app('b', { status: 'not_started' })])],
-    ['1 app updated', 'Restart the computer to finish 1 update. The other new version was saved.', false, ended([updated('a', 'has'), waiting('b')])],
+    ['1 app is updated', 'Restart the computer to finish 1 update. The other new version was saved.', false, ended([updated('a', 'has'), waiting('b')])],
     ['Restart the computer to finish 1 update', undefined, false, ended([waiting('a'), app('b', { status: 'present' })])],
     ['Restart the computer to finish 2 updates', undefined, false, ended([waiting('a'), waiting('b')])],
     ['Up to date already', undefined, false, ended([app('a', { status: 'present' })])],
-    ['The update ended without a clear result', '1 app updated. The new version was saved.', false, ended([updated('a', 'has'), app('b', { status: 'unknown', ...SAVE.has })], { problem: { message: 'The engine gave no answer.' } })],
+    ['The update ended without a clear result', '1 app is updated. Your save has the new version.', false, ended([updated('a', 'has'), app('b', { status: 'unknown', ...SAVE.has })], { problem: { message: 'The engine gave no answer.' } })],
     ['The update ended without a clear result', undefined, false, ended([app('b', { status: 'unknown' })])],
     ['Restart the computer to finish 1 update', undefined, false, ended([app('b', { status: 'unknown' }), waiting('a')])],
     // The answer is there and leaves one app out.
-    ['1 app updated', 'It was not clear whether all new versions were saved', true, ended([updated('a', 'has'), app('b', { status: 'unknown', onlyEvent: true })])],
+    ['1 app is updated', 'It was not clear whether all new versions were saved', true, ended([updated('a', 'has'), app('b', { status: 'unknown', onlyEvent: true })])],
   ])('%s, %s', (title, sub, save, run) => {
     expect(runHeading(run, true)).toEqual({ title, sub });
     expect(wantsSave(run)).toBe(save);
@@ -216,7 +249,7 @@ describe('the results', () => {
     const waits = app('Paint', { status: 'failed', reason: 'reboot_required', canRetry: true });
     expect(notes(groupsOf([waits]))).toEqual([['Not updated', undefined, ['Paint: The computer had to restart first. Choose Restart, not Shut down.']]]);
     expect(groupsOf([waits, app('Notes', { status: 'failed', reason: 'unreachable', canRetry: true })])[0].repeat).toBe('Try 1 app again');
-    expect(planGroups(plan([{ ...waits, message: 'Paint waits for a restart.' }]), true)).toMatchObject([{ title: 'Stay as they are', repeat: undefined }]);
+    expect(planQuestion(plan([{ ...waits, message: 'Paint waits for a restart.' }]), true).rows).toMatchObject([{ says: 'Paint waits for a restart', stays: true, again: false }]);
   });
 
   it('speaks of the run in the past, so no later look can make it wrong', () => {
@@ -251,7 +284,9 @@ describe('the results', () => {
   it.each(stepsOf('install-updates').filter((step) => step.answer.success))('shows each app of $name once', ({ args, answer }) => {
     const dryRun = args.includes('--dry-run');
     const read = parseInstallUpdates(answer.data, dryRun);
-    const shown = (dryRun ? planGroups(read, true) : groupsOf(read.apps)).flatMap((group) => group.apps.map(({ app: { key } }) => key));
-    expect([...shown].sort()).toEqual(read.apps.map(({ key }) => key).sort());
+    const question = planQuestion(read, true);
+    const shown = dryRun ? [...question.asks, ...question.free, ...question.rows.filter(({ stays }) => stays).map(({ app: { key } }) => key)] : groupsOf(read.apps).flatMap((group) => group.apps.map(({ app: { key } }) => key));
+    // Before the run, the line counts those that are up to date.
+    expect([...shown].sort()).toEqual(read.apps.filter(({ status }) => !dryRun || status !== 'present').map(({ key }) => key).sort());
   });
 });

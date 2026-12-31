@@ -31,14 +31,14 @@ test('works with the keyboard alone, and brings the number to the door', async (
 
   await expect(title(page)).toHaveText('7 apps can be updated');
   await expect(title(page)).toBeFocused();
-  for (const name of ['See them', 'Find an app', 'Icons', 'List', 'Cedar Notes, can be updated']) {
+  for (const name of ['See them', 'Find an app', 'Icons', 'List', 'Amber Chat']) {
     await page.keyboard.press('Tab');
     await expect(page.locator(':focus')).toHaveAccessibleName(name);
   }
 
   // Down and up again, past the rows of the icons.
   await page.keyboard.press('ArrowDown');
-  await expect(page.locator(':focus')).not.toHaveAccessibleName('Cedar Notes, can be updated');
+  await expect(page.locator(':focus')).not.toHaveAccessibleName('Amber Chat');
   const app = await page.locator(':focus').getAttribute('aria-label');
   await page.keyboard.press('Enter');
   const card = page.getByRole('dialog');
@@ -57,18 +57,18 @@ test('works with the keyboard alone, and brings the number to the door', async (
 });
 
 for (const [width, height] of [[800, 600], [1152, 752]] as const) {
-  test(`shows all of the screen at ${width} by ${height}`, async ({ page }) => {
+  test(`${width === 800 ? 'small-manage' : 'manage'}: shows all of the screen at ${width} by ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await start(page, 'many');
     await page.getByTestId('intent-manage').click();
     await expect(title(page)).toHaveText('31 apps can be updated');
-    await expect(page.getByTestId('manage-not-looked-at')).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole('switch', { name: 'Check once a day' })).toBeInViewport({ ratio: 1 });
-
-    const more = page.getByRole('button', { name: 'More below' });
-    await expect(more).toBeInViewport({ ratio: 1 });
-    await page.getByRole('group', { name: 'Apps' }).evaluate((area) => { area.scrollTop = area.scrollHeight; });
-    await expect(more).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /\d+ not checked$/ })).toBeInViewport({ ratio: 1 });
+    for (const name of ['Daily check', 'Check again']) await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    // The last app can be reached.
+    const last = page.locator('[data-app]').last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 0.9 });
   });
 }
 

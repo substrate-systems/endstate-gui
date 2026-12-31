@@ -6,20 +6,20 @@
  */
 
 import { NOT_FINISHED } from './ask-engine';
-import { installerLine, needRestart, versionInText, waitingLine } from './manage-model';
+import { needRestart, stillUpdatingLine, versionInText, waitingLine } from './manage-model';
 import { CANNOT_START, sourceName, wordFor } from './manage-names';
 import { formatCount } from './pluralize';
 import { engineSentence, NO_REASON } from './engine-sentence';
-import { asLine, quotedName } from './setup-text';
+import { asLine } from './setup-text';
 import { hasNewVersion, isLacking, needsSave, saveOf, whyNotSaved } from './run-save';
 import { mayRepeat, outcomeOf, type AlsoChanged, type Outcome, type RunAnswer, type RunApp } from './update-answer';
 import { leftIn, type RunProgress, type UpdateRun } from './use-update-run';
 
 export interface RunGroup {
-  id: Outcome | 'to_update' | 'stays' | 'also_changed';
+  id: Outcome | 'also_changed';
   title: string;
   /** `again`: a press can repeat this one. */
-  apps: Array<{ app: Pick<RunApp, 'key' | 'source' | 'ref' | 'name'>; note: string; tag?: string; again?: boolean }>;
+  apps: Array<{ app: Pick<RunApp, 'key' | 'source' | 'ref' | 'name'>; note: string; again?: boolean; /** The app ran on in its old version. */ openAgain?: boolean }>;
   /** What the person can do with the apps of the group that can be repeated. */
   repeat?: string;
   /** Something went wrong with these apps. */
@@ -58,8 +58,7 @@ const WHY: Record<string, string> = {
   ...CANNOT_START,
   held_in_save: 'Kept on its version by your save',
   held_by_package_manager: 'Kept on its version by its package manager',
-  app_open: 'The app was open. Close it and try again.',
-  cancelled_by_user: '',
+  app_open: 'It was open. Close it and try again',
   already_current: '',
   version_changed: 'It had another version than at the last look. Look again first.',
   not_installed: 'It was not found on this computer',
@@ -81,8 +80,10 @@ const WHY: Record<string, string> = {
 };
 const FROM_SOURCE: Record<string, string> = { not_supported: 'Endstate cannot update apps from', not_available: 'Endstate did not find' };
 
-/** Our own words for the reason of the engine, or undefined for a reason that is not here. */
-function wordsFor({ reason, source, installedVersion }: RunApp): string | undefined {
+/** Our own words for the reason of the engine, or undefined for a reason that is not here. `windows`: Windows asked. */
+function wordsFor({ reason, source, installedVersion }: RunApp, windows = true): string | undefined {
+  // A no, a window that was closed, and one that nobody answered in time are the same to the engine.
+  if (reason === 'cancelled_by_user') return `It did not get your yes${windows ? ' in Windows' : ''}`;
   // The engine gives this reason also when it could not read the version after the update, and then it names none.
   if (reason === 'version_unchanged' && !installedVersion) return 'The update ended without an error, but Endstate could not tell which version was there afterwards';
   const about = wordFor(FROM_SOURCE, reason);
@@ -100,8 +101,8 @@ const whyItStays = (app: RunApp) => saidOf(app) ?? (wordsFor(app) || asLine(NO_R
 /** Somebody was at a window of the update, so the version tells the person that nothing came of it. */
 const STAYED = ['installer_closed', 'closed_or_not_allowed'];
 /** After it, the sentence of the engine can be over: it says that an app is open. */
-const whyItStayed = (app: RunApp) =>
-  joined(wordsFor(app) ?? saidOf(app) ?? NO_REASON, STAYED.includes(app.reason ?? '') && app.installedVersion && `The app was still on version ${versionInText(app.installedVersion)}`);
+const whyItStayed = (app: RunApp, windows?: boolean) =>
+  joined(wordsFor(app, windows) ?? saidOf(app) ?? NO_REASON, STAYED.includes(app.reason ?? '') && app.installedVersion && `The app was still on version ${versionInText(app.installedVersion)}`);
 
 const TRY_AGAIN = 'Try again';
 
@@ -119,29 +120,13 @@ function repeatLabel(words: string, apps: RunApp[]): string | undefined {
   return count === 2 ? 'Try both again' : `Try all ${count} again`;
 }
 
-/** Whether the engine counted on a window about this app. Only the window that Endstate opens itself is certain. */
-function askTag(app: RunApp, asks: RunAnswer['asks'], windows: boolean): string | undefined {
-  if (asks.some((ask) => ask.certain && ask.apps.includes(app.key))) return `${asker(windows)} asks`;
-  return app.permission === 'needed' || app.permission === 'unknown' ? `${asker(windows)} may ask` : undefined;
-}
+/** Whether the system can ask about this app. */
+const canAsk = (app: RunApp, asks: RunAnswer['asks']) => app.permission === 'needed' || app.permission === 'unknown' || asks.some((ask) => ask.apps.includes(app.key));
 
 const PRESENT = 'Up to date already';
 
 /** The offered version is on the computer. The version before the run would be the old one. */
 const presentNote = (app: RunApp) => app.installedVersion ?? app.available ?? '';
-
-/** The preview: what will be updated, and what stays as it is and why. */
-export function planGroups({ apps, asks }: RunAnswer, windows: boolean): RunGroup[] {
-  const updates = apps.filter((app) => app.status === 'to_update');
-  const present = apps.filter((app) => app.status === 'present');
-  const stay = apps.filter((app) => app.status !== 'to_update' && app.status !== 'present');
-  const groups: RunGroup[] = [
-    { id: 'to_update', title: 'Will be updated', apps: updates.map((app) => ({ app, note: joined(step(app), app.message), tag: askTag(app, asks, windows) })) },
-    { id: 'stays', title: 'Stay as they are', repeat: repeatLabel('Check again', stay), apps: stay.map((app) => ({ app, note: whyItStays(app) })) },
-    { id: 'present', title: PRESENT, apps: present.map((app) => ({ app, note: presentNote(app) })) },
-  ];
-  return groups.filter((group) => group.apps.length > 0);
-}
 
 /** The version that the run brought. Until a restart, the system can still give the old one. An event names none. */
 function newVersion({ available, installedVersion, newest, rebootRequired }: RunApp): string {
@@ -161,8 +146,7 @@ function unknownNote({ status, newVersionPresent, installedVersion }: RunApp): s
   return `${version[0].toUpperCase()}${version.slice(1)} was there`;
 }
 
-const RESULTS: Array<Pick<RunGroup, 'title' | 'repeat' | 'trouble'> & { id: Outcome; note: (app: RunApp) => string }> = [
-  // A no, a window that was closed, and one that nobody answered in time are the same to the engine.
+const RESULTS: Array<Pick<RunGroup, 'title' | 'repeat' | 'trouble'> & { id: Outcome; note: (app: RunApp, windows?: boolean) => string }> = [
   { id: 'refused', title: 'Did not get your yes', repeat: 'Ask again', note: whyItStayed },
   { id: 'failed', title: 'Not updated', repeat: TRY_AGAIN, trouble: true, note: whyItStayed },
   { id: 'unknown', title: 'Not known', trouble: true, note: unknownNote },
@@ -183,11 +167,11 @@ const savedNote = (app: RunApp, inPart: boolean) =>
   (app.savedLater ? app.savedLater !== app.installedVersion && `Version ${versionInText(app.savedLater)} was saved` : inPart && hasNewVersion(app) && isLacking(app) && 'This version was not saved');
 
 /** The results: first what needs the person, last what is done. */
-export function resultGroups({ results, alsoChanged }: Pick<EndedRun, 'results' | 'alsoChanged'>): RunGroup[] {
+export function resultGroups({ results, alsoChanged }: Pick<EndedRun, 'results' | 'alsoChanged'>, windows = true): RunGroup[] {
   const inPart = saveOf(results) === 'in_part';
   const groups = RESULTS.map(({ note, repeat, ...group }): RunGroup => {
     const apps = results.filter((app) => outcomeOf(app) === group.id);
-    return { ...group, repeat: repeat && repeatLabel(repeat, apps), apps: apps.map((app) => ({ app, note: joined(note(app), savedNote(app, inPart)), again: mayRepeat(app) })) };
+    return { ...group, repeat: repeat && repeatLabel(repeat, apps), apps: apps.map((app) => ({ app, note: joined(note(app, windows), savedNote(app, inPart)), again: mayRepeat(app), openAgain: group.id === 'updated' && !!app.open })) };
   });
   return [...groups, {
     id: 'also_changed' as const, title: 'Also new in your save', folded: alsoChanged.length > SHORT,
@@ -198,20 +182,64 @@ export function resultGroups({ results, alsoChanged }: Pick<EndedRun, 'results' 
 const changeNote = ({ from, to }: AlsoChanged) => step({ version: from, available: to, newest: false });
 
 /**
- * What the run does now, for the line below the apps. `may_ask`: a window of the system can wait for the
- * person. `look`: something takes so long that the person should look. `apps` have the names of the screen.
+ * Whether the person has to see the preview before anything starts: the system asks more than once, an app stays as it
+ * is, or the engine says something about one. Else the press that chose the apps is enough.
  */
-export function runningLine(progress: RunProgress, windows: boolean, now: Date, apps: Parameters<typeof waitingLine>[1] = progress.apps): { text: string; tone: 'busy' | 'may_ask' | 'look' } {
+export const needsAnswer = ({ apps, asks }: RunAnswer): boolean =>
+  asks.length > 1 || !apps.some(({ status }) => status === 'to_update') || apps.some(({ status, message }) => status !== 'present' && (status !== 'to_update' || !!message));
+
+export interface PlanQuestion {
+  title: string;
+  sub?: string;
+  /** The keys of the apps that will be updated: those that the system can ask about, and the others. */
+  asks: string[];
+  free: string[];
+  /** The apps that need a look. `stays`: it is not updated as it is now. `again`: another look can help. */
+  rows: Array<{ app: RunApp; says: string; stays: boolean; again: boolean }>;
+}
+
+/** The preview as one question: whether to update these apps, and what the person has to know first. */
+export function planQuestion(plan: RunAnswer, windows: boolean): PlanQuestion {
+  const updates = plan.apps.filter(({ status }) => status === 'to_update');
+  const stay = plan.apps.filter(({ status }) => status !== 'to_update' && status !== 'present');
+  const present = plan.apps.length - updates.length - stay.length;
+  const asks = updates.filter((app) => canAsk(app, plan.asks)).map(({ key }) => key);
+  // One window can be about several apps, and an app can bring several windows.
+  const isOneEach = plan.asks.length > 1 && plan.asks.length === asks.length && plan.asks.every(({ apps }) => apps.length === 1);
+  const line = updates.length > 0 ? askingLine(plan, windows) : null;
+  return {
+    title: updates.length > 0 ? `Update ${formatCount(updates.length, 'app')}?` : present > 0 && stay.length === 0 ? PRESENT : 'Nothing can be updated now',
+    sub: sentences(line && (isOneEach ? `${line}, once for each marked app` : line), updates.length > 0 && present > 0 && `${formatCount(present, 'app')} ${present === 1 ? 'is' : 'are'} up to date already`),
+    asks, free: updates.map(({ key }) => key).filter((key) => !asks.includes(key)),
+    rows: [
+      ...stay.map((app) => ({ app, says: asLine(app.reason === 'app_open' ? 'It is open. Close it, or it stays as it is' : whyItStays(app)), stays: true, again: mayRepeat(app) })),
+      ...updates.filter(({ message }) => message).map((app) => ({ app, says: asLine(app.message!), stays: false, again: false })),
+    ],
+  };
+}
+
+/** What stands after the results of a run: what needs the person, one row for each app. */
+export function rowsForYou(groups: readonly RunGroup[]): Array<{ app: RunGroup['apps'][number]['app']; says: string; act?: string; warns: boolean }> {
+  const of = (id: Outcome) => groups.find((group) => group.id === id)?.apps ?? [];
+  return [
+    ...of('failed').map(({ app, note, again }) => ({ app, says: note, act: again ? TRY_AGAIN : undefined, warns: true })),
+    ...of('refused').map(({ app, note, again }) => ({ app, says: note, act: again ? 'Ask again' : undefined, warns: true })),
+    ...of('unknown').map(({ app, note }) => ({ app, says: note, warns: true })),
+    ...of('updated').filter(({ openAgain }) => openAgain).map(({ app }) => ({ app, says: asLine(OPEN_AGAIN), warns: false })),
+  ];
+}
+
+/**
+ * What the run does now, for the card below the apps. `app`: the one at work. `apps` have the names of the screen.
+ */
+export function runningLine(progress: RunProgress, windows: boolean, now: Date, apps: Parameters<typeof waitingLine>[1] = progress.apps): { text: string; app?: RunApp } {
   const current = progress.apps.find((app) => app.key === progress.current);
-  if (progress.installer) return { text: installerLine(progress.installer, now), tone: 'look' };
-  if (progress.waiting) return { text: waitingLine(progress.waiting, apps, now), tone: 'busy' };
-  if (current) {
-    const text = `Updating ${quotedName(current.name)}`;
-    return progress.mayAsk ? { text: `${text}. ${asker(windows)} may ask for your yes.`, tone: 'may_ask' } : { text, tone: 'busy' };
-  }
-  if (progress.unsure) return { text: 'The update goes on', tone: 'busy' };
+  if (progress.installer) return { text: stillUpdatingLine(progress.installer, now), app: current };
+  if (progress.waiting) return { text: waitingLine(progress.waiting, apps, now), app: current };
+  if (current) return { text: progress.mayAsk ? `Updating. ${asker(windows)} may ask for your yes` : 'Updating', app: current };
+  if (progress.unsure) return { text: 'The update goes on' };
   const left = leftIn(progress);
-  return { text: left === 0 ? 'Finishing' : left === progress.apps.length ? 'Getting ready' : 'Getting the next app ready', tone: 'busy' };
+  return { text: left === 0 ? 'Finishing' : left === progress.apps.length ? 'Getting ready' : 'Getting the next app ready' };
 }
 
 type EndedRun = Extract<UpdateRun, { phase: 'ended' }>;
@@ -226,46 +254,33 @@ export function runHeading(run: UpdateRun, windows: boolean): RunHeading {
   switch (run.phase) {
     case 'preparing': return { title: 'Getting ready' };
     case 'failed': return { title: 'Nothing was updated' };
-    case 'listed': return planHeading(run.plan, windows);
+    case 'listed': return needsAnswer(run.plan) ? planQuestion(run.plan, windows) : { title: 'Getting ready' };
     case 'running': return { title: `Updating ${formatCount(run.progress.apps.length, 'app')}`, sub: progressLine(run.progress) };
     case 'ended': return resultHeading(run);
   }
-}
-
-function planHeading(plan: RunAnswer, windows: boolean): RunHeading {
-  const count = (id: RunGroup['id']) => planGroups(plan, windows).find((group) => group.id === id)?.apps.length ?? 0;
-  const [updates, stay, present] = [count('to_update'), count('stays'), count('present')];
-  if (updates === 0) return { title: present > 0 && stay === 0 ? PRESENT : 'Nothing can be updated now' };
-  return {
-    title: `Ready to update ${formatCount(updates, 'app')}`,
-    sub: sentences(
-      askingLine(plan, windows),
-      stay > 0 && `${formatCount(stay, 'app')} ${stay === 1 ? 'stays as it is' : 'stay as they are'}`,
-      present > 0 && `${formatCount(present, 'app')} ${present === 1 ? 'is' : 'are'} up to date already`,
-    ),
-  };
 }
 
 function progressLine(progress: RunProgress): string {
   const left = leftIn(progress);
   if (left > 0 && progress.stop === 'not_told') return 'Endstate could not stop the update yet. It tries again.';
   if (left > 0 && progress.stop) return progress.current ? 'Stops after this app' : 'Stops before the next app';
-  return left > 0 ? `${left} left. You can keep using your computer.` : 'You can keep using your computer';
+  return left > 0 ? `${progress.apps.length - left} done, ${left} left. You can keep using your computer` : 'You can keep using your computer';
 }
 
 function resultHeading({ results, problem }: EndedRun): RunHeading {
   const count = (outcome: Outcome) => results.filter((app) => outcomeOf(app) === outcome).length;
   const [updated, restart, unknown] = [count('updated'), count('restart'), count('unknown')];
   const failed = count('failed');
-  const updatedLine = updated > 0 && `${formatCount(updated, 'app')} updated`;
+  const updatedLine = updated > 0 && `${formatCount(updated, 'app')} ${updated === 1 ? 'is' : 'are'} updated`;
+  const failedLine = failed > 0 && `${formatCount(failed, 'app')} did not update`;
   const restartLine = restart > 0 && needRestart(restart);
   const saved = saveLine(results, updated, restart > 0);
   if (unknown > 0 && (problem || !(updatedLine || restartLine))) {
     return { title: 'The update ended without a clear result', sub: sentences(updatedLine, restartLine, saved) };
   }
-  // What did not go through comes first. It is what the person can do something about.
-  if (failed > 0) return { title: `${formatCount(failed, 'app')} did not update`, sub: sentences(updatedLine, restartLine, saved) };
+  // Each app that did not go through has a row below the apps.
   if (updatedLine) return { title: updatedLine, sub: sentences(restartLine, saved) };
+  if (failedLine) return { title: failedLine, sub: sentences(restartLine, saved) };
   if (restartLine) return { title: restartLine, sub: saved };
   return { title: count('present') === results.length ? PRESENT : 'No app was updated', sub: saved };
 }
@@ -288,7 +303,7 @@ function saveLine(results: RunApp[], updated: number, restart: boolean): string 
   const why = wordFor(NOT_SAVED, whyNotSaved(results));
   const because = why ? `, because ${why}` : '';
   switch (saveOf(results)) {
-    case 'saved': return `${the} saved`;
+    case 'saved': return restart ? `${the} saved` : `Your save has the new ${updated === 1 ? 'version' : 'versions'}`;
     case 'no_save': return 'Save this computer, and a new one can get the same apps';
     case 'failed': return `${the} not saved${because}`;
     case 'in_part': return `Some new versions were not saved${because}`;
@@ -296,9 +311,6 @@ function saveLine(results: RunApp[], updated: number, restart: boolean): string 
     default: return undefined;
   }
 }
-
-/** The next step after a run: the first group that a press can repeat. Its button is the main one. */
-export const nextGroup = (groups: readonly RunGroup[]): RunGroup | undefined => groups.find(({ repeat }) => repeat);
 
 /** Whether a save by hand helps after the run. */
 export const wantsSave = (run: UpdateRun): boolean => run.phase === 'ended' && needsSave(run.results);
