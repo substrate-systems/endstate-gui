@@ -16,7 +16,7 @@ On Windows the system asks for permission in a window of its own, by default onc
 
 "Update N apps" runs the dry run. It opens a question when there is something to decide on: the system will ask more than once, an app stays as it is, or the engine has a word about an app. "Update N apps" on that page starts the run. With nothing to answer, the page would only ask again what the person just said, so the run starts with the first press. The dry run answers from the computer, so the question opens at once.
 
-`docs/ux-guardrails.md` asks for an explicit command before the computer changes. "Update N apps" is that command. Nothing runs by a preview alone, and a question opens first whenever there is one to answer. This holds for updates only. It is no precedent for a setup, which always shows its plan first.
+`docs/ux-guardrails.md` asks for an explicit command before the computer changes. "Update N apps" is that command. Nothing runs by a preview alone, and a question opens first whenever there is one to answer. This holds for updates only. It is no precedent for a setup, whose first run always follows a plan on the screen.
 
 "Look again" on the question is a new dry run, and it never starts a run. After a dry run that failed, "Try again" is a new press to update: the question opens, or the run starts when there is nothing to answer.
 
@@ -59,7 +59,7 @@ Before this, a look could correct a row. Each such correction had a case in whic
 
 Apps can stay as they are for several reasons in one run. The groups are "Did not get your yes", "Not updated", "Not known", "Not started", "Needed a restart", "Updated" and "Up to date already". Three of them have a button for the rows with `canRetry`: "Ask again", "Try again" and "Update them now".
 
-The preview shows what the engine wrote about an app. The record does not, because the engine writes about the moment: "Example Notes is open." There the words for the `reason` come first, and the sentence of the engine stands only for a reason that the GUI does not know. Without both, the row says that it was not clear why, because every other sentence would be a guess.
+The preview shows what the engine wrote about an app, except for `app_open`: there the app says itself that the program is open now, and what happens when it stays open. The record does not, because the engine writes about the moment: "Example Notes is open." There the words for the `reason` come first, and the sentence of the engine stands only for a reason that the GUI does not know. Without both, the row says that it was not clear why, because every other sentence would be a guess.
 
 An app with a `status` that the GUI does not know is "Not known". "Not updated" could be false for it. In an event, such a word can be a step on the way or an end. The GUI takes it for an end, so that the line does not name an app that is done, and says "The update goes on".
 
@@ -67,7 +67,7 @@ An app with a `status` that the GUI does not know is "Not known". "Not updated" 
 
 Two things look alike and are not. A window of the system that got no yes is `cancelled_by_user`. An installer that was closed or stopped is `installer_closed`, after a yes or without a question. Only the engine can tell them apart. Winget gives one code for both when its installer asks by itself, so the engine then says `closed_or_not_allowed`, and the words name both. Only the engine knows that 1.4 and 1.4.0 are one version. So the GUI compares no texts of versions, and each sentence follows from a word of the engine.
 
-`alsoChanged` has apps that the run did not list. A package manager updates them along, an earlier run could not save them, or they updated themselves. The group is called "Also new in your save". The save is the one thing that all of them share: "changed along with them" would be false for the last two, and "Also changed" could be read as something that Endstate did. An app of a repeat that the list has already stays in its row. The row names the saved version when it is another one.
+`alsoChanged` has apps that the run did not list. A package manager updates them along, an earlier run could not save them, or they updated themselves. The group is called "Also saved", the one thing that all of them share: "changed along with them" would be false for the last two, and "Also changed" could be read as something that Endstate did. An app of a repeat that the list has already stays in its row. The row names the saved version when it is another one.
 
 ### 7. A run makes the look old
 
@@ -119,5 +119,5 @@ The table covers the computers of the model and no others. `docs/ux-language.md`
 
 ## Risks / Trade-offs
 
-- **An older engine has no `install-updates`.** Released engines have it from 2.42.0. With an older one, Manage shows the updates and no button. The fake engine follows the contract, and a test holds it to the parser. Another test reads the engine's own samples.
+- **An older engine has no `install-updates`.** Released engines have it from 2.40.0. With an older one, Manage shows the updates and no button. The fake engine follows the contract, and a test holds it to the parser. Another test reads the engine's own samples.
 - **The person closes the app during a run.** The engine then runs on or ends without an answer. The next look shows which versions are installed.

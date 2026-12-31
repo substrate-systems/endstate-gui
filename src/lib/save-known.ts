@@ -407,10 +407,10 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
   const isCut = gone.length > 0 || answer.unread.length > 0 || notes.some(isLack);
   const rowOf = (loss: Loss) => rows.find((row) => row.key === loss.key && row.kind === 'app');
   // An app whose settings can come with another try has its row on the receipt, so the title does not say it.
-  const isAllInRows = missing.every((loss) => loss.broke && rowOf(loss));
-  // Every app is in it, and some came without their settings. Then the title says just that.
-  const lacks = missing.every((loss) => rowOf(loss)?.settings === 'missing') && `Saved, but ${missing.length} ${missing.length === 1 ? 'app' : 'apps'} without settings`;
-  const title = isCut ? 'Saved, but not everything' : !isAllInRows ? lacks || 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved';
+  const untold = missing.filter((loss) => !(loss.broke && rowOf(loss)));
+  // Every app is in it, and some came without their settings for good. Then the title says just that.
+  const lacks = untold.every((loss) => rowOf(loss)?.settings === 'missing') && `Saved, but ${untold.length} ${untold.length === 1 ? 'app' : 'apps'} without settings`;
+  const title = isCut ? 'Saved, but not everything' : untold.length > 0 ? lacks || 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved';
   const contents = contentsOf(counts, answer.packages);
   const ofApps = [
     ...(counts.apps > 0 && counts.withSettings > 0 ? [`${counts.withSettings} with settings`] : []),

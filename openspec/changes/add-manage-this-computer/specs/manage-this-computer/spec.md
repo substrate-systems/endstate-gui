@@ -252,14 +252,15 @@ A press on an app SHALL open a card with its name, its maker, its version, what 
 
 ### Requirement: Before the first save
 
-Without a save, the screen SHALL show the apps and their updates, and SHALL offer to save this computer. It SHALL NOT speak of changes. "Check once a day" SHALL show only when there is a save and the engine can register the daily check on this computer.
+Without a save, the screen SHALL show the apps and their updates, and SHALL offer to save this computer. It SHALL NOT speak of changes. "Check once a day" SHALL show only when the engine can register the daily check on this computer. Without a save it SHALL be disabled, with the button "Save this computer first".
 
 #### Scenario: No save yet
 
 - **GIVEN** a person without a save
 - **WHEN** the scan has answered
 - **THEN** the screen shows the apps and the button "Save this computer"
-- **AND** it does not show "Check once a day" or a number of changes
+- **AND** it shows no number of changes
+- **AND** "Check once a day" is disabled, with the button "Save this computer first" below it
 
 #### Scenario: Endstate runs from an AppImage
 

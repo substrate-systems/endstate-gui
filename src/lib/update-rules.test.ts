@@ -122,7 +122,7 @@ describe('what the screen may say, for any run', () => {
     always((run) => {
       const there = run.asked.filter((app) => isThere(wordOn(run, app.ref))).length;
       const { title, sub } = heading(run);
-      const said = /(\d+) apps? (?:is|are) updated/.exec(`${title}. ${sub ?? ''}`);
+      const said = /(\d+) apps? (?:was|were) updated/.exec(`${title}. ${sub ?? ''}`);
       return Number(said?.[1] ?? 0) === there;
     });
   });

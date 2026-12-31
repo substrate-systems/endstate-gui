@@ -332,14 +332,14 @@ An app with `newVersionPresent` SHALL be under "Not known", whatever its `reason
 
 ### Requirement: The result names what changed along with the apps
 
-A package manager can update other apps than those of the list. The result SHALL show the apps of `alsoChanged` in a group of their own, "Also new in your save", with both versions. The group SHALL be closed at first when it has more than 3 apps, and a press SHALL open it. These apps SHALL NOT count as updated.
+A package manager can update other apps than those of the list. The result SHALL show the apps of `alsoChanged` in a group of their own, "Also saved", with both versions. The group SHALL be closed at first when it has more than 3 apps, and a press SHALL open it. These apps SHALL NOT count as updated.
 
 #### Scenario: A library comes along
 
 - **GIVEN** an answer with one app `updated` and one app in `alsoChanged`
 - **WHEN** the result opens
 - **THEN** the title says "1 app was updated"
-- **AND** the group "Also new in your save" names the other app with both versions
+- **AND** the group "Also saved" names the other app with both versions
 
 ### Requirement: An app stands in one group of the result
 
@@ -531,7 +531,7 @@ In the walks of that test, other programs SHALL update, install and remove apps 
 
 ### Requirement: Each reason has its own words
 
-Before a run, the screen SHALL show the `message` of the engine for each app that has one. After it, the sentence of the engine can be over, so each `reason` of the contract SHALL have words of its own in the past tense. For a `reason` that the GUI does not know, the result SHALL show the `message`. Without a known reason and without a message, the screen SHALL say only that Endstate gave no reason. `already_current` SHALL be "Up to date already" and no failure.
+Before a run, the screen SHALL show the `message` of the engine for an app that has one, except for `app_open`, which has words of the GUI. After it, that sentence can be over, so each `reason` of the contract SHALL have words of its own in the past tense. For a `reason` that the GUI does not know, the result SHALL show the `message`, and without one, only that Endstate gave no reason. `already_current` SHALL be "Up to date already" and no failure.
 
 #### Scenario: A new word of the engine
 
@@ -542,7 +542,7 @@ Before a run, the screen SHALL show the `message` of the engine for each app tha
 
 - **GIVEN** an app that was open when its turn came, and the `message` "Example Notes is open. Close it and try again."
 - **WHEN** the result opens
-- **THEN** it says "The app was open. Close it and try again"
+- **THEN** it says "It was open. Close it and try again."
 
 ### Requirement: A person can repeat what did not work
 

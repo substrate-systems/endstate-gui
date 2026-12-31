@@ -174,7 +174,7 @@ export function resultGroups({ results, alsoChanged }: Pick<EndedRun, 'results' 
     return { ...group, repeat: repeat && repeatLabel(repeat, apps), apps: apps.map((app) => ({ app, note: joined(note(app, windows), savedNote(app, inPart)), again: mayRepeat(app), openAgain: group.id === 'updated' && !!app.open })) };
   });
   return [...groups, {
-    id: 'also_changed' as const, title: 'Also new in your save', folded: alsoChanged.length > SHORT,
+    id: 'also_changed' as const, title: 'Also saved', folded: alsoChanged.length > SHORT,
     apps: alsoChanged.map((app) => ({ app, note: changeNote(app) })),
   }].filter((group) => group.apps.length > 0);
 }

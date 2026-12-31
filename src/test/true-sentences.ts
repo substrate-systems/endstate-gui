@@ -372,7 +372,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'Not known, {n}', where: ['results_group'], when: 'Nobody knows what became of the apps below it, or a new version was there and the engine did not call them updated', holds: endedBelow('unclear', 'there') },
   { says: 'Not started, {n}', where: ['results_group'], when: 'The engine did not begin with the apps below it', holds: endedBelow('not_started') },
   { says: 'Up to date already, {n}', where: ['results_group'], when: 'The apps below it had the new version before the update', holds: endedBelow('present') },
-  { says: 'Also new in your save, {n}', where: ['results_group'], when: 'The save took in a new version of the apps below it with the run. The person did not choose them, and no other group has them',
+  { says: 'Also saved, {n}', where: ['results_group'], when: 'The save took in a new version of the apps below it with the run. The person did not choose them, and no other group has them',
     holds: (moment, { n }) => n === moment.under!.length && n === moment.world.run!.also?.length && moment.under!.every((app) => moment.world.run!.also!.some((one) => one.app === app) && !rows(moment).some((one) => one.app === app)) },
   { says: 'Updated to {version}', where: ['result'], when: 'The run brought this version', holds: (moment, { version }) => is('updated', 'restart')(moment) && [row(moment).brought, row(moment).seen].includes(version),
     must: (moment) => is('restart')(moment) || (is('updated')(moment) && !row(moment).onlyEvent) },

@@ -27,13 +27,13 @@ The ordering is testable: the callback asserts that the row is not yet in the do
 
 ### Session latch in addition to the persisted flags
 
-The persisted flags only suppress the invitation once the parent has written them *and* re-rendered the child with the new values. "Save another copy" re-enters the save path from inside the already-rendered saved card, which is fast enough that relying on that round trip is a correctness assumption about React scheduling. A `useRef` latch, set at the moment of presentation and never cleared, makes a second presentation impossible within a mount regardless of propagation timing. It is deliberately not reset by `resetKey` or "Scan again".
+The persisted flags only suppress the invitation once the parent has written them *and* re-rendered the child with the new values. "Save another copy" re-enters the save path from inside the already-rendered receipt, which is fast enough that relying on that round trip is a correctness assumption about React scheduling. A `useRef` latch, set at the moment of presentation and never cleared, makes a second presentation impossible within a mount regardless of propagation timing. It is deliberately not reset by `resetKey` or "Scan again".
 
 Symmetrically, the row's *visibility* is driven by that latch rather than by `cloudInvitationShownAt === null` — because the flag becomes non-null the instant the row is shown, so reading it for visibility would hide the row immediately.
 
 ### Eligibility is evaluated once, at save time
 
-Not continuously during render. A capture that was eligible when saved stays presented even if, say, the subscription status refreshes a second later. This avoids a card that appears and vanishes, and keeps the decision auditable to a single point in the code.
+Not continuously during render. A capture that was eligible when saved stays presented even if, say, the subscription status refreshes a second later. This avoids a row that appears and vanishes, and keeps the decision auditable to a single point in the code.
 
 ### Subscriber gate reuses the existing shape
 

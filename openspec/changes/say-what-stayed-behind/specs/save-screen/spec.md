@@ -38,3 +38,8 @@ The title SHALL be one of four: “Saved, but not everything” when something t
 
 - **WHEN** the file has every app, and the settings of one app could not be read just then
 - **THEN** the title says “Saved”, and the app has a row with “Try again”
+
+#### Scenario: One app of each kind
+
+- **WHEN** the settings of one app could not be read just then, and those of another are missing for a reason that stays
+- **THEN** the title says “Saved, but 1 app without settings”, and only the first app has a row with “Try again”

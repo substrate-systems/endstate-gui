@@ -490,7 +490,7 @@ async function walk(seed: number, play?: Play) {
     if (JSON.stringify(names) !== JSON.stringify(expected)) fault(`the list has ${names.join(', ')} and not ${expected.join(', ')}`);
     for (const section of all('section', region)) for (const line of all('li', section)) {
       const [name, note] = all('p', line).map((one) => one.textContent!);
-      judge('result', [note], { app: byName(name) }, !/^Also new in your save/.test(section.getAttribute('aria-label')!));
+      judge('result', [note], { app: byName(name) }, !/^Also saved/.test(section.getAttribute('aria-label')!));
     }
     await press('Icons');
   }

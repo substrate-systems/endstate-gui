@@ -178,7 +178,7 @@ Successful capture may include distinct non-fatal warnings:
 Warnings do not hide captured apps, the produced artifact, or the successful result.
 
 The engine saves some settings files as they are. When the save has files of
-settings, the page of the finished save ends with one quiet line: “Keep the file
+settings, the last of the two small lines on the page of the finished save is: “Keep the file
 private: a password or key in your settings can be in it. Which apps?” The link opens the engine’s own list. Without such files, and with
 only Windows settings, the line is absent. The app has no page that makes a file
 for someone else. A page that does so needs the same line, and says there to look
@@ -1520,7 +1520,7 @@ When an app has a word already and something about it was not checked, the list 
 
 The words are in `src/lib/update-words.ts`. They follow the status of each app in the answer of `install-updates`.
 
-**Picking.** A person can pick any app. The title says "5 apps picked", the line below it "4 of them can be updated", and the button "Update 4".
+**Picking.** A person can pick any app, except one that Endstate has only seen and one that is gone. The title says "5 apps picked", the line below it "4 of them can be updated", and the button "Update 4".
 
 **Before the run.** Endstate asks "Update 12 apps?" when Windows will ask more than once, when an app stays as it is, or when the engine says something about an app. With nothing to answer, the press that chose the apps starts the update. The question shows only the apps of this update, with "8 ask in Windows" and "4 don't ask" below them. The buttons are "Update 12 apps" and "Only the 4 that don't ask". An app that stays, or that the engine has a word about, has a row. The row of an open app says "It is open. Close it, or it stays as it is", with "Look again".
 
@@ -1541,7 +1541,7 @@ The words are in `src/lib/update-words.ts`. They follow the status of each app i
 | `updated`, and the new version was there | | "Updated", with "Updated to 3.2" |
 | `present` | "1 app is up to date already" in the line below the title, or "Up to date already" as the title when all are | "Up to date already" |
 | No answer about the app, or a status that the app does not know | | "Not known", with "It was not clear whether it was updated" |
-| An app of `alsoChanged` | | "Also new in your save", with "3.1 to 3.2". With more than three apps, the group opens with a press. An app that has a row already is not in the group: its row adds "Version 3.3 was saved" when the save has another version than the row |
+| An app of `alsoChanged` | | "Also saved", with "3.1 to 3.2". With more than three apps, the group opens with a press. An app that has a row already is not in the group: its row adds "Version 3.3 was saved" when the save has another version than the row |
 
 In the list, the title of a group has its button. For "Not updated" the button counts: "Try both again", "Try all 3 again",
 or "Try 2 apps again" when it cannot repeat all of them. With several such apps, each of them also has "Try again" beside
@@ -1549,7 +1549,7 @@ its reason.
 
 The results are a record of the run, in the past tense. Nothing that happens later changes them. Only the overview says how the computer is now.
 
-Before the run, the reason is the sentence of the engine. In the results it has words of its own for each `reason` of the contract, in `update-words.ts`, because the sentence of the engine is about a moment that can be over: "Example Notes is open" becomes "It was open. Close it and try again". For a `reason` that the app does not know, the results show the sentence of the engine too. Without one, both say "Endstate gave no reason".
+Before the run, the reason is the sentence of the engine, except for `app_open`: "It is open. Close it, or it stays as it is". In the results it has words of its own for each `reason` of the contract, in `update-words.ts`, because the sentence of the engine is about a moment that can be over: "Example Notes is open" becomes "It was open. Close it and try again". For a `reason` that the app does not know, the results show the sentence of the engine too. Without one, both say "Endstate gave no reason".
 
 | Situation | Words |
 |-----------|-------|
@@ -1859,7 +1859,7 @@ each sentence to it. Change both together.
 | Not known, {n} | Title of a group of results | Nobody knows what became of the apps below it, or a new version was there and the engine did not call them updated |
 | Not started, {n} | Title of a group of results | The engine did not begin with the apps below it |
 | Up to date already, {n} | Title of a group of results | The apps below it had the new version before the update |
-| Also new in your save, {n} | Title of a group of results | The save took in a new version of the apps below it with the run. The person did not choose them, and no other group has them |
+| Also saved, {n} | Title of a group of results | The save took in a new version of the apps below it with the run. The person did not choose them, and no other group has them |
 | Updated to {version} | What became of one app | The run brought this version |
 | Updated | What became of one app | The engine said that it updated the app, and gave no answer that names the version |
 | The restart of the computer was still to come | What became of one app | The update of the app needed a restart |

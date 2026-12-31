@@ -231,7 +231,7 @@ describe('the results', () => {
     const also = (count: number) => Array.from({ length: count }, (_, i): AlsoChanged => ({ key: `also.${i}`, source: 'winget', ref: `also.${i}`, name: `Also ${i}`, from: i ? '1.0' : undefined, to: '1.1' }));
     const group = (count: number) => groupsOf([updated('Paint', 'has')], also(count))[1];
     expect(group(0)).toBeUndefined();
-    expect(notes([group(2)])).toEqual([['Also new in your save', undefined, ['Also 0: 1.1', 'Also 1: 1.0 to 1.1']]]);
+    expect(notes([group(2)])).toEqual([['Also saved', undefined, ['Also 0: 1.1', 'Also 1: 1.0 to 1.1']]]);
     expect(group(3).folded).toBe(false);
     expect(group(4).folded).toBe(true);
   });

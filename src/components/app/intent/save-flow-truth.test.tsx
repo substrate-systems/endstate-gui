@@ -112,6 +112,16 @@ describe('the receipt', () => {
     expect(!!screen.queryByText('Settings of 1 app are missing')).toBe(!canWork);
   });
 
+  it('saved-notes: counts in the title only the app that another try cannot help', async () => {
+    const reasons: Record<string, string> = { 'apps.paint': 'not_readable', 'apps.notes': 'unsafe_location' };
+    await openSave(looks({ configModules: base.configModules!.map((module) => (module.id in reasons ? { ...module, status: 'error', filesCaptured: 0, reason: reasons[module.id] } : module)) }));
+    await saveNow();
+    expect(screen.getByRole('heading', { level: 1, name: 'Saved, but 1 app without settings' })).toBeVisible();
+    expect(screen.queryByTestId('save-whole')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again: Paint' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again: Notes' })).toBeNull();
+  });
+
   it('saved-notes: has one app in sight in a small window, and the others behind a button', async () => {
     const [width, height] = [window.innerWidth, window.innerHeight];
     Object.assign(window, { innerWidth: 800, innerHeight: 600 });

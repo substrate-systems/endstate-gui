@@ -44,7 +44,7 @@
 ## 6. The result as a record
 
 - [x] 6.1 The result is in the past tense and uses only the answers of the run. No look changes a row, a number or the line about the save.
-- [x] 6.2 Words of its own for each `reason` in the result. The sentence of the engine stands in the preview, and in the result only for a reason that the GUI does not know.
+- [x] 6.2 Words of its own for each `reason` in the result. The sentence of the engine stands in the preview, except for `app_open`, and in the result only for a reason that the GUI does not know.
 - [x] 6.3 Without a word of the engine about the save, nobody knows what it has.
 - [x] 6.4 The walks let other programs update apps during a run and while its result is open, and have "Keep it up to date" switched on in a part of them.
 - [x] 6.5 `docs/ux-language.md` says which computers and screens the table covers.
@@ -66,6 +66,6 @@
 - [x] 8.2 `newVersionPresent` is the only sign of a new version without `updated`. No text of a version is compared.
 - [x] 8.3 `version_not_read` and `closed_or_not_allowed` have their own words.
 - [x] 8.4 A test over every pair of `status` and `reason`, and over words that the GUI does not know (`src/lib/update-rules.test.ts`).
-- [x] 8.5 The group "Also new in your save". An app stands in one group only.
+- [x] 8.5 The group "Also saved". An app stands in one group only.
 - [x] 8.6 One sentence for an installer that does not end, on the overview too, and in the past tense in a record. A wait names the app and the time.
 - [x] 8.7 Samples with closed installers and with `newVersionPresent`, in the stand-in and in the walks.

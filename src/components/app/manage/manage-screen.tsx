@@ -128,7 +128,7 @@ const inSearch = (groups: RunGroup[], query: string): RunGroup[] => groups
   .map((group) => ({ ...group, apps: group.apps.filter(({ app }) => app.name.toLowerCase().includes(query.trim().toLowerCase())) }))
   .filter(({ apps }) => apps.length > 0);
 
-/** A person can pick any app, so the line says for how many of them there is an update to start. */
+/** A person can also pick an app without an update, so the line says for how many of them there is an update to start. */
 function pickedLine(picked: number, updates: number): string {
   if (picked === 0) return 'Click the apps to update';
   if (updates === 0) return picked === 1 ? 'There is no update to start for it' : 'There is no update to start for any of them';

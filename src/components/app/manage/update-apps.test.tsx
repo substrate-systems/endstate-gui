@@ -404,7 +404,7 @@ describe('the run', () => {
     expect(rows()).toEqual(['Cedar NotesIt did not get your yes in WindowsAsk again']);
     await press('List');
     // The save takes in the versions of the apps that updated themselves, too.
-    expect(groups()).toEqual(['Did not get your yes, 1', 'Updated, 6', 'Also new in your save, 4']);
+    expect(groups()).toEqual(['Did not get your yes, 1', 'Updated, 6', 'Also saved, 4']);
     expect(onRunning).toHaveBeenLastCalledWith(0);
     // The versions are others now, so the screen looks again behind the results.
     await waitFor(() => expect(commands('scan')).toBe(looks + 1));
@@ -413,7 +413,7 @@ describe('the run', () => {
     await heading('Updating 1 app');
     await step();
     await heading('7 apps were updated');
-    expect(groups()).toEqual(['Updated, 7', 'Also new in your save, 4']);
+    expect(groups()).toEqual(['Updated, 7', 'Also saved, 4']);
     await press('Icons');
     await press('Done');
     // Some apps of this computer have no answer about updates.
@@ -446,7 +446,7 @@ describe('the run', () => {
     await heading('1 app was updated');
     expect(hasButton('Update the other 6 apps')).toBe(true);
     await seeList();
-    expect(groups()).toEqual(['Not started, 6', 'Updated, 1', 'Also new in your save, 4']);
+    expect(groups()).toEqual(['Not started, 6', 'Updated, 1', 'Also saved, 4']);
     await press('Update them now');
     await heading('Updating 6 apps');
   });
@@ -694,7 +694,7 @@ describe('the run', () => {
     await updateAll('7 apps');
     await heading('5 apps were updated');
     await seeList();
-    expect(groups()).toEqual(['Not updated, 2', 'Updated, 5', 'Also new in your save, 4']);
+    expect(groups()).toEqual(['Not updated, 2', 'Updated, 5', 'Also saved, 4']);
     expect(notes()[0]).toMatch(/^Its installer was closed, or permission was not given\. The app was still on version [^ ]+\.$/);
     expect(notes()[1]).toMatch(/^Its installer was closed or stopped\. The app was still on version [^ ]+\.$/);
     expect(hasButton('Ask again')).toBe(false);
@@ -716,7 +716,7 @@ describe('the run', () => {
     await heading('1 app was updated');
     await seeList();
     expect(screen.queryByText('Ada Tool')).not.toBeInTheDocument();
-    const more = screen.getByRole('button', { name: /^Also new in your save, 4/ });
+    const more = screen.getByRole('button', { name: /^Also saved, 4/ });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
@@ -772,7 +772,7 @@ describe('the run', () => {
     await step();
     await heading('6 apps were updated');
     await seeList();
-    expect(groups()).toEqual(['Not known, 1', 'Updated, 6', 'Also new in your save, 4']);
+    expect(groups()).toEqual(['Not known, 1', 'Updated, 6', 'Also saved, 4']);
     expect(notes()[0]).toBe('It was not clear whether it was updated');
   });
 
@@ -782,7 +782,7 @@ describe('the run', () => {
     await updateAll('7 apps');
     await heading('1 app was updated');
     await seeList();
-    expect(groups()).toEqual(['Not updated, 5', 'Updated, 1', 'Up to date already, 1', 'Also new in your save, 4']);
+    expect(groups()).toEqual(['Not updated, 5', 'Updated, 1', 'Up to date already, 1', 'Also saved, 4']);
     expect(new Set(notes()).size).toBe(7);
     expect(notes().filter((note) => note === 'Endstate gave no reason')).toHaveLength(1);
   });

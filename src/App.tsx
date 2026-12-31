@@ -1510,7 +1510,7 @@ function AppContent() {
   // The Settings toggle IS the consent — no extra dialog. `schedule enable` is
   // idempotent on the engine side (schtasks /F), so every preference change
   // simply re-asserts the task with the current config; the engine remains the
-  // single source of truth (its `schedule status` drives the drift chip).
+  // single source of truth (its `schedule status` drives the lines of the start screen).
   // ---------------------------------------------------------------------------
 
   const refreshScheduleStatus = async (): Promise<ScheduleStatusData | null> => {
@@ -1928,7 +1928,7 @@ function AppContent() {
 
       // Scheduled setup checks handshake: dark unless the engine advertises
       // features.schedule.supported. When supported, fetch engine-owned
-      // schedule status (drives the drift chip), and if the user's persisted
+      // schedule status (drives the lines of the start screen), and if the user's persisted
       // preference says enabled, re-assert the task — enable is idempotent
       // (schtasks /F), so this self-heals a deleted task or a moved engine exe.
       const schedSupported = engineSupportsSchedule(capResult.envelope.data);
@@ -1971,7 +1971,7 @@ function AppContent() {
           }
         } catch (err) {
           // Status failures must not block boot; the feature simply shows no
-          // drift chip until the next successful status read.
+          // line on the start screen until the next successful status read.
           console.warn('schedule status failed:', err);
         }
       } else {
