@@ -338,7 +338,7 @@ export const SENTENCES: Sentence[] = [
 
   // An update: the results. They say what the run did, so nothing that happens later can make them false.
   { says: 'Nothing was updated', where: ['results'], when: 'The engine said no before it updated anything', holds: (moment) => moment.world.run!.stage === 'nothing' },
-  { says: '{n} {app is|apps are} updated', where: ['results'], when: 'The run brought a new version to so many of the apps below', holds: (moment, { n }) => n === ended(moment, 'updated').length, must: (moment) => ended(moment, 'updated').length > 0 },
+  { says: '{n} {app was|apps were} updated', where: ['results'], when: 'The run brought a new version to so many of the apps below', holds: (moment, { n }) => n === ended(moment, 'updated').length, must: (moment) => ended(moment, 'updated').length > 0 },
   { says: '{n} {app|apps} did not update', where: ['results'], when: 'No app was updated, and the update of so many did not work, or did not start for a reason', holds: (moment, { n }) => n === ended(moment, 'failed', 'closed').length && ended(moment, 'updated').length === 0,
     must: (moment) => ended(moment, 'failed', 'closed').length > 0 && ended(moment, 'updated', 'unclear', 'there').length === 0 },
   { says: RESTART, where: ['results'], when: 'So many of the updates below needed a restart. Endstate itself closes with the restart', holds: (moment, { n }) => n === ended(moment, 'restart').length, must: (moment) => ended(moment, 'restart').length > 0 },
@@ -346,7 +346,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'Up to date already', where: ['results'], when: 'All of the apps below had the new version before the update', holds: (moment) => ended(moment, 'present').length === rows(moment).length },
   { says: 'The update ended without a clear result', where: ['results'], when: 'Nobody knows what became of an app below, or a new version was there and the engine did not call it updated', holds: (moment) => ended(moment, 'unclear', 'there').length > 0,
     must: (moment) => ended(moment, 'unclear', 'there').length > 0 && ended(moment, 'updated', 'restart').length === 0 },
-  { says: 'Your save has the new {version|versions}', where: ['results'], when: 'At the end of the run, the save had every new version in the list below', holds: (moment, said) => allKept(moment) && ended(moment, 'restart').length === 0 && fits(moment, said),
+  { says: 'The new {version was|versions were} saved', where: ['results'], when: 'At the end of the run, the save had every new version in the list below', holds: (moment, said) => allKept(moment) && ended(moment, 'restart').length === 0 && fits(moment, said),
     must: (moment) => allKept(moment) && allTold(moment) && ended(moment, 'restart').length === 0 },
   { says: 'The other new {version was|versions were} saved', where: ['results'], when: 'As before, and another update below waited for a restart', holds: (moment, said) => allKept(moment) && ended(moment, 'restart').length > 0 && fits(moment, said),
     must: (moment) => allKept(moment) && allTold(moment) && ended(moment, 'restart').length > 0 },

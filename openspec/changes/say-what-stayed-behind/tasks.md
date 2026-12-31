@@ -11,8 +11,8 @@
 
 ## 3. What to move separately
 
-- [x] 3.1 Add the reminder after every real setup of more than one app, and the same list on the Save receipt. Name the settings switch when it stayed off.
-- [x] 3.2 Cover the reminder's scope and the settings label after a try.
+- [x] 3.1 Add the reminder after every real setup of more than one app, and the same list on the Save receipt.
+- [x] 3.2 Cover the reminder's scope.
 
 ## 4. Undo
 

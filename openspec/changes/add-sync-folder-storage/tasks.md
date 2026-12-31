@@ -47,7 +47,7 @@
 
 ## 5. Storage Location UI
 
-- [x] 5.1 Add a dedicated shadcn-based Storage location component outside Engine
+- [x] 5.1 Add the choices of the row "Where they are kept", outside Engine
   Configuration.
 - [x] 5.2 Render **Documents (default)**, annotate OneDrive Known Folder Move, render
   all detected accounts, and keep unavailable/error providers visible with guidance.
@@ -85,7 +85,7 @@ import regression tests; native Windows attribute, locked-final/staging,
 rollback, cleanup, binary-copy, and collision tests; and the typed-destination
 persistence E2E scenario. The E2E scenario was run headlessly with installed
 Edge because this checkout does not have Playwright's Chromium binary. The
-Storage location screenshot was visually inspected.
+screenshot of the choices was visually inspected.
 
 TypeScript checking, Vite production compilation, ESLint, strict OpenSpec
 validation, and Rust formatting pass. The native facade compiles with temporary

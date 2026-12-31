@@ -127,6 +127,7 @@ describe('saving what changed, in the settings', () => {
     renderWithProviders(<SaveChangesRow on={false} busy={false} onChange={onChange} onLook={onLook} />);
     expect(onLook).toHaveBeenCalledOnce();
     expect(row()).not.toBeChecked();
+    expect(row()).toHaveAccessibleDescription('Once a day, in the copy on this computer. Settings only when you save');
     await userEvent.click(row());
     expect(onChange).toHaveBeenCalledWith(true);
   });

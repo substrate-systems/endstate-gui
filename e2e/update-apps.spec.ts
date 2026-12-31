@@ -56,7 +56,7 @@ test('picks two apps and updates them with the keyboard alone', async ({ page })
   await page.getByTestId('intent-manage').press('Enter');
   await expect(page.getByTestId('manage-run-line')).toHaveText('Harbour ChatUpdating');
   await step(page);
-  await expect(title(page)).toHaveText('2 apps are updated');
+  await expect(title(page)).toHaveText('2 apps were updated');
   await page.getByRole('button', { name: 'Done', exact: true }).press('Enter');
   await expect(title(page)).toHaveText('5 apps can be updated');
 });
@@ -82,7 +82,7 @@ for (const [width, height] of [[800, 600], [1152, 752]] as const) {
       await step(page);
       await page.waitForTimeout(50);
     }
-    await expect(title(page)).toHaveText('6 apps are updated');
+    await expect(title(page)).toHaveText('6 apps were updated');
     await fits('Ask again: Cedar Notes');
     await fits('Done');
   });
@@ -109,16 +109,16 @@ test('manage-pick and manage-result: the history gives back what the person had,
   await throughHistory();
   await expect(title(page)).toHaveText('Updating 2 apps');
   await step(page);
-  await expect(title(page)).toHaveText('2 apps are updated');
+  await expect(title(page)).toHaveText('2 apps were updated');
   await throughHistory();
-  await expect(title(page)).toHaveText('2 apps are updated');
+  await expect(title(page)).toHaveText('2 apps were updated');
 });
 
 test('leaves out an app without a known new version, and asks for the restart that is due', async ({ page }) => {
   await start(page, 'one_restart', { scene: 'unread_version', title: '6 apps can be updated' });
   await expect(page.getByRole('button', { name: '1 cannot be updated now' })).toBeVisible();
   await page.getByRole('button', { name: 'Update 6 apps' }).click();
-  await expect(title(page)).toHaveText('5 apps are updated');
+  await expect(title(page)).toHaveText('5 apps were updated');
   await expect(page.getByText('Restart the computer to finish 1 update')).toBeVisible();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(title(page)).toHaveText('Restart the computer to finish 1 update');
@@ -180,7 +180,7 @@ for (const [width, height] of [[800, 600], [1152, 752]] as const) {
     await page.setViewportSize({ width, height });
     await start(page, 'one_restart_seen', { title: '7 apps can be updated' });
     await page.getByRole('button', { name: 'Update 7 apps' }).click();
-    await expect(title(page)).toHaveText('6 apps are updated');
+    await expect(title(page)).toHaveText('6 apps were updated');
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(title(page)).toHaveText('Restart the computer to finish 1 update');
     await page.keyboard.press('Escape');

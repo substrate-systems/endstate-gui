@@ -2,13 +2,19 @@
 
 ### Requirement: The parts follow the engine
 
-"Save them", "Keep them all", "Undo" and "History" SHALL show only when the engine reports `commands.saves`. The panel "Daily check" SHALL show only when `commands.schedule.flags` has `--save-changes`, and then the switch "Check once a day" SHALL be absent. The panel SHALL NOT show before the first save.
+"Save them", "Keep them all", "Undo" and "History" SHALL show only when the engine reports `commands.saves`. The panel "Daily check" SHALL show when `commands.schedule.flags` has `--save-changes`, with the switch "Keep it up to date". With an older engine that can set up a daily run here, it SHALL have the switch "Check once a day" in its place. Before the first save, the switch SHALL be disabled, and the panel SHALL have the button "Save this computer first".
 
 #### Scenario: An older engine
 
 - **GIVEN** an engine without `commands.saves`
 - **WHEN** a person opens Manage
 - **THEN** the screen says how many changes there are, and nothing about whether they are in the save
+
+#### Scenario: An engine that only compares
+
+- **GIVEN** an engine with `schedule` and without `--save-changes`
+- **WHEN** a person opens "Daily check"
+- **THEN** the panel has the switch "Check once a day"
 
 ### Requirement: The screen says where the changes are
 
@@ -51,13 +57,13 @@ The engine keeps its saves on this computer alone. When the newest save is newer
 #### Scenario: The history no longer has the file
 
 - **GIVEN** so many saves after the file that the history begins later
-- **WHEN** the person opens Manage
+- **WHEN** the person opens "Daily check"
 - **THEN** the line ends with "since your last file."
 
 #### Scenario: The file is as new
 
 - **GIVEN** a newest save that the person made to a file
-- **WHEN** the person opens Manage
+- **WHEN** the person opens "Daily check"
 - **THEN** no line speaks of the file
 
 ### Requirement: A person saves the changes with one press
@@ -88,7 +94,7 @@ While the engine changes the save, and until the look after it has an answer, th
 
 ### Requirement: One switch decides about the automatic save
 
-The panel "Daily check" and the receipt of a save SHALL have the same switch, "Keep it up to date". Both SHALL say that settings are saved only when the person saves. The state SHALL come from `schedule status`. An unknown state SHALL disable the switch and SHALL NOT show as off without a word. The panel SHALL say when the daily run is not set up, with the remedy of the engine, and when it runs once a week.
+The panel "Daily check", the settings and the receipt of a save SHALL have the same switch, "Keep it up to date". The state SHALL come from `schedule status`. An unknown state SHALL disable the switch and SHALL NOT show as off without a word. The receipt SHALL then have no switch. The panel SHALL say when the daily run is not set up, with the remedy of the engine, and when it runs once a week.
 
 #### Scenario: Turn it on
 
@@ -106,6 +112,27 @@ The panel "Daily check" and the receipt of a save SHALL have the same switch, "K
 - **GIVEN** a computer whose save was made with an older Endstate
 - **WHEN** a person opens the panel
 - **THEN** the switch is disabled, and a button leads to a new save
+
+### Requirement: The switch says what it keeps up to date
+
+The engine adds only to its own copy on this computer, and no file of the person changes. The line below the switch SHALL say that it is the copy on this computer. On the receipt it SHALL say that the file stays as it is. In the panel and the settings it SHALL say that settings are saved only when the person saves. It SHALL say "Once a day" only when the daily run is there or the switch can set it up. On Windows the panel SHALL say that new apps are added when Manage opens.
+
+#### Scenario: Below a file
+
+- **GIVEN** a save that the person just made to a file
+- **WHEN** the receipt shows the switch
+- **THEN** its line says "Once a day, in the copy on this computer. This file stays as it is"
+
+#### Scenario: On Windows
+
+- **WHEN** a person opens the panel on Windows
+- **THEN** the line ends with "New apps are added when you open this screen"
+
+#### Scenario: No daily run
+
+- **GIVEN** an AppImage, or a daily run that belongs to another account
+- **WHEN** the switch shows
+- **THEN** its line does not say "Once a day"
 
 ### Requirement: A failed automatic save is told
 

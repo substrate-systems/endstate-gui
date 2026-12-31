@@ -129,7 +129,7 @@ test.describe('post-capture cloud invitation', () => {
     const invitation = page.getByTestId(INVITATION);
     await expect(invitation).toBeVisible();
     await expect(invitation).toContainText('Keep an encrypted copy in Endstate Cloud');
-    await expect(invitation).toContainText('It is then there on any computer where you sign in');
+    await expect(invitation).toContainText('With an account, it is on any computer where you sign in');
     // Never a price — the GUI has no reliable price source.
     await expect(invitation).not.toContainText('€');
 

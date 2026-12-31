@@ -41,7 +41,7 @@ Two commands for each save were the other way. They ask the package managers twi
 
 The engine has no command that stops a look, and the app has no stop that is proven safe. So the app drops the answer of a look that the person left, and the look ends by itself. The next save opens at once with its apps, and its look waits for that end, because two looks at one time get into each other's way at the package managers. What the engine still says about the first save does not show on the second.
 
-"About this save" works beside a look. A copy that goes online only reads the file. When the person says yes to deleting the save, the app leaves the look before the file goes.
+The button "About" beside a save works while a look that the person left still ends. A copy that goes online only reads the file. When the person says yes to deleting the save, the app leaves the look before the file goes.
 
 ### Packing
 

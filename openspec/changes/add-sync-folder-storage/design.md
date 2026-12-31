@@ -218,7 +218,7 @@ copies follow the same availability and validation rules as any other candidate.
 
 ### 9. Present storage separately from engine configuration
 
-The Settings page gains a **Storage location** card. It contains:
+The Settings page has the row **Where they are kept** in the box of the saves. **Change** opens the choices below it:
 
 - **Documents (default)**, annotated when the resolved directory is synced by
   OneDrive.
@@ -275,7 +275,7 @@ destinations only determine where local setup artifacts are read and written.
 3. Route directory resolution through the typed destination.
 4. Add provider discovery, file-availability, and transactional-save tests.
 5. Update profile discovery to preserve online-only and conflict-copy entries.
-6. Add the Storage location component and integrate it into Settings.
+6. Add the row "Where they are kept" with its choices to Settings.
 7. Update the legacy illustrative state spec and persistence fixtures.
 8. Roll back by reverting the change; migrated destinations retain the original path
    and can be mechanically represented by the legacy string if required.

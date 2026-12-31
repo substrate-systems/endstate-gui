@@ -4,7 +4,8 @@ import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { Button } from '@/components/ui/button';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { KEEP_SAVE_SWITCH, KEPT_BY_ITSELF } from '@/lib/manage-names';
+import { KEEP_SAVE_SWITCH } from '@/lib/manage-names';
+import { keepsWhat } from '@/lib/save-words';
 import { openExternal } from '@/lib/tauri-bridge';
 import { cn } from '@/lib/utils';
 import { isLack, NOT_IN_A_SAVE, type KnownSave, type Loss } from '@/lib/save-known';
@@ -104,7 +105,7 @@ const OnlineCopyRow = ({ copy }: { copy: OnlineCopy }) => (
 );
 
 const Invitation = ({ onOpen, onClose }: { onOpen: () => void; onClose: () => void }) => (
-  <CloudRow role="status" aria-live="polite" data-testid="save-flow-cloud-invitation" name="Keep an encrypted copy in Endstate Cloud" says="It is then there on any computer where you sign in">
+  <CloudRow role="status" aria-live="polite" data-testid="save-flow-cloud-invitation" name="Keep an encrypted copy in Endstate Cloud" says="With an account, it is on any computer where you sign in">
     <WorkingButton working={false} onClick={onOpen}>Open Endstate Cloud</WorkingButton>
     <Button variant="ghost" size="icon" aria-label="Dismiss Endstate Cloud invitation" className="h-9 w-9 shrink-0 rounded-full text-muted-foreground" onClick={onClose}><X className="h-4 w-4" aria-hidden="true" /></Button>
   </CloudRow>
@@ -189,7 +190,7 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, dailySave, 
       {backup && <OnlineCopyRow copy={backup} />}
       {invitation && <Invitation {...invitation} />}
       {dailySave && dailySave.on !== null && (
-        <SwitchBox title={KEEP_SAVE_SWITCH} says={KEPT_BY_ITSELF} on={dailySave.on} busy={dailySave.busy} onChange={dailySave.onChange} className={ARRIVES_LATE} />
+        <SwitchBox title={KEEP_SAVE_SWITCH} says={keepsWhat(dailySave, 'file')} on={dailySave.on} busy={dailySave.busy} onChange={dailySave.onChange} className={ARRIVES_LATE} />
       )}
       <StepButtons
         low={<>

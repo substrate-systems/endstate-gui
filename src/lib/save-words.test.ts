@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SaveChange, SaveEntry } from './saves-answer';
-import { changeNote, dailyLine, entryNote, entryTitle, goingBack, keptLines, notReadLines, onlyHereLine, stepLine, stepProblem, when } from './save-words';
+import { changeNote, dailyLine, entryNote, entryTitle, goingBack, keepsWhat, keptLines, notReadLines, onlyHereLine, stepLine, stepProblem, when } from './save-words';
 
 const NOW = new Date('2031-05-20T12:00:00Z');
 const change = (key: string): SaveChange => ({ key, name: key, change: 'new' });
@@ -63,6 +63,32 @@ describe('the daily run', () => {
     expect(dailyLine(true, { registered: true, interval: 'daily' })).toBeNull();
     expect(dailyLine(false, { registered: false })).toBeNull();
     expect(dailyLine(true, undefined)).toBeNull();
+  });
+
+  it('says of the switch which copy it changes, and that a file of the person stays', () => {
+    const daily = { registered: true, interval: 'daily' } as const;
+    expect(keepsWhat({ on: true, daily }, 'file')).toBe('Once a day, in the copy on this computer. This file stays as it is');
+    expect(keepsWhat({ on: true, daily }, 'settings', true)).toBe('Once a day, in the copy on this computer. Settings only when you save');
+    expect(keepsWhat({ on: true, daily }, 'panel')).toBe('Once a day, in the copy on this computer. Settings only when you save');
+    expect(keepsWhat({ on: true, daily }, 'panel', true)).toMatch(/\. New apps are added when you open this screen$/);
+  });
+
+  it.each([
+    ['a daily run', true, { registered: true, interval: 'daily' }, true],
+    ['a switch that is off', false, undefined, true],
+    ['a switch that sets the daily run up', false, { registered: false }, true],
+    ['the same with its reason', false, { registered: false, reason: 'NOT_REGISTERED' }, true],
+    ['a state that nobody knows', null, undefined, true],
+    ['a weekly run', true, { registered: true, interval: 'weekly' }, false],
+    ['a weekly run and a switch that is off', false, { registered: true, interval: 'weekly' }, false],
+    ['no daily run', true, { registered: false, reason: 'NOT_REGISTERED' }, false],
+    ['an AppImage', false, { registered: false, reason: 'EPHEMERAL_EXECUTABLE' }, false],
+    ['a run of another account', false, { registered: false, reason: 'OTHER_ACCOUNT' }, false],
+    ['a run that nobody could find out', true, { reason: 'NOT_KNOWN' }, false],
+  ] as const)('says "once a day" only when a daily run is there or can come: %s', (_, on, daily, says) => {
+    for (const where of ['file', 'settings', 'panel'] as const) {
+      expect(keepsWhat({ on, daily }, where)).toMatch(says ? /^Once a day, in the copy on this computer\. / : /^In the copy on this computer\. /);
+    }
   });
 
   it('never says "once a day" for a weekly run', () => expect(dailyLine(true, { registered: true, interval: 'weekly' })?.text).toBe('It runs once a week'));

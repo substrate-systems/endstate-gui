@@ -175,27 +175,27 @@ describe('the results', () => {
   });
 
   it.each<[string, string | undefined, boolean, UpdateRun]>([
-    ['2 apps are updated', 'Your save has the new versions', false, ended([updated('a', 'has'), updated('b', 'has')])],
-    ['1 app is updated', 'Save this computer, and a new one can get the same apps', true, ended([updated('a', 'no_save')])],
-    ['1 app is updated', 'Your save has the new version', false, ended([updated('a', 'has')])],
-    ['1 app is updated', 'The new version was not saved', true, ended([updated('a', 'lacks')])],
-    ['2 apps are updated', 'The new versions were not saved', true, ended([updated('a', 'lacks'), updated('b', 'lacks')])],
-    ['2 apps are updated', 'Some new versions were not saved', true, ended([updated('a', 'lacks'), updated('b', 'has')])],
-    ['1 app is updated', 'It was not clear whether all new versions were saved', true, ended([updated('a')])],
+    ['2 apps were updated', 'The new versions were saved', false, ended([updated('a', 'has'), updated('b', 'has')])],
+    ['1 app was updated', 'Save this computer, and a new one can get the same apps', true, ended([updated('a', 'no_save')])],
+    ['1 app was updated', 'The new version was saved', false, ended([updated('a', 'has')])],
+    ['1 app was updated', 'The new version was not saved', true, ended([updated('a', 'lacks')])],
+    ['2 apps were updated', 'The new versions were not saved', true, ended([updated('a', 'lacks'), updated('b', 'lacks')])],
+    ['2 apps were updated', 'Some new versions were not saved', true, ended([updated('a', 'lacks'), updated('b', 'has')])],
+    ['1 app was updated', 'It was not clear whether all new versions were saved', true, ended([updated('a')])],
     // The engine saved, and left the app out as the person wants it.
-    ['1 app is updated', 'The new version was not saved', false, ended([updated('a', 'left_out')])],
+    ['1 app was updated', 'The new version was not saved', false, ended([updated('a', 'left_out')])],
     ['1 app did not update', undefined, false, ended([app('a', { status: 'failed' })])],
-    ['1 app is updated', 'Your save has the new version', false, ended([updated('a', 'has'), app('b', { status: 'failed' }), app('c', { status: 'failed' })])],
+    ['1 app was updated', 'The new version was saved', false, ended([updated('a', 'has'), app('b', { status: 'failed' }), app('c', { status: 'failed' })])],
     ['No app was updated', undefined, false, ended([app('a', { status: 'present' }), app('b', { status: 'not_started' })])],
-    ['1 app is updated', 'Restart the computer to finish 1 update. The other new version was saved.', false, ended([updated('a', 'has'), waiting('b')])],
+    ['1 app was updated', 'Restart the computer to finish 1 update. The other new version was saved.', false, ended([updated('a', 'has'), waiting('b')])],
     ['Restart the computer to finish 1 update', undefined, false, ended([waiting('a'), app('b', { status: 'present' })])],
     ['Restart the computer to finish 2 updates', undefined, false, ended([waiting('a'), waiting('b')])],
     ['Up to date already', undefined, false, ended([app('a', { status: 'present' })])],
-    ['The update ended without a clear result', '1 app is updated. Your save has the new version.', false, ended([updated('a', 'has'), app('b', { status: 'unknown', ...SAVE.has })], { problem: { message: 'The engine gave no answer.' } })],
+    ['The update ended without a clear result', '1 app was updated. The new version was saved.', false, ended([updated('a', 'has'), app('b', { status: 'unknown', ...SAVE.has })], { problem: { message: 'The engine gave no answer.' } })],
     ['The update ended without a clear result', undefined, false, ended([app('b', { status: 'unknown' })])],
     ['Restart the computer to finish 1 update', undefined, false, ended([app('b', { status: 'unknown' }), waiting('a')])],
     // The answer is there and leaves one app out.
-    ['1 app is updated', 'It was not clear whether all new versions were saved', true, ended([updated('a', 'has'), app('b', { status: 'unknown', onlyEvent: true })])],
+    ['1 app was updated', 'It was not clear whether all new versions were saved', true, ended([updated('a', 'has'), app('b', { status: 'unknown', onlyEvent: true })])],
   ])('%s, %s', (title, sub, save, run) => {
     expect(runHeading(run, true)).toEqual({ title, sub });
     expect(wantsSave(run)).toBe(save);

@@ -19,7 +19,7 @@ A press on an app SHALL open a card with its name, its maker, its version, what 
 
 - **GIVEN** an app with an update and an engine with `commands.install-updates`
 - **WHEN** the person presses "Update it"
-- **THEN** the list before the run opens for this app only
+- **THEN** the run starts for this app only, or its question opens when there is something to answer
 
 ### Requirement: Apps as icons and as a list
 

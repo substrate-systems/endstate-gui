@@ -9,8 +9,8 @@ import { GoButton, SideButton } from '@/components/app/board/parts';
 import { Question } from '@/components/app/board/question';
 import type { SaveSwitch } from '@/components/app/manage/daily-panel';
 import { Input } from '@/components/ui/input';
-import { DAILY_CHECK_SWITCH, KEEP_SAVE_SWITCH, KEPT_BY_ITSELF } from '@/lib/manage-names';
-import { dailyLine } from '@/lib/save-words';
+import { DAILY_CHECK_SWITCH, KEEP_SAVE_SWITCH } from '@/lib/manage-names';
+import { dailyLine, keepsWhat } from '@/lib/save-words';
 import type { ScheduleRegistrationBlock } from '@/lib/schedule-bridge';
 import { RowButton, SettingRow, SwitchRow } from './setting-rows';
 
@@ -22,7 +22,7 @@ export function SaveChangesRow({ on, busy, onChange, daily, onLook }: SaveSwitch
   const line = on === null ? { text: 'Endstate could not read whether this is on', warn: false } : dailyLine(on, daily);
   return (
     <>
-      <SwitchRow title={KEEP_SAVE_SWITCH} says={KEPT_BY_ITSELF} on={on === true} disabled={busy || on === null} onChange={onChange} />
+      <SwitchRow title={KEEP_SAVE_SWITCH} says={keepsWhat({ on, daily }, 'settings')} on={on === true} disabled={busy || on === null} onChange={onChange} />
       {line && <p role="status" className={`!border-t-0 pb-3 text-[13.5px] leading-snug ${line.warn ? 'text-status-warning' : 'text-muted-foreground'}`}>{line.text}</p>}
     </>
   );

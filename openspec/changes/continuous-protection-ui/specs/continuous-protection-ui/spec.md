@@ -1,18 +1,18 @@
 # Scheduled Setup Checks UI
 
-GUI surface for the engine's scheduled drift check (`endstate schedule` family): a capability-gated Settings card that registers/removes the daily check, persisted preferences with launch-time self-heal, and a drift chip on the landing screen driven exclusively by engine-reported status. The GUI performs no drift computation of its own (CLI is source of truth).
+GUI surface for the engine's scheduled drift check (`endstate schedule` family): a capability-gated Settings card that registers/removes the daily check, persisted preferences with launch-time self-heal, and lines on the start screen driven exclusively by engine-reported status. The GUI performs no drift computation of its own (CLI is source of truth).
 
 ## ADDED Requirements
 
 ### Requirement: Feature is dark without the engine capability
-The GUI SHALL render no Scheduled setup checks surface (no row in Settings, no drift chip, no schedule commands issued) unless the engine capabilities advertise `features.schedule.supported === true`.
+The GUI SHALL render no Scheduled setup checks surface (no row in Settings, no line of the daily check, no schedule commands issued) unless the engine capabilities advertise `features.schedule.supported === true`.
 
 #### Scenario: Bundled engine predates the schedule feature
 - **GIVEN** a capabilities envelope without `features.schedule` (engine ≤ 2.21)
 - **WHEN** the app boots
 - **THEN** the Settings page shows no row "Check once a day"
 - **AND** no `schedule` subcommand is ever invoked
-- **AND** the landing screen shows no drift chip
+- **AND** the landing screen shows no line of the daily check
 
 #### Scenario: Capability probe defaults safe
 - **WHEN** capabilities are null, missing `features`, or `features.schedule.supported` is false
@@ -90,34 +90,33 @@ When `pendingUpload.lastOutcome` is `upload_uncertain` and `artifactSha256` is p
 - **WHEN** the user opens the discard control but cancels confirmation
 - **THEN** no discard command is invoked
 
-### Requirement: Scheduled status chip renders engine truth only
-The landing screen's "Save this computer" card SHALL render at most one chip derived purely from `schedule status`. Additive `lastRun.status: "running"` SHALL render the calm non-green `Setup check in progress` state before all prior drift and upload truth, so a crashed or in-progress run cannot leave a previous healthy result visible. `completed` SHALL continue through normal drift/upload mapping; `failed` SHALL render `Drift check failing` even if error details are absent. An unknown non-empty status SHALL use the same fail-closed in-progress state; absent status remains compatible with older engines. Drift renders an amber "N apps drifted since your snapshot" chip (pluralised, count = `verify.summary.fail`); a hard last-run error renders a muted "Drift check failing" chip. When `pendingUpload` is present, `pending: true` renders `Upload pending`, `lastOutcome: "auth_required"` renders `Sign in to upload your save`, `lastOutcome: "subscription_required"` renders an actionable subscription restriction, `lastOutcome: "setup_required"` tells a managed active user to open Endstate Cloud and save the first Cloud version (with neutral provider wording elsewhere), `lastOutcome: "upload_uncertain"` says the service may have accepted the version and automatic retry is paused to avoid duplicates, `lastOutcome: "error"` renders `Upload failed`, and `lastOutcome: "offline"` renders `Offline — local version saved; Cloud upload will retry`. `setup_required` and `upload_uncertain` SHALL take precedence over a retained verify drift count because they describe the terminal result of the capture triggered by that drift. If `pendingUpload` is absent (an older engine), the card renders `Saved locally only`; unknown upload state SHALL NOT be represented as healthy or current. Drift SHALL otherwise take precedence over the failing chip and over the session "Ready to look at" chip. A disabled schedule SHALL render nothing even when a stale last-run is retained.
+### Requirement: The start screen says what the daily check found
+The start screen SHALL say what `schedule status` reports of the last daily run, and nothing of its own. The check, what it found, what it could not save and the upload SHALL each have their own line below the doors, and none SHALL hide another. A run that goes on, and a status that the GUI does not know, SHALL show only that the check is running. An unknown state of the upload SHALL NOT show as healthy. Without a daily run that is on, there SHALL be no line. `docs/ux-language.md` has the words.
 
 #### Scenario: Never run
 - **WHEN** `schedule status` reports `lastRun: null`
-- **THEN** no drift chip is shown
+- **THEN** there is no line
 
 #### Scenario: Clean run
-- **WHEN** the last run reports `verify.summary.fail === 0`, no error, and `pendingUpload.pending === false` with a successful/skipped outcome
-- **THEN** no drift chip is shown
+- **WHEN** the last run reports `verify.summary.fail === 0`, no error, and `pendingUpload.pending === false` with a successful or skipped outcome
+- **THEN** there is no line
 
 #### Scenario: Older engine has no upload truth
-- **WHEN** an enabled schedule status has a last run but omits `pendingUpload`
-- **THEN** the card reads "Saved locally only"
-- **AND** it does not call the setup current or healthy
+- **WHEN** the automatic upload is on and the last run omits `pendingUpload`
+- **THEN** a line says "Saved locally only"
 
 #### Scenario: Pending upload requires attention
 - **WHEN** `pendingUpload.pending === true`
-- **THEN** the card reads "Upload pending"
-- **AND** `auth_required`, `setup_required`, `upload_uncertain`, and `error` outcomes render their distinct, actionable states rather than generic `Upload pending`
+- **THEN** a line says "Upload pending"
+- **AND** `auth_required`, `subscription_required`, `setup_required`, `upload_uncertain`, `offline` and `error` have their own words instead
 
-#### Scenario: Drift found
+#### Scenario: Changes found
 - **WHEN** the last run reports `verify.summary.fail === 3`
-- **THEN** an amber chip reads "3 apps drifted since your snapshot"
+- **THEN** a line says "The daily check found 3 changes"
 
 #### Scenario: Last run failed
 - **WHEN** the last run carries a `lastRun.error`
-- **THEN** a muted chip reads "Drift check failing"
+- **THEN** a line says "The daily check did not finish"
 
 ### Requirement: Preferences persist like other settings
 The GUI SHALL persist `scheduleEnabled` (default false), `scheduleTime` (default "09:00"), `scheduleAutoPush` (default false), and `scheduleManifestPath` (default null) in the app settings store, defaulting safely for settings blobs written by older builds.

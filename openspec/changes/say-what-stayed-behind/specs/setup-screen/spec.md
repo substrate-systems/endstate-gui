@@ -26,7 +26,7 @@ The setup preview and result SHALL show which apps are replacements and which co
 
 ### Requirement: The result says what a person needs to move separately
 
-After every real setup of more than one app, wherever its save came from, the result SHALL say above its buttons that a save has no documents, photos, mail and browser passwords. It SHALL stand together with the words of the way back, and no fade or button SHALL cover a part of it.
+After every real setup of more than one app, wherever its save came from, the result SHALL say above its buttons that a save has no documents, photos, mail, browser bookmarks, browser passwords and app licences, and that the person copies them before they erase the old computer. It SHALL stand together with the words of the way back, and no fade or button SHALL cover a part of it.
 
 #### Scenario: A save from another computer
 

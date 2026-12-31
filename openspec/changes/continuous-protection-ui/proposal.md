@@ -1,6 +1,6 @@
 ## Why
 
-The engine now ships a `schedule` command family (scheduled drift check via Windows Task Scheduler; engine OpenSpec change `scheduled-drift-check`, contract section "Command: schedule"). The GUI needs the consumer half — "Scheduled setup checks": a Settings toggle that registers the daily check, launch-time status wiring, and a drift chip on the landing screen — while staying a thin presentation layer (no drift logic client-side) and remaining completely dark against engines that predate the feature (bundled ≤ 2.21).
+The engine now ships a `schedule` command family (scheduled drift check via Windows Task Scheduler; engine OpenSpec change `scheduled-drift-check`, contract section "Command: schedule"). The GUI needs the consumer half — "Scheduled setup checks": a Settings toggle that registers the daily check, launch-time status wiring, and lines of the daily check on the start screen — while staying a thin presentation layer (no drift logic client-side) and remaining completely dark against engines that predate the feature (bundled ≤ 2.21).
 
 ## What Changes
 
@@ -15,7 +15,7 @@ The engine now ships a `schedule` command family (scheduled drift check via Wind
 
 ### New Capabilities
 
-- `continuous-protection-ui`: GUI surface for the engine's scheduled drift check — capability-gated Settings card, persisted preferences with launch self-heal, and engine-status-driven drift chip.
+- `continuous-protection-ui`: GUI surface for the engine's scheduled drift check — capability-gated Settings card, persisted preferences with launch self-heal, and the lines of the daily check on the start screen.
 
 ### Modified Capabilities
 
@@ -27,6 +27,6 @@ _(none — additive; existing surfaces unchanged when the engine lacks `features
 - `src/settings.ts` — Modified: four persisted schedule fields
 - `src/lib/schedule-bridge.ts` — New: bridge, probes, drift mapping (+ tests)
 - `src/components/app/settings/continuous-protection-setting.tsx` — New: settings control (+ tests)
-- `src/components/app/intent/intent-landing.tsx` — Modified: drift chip slot (+ tests)
+- `src/components/app/intent/intent-landing.tsx` — Modified: the lines of the daily check (+ tests)
 - `src/App.tsx` — Modified: state, handshake/self-heal, handlers, settings card, chip wiring, save-to-file baseline recording
 - Existing test fixtures constructing full `AppSettings` literals — Modified: new fields with defaults

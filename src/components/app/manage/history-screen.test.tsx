@@ -175,7 +175,7 @@ describe('the history', () => {
     const { onSave } = open('first');
     await heading(1, 'Nothing has changed yet');
     expect(screen.queryByRole('navigation')).toBeNull();
-    expect(screen.getByText('Every change Endstate makes is kept here')).toBeVisible();
+    expect(screen.getByText('What Endstate saves and sets up shows here')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Set up this computer' }), 'nobody around it can set up').toBeNull();
     await press('Save this computer');
     expect(onSave).toHaveBeenCalledOnce();

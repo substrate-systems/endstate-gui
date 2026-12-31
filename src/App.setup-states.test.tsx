@@ -292,7 +292,7 @@ describe('the run and its end', () => {
     expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
     expect(screen.queryByText(/settings stayed/i)).toBeNull();
     // One line, with what stays and what no save brings.
-    expect(screen.getByText('Not in a save: documents, photos, mail and browser passwords').parentElement).toHaveTextContent(/^The apps stay, and you can remove them in the Windows settings\. Not in a save: documents, photos, mail and browser passwords$/);
+    expect(screen.getByText(/^Not in a save: /).parentElement).toHaveTextContent(/^The apps stay, and you can remove them in the Windows settings\. Not in a save: documents, photos, mail, browser bookmarks, browser passwords and app licences\. Copy them before you erase the old computer$/);
   });
 
   it('setup-left-for-you: has a row for the app that failed, and the licences behind the main button', async () => {

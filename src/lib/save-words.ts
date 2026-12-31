@@ -70,6 +70,23 @@ export function dailyLine(on: boolean, daily: ScheduleDailyRun | undefined): { t
   return { text: [why, ON_SCREEN, adviceText(daily.remedy) ?? next].filter(Boolean).join(' '), warn: true };
 }
 
+/** Turning the switch on sets the daily run up, so a run that is only not there yet counts. */
+const runsDaily = (on: boolean | null, daily: ScheduleDailyRun | undefined): boolean =>
+  daily?.registered ? daily.interval !== 'weekly' : !daily || (!on && (daily.reason ?? 'NOT_REGISTERED') === 'NOT_REGISTERED');
+
+/**
+ * What "Keep it up to date" does. The engine writes only its own copy, so no file of the person changes. A person can
+ * erase the computer on the word of this line. `where`: on the receipt the switch stands below a file.
+ */
+export function keepsWhat({ on, daily }: { on: boolean | null; daily?: ScheduleDailyRun }, where: 'file' | 'settings' | 'panel', windows = false): string {
+  return [
+    runsDaily(on, daily) ? 'Once a day, in the copy on this computer' : 'In the copy on this computer',
+    where === 'file' ? 'This file stays as it is' : 'Settings only when you save',
+    // The daily run cannot tell there which program is an app that the person added.
+    where === 'panel' && windows && 'New apps are added when you open this screen',
+  ].filter(Boolean).join('. ');
+}
+
 /** What a save by hand could not read, one sentence for each thing. */
 export function notReadLines({ sources, apps, settings, notKept }: NotRead): string[] {
   const lines: string[] = [];

@@ -12,7 +12,7 @@ The engine gains the command `install-updates`. It updates exactly the apps that
 - Show the result for each app. After a no, the button "Ask again" repeats only the apps that got a no.
 - Hide all of this when the engine does not report `commands.install-updates`.
 
-**Not in this change:** the panel "Daily check", the history of saves, "Undo" and "Save them". They follow when the engine's contract for them is fixed. Removing an app, staying on a version and adding an app follow too, so an app without an update cannot be picked.
+**Not in this change:** the panel "Daily check", the history of saves, "Undo" and "Save them". They follow when the engine's contract for them is fixed. Removing an app, staying on a version and adding an app follow too. A person can pick an app without an update, and the button does not count it.
 
 ## Capabilities
 

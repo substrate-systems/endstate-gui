@@ -125,7 +125,7 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
       <div ref={root} onKeyDown={onKeyDown} data-testid="history-screen" className="flex min-h-full flex-col justify-center px-6 py-10">
         {page === 'empty' ? (
           <>
-            <StepHeading step="history-empty" sub="Every change Endstate makes is kept here">Nothing has changed yet</StepHeading>
+            <StepHeading step="history-empty" sub="What Endstate saves and sets up shows here">Nothing has changed yet</StepHeading>
             <StepButtons className="mt-7 lg:mt-[30px]">
               {around && <UndoButton onClick={around.onSetUp}>Set up this computer</UndoButton>}
               <SideButton onClick={onSave}>Save this computer</SideButton>

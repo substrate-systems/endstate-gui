@@ -16,7 +16,7 @@ The GUI SHALL show the buttons to update only when the engine reports `commands.
 
 ### Requirement: A person chooses what to update
 
-The screen SHALL offer to update all apps with an update, some of them, or one. Each button SHALL show how many apps it updates. A person SHALL be able to pick any app, and the screen SHALL say for how many of them there is an update to start. The button SHALL count only these.
+The screen SHALL offer to update all apps with an update, some of them, or one. Each button SHALL show how many apps it updates. A person SHALL be able to pick any app of this computer. An app that Endstate has only seen, and one that is gone, cannot be picked. The screen SHALL say for how many of them there is an update to start. The button SHALL count only these.
 
 #### Scenario: All apps
 
@@ -37,7 +37,7 @@ The screen SHALL offer to update all apps with an update, some of them, or one. 
 
 ### Requirement: An update that nobody can start is named
 
-An update with a `reason` in the answer of `updates` SHALL have no button, no tick and no place in the number of updates. The app SHALL say why: for `new_version_unknown`, that Endstate could not read the new version. A `reason` that the GUI does not know SHALL get a general sentence. A number below the apps SHALL say how many there are, and a press on it SHALL show only them.
+An update with a `reason` in the answer of `updates` SHALL have no button and no place in the number of updates, also when its app is picked. The app SHALL say why: for `new_version_unknown`, that Endstate could not read the new version. A `reason` that the GUI does not know SHALL get a general sentence. A number below the apps SHALL say how many there are, and a press on it SHALL show only them.
 
 #### Scenario: One update without a known version
 
@@ -75,6 +75,18 @@ A press on an update button SHALL run `install-updates` with `--dry-run`. The GU
 - **THEN** a row says that the app is open and stays as it is
 - **AND** "Look again" asks the engine once more, and starts nothing
 
+#### Scenario: The preview fails
+
+- **GIVEN** a dry run that fails
+- **WHEN** the person presses "Try again"
+- **THEN** this counts as a new press to update: the question opens, or the run starts when there is nothing to answer
+
+#### Scenario: The words for an open app
+
+- **GIVEN** an app with `app_open` in the dry run
+- **WHEN** the question opens
+- **THEN** its row has the words of the GUI, "It is open. Close it, or it stays as it is", and not the `message` of the engine
+
 #### Scenario: An app that can be open
 
 - **GIVEN** a dry run that will update an app, and whose `message` says that Endstate cannot tell whether the app is open
@@ -101,7 +113,7 @@ A press on an update button SHALL run `install-updates` with `--dry-run`. The GU
 
 ### Requirement: The run takes only what the person chose
 
-Where the GUI asks first, nothing SHALL be updated before the person presses a button of that page. With nothing to answer, the press that chose the apps SHALL start the run. It SHALL update only apps with the status `to_update`. The file for `--from` SHALL hold the rows of the last answer of `updates` as the engine sent them.
+Where the GUI asks first, nothing SHALL be updated before the person presses a button of that page. With nothing to answer, the press that chose the apps SHALL start the run, because it is the command. A preview alone SHALL start nothing. The run SHALL update only apps with the status `to_update`. The file for `--from` SHALL hold the rows of the last answer of `updates` as the engine sent them.
 
 #### Scenario: Some apps stay
 
@@ -203,12 +215,18 @@ When the event `waiting` for `package-managers` names an app, the screen SHALL s
 
 ### Requirement: The run can be stopped between two apps
 
-The button "Stop after this app" SHALL create the file that was given with `--stop-file`. The screen SHALL then say that it stops after this app, or before the next one while no app is updated. When the file cannot be written, the screen SHALL say so and SHALL try again until the run ends. When the person stops before the engine knows of the run, no app SHALL start. The apps that did not start SHALL show as not started, and the person SHALL be able to update them.
+The button SHALL say "Stop after this app", and "Stop" while no app is updated. It SHALL create the file that was given with `--stop-file`. The screen SHALL then say so. When the file cannot be written, the screen SHALL say so and try again until the run ends. When the person stops before the engine knows of the run, no app SHALL start. The apps that did not start SHALL show as not started, and the person SHALL be able to update them.
 
 #### Scenario: Stop during the first of three apps
 
 - **WHEN** the person presses "Stop after this app" while the first app is updated
-- **THEN** the result has one updated app and two that did not start
+- **THEN** the screen says "Stops after this app"
+- **AND** the result has one updated app and two that did not start
+
+#### Scenario: Stop while no app is updated
+
+- **WHEN** the person presses "Stop" before the first app
+- **THEN** the screen says "Stops before the next app"
 
 #### Scenario: The stop does not reach the engine
 
@@ -241,7 +259,7 @@ The result SHALL say how many apps the run updated, and SHALL name each app that
 
 - **GIVEN** an answer with two apps `updated` and one `skipped` with `cancelled_by_user`
 - **WHEN** the result opens
-- **THEN** it says that 2 apps are updated, and names the third one under "Did not get your yes"
+- **THEN** it says that 2 apps were updated, and names the third one under "Did not get your yes"
 
 #### Scenario: No answer
 
@@ -258,7 +276,7 @@ An app SHALL count as updated only when the engine says `updated` and the update
 
 - **GIVEN** an answer with three apps `updated`, one of them with `rebootRequired`
 - **WHEN** the result opens
-- **THEN** the title says "2 apps updated", and the line below it says to restart the computer to finish 1 update
+- **THEN** the title says "2 apps were updated", and the line below it says to restart the computer to finish 1 update
 - **AND** the third app is under "Needed a restart"
 
 ### Requirement: Each sentence about an app follows from a word of the engine
@@ -320,7 +338,7 @@ A package manager can update other apps than those of the list. The result SHALL
 
 - **GIVEN** an answer with one app `updated` and one app in `alsoChanged`
 - **WHEN** the result opens
-- **THEN** the title says "1 app updated"
+- **THEN** the title says "1 app was updated"
 - **AND** the group "Also new in your save" names the other app with both versions
 
 ### Requirement: An app stands in one group of the result
@@ -356,7 +374,7 @@ The GUI SHALL take the restarts that are due from `restartDue` of the newest `sc
 
 ### Requirement: An app that waits for a restart cannot be updated
 
-The engine starts no update of an app that waits for a restart. Such an app SHALL have no tick, no button "Update it" and no part in the button for all updates, and SHALL NOT count as an app that can be updated. Its row SHALL say that it needs a restart. A newer version that its source offers SHALL only be shown: "Version 3.0 waits for a restart of the computer".
+The engine starts no update of an app that waits for a restart. Such an app SHALL have no button "Update it" and no part in a button for several apps, and SHALL NOT count as an app that can be updated, also when it is picked. Its row SHALL say that it needs a restart. A newer version that its source offers SHALL only be shown: "Version 3.0 waits for a restart of the computer".
 
 #### Scenario: A newer version comes before the restart
 
@@ -384,7 +402,7 @@ While a restart is due, or may be due, the overview SHALL NOT say that everythin
 
 - **GIVEN** a restart that is due for one app
 - **WHEN** another run updates 2 other apps
-- **THEN** the result says that 2 apps are updated, and nothing about a restart
+- **THEN** the result says that 2 apps were updated, and nothing about a restart
 - **AND** the overview behind it says to restart the computer to finish 1 update
 
 ### Requirement: An update that was cut off is named
@@ -534,7 +552,7 @@ The result SHALL offer to repeat the apps with `canRetry`, with a new file that 
 
 - **GIVEN** a result with two updated apps and one that got a no
 - **WHEN** the person presses "Ask again" and the app is updated
-- **THEN** the result says that 3 apps are updated
+- **THEN** the result says that 3 apps were updated
 
 #### Scenario: Ask again later
 

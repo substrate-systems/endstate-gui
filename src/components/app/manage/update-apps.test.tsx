@@ -229,7 +229,7 @@ describe('an update whose new version nobody can say', () => {
     await press('Pick all');
     expect(line()).toHaveTextContent('6 of them can be updated');
     await press('Update 6');
-    await heading('6 apps are updated');
+    await heading('6 apps were updated');
     await seeList();
     expect(screen.queryByText(label.split(',')[0])).not.toBeInTheDocument();
   });
@@ -286,7 +286,7 @@ describe('the question before the run', () => {
     expect(rows()).toEqual([]);
     expect(commands('install-updates')).toBe(2);
     await press('Update 1 app');
-    await heading('1 app is updated');
+    await heading('1 app was updated');
   });
 
   it('keeps the question and its focus while it looks again', async () => {
@@ -317,7 +317,7 @@ describe('the question before the run', () => {
     await heading('Update 6 apps?');
     expect(rows()).toEqual(['Cedar NotesIt is open. Close it, or it stays as it is.Look again']);
     await press('Update 6 apps');
-    await heading('4 apps are updated');
+    await heading('4 apps were updated');
     expect(screen.getByText('not updated', { exact: false })).toHaveTextContent('2 not updated');
     expect(sent).toEqual([expect.arrayContaining(['Example.CedarNotes']), sent[0].filter((ref) => ref !== 'Example.CedarNotes')]);
     expect(sent[1]).toHaveLength(6);
@@ -399,7 +399,7 @@ describe('the run', () => {
     expect(commands('scan')).toBe(looks);
 
     for (let left = 5; left > 0; left--) await step();
-    expect(await heading('6 apps are updated')).toHaveFocus();
+    expect(await heading('6 apps were updated')).toHaveFocus();
     expect(line()).toHaveTextContent('Some new versions were not saved');
     expect(rows()).toEqual(['Cedar NotesIt did not get your yes in WindowsAsk again']);
     await press('List');
@@ -412,7 +412,7 @@ describe('the run', () => {
     await press('Ask again');
     await heading('Updating 1 app');
     await step();
-    await heading('7 apps are updated');
+    await heading('7 apps were updated');
     expect(groups()).toEqual(['Updated, 7', 'Also new in your save, 4']);
     await press('Icons');
     await press('Done');
@@ -443,7 +443,7 @@ describe('the run', () => {
     expect(await screen.findByText('Stops after this app')).toBeInTheDocument();
     expect(hasButton('Stop after this app')).toBe(false);
     await step();
-    await heading('1 app is updated');
+    await heading('1 app was updated');
     expect(hasButton('Update the other 6 apps')).toBe(true);
     await seeList();
     expect(groups()).toEqual(['Not started, 6', 'Updated, 1', 'Also new in your save, 4']);
@@ -462,7 +462,7 @@ describe('the run', () => {
     expect(groups()).toEqual(['Not known, 6', 'Updated, 1']);
     expect(notes()[0]).toBe('It was not clear whether it was updated');
     expect(notes()[6]).toBe('Updated');
-    expect(line()).toHaveTextContent('1 app is updated. It was not clear whether all new versions were saved');
+    expect(line()).toHaveTextContent('1 app was updated. It was not clear whether all new versions were saved');
     expect(line()).toHaveTextContent('The engine gave no answer');
   });
 
@@ -527,7 +527,7 @@ describe('the run', () => {
     expect(onRestarts).toHaveBeenLastCalledWith(null);
     globals.__ENDSTATE_E2E_STEPS__ = false;
     await step();
-    await heading('6 apps are updated');
+    await heading('6 apps were updated');
     await seeList();
     expect(groups()).toEqual(['Updated, 6']);
     await press('Icons');
@@ -541,14 +541,14 @@ describe('the run', () => {
     const { onChecked } = open('second_save_failed');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('6 apps are updated');
+    await heading('6 apps were updated');
     await seeList();
     // Some of these apps are new since the save, and a run adds no app to it.
     expect(screen.getByText('Some new versions were not saved')).toBeInTheDocument();
     expect(notes().filter((note) => /This version was not saved\.$/.test(note!)).length).toBeGreaterThan(0);
     expect(hasButton('Save this computer')).toBe(false);
     await press('Try again');
-    await heading('7 apps are updated');
+    await heading('7 apps were updated');
     expect(screen.getByText('Some new versions were not saved')).toBeInTheDocument();
     expect(hasButton('Save this computer')).toBe(true);
     // The look behind the results changes nothing in them.
@@ -560,7 +560,7 @@ describe('the run', () => {
     const { set } = open('save_failed');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('7 apps are updated');
+    await heading('7 apps were updated');
     const said = () => screen.getByTestId('manage-screen').textContent;
     const record = said();
     expect(record).toContain('The new versions were not saved');
@@ -578,7 +578,7 @@ describe('the run', () => {
     const { set } = open('second_save_failed');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('6 apps are updated');
+    await heading('6 apps were updated');
     globals.__ENDSTATE_E2E_STEPS__ = true;
     await press('Try again');
     await heading('Updating 1 app');
@@ -586,7 +586,7 @@ describe('the run', () => {
     if (when === 'before') set({ open: true });
     await step();
     set({ open: true });
-    await heading('7 apps are updated');
+    await heading('7 apps were updated');
     expect(screen.getByText('Some new versions were not saved')).toBeInTheDocument();
   });
 
@@ -594,11 +594,11 @@ describe('the run', () => {
     open('second_save_failed');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('6 apps are updated');
+    await heading('6 apps were updated');
     await press('Done');
     await heading('1 app can be updated');
     await updateAll('1 app');
-    await heading('1 app is updated');
+    await heading('1 app was updated');
     expect(screen.getByText('The new version was not saved, because Endstate could not finish its copy of the save')).toBeInTheDocument();
   });
 
@@ -606,7 +606,7 @@ describe('the run', () => {
     const { onRestarts, onChecked } = open('newer_after_restart');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('6 apps are updated');
+    await heading('6 apps were updated');
     await press('Done');
     await heading('Restart the computer to finish 1 update');
     expect(tile('Cedar Notes')).toHaveAccessibleName(/^Cedar Notes, needs a restart/);
@@ -640,7 +640,7 @@ describe('the run', () => {
     await userEvent.click(tile('Harbour Chat'));
     expect(screen.getByRole('dialog')).toHaveTextContent('A restart may still be needed');
     await userEvent.click(within(screen.getByRole('dialog')).getByText('Update it'));
-    await heading('1 app is updated');
+    await heading('1 app was updated');
   });
 
   it('manage-interrupted: names an update that was cut off until the person hides it, and again when another one is cut off', async () => {
@@ -657,7 +657,7 @@ describe('the run', () => {
     expect(line()).toHaveTextContent('interrupted');
     // The next update ends it.
     await updateAll('7 apps');
-    await heading('7 apps are updated');
+    await heading('7 apps were updated');
     await press('Done');
     await waitFor(() => expect(line()).not.toHaveTextContent('interrupted'));
     again.unmount();
@@ -673,7 +673,7 @@ describe('the run', () => {
     globals.__ENDSTATE_E2E_STEPS__ = false;
     await step();
     // The last look had the line, and nobody looked again yet.
-    await heading('7 apps are updated');
+    await heading('7 apps were updated');
     expect(line()).not.toHaveTextContent('interrupted');
   });
 
@@ -681,7 +681,7 @@ describe('the run', () => {
     open('error_after_work');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('5 apps are updated');
+    await heading('5 apps were updated');
     await seeList();
     expect(groups()[0]).toBe('Not known, 2');
     for (const note of notes().slice(0, 2)) expect(note).toMatch(/^Its update reported an error, and version .+ was there\. Check that the app works\.$/);
@@ -692,7 +692,7 @@ describe('the run', () => {
     open('closed_installer');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('5 apps are updated');
+    await heading('5 apps were updated');
     await seeList();
     expect(groups()).toEqual(['Not updated, 2', 'Updated, 5', 'Also new in your save, 4']);
     expect(notes()[0]).toMatch(/^Its installer was closed, or permission was not given\. The app was still on version [^ ]+\.$/);
@@ -700,7 +700,7 @@ describe('the run', () => {
     expect(hasButton('Ask again')).toBe(false);
     // The repeat starts at once. Here somebody closes both again.
     await press('Try both again');
-    await heading('5 apps are updated');
+    await heading('5 apps were updated');
     expect(groups()[0]).toBe('Not updated, 2');
   });
 
@@ -713,7 +713,7 @@ describe('the run', () => {
     await heading('7 apps can be updated');
     await userEvent.click(tile('Cedar Notes'));
     await userEvent.click(within(screen.getByRole('dialog')).getByText('Update it'));
-    await heading('1 app is updated');
+    await heading('1 app was updated');
     await seeList();
     expect(screen.queryByText('Ada Tool')).not.toBeInTheDocument();
     const more = screen.getByRole('button', { name: /^Also new in your save, 4/ });
@@ -735,7 +735,7 @@ describe('the run', () => {
     await heading('1 app can be updated');
     expect(onChecked).toHaveBeenLastCalledWith(expect.objectContaining({ count: 1 }));
     await updateAll('1 app');
-    await heading('1 app is updated');
+    await heading('1 app was updated');
     expect(sent).toEqual([1, 1]);
     await seeList();
     expect(groups()[0]).toBe('Updated, 1');
@@ -770,7 +770,7 @@ describe('the run', () => {
     expect(tile('Cedar Notes')).toHaveAccessibleName('Cedar Notes, no result yet');
     globals.__ENDSTATE_E2E_STEPS__ = false;
     await step();
-    await heading('6 apps are updated');
+    await heading('6 apps were updated');
     await seeList();
     expect(groups()).toEqual(['Not known, 1', 'Updated, 6', 'Also new in your save, 4']);
     expect(notes()[0]).toBe('It was not clear whether it was updated');
@@ -780,7 +780,7 @@ describe('the run', () => {
     open('reasons');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('1 app is updated');
+    await heading('1 app was updated');
     await seeList();
     expect(groups()).toEqual(['Not updated, 5', 'Updated, 1', 'Up to date already, 1', 'Also new in your save, 4']);
     expect(new Set(notes()).size).toBe(7);
@@ -802,7 +802,7 @@ describe('the run', () => {
     globals.__ENDSTATE_E2E_FILES__ = written;
     expect(await screen.findByText('Stops after this app', {}, { timeout: 5000 })).toBeInTheDocument();
     await step();
-    await heading('1 app is updated');
+    await heading('1 app was updated');
   });
 
   it('manage-slow: says since when the app at work updates, and that its installer can ask', async () => {
@@ -816,7 +816,7 @@ describe('the run', () => {
     open('closed_installer');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('5 apps are updated');
+    await heading('5 apps were updated');
     expect(screen.getByRole('region', { name: 'Left for you' })).toBeInTheDocument();
     expect(rows()).toEqual([expect.stringMatching(/^Cedar NotesIts installer was closed.*Try again$/), expect.stringMatching(/^Harbour ChatIts installer was closed.*Try again$/)]);
     expect(tile('Cedar Notes')).toHaveAccessibleName('Cedar Notes, not updated');
@@ -825,7 +825,7 @@ describe('the run', () => {
     await userEvent.keyboard('{Escape}');
     // A press repeats this app and no other one. Somebody closes its installer again.
     await userEvent.click(screen.getByRole('button', { name: 'Try again: Cedar Notes' }));
-    await heading('5 apps are updated');
+    await heading('5 apps were updated');
     expect(rows()).toHaveLength(2);
   });
 
@@ -833,12 +833,12 @@ describe('the run', () => {
     open('questions');
     await heading('7 apps can be updated');
     await updateAll('7 apps');
-    await heading('6 apps are updated');
+    await heading('6 apps were updated');
     await press('Done');
     await heading('1 app can be updated');
     expect(line()).toHaveTextContent('1 app did not get your yes');
     await press('Ask again');
-    await heading('1 app is updated');
+    await heading('1 app was updated');
     await press('Done');
     await heading('No updates found');
     expect(line()).not.toHaveTextContent('did not get your yes');
@@ -848,7 +848,7 @@ describe('the run', () => {
     const { onSave } = open('save_failed', { scene: 'few' });
     await heading('1 app can be updated');
     await updateAll('1 app');
-    await heading('1 app is updated');
+    await heading('1 app was updated');
     expect(screen.getByText('The new version was not saved, because Endstate could not finish its copy of the save')).toBeInTheDocument();
     await press('Save this computer');
     expect(onSave).toHaveBeenCalled();

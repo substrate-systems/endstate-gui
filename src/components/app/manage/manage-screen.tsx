@@ -513,7 +513,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
           <StepButtons
             low={
               <>
-                {view === 'icons' && !known.waiting && (saveSwitch || dailyCheck) && <DailyPanel save={saveSwitch} check={dailyCheck} hasSave={hasSaveFor} isFirst={isFirst} onlyHere={onlyHere} onSave={onSave} />}
+                {view === 'icons' && !known.waiting && (saveSwitch || dailyCheck) && <DailyPanel save={saveSwitch} check={dailyCheck} hasSave={hasSaveFor} isFirst={isFirst} onlyHere={onlyHere} windows={windows} onSave={onSave} />}
                 {stillLooks ? (
                   <p role="status" data-testid="manage-still-looks" className="flex items-center gap-2 px-3.5 text-[14px] text-muted-foreground">
                     <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-tone motion-reduce:hidden" aria-hidden="true" />

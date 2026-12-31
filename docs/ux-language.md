@@ -621,7 +621,9 @@ computer” when it is on the disk of this computer.
   without settings” when another try cannot help. Then there is no tick.
 - A row of “Left for you” names each app whose settings can come with another try: “Its settings could not be read, so
   only the app is saved”, with the button “Try again”.
-- “Keep it up to date” is the switch of Manage and the settings too, with “Versions, and apps you add. Settings are saved when you save by hand”.
+- “Keep it up to date” is the switch of Manage and the settings too. On the receipt it says “Once a day, in the copy on
+  this computer. This file stays as it is”. A person can erase the computer after a save, so the words never let the file
+  look as if it follows. While the engine did not say whether the switch is on, the receipt has no switch.
 - The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. Below them are “Save another copy”
   and “Done”.
 - When the online backup has no room, the line below the title is amber: “Endstate Cloud is full, so the file is only on this
@@ -1008,6 +1010,8 @@ table.
 | “Undo changes” shows what can go back. Apps stay, and you can remove them in the Windows settings. | Above the buttons after a run | The same, on Windows |
 
 <!-- /setup-sentences -->
+
+**After every real setup of more than one app** these words stand above the buttons too, together with the words of the way back: “Not in a save: documents, photos, mail, browser bookmarks, browser passwords and app licences. Copy them before you erase the old computer”.
 
 #### Settings compatibility (setup preview and results)
 
@@ -1467,7 +1471,7 @@ On the first look the title is "Finding your apps", with the search and the fram
 
 "History" stands at the top when the engine keeps saves, also during an update, which goes on. The way back leads to what the person had: the picked apps, the view, the update or its results.
 
-"Checked at 10:05" and "Check again" stand below the apps beside "Daily check". That opens a panel with the switch "Keep it up to date".
+"Checked at 10:05" and "Check again" stand below the apps beside "Daily check". That opens a panel with the switch "Keep it up to date", or "Check once a day" with an older engine.
 
 ### Changes since the save
 
@@ -1520,9 +1524,9 @@ The words are in `src/lib/update-words.ts`. They follow the status of each app i
 
 **Before the run.** Endstate asks "Update 12 apps?" when Windows will ask more than once, when an app stays as it is, or when the engine says something about an app. With nothing to answer, the press that chose the apps starts the update. The question shows only the apps of this update, with "8 ask in Windows" and "4 don't ask" below them. The buttons are "Update 12 apps" and "Only the 4 that don't ask". An app that stays, or that the engine has a word about, has a row. The row of an open app says "It is open. Close it, or it stays as it is", with "Look again".
 
-**During the run.** The title is "Updating 12 apps", with "3 done, 9 left. You can keep using your computer" below it. A card has the app at work and what goes on with it, and below the card stands "Stop after this app".
+**During the run.** The title is "Updating 12 apps", with "3 done, 9 left. You can keep using your computer" below it. A card has the app at work and what goes on with it, and below the card stands "Stop after this app", or "Stop" while no app is updated.
 
-**After the run.** The title is "9 apps are updated". It says how many did not update only when no app was updated. Below the icons stand the numbers, and then "Left for you": one row for each app that needs the person, with "Try again" or "Ask again". Two rows are in sight, and "Show 3 more for you" has the others. The list shows every app with what became of it, as in the table below. After "Done", the line on the overview says "3 apps did not get your yes" with "Ask again", until the next update.
+**After the run.** The title is "9 apps were updated". A person can undo the save or a setup while the results are open, so they never say how the save or an app is now. It says how many did not update only when no app was updated. Below the icons stand the numbers, and then "Left for you": one row for each app that needs the person, with "Try again" or "Ask again". Two rows are in sight, and "Show 3 more for you" has the others. The list shows every app with what became of it, as in the table below. After "Done", the line on the overview says "3 apps did not get your yes" with "Ask again", until the next update.
 
 | Status | Before the run | In the list of the results |
 |--------|----------------|----------------|
@@ -1558,9 +1562,9 @@ Before the run, the reason is the sentence of the engine. In the results it has 
 | One app has its result, and the next one did not begin | "Getting the next app ready" |
 | The engine used a word that the app does not know for the end of an app | "The update goes on", and "No result yet" at the app |
 | All apps have a result, and the answer is not there yet | "Finishing" |
-| The person pressed "Stop after this app" | "Stops after this app", or "Stops before the next app" while no app is updated |
+| The person pressed "Stop after this app" or "Stop" | "Stops after this app", or "Stops before the next app" while no app is updated |
 | The stop did not reach the engine | "Endstate could not stop the update yet. It tries again." |
-| The save had the new versions in the list below | "Your save has the new versions". With an update that needed a restart: "The other new versions were saved" |
+| The save had the new versions in the list below | "The new versions were saved". With an update that needed a restart: "The other new versions were saved" |
 | The save had none of them | "The new versions were not saved", with the button "Save this computer" |
 | The save lacked some of them | "Some new versions were not saved", with the same button |
 | Nobody told what the save had, or an app has no clear result | "It was not clear whether all new versions were saved", with the same button |
@@ -1598,6 +1602,7 @@ The words are in `src/lib/save-words.ts`, and the line about the changes is in `
 | After "Save them" | "Saved 2 changes", or "Kept 2 changes" when the save had them already, with the button "Undo" |
 | The newest save is newer than the file that the person made | "Only this computer has what changed since your file from 4 May.", with the button "Save this computer". It stands in the panel of the daily check and below the history. Nobody sees it without a file, or when the file is as new as the save |
 | As above, and the history no longer has the file | "Only this computer has what changed since your last file.", with the same button |
+| The switch "Keep it up to date" | In the panel and in the settings: "Once a day, in the copy on this computer. Settings only when you save". On Windows the panel adds "New apps are added when you open this screen". Without "Once a day" when the daily run is weekly, or cannot be there |
 | After "Undo" | The line has the changes again, with "Save them". The history says "Undone. Your save is as it was before." |
 | The engine cannot save | "Your changes were not saved", with its reason |
 | The engine cannot note a file of the person | "Your file is saved, but Endstate could not note it for “Manage this computer”." |
@@ -1645,7 +1650,7 @@ struck title and "undone" beside the time.
 | Only a part went back | "settings undone" or "apps undone" |
 | Endstate changes the computer now | "You can undo this when Endstate is done with your apps" |
 | An older Endstate ran it, or the engine gave it no name | "“Undo changes”, on the page with your saves, shows what can go back", where there is no button |
-| Nothing is in it | "Nothing has changed yet" and "Every change Endstate makes is kept here", with "Set up this computer" and "Save this computer" |
+| Nothing is in it | "Nothing has changed yet" and "What Endstate saves and sets up shows here", with "Set up this computer" and "Save this computer" |
 | Neither the saves nor the setups can be shown, and one of them could not be read | "The history can’t be read" and "Your apps and your saves are as they were", with the reason of the engine and "Try again" |
 | One of the two could not be read | The other one, and below it "Your saves can’t be read" or "The setups can’t be read", with the reason and "Try again" |
 
@@ -1831,13 +1836,13 @@ each sentence to it. Change both together.
 | {n} not known | Numbers below the icons, for an update | After the update. Nobody knows what became of so many, or a new version was there and the engine did not call them updated |
 | {n} not started | Numbers below the icons, for an update | The engine did not begin with so many |
 | Nothing was updated | Results | The engine said no before it updated anything |
-| {n} {app is\|apps are} updated | Results | The run brought a new version to so many of the apps below |
+| {n} {app was\|apps were} updated | Results | The run brought a new version to so many of the apps below |
 | {n} {app\|apps} did not update | Results | No app was updated, and the update of so many did not work, or did not start for a reason |
 | Restart the computer to finish {n} {update\|updates} | Results | So many of the updates below needed a restart. Endstate itself closes with the restart |
 | No app was updated | Results | The run brought no new version to the apps below, and none of them failed |
 | Up to date already | Results | All of the apps below had the new version before the update |
 | The update ended without a clear result | Results | Nobody knows what became of an app below, or a new version was there and the engine did not call it updated |
-| Your save has the new {version\|versions} | Results | At the end of the run, the save had every new version in the list below |
+| The new {version was\|versions were} saved | Results | At the end of the run, the save had every new version in the list below |
 | The other new {version was\|versions were} saved | Results | As before, and another update below waited for a restart |
 | The new {version was\|versions were} not saved | Results | At the end of the run, the save had none of the new versions in the list below |
 | The other new {version was\|versions were} not saved | Results | As before, and another update below waited for a restart |

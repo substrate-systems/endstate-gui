@@ -51,3 +51,14 @@ it('has no list that scrolls inside the page, however much there is to say', () 
   // The page around it scrolls, and nothing in it does.
   expect(receipt.querySelectorAll('[class*="overflow-y"], [class*="max-h-"]')).toHaveLength(0);
 });
+
+it('saved: says of the switch that the file stays as it is, and has no switch while its state is not known', () => {
+  const dailySave = { on: false, busy: false, onChange: vi.fn() };
+  const receipt = (on: boolean | null) => (
+    <SaveReceipt fileName="example.zip" known={save([app('Notes')])} onLookAgain={vi.fn()} dailySave={{ ...dailySave, on }} backup={null} onSaveAnother={vi.fn()} onDone={vi.fn()} />
+  );
+  const { rerender } = renderWithProviders(receipt(false));
+  expect(screen.getByRole('switch', { name: 'Keep it up to date' })).toHaveAccessibleDescription('Once a day, in the copy on this computer. This file stays as it is');
+  rerender(receipt(null));
+  expect(screen.queryByRole('switch')).toBeNull();
+});

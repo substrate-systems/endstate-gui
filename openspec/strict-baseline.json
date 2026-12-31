@@ -8,7 +8,6 @@
     "too-long change/clarify-setup-import-and-settings/config-generation-presentation :: GUI Renders Engine-Owned Config Resolution Results",
     "too-long change/clarify-setup-import-and-settings/restore-module-approval :: Per-module restore selection requires a matching restore-enabled preview",
     "too-long change/continuous-protection-ui/continuous-protection-ui :: Launch wiring fetches status and self-heals",
-    "too-long change/continuous-protection-ui/continuous-protection-ui :: Scheduled status chip renders engine truth only",
     "too-long change/endstate-file-extension/endstate-file-extension :: Opening a bundle imports it",
     "too-long change/fix-profile-contents-accuracy/profile-contents-inspection :: Summary reports what the profile will apply",
     "too-long change/fix-profile-contents-accuracy/profile-contents-inspection :: The summary never exposes raw provenance ids",

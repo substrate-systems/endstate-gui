@@ -14,7 +14,11 @@ On Windows the system asks for permission in a window of its own, by default onc
 
 ### 1. The run starts with a second press where the person has something to answer
 
-"Update N apps" runs the dry run. It opens a question when there is something to decide on: the system will ask more than once, an app stays as it is, or the engine has a word about an app. "Update N apps" on that page starts the run. With nothing to answer, the page would only ask again what the person just said, so the run starts with the first press. The dry run answers from the computer, so the question opens at once. "Look again" is a new dry run, and it never starts a run.
+"Update N apps" runs the dry run. It opens a question when there is something to decide on: the system will ask more than once, an app stays as it is, or the engine has a word about an app. "Update N apps" on that page starts the run. With nothing to answer, the page would only ask again what the person just said, so the run starts with the first press. The dry run answers from the computer, so the question opens at once.
+
+`docs/ux-guardrails.md` asks for an explicit command before the computer changes. "Update N apps" is that command. Nothing runs by a preview alone, and a question opens first whenever there is one to answer. This holds for updates only. It is no precedent for a setup, which always shows its plan first.
+
+"Look again" on the question is a new dry run, and it never starts a run. After a dry run that failed, "Try again" is a new press to update: the question opens, or the run starts when there is nothing to answer.
 
 ### 2. The app hands back the rows that it got
 
@@ -25,7 +29,7 @@ On Windows the system asks for permission in a window of its own, by default onc
 
 ### 3. Which apps are in a run
 
-All rows without `held`, `neededByEndstate` and `reason` that do not wait for a restart, or the ones that a person picked. Only an app with an update can be picked, because updating is the only thing that the screen can do with several apps. The other apps are dimmed while a person picks.
+All rows without `held`, `neededByEndstate` and `reason` that do not wait for a restart, or the ones of them that a person picked. A person can pick any app, except one that Endstate has only seen and one that is gone. Updating is the only thing that the screen does with several apps, so the button counts only the picked apps with such an update, and the line says how many these are.
 
 ### 4. The numbers and what they mean
 
@@ -83,7 +87,7 @@ The run can end without an answer, for example when the engine is stopped. Each 
 
 ### 10. An update that nobody can start
 
-A row of `updates` with a `reason` has no known new version. It has a mark, a group and a number of its own, no button and no tick. The words for each `reason` are in one table in `manage-names.ts`.
+A row of `updates` with a `reason` has no known new version. It has a mark, a group and a number of its own, and no button. A person can pick the app, and no button counts it. The words for each `reason` are in one table in `manage-names.ts`.
 
 ### 11. An installer that does not end
 
@@ -115,5 +119,5 @@ The table covers the computers of the model and no others. `docs/ux-language.md`
 
 ## Risks / Trade-offs
 
-- **The command is not in a released engine yet.** The fake engine follows the contract, and a test holds it to the parser. Another test reads the engine's own samples.
+- **An older engine has no `install-updates`.** Released engines have it from 2.42.0. With an older one, Manage shows the updates and no button. The fake engine follows the contract, and a test holds it to the parser. Another test reads the engine's own samples.
 - **The person closes the app during a run.** The engine then runs on or ends without an answer. The next look shows which versions are installed.

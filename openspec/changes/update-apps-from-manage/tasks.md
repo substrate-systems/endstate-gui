@@ -28,7 +28,7 @@
 - [x] 4.2 One table with words for each `reason` of the contract, for the question before the run and the result.
 - [x] 4.3 The last word of the person counts: a "no" without an answer, a stop that comes early or does not reach the engine, and a press after Escape.
 - [x] 4.4 Lines during the run that hold until the app ends.
-- [x] 4.5 An update that nobody can start: named, without a tick, and left out of the button for all updates.
+- [x] 4.5 An update that nobody can start: named, and left out of each number and button for updates.
 - [x] 4.6 Generated runs that hold each state to these rules (`src/lib/update-rules.test.ts`).
 
 ## 5. What the app knows from earlier runs
@@ -52,7 +52,7 @@
 ## 7. The answers of the finished engine
 
 - [x] 7.1 `restartDue` and `interrupted` of `scan`. The GUI has no memory of restarts any more.
-- [x] 7.2 An app that waits for a restart has no tick and no button, and a newer version of it is only shown. "May need a restart" with `start_time_unknown`.
+- [x] 7.2 An app that waits for a restart has no button and is in no number of updates, and a newer version of it is only shown. "May need a restart" with `start_time_unknown`.
 - [x] 7.3 `inSave` of each row gives the word about the save, and `save.reason` the reason of a save that failed.
 - [x] 7.4 `rebootRequired` in the event of an app, so a lost answer does not hide a restart.
 - [x] 7.5 The group "Also changed" for `alsoChanged`, and the row of an update that reported an error after its work.

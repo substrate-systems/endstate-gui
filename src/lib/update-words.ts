@@ -271,7 +271,7 @@ function resultHeading({ results, problem }: EndedRun): RunHeading {
   const count = (outcome: Outcome) => results.filter((app) => outcomeOf(app) === outcome).length;
   const [updated, restart, unknown] = [count('updated'), count('restart'), count('unknown')];
   const failed = count('failed');
-  const updatedLine = updated > 0 && `${formatCount(updated, 'app')} ${updated === 1 ? 'is' : 'are'} updated`;
+  const updatedLine = updated > 0 && `${formatCount(updated, 'app')} ${updated === 1 ? 'was' : 'were'} updated`;
   const failedLine = failed > 0 && `${formatCount(failed, 'app')} did not update`;
   const restartLine = restart > 0 && needRestart(restart);
   const saved = saveLine(results, updated, restart > 0);
@@ -303,7 +303,7 @@ function saveLine(results: RunApp[], updated: number, restart: boolean): string 
   const why = wordFor(NOT_SAVED, whyNotSaved(results));
   const because = why ? `, because ${why}` : '';
   switch (saveOf(results)) {
-    case 'saved': return restart ? `${the} saved` : `Your save has the new ${updated === 1 ? 'version' : 'versions'}`;
+    case 'saved': return `${the} saved`;
     case 'no_save': return 'Save this computer, and a new one can get the same apps';
     case 'failed': return `${the} not saved${because}`;
     case 'in_part': return `Some new versions were not saved${because}`;

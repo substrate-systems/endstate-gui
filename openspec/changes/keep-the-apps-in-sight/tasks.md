@@ -13,7 +13,7 @@
 
 - [x] 3.1 Read what each save holds, one file after the other (`src/lib/save-contents.ts`), and show it on the first page.
 - [x] 3.2 Use one board for the look, its answer and the run (`src/components/app/setup/setup-work.tsx`).
-- [x] 3.3 Put what a file is behind "About this save", and take the page "What's inside" away.
+- [x] 3.3 Put what a file is behind the button "About" beside each save, and take the page "What's inside" away.
 - [x] 3.4 Let a file drop anywhere in the window.
 - [x] 3.5 Put parts of the system after the apps (`src/lib/app-part.ts`).
 - [x] 3.6 Open a save with one look when the engine says everything in it.
