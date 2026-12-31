@@ -239,7 +239,7 @@ describe('SetupFlow — Undo settings', () => {
       expect(screen.getByText('The settings are back')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('3 settings were put back')).toBeInTheDocument();
+    expect(screen.getByText('3 settings')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /done/i })).toBeInTheDocument();
   });
 
@@ -373,7 +373,7 @@ describe('SetupFlow — Undo settings', () => {
       expect(screen.getByText('Partly undone')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('2 settings were put back')).toBeInTheDocument();
+    expect(screen.getByText('2 settings')).toBeInTheDocument();
     expect(screen.getByText('1 setting could not be put back')).toBeInTheDocument();
   });
 
@@ -780,7 +780,7 @@ describe('SetupFlow — a run that was undone', () => {
     expect(await screen.findByRole('heading', { name: 'Partly undone' })).toBeVisible();
     expect(gone()).toContain('Firefox');
     expect(screen.getByText('Restored settings and files were not undone')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
   });
 
   it.each([true, false])('says before "Undo settings" of the run on screen what does not come back, when it activated Home Manager (%s)', async (activated) => {

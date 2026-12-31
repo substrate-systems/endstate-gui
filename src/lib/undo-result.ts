@@ -5,7 +5,8 @@
  * only the engine can know that.
  */
 import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
-import { PACKAGE_LEFT, revertChanges, revertNotes, rollbackNotes, rollbackWarnings, type FilesUndo, type RollbackResult } from './run-undo';
+import { formatCount } from './pluralize';
+import { PACKAGE_LEFT, packagesLeft, revertChanges, revertNotes, rollbackNotes, rollbackWarnings, type FilesUndo, type RollbackResult } from './run-undo';
 import { EDITED, engineRefusal, entriesOf, needsRecovery, pendingUndoItems, settingName, undoNotes, type UndoRefusal } from './undo-refusal';
 
 export interface UndoFact {
@@ -14,6 +15,8 @@ export interface UndoFact {
   notes?: string[];
   /** The engine's message on a command that failed or could not run. */
   error?: boolean;
+  /** The package of an app that is still here. The text is its name, and the note says why. */
+  app?: string;
 }
 
 type NameOf = (runId: string) => string;
@@ -180,9 +183,11 @@ export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, o
       || (!!data.warning && data.warning !== CAME_ALONG);
     appsPart = closed ? 'closed' : 'open';
     if (removed.length > 0) facts.push({ text: removed.length === 1 ? '1 app' : `${removed.length} apps`, notes: ['Removed'] });
+    const left = packagesLeft(data, nameApp);
+    facts.push(...[...new Set([...stayed, ...left.map(({ ref }) => ref)])].map((ref) =>
+      ({ text: nameApp(ref), notes: [left.find((one) => one.ref === ref)?.why ?? 'It could not be removed'], app: ref })));
     say(
       switched && `${packagesStay ? 'The other packages' : 'Packages'} returned to their state before this setup`,
-      ...stayed.map((ref) => `Failed to remove · ${nameApp(ref)}`),
       counted(preferences('reverted'), 'app preference', 'was put back.', 'were put back.'),
       counted(preferences('kept'), 'app preference', 'stays as it is.', 'stay as they are.'),
       counted(preferences('skipped'), 'app preference', 'has to wait.', 'have to wait.'),
@@ -191,7 +196,7 @@ export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, o
       closed && !wentBack && 'Endstate marked this setup as undone, so that earlier ones can be undone.',
     );
     if (!answer.success) facts.push(...problem(failure('apps and app preferences', !!error, alone), engineRefusal(answer)));
-    say(warningLine(data?.warning), ...rollbackNotes(answer, nameApp));
+    say(warningLine(data?.warning), ...rollbackNotes(answer, nameApp).filter((note) => !left.some(({ why }) => why === note)));
   }
 
   if (settings && !answer) {
@@ -220,7 +225,10 @@ export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, o
       settings?.finishes && !waiting.length && !failCount && 'The interrupted restore is finished.',
       named && (nameOf || named !== runId) && of(named) && `This undo covers the settings${of(named)}.`,
       elsewhere && !waits && `Endstate did not say that it undid the settings${of(runId)}.`,
-      counted(revertCount, 'setting', 'was put back.', 'were put back.') || 'No setting was put back.',
+      !revertCount && 'No setting was put back.',
+    );
+    if (revertCount > 0) facts.push({ text: formatCount(revertCount, 'setting'), notes: ['Put back'] });
+    say(
       counted(failCount, 'setting', 'could not be put back.', 'could not be put back.'),
     );
     saySkipped(data);

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, renderWithProviders, screen, waitFor } from './test/test-utils';
 import { capabilitiesOf } from './test/fake-setup-engine';
 import { NEW_RUN, UndoEngine } from './test/undo-engine';
+import { leaving } from './test/undo-page';
 
 const host = vi.hoisted(() => ({ os: 'linux', keepsHistory: false, calls: [] as string[][], undo: undefined as unknown }));
 
@@ -117,9 +118,9 @@ it('names the last setup after a restart and undoes both of its parts by its run
   await applySetup();
   const user = await undoChanges();
   expect(await screen.findByRole('heading', { name: 'Undo your last setup?' })).toBeVisible();
-  expect(screen.getByText('“fresh-pc”, 1m ago. 1 app leaves this computer.')).toBeVisible();
+  expect(screen.getByText('“fresh-pc”, 1m ago')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Undo 1 app' }));
-  expect(await screen.findByText('1 setting was put back')).toBeInTheDocument();
+  expect(await screen.findByText('1 setting')).toBeInTheDocument();
   expect(host.calls.filter((call) => !call.includes('--dry-run'))).toEqual([
     ['generations'], ['rollback', '--run-id', NEW_RUN, '--enable-restore', '--confirm'], ['revert'],
   ]);
@@ -130,7 +131,7 @@ it('undoes only settings on Windows, and names the setup there too', async () =>
   await applySetup();
   const user = await undoChanges();
   expect(await screen.findByText('1 setting will be restored to how it was before your last setup (“fresh-pc”, 1m ago)')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Undo 1 setting' }));
+  await user.click(screen.getByRole('button', { name: 'Undo the settings' }));
   // On Windows no undo removes the program, so the screen says how to.
   const titles = await screen.findAllByText('The settings are back');
   expect(titles.some((title) => title.closest('[data-type="success"]'))).toBe(true);
@@ -168,6 +169,19 @@ it('undo: takes a setup back from the history, comes back to it, and says there 
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 });
 
+it('undo: gives each app the name that the setup kept, also after a restart', async () => {
+  host.os = 'linux';
+  host.undo = new UndoEngine([{ id: NEW_RUN, apps: ['org.example.cog'] }]);
+  files.set('/test/profiles/Runs/one/summary.json', JSON.stringify({
+    runId: 'one', stateRunId: NEW_RUN, command: 'apply', mode: 'apply', dryRun: false, timestamp: '2026-12-21T08:00:00Z', profileName: 'desk', outcome: 'success',
+    apps: [{ name: 'The Cog', ref: 'org.example.cog', source: 'flatpak' }], restored: false, settingsOf: [],
+  }));
+  const user = await openHistory();
+  await user.click(await screen.findByRole('button', { name: 'Undo' }));
+  await screen.findByRole('button', { name: 'Undo 1 app' });
+  expect(leaving()).toEqual(['The Cog']);
+});
+
 it('undo-windows: takes back the settings alone from the history', async () => {
   host.os = 'windows';
   files.set('/test/profiles/Runs/one/summary.json', JSON.stringify({
@@ -176,9 +190,12 @@ it('undo-windows: takes back the settings alone from the history', async () => {
   }));
   const user = await openHistory();
   await user.click(await screen.findByRole('button', { name: 'Undo the settings' }));
-  expect(await screen.findByRole('heading', { name: 'Undo the settings?' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Undo 1 setting' }));
+  expect(await screen.findByRole('heading', { name: 'Undo the settings from desk?' })).toBeVisible();
+  expect(screen.getByText('The apps stay, and you can remove them in the Windows settings')).toBeVisible();
+  expect(leaving()).toEqual(['Cog']);
+  await user.click(screen.getByRole('button', { name: 'Undo the settings' }));
   await screen.findByRole('heading', { name: 'The settings are back' });
+  expect(screen.queryByRole('button', { name: 'See it in History' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Done' }));
   expect(await screen.findByRole('region', { name: /^Set up from desk, .*settings undone$/ })).toBeVisible();
   expect(host.calls.some(([command]) => command !== 'revert')).toBe(false);

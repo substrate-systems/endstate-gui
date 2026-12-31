@@ -170,7 +170,7 @@ describe('a result after an undo that started, whatever came of it', () => {
     const { engine, onUndoComplete } = await setUp([{ ...BOTH, holds: { files: [FILE] } }], { windows: true });
     await press('Undo the settings');
     Object.assign(engine.fails, fails);
-    await press('Undo 1 setting');
+    await press('Undo the settings');
     await waitFor(() => expect(title()).toBe('Undo ran into a problem'));
     expect(onUndoComplete).not.toHaveBeenCalled();
     await isMarkedAfter('Leave it');
@@ -463,7 +463,7 @@ describe('Windows, where no undo takes an app back', () => {
     const { engine, onUndoComplete } = await setUp([{ ...BOTH, holds: { files: [FILE] } }], { windows: true });
     await isResult('Undo the settings');
     await press('Undo the settings');
-    await press('Undo 1 setting');
+    await press('Undo the settings');
     await waitFor(() => expect(title()).toBe('The settings are back'));
     expect(screen.getByText('This undo does not cover apps or app preferences. To remove an app, use Windows Settings.')).toBeVisible();
     expect(onUndoComplete).toHaveBeenCalledOnce();

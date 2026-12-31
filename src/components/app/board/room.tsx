@@ -24,6 +24,13 @@ const LEAST_TIGHT = 116;
 const RoomContext = createContext<Room>(USUAL);
 export const useRoom = () => useContext(RoomContext);
 
+/** A tray that is narrower than its page. Its icons are placed for this width. */
+export function NarrowTray({ width, children }: { width: number; children: ReactElement }) {
+  const room = useRoom();
+  const value = useMemo(() => ({ ...room, width: Math.min(room.width, width) }), [room, width]);
+  return <RoomContext.Provider value={value}><div className="mx-auto" style={{ maxWidth: width }}>{children}</div></RoomContext.Provider>;
+}
+
 /**
  * Before a page has its size, its apps stay as they were on the page before it, or are not there yet. In the same moment
  * they are drawn once, in the right size.

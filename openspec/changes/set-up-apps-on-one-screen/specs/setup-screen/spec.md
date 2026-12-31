@@ -377,6 +377,12 @@ The result SHALL offer Undo for the newest setup. Every end of a run SHALL name 
 #### Scenario: Undo keeps an app
 - **WHEN** the engine keeps an app
 - **THEN** the result of the undo names it with the reason
+- **AND** the app stands with its icon among those that left, and when the engine has more to do, "Try again" shows what is left before it removes anything
+
+#### Scenario: A file of the person goes back
+
+- **WHEN** an undo would put back a file outside the places where apps keep their settings
+- **THEN** the page before the undo does not say that the documents and photos are not touched
 
 #### Scenario: A step of the undo cannot be taken back
 - **WHEN** a press marks settings of a setup as undone, so that an earlier setup can be undone

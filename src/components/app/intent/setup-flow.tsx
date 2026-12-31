@@ -39,7 +39,7 @@ import type { SourceInventory } from '@/lib/source-inventory';
 import { SYSTEM_NAMES, useHostOs } from '@/lib/host-os';
 import { openExternal } from '@/lib/tauri-bridge';
 import { readBackendSetup, type BackendSetupAnswer } from '@/lib/backend-setup';
-import { asked, finishRestore, passRestore, revertChanges, undoRunFiles, type RevertResult, type RollbackResult } from '@/lib/run-undo';
+import { areSettingsPlaces, asked, finishRestore, passRestore, revertChanges, undoRunFiles, type RevertResult, type RollbackResult } from '@/lib/run-undo';
 import { lookAtOwnUndo, lookAtUndo, offerWaits, ranHomeManager, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { administratorNews } from '@/lib/administrator-step';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
@@ -64,13 +64,14 @@ import { SetupChoiceList } from '../setup/setup-choice-list';
 import { SetupFinished } from '../setup/setup-finished';
 import { useSecondTry } from '../setup/use-second-try';
 import { isLeftByRun, noAnswer, REMOVE_APPS } from '../setup/way-back';
+import { iconOf } from '@/lib/known-apps';
 import { UNDO_LABEL } from '@/lib/undo-copy';
 import { AboutSave } from '../setup/about-save';
 import { isFinished, SetupProgress } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
 import { SetupStart, type CloudSaves } from '../setup/setup-start';
-import { ReplacesFiles, UndoButton, UndoPage } from '../setup/setup-undo';
+import { SettingsGoBack, UndoButton, UndoLine, UndoPage } from '../setup/setup-undo';
 import { SetupWalk } from '../setup/setup-walk';
 import { besideRun, lookingWork, runWork, stoppedWork } from '../setup/setup-work';
 import { ConfigMigrationProgress } from './config-migration-progress';
@@ -869,6 +870,8 @@ export function SetupFlow({
     });
   };
 
+  /** The apps whose settings came with the setup that the history asked for. No other undo knows them. */
+  const settingsApps = useMemo(() => fromHistory?.settingsOf.map((name) => ({ key: name, name, icon: iconOf({ name }) })), [fromHistory]);
   /** The result on screen, when it is the answer of this run alone. */
   const ownResult = (runId?: string | null) => (runs.length === 1 && applyResult?.stateRunId === runId ? applyResult : null);
   /** The run on screen knows from its own result that it activated Home Manager, an older one from the engine's history. */
@@ -954,6 +957,8 @@ export function SetupFlow({
     else if (behind) showResultAgain();
     else handleBackToProfiles();
   };
+  /** From the page after an undo. The history has the setups that this app ran. An undo that began there ends there. */
+  const seeInHistory = onLeaveToHistory && !fromHistory ? () => { leaveUndo(); onLeaveToHistory(); } : undefined;
   /** A new look or a new choice after a run covers the result, and Back leads to it again. */
   const showResultAgain = () => {
     if (!behind) return;
@@ -1252,12 +1257,13 @@ export function SetupFlow({
             onClosed={(undone) => onSetupUndone?.(runId!, undone)}
             onUndoing={setCardUndoing}
             actions={own?.actions}
-            earlierActions={appliedActions}
+            earlierActions={fromHistory?.apps ?? appliedActions}
             icons={savedIcons}
             settings={own?.settings}
             homeManager={activatedHome(main!)}
             oneTimeSetup={oneTimeSetups.current.has(runId!)}
             onLeave={() => void goOn()}
+            onHistory={own ? seeInHistory : undefined}
           >
             {others.length > 0 && <OtherUndos others={others} disabled={cardUndoing} onShow={showOtherUndo} />}
           </SetupRunUndo>
@@ -1297,19 +1303,20 @@ export function SetupFlow({
         const { main, others, nameOf } = undo.outlook;
         const { runId, setup, revert } = main!;
         const preview = (revert as Extract<RevertResult, { success: true }>).envelope.data;
-        const items = revertChanges(preview);
+        const paths = revertChanges(preview).map(({ targetPath }) => targetPath);
+        const from = fromHistory && saveNameIn(fromHistory.name);
         return (
           <UndoPage
             step="undo-confirm"
-            heading="Undo the settings?"
-            sub={settingsPhrase(items.length, setup)}
-            buttons={<><UndoButton onClick={handleExecuteUndo}>{items.length === 1 ? 'Undo 1 setting' : `Undo ${items.length} settings`}</UndoButton><SideButton onClick={leaveUndo}>Cancel</SideButton></>}
+            heading={from ? `Undo the settings from ${from}?` : 'Undo the settings?'}
+            sub={!fromHistory ? settingsPhrase(paths.length, setup) : hostOs === 'windows' ? `The apps stay, and ${REMOVE_APPS}` : undefined}
+            apps={settingsApps}
+            buttons={<><UndoButton onClick={handleExecuteUndo}>Undo the settings</UndoButton><SideButton onClick={leaveUndo}>Cancel</SideButton></>}
           >
-            <ul aria-label="Settings that go back" className="max-h-48 space-y-1 overflow-y-auto">
-              {items.map((item, index) => <li key={`${item.id}-${index}`} className="[overflow-wrap:anywhere]">{item.targetPath}</li>)}
-            </ul>
+            <SettingsGoBack paths={paths} />
+            <UndoLine text="Your apps" note="Stay on this computer" />
+            {areSettingsPlaces(paths) && <UndoLine text="Your documents and photos" note="Not touched" />}
             <UndoFacts facts={[...settingFacts(preview, runId, nameOf), ...(activatedHome(main!) ? [HOME_MANAGER_NOT_BACK] : [])]} />
-            <ReplacesFiles />
             <OtherUndos others={others} onShow={showOtherUndo} />
             {(preview.revertedRestoreRunId || preview.backupLocation) && (
               <DetailsDisclosure title="Details">
@@ -1323,7 +1330,7 @@ export function SetupFlow({
         );
       })()}
 
-      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="Your settings go back to how they were" now="Putting your settings back" busy />}
+      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="Your settings go back to how they were" apps={undo?.outlook.main ? settingsApps : []} now="Putting your settings back" busy />}
 
       {/* The result, or why the engine refuses the undo before it starts. */}
       {(phase === 'undo-done' || phase === 'undo-error') && undo && (() => {
@@ -1341,6 +1348,7 @@ export function SetupFlow({
               {offered ? <UndoButton onClick={handleExecuteUndo}>{refusal.tried ? 'Try again' : 'Undo'}</UndoButton>
                 : left && <SideButton onClick={() => handleStartUndo(ownRunId)}>Check again</SideButton>}
               {left ? <SideButton onClick={leaveUndo}>Leave it</SideButton> : <UndoButton onClick={() => void goOn()}>Done</UndoButton>}
+              {!left && ownRunId && seeInHistory && <SideButton onClick={seeInHistory}>See it in History</SideButton>}
             </>}
           >
             <UndoFacts facts={facts} />

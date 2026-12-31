@@ -120,7 +120,7 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     expect(run.calls).toEqual(['rollback run-1 preview', 'revert preview', 'rollback run-1 live', 'revert preview', 'revert live']);
     expect(screen.queryByRole('heading', { name: DONE })).toBeNull();
     expect(screen.queryByRole('button', { name: UNDO })).toBeNull();
-    expect(screen.getByText('1 setting was put back')).toBeVisible();
+    expect(screen.getByText('1 setting')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     isOutOfDate();
   });
@@ -208,7 +208,7 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     expect(gone()).toHaveLength(1);
     expect(screen.getByText('The undo of the restored settings and files did not finish')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('The engine could not revert');
-    expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
   });
 });
 
@@ -297,9 +297,9 @@ describe('SetupFlow — the same undo from three places', () => {
 
   const PARTS_STAY = 'Some apps bring other parts along, and those can stay on this computer. Endstate keeps no list of them.';
   it.each<[string, string, Partial<UndoRun>, string, string[]]>([
-    ['an app and a file', 'its own results', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting was put back', PARTS_STAY]],
-    ['an app and a file', 'the profile list', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting was put back', PARTS_STAY]],
-    ['an app and a file', 'after a restart', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting was put back', PARTS_STAY]],
+    ['an app and a file', 'its own results', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting', PARTS_STAY]],
+    ['an app and a file', 'the profile list', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting', PARTS_STAY]],
+    ['an app and a file', 'after a restart', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting', PARTS_STAY]],
     ['an app, and a file that the engine left', 'its own results', { inPlace: [FILE] }, 'The apps are back to how they were', ['1 app', 'Left as it is · .gitconfig', PARTS_STAY]],
     ['an app, and a file edited since', 'its own results', { editedFiles: [FILE] }, 'Partly undone', ['1 app', 'Restored settings and files were not undone']],
     // The screen before this one said why the settings stay, and offered the apps alone.

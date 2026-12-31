@@ -48,6 +48,18 @@ export async function asked<T extends { data?: unknown }>(call: () => Promise<En
   }
 }
 
+// nosemgrep: ep-word-set-hint-js -- paths of the system, not free text
+const SETTINGS_PLACES = [
+  /^(HKCU|HKLM|HKEY_[A-Z_]+)[:/]/i,
+  /^[a-z]:\/(ProgramData|Users\/[^/]+\/AppData)\//i,
+  // A hidden file or folder of the person.
+  /^(([a-z]:|\/var)?\/(home|Users)\/[^/]+|\/root|~)\/\.[^/.]/i,
+  /^(\/Users\/[^/]+|~)\/Library\/(Application Support|Preferences|Containers|Group Containers)\//,
+];
+/** Whether each place is one where apps keep their settings. A setup can also bring files of the person, so no undo leaves all documents alone. */
+export const areSettingsPlaces = (paths: readonly string[]): boolean =>
+  paths.every((path) => { const plain = path.replace(/\\/g, '/'); return !plain.includes('/../') && SETTINGS_PLACES.some((place) => place.test(plain)); });
+
 /** The entries of a preview that a live revert would change. */
 export function revertChanges(data: EndstateRevertData): RevertResultItem[] {
   return entriesOf(data).filter((item) => !['skip', 'skipped', 'pending', 'kept'].includes(item.status));
@@ -174,6 +186,16 @@ export function rollbackWarnings(data: EndstateRollbackData | undefined): Comman
   return Array.isArray(warnings) ? warnings.filter(warning => typeof warning?.code === 'string' && typeof warning.message === 'string') : [];
 }
 
+/** The package that a warning says stays here. */
+const packageLeft = ({ code, ref }: CommandWarning) => (code === PACKAGE_LEFT && typeof ref === 'string' && ref ? ref : null);
+function noteOf(warning: CommandWarning, nameApp?: (ref: string) => string): string {
+  const ref = packageLeft(warning);
+  const name = ref && nameApp?.(ref);
+  return warningWords(name && name !== ref ? { ...warning, message: warning.message.replace(ref, () => quotedName(name)) } : warning);
+}
+/** The packages that the engine leaves here for a reason, each with that reason. */
+export const packagesLeft = (data: EndstateRollbackData | undefined, nameApp?: (ref: string) => string): Array<{ ref: string; why: string }> =>
+  rollbackWarnings(data).flatMap((warning) => { const ref = packageLeft(warning); return ref ? [{ ref, why: noteOf(warning, nameApp) }] : []; });
 /** What the engine says about a rollback, once each: its error can repeat one warning or several. */
 export function rollbackNotes(result: RollbackResult | null | undefined, nameApp?: (ref: string) => string): string[] {
   const message = result && !result.success ? engineRefusal(result).message : undefined;
@@ -181,12 +203,7 @@ export function rollbackNotes(result: RollbackResult | null | undefined, nameApp
   // An undo may have removed the commands that note advises about, so it is not shown as current.
   return [...new Set(rollbackWarnings(result?.envelope?.data)
     .filter(warning => warning.code !== 'user_bin_not_on_path' && !message?.includes(warning.message))
-    .map(warning => {
-      const { ref } = warning;
-      if (warning.code !== PACKAGE_LEFT || typeof ref !== 'string' || !ref) return warningWords(warning);
-      const name = nameApp?.(ref);
-      return warningWords(name && name !== ref ? { ...warning, message: warning.message.replace(ref, () => quotedName(name)) } : warning);
-    }))];
+    .map(warning => noteOf(warning, nameApp)))];
 }
 
 /** What the engine warns of in an answer of `revert`: an earlier restore that stopped before its end, and what can be unfinished. */
