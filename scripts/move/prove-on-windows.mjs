@@ -456,18 +456,21 @@ try {
   });
 
   await part('a setup that the computer cuts off', async () => {
+    // Nobody opened the save just now, so the page does not mark it. A person knows its name.
+    const givenCard = () => waitUntil('the save "My old computer"', () => session.read('return [...document.querySelectorAll("li[data-testid]")].find((one) => one.innerText.includes("My old computer"))?.dataset.testid;'), { timeoutMs: 2 * MINUTE });
     for (const { id } of NEW) winget(5, 'uninstall', '--id', id, '--exact', '--silent');
     const gone = windowsSays('5-before-the-cut');
     checks.report('the three apps are gone before the setup that is cut off', NEW.flatMap(({ id }) => (isHere(gone, id) ? [`${id} is still here`] : [])));
     await openApp();
     checks.report('the start page names no setup without an end yet', /did not finish/.test(await session.pageText()) ? ['it names one'] : []);
     await pressTestId(session, 'intent-setup');
-    await openSave(session);
+    await openSave(session, await givenCard());
     const runs = join(await session.invoke('get_default_profiles_directory'), 'Runs');
     const open = () => (existsSync(runs) ? readdirSync(runs) : []).flatMap((run) => {
       try { const said = JSON.parse(readFileSync(join(runs, run, 'summary.json'), 'utf8')); return said.unfinished ? [said] : []; } catch { return []; }
     });
     checks.report('no file of an earlier setup says that it has no end', open().length === 0 ? [] : [`${open().length} do`]);
+    console.log(`    the button: ${await installLabel(session)}`);
     await session.click(await installButton(session));
     await waitUntil('the first app in the file of the setup', () => open()[0]?.apps?.length > 0, { timeoutMs: 20 * MINUTE, intervalMs: 200 });
     // As when the power fails: nobody can write anything after this.
@@ -491,6 +494,7 @@ try {
     const page = await session.read('return document.querySelector("[data-testid=history-screen] section").innerText.replace(/\\s+/g, " ");');
     console.log(`    the history: ${entries.join(' || ')}`);
     console.log(`    the page of the setup: ${page}`);
+    console.log(`    its buttons: ${(await namesOf(session, '[data-testid=history-screen] section button')).join(' | ')}; icons: ${await session.read('return document.querySelectorAll("[data-testid=history-screen] section img").length;')}`);
     checks.report('the history says that the setup is not finished', /not finished/.test(entries[0]) ? [] : [`its first line is "${entries[0]}"`]);
     checks.report('each app that the history names is on this computer', told.apps.flatMap(({ name, ref }) => [
       ...(page.includes(name.split(' ')[0]) ? [] : [`the page does not name ${name}`]), ...(after.apps[ref] && !isHere(after, ref) ? [`Windows does not have ${ref}`] : []),
@@ -498,7 +502,8 @@ try {
 
     await openApp();
     await pressTestId(session, 'intent-setup');
-    await openSave(session);
+    await openSave(session, await givenCard());
+    console.log(`    the button: ${await installLabel(session)}`);
     await session.click(await installButton(session));
     await waitUntil('the result of the setup', async () => (await namesOf(session, '[role=group][aria-label="The result"]')).length > 0, { timeoutMs: 45 * MINUTE, intervalMs: 2000 });
     await shoot('setup-after-the-cut');
