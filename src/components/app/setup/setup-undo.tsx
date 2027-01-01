@@ -41,7 +41,9 @@ function Apps({ apps, areGone, busy }: { apps: readonly UndoApp[]; areGone: bool
     look: stays ? 'bad' : areGone ? 'gone' : busy ? 'wait' : 'plain', spoken: stays ? `${name}, still here` : areGone ? `${name}, removed` : name,
   })), [apps, areGone, busy]);
   // What the undo does stands below them, so they take no more than the page has left. They keep this size until it is over.
-  const height = Math.min(left, Math.max(small ? 116 : 150, Math.min(260, Math.round(page * (small ? 0.24 : 0.27)))));
+  // Only a small window gives them more once it began, because fewer lines stand below them then.
+  const share = !small ? 0.27 : busy || areGone ? 0.42 : 0.24;
+  const height = Math.min(left, Math.max(small ? 116 : 150, Math.min(260, Math.round(page * share))));
   return <div data-tray data-testid="undo-apps" className="mt-4 lg:mt-6"><NarrowTray width={700}><AppIcons items={items} shown={null} openKey={null} height={height} /></NarrowTray></div>;
 }
 
