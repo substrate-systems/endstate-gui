@@ -92,7 +92,7 @@ function run() {
     look('history');
     press(/^Undo/);
     delay(8); look('undo-question');
-    press(/^Undo \d/);
+    press(/^Undo (\d|this setup)/);
     waitFor('the answer', /back to how|Partly undone|Nothing was|ran into/i, 600);
     look('undo-answer');
     check('Homebrew has them no more', !has('tree') && !has('cowsay'), sh('brew list --versions'));
