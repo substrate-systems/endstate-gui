@@ -35,7 +35,7 @@ export function Question({ open, onClose, title, text, list, children, from, cla
           className={cn('fixed inset-0 z-50 m-auto h-fit max-h-[calc(100vh-24px)] w-[460px] max-w-[calc(100vw-40px)] overflow-y-auto rounded-[18px] border border-foreground/[0.18] bg-card p-7 text-center text-foreground shadow-2xl outline-none', className)}
         >
           <DialogPrimitive.Title className="break-words text-[21px] font-semibold leading-tight tracking-[-0.02em]">{title}</DialogPrimitive.Title>
-          <DialogPrimitive.Description className="mt-2 text-[15px] leading-[1.45] text-foreground/80">{text}</DialogPrimitive.Description>
+          <DialogPrimitive.Description className="mt-2 text-balance text-[15px] leading-[1.45] text-foreground/80">{text}</DialogPrimitive.Description>
           {list}
           <div className="mt-[22px] flex flex-wrap justify-center gap-2.5 [&>button]:h-11 lg:[&>button]:h-11">{children}</div>
         </DialogPrimitive.Content>
