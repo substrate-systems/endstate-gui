@@ -6,7 +6,7 @@
 
 import type { AppSettings } from '../settings';
 import type { EndstateCapabilitiesData, EndstateEnvelope } from '../types';
-import { isFields, rowsIfAny, shown, word } from './answer-shape';
+import { isFields, word } from './answer-shape';
 import { runEndstateOnce } from './engine-exec';
 import { joinLocalPath } from './local-path';
 import { engineHasCommand } from './manage-capabilities';
@@ -51,52 +51,21 @@ export async function isLockedFile(file: File): Promise<boolean> {
 
 const LOCKED_NAME = / \(locked\)$/i;
 
-/** The suggested name of the file with a password. */
-export const lockedName = (name: string): string => `${cleanName(name).replace(LOCKED_NAME, '')} (locked)${DEFAULT_BUNDLE_EXTENSION}`;
+/** A name that does not say "locked", without its ending. A file without a password never has one that does. */
+export const unlockedName = (name: string): string => cleanName(name).replace(LOCKED_NAME, '');
+/** The name of the file with a password. */
+export const lockedName = (name: string): string => `${unlockedName(name)} (locked)${DEFAULT_BUNDLE_EXTENSION}`;
+
+/**
+ * The first release of Endstate that opens a locked save, as the page after the save says it. Change it only when the
+ * release that brings the lock gets another number.
+ */
+export const OPENS_LOCKED_SINCE = '3.27';
 
 /** The name of the opened save. The file can have any name, so one that no system takes gives `save`. */
 function openedName(path: string): string {
   const name = cleanName(path.split(/[\\/]/).pop() ?? '').replace(LOCKED_NAME, '').trim();
   return `${nameProblem(name) ? 'save' : name}${DEFAULT_BUNDLE_EXTENSION}`;
-}
-
-/** What the design of this feature says to a person. */
-export const LOCK_WORDS = {
-  before: 'Nobody can open this file without the password. Endstate cannot reset it or look it up. Write it down.',
-  hint: 'Take four words that have nothing to do with each other.',
-  goOnWithout: 'Go on without one',
-  after: (version?: string) => `The other computer needs Endstate${version ? ` ${version} or newer` : ' in a newer version'}. Update it first. An older one cannot read the file.`,
-  scheduledChecks: 'The scheduled checks do not use this file.',
-  documents: 'The password does not protect the documents on this disk. Anybody who has the disk can open them. Keep it with you, and delete the copy after the move.',
-  forgotten: 'Without the password this file cannot be opened. If the old computer still works, make a new save there, or use one that Endstate kept there. If you use Endstate Cloud, open the save from there.',
-} as const;
-
-export interface PasswordSuggestion {
-  /** `login_found`: a login is in the saved settings. `can_hold_login`: they are of a kind in which people keep one. */
-  why: 'login_found' | 'can_hold_login';
-  /** The apps with a login that was found. */
-  found: string[];
-  /** The other apps whose settings can hold one. */
-  possible: string[];
-  text: string;
-}
-
-/**
- * Whether to suggest a password, from `privateContent` of a capture. No suggestion never means that the save holds
- * nothing private. `turnedDown`: the person went on without one before. A login that was found is suggested all the same.
- */
-export function passwordSuggestion(privateContent: unknown, turnedDown = false): PasswordSuggestion | null {
-  const rows = rowsIfAny(privateContent);
-  const names = (reason: PasswordSuggestion['why']) => rows.filter((row) => word(row, 'reason') === reason).map((row) => shown(row, 'displayName') ?? shown(row, 'moduleId') ?? 'App without a name');
-  const [found, possible] = [names('login_found'), names('can_hold_login')];
-  const count = found.length + possible.length;
-  if (count === 0 || (turnedDown && found.length === 0)) return null;
-  return {
-    why: found.length > 0 ? 'login_found' : 'can_hold_login',
-    found,
-    possible,
-    text: `Settings of ${count} ${count === 1 ? 'program' : 'programs'} can hold private text. We suggest a password.`,
-  };
 }
 
 export const MIN_PASSWORD_LENGTH = 12;
@@ -224,6 +193,17 @@ async function run(settings: AppSettings, command: 'lock' | 'unlock', from: stri
  * engine makes the new file in one step, so nothing readable is ever at the chosen place, and it replaces no file.
  */
 export const lockSave = (settings: AppSettings, from: string, out: string, password: string): Promise<void> => run(settings, 'lock', from, out, password);
+
+/**
+ * The same over a file that the person wants to replace. The engine replaces none, so the new file gets a name of its own
+ * beside it, and takes its place when it is locked and checked. Until then, and after a failure, the old file is there.
+ */
+export async function lockSaveOver(settings: AppSettings, from: string, out: string, password: string): Promise<void> {
+  const at = Math.max(out.lastIndexOf('/'), out.lastIndexOf('\\')) + 1;
+  const beside = `${out.slice(0, at)}Endstate locks ${Date.now().toString(36)}${DEFAULT_BUNDLE_EXTENSION}`;
+  await lockSave(settings, from, beside, password);
+  await invoke('replace_with_locked', { newPath: beside, oldPath: out });
+}
 
 /** Writes the readable save into `folder`, and gives its path. Only `openLockedSave` calls this: it looks after the folder. */
 export async function unlockInto(settings: AppSettings, from: string, folder: string, password: string): Promise<string> {

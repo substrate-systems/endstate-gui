@@ -36,6 +36,28 @@ fn is_locked(path: &Path) -> io::Result<bool> {
     Ok(start == LOCKED_LINE)
 }
 
+/// Puts a finished locked save in the place of the file that the person wants to replace. The engine replaces no file, so
+/// it writes the new one beside the old one, and only this step touches the old one. It is one rename in one folder:
+/// whatever fails, one of the two whole files is there under the name.
+pub fn replace_with_locked(new: &str, old: &str) -> Result<(), String> {
+    let (from, to) = (Path::new(new), Path::new(old));
+    if from.parent() != to.parent() || from == to {
+        return Err("The new file has to lie beside the one that it replaces.".to_string());
+    }
+    // A file that anybody can read must never come under a name that says "locked".
+    let locked = is_locked(from).map_err(|e| format!("Could not read the new file: {e}"))?;
+    let result = if locked {
+        fs::rename(from, to).map_err(|e| format!("Could not replace the file: {e}"))
+    } else {
+        Err("The new file is not locked.".to_string())
+    };
+    if result.is_err() {
+        // Nobody asked for a second file. When it stays, it is a locked one.
+        let _ = fs::remove_file(from);
+    }
+    result
+}
+
 /// Makes an empty folder for one opened save. On Linux and macOS only this user can enter it.
 pub fn make(app_data: &Path) -> Result<PathBuf, String> {
     let root = app_data.join(ROOT);
@@ -156,6 +178,57 @@ mod tests {
         ];
         let paths = [others.to_vec(), vec![locked.clone(), renamed.clone()]].concat();
         assert_eq!(locked_saves(paths), [locked, renamed]);
+    }
+
+    #[test]
+    fn a_locked_save_takes_the_place_of_the_old_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let new = folder.path().join("new.endstate");
+        let old = folder.path().join("my.endstate");
+        fs::write(&new, b"age-encryption.org/v1\nnew").unwrap();
+        fs::write(&old, b"old").unwrap();
+        replace_with_locked(&text(&new), &text(&old)).unwrap();
+        assert_eq!(fs::read(&old).unwrap(), b"age-encryption.org/v1\nnew");
+        assert!(!new.exists());
+    }
+
+    #[test]
+    fn the_old_file_survives_each_step_that_fails() {
+        let folder = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let old = folder.path().join("my.endstate");
+        fs::write(&old, b"old").unwrap();
+        let survives = |new: &Path| {
+            assert!(replace_with_locked(&text(new), &text(&old)).is_err());
+            assert_eq!(fs::read(&old).unwrap(), b"old");
+        };
+        // The engine wrote nothing.
+        survives(&folder.path().join("missing.endstate"));
+        // What lies there is not locked. It does not stay either.
+        let readable = folder.path().join("readable.endstate");
+        fs::write(&readable, b"PK").unwrap();
+        survives(&readable);
+        assert!(!readable.exists());
+        // Between two folders a rename can become a copy, which can stop halfway.
+        let elsewhere = other.path().join("new.endstate");
+        fs::write(&elsewhere, b"age-encryption.org/v1\n").unwrap();
+        survives(&elsewhere);
+        // The file itself is no new one, and it stays.
+        survives(&old);
+    }
+
+    #[test]
+    fn a_rename_that_the_system_refuses_leaves_the_old_one_and_no_second_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let new = folder.path().join("new.endstate");
+        let old = folder.path().join("my.endstate");
+        fs::write(&new, b"age-encryption.org/v1\n").unwrap();
+        // No system puts a file in the place of a folder that is not empty.
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("inside"), b"old").unwrap();
+        assert!(replace_with_locked(&text(&new), &text(&old)).is_err());
+        assert_eq!(fs::read(old.join("inside")).unwrap(), b"old");
+        assert!(!new.exists());
     }
 
     #[test]

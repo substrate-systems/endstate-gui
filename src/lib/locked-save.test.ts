@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSettings } from '../settings';
 import type { EndstateCapabilitiesData } from '../types';
-import { canLock, isLockedFile, lockBlock, lockedAmong, lockedName, LockedSaveFailed, lockSave, LOCK_WORDS, passwordChecks, passwordSuggestion, unlockInto } from './locked-save';
+import { canLock, isLockedFile, lockBlock, lockedAmong, lockedName, LockedSaveFailed, lockSave, lockSaveOver, passwordChecks, unlockedName, unlockInto } from './locked-save';
 
 const PASSWORD = 'seven quiet lamps, invented';
 const settings = loadSettings();
@@ -56,25 +56,8 @@ describe('a locked file', () => {
   it('has a name that says it', () => {
     expect(['my-computer', 'my-computer.endstate', 'my-computer (locked).endstate'].map(lockedName)).toEqual(Array(3).fill('my-computer (locked).endstate'));
   });
-});
-
-describe('the suggestion', () => {
-  const row = (reason: string, displayName: string) => ({ reason, displayName });
-  it('names a login that was found first, and comes again after a no', () => {
-    const rows = [row('login_found', 'Example Mail'), row('can_hold_login', 'Example Notes'), row('can_hold_login', 'Example Shell')];
-    expect(passwordSuggestion(rows, true)).toEqual({
-      why: 'login_found', found: ['Example Mail'], possible: ['Example Notes', 'Example Shell'],
-      text: 'Settings of 3 programs can hold private text. We suggest a password.',
-    });
-  });
-  it('does not come again for settings that only can hold one', () => {
-    const rows = [row('can_hold_login', 'Example Notes')];
-    expect(passwordSuggestion(rows)).toMatchObject({ why: 'can_hold_login', text: 'Settings of 1 program can hold private text. We suggest a password.' });
-    expect(passwordSuggestion(rows, true)).toBeNull();
-  });
-  it('takes an answer without the list, and an odd one', () => {
-    expect([undefined, null, [], 'x', [1]].map((list) => passwordSuggestion(list))).toEqual(Array(5).fill(null));
-    expect(passwordSuggestion([{ reason: 'can_hold_login', moduleId: 'apps.example' }])?.possible).toEqual(['apps.example']);
+  it('is the only one that has such a name', () => {
+    expect(['my-computer', 'my-computer (locked)', 'my-computer (Locked).endstate', 'my (locked) computer'].map(unlockedName)).toEqual(['my-computer', 'my-computer', 'my-computer', 'my (locked) computer']);
   });
 });
 
@@ -105,6 +88,34 @@ describe('locking and opening', () => {
     expect(command).toBe('endstate_exec');
     expect(sent.args).toEqual(['lock', '--json', '--from', '/cache/capture.endstate', '--out', '/stick/a (locked).endstate']);
     expect(sent.stdinInput).toBe(` ${PASSWORD} \n`);
+  });
+
+  describe('over a file that the person wants to replace', () => {
+    const OLD = 'C:\\saves\\a (locked).endstate';
+    const over = () => lockSaveOver(settings, '/cache/capture.endstate', OLD, PASSWORD);
+    const sent = (name: string) => invoke.mock.calls.filter(([command]) => command === name).map(([, args]) => args);
+
+    it('locks to a new name beside it, and only then puts the new file in its place', async () => {
+      invoke.mockImplementation(async (command: string) => (command === 'endstate_exec' ? said(null, {}) : null));
+      await over();
+      expect(invoke.mock.calls.map(([command]) => command)).toEqual(['endstate_exec', 'replace_with_locked']);
+      const beside = sent('endstate_exec')[0].args.at(-1);
+      // The engine takes no other ending, and the rename has to stay in one folder.
+      expect(beside).toMatch(/^C:\\saves\\[^\\/]+\.endstate$/);
+      expect(beside).not.toBe(OLD);
+      expect(sent('replace_with_locked')).toEqual([{ newPath: beside, oldPath: OLD }]);
+    });
+
+    it('does not touch the old file when the lock fails', async () => {
+      invoke.mockResolvedValue(said({ code: 'MANIFEST_WRITE_FAILED', message: 'x' }));
+      await failed(over());
+      expect(sent('replace_with_locked')).toEqual([]);
+    });
+
+    it('fails when the new file cannot take the place', async () => {
+      invoke.mockImplementation(async (command: string) => { if (command !== 'endstate_exec') throw new Error('Could not replace the file: x (os error 32)'); return said(null, {}); });
+      await expect(over()).rejects.toThrow('os error 32');
+    });
   });
 
   it.each([
@@ -187,9 +198,4 @@ describe('the password', () => {
     expect(errors).toHaveLength(9);
     expect(kept).not.toContain('quiet lamps');
   });
-});
-
-it('says the version when it is known', () => {
-  expect(LOCK_WORDS.after('2.0.0')).toBe('The other computer needs Endstate 2.0.0 or newer. Update it first. An older one cannot read the file.');
-  expect(LOCK_WORDS.after()).toMatch(/^The other computer needs Endstate in a newer version\./);
 });

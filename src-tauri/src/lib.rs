@@ -361,6 +361,12 @@ fn locked_saves(paths: Vec<String>) -> Vec<String> {
     endstate_engine_core::opened_saves::locked_saves(paths)
 }
 
+/// Puts a finished locked save in the place of an older file beside it.
+#[tauri::command(async)]
+fn replace_with_locked(new_path: String, old_path: String) -> Result<(), String> {
+    endstate_engine_core::opened_saves::replace_with_locked(&new_path, &old_path)
+}
+
 /// The folders of opened saves lie in the app's local data: nothing copies that to another computer.
 fn local_data(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     app.path().app_local_data_dir().map_err(|e| e.to_string())
@@ -977,6 +983,7 @@ pub fn run() {
             save_profile,
             setup_destination_choices,
             locked_saves,
+            replace_with_locked,
             make_opened_save_folder,
             keep_opened_save_folder,
             remove_opened_save_folder,
