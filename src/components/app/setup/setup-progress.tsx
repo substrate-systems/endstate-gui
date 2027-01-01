@@ -67,11 +67,11 @@ function Ended({ isGood }: { isGood: boolean }) {
 }
 
 /** What happens now: the app at work, the one that just ended, or what the engine does when it is about none. */
-export function NowCard({ busy: atWork, last, name, text = 'Working' }: { busy?: RunRow; last?: RunRow; /** What the work is, when it is about no single app. */ name?: string; text?: string }) {
+export function NowCard({ busy: atWork, last, name, picture, text = 'Working' }: { busy?: RunRow; last?: RunRow; /** What the work is, when it is about no single app. */ name?: string; picture?: ReactNode; text?: string }) {
   const app = atWork ?? last;
   return (
     <WorkCard
-      picture={app && (atWork ? <Lifted key={atWork.key} app={atWork} size={44} /> : <Ended key={app.key} isGood={app.state === 'done'} />)}
+      picture={app ? (atWork ? <Lifted key={atWork.key} app={atWork} size={44} /> : <Ended key={app.key} isGood={app.state === 'done'} />) : picture}
       name={app?.name ?? name}
       says={atWork?.word ? <WhatHappens key={atWork.key} row={atWork} /> : app?.word ?? text}
       // Another app, or another word about it, comes as something new.

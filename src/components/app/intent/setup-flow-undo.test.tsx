@@ -806,7 +806,7 @@ describe('SetupFlow — a run that was undone', () => {
     await closeDialog();
 
     await pressUndo();
-    expect(await screen.findByText('Undo the settings?')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Undo the settings from “Editor setup”?' })).toBeInTheDocument();
     expect(screen.queryAllByText('This undo does not bring back what Home Manager replaced')).toHaveLength(activated ? 1 : 0);
   });
 

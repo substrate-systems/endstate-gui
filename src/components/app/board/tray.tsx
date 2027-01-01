@@ -68,7 +68,7 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, x, y, st
       <span className={cn('block transition-transform duration-touch motion-reduce:transition-none', !label && !still && 'group-hover/tile:scale-[1.14] motion-reduce:group-hover/tile:scale-100')}>
         <Picture item={item} size={size} chosen={chosen} waits />
       </span>
-      {label && <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off') && 'text-muted-foreground')}>{item.name}</span>}
+      {label && <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off' || item.look === 'gone') && 'text-muted-foreground')}>{item.name}</span>}
       {label && item.iconNote && <span data-icon-note className="mt-1 line-clamp-2 w-full text-center text-[12px] leading-tight text-muted-foreground [overflow-wrap:anywhere]">{item.iconNote}</span>}
     </button>
   );
@@ -97,7 +97,7 @@ const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick, busy }: Ce
         className={cn('flex h-full w-full min-w-0 flex-col items-center rounded-2xl px-1.5 pb-2.5 pt-3 transition-colors', onOpen ? 'hover:bg-foreground/[0.06]' : 'cursor-default', FOCUS, chosen && 'bg-foreground/10')}
       >
         <Picture item={item} size={56} />
-        <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off') && 'text-muted-foreground')}>{item.name}</span>
+        <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off' || item.look === 'gone') && 'text-muted-foreground')}>{item.name}</span>
         <span className="mt-1 min-h-[16px] w-full break-words text-center text-[12.5px] leading-tight text-muted-foreground">{item.note}</span>
       </button>
       {item.tick && onTick && (
@@ -433,6 +433,8 @@ export function useTray({ names, looks, turns, slots, dense, room, share, wide =
     /** How wide the name below each icon may be, or nothing without names. */
     label: named ? label : undefined,
     box: { width: tray.width, height: tray.height, marginBlock: above },
+    /** How wide a frame is that stands close around them. */
+    around: tray.width + 2 * AROUND,
     frame: { scrollHeight: fit?.scrollHeight ? Math.min(height - 4, fit.scrollHeight + 22) : null, height: fit?.scrollHeight ? undefined : tray.height + 2 * above, maxWidth: fit && small && share === 'board' ? tray.width + edge : widest },
   };
 }
@@ -444,7 +446,7 @@ export function AppIcons(props: AppsProps) {
 function Icons({ items, shown, openKey, onOpen, slots, dense, hugs, follow, readable, height, share, wide, atLeast = 0 }: AppsProps) {
   const still = slots !== undefined;
   const names = useMemo(() => items.map(({ seat, name }) => seat ?? name), [items]);
-  const { size, keys, area, places, label, box, frame, motion } = useTray({ names, looks: items.map(({ look }) => look), turns: items.map(({ turn }) => turn), slots, dense, room: height, share, wide, hasNotes: items.some(({ iconNote }) => iconNote) });
+  const { size, keys, area, places, label, box, around, frame, motion } = useTray({ names, looks: items.map(({ look }) => look), turns: items.map(({ turn }) => turn), slots, dense, room: height, share, wide, hasNotes: items.some(({ iconNote }) => iconNote) });
   const kept = atLeastSo(box, frame.height, atLeast);
 
   return (
@@ -455,7 +457,7 @@ function Icons({ items, shown, openKey, onOpen, slots, dense, hugs, follow, read
       still={still}
       follow={follow}
       readable={readable}
-      around={hugs ? box.width + 2 * AROUND : undefined}
+      around={hugs ? around : undefined}
       {...frame}
       height={kept.frame}
     >

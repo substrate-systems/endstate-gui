@@ -115,14 +115,16 @@ describe('a result with one run', () => {
     await isResult('Undo this setup');
     expect(since()).toBeNull();
     await press('Undo this setup');
-    await screen.findByRole('heading', { name: 'Undo this setup?' });
+    await screen.findByRole('heading', { name: 'Undo the setup from one?' });
     expect(engine.calls).toEqual([`rollback preview ${OLD_RUN}`, 'revert preview']);
     await pressUndo();
     await waitFor(() => expect(title()).toBe('The apps are back to how they were'));
     expect(live(engine)).toEqual([`rollback live ${OLD_RUN}`, `revert live ${OLD_RUN}`]);
+    expect(screen.queryByTestId('setup-flow-back')).toBeNull();
     const asked = engine.calls.length;
     await press('Done');
     await isResult('Undo changes');
+    expect(screen.getByTestId('setup-flow-back')).toBeVisible();
     expect(since()).toBe(UNDONE);
     expect(engine.calls).toHaveLength(asked);
   });
@@ -130,7 +132,7 @@ describe('a result with one run', () => {
   it.each(['Cancel', 'Back'])('says nothing of an undo that did not happen: %s', async (way) => {
     const { engine } = await setUp([BOTH]);
     await press('Undo this setup');
-    await screen.findByRole('heading', { name: 'Undo this setup?' });
+    await screen.findByRole('heading', { name: 'Undo the setup from one?' });
     await (way === 'Back' ? back() : press(way));
     await isResult('Undo this setup');
     expect(since()).toBeNull();
@@ -304,7 +306,7 @@ describe('what the engine says in its field `warning`', () => {
     const { engine } = await setUp([{ ...BOTH, holds: { files: [FILE] } }]);
     engine.warning = warning;
     await press('Undo this setup');
-    await screen.findByRole('heading', { name: 'Undo this setup?' });
+    await screen.findByRole('heading', { name: 'Undo the setup from one?' });
     expect(screen.getByText(line)).toBeVisible();
     await pressUndo();
     await waitFor(() => expect(title()).toBe(end));

@@ -20,6 +20,8 @@ export type Look =
   | 'wait'
   /** Gone from here to another place on the screen. */
   | 'ghost'
+  /** Left this computer. */
+  | 'gone'
   | 'done';
 
 /** One app, or one group of settings, on the screens that save and set up. */

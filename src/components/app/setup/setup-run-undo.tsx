@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, PortableSettingResult } from '@/types';
 import { SetupSettingResults } from '../intent/destination-setup-details';
@@ -45,6 +45,8 @@ interface SetupRunUndoProps {
   onAnswer?: (undo: SetupUndo) => void;
   /** Called around a confirmed undo, so that the person stays until its result is here. */
   onUndoing?: (undoing: boolean) => void;
+  /** Something went back, and the page says what. */
+  onOver?: (isOver: boolean) => void;
   /** The run's apps, to name the packages that undo lists by reference. */
   actions?: ApplyAction[];
   /** The apps of setups that ran earlier. This undo may belong to any of them, so only a package's ref names it from here. */
@@ -67,7 +69,7 @@ interface SetupRunUndoProps {
 }
 
 /** The undo of one whole setup: its apps, and the settings and files that it brought. */
-export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, restored = false, onUndone, onAnswer, onUndoing, actions, earlierActions, icons, settings, homeManager, oneTimeSetup, initialRollback, initialRevert, children, onLeave, onHistory }: SetupRunUndoProps) {
+export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, restored = false, onUndone, onAnswer, onUndoing, onOver, actions, earlierActions, icons, settings, homeManager, oneTimeSetup, initialRollback, initialRevert, children, onLeave, onHistory }: SetupRunUndoProps) {
   const [pending, setPending] = useState('');
   const [leaving, setLeaving] = useState<UndoApp[]>([]);
   /** What the undo that runs does. The engine says nothing of it before its end, so nor does the page. */
@@ -111,6 +113,11 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
     return { key: ref, name, icon: action?.icon ?? icons?.get(action?.id ?? id ?? '') ?? iconOf({ refs: [ref, id], name }) };
   });
   const result = resultOf(rollback, appsTried, files, !previewed);
+  const isOver = !previewed && result.changed;
+  useEffect(() => {
+    onOver?.(isOver);
+    return () => onOver?.(false);
+  }, [onOver, isOver]);
   // A part that the engine has closed is not asked for again.
   const appsDone = !!result.apps && result.apps !== 'open';
   const filesDone = !!result.settings && result.settings !== 'open';

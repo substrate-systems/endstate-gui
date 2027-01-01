@@ -11,3 +11,10 @@ it('undo: keeps every icon of a large setup inside the narrower tray', () => {
   expect(parseFloat(width)).toBeGreaterThan(0);
   expect(parseFloat(width)).toBeLessThanOrEqual(700);
 });
+
+it('undone: every app that left is a faint mark in its place, and the one that stayed is not', () => {
+  const apps = [{ key: 'a', name: 'Cedar Notes' }, { key: 'b', name: 'Maple Chat', stays: true }];
+  renderWithProviders(<UndoPage step="undo" heading="Partly undone" apps={apps} areGone />);
+  expect(screen.getByRole('button', { name: 'Cedar Notes, removed' })).toHaveAttribute('data-look', 'gone');
+  expect(screen.getByRole('button', { name: 'Maple Chat, still here' })).toHaveAttribute('data-look', 'bad');
+});

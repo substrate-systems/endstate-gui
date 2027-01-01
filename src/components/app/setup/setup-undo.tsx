@@ -1,4 +1,5 @@
 import { forwardRef, useMemo, type ReactNode } from 'react';
+import { RotateCcw } from 'lucide-react';
 import type { ButtonProps } from '@/components/ui/button';
 import { settingsCount } from '@/lib/run-undo';
 import type { RevertResultItem } from '@/types';
@@ -37,12 +38,11 @@ function Apps({ apps, areGone, busy }: { apps: readonly UndoApp[]; areGone: bool
   const { page, small, height: left } = useRoom();
   const items = useMemo(() => apps.map(({ key, name, icon, stays }): BoardItem => ({
     key, name, icon, note: '',
-    look: stays ? 'bad' : areGone ? 'out' : 'plain', spoken: stays ? `${name}, still here` : areGone ? `${name}, removed` : name,
-  })), [apps, areGone]);
-  // What the undo does stands below them, so they take no more than the page has left.
-  const height = Math.min(left, busy ? Math.round(page * (small ? 0.42 : 0.46)) : Math.max(small ? 116 : 150, Math.min(260, Math.round(page * (small ? 0.24 : 0.27)))));
-  const icons = <AppIcons items={items} shown={null} openKey={null} height={height} />;
-  return <div data-tray data-testid="undo-apps" className="mt-4 lg:mt-6">{busy ? icons : <NarrowTray width={700}>{icons}</NarrowTray>}</div>;
+    look: stays ? 'bad' : areGone ? 'gone' : busy ? 'wait' : 'plain', spoken: stays ? `${name}, still here` : areGone ? `${name}, removed` : name,
+  })), [apps, areGone, busy]);
+  // What the undo does stands below them, so they take no more than the page has left. They keep this size until it is over.
+  const height = Math.min(left, Math.max(small ? 116 : 150, Math.min(260, Math.round(page * (small ? 0.24 : 0.27)))));
+  return <div data-tray data-testid="undo-apps" className="mt-4 lg:mt-6"><NarrowTray width={700}><AppIcons items={items} shown={null} openKey={null} height={height} /></NarrowTray></div>;
 }
 
 /** One thing that goes back or stays, and what happens to it. */
@@ -89,7 +89,7 @@ export function UndoPage({ step, heading, isLong, sub, apps = [], areGone = fals
     <Column apps={apps.length} aria-busy={busy}>
       <StepHeading step={step} sub={sub} question={isLong}>{heading}</StepHeading>
       {apps.length > 0 && <Apps apps={apps} areGone={areGone} busy={busy} />}
-      {now && <NowCard {...now} />}
+      {now && <NowCard {...now} picture={<span className="tone-save flex h-full w-full items-center justify-center rounded-xl bg-tone/25"><RotateCcw className="h-[22px] w-[22px]" aria-hidden="true" /></span>} />}
       {children && <div className={cn('mx-auto mt-3 max-w-[600px] divide-y divide-border border-y border-border text-[14px] leading-snug empty:hidden lg:mt-[18px] [&>*]:py-2', ARRIVES)}>{children}</div>}
       {buttons && <StepButtons>{buttons}</StepButtons>}
     </Column>

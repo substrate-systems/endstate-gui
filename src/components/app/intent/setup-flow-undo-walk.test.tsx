@@ -9,7 +9,7 @@ import { openRunUndo } from '../../../test/setup-run';
 import { cleanup, fireEvent, renderWithProviders, screen, waitFor } from '../../../test/test-utils';
 import { HOLDS, NEW_RUN, NOT_WRITTEN, OLD_RUN, UndoEngine, type UndoRun } from '../../../test/undo-engine';
 import { SetupFlow } from './setup-flow';
-import { gone, leaving, pressUndo, UNDO } from '../../../test/undo-page';
+import { gone, leaving, pressUndo, UNDO, wayOut } from '../../../test/undo-page';
 
 const OLD_SETUP = 'an earlier setup (“Writing setup”, 3 days ago)';
 const NEW_SETUP = 'your last setup (“Editor setup”, yesterday)';
@@ -90,7 +90,7 @@ describe('an undo that the restore records stop', () => {
     expect(screen.getAllByText(new RegExp('is not undone')).length).toBe(1);
 
     // Nothing is left that can go now, so no undo is offered that would change nothing.
-    await userEvent.click(screen.getByTestId('setup-flow-back'));
+    await userEvent.click(wayOut());
     await press('Undo changes');
     await screen.findByRole('button', { name: 'Check again' });
     expect(button('Show that undo')).toBeNull();
@@ -117,7 +117,7 @@ describe('an undo that the restore records stop', () => {
     expect(screen.getByText('Configuration revert recovery failed')).toBeInTheDocument();
     expect(screen.getByText(/^Resolve the pending configuration recovery failure, then retry\./)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByTestId('setup-flow-back'));
+    await userEvent.click(wayOut());
     await press('Undo changes');
     expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(screen.queryByText(/Choose Undo/)).toBeNull();
@@ -214,7 +214,7 @@ describe('a setup with nothing to put back, which "revert" undoes before an earl
     await press('Undo changes');
     await pressUndo();
     expect(await screen.findByText('The apps are back to how they were')).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('setup-flow-back'));
+    await userEvent.click(wayOut());
     await press('Undo changes');
     await press('Go on');
     expect(await screen.findByText(`1 setting will be restored to how it was before ${OLD_SETUP}`)).toBeInTheDocument();
@@ -428,7 +428,7 @@ describe('an app preference that changed since', () => {
     expect(screen.getByText('Nothing was undone')).toBeInTheDocument();
     expect(button(LOOK_AGAIN)).toBeNull();
     expect(said()).not.toMatch(/Removed · |Partly undone/);
-    fireEvent.click(screen.getByTestId('setup-flow-back'));
+    fireEvent.click(wayOut());
     await press('Undo changes');
     await waitFor(() => expect(asksFor(OLD_SETUP)).toBe(true));
     expect(leaving()).toContain('org.example.Writer');
@@ -488,7 +488,7 @@ describe('an undo while the engine works', () => {
     expect(screen.queryAllByRole('button').filter((one) => /back|done|keep/i.test(one.textContent ?? ''))).toEqual([]);
     finish();
     expect(await screen.findByText('The apps are back to how they were')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId('setup-flow-back')).toBeEnabled());
+    await waitFor(() => expect(wayOut()).toBeEnabled());
   });
 });
 
@@ -748,7 +748,7 @@ describe('following "Undo changes" to the end', () => {
     fireEvent.click(target);
     await waitFor(() => {
       expect(said()).not.toMatch(/Looking at what can be undone|Undoing the setup/);
-      expect(screen.getByTestId('setup-flow-back')).toBeEnabled();
+      expect(wayOut()).toBeEnabled();
     });
     if (!/interrupt/i.test(engine.said)) expect(said()).not.toMatch(/interrupt/i);
   };
@@ -852,7 +852,7 @@ describe('following "Undo changes" to the end', () => {
       if (restart) {
         app.unmount();
         app = startApp(engine, { windows });
-      } else await click(engine, screen.getByTestId('setup-flow-back'));
+      } else await click(engine, wayOut());
       await open();
     }
     throw new Error('The screens send the person round in a circle.');

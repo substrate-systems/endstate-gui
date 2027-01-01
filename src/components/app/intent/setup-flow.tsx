@@ -443,8 +443,10 @@ export function SetupFlow({
   const [unfinishedRestore, setUnfinishedRestore] = useState<UndoRefusal | null>(null);
   // An undo of apps is on: leaving the screen now would lose the result.
   const [cardUndoing, setCardUndoing] = useState(false);
+  /** The card says what went back. */
+  const [isCardOver, setCardOver] = useState(false);
   // The runs that this setup began, also one that gave no answer or no name. An undo belongs to one of them.
-  const [runs, setRuns] = useState<Array<{ runId?: string; restores: boolean }>>([]);
+  const [runs, setRuns] = useState<Array<{ runId?: string; restores: boolean; /** When it was over. */ at: string }>>([]);
   // What happened after the result on screen, so that it can be out of date: an undo started, whatever came of it, or a run gave no answer.
   const [since, setSince] = useState<'undone' | 'lost' | null>(null);
   // The result that a new look at the setup covers, so that Back leads to it again.
@@ -477,7 +479,8 @@ export function SetupFlow({
   useEffect(() => {
     if (keepsIconsOf) rememberIcons(keepsIconsOf.map(asComes).flatMap(({ icon, hasOldIcon, action }) => (icon && !hasOldIcon ? entriesOf(action).map(({ ref }) => ({ ref, icon })) : [])));
   }, [keepsIconsOf]);
-  const saveName = saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save';
+  const ownName = saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name);
+  const saveName = ownName || 'a save';
   const from = [saveName, savedOn(contents, new Date())].filter(Boolean).join(', ');
   // The settings that this run was about.
   const runSettings = [...applyResult?.settings ?? [], ...applyResult?.configResolutions ?? []];
@@ -745,7 +748,7 @@ export function SetupFlow({
 
   /** Every run of the setup goes through here, because a result does not say how many runs there were. */
   const runSetup = async (options: ApplyRestoreOptions) => {
-    const began = (runId?: string) => setRuns((before) => [...before, { runId, restores: restoresAny(options) }]);
+    const began = (runId?: string) => setRuns((before) => [...before, { runId, restores: restoresAny(options), at: new Date().toISOString() }]);
     try {
       const result = await onApply(selectedProfile!, options);
       if (!result.dryRun) began(result.stateRunId);
@@ -906,6 +909,9 @@ export function SetupFlow({
   const settingsApps = useMemo(() => fromHistory?.settingsOf.map((name) => ({ key: name, name, icon: iconOf({ name }) })), [fromHistory]);
   /** The result on screen, when it is the answer of this run alone. */
   const ownResult = (runId?: string | null) => (runs.length === 1 && applyResult?.stateRunId === runId ? applyResult : null);
+  /** The save of the setup that an undo is about, and when it ran. The history knows them, and so does the result on screen. */
+  const undoneRun = (runId?: string | null): { save?: string; at?: string } => (fromHistory ? { save: saveOf(fromHistory), at: fromHistory.at }
+    : ownResult(runId) ? { save: ownName || undefined, at: runs[0].at } : {});
   /** The run on screen knows from its own result that it activated Home Manager, an older one from the engine's history. */
   const activatedHome = ({ runId, homeManager }: UndoOffer) =>
     !!homeManager || !!ownResult(runId)?.homeManager?.activated;
@@ -916,6 +922,7 @@ export function SetupFlow({
     if (undo) showOutlook({ outlook: { ...undo.outlook, main: offer, obstacle: null, others: [] } });
   };
 
+  const undoneSave = undoneRun(undo?.outlook.main?.runId).save;
   /** "Done" and Back. The undo of a result's own run is all that it offered. After any other, the engine may have more of the setup. */
   const goOn = () => (applyResult && undo?.changed && !undo.ownRunId ? handleStartUndo(undefined, true) : leaveUndo());
 
@@ -1009,7 +1016,8 @@ export function SetupFlow({
   };
   // A preview run did nothing, so it covers a result too.
   const covers = behind && (!applyResult || applyResult.dryRun) && phase !== 'browse';
-  const back = isWorking ? undefined
+  // After an undo, "Done" is the way on.
+  const back = isWorking || (isUndo && (isCardOver || (phase === 'undo-done' && !!undo?.result?.changed && undo.result.settings !== 'open'))) ? undefined
     : leaveTopic ? leaveTopic
     : phase === 'browse' && !coming ? onBack
       : isBoard && step !== 'board' ? () => takePicks(picks)
@@ -1290,13 +1298,14 @@ export function SetupFlow({
         const { runId, setup, rollback, revert, skipPending } = main!;
         // The run on screen knows what it did; no other run's data may stand in for it.
         const own = ownResult(runId);
+        const { save, at } = undoneRun(runId);
         return (
           <SetupRunUndo
             // Keyed by the run, so a different run's undo starts from its own preview.
             key={runId}
-            setup={setup}
-            save={fromHistory ? saveOf(fromHistory) : undefined}
-            ranAt={fromHistory ? when(fromHistory.at, new Date()) : undefined}
+            setup={save ? 'the setup' : setup}
+            save={save}
+            ranAt={at && when(at, new Date())}
             initialRollback={rollback}
             initialRevert={revert}
             onRollback={dryRun => undoSources.rollback!(runId!, dryRun)}
@@ -1306,6 +1315,7 @@ export function SetupFlow({
             onUndone={noteChanged}
             onAnswer={(undo) => onSetupUndone?.(runId!, undo)}
             onUndoing={setCardUndoing}
+            onOver={setCardOver}
             actions={own?.actions}
             earlierActions={fromHistory?.apps ?? appliedActions}
             icons={icons}
@@ -1355,7 +1365,7 @@ export function SetupFlow({
         const preview = (revert as Extract<RevertResult, { success: true }>).envelope.data;
         const changes = revertChanges(preview);
         const paths = changes.map(({ targetPath }) => targetPath);
-        const from = fromHistory && saveOf(fromHistory);
+        const from = undoneRun(runId).save;
         return (
           <UndoPage
             step="undo-confirm"
@@ -1382,7 +1392,7 @@ export function SetupFlow({
         );
       })()}
 
-      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="You see here what went back when it is done" apps={undo?.outlook.main ? settingsApps : []} now={{ name: `Undoing the settings${fromHistory ? ` from ${saveOf(fromHistory)}` : ''}`, text: 'They go back to how they were' }} busy />}
+      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="You see here what went back when it is done" apps={undo?.outlook.main ? settingsApps : []} now={{ name: `Undoing the settings${undoneSave ? ` from ${undoneSave}` : ''}`, text: 'They go back to how they were' }} busy />}
 
       {/* The result, or why the engine refuses the undo before it starts. */}
       {(phase === 'undo-done' || phase === 'undo-error') && undo && (() => {

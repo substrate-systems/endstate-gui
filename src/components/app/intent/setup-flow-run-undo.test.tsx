@@ -221,7 +221,7 @@ describe('SetupFlow — the undo on a setup\'s own results, with an engine that 
   it('leads back to a result that says that its settings are undone, and only then', async () => {
     const run = engine('run-1');
     await settingsOnly(run);
-    await screen.findByRole('heading', { name: 'Undo the settings?' });
+    await screen.findByRole('heading', { name: /^Undo the settings from .+\?$/ });
     await userEvent.click(screen.getByTestId('setup-flow-back'));
     expect(screen.getByRole('heading', { name: DONE })).toBeVisible();
     expect(screen.queryByTestId('since')).toBeNull();
@@ -229,7 +229,8 @@ describe('SetupFlow — the undo on a setup\'s own results, with an engine that 
     await userEvent.click(screen.getByRole('button', { name: 'Undo the settings' }));
     await pressUndo();
     expect(await screen.findByText('The settings are back')).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('setup-flow-back'));
+    expect(screen.queryByTestId('setup-flow-back')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     isOutOfDate();
   });
 
@@ -260,7 +261,7 @@ describe('SetupFlow — the undo on a setup\'s own results, with an engine that 
   it('checks the newest restore again before it reverts', async () => {
     const run = engine('run-1');
     await settingsOnly(run);
-    await screen.findByRole('heading', { name: 'Undo the settings?' });
+    await screen.findByRole('heading', { name: /^Undo the settings from .+\?$/ });
     run.onUndoDryRun.mockResolvedValue(revertOf('run-2', true));
     await pressUndo();
 

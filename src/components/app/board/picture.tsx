@@ -19,6 +19,7 @@ const LOOKS: Partial<Record<Look, string>> = {
   busy: 'scale-110',
   // It goes at once, because it is on its way to another place already.
   ghost: 'scale-50 opacity-[.09] !duration-vanish',
+  gone: '-rotate-[70deg] scale-50 opacity-[.09] grayscale',
 };
 
 /** A ring is an element of its own: its opacity costs nothing, and a shadow that changes is drawn anew in each frame. */
