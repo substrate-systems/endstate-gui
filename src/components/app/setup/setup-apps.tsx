@@ -7,7 +7,7 @@ import { AppIcons, AppList, isFew } from '../board/tray';
 import { PARTS_TITLE } from '@/lib/app-part';
 import type { BoardGroup, BoardItem } from '../board/item';
 import { appCount, appDifferences, boardItem, groupTitle, countsOf, isCounted, listItem, listOrder, LIST_ORDER, placeOf, trayOrder, type CountId, type SetupRow } from './rows';
-import { SetupCard } from './setup-card';
+import { SetupCard, type CardSwitch } from './setup-card';
 
 /** What a count is about, and what a press leads to. Each is true before a run and after it. */
 const ABOUT: Partial<Record<CountId, { text: (system: string) => string; press?: string }>> = {
@@ -148,7 +148,7 @@ interface SetupAppsProps {
   onOpenLink?: (link: string) => void;
   onCheckAgain?: (row: SetupRow) => void;
   /** The switch for the settings of one app, in its card. */
-  bringOf?: (row: SetupRow) => { on: boolean; onChange: (on: boolean) => void } | undefined;
+  bringOf?: (row: SetupRow) => CardSwitch[];
 }
 
 /** What the open list of the steps takes of the frame, and how much stays for the apps in any case. */

@@ -470,6 +470,14 @@ function rowIdentity(name: string | undefined, id: string): {
   return { noun: 'app', shown: label || plainName(id), label: label ? { name: label } : {} };
 }
 
+/** An extension or a tool of `--install-added`. It is no app, so it has a kind of its own. */
+function additionRow({ id, name, driver, status, reason, message }: ItemEvent): AppEvent {
+  return {
+    app: id, kind: 'addition', name: plainName(name, id.slice(id.indexOf(':') + 1)), driver, reason,
+    action: message || status, timestamp: Date.now(), statusKey: engineStatusToStatusKey(status, 'apply'),
+  };
+}
+
 /**
  * Convert an ItemEvent from streaming to an AppEvent for UI display.
  * Uses EnginePhase which includes 'plan' | 'apply' | 'verify' | 'capture'.
@@ -477,6 +485,7 @@ function rowIdentity(name: string | undefined, id: string): {
  */
 export function itemEventToAppEvent(event: ItemEvent, phase?: EnginePhase): AppEvent {
   if (isHomeManagerItem(event, phase)) return homeManagerRow(event);
+  if (phase === 'additions') return additionRow(event);
 
   // Map streaming phase to UI-relevant phase (apply | verify | capture)
   // 'plan' phase maps to 'apply' for UI purposes (preview behaves like apply)
@@ -666,13 +675,14 @@ export interface AppEvent {
    * Row kind. Undefined/'app' is an installable app row (default). 'restore' is
    * a config-restore row (RESTORING/RESTORED verbs, engine-named); 'artifact' is
    * a produced-artifact completion line (e.g. the saved profile bundle);
-   * 'home-manager' is the setup's Home Manager configuration. These rows carry
+   * 'home-manager' is the setup's Home Manager configuration; 'addition' is an
+   * extension or a tool that a person added. These rows carry
    * their friendly display via `name`/`secondary` and never surface raw engine
    * copy-spec text. 'settings-only' is an app row that the engine added for
    * settings whose app the setup does not have. The app sets the kind, never
    * from a text of the setup.
    */
-  kind?: 'app' | 'settings-only' | 'restore' | 'artifact' | 'home-manager';
+  kind?: 'app' | 'settings-only' | 'restore' | 'artifact' | 'home-manager' | 'addition';
   /** The engine's status of the Home Manager configuration, when kind === 'home-manager'. */
   configStatus?: string;
   /** Terminal/transitional restore status, when kind === 'restore'. */

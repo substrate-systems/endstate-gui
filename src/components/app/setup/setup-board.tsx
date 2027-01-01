@@ -3,6 +3,7 @@ import { MacPassword } from '../board/mac-password';
 import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column, useRoom } from '../board/room';
 import { askingRows, countRows, headingOf, isInRun, isLookedFor, isOpen, startLabelOf, uncheckedText, type OtherWork, type SetupRow } from './rows';
+import type { CardSwitch } from './setup-card';
 import { LeftForYou, lookRows } from './left-for-you';
 import type { LookFirst } from './look-first';
 import { AppsHeading, SetupApps, useAppsView, type AppsAtWork } from './setup-apps';
@@ -46,8 +47,8 @@ export interface SetupBoardProps {
   onTick?: (rows: SetupRow[], on: boolean) => void;
   onChoose?: (row: SetupRow, id: string) => void;
   onOpenLink?: (link: string) => void;
-  /** The switch for the settings of one app, in its card. */
-  bringOf?: (row: SetupRow) => { on: boolean; onChange: (on: boolean) => void } | undefined;
+  /** The switches for the settings and the extensions of one app, in its card. */
+  bringOf?: (row: SetupRow) => CardSwitch[];
   /** To the choices or the licences, one at a time. */
   onWalk: (what: 'replace' | 'licence') => void;
   /** To all choices in one list. */
