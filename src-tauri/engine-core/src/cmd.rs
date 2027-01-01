@@ -3646,7 +3646,8 @@ mod capture_cache_tests {
             "work.endstate",
             "recovery-1.jsonc",
         ] {
-            fs::write(path(name), format!("# Remark of the engine\n\n{}\n", "word ".repeat(24))).unwrap();
+            let key = format!("# Remark of the engine\n\n{}\n", "word ".repeat(24));
+            fs::write(path(name), key).unwrap();
         }
         fs::write(path("recovery-2.txt"), "# Remark of the engine\n\nword word\n").unwrap();
         fs::write(path("recovery-3.txt"), [0xff, 0xfe, 0x00]).unwrap();
