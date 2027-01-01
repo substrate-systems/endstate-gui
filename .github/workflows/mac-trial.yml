@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: mkdir -p answers && bash scripts/mac-probe-launchd.sh > answers/launchd.txt 2>&1
+      - run: mkdir -p answers && bash scripts/mac-probe-running.sh > answers/running.txt 2>&1
         continue-on-error: true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
