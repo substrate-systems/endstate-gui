@@ -44,10 +44,12 @@ recovery key could not be read had no way on.
 ## Impact
 
 - Affected specs: `auth-ui`, `flow-selector-entry`, `cross-os-desktop-setup`, `setup-screen`, `kept-saves`, `update-apps`,
-  `endstate-file-extension`, `capture-progress-feedback`, `gui-thin-layer`
+  `endstate-file-extension`, `capture-progress-feedback`, `gui-thin-layer`, `apps-in-sight`
 - Some of the changed requirements are in changes that are not archived yet: `add-manage-this-computer`,
-  `describe-cross-os-setup`, `say-what-stayed-behind`, `keep-the-save-current`, `update-apps-from-manage` and
-  `improve-capture-progress-feedback`. Archive this change after them.
+  `describe-cross-os-setup`, `say-what-stayed-behind`, `keep-the-save-current`, `update-apps-from-manage`,
+  `improve-capture-progress-feedback` and `keep-the-apps-in-sight`. Archive this change after them.
+- An older conflict stays: here "Done" leads to the result, and `set-up-apps-on-one-screen` says that the result does not
+  show again. Settle it before the second of the two is archived.
 - Affected code: `src/components/app/auth/`, `src/components/app/intent/`, `src/components/app/setup/`,
   `src/components/app/save/`, `src/components/app/manage/`, `src/App.tsx`, `src/lib/`, `src-tauri/engine-core/src/`,
   `src-tauri/src/lib.rs`, `src-tauri/tauri.macos.conf.json`
