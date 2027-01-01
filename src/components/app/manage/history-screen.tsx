@@ -46,7 +46,7 @@ function entriesOf(saves: readonly SaveEntry[], setups: readonly SetupDone[], no
     id: save.id, at: save.madeAt, title: entryTitle(save), note: entryNote(save, now), isUndone: !!save.undoneAt, tone: save.kind === 'update' ? 'tone-manage' : 'tone-save', save,
   }));
   const ran = setups.map((setup): Entry => ({
-    id: `setup:${setup.id}`, at: setup.at, title: setupTitle(setup), note: setupNote(setup, now), isUndone: !!setup.undone, tone: 'tone-setup', setup,
+    id: `setup:${setup.id}`, at: setup.at, title: setupTitle(setup), note: setupNote(setup, now), isUndone: !!setup.undone && !setup.undoneAs, tone: 'tone-setup', setup,
   }));
   // The engine has its saves in order, also one without a time. A setup goes before the first save that is older.
   const all: Entry[] = [];
@@ -125,7 +125,7 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
       <div ref={root} onKeyDown={onKeyDown} data-testid="history-screen" className="flex min-h-full flex-col justify-center px-6 py-10">
         {page === 'empty' ? (
           <>
-            <StepHeading step="history-empty" sub="What Endstate saves and sets up shows here">Nothing has changed yet</StepHeading>
+            <StepHeading step="history-empty" sub="What Endstate saves and sets up shows here">Nothing is here yet</StepHeading>
             <StepButtons className="mt-7 lg:mt-[30px]">
               {around && <UndoButton onClick={around.onSetUp}>Set up this computer</UndoButton>}
               <SideButton onClick={onSave}>Save this computer</SideButton>

@@ -1,6 +1,6 @@
 /**
  * The new version of Endstate itself: how far it is, and the one line that says so. The start screen shows the line. After
- * a press on "Check for updates" in the settings a toast has the same words, because the person is not on that screen.
+ * the press on its button every other screen has it too, at its foot.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -10,6 +10,8 @@ export type OwnUpdate =
   | { at: 'found'; version: string; installs: boolean }
   /** In bytes. `of` is 0 while the server has not said it. */
   | { at: 'downloading'; done: number; of: number }
+  /** It is here, and something is at work that a restart would cut off. */
+  | { at: 'waits' }
   | { at: 'installing' }
   /** It is in its place, and Endstate could not start itself again. */
   | { at: 'installed' }
@@ -31,6 +33,7 @@ export function ownUpdateLine(update: OwnUpdate): OwnUpdateLine {
   switch (update.at) {
     case 'found': return { text: 'A new version of Endstate is ready', title: `Version ${update.version}`, press: update.installs ? 'Restart to update' : 'Download' };
     case 'downloading': return { text: `Downloading the new version of Endstate: ${megabytes(update.done)}${update.of > 0 ? ` of ${megabytes(update.of)}` : ''} MB` };
+    case 'waits': return { text: 'The new version of Endstate is here. Endstate restarts when its work is done' };
     case 'installing': return { text: 'Installing the new version of Endstate' };
     case 'installed': return { text: 'The new version of Endstate is installed. Close Endstate and open it again' };
     case 'not-downloaded': return { text: 'The new version of Endstate could not be downloaded', warns: true, press: 'Try again' };

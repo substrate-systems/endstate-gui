@@ -41,7 +41,8 @@ After every real setup of more than one app, wherever its save came from, the re
 #### Scenario: The settings switch was available and stayed off
 
 - **WHEN** a setup or a try ran with the switch of the settings off, and the preview offered it
-- **THEN** the result does not mention the settings, because the person did not ask for them
+- **THEN** the page does not mention the settings, because the person did not ask for them
+- **AND** after a real setup, one of the notes about this setup says that the settings stayed off and how to bring them
 
 ### Requirement: What a person must look at before they use an app is in sight
 

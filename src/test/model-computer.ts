@@ -25,6 +25,8 @@ export interface ModelApp {
   /** The version in the save that the look compares with, and in the newest save. */
   base?: string;
   saved?: string;
+  /** The newest save has settings of the app. */
+  settings?: boolean;
   /** The person left the app out of the save. */
   leftOut?: boolean;
   /** Why an automatic save does not take the change of the app. */
@@ -118,6 +120,9 @@ export const compared = (world: World) => world.save !== 'none';
 /** A save that a run can put new versions into. */
 export const ownSave = (world: World) => world.save === 'compared' || world.save === 'older';
 export const sameComputer = (world: World) => world.save === 'compared';
+
+/** Whether the last save is of this computer and has settings of the app. */
+export const hasSavedSettings = (world: World, app: ModelApp) => sameComputer(world) && !!app.settings;
 
 /** The versions of all rows of an app. */
 export const versionsOf = (app: ModelApp): string[] => (app.second === undefined ? [app.version] : [app.version, app.second]);
@@ -237,6 +242,20 @@ export function answerOf(world: World, command: string, args: string[], sent: Ar
       })),
       history: [],
     };
+    case 'profile inspect': {
+      const saved = world.apps.filter((app) => app.saved !== undefined);
+      const idOf = (app: ModelApp) => app.ref.toLowerCase();
+      return {
+        profile: { name: 'Example', capturedAt: SAVED_AT, manifestVersion: 1, manifestPath: args[1] },
+        summary: { appCount: saved.length, settingsRowCount: saved.filter((app) => app.settings).length, verifiedSettingsAppCount: saved.filter((app) => app.settings).length, unidentifiedSettingsRowCount: 0 },
+        apps: saved.map((app) => ({ id: idOf(app), manifestAppId: idOf(app), displayName: app.name, packageRefs: [app.ref], hasSettings: !!app.settings })),
+        settingsApps: saved.filter((app) => app.settings).map((app) => ({
+          id: idOf(app), displayName: app.name, associationStatus: 'included', ownerId: idOf(app), appId: idOf(app), appIncluded: true,
+          packageRefs: [app.ref], moduleIds: [], candidateAppIds: [idOf(app)], capturedEntryCount: 1,
+        })),
+        warnings: [],
+      };
+    }
     case 'saves refresh': return saveByItself(world);
     case 'install-updates --dry-run': {
       const planOf = (ref: string) => world.run!.rows.find(({ app }) => app.ref === ref)!.plan;

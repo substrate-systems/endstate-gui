@@ -182,11 +182,20 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   }
   // The line about these settings has the words of the engine already.
   const notes = withoutBackendSetup(warnings).filter((warning) => !needsALook(warning) && isNews(warning) && !isToldAsLoss(warning, left, [...ranModules, ...ownModules]));
-  if (notes.length > 0) {
+  const stayedOff = result.settingsStayedOff ? 1 : 0;
+  if (notes.length + stayedOff > 0) {
     const [first] = warningTexts({ warnings: notes, actions, moduleNames: fileModuleNames });
     (notes.some((warning) => isInPart(warning, result.staying !== undefined)) ? troubles : facts).push({
-      id: 'notes', label: 'Notes', ...noteButton(notes, first),
-      details: { title: 'Notes about this setup', content: <CommandWarningList warnings={notes} actions={actions} moduleNames={fileModuleNames} /> },
+      id: 'notes', label: 'Notes', ...noteButton(notes, first, stayedOff),
+      details: {
+        title: 'Notes about this setup',
+        content: (
+          <>
+            {stayedOff > 0 && <p className="text-[13.5px]">The settings stayed off. To bring them back, set up again and turn on their switch.</p>}
+            <CommandWarningList warnings={notes} actions={actions} moduleNames={fileModuleNames} />
+          </>
+        ),
+      },
     });
   }
   const others = troubles.length + facts.length + counted.length;

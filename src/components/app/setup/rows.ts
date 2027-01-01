@@ -172,7 +172,7 @@ const TRAY: ReadonlyArray<readonly SetupGroup[]> = [
 export const LIST_ORDER: readonly SetupGroup[] = ['failed', 'noyes', 'unclear', 'restart', 'flawed', 'look', 'replace', 'licence', 'setup', 'ready', 'unchecked', 'installed', 'here', 'out', 'self', 'unknown', 'behind', 'absent'];
 export const groupTitle = (group: SetupGroup): string => GROUPS[group].title;
 
-export function countRows(rows: readonly SetupRow[]): Record<SetupGroup, number> {
+export function countRows(rows: ReadonlyArray<Pick<SetupRow, 'group'>>): Record<SetupGroup, number> {
   const counts = Object.fromEntries(GROUP_IDS.map((group) => [group, 0])) as Record<SetupGroup, number>;
   for (const { group } of rows) counts[group] += 1;
   return counts;
@@ -184,10 +184,10 @@ const MISSED: ReadonlySet<SetupGroup> = new Set(['failed', 'noyes', 'unclear', '
 /** The filter of a count: the apps of one group, or all that did not end well. */
 export type CountId = SetupGroup | 'left';
 export const isCounted = ({ group }: SetupRow, id: CountId | null): boolean => (id === 'left' ? MISSED.has(group) : group === id);
-const missedIn = (rows: readonly SetupRow[]): SetupGroup[] => GROUP_IDS.filter((group) => MISSED.has(group) && rows.some((row) => row.group === group));
+const missedIn = (rows: ReadonlyArray<Pick<SetupRow, 'group'>>): SetupGroup[] => GROUP_IDS.filter((group) => MISSED.has(group) && rows.some((row) => row.group === group));
 
 /** "1 didn’t install, 1 did not get your yes". */
-export const missedText = (rows: readonly SetupRow[]): string => missedIn(rows).map((group) => {
+export const missedText = (rows: ReadonlyArray<Pick<SetupRow, 'group'>>): string => missedIn(rows).map((group) => {
   const { length } = rows.filter((row) => row.group === group);
   return `${length} ${length === 1 ? GROUPS[group].one : GROUPS[group].many}`;
 }).join(', ');

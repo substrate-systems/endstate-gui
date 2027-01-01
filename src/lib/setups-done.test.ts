@@ -16,7 +16,8 @@ import type { ApplyAction } from '../types';
 import type { AppEvent } from './apply-utils';
 import { setupNote, setupStays, setupSteps, setupTitle } from './setup-history-words';
 import { noteUndone, readSetups, setupRecord, takesBack, undoneNote, type SetupDone } from './setups-done';
-import { undoneOf } from './undo-result';
+import type { SetupUndo } from './undo-result';
+import { undoNoteOf, undoneOf, type UndoResult } from './undo-result';
 
 const save = (folder: string, more: object = {}) => host.files.set(`/profiles/Runs/${folder}/summary.json`, JSON.stringify({
   runId: folder, command: 'apply', mode: 'apply', timestamp: '2031-05-04T09:00:00.000Z', outcome: 'success', profileName: 'desk', stateRunId: `run-${folder}`, counts: { installed: 3 }, ...more,
@@ -56,20 +57,34 @@ describe('the file of a run', () => {
   it('says what went back, one part after the other', async () => {
     save('a');
     save('b');
-    await noteUndone('/profiles', 'run-a', 'settings');
+    await noteUndone('/profiles', 'run-a', { undone: 'settings' });
     expect((await readSetups('/profiles')).map(({ undone }) => undone)).toEqual(['settings', undefined]);
-    await noteUndone('/profiles', 'run-a', 'settings');
+    await noteUndone('/profiles', 'run-a', { undone: 'settings' });
     expect((await readSetups('/profiles'))[0].undone).toBe('settings');
-    await noteUndone('/profiles', 'run-a', 'apps');
+    await noteUndone('/profiles', 'run-a', { undone: 'apps' });
     expect((await readSetups('/profiles'))[0].undone).toBe('all');
+  });
+
+  it.each<[string, SetupUndo[], string | null, boolean]>([
+    ['nothing of it', [{ undone: 'all', as: 'nothing' }], 'nothing was undone', false],
+    ['a part of it, for good', [{ undone: 'all', as: 'partly' }], 'partly undone', false],
+    ['a part of it, and more can go back', [{ as: 'partly' }], 'partly undone', true],
+    ['the rest too', [{ as: 'partly' }, { undone: 'all' }], 'undone', false],
+    ['a part, and then nothing more', [{ as: 'partly' }, { undone: 'all', as: 'nothing' }], 'partly undone', false],
+    ['the settings, and of the apps nothing', [{ undone: 'settings' }, { undone: 'apps', as: 'nothing' }], 'partly undone', false],
+  ])('says what the page of the undo said: %s', async (_, undos, note, canGoBack) => {
+    save('a', { apps: [{ name: 'Maple Chat' }], restored: true });
+    for (const undo of undos) await noteUndone('/profiles', 'run-a', undo);
+    const [setup] = await readSetups('/profiles');
+    expect([undoneNote(setup), !!takesBack(setup, true)]).toEqual([note, canGoBack]);
   });
 
   it('does not make an undo fail when the note cannot be written', async () => {
     save('a');
     host.fails = 'write_text_file';
-    await expect(noteUndone('/profiles', 'run-a', 'all')).resolves.toBeUndefined();
+    await expect(noteUndone('/profiles', 'run-a', { undone: 'all' })).resolves.toBeUndefined();
     host.fails = 'list_saved_runs';
-    await expect(noteUndone('/profiles', 'run-a', 'all')).resolves.toBeUndefined();
+    await expect(noteUndone('/profiles', 'run-a', { undone: 'all' })).resolves.toBeUndefined();
     await expect(readSetups('/profiles')).rejects.toThrow();
   });
 });
@@ -95,6 +110,16 @@ describe('what can go back', () => {
     expect(undoneOf({ settings: 'closed' })).toBe('settings');
     expect(undoneOf({ apps: 'open', settings: 'closed' })).toBeNull();
     expect(undoneOf({})).toBeNull();
+  });
+
+  it('has the answer of the page', () => {
+    const page = (title: UndoResult['title'], more: Partial<UndoResult> = {}) => undoNoteOf({ title, changed: true, apps: 'closed', settings: 'closed', ...more });
+    expect(page('Back to how it was')).toEqual({ undone: 'all' });
+    expect(page('Partly undone')).toEqual({ undone: 'all', as: 'partly' });
+    expect(page('Nothing was undone', { changed: false })).toEqual({ undone: 'all', as: 'nothing' });
+    expect(page('Partly undone', { apps: 'open' })).toEqual({ as: 'partly' });
+    expect(page('Undo ran into a problem', { apps: 'open' })).toEqual({ as: 'partly' });
+    expect(page('Undo ran into a problem', { apps: 'open', changed: false })).toBeNull();
   });
 });
 

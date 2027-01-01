@@ -8,7 +8,7 @@ import type { ApplyAction, ConfigResolution, PortableSettingResult } from '../ty
 import type { AppEvent } from './apply-utils';
 import { countRestoreOutcomes } from './restore-activity';
 import { loadRunSummaries, writeSummary, type RunSummary } from './run-artifacts';
-import type { SetupUndone } from './undo-result';
+import type { SetupUndo } from './undo-result';
 
 /** The history lists more than the page with the last runs, because previews and saves are runs too. */
 const MOST = 500;
@@ -30,7 +30,8 @@ export interface SetupDone {
   restored?: boolean;
   /** The apps whose settings came. */
   settingsOf: string[];
-  undone?: SetupUndone;
+  undone?: SetupUndo['undone'];
+  undoneAs?: SetupUndo['as'];
 }
 
 interface RunSaid {
@@ -61,8 +62,8 @@ export function setupRecord({ rows, events, resolutions = [], settings = [], mod
 /** A try changed nothing. A file of an older Endstate does not say so, but then the engine gave the run no name. */
 const wasReal = ({ mode, dryRun, stateRunId }: RunSummary) => mode === 'apply' && !(dryRun ?? !stateRunId);
 
-const setupOf = (id: string, { stateRunId, profileName, timestamp, counts, apps, restored, settingsOf = [], undone }: RunSummary): SetupDone =>
-  ({ id, runId: stateRunId, name: profileName, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, undone });
+const setupOf = (id: string, { stateRunId, profileName, timestamp, counts, apps, restored, settingsOf = [], undone, undoneAs }: RunSummary): SetupDone =>
+  ({ id, runId: stateRunId, name: profileName, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, undone, undoneAs });
 
 /** The newest first. It throws when the folder with the runs cannot be read. */
 export async function readSetups(profilesDirectory: string): Promise<SetupDone[]> {
@@ -70,12 +71,21 @@ export async function readSetups(profilesDirectory: string): Promise<SetupDone[]
   return runs.filter(({ summary }) => wasReal(summary)).map(({ bundle, summary }) => setupOf(bundle.runId, summary));
 }
 
+/** One undo after another. What stayed in a part that is closed stays, and a part that went back is not nothing. */
+function together(before: RunSummary, { undone, as }: SetupUndo): Pick<RunSummary, 'undone' | 'undoneAs'> {
+  const had = before.undone || before.undoneAs;
+  return {
+    undone: undone && before.undone && before.undone !== undone ? 'all' : undone ?? before.undone,
+    undoneAs: (before.undone || (had && as === 'nothing')) && before.undoneAs !== as ? 'partly' : as,
+  };
+}
+
 /** Writes down that a setup went back, so that the history can say it. The undo itself is done, whatever comes of this. */
-export async function noteUndone(profilesDirectory: string, runId: string, undone: SetupUndone): Promise<void> {
+export async function noteUndone(profilesDirectory: string, runId: string, undo: SetupUndo): Promise<void> {
   try {
     const { runs } = await loadRunSummaries(profilesDirectory, MOST);
     const run = runs.find(({ summary }) => summary.stateRunId === runId);
-    if (run) await writeSummary(run.bundle, { ...run.summary, undone: !run.summary.undone || run.summary.undone === undone ? undone : 'all' });
+    if (run) await writeSummary(run.bundle, { ...run.summary, ...together(run.summary, undo) });
   } catch (err) {
     console.error('[setups] Could not note an undo:', err);
   }
@@ -98,7 +108,8 @@ export function takesBack(setup: SetupDone, canRemoveApps: boolean): TakesBack {
 
 /** What went back of it, for the line below its title. */
 export function undoneNote(setup: SetupDone): string | null {
-  const { undone } = setup;
+  const { undone, undoneAs } = setup;
+  if (undoneAs) return undoneAs === 'nothing' ? 'nothing was undone' : 'partly undone';
   if (!undone) return null;
   const left = isLeft(setup);
   return undone === 'settings' && left.apps ? 'settings undone' : undone === 'apps' && left.settings && setup.restored ? 'apps undone' : 'undone';

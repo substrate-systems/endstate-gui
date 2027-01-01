@@ -202,3 +202,46 @@ it('undo-windows: takes back the settings alone from the history', async () => {
   expect(await screen.findByRole('region', { name: /^Set up from desk, .*settings undone$/ })).toBeVisible();
   expect(host.calls.some(([command]) => command !== 'revert')).toBe(false);
 });
+
+/** Runs the setup until an error stops it. `told`: what the engine said of the app before. */
+async function applyUntilError(told: 'installed' | 'failed', hasAnswer: boolean) {
+  const usual = window.__ENDSTATE_MOCK_ENGINE__!.runEndstateStreaming!;
+  window.__ENDSTATE_MOCK_ENGINE__ = {
+    runEndstateStreaming: (async (settings: never, command: string, args: string[], onEvent: never, options: any) => {
+      if (command !== 'apply' || args.includes('--dry-run')) return usual(settings, command as never, args, onEvent, options);
+      const event = { version: 1, runId: NEW_RUN, timestamp: '2026-12-21T08:00:00Z' };
+      const item = { ...event, event: 'item', id: 'org.example.Cog', driver: 'nix', name: 'Cog', reason: null };
+      options.onNdjsonEvent({ ...event, event: 'phase', phase: 'apply' });
+      options.onNdjsonEvent({ ...item, status: 'installing' });
+      options.onNdjsonEvent({ ...item, status: told });
+      options.onNdjsonEvent({ ...event, event: 'phase', phase: 'verify' });
+      if (told === 'installed') options.onNdjsonEvent({ ...item, status: 'present' });
+      const error = { code: 'INTERNAL_ERROR', message: 'The disk is full.' };
+      return { exitCode: 1, stdout: '', stderr: '', ndjsonEvents: [], envelope: hasAnswer ? { schemaVersion: '1.0', cliVersion: 'test', command, runId: 'apply-command', timestampUtc: '2026-12-21T08:00:00Z', success: false, error, data: null } : undefined };
+    }) as never,
+  };
+  const user = userEvent.setup();
+  renderWithProviders(<App />);
+  await user.click(await screen.findByTestId('intent-setup'));
+  await user.click(await screen.findByRole('button', { name: /^fresh-pc/ }));
+  await user.click(await screen.findByRole('button', { name: 'Install 1 app' }));
+  await (hasAnswer ? screen.findByText(/The disk is full/) : waitFor(() => expect([...files.keys()].join()).toContain('summary.json')));
+  cleanup();
+}
+
+it.each([true, false])('undo: has a setup in the history that an error stopped after it installed an app, with an answer: %s', async (hasAnswer) => {
+  host.os = 'linux';
+  await applyUntilError('installed', hasAnswer);
+  const user = await openHistory();
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app$/ })).toBeVisible();
+  expect(screen.getByText('Installed from Nix')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(await screen.findByRole('button', { name: 'Undo 1 app' })).toBeVisible();
+});
+
+it('undo: does not list a setup that an error stopped before it did anything, and does not say that nothing changed', async () => {
+  host.os = 'linux';
+  await applyUntilError('failed', true);
+  await openHistory();
+  expect(await screen.findByRole('heading', { level: 1, name: 'Nothing is here yet' })).toBeVisible();
+});

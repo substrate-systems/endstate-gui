@@ -5,7 +5,7 @@ import { UpdatePrompt, runUpdateCheck } from './UpdatePrompt';
 import { RELEASES_URL } from '@/lib/update-support';
 import { ownUpdateLine, setOwnUpdate, useOwnUpdate } from '@/lib/own-update';
 import { whileComputerChanges } from '@/lib/computer-state';
-import { LeaveGuard } from './leave-guard';
+import { OwnUpdateFoot } from './app/own-update-foot';
 
 const mocks = vi.hoisted(() => {
   const toast = Object.assign(vi.fn(), {
@@ -67,6 +67,15 @@ async function acceptUpdate(update: ReturnType<typeof anUpdate>) {
   await press('Restart to update');
 }
 
+const WAITS = 'The new version of Endstate is here. Endstate restarts when its work is done';
+
+/** Work of the app that ends when the test says so. */
+function aRun(command: string, args: readonly string[] = []) {
+  let end!: () => void;
+  const run = whileComputerChanges(command, [...args], () => new Promise<void>((resolve) => { end = resolve; }));
+  return { end: async () => { end(); await run; } };
+}
+
 /** An AppImage in a folder of the person's own, unless a test says otherwise. */
 beforeEach(() => {
   vi.clearAllMocks();
@@ -121,11 +130,12 @@ describe('A new version', () => {
     expect(words).toBe(line()!.text);
     expect([options.action.label, options.cancel.label]).toEqual(['Restart to update', 'Later']);
 
-    options.action.onClick({ preventDefault: vi.fn() });
+    await act(async () => options.action.onClick());
     expect(update.download).toHaveBeenCalledTimes(1);
-    expect(mocks.toast.mock.lastCall![0]).toBe('Downloading the new version of Endstate: 0.0 MB');
-    expect(mocks.toast.mock.lastCall![0]).toBe(line()!.text);
-    expect(mocks.toast.mock.lastCall![1]).toMatchObject({ id: options.id, action: undefined, cancel: undefined });
+    // The foot of the screen says the rest, and a toast would lie over the page.
+    expect(mocks.toast.dismiss).toHaveBeenCalledWith(options.id);
+    expect(mocks.toast).toHaveBeenCalledTimes(1);
+    expect(line()!.text).toBe('Downloading the new version of Endstate: 0.0 MB');
   });
 
   it('is downloaded once, also when the person asks for a check while that goes on', async () => {
@@ -134,7 +144,7 @@ describe('A new version', () => {
     await runUpdateCheck({ manual: true });
     expect(mocks.check).toHaveBeenCalledTimes(1);
     expect(update.download).toHaveBeenCalledTimes(1);
-    expect(mocks.toast.mock.lastCall![0]).toBe('Downloading the new version of Endstate: 0.0 MB');
+    expect(line()!.text).toBe('Downloading the new version of Endstate: 0.0 MB');
   });
 
   it('stays on the start screen after "Later", and says no more in a toast', async () => {
@@ -175,26 +185,44 @@ describe('Installing an update', () => {
     expect(line()!.warns).toBeFalsy();
   });
 
-  // The installer of Windows ends the app at once, so the question comes before the install.
-  it('asks before the install while a setup is at work, and offers it again when the person stays', async () => {
-    let end!: () => void;
-    const run = whileComputerChanges('apply', [], () => new Promise<void>((resolve) => { end = resolve; }));
-    render(<LeaveGuard />);
-    const update = anUpdate();
-    await acceptUpdate(update);
+  // The installer of Windows ends the app at once, so the wait comes before the install.
+  it.each([['a save', 'capture', []], ['a setup', 'apply', []], ['an undo', 'revert', []], ['an update of apps', 'install-updates', []], ['an undo of a save', 'saves', ['undo']]] as const)(
+    'waits for the end of %s before the install, and says so', async (_what, command, args) => {
+      const work = aRun(command, args);
+      const update = anUpdate();
+      await acceptUpdate(update);
+      await vi.waitFor(() => expect(line()).toEqual({ text: WAITS, onPress: expect.any(Function) }));
+      expect(update.install).not.toHaveBeenCalled();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Keep it open' }));
-    expect(update.install).not.toHaveBeenCalled();
+      await work.end();
+      await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledTimes(1), 3000);
+      expect(update.install).toHaveBeenCalledTimes(1);
+      expect(update.download).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('waits with the restart for work that began while the new version went in', async () => {
+    let work!: ReturnType<typeof aRun>;
+    await acceptUpdate(anUpdate({ install: vi.fn(async () => { work = aRun('capture'); }) }));
+    await vi.waitFor(() => expect(line()!.text).toBe(WAITS));
     expect(mocks.relaunch).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(line()!.text).toBe('A new version of Endstate is ready'));
+    await work.end();
+    await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledTimes(1), 3000);
+  });
 
+  it('own-update-foot: is said below every other screen from the press on, with the failure and its button', async () => {
+    let fail!: (why: Error) => void;
+    const update = anUpdate({ download: vi.fn(() => new Promise<undefined>((_resolve, reject) => { fail = reject; })) });
+    render(<OwnUpdateFoot />);
+    mocks.check.mockResolvedValue(update);
+    await act(() => runUpdateCheck());
+    expect(screen.queryByRole('status')).toBeNull();
     await press('Restart to update');
-    await userEvent.click(await screen.findByRole('button', { name: 'Restart anyway' }));
-    await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledTimes(1));
-    expect(update.download).toHaveBeenCalledTimes(1);
-    expect(update.install).toHaveBeenCalledTimes(1);
-    end();
-    await run;
+    expect(screen.getByRole('status')).toHaveTextContent('Downloading the new version of Endstate: 0.0 MB');
+    await act(async () => fail(new Error('no network')));
+    expect(screen.getByRole('status')).toHaveTextContent('The new version of Endstate could not be downloaded');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(update.download).toHaveBeenCalledTimes(2);
   });
 
   // An AppImage whose folder changed after the check, or a full disk.

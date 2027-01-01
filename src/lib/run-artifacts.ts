@@ -54,6 +54,8 @@ export const RunSummarySchema = z.object({
   settingsOf: z.array(z.string()).optional().catch(undefined),
   /** What of it went back since. */
   undone: z.enum(['all', 'apps', 'settings']).optional().catch(undefined),
+  /** It did not go back whole: a part of it stayed, or all of it. */
+  undoneAs: z.enum(['partly', 'nothing']).optional().catch(undefined),
 });
 
 export type RunSummary = z.infer<typeof RunSummarySchema>;

@@ -8,7 +8,7 @@ import {
   type FilesUndo, type RevertResult,
 } from '@/lib/run-undo';
 import { engineRefusal, refusalText } from '@/lib/undo-refusal';
-import { HOME_MANAGER_NOT_BACK, problem, removedPackages, settingFacts, undoneOf, undoResult, warningLine, type SetupUndone, type UndoResult } from '@/lib/undo-result';
+import { HOME_MANAGER_NOT_BACK, problem, removedPackages, settingFacts, undoNoteOf, undoResult, warningLine, type SetupUndo, type UndoResult } from '@/lib/undo-result';
 import { saidSettings } from '@/lib/setup-reasons';
 import { asLine, plainName } from '@/lib/setup-text';
 import { useOneRun } from '@/lib/use-one-run';
@@ -38,8 +38,8 @@ interface SetupRunUndoProps {
   restored?: boolean;
   /** Called when a confirmed undo took something back. */
   onUndone?: () => void;
-  /** Called when the engine has no more to do for what the undo was about. */
-  onClosed?: (undone: SetupUndone) => void;
+  /** Called with what the page says of a confirmed undo, for the history. Not when nothing went back and it can be tried again. */
+  onAnswer?: (undo: SetupUndo) => void;
   /** Called around a confirmed undo, so that the person stays until its result is here. */
   onUndoing?: (undoing: boolean) => void;
   /** The run's apps, to name the packages that undo lists by reference. */
@@ -64,7 +64,7 @@ interface SetupRunUndoProps {
 }
 
 /** The undo of one whole setup: its apps, and the settings and files that it brought. */
-export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, restored = false, onUndone, onClosed, onUndoing, actions, earlierActions, icons, settings, homeManager, oneTimeSetup, initialRollback, initialRevert, children, onLeave, onHistory }: SetupRunUndoProps) {
+export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, restored = false, onUndone, onAnswer, onUndoing, actions, earlierActions, icons, settings, homeManager, oneTimeSetup, initialRollback, initialRevert, children, onLeave, onHistory }: SetupRunUndoProps) {
   const [pending, setPending] = useState('');
   /** The part of the undo at work. The engine says nothing of single apps while it undoes, so nor does the page. */
   const [doing, setDoing] = useState<'apps' | 'files' | null>(null);
@@ -159,8 +159,8 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
       setFiles(nextFiles);
       if (!dryRun) {
         const outcome = resultOf(nextRollback, nextTried, nextFiles, true);
-        const undone = undoneOf(outcome, !!onRevert);
-        if (undone) onClosed?.(undone);
+        const note = undoNoteOf(outcome, !!onRevert);
+        if (note) onAnswer?.(note);
         if (outcome.changed) onUndone?.();
       }
     } finally {

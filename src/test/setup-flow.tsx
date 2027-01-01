@@ -25,6 +25,7 @@ export const bringSettings = async () => { await userEvent.click(await settingsS
 export const boxOf = (title: string | RegExp) => screen.getByText(title).closest<HTMLElement>('[data-part]')!;
 
 /** Opens the details behind one line or box of the setup, for example its settings. */
+// nosemgrep: ep-word-search-js -- names of this app's own buttons in a test, not free text
 export const openPart = (text: RegExp) => press(new RegExp(`^See (?:them|the settings|the files|the places): .*${text.source}`, text.flags));
 export const closeDialog = () => userEvent.keyboard('{Escape}');
 

@@ -114,4 +114,11 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
+/** Comes when nothing is under way any more. */
+export const whenIdle = (): Promise<void> => new Promise((resolve) => {
+  const look = () => { if (state.underWay === 0) { stop(); resolve(); } };
+  const stop = subscribe(look);
+  look();
+});
+
 export const useComputerState = (): ComputerState => useSyncExternalStore(subscribe, computerState);

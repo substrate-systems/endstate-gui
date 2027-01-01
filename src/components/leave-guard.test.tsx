@@ -73,7 +73,7 @@ describe('closing the window', () => {
     render(<LeaveGuard />);
     let end!: () => Promise<void>;
     await act(async () => { end = aRun(command, args); });
-    expect(await mayLeave('close')).toBe(true);
+    expect(await mayLeave()).toBe(true);
     expect(app.close).toBeNull();
     await end();
   });

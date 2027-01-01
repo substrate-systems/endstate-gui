@@ -445,7 +445,7 @@ describe('the words of one app', () => {
     [{}, found({ notChecked: [unanswered('Example.A', 'not_offered')] }), 'Not checked for updates: Winget does not have this app in its list'],
     [{}, found({ notChecked: [unanswered('Example.A', 'updates_itself')] }), 'Not checked for updates: the app updates itself'],
     [{ source: 'uninstall_list' }, found(), 'Not checked for updates: no package manager knows this app'],
-    [{ source: 'other', manual: true }, found(), 'It comes straight from its maker, so Endstate can’t update it for you. Its settings are saved like any other app’s.'],
+    [{ source: 'other', manual: true }, found(), 'It comes straight from its maker, so Endstate can’t update it for you'],
     [{ source: 'nix' }, found({ sources: [{ source: 'nix', status: 'with_endstate' }] }), 'Updates come with Endstate'],
     [{}, { phase: 'failed', message: 'x' }, 'Not checked for updates'],
   ])('says what is known about updates: %j', (more, look, sentence) => {

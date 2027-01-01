@@ -26,6 +26,7 @@ import { asLine, withoutStop } from '@/lib/setup-text';
 import { onlyHereLine, stepLine, stepProblem, workingTitle } from '@/lib/save-words';
 import { needsAnswer, planQuestion, resultGroups, runHeading, wantsSave, type PlanQuestion, type RunGroup } from '@/lib/update-words';
 import { useManageLook } from '@/lib/use-manage-look';
+import { useSavedSettings } from '@/lib/use-saved-settings';
 import { useSaveSteps } from '@/lib/use-saves';
 import { isNews, mayRepeat, outcomeOf, type RunAnswer } from '@/lib/update-answer';
 import { useUpdateRun, type RunProgress } from '@/lib/use-update-run';
@@ -173,12 +174,13 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
   // While a new scan runs, the apps of the last look stay on the screen.
   const shown = look?.apps.phase === 'answered' ? look : look?.apps.phase === 'scanning' ? last : null;
+  const hasSettings = useSavedSettings(settings, shown);
   const known = useMemo(() => {
     if (shown?.apps.phase !== 'answered') return null;
     // The next step of the look comes after the command that has the package managers now.
     const updates: LookForUpdates = held && shown.updates.phase === 'looking' && !shown.updates.soFar ? { phase: 'looking', waiting: shown.updates.waiting ?? {} } : shown.updates;
-    return whatIsKnown({ scan: shown.apps.answer, updates, save: shown.save, kept: shown.kept, saveError: shown.apps.saveError, at: shown.at, linux, changedAt });
-  }, [shown, linux, changedAt, held]);
+    return whatIsKnown({ scan: shown.apps.answer, updates, save: shown.save, kept: shown.kept, saveError: shown.apps.saveError, at: shown.at, linux, changedAt, hasSettings });
+  }, [shown, linux, changedAt, held, hasSettings]);
   const progress = run?.phase === 'running' ? run.progress : null;
   /** The preview, when the person has to answer it. It stays while Endstate looks at the same apps again. */
   const asked = useRef<RunAnswer | null>(null);

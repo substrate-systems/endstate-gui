@@ -34,10 +34,14 @@ export interface SetupPartInfo {
   details?: { title: string; content: ReactNode; see?: string };
 }
 
-/** A single note stands on the page itself. Several, or one that is about nothing a person made, wait behind a quiet button. */
-export function noteButton(notes: readonly CommandWarning[], first: string): Pick<SetupPartInfo, 'isLow' | 'text'> {
-  if (notes.length === 1 && !isOfTheOldComputer(notes[0])) return { text: first };
-  return { isLow: true, text: notes.length === 1 ? '1 note about this setup' : `${notes.length} notes about this setup` };
+/**
+ * A single note stands on the page itself. Several, or one that is about nothing a person made, wait behind a quiet button.
+ * `more`: how many the app adds, which never stand on the page.
+ */
+export function noteButton(notes: readonly CommandWarning[], first: string, more = 0): Pick<SetupPartInfo, 'isLow' | 'text'> {
+  if (notes.length === 1 && more === 0 && !isOfTheOldComputer(notes[0])) return { text: first };
+  const count = notes.length + more;
+  return { isLow: true, text: count === 1 ? '1 note about this setup' : `${count} notes about this setup` };
 }
 
 interface SeeThemProps {

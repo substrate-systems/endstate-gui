@@ -173,10 +173,9 @@ export function headingFor(known: Known, { filter, query, now, windows = false, 
   const { counts, rows } = known;
   if (oneLine(query)) return { title: titleOf(known, list), ...searchLine(known, filter, query) };
   if (filter === 'by_hand' && counts.byHand > 0) {
-    return {
-      title: `${formatCount(counts.byHand, 'app')} ${BY_HAND_COUNT}`,
-      sub: `${counts.byHand === 1 ? 'It comes straight from its maker. Endstate still saves its settings' : 'They come straight from their makers. Endstate still saves their settings'}`,
-    };
+    const one = counts.byHand === 1;
+    const saved = rows.every((row) => !row.manual || row.settingsSaved) ? `. Endstate still saves ${one ? 'its' : 'their'} settings` : '';
+    return { title: `${formatCount(counts.byHand, 'app')} ${BY_HAND_COUNT}`, sub: `${one ? 'It comes straight from its maker' : 'They come straight from their makers'}${saved}` };
   }
   const title = titleOf(known, list);
   if (filter !== 'all') return { title, ...groupLine(filter, known, title, now, windows) };
@@ -492,7 +491,7 @@ export function updateSentence(row: AppRow): string {
   return asLine(row.restart === 'maybe' ? `${sentence}. ${MAY_NEED_RESTART}` : sentence);
 }
 
-function lookSentence({ update, version, maker }: AppRow): string {
+function lookSentence({ update, version, maker, settingsSaved }: AppRow): string {
   const out = 'available' in update && update.available ? `Version ${versionInText(update.available)} is out` : 'A new version is out';
   switch (update.kind) {
     case 'available': return out;
@@ -502,7 +501,7 @@ function lookSentence({ update, version, maker }: AppRow): string {
     case 'needed': return `Endstate works with this app and does not update it here${update.offered ? `. ${out}` : ''}`;
     case 'looking': return 'Checking';
     case 'none': return 'No update found';
-    case 'by_hand': return `It comes straight from ${maker ?? 'its maker'}, so Endstate can’t update it for you. Its settings are saved like any other app’s`;
+    case 'by_hand': return `It comes straight from ${maker ?? 'its maker'}, so Endstate can’t update it for you${settingsSaved ? '. Its settings are saved like any other app’s' : ''}`;
     case 'with_endstate': return 'Updates come with Endstate';
     case 'gone': return 'Not on this computer';
     case 'only_seen': return 'Not checked';

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppSettings } from '../settings';
 import { computerState } from './computer-state';
 import { stepProblem } from './save-words';
-import { noteSave, useSaveSteps } from './use-saves';
+import { noteSave, useSaveNote, useSaveSteps } from './use-saves';
 
 const globals = window as any;
 const settings = {} as AppSettings;
@@ -34,6 +34,25 @@ describe('the note after a save by hand', () => {
     engine(envelope);
     await expect(noteSave(settings, 'a.endstate')).resolves.toMatchObject({ lines: [`Your file is saved, but Endstate could not note it for “Manage this computer”.${why}`] });
   });
+});
+
+it('keeps what the engine said of the newest save, also when its answer for an earlier one at the same place comes later', async () => {
+  const answers: Array<(envelope: unknown) => void> = [];
+  globals.__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming: () => new Promise((resolve) => { answers.push((envelope) => resolve({ exitCode: 0, envelope })); }) };
+  const kept = { success: true, data: { kept: { id: 'a', newest: true } }, error: null };
+  const lost = { success: true, data: { kept: { status: 'failed', reason: 'write_failed' } }, error: null };
+  const { result } = renderHook(() => useSaveNote());
+  act(() => result.current.begin(settings, 'a.endstate', true));
+  act(() => result.current.begin(settings, 'a.endstate', true));
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  await act(async () => answers[1](kept));
+  expect(result.current.note).toEqual({ path: 'a.endstate', lines: [] });
+  await act(async () => answers[0](lost));
+  expect(result.current.note).toEqual({ path: 'a.endstate', lines: [] });
+
+  // A save that the engine does not hear of takes the words of the earlier one away.
+  act(() => result.current.begin(settings, 'a.endstate', false));
+  expect(result.current.note).toBeNull();
 });
 
 it('says that a file cannot be used, and why, when the engine refuses it', async () => {

@@ -23,13 +23,14 @@ export function VersionRow() {
   const support = useUpdateSupport(desktop);
   const found = useOwnUpdate();
   const check = useOwnCheck();
-  const line = found && ownUpdateLine(found.update);
+  // How far it is after the press stands at the foot of the screen.
+  const line = found && (found.update.at === 'found' ? ownUpdateLine(found.update) : { text: 'There is a newer one' });
   const says = !desktop ? 'Updates are only available in the desktop app'
     : support === 'none' ? UPDATES_UNAVAILABLE
       : line?.text ?? (check === 'newest' ? 'The newest one' : check === 'failed' ? 'Endstate could not find out whether it is the newest one' : 'Not checked yet');
   return (
-    <SettingRow title={`Version ${__APP_VERSION__}${isLinuxRuntime() ? ', preview for Linux' : ''}`} says={says} warns={line?.warns || (!line && check === 'failed')}>
-      {line?.press && <RowButton onClick={found?.onPress}>{line.press}</RowButton>}
+    <SettingRow title={`Version ${__APP_VERSION__}${isLinuxRuntime() ? ', preview for Linux' : ''}`} says={says} warns={!line && check === 'failed'}>
+      {line && 'press' in line && <RowButton onClick={found?.onPress}>{line.press}</RowButton>}
       {!line && support !== 'none' && (
         <RowButton disabled={!desktop || support === undefined} onClick={() => void runUpdateCheck({ manual: true })}>{check ? 'Check again' : 'Check for updates'}</RowButton>
       )}

@@ -10,7 +10,7 @@
  */
 
 import {
-  changedRows, compared, isChanged, isDue, isGone, isHeld, isListed, isNewer, isNotCompared, isOffered, isSame, isStuck, isToSave, isUnasked, mayBeDue, sameComputer, savesByItself, saysWhy, versionsOf,
+  changedRows, compared, hasSavedSettings, isChanged, isDue, isGone, isHeld, isListed, isNewer, isNotCompared, isOffered, isSame, isStuck, isToSave, isUnasked, mayBeDue, sameComputer, savesByItself, saysWhy, versionsOf,
   type End, type ModelApp, type ModelRow, type World,
 } from './model-computer';
 
@@ -312,10 +312,10 @@ export const SENTENCES: Sentence[] = [
   { says: '{n} you update by hand', where: ['numbers'], when: 'No package manager has so many of the apps', holds: number((_, app) => !!app.manual) },
   { says: '{n} {app|apps} you update by hand', where: ['heading'], when: 'No package manager has so many of the apps', holds: number((_, app) => !!app.manual) },
   { says: 'It comes straight from its maker, so Endstate can’t update it for you', where: ['card'], when: 'No package manager has the app', holds: ({ app }) => !!app!.manual },
-  { says: 'Its settings are saved like any other app’s', where: ['card'], when: 'As before', holds: ({ app }) => !!app!.manual },
+  { says: 'Its settings are saved like any other app’s', where: ['card'], when: 'As before, and the last save of this computer has settings of the app', holds: ({ world, app }) => !!app!.manual && hasSavedSettings(world, app!) },
   { says: 'You update these by hand, {n}', where: ['group'], when: 'No package manager has the apps below it', holds: whole((_, app) => !!app.manual) },
   { says: 'No app that you update by hand', where: ['heading'], when: 'A package manager has every app', holds: ({ world }) => each(world, (_, app) => !app.manual) },
-  { says: 'Endstate still saves {its|their} settings', where: ['heading'], when: 'The person looks at the apps that Endstate does not update', holds: ({ world }, { n }) => count(world, (_, app) => !!app.manual) > 0 && (n === 1) === (count(world, (_, app) => !!app.manual) === 1) },
+  { says: 'Endstate still saves {its|their} settings', where: ['heading'], when: 'The person looks at the apps that Endstate does not update, and the last save of this computer has settings of each of them', holds: ({ world }, { n }) => count(world, (_, app) => !!app.manual) > 0 && each(world, (_, app) => !app.manual || hasSavedSettings(world, app)) && (n === 1) === (count(world, (_, app) => !!app.manual) === 1) },
   { says: 'Apps, {n}', where: ['group'], when: 'The apps below it are all apps that no other group has', holds: ({ under }, { n }) => n === under!.length },
   { says: 'Other apps, {n}', where: ['group'], when: 'The apps below it are not in the groups above it', holds: ({ under }, { n }) => n === under!.length },
   { says: 'In this update, {n}', where: ['group'], when: 'The apps below it are the ones that are updated now', holds: ({ world, under }, { n }) => n === under!.length && n === world.run!.now.length && world.run!.now.every(({ app }) => under!.includes(app)) },

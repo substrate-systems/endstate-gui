@@ -20,6 +20,7 @@ export const RUN_NOTE: Record<RunState, string> = {
 
 const RUN_MARK: Partial<Record<RunState, typeof Check>> = { waits: ArrowUp, not_started: ArrowUp, done: Check, restart: RotateCw };
 /** Something about the app needs the person. */
+// nosemgrep: ep-word-set-hint-js -- states of this screen, typed as RunState, not free text
 const NEEDS_YOU: ReadonlyArray<RunState | undefined> = ['left', 'stays', 'unclear'];
 const AMBER = 'shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_hsl(var(--warning))]';
 const TONE = 'shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_hsl(var(--phase-manage))]';

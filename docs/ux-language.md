@@ -913,6 +913,8 @@ table.
 | The settings were already here | Settings, in their box or line | The same, and all of them were here before |
 | What happened to the settings | Settings, in their box or line | The run was about settings and no plain file, every ticked one came, and some are no files, so the list has more to say |
 | What happened to the other settings | Settings, in their box or line | A setting that the person ticked did not come back, and a line has it with its reason. The list has the others |
+| {n} {note\|notes} about this setup | Buttons | A quiet button of the result. Its list has what the engine has to say, and the sentence below |
+| The settings stayed off. To bring them back, set up again and turn on their switch. | Settings, in their box or line | In that list: some settings could have come, and their switch was off |
 | {n} more things to know | Settings, in their box or line | The result has more than two of these lines, so this one stands for all after the first. Its list has each of them |
 | Not everything came back: {names} | Settings, in their box or line | There is more than a person reads at once, so one line has the names without those that have a row of their own, and a list the sentences of this table |
 | The list says why, and what to do | Settings, in their box or line | After this |
@@ -1352,13 +1354,16 @@ mean that all is well, and no line says so.
 ### A line about Endstate itself
 
 Below the lines of the daily check, in the same look: grey, or amber when something is wrong, with at most one button.
-The words are in `src/lib/own-update.ts`. A person who pressed "Check for updates" in the settings also gets them in a toast.
+The words are in `src/lib/own-update.ts`. A person who pressed "Check for updates" in the settings also gets the first of them
+in a toast. After the press the line stands at the foot of every other screen too, below the page, so that it covers
+nothing. The version in the settings then says "There is a newer one".
 
 | Line | When | Color | Button |
 |------|------|-------|--------|
 | "Endstate cannot use its engine. The settings say why" | The engine did not answer at the start, or not as this version needs it. No door can be used. It is the first line | warn (amber) | Try again |
 | "A new version of Endstate is ready" | The check at the start found one. The tooltip names it: "Version 3.24.0" | muted (gray) | "Restart to update", or "Download" where the person installs it |
 | "Downloading the new version of Endstate: 19.0 of 60.0 MB" | After the press. Without "of 60.0" when the size is not known | muted (gray) | |
+| "The new version of Endstate is here. Endstate restarts when its work is done" | A save, a setup, an undo or an update of apps runs. Endstate never restarts during it, and asks nothing | muted (gray) | |
 | "Installing the new version of Endstate" | The download is there. Endstate starts again after it | muted (gray) | |
 | "The new version of Endstate is installed. Close Endstate and open it again" | Endstate could not start itself again | muted (gray) | |
 | "The new version of Endstate could not be downloaded" | The download or its signature failed | warn (amber) | Try again |
@@ -1393,8 +1398,8 @@ door, dark enough for white words in light and in dark. They hide no line below 
 | Manage | "Updating 2 apps" | Apps are updated now. Nobody should restart the computer then, so it goes before a restart |
 
 A setup that still waits for a choice has a bar of its own below the doors: "Carry on with work-laptop", and below it what
-is done and what waits, such as "32 installed, 32 ready to install". A press goes back to it as it was. The bar has the
-green of Set up.
+is done, what did not end well and what waits, such as "30 installed, 2 didn’t install, 32 ready to install". A press goes
+back to it as it was. The bar has the green of Set up.
 
 ---
 
@@ -1434,7 +1439,7 @@ and has the focus. Escape does the same. Its text says what can be lost, not how
 
 | Question | Text | Buttons |
 |----------|------|---------|
-| "Endstate is still at work" | "If you close it now, an app or a setting can stay half done." With a restart: "If it restarts now, …" | "Keep it open", "Close anyway" or "Restart anyway" |
+| "Endstate is still at work" | "If you close it now, an app or a setting can stay half done." | "Keep it open", "Close anyway" |
 | "Delete your account?" | What is deleted, that it cannot be undone, and that the saves on this computer stay. The person types the email first | "Keep it", "Delete it" |
 | "Forget this copy?" | "Endstate stops waiting to send it. Your save on this computer stays." | "Keep it", "Forget it" |
 
@@ -1636,7 +1641,7 @@ The words are in `src/lib/save-words.ts`, and the line about the changes is in `
 - "Undo" and "Go back to this save" change the save, and nothing on the computer. The history says so beside the button, and the question before going back says it too.
 - "Daily check" and "once a day" need a daily run that the system has. Without it, the panel says that Endstate saves only when this screen opens.
 - The panel says why there is no daily run, in words for each reason: "The daily run belongs to another account of this computer", "Windows cannot say now whose the daily run is, so Endstate leaves it as it is", "Something else has the name of the daily run, and Endstate leaves it as it is", "The folder of the daily run is not here, for example because its drive is away". Then it says that Endstate saves only when this screen opens, and what helps. When the system did not answer, it says neither that there is a daily run nor that there is none.
-- A list that cannot be read is never "Nothing has changed yet". See "The history".
+- A list that cannot be read is never "Nothing is here yet". See "The history".
 - A file that is written is "saved", whatever the engine says after it.
 
 ### The history
@@ -1652,10 +1657,12 @@ struck title and "undone" beside the time.
 | What it did, one line for each app | "Installed from Flatpak, with its settings", "Installed from Nix", or "Settings put in place" for an app that was here |
 | It can go back | "Undo". On Windows "Undo the settings", with "The apps stay, and you can remove them in the Windows settings" |
 | A later setup can go back too | "The setups after this one go back first", and no button |
-| Only a part went back | "settings undone" or "apps undone" |
+| Only its settings or only its apps went back | "settings undone" or "apps undone" |
+| The page of the undo said "Partly undone" or "Nothing was undone" | "partly undone" or "nothing was undone", with a full square and a plain title |
+| An error stopped a setup after it did something | It is in the list with what it did, and can go back |
 | Endstate changes the computer now | "You can undo this when Endstate is done with your apps" |
 | An older Endstate ran it, or the engine gave it no name | "“Undo changes”, on the page with your saves, shows what can go back", where there is no button |
-| Nothing is in it | "Nothing has changed yet" and "What Endstate saves and sets up shows here", with "Set up this computer" and "Save this computer" |
+| Nothing is in it | "Nothing is here yet" and "What Endstate saves and sets up shows here", with "Set up this computer" and "Save this computer" |
 | Neither the saves nor the setups can be shown, and one of them could not be read | "The history can’t be read" and "Your apps and your saves are as they were", with the reason of the engine and "Try again" |
 | One of the two could not be read | The other one, and below it "Your saves can’t be read" or "The setups can’t be read", with the reason and "Try again" |
 
@@ -1814,10 +1821,10 @@ each sentence to it. Change both together.
 | {n} you update by hand | Numbers below the icons | No package manager has so many of the apps |
 | {n} {app\|apps} you update by hand | Title and the line below it | No package manager has so many of the apps |
 | It comes straight from its maker, so Endstate can’t update it for you | Card of an app | No package manager has the app |
-| Its settings are saved like any other app’s | Card of an app | As before |
+| Its settings are saved like any other app’s | Card of an app | As before, and the last save of this computer has settings of the app |
 | You update these by hand, {n} | Title of a group of apps | No package manager has the apps below it |
 | No app that you update by hand | Title and the line below it | A package manager has every app |
-| Endstate still saves {its\|their} settings | Title and the line below it | The person looks at the apps that Endstate does not update |
+| Endstate still saves {its\|their} settings | Title and the line below it | The person looks at the apps that Endstate does not update, and the last save of this computer has settings of each of them |
 | Apps, {n} | Title of a group of apps | The apps below it are all apps that no other group has |
 | Other apps, {n} | Title of a group of apps | The apps below it are not in the groups above it |
 | In this update, {n} | Title of a group of apps | The apps below it are the ones that are updated now |

@@ -390,8 +390,8 @@ function claimsOf(world: World, why: (what: string) => string): Claim[] {
   const texts = (where: Place, selector: string): Claim[] => all(selector).map((one) => ({ where, text: one.textContent! }));
   const title = heading();
   const partsNow = () => {
-  // The notice of the one-time setup has the words of the engine, and a list as well.
-  const parts = all('[aria-label^="See them: "]').filter((see) => !see.closest('[aria-label="One-time setup"]')).flatMap((see): Claim[] => {
+  // The notice of the one-time setup has the words of the engine, and a list as well. The quiet buttons are with the buttons.
+  const parts = all('[aria-label^="See them: "]').filter((see) => !see.closest('[aria-label="One-time setup"], [data-low]')).flatMap((see): Claim[] => {
     const text = see.getAttribute('aria-label')!.slice('See them: '.length);
     const where = placeOf(text);
     const note = see.parentElement!.querySelector(':scope > span > span.block')?.textContent ?? '';
@@ -404,6 +404,15 @@ function claimsOf(world: World, why: (what: string) => string): Claim[] {
     fireEvent.click(seeAll);
     // Below the words are the files, and what the engine says of them.
     parts.push(...Array.from(dialog()!.querySelectorAll('li')).flatMap((row): Claim[] => [row.firstChild!.textContent!, ...Array.from(row.querySelectorAll('span'), (line) => line.textContent!).filter((line) => /^(Endstate could not write|The save does not have) /.test(line))].map((text) => ({ where: 'settings', text }))));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(dialog()).toBeNull();
+  }
+  const notes = button(/\d+ notes? about this setup$/);
+  if (notes) {
+    fireEvent.click(notes);
+    // The list says for a screen reader which button opened it.
+    const lines = Array.from(dialog()!.querySelectorAll('p'), (line) => line.textContent!).filter((line) => line !== notes.textContent);
+    parts.push(...lines.map((text): Claim => ({ where: 'settings', text })));
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(dialog()).toBeNull();
   }

@@ -10,7 +10,8 @@
  * See docs/contracts/gui-integration-contract.md, "Dry-Run Disclosure".
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderWithProviders, screen } from '../../../test/test-utils';
+import userEvent from '@testing-library/user-event';
+import { renderWithProviders, screen, within } from '../../../test/test-utils';
 import { looks } from '../../../test/fake-look';
 import { counts, install, openSetup, settingsSwitch } from '../../../test/setup-flow';
 import { SetupFlow } from './setup-flow';
@@ -101,7 +102,7 @@ describe('SetupFlow dry-run disclosure', () => {
     expect(screen.queryByText(/nothing was installed/i)).not.toBeInTheDocument();
   });
 
-  it('setup-done: says nothing of settings that the person left off, because all that they asked is done', async () => {
+  it('setup-done: says of settings that the person left off only a note, with the way to bring them', async () => {
     const result = applyResult({ dryRun: false });
     const preview = { ...previewResult, restoreEntries: [{ type: 'copy', module: 'apps.vlc', target: 'C:\\Example\\vlc.ini' }] };
     renderWithProviders(<SetupFlow {...baseProps} onPreview={looks(() => preview)} onApply={vi.fn().mockResolvedValue(result)} />);
@@ -112,9 +113,17 @@ describe('SetupFlow dry-run disclosure', () => {
     await screen.findByRole('heading', { name: '2 apps are ready to use' });
     expect(screen.getByText('The setup did all that you asked')).toBeVisible();
     expect(document.body).not.toHaveTextContent(/settings/i);
+    await userEvent.click(screen.getByRole('button', { name: /1 note about this setup$/ }));
+    expect(within(screen.getByRole('dialog', { name: 'Notes about this setup' })).getByText('The settings stayed off. To bring them back, set up again and turn on their switch.')).toBeVisible();
   });
 
-  it('says nothing of them after a try either, whatever the engine says of each', async () => {
+  it('says nothing of settings when none of them could come', async () => {
+    await runApply(applyResult({ dryRun: false }));
+    await screen.findByText('2 apps are ready to use');
+    expect(screen.queryByRole('button', { name: /notes? about this setup/ })).toBeNull();
+  });
+
+  it('says nothing of them after a try, whatever the engine says of each', async () => {
     const settings = [{ id: 'volume', appId: 'vlc', moduleId: 'apps.vlc', status: 'skipped', reason: 'restore_disabled' }];
     const preview = { ...previewResult, restoreEntries: [{ type: 'copy', module: 'apps.vlc', target: 'C:\\Example\\vlc.ini' }] };
     const result = applyResult({ dryRun: true, settings });

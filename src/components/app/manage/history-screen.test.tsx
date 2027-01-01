@@ -171,9 +171,9 @@ describe('the history', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled());
   });
 
-  it('history-empty: says so when nothing has changed yet, and leads to the first step', async () => {
+  it('history-empty: says so when nothing is in it yet, and leads to the first step', async () => {
     const { onSave } = open('first');
-    await heading(1, 'Nothing has changed yet');
+    await heading(1, 'Nothing is here yet');
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.getByText('What Endstate saves and sets up shows here')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Set up this computer' }), 'nobody around it can set up').toBeNull();
@@ -297,7 +297,7 @@ describe('the setups in the history', () => {
   it('history-empty: leads to a setup', async () => {
     const around = ran([]);
     open('first', around);
-    await heading(1, 'Nothing has changed yet');
+    await heading(1, 'Nothing is here yet');
     await press('Set up this computer');
     expect(around.onSetUp).toHaveBeenCalledOnce();
   });

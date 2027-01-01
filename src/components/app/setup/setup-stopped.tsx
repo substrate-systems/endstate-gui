@@ -12,7 +12,7 @@ import type { RunRow } from './setup-progress';
 import { SetupTopic } from './setup-topic';
 
 /** Every app as the run left it. What it did not come to is as ready as before. */
-export function stoppedRows(rows: readonly AppRow[], ran: readonly RunRow[]): AppRow[] {
+function stoppedRows(rows: readonly AppRow[], ran: readonly RunRow[]): AppRow[] {
   const byKey = new Map(ran.map((row) => [row.key, row]));
   return rows.map((row): AppRow => {
     const own = byKey.get(row.key);

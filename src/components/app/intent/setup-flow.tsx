@@ -52,14 +52,14 @@ import { isEmptyScope, restoresAny } from '@/lib/setup-scope';
 import { pickVersion, tickSettings, withoutRestore } from '@/lib/setup-settings';
 import { allEntries, appOfSource, entriesOf, entriesOfApp } from '@/lib/join-apps';
 import { GOES_ON, type UndoRefusal } from '@/lib/undo-refusal';
-import { HOME_MANAGER_NOT_BACK, problem, settingFacts, undoneOf, undoResult, type SetupUndone, type UndoResult } from '@/lib/undo-result';
+import { HOME_MANAGER_NOT_BACK, problem, settingFacts, undoNoteOf, undoResult, type SetupUndo, type UndoResult } from '@/lib/undo-result';
 import { useOneRun } from '@/lib/use-one-run';
 import { computerState } from '@/lib/computer-state';
 import { FlowBar } from '../board/flow-bar';
 import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { appRows, asComes, matchOf, needsSetup, setupIn, withPicks } from '../setup/app-rows';
-import { appCount, askingRows, countRows, isOpen, trayOrder, withAlso, type SetupRow } from '../setup/rows';
+import { appCount, askingRows, countRows, isInRun, isOpen, missedText, trayOrder, withAlso, type SetupGroup, type SetupRow } from '../setup/rows';
 import { asLeftOut, progressRows, resultRows, stayedOut, versionNews, wasPassed } from '../setup/run-rows';
 import { SetupChoiceList } from '../setup/setup-choice-list';
 import { SetupFinished } from '../setup/setup-finished';
@@ -68,7 +68,7 @@ import { isLeftByRun, noAnswer, REMOVE_APPS } from '../setup/way-back';
 import { iconOf, rememberIcons } from '@/lib/known-apps';
 import { UNDO_LABEL } from '@/lib/undo-copy';
 import { AboutSave } from '../setup/about-save';
-import { isFinished, SetupProgress } from '../setup/setup-progress';
+import { isFinished, SetupProgress, type RunState } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
 import { SetupStart, type CloudSaves } from '../setup/setup-start';
@@ -80,6 +80,9 @@ import { SetupSteps } from '../setup/setup-steps';
 import { UndoFacts } from './undo-facts';
 
 /** A setup that the person left: where it comes from, and how far it is. */
+/** What an app of a run is after an error stopped that run. Nobody knows how the one at work ended. */
+const STOPPED_AT: Record<RunState, SetupGroup> = { waiting: 'ready', busy: 'unclear', done: 'installed', failed: 'failed', skipped: 'failed' };
+
 export interface OpenWork { title: string; text: string; /** It ran, and nothing of it waits for a choice. The door says so, and no bar offers to carry on. */ isOver?: boolean }
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
@@ -126,6 +129,8 @@ function moduleDisplayNameMap(
 }
 
 export interface ApplyResult {
+  /** This real run brought no settings, because their switch was off, and some of them could have come. */
+  settingsStayedOff?: boolean;
   /** What this run was about. "Verify setup" checks the same. */
   scope?: RunScope;
   /** This real run was about more than one app. */
@@ -215,7 +220,7 @@ export interface SetupFlowProps {
   /** Back to the history that asked for the undo. */
   onLeaveToHistory?: () => void;
   /** The engine has no more to do for this part of a setup. */
-  onSetupUndone?: (runId: string, undone: SetupUndone) => void;
+  onSetupUndone?: (runId: string, undo: SetupUndo) => void;
   /** Leaves for the first screen, and what stands here stays open. */
   onPark?: () => void;
   /** What stands open here, for the first screen. Null when nothing does. */
@@ -773,7 +778,7 @@ export function SetupFlow({
     try {
       const result = await runSetup(options);
       if (backendSetup === 'consent' && result.stateRunId && ['none', 'failed'].includes(readBackendSetup(result.warnings).state)) oneTimeSetups.current.add(result.stateRunId);
-      setApplyResult({ ...result, scope });
+      setApplyResult({ ...result, scope, settingsStayedOff: !result.dryRun && !choices.restores && settings.some(({ works }) => works) });
       // What came after the covered result came before this one.
       setBehind((before) => (result.dryRun && before ? { ...before, since: since ?? before.since } : null));
       setSince(null);
@@ -909,8 +914,8 @@ export function SetupFlow({
     setUnfinishedRestore(result.unfinished ?? null);
     setUndo({ ...undo, result });
     setPhase('undo-done');
-    const undone = undoneOf(result);
-    if (runId && undone) onSetupUndone?.(runId, undone);
+    const note = undoNoteOf(result);
+    if (runId && note) onSetupUndone?.(runId, note);
     if (!result.changed) return;
     noteChanged();
     onUndoComplete?.(result);
@@ -1127,14 +1132,12 @@ export function SetupFlow({
   const forAdministrator = administratorNews(rows, true);
   const lastEvent = liveAppEvents[liveAppEvents.length - 1];
   // The first screen leads back to a setup that stands open.
-  const openCounts = countRows(applyResult ? ranRows : pickedRows);
-  if (stop?.isRun) {
-    openCounts.installed = running.filter(({ state }) => state === 'done').length;
-    openCounts.ready = running.length - openCounts.installed;
-  }
+  const openRows = stop?.isRun ? [...pickedRows.filter((row) => !isInRun(row)), ...running.map(({ state, wasHere }) => ({ group: wasHere ? 'here' as const : STOPPED_AT[state] }))]
+    : applyResult ? ranRows : pickedRows;
+  const openCounts = countRows(openRows);
   const isLeftOpen = !!shown && ['preview-done', 'apply-done', 'error'].includes(phase);
   const openText = [
-    openCounts.installed > 0 && `${openCounts.installed} installed`, openCounts.ready > 0 && `${openCounts.ready} ready to install`,
+    openCounts.installed > 0 && `${openCounts.installed} installed`, missedText(openRows), openCounts.ready > 0 && `${openCounts.ready} ready to install`,
     openCounts.replace > 0 && `${openCounts.replace} to replace`, openCounts.licence > 0 && `${openCounts.licence} ${openCounts.licence === 1 ? 'licence' : 'licences'} to accept`,
   ].filter(Boolean).join(', ');
   const openTitle = isLeftOpen ? `Carry on with ${saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'your setup'}` : '';
@@ -1259,7 +1262,7 @@ export function SetupFlow({
             runId={runId!}
             restored={own ? runRestored : fromHistory ? !!fromHistory.restored : !!revert}
             onUndone={noteChanged}
-            onClosed={(undone) => onSetupUndone?.(runId!, undone)}
+            onAnswer={(undo) => onSetupUndone?.(runId!, undo)}
             onUndoing={setCardUndoing}
             actions={own?.actions}
             earlierActions={fromHistory?.apps ?? appliedActions}

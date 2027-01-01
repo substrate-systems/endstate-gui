@@ -31,6 +31,25 @@ export async function noteSave(settings: AppSettings, file: string): Promise<{ l
   }
 }
 
+/** What the engine said of the newest save. */
+export interface SaveNote { path: string; lines: string[]; cause?: string }
+
+/**
+ * `begin` is for each file that a save wrote. What was said of an earlier save is not about this one, also at the same
+ * place and also when it comes late. `tells` is false for a file that the engine does not take.
+ */
+export function useSaveNote() {
+  const [note, setNote] = useState<SaveNote | null>(null);
+  const newest = useRef(0);
+  const begin = useCallback((settings: AppSettings, path: string, tells: boolean) => {
+    const turn = ++newest.current;
+    setNote(null);
+    // The file is good whatever comes of this, so nobody waits for it.
+    if (tells) void noteSave(settings, path).then((said) => { if (turn === newest.current) setNote({ path, ...said }); });
+  }, []);
+  return { note, begin };
+}
+
 /** What to do about a list of saves that is too old. The app reads it again by itself after a step that failed. */
 const OWN_REMEDY: ReadonlyMap<string, string | undefined> = new Map([
   ['SAVE_NOT_NEWEST', undefined],

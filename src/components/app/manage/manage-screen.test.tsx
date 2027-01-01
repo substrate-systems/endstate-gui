@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, renderWithProviders, screen, userEvent, waitFor, within } from '@/test/test-utils';
 import { runEndstateStreaming } from '@/e2e/mock-engine';
-import type { ManageScene } from '@/e2e/mock-manage';
+import { manageAnswers, type ManageScene } from '@/e2e/mock-manage';
 import { whileComputerChanges } from '@/lib/computer-state';
 import { HostOsContext } from '@/lib/host-os';
 import { forgetKnownApps, rememberApps } from '@/lib/known-apps';
@@ -350,7 +350,7 @@ describe('the list', () => {
     expect(apps()).toHaveLength(changed);
     await userEvent.click(screen.getByRole('button', { name: 'By hand' }));
     await heading('4 apps you update by hand');
-    await line('They come straight from their makers. Endstate still saves their settings');
+    await line(/^They come straight from their makers$/);
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('You update these by hand, 4');
   });
 
@@ -502,8 +502,39 @@ describe('the states that say how it stands', () => {
     await heading('7 apps can be updated');
     await userEvent.click(screen.getByRole('button', { name: /^Birch Backup/ }));
     const card = screen.getByRole('dialog');
-    expect(card).toHaveTextContent('It comes straight from its maker, so Endstate can’t update it for you. Its settings are saved like any other app’s');
+    expect(card).toHaveTextContent('It comes straight from its maker, so Endstate can’t update it for you');
+    expect(card).not.toHaveTextContent(/settings/);
     expect(within(card).getAllByRole('button').map((button) => button.textContent)).toEqual(['Close']);
+  });
+
+  it.each([
+    ['of each of them', 4, true, 'They come straight from their makers. Endstate still saves their settings'],
+    ['of one of them', 1, true, 'They come straight from their makers'],
+    ['of none of them', 0, true, 'They come straight from their makers'],
+    ['and nobody can read it', 4, false, 'They come straight from their makers'],
+  ])('speaks of saved settings of the apps by hand only when the last save has them: %s', async (_what, some, reads, below) => {
+    open('usual');
+    const apps = (manageAnswers('usual', true).scan.apps as Array<{ ref: string; name: string; group?: string }>).filter(({ group }) => group === 'manual');
+    const rows = apps.map(({ ref, name }) => ({ id: ref, manifestAppId: ref, displayName: name, packageRefs: [ref], hasSettings: apps.findIndex((app) => app.ref === ref) < some }));
+    const asked: string[] = [];
+    (window as any).__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming, runEndstateOnce: async (_settings: AppSettings, command: string, args: string[]) => {
+      asked.push(args.join(' '));
+      if (!reads) return { success: false, error: { kind: 'exec_failed', message: 'x' } };
+      return { success: true, exitCode: 0, stdout: '', stderr: '', envelope: { schemaVersion: '1.0', cliVersion: '0.0.0', command, runId: 'example', timestampUtc: '2025-01-01T00:00:00Z', success: true, error: null, data: {
+        profile: { name: 'Example', capturedAt: null, manifestVersion: 1, manifestPath: args[1] }, warnings: [], apps: rows,
+        summary: { appCount: rows.length, settingsRowCount: some, verifiedSettingsAppCount: some, unidentifiedSettingsRowCount: 0 },
+        settingsApps: rows.slice(0, some).map(({ id, displayName, packageRefs }) => ({ id, displayName, associationStatus: 'included', ownerId: id, appId: id, appIncluded: true, packageRefs, moduleIds: [], candidateAppIds: [id], capturedEntryCount: 2 })),
+      } } };
+    } };
+    await heading('7 apps can be updated');
+    await waitFor(() => expect(asked).toEqual([`inspect ${SAVE}`]));
+    for (const [i, { name }] of apps.entries()) {
+      await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
+      await waitFor(() => expect(screen.getByRole('dialog').textContent!.includes('Its settings are saved like any other app’s')).toBe(reads && i < some));
+      await userEvent.keyboard('{Escape}');
+    }
+    await userEvent.click(screen.getByRole('button', { name: '4 you update by hand' }));
+    expect((await line(below)).textContent).toBe(below);
   });
 
   it('manage-first-look: names what it finds, and counts it', async () => {

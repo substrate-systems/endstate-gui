@@ -85,7 +85,7 @@ function worldOf({ chance, of }: Random, bias: Bias): World {
   const updates = bias === 'restarts' || bias === 'repeats';
   const apps = Array.from({ length: updates ? of(2, 3) : of(1, 2, 3, 3, 4, 5) }, (_, i): ModelApp => {
     const app: ModelApp = { ref: `Example.${'ABCDE'[i]}`, name: `App ${'ABCDE'[i]}`, here: updates || chance({ kept: 0.85, foreign: 0.6 }[bias as 'kept'] ?? 0.94), version: '1.0', newest: updates || chance(calm ? 0.2 : 0.8) ? '2.0' : '1.0' };
-    if (!updates && chance(0.07)) return { ...app, here: true, manual: true, ...(save !== 'none' && { base: '1.0', saved: '1.0' }) };
+    if (!updates && chance(0.07)) return { ...app, here: true, manual: true, ...(save !== 'none' && { base: '1.0', saved: '1.0', settings: i % 2 === 0 }) };
     if (chance(0.12)) app.second = '0.9';
     if (chance(updates ? 0.2 : calm ? 0.02 : 0.08)) app.waits = true;
     if (updates) app.unreadable = false;
@@ -275,6 +275,10 @@ async function walk(seed: number, play?: Play) {
         finish(data && ('error' in data ? { success: false, error: data.error } : { success: true, data }));
       };
       void answer();
+    }),
+    runEndstateOnce: async (_settings: unknown, command: string, args: string[]) => ({
+      success: true, stdout: '', stderr: '', exitCode: 0,
+      envelope: { schemaVersion: '1.0', cliVersion: '0.0.0', command, runId: 'example', timestampUtc: '2031-05-04T09:00:00Z', success: true, error: null, data: answerOf(world, `${command} ${args[0]}`, args, undefined) },
     }),
   };
 
@@ -843,12 +847,13 @@ const PLAYS: Play[] = [
   { world: { apps: appsWith({}, { base: '0.5', saved: '0.5' }, { base: '0.5' }, { ...CURRENT, ...NEW }, { held: true }) }, steps: ['some', (world) => { world.source = 'fails'; }, (world) => { world.source = 'no_answer'; }, 'slow'] },
   { world: { apps: appsWith({ unreadable: true }, { ...CURRENT, manual: true }, { here: false, waits: true, leftOut: true }, { second: '0.9' }, { here: false }) }, steps: ['away'] },
   // One kind of app alone.
-  ...[{ ...CURRENT }, { held: true }, { unreadable: true }, { ...CURRENT, manual: true }, { here: false }, { ...CURRENT, base: '0.5' }, { ...CURRENT, base: '0.5', saved: '0.5' }, { ...CURRENT, leftOut: true }, { ...CURRENT, ...NEW }, { waits: true }]
+  ...[{ ...CURRENT }, { held: true }, { unreadable: true }, { ...CURRENT, manual: true }, { ...CURRENT, manual: true, settings: true }, { here: false }, { ...CURRENT, base: '0.5' }, { ...CURRENT, base: '0.5', saved: '0.5' }, { ...CURRENT, leftOut: true }, { ...CURRENT, ...NEW }, { waits: true }]
     .map((one): Play => ({ world: { apps: appsWith(one) } })),
   // The other saves.
   ...(['none', 'older', 'other_computer'] as const).flatMap((save): Play[] => [
     { world: { apps: appsWith({}, CURRENT, { here: false }), save, keeps: false }, steps: ['all'] },
     { world: { apps: appsWith(CURRENT), save, keeps: false } },
+    { world: { apps: appsWith({ ...CURRENT, manual: true, settings: save !== 'none' }), save, keeps: false } },
     { world: { apps: appsWith({ here: false, waits: true }), save, keeps: false } },
   ]),
   // An app that may only be away until a restart: no answer about updates, about both, and beside an app without one about the save.

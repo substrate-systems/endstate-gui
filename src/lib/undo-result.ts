@@ -84,6 +84,22 @@ export function undoneOf({ apps, settings }: Pick<UndoResult, 'apps' | 'settings
   return !apps ? 'settings' : lookedAtFiles ? 'all' : 'apps';
 }
 
+/** What the app keeps of an undo beside its setup. */
+export interface SetupUndo {
+  /** The parts that the engine has closed, so nobody asks for them again. */
+  undone?: SetupUndone;
+  /** The page of the undo did not say that they went back whole. */
+  as?: 'partly' | 'nothing';
+}
+
+/** The same answer that the page gives. Null when nothing went back and the undo can still be tried. */
+export function undoNoteOf(result: Pick<UndoResult, 'title' | 'changed' | 'apps' | 'settings'>, lookedAtFiles?: boolean): SetupUndo | null {
+  const undone = undoneOf(result, lookedAtFiles);
+  if (!undone) return result.changed ? { as: 'partly' } : null;
+  if (result.title === 'Nothing was undone') return { undone, as: 'nothing' };
+  return result.title === 'Partly undone' ? { undone, as: 'partly' } : { undone };
+}
+
 const counted = (count: number, noun: string, one: string, many: string) => count > 0 && `${count} ${noun}${count > 1 ? `s ${many}` : ` ${one}`}`;
 
 /** " of <setup>", only for a run that an answer names. "Another setup" is known only beside a run that was asked for. */

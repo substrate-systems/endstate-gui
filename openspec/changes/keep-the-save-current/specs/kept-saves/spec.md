@@ -152,7 +152,7 @@ A failed automatic save SHALL show on Manage when it happened there, and on the 
 
 - **GIVEN** an empty history
 - **WHEN** a person opens it
-- **THEN** the view says "Nothing has changed yet"
+- **THEN** the view says "Nothing is here yet"
 
 #### Scenario: The list cannot be read
 
@@ -175,6 +175,18 @@ A failed automatic save SHALL show on Manage when it happened there, and on the 
 - **GIVEN** a run whose file has only the number of its apps
 - **WHEN** a person opens the history
 - **THEN** the setup shows that number, and no list of apps
+
+#### Scenario: An error stopped a setup
+
+- **GIVEN** a setup that an error stopped after it installed an app
+- **WHEN** a person opens the history, also after a new start of Endstate
+- **THEN** the setup stands there with that app and can go back
+
+#### Scenario: An undo that brought back a part
+
+- **GIVEN** the page of an undo said "Partly undone" or "Nothing was undone"
+- **WHEN** a person opens the history
+- **THEN** the line of the setup says the same
 
 ### Requirement: The history leads to the undo of one setup
 

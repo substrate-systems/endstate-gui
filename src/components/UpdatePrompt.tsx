@@ -1,7 +1,8 @@
 /**
  * UpdatePrompt — side-effect component that looks for a new version of Endstate
  * once. Mounted at the app root; renders nothing. The start screen shows what it
- * finds, see `lib/own-update.ts`. A check from the settings also answers in a toast.
+ * finds, and every screen how far it is after the press, see `lib/own-update.ts`. A check from the
+ * settings also answers in a toast.
  *
  * Outside Tauri runtime (web preview, tests) this is a no-op — the plugin
  * modules are dynamically imported so the bundle still builds for web.
@@ -10,8 +11,8 @@
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { isTauriRuntime, openExternal } from '../lib/tauri-bridge';
-import { ownUpdateLine, ownUpdateNow, setOwnCheck, setOwnUpdate, type OwnUpdate } from '../lib/own-update';
-import { mayLeave } from './leave-guard';
+import { ownUpdateLine, ownUpdateNow, setOwnCheck, setOwnUpdate, type OwnUpdate, type OwnUpdateNow } from '../lib/own-update';
+import { computerState, whenIdle } from '../lib/computer-state';
 import { RELEASES_URL, updateSupport, type UpdateSupport } from '../lib/update-support';
 
 type UpdaterModule = typeof import('@tauri-apps/plugin-updater');
@@ -47,21 +48,17 @@ function openReleasePage(): void {
 }
 
 const TOAST = 'endstate-update';
-/** The person asked for the check in the settings, so the answer comes to them there too. */
-let isAsked = false;
 
-/** Says how far the new version is, on the start screen and, after a check that the person asked for, in a toast. */
+/** Says how far the new version is. The toast was about the one that was found, so it goes. */
 function say(update: OwnUpdate, onPress: () => void = () => {}): void {
+  if (update.at !== 'found') toast.dismiss(TOAST);
   setOwnUpdate({ update, onPress });
-  if (!isAsked) return;
-  const { text, warns, press } = ownUpdateLine(update);
-  (warns ? toast.error : toast)(text, {
-    id: TOAST,
-    duration: Infinity,
-    // An option that is left out keeps its value from the toast before.
-    action: press ? { label: press, onClick: (event) => { event.preventDefault(); onPress(); } } : undefined,
-    cancel: press ? { label: 'Later', onClick: () => { isAsked = false; } } : undefined,
-  });
+}
+
+/** The person asked for the check in the settings, so the answer comes to them there too. */
+function answer({ update, onPress }: OwnUpdateNow): void {
+  const { text, press } = ownUpdateLine(update);
+  toast(text, { id: TOAST, duration: Infinity, action: { label: press, onClick: onPress }, cancel: { label: 'Later', onClick: () => {} } });
 }
 
 async function downloadAndInstall(update: AvailableUpdate): Promise<void> {
@@ -86,12 +83,18 @@ async function downloadAndInstall(update: AvailableUpdate): Promise<void> {
   await installAndRestart(update);
 }
 
-/** Installs what is downloaded. On Windows the installer ends the app at once, so the question comes before it. */
-async function installAndRestart(update: AvailableUpdate): Promise<void> {
-  if (!await mayLeave('restart')) {
-    say({ at: 'found', version: update.version, installs: true }, () => void installAndRestart(update));
-    return;
+/** Comes when a restart cuts nothing off. What ends may still write a note about itself, so it gets a moment. */
+async function untilWorkIsDone(): Promise<void> {
+  while (computerState().underWay > 0) {
+    say({ at: 'waits' });
+    await whenIdle();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
+}
+
+/** Installs what is downloaded. On Windows the installer ends the app at once, so the wait comes before it. */
+async function installAndRestart(update: AvailableUpdate): Promise<void> {
+  await untilWorkIsDone();
   say({ at: 'installing' });
   try {
     await update.install();
@@ -103,6 +106,8 @@ async function installAndRestart(update: AvailableUpdate): Promise<void> {
     return;
   }
 
+  // Something may have begun while the new version went in.
+  await untilWorkIsDone();
   try {
     await (await loadProcess())?.relaunch();
   } catch (err) {
@@ -130,12 +135,8 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
     return;
   }
 
-  const under = ownUpdateNow()?.update;
-  if (under?.at === 'downloading' || under?.at === 'installing') {
-    isAsked ||= manual;
-    say(under);
-    return;
-  }
+  // The screen says how far it is already.
+  if (['downloading', 'waits', 'installing'].includes(ownUpdateNow()?.update.at ?? '')) return;
 
   const loaded = await loadUpdater();
   if (!loaded) {
@@ -152,9 +153,9 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
     setOwnCheck(update ? null : 'newest');
 
     if (update) {
-      isAsked = manual;
       const installs = support === 'install';
       say({ at: 'found', version: update.version, installs }, installs ? () => void downloadAndInstall(update) : openReleasePage);
+      if (manual) answer(ownUpdateNow()!);
     } else if (manual) {
       toast.success('Endstate is up to date');
     }

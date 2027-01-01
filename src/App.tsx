@@ -71,7 +71,7 @@ import { folderOfSaves, isOnOwnDisk } from './lib/save-name';
 import { ManageScreen } from './components/app/manage';
 import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
 import { engineHasCommand, engineTakes } from './lib/manage-capabilities';
-import { noteSave } from './lib/use-saves';
+import { useSaveNote } from './lib/use-saves';
 import type { SaveSwitch } from './components/app/manage/daily-panel';
 import { scheduleNotices } from './lib/schedule-notices';
 import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
@@ -100,6 +100,7 @@ import { useMicroFeedback } from './lib/micro-feedback';
 import { InlineFeedbackPopover } from './components/ui/inline-feedback-popover';
 import { CopyButton } from './components/app/copy-button';
 import { copyText } from './lib/clipboard';
+import { OwnUpdateFoot } from './components/app/own-update-foot';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useOwnUpdate } from './lib/own-update';
 import { LeaveGuard } from './components/leave-guard';
@@ -161,7 +162,7 @@ import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
 import { noteUndone, readSetups, setupRecord, SetupHistoryContext, type SetupDone, type SetupHistory } from './lib/setups-done';
-import type { SetupUndone } from './lib/undo-result';
+import type { SetupUndo } from './lib/undo-result';
 import { joinAppActions, joinAppEvents, rowFinder, warningsApart } from './lib/join-apps';
 import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
 import { PushProgressDialog } from './components/app/backup/push-progress-dialog';
@@ -200,7 +201,7 @@ function AppContent() {
   // A message is about the page where it came.
   useEffect(closeEarlierToasts, [currentPage]);
   /** What the engine says of the last save by hand. The page of that save shows it. */
-  const [saveNote, setSaveNote] = useState<{ path: string; lines: string[]; cause?: string } | null>(null);
+  const { note: saveNote, begin: noteNewSave } = useSaveNote();
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
   /** Where Back leads from a page that belongs to no flow, the nearest last. */
@@ -760,8 +761,8 @@ function AppContent() {
     if (!folder) throw new Error('Endstate does not know the folder of its runs');
     return folder;
   };
-  const noteSetupUndone = (runId: string, undone: SetupUndone) => {
-    noting.current = noting.current.then(async () => noteUndone(await runsFolder(), runId, undone)).catch((err) => console.error('[setups]', err));
+  const noteSetupUndone = (runId: string, undo: SetupUndo) => {
+    noting.current = noting.current.then(async () => noteUndone(await runsFolder(), runId, undo)).catch((err) => console.error('[setups]', err));
   };
   const runsFolderNow = useRef(runsFolder);
   runsFolderNow.current = runsFolder;
@@ -2488,6 +2489,9 @@ function AppContent() {
     const findRow = rowFinder(setupRows?.rows ?? []);
     const countedRows = new Set<ApplyAction>();
     const verifiedRows = new Set<ApplyAction>();
+    /** What the events said it installed, and the engine's name of the run. The check afterwards calls these apps present. */
+    const installedSoFar = new Map<string, ApplyAction>();
+    let toldRunId: string | undefined;
     let currentPhase: EnginePhase = 'apply';
 
     // Build apply command args with optional restore flags
@@ -2541,6 +2545,7 @@ function AppContent() {
         enableNdjsonEvents: true,
         onNdjsonEvent: (ndjsonEvent: StreamingEvent) => {
           followWait(ndjsonEvent);
+          toldRunId = ndjsonEvent.runId || toldRunId;
           // Handle phase transitions
           if (isPhaseEvent(ndjsonEvent)) {
             const newPhase = ndjsonEvent.phase;
@@ -2563,6 +2568,10 @@ function AppContent() {
             }
             const found = findRow(appEvent);
             const joinedRow = found?.entries || found?.thisApp ? found : undefined;
+            if (appEvent.statusKey === 'installed' && !isConfigOnlyApp(appEvent)) {
+              const { id, driver, name = found?.name } = ndjsonEvent;
+              installedSoFar.set(id, { ...(found ?? { id, ref: id, driver }), name: name || id, status: 'installed' } as ApplyAction);
+            }
             // Another source of the app, or this running app, has it here: this entry's skip is not news.
             // A skip that the person or the run caused is, so only the two that another source covers count.
             const covered = !!joinedRow && appEvent.statusKey === 'skipped' && (joinedRow.thisApp
@@ -2749,25 +2758,27 @@ function AppContent() {
     // resolution/rollback rows. Preserve that structured result for the GUI;
     // hard failures without terminal data keep the existing error path.
     const hasMachineStateResult = outcome !== undefined || (envelopeData?.settings?.length ?? 0) > 0;
-    if (!isSuccess && !isPartialFailure && !hasConfigTerminalData && !hasMachineStateResult) {
-      if (applyResult.envelope?.error) {
-        throw new EngineEnvelopeError(applyResult.envelope.error);
-      }
-      throw new Error('The setup did not finish');
-    }
-    
-    // Persist run artifacts (logs, diagnostics, summary)
-    if (runBundle) {
+    const hasStopped = !isSuccess && !isPartialFailure && !hasConfigTerminalData && !hasMachineStateResult;
+    // Without rows from the engine, its events say what the run did before it ended.
+    const onlyEvents = rows.length === 0 && !isSuccess;
+    const record = setupRecord({
+      rows: onlyEvents ? [...installedSoFar.values()] : rows, events: onlyEvents ? appEventList : reconciledEvents,
+      resolutions: envelopeData?.configResolutions, settings: envelopeData?.settings, modules: restoreOptions.restoreModulesAvailable,
+    });
+
+    // Persist run artifacts (logs, diagnostics, summary). A run that stopped before it did anything is no setup.
+    if (runBundle && (!hasStopped || !!record.apps?.length || record.restored)) {
       const durationMs = Date.now() - runStartTime;
       const logContent = applyResult.stdout + '\n\n=== STDERR ===\n\n' + applyResult.stderr;
       await writeLog(runBundle, logContent);
+      const counts = { installed: onlyEvents ? record.apps!.length : installed, alreadyPresent, skipped, failed };
       
       const diagnostics = generateDiagnosticsText({
         command: 'apply',
         mode: 'apply',
         profileName: profileName,
         profilePath: profilePath,
-        counts: { installed, alreadyPresent, skipped, failed },
+        counts,
       });
       await writeDiagnostics(runBundle, diagnostics);
 
@@ -2779,21 +2790,25 @@ function AppContent() {
         profileName: profileName,
         profilePath: profilePath,
         outcome: runOutcome,
-        counts: { installed, alreadyPresent, skipped, failed },
+        counts,
         durationMs,
         artifactPaths: {
           logFile: runBundle.logPath,
           eventsFile: runBundle.eventsPath,
         },
-        stateRunId: envelopeData?.stateRunId,
+        stateRunId: envelopeData?.stateRunId ?? (onlyEvents ? toldRunId : undefined),
         dryRun,
-        ...setupRecord({
-          rows, events: reconciledEvents, resolutions: envelopeData?.configResolutions, settings: envelopeData?.settings,
-          modules: restoreOptions.restoreModulesAvailable,
-        }),
+        ...record,
       });
     }
     
+    if (hasStopped) {
+      if (applyResult.envelope?.error) {
+        throw new EngineEnvelopeError(applyResult.envelope.error);
+      }
+      throw new Error('The setup did not finish');
+    }
+
     // Record lifecycle event
     const applyEvent: LifecycleEvent = {
       timestamp: new Date().toISOString(),
@@ -3193,13 +3208,8 @@ function AppContent() {
                         .catch((err) => console.warn('schedule re-point failed:', err));
                     }
                   }
-                  // What was said of an earlier save is not about this one, also at the same place.
-                  setSaveNote(null);
-                  // The file is good whatever comes of this, so nobody waits for it. Without an app that the person
-                  // left out, it is not the whole computer.
-                  if (!captureResult.partial && engineTakes(state.capabilities?.data, 'saves', '--from')) {
-                    void noteSave(settingsRef.current, savePath).then((said) => setSaveNote({ path: savePath, ...said }));
-                  }
+                  // Without an app that the person left out, it is not the whole computer.
+                  noteNewSave(settingsRef.current, savePath, !captureResult.partial && engineTakes(state.capabilities?.data, 'saves', '--from'));
                 } else {
                   // Web / browser-bridge: browser download.
                   // scheduleManifestPath is deliberately NOT updated on this
@@ -4179,6 +4189,8 @@ function AppContent() {
         isColumn={currentPage === 'report' || (currentPage === 'backup' && backupSessionView === 'signed-in')}
         history={keepsHistory ? { open: historyOpen, onOpenChange: showHistory } : undefined}
         onBack={handleBack}
+        // The start screen has this line itself.
+        foot={currentPage === 'landing' ? undefined : <OwnUpdateFoot />}
       >
         {renderPersistentFlows()}
         <ScreenBoundary key={currentPage} onStart={() => void handleNavigate('landing')}>

@@ -16,10 +16,12 @@ interface AppShellProps {
   onBack: () => void;
   /** The history of the page Manage. Absent when there is none to show. */
   history?: { open: boolean; onOpenChange: (open: boolean) => void };
+  /** Below the page, on a line of its own, so that it covers nothing. */
+  foot?: ReactNode;
 }
 
 /** The bar at the top and the page below it. Every bar has the way back at its start, and the history and the settings at its end. */
-export function AppShell({ children, currentPage, onNavigate, pageTitle, isColumn, onBack, history }: AppShellProps) {
+export function AppShell({ children, currentPage, onNavigate, pageTitle, isColumn, onBack, history, foot }: AppShellProps) {
   const historyButton = useRef<HTMLButtonElement>(null);
   // The way back leads to the button that opened the history.
   const historyOpen = history?.open ?? false;
@@ -59,6 +61,7 @@ export function AppShell({ children, currentPage, onNavigate, pageTitle, isColum
       <main className="flex-1 overflow-auto">
         <div className={isColumn ? 'mx-auto max-w-3xl p-6' : 'h-full'}>{children}</div>
       </main>
+      {foot}
     </div>
   );
 }

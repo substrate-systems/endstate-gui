@@ -44,6 +44,8 @@ export interface AppRow extends ScannedApp {
   update: AppUpdate;
   /** An update of the app needs a restart of the computer. `maybe`: the restart can be over. */
   restart?: 'due' | 'maybe';
+  /** The last save of this computer has settings of the app. Absent when it has none, and when nobody knows. */
+  settingsSaved?: true;
 }
 
 export type SaveState =
@@ -82,6 +84,8 @@ export interface Looked {
   linux: boolean;
   /** When the last save, set up or update of this computer began or ended, as far as the app knows. */
   changedAt: string | null;
+  /** Whether the last save has settings of an app. Absent while nobody read that save. */
+  hasSettings?: (app: Pick<ScannedApp, 'ref' | 'name'>) => boolean;
 }
 
 /** Numbers of apps. An app with two rows is one app. */
@@ -251,7 +255,7 @@ const PLACE: Record<Group, number> = { updates: 0, restart: 1, cannot_start: 2, 
 const byName = (a: AppRow, b: AppRow) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true });
 
 /** One row for each app, in the order of the screen: updates, what keeps an update waiting, changes, the rest, the apps by hand, and last the parts of the system. */
-function rowsOf({ scan, updates }: Looked): AppRow[] {
+function rowsOf({ scan, updates, hasSettings }: Looked): AppRow[] {
   const apps = [...scan.apps];
   const said = saidOf(updates);
   if (said) {
@@ -285,7 +289,7 @@ function rowsOf({ scan, updates }: Looked): AppRow[] {
     used.set(key, times + 1);
     const due = restarts.get(key);
     const restart = due && (due.unsure ? 'maybe' : 'due');
-    return { ...app, key: times ? `${key}#${times}` : key, update: updateOf(app, updates, restart === 'due'), restart };
+    return { ...app, key: times ? `${key}#${times}` : key, update: updateOf(app, updates, restart === 'due'), restart, ...(scan.changes?.sameComputer && hasSettings?.(app) && { settingsSaved: true as const }) };
   });
   return rows.sort((a, b) => PLACE[groupOf(a)] - PLACE[groupOf(b)] || byName(a, b));
 }

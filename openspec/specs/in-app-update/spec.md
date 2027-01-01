@@ -41,12 +41,12 @@ The Settings page SHALL expose a "Check for updates" action that triggers the sa
 - **WHEN** the user clicks "Check for updates" in Settings and an update is available
 - **THEN** a "Checking for updates…" progress toast SHALL be shown during the check
 - **AND** on completion a toast SHALL be shown with the words of the line on the start screen and the actions "Restart to update" and "Later"
-- **AND** the toast SHALL follow the update in the same words until the person presses "Later"
+- **AND** the toast SHALL go when the person presses either, and the line at the foot of the screen SHALL say the rest
 
 #### Scenario: Manual check while the update downloads
 
 - **WHEN** the user clicks "Check for updates" while the new version downloads or installs
-- **THEN** a toast SHALL say how far it is
+- **THEN** no toast SHALL be shown, because a line on the screen says how far it is
 - **AND** no second download SHALL start
 
 #### Scenario: Manual check with no update available

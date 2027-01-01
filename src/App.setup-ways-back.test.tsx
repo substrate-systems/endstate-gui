@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { engine, installSetup, isLook, looked, openSetup, PROFILE, removeSetup, isRun, startButton, switchSettingsOn, tick, ticks } from './test/setup-app';
 import { UNDO_LABEL } from './lib/undo-copy';
 import { isTickOf } from './test/setup-flow';
-import { cleanup, screen, waitFor, within } from './test/test-utils';
+import { act, cleanup, screen, waitFor, within } from './test/test-utils';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
@@ -12,6 +12,7 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
 vi.mock('./lib/engine-exec', async () => (await import('./test/setup-app')).mockEngineExec());
 
 import App from './App';
+import { setOwnUpdate } from './lib/own-update';
 
 const OTHER = '/test/profiles/studio.jsonc';
 const save = (name: RegExp) => screen.queryByRole('button', { name });
@@ -187,4 +188,35 @@ it('home-waiting: leads back from the first screen to a setup that ran, until th
   expect(await screen.findByRole('button', { name: 'Set up this computer' })).toBeVisible();
   await user.click(screen.getByTestId('intent-setup'));
   expect(await screen.findByRole('heading', { name: 'Set up from what?' })).toBeVisible();
+});
+
+it('home-waiting: counts an app that failed before an error stopped the setup as that, and not as ready', async () => {
+  const user = await openSetup(App);
+  const item = (id: string, status: string, reason: string | null = null) => ({ event: 'item', id: `org.example.${id}`, driver: 'flatpak', status, reason, timestamp: '2026-07-19T00:00:00Z' });
+  engine.alterEvents = (command, args, events) => (isRun([command, ...args]) ? [{ event: 'phase', phase: 'apply' }, item('Notes', 'failed', 'install_failed')] : events);
+  engine.fail = (command, args) => (isRun([command, ...args]) ? { code: 'INTERNAL_ERROR', message: 'The engine stopped.' } : null);
+  engine.alter = (command, args, data) => (isRun([command, ...args]) ? null : data) as typeof data;
+  await user.click(startButton());
+  await screen.findByTestId('setup-stopped');
+  await user.click(back());
+  expect(await screen.findByTestId('carry-on')).toHaveTextContent(/1 didn’t install, 1 ready to install$/);
+});
+
+it('own-update-foot: says how far the new version of Endstate is once on each screen, wherever the person goes', async () => {
+  const words = 'The new version of Endstate is here. Endstate restarts when its work is done';
+  try {
+    const user = await openSetup(App);
+    act(() => setOwnUpdate({ update: { at: 'waits' }, onPress: () => {} }));
+    expect(screen.getByText(words)).toBeVisible();
+    await user.click(back());
+    await user.click(await screen.findByTestId('setup-flow-back'));
+    expect(await screen.findByTestId('start-lines')).toHaveTextContent(words);
+    expect(screen.getAllByText(words)).toHaveLength(1);
+    vi.stubGlobal('__APP_VERSION__', '1.0.0');
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await screen.findByTestId('settings-page');
+    expect(screen.getByText(words)).toBeVisible();
+  } finally {
+    act(() => setOwnUpdate(null));
+  }
 });
