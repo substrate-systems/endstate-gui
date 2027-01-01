@@ -253,7 +253,7 @@ describe('each word of the contract', () => {
     if (status === 'not_started') return ['Not started', 'Update them now'];
     if (!['skipped', 'failed'].includes(status)) return ['Not known'];
     if (reason === 'cancelled_by_user') return ['Did not get your yes', 'Ask again'];
-    return ['Not updated', reason === 'reboot_required' ? undefined : 'Try again'];
+    return ['Not updated', ['reboot_required', 'update_by_hand'].includes(reason ?? '') ? undefined : 'Try again'];
   };
   const PAIRS: Array<[string, string?]> = [...TABLE, ...NEW_WORDS, ['put_in_line'], ['put_in_line', 'update_failed'], ['put_in_line', 'cancelled_by_user']];
   /** The same version in two texts, another version, and none. */
