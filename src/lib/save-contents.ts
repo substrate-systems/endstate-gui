@@ -84,7 +84,7 @@ export function saveNames(profiles: readonly DiscoveredProfile[]): ReadonlyMap<s
 }
 
 const markOf = ({ path, modified }: DiscoveredProfile): string => `${path}\n${modified ?? ''}`;
-const canRead = ({ availability, problem }: DiscoveredProfile): boolean => availability !== 'online-only' && !problem;
+const canRead = ({ availability, problem, locked }: DiscoveredProfile): boolean => availability !== 'online-only' && !problem && !locked;
 
 /** Kept while the app runs, for the file with this path and time. Null when the engine could not read it. */
 const kept = new Map<string, SaveContents | null>();

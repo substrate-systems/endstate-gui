@@ -1,3 +1,4 @@
+import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const host = vi.hoisted(() => ({ invoke: vi.fn(), unlock: vi.fn() }));
@@ -83,6 +84,49 @@ describe('an opened save', () => {
     await saves.leaveOpenedSave('/home/saves/a.endstate');
     await saves.removeReadableCopy('/home/saves');
     expect(host.invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the screens hear of the copies', () => {
+  const FOLDER = '/data/opened-saves/opened-1';
+
+  it('goes without a word when the person leaves before a setup, and not after one began', async () => {
+    await open();
+    expect(saves.leaveUnstarted()).toBe(true);
+    await vi.waitFor(() => expect(folders.size).toBe(0));
+    const used = await open();
+    await saves.keepForSetup(used.path);
+    expect(saves.leaveUnstarted()).toBe(false);
+    expect(folders.size).toBe(1);
+  });
+
+  it('names a copy only after its run, and again with the failure when it stays', async () => {
+    const save = await open();
+    const { result } = renderHook(() => saves.useReadableCopies());
+    await act(() => saves.whileOpenedSaveRuns(save.path, async () => { await saves.keepForSetup(save.path); expect(saves.readableCopies()).toEqual([FOLDER]); }));
+    expect(result.current).toEqual([{ folder: FOLDER, isStuck: false }]);
+    stuck = true;
+    await act(() => expect(saves.removeReadableCopy(FOLDER)).rejects.toThrow('in use'));
+    expect(result.current).toEqual([{ folder: FOLDER, isStuck: true }]);
+    stuck = false;
+    await act(() => saves.removeReadableCopy(FOLDER));
+    expect(result.current).toEqual([]);
+  });
+
+  it('names a copy that Endstate could not remove by itself', async () => {
+    const save = await open();
+    stuck = true;
+    const { result } = renderHook(() => saves.useReadableCopies());
+    await act(() => saves.leaveOpenedSave(save.path));
+    expect(result.current).toEqual([{ folder: FOLDER, isStuck: true }]);
+  });
+
+  it('knows the locked file of a copy, also after the person removed it', async () => {
+    const save = await open();
+    await saves.keepForSetup(save.path);
+    expect([saves.lockedFileOf(save.path), saves.lockedFileOfRemoved(save.path)]).toEqual(['/stick/work (locked).endstate', undefined]);
+    await saves.removeReadableCopy(FOLDER);
+    expect([saves.lockedFileOfRemoved(save.path), saves.folderOfCopy(save.path)]).toEqual(['/stick/work (locked).endstate', FOLDER]);
   });
 });
 

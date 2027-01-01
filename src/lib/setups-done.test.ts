@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const host = vi.hoisted(() => ({ files: new Map<string, string>(), fails: '' }));
+const host = vi.hoisted(() => ({ files: new Map<string, string>(), fails: '', copies: [] as string[] }));
+vi.mock('./opened-saves', async (load) => ({ ...(await load<object>()), readableCopies: () => host.copies }));
 vi.mock('./tauri-bridge', () => ({
   isTauriRuntime: () => true,
   isEngineAvailable: () => true,
   invoke: vi.fn(async (command: string, args: Record<string, string>) => {
     if (host.fails === command) throw new Error(`${command} failed`);
     if (command === 'write_text_file') return void host.files.set(args.path, args.content);
-    const runs = [...host.files].map(([path, content]) => ({ runId: path.split('/').slice(-2)[0], summary: JSON.parse(content) }));
+    if (command !== 'list_saved_runs') return null;
+    const runs = [...host.files].filter(([path]) => path.startsWith(`${args.runsDirectory}/`)).map(([path, content]) => ({ runId: path.split('/').slice(-2)[0], summary: JSON.parse(content) }));
     return { runs, total: runs.length };
   }),
 }));
@@ -15,7 +17,7 @@ vi.mock('./tauri-bridge', () => ({
 import type { ApplyAction } from '../types';
 import type { AppEvent } from './apply-utils';
 import { setupNote, setupStays, setupSteps, setupTitle } from './setup-history-words';
-import { changedNothing, noteUndone, readCutOff, readSetups, setupRecord, takesBack, undoneNote, withApps, type SetupDone } from './setups-done';
+import { changedNothing, keepSetupsOf, mayUseHomeManager, noteUndone, readCutOff, readSetups, setupRecord, takesBack, undoneNote, withApps, type SetupDone } from './setups-done';
 import type { SetupUndo } from './undo-result';
 import { undoNoteOf, undoneOf, type UndoResult } from './undo-result';
 
@@ -28,6 +30,7 @@ const setup = (more: Partial<SetupDone> = {}): SetupDone => ({ id: 'a', runId: '
 beforeEach(() => {
   host.files.clear();
   host.fails = '';
+  host.copies = [];
 });
 
 describe('a setup whose end nobody saw', () => {
@@ -48,6 +51,44 @@ describe('a setup whose end nobody saw', () => {
     save('a', { ...at(7), unfinished: true });
     save('b', at(8));
     expect(await readCutOff('/profiles')).toBeNull();
+  });
+});
+
+describe('a setup from a save with a password', () => {
+  const FOLDER = '/data/opened-saves/opened-1';
+  const beside = (id: string, more: object = {}) => {
+    save(id, { profilePath: `${FOLDER}/work.endstate`, lockedPath: '/stick/work (locked).endstate', ...more });
+    const from = `/profiles/Runs/${id}/summary.json`;
+    host.files.set(`${FOLDER}/Runs/${id}/summary.json`, host.files.get(from)!);
+    host.files.delete(from);
+  };
+
+  it('is in the history and can be the one that was cut off, with its runs beside the copy', async () => {
+    host.copies = [FOLDER];
+    save('a', { timestamp: '2031-05-04T07:00:00.000Z' });
+    beside('b', { unfinished: true });
+    expect((await readSetups('/profiles')).map(({ id }) => id)).toEqual(['b', 'a']);
+    expect(await readCutOff('/profiles')).toMatchObject({ id: 'b', lockedPath: '/stick/work (locked).endstate' });
+  });
+
+  it('stays in the history when the copy goes, and a look does not', async () => {
+    host.copies = [FOLDER];
+    beside('b', { artifactPaths: { logFile: `${FOLDER}/Runs/b/run.log` } });
+    beside('look', { mode: 'preview' });
+    await keepSetupsOf(FOLDER, '/profiles');
+    host.copies = [];
+    expect((await readSetups('/profiles')).map(({ id }) => id)).toEqual(['b']);
+    expect(host.files.get('/profiles/Runs/b/summary.json')).not.toContain('run.log');
+    expect(host.files.has('/profiles/Runs/look/summary.json')).toBe(false);
+  });
+
+  it.each([
+    ['had none', {}, false],
+    ['had some', { homeManager: true }, true],
+    ['had an end that nobody saw', { unfinished: true }, true],
+  ])('says whether a later save can need the copy: the setup %s', async (_, more, expected) => {
+    beside('b', more);
+    expect(await mayUseHomeManager(FOLDER)).toBe(expected);
   });
 });
 

@@ -75,8 +75,6 @@ export interface SaveFileList {
   validate: (path: string) => Promise<ValidationResult>;
   /** Those of the files that have a password. */
   lockedAmong?: (paths: readonly string[]) => Promise<string[]>;
-  /** Why this engine cannot open a file with a password, or null when it can. */
-  lockBlock?: string | null;
 }
 
 interface ProfileMetadata {
@@ -166,9 +164,13 @@ export async function askAboutSaves(
   const asked = await engine();
   const withPassword = new Set(await asked.lockedAmong?.(saves.map(({ path }) => path)));
   await Promise.all(saves.map(async (entry) => {
-    const locked = withPassword.has(entry.path);
+    // Nobody can look into a file with a password, and its page says what an engine without one cannot do.
+    if (withPassword.has(entry.path)) {
+      if (isCurrent()) tell(entry.path, undefined, true);
+      return;
+    }
     // An engine that cannot read a save file is not given one.
-    const block = (locked && asked.lockBlock) || asked.block;
+    const { block } = asked;
     let problem = block ?? undefined;
     if (!block) {
       try {
@@ -179,7 +181,7 @@ export async function askAboutSaves(
         problem = messageOf(err);
       }
     }
-    if (isCurrent()) tell(entry.path, problem, locked);
+    if (isCurrent()) tell(entry.path, problem, false);
   }));
 }
 

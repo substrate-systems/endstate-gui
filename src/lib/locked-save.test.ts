@@ -35,7 +35,7 @@ describe('what the engine can do', () => {
   });
   it('says what to update', () => {
     expect(lockBlock(both, false)).toBeNull();
-    expect(lockBlock(only('lock'), false)).toMatch(/Update Endstate\.$/);
+    expect(lockBlock(only('lock'), false)).toBe('This save is locked, and this Endstate is too old to open it');
     expect(lockBlock(only('lock'), true)).toMatch(/engine that you chose in Settings/);
     expect(lockBlock(null, false)).toMatch(/Restart Endstate/);
   });
@@ -130,7 +130,10 @@ describe('locking and opening', () => {
     ['SAVE_NOT_LOCKED', {}, 'not-locked', /Said/, true],
     ['SAVE_COST_TOO_HIGH', {}, 'too-costly', /Said/, true],
     ['SAVE_STOPPED', {}, 'stopped', /Said/, true],
-    ['MANIFEST_PARSE_ERROR', {}, 'damaged', /Said/, true],
+    ['MANIFEST_PARSE_ERROR', { reason: 'damaged' }, 'damaged', /damaged or incomplete/, false],
+    ['MANIFEST_PARSE_ERROR', { reason: 'locked_with_key' }, 'locked-with-key', /Said/, true],
+    ['MANIFEST_PARSE_ERROR', { reason: 'not_a_save' }, 'not-a-save', /Said/, true],
+    ['MANIFEST_PARSE_ERROR', {}, 'other', /Said/, true],
     ['MANIFEST_NOT_FOUND', {}, 'not-found', /Said/, true],
     ['MANIFEST_WRITE_FAILED', { error: 'write x: no space left on device' }, 'no-space', /Said/, true],
     ['MANIFEST_WRITE_FAILED', { error: 'write x: There is not enough space on the disk.' }, 'no-space', /Said/, true],
