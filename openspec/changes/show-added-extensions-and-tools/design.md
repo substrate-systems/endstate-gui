@@ -1,0 +1,32 @@
+## Context
+
+The engine gives one row for each extension and tool, with a status and a reason. A setup page has one answer of the engine, and the choices of the person. A run gets its lists from one place, `src/lib/setup-scope.ts`.
+
+## Decisions
+
+### One place for the rules
+
+`src/lib/additions.ts` has every rule: which rows have a tick, which of them a run asks for, how a count reads, and how the rest is grouped. The screens only show what it returns.
+
+### The rows of the first look stay
+
+A look with `--only` says `waiting_for_app` for an editor that the lists leave out. The first look has no lists, so its rows say what the whole setup can do. They stay with the other facts of the file. The app works out the rest: an addition with `afterApp` is in the run only when that app is. A tick therefore needs no new look.
+
+### Ticks
+
+Only `can_install` has a tick, and it is set. A file that was made for others has no additions, and no answer of the engine says that a save came from somebody else. When the engine says so one day, the start of the ticks is one function.
+
+### What the run is asked for
+
+The app names each addition and never says `all`. The option goes to the run alone. A preview with the option would say `not_asked` for every other addition.
+
+A run that gets the option says `not_asked` also for additions that Endstate never installs. The result takes the reason for those from the look.
+
+### Words
+
+“Extensions and tools” is the name for all of them. A count of one kind says “extensions” or “tools”. A reason is a code of the engine with words of this app.
+
+## Risks
+
+- A run needs at least one app or settings, because the engine refuses an empty list. With every app left out, no addition can come. The page says so.
+- The newest version comes, not the saved one. The details say it.
