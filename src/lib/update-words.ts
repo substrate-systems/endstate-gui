@@ -28,18 +28,20 @@ export interface RunGroup {
   folded?: boolean;
 }
 
-/** What asks for permission: "Windows", or "Your computer" elsewhere. */
-const asker = (windows: boolean) => (windows ? 'Windows' : 'Your computer');
+/** What asks for permission, and for what. Homebrew updates apps on a Mac alone, and wants the password there. */
+const asker = (windows: boolean, isMac: boolean) => (windows ? ['Windows', 'your yes'] : isMac ? ['Homebrew', 'the password of this Mac'] : ['Your computer', 'your yes']);
+const onMac = (apps: ReadonlyArray<Pick<RunApp, 'source'>>) => apps.some(({ source }) => source === 'brew');
 
 /**
  * "Windows asks for your yes 2 times", as the engine counted its windows. Null when nothing asks.
  * An uncertain number is no upper limit, because an installer can start others that ask again.
  */
-export function askingLine({ asks }: Pick<RunAnswer, 'asks'>, windows: boolean): string | null {
+export function askingLine({ asks }: Pick<RunAnswer, 'asks'>, windows: boolean, isMac = false): string | null {
   if (asks.length === 0) return null;
+  const [who, what] = asker(windows, isMac);
   const certain = asks.every((ask) => ask.certain);
-  if (asks.length === 1) return certain ? `${asker(windows)} asks for your yes once` : `${asker(windows)} may ask for your yes`;
-  return `${asker(windows)} ${certain ? 'asks' : 'usually asks'} for your yes ${asks.length} times`;
+  if (asks.length === 1) return certain ? `${who} asks for ${what} once` : `${who} may ask for ${what}`;
+  return `${who} ${certain ? 'asks' : 'usually asks'} for ${what} ${asks.length} times`;
 }
 
 /** "3.1 to 3.2" */
@@ -81,13 +83,12 @@ const WHY: Record<string, string> = {
 };
 const PASSWORD: Record<string, string> = {
   cancelled_by_user: 'It needed the password of this Mac and did not get it',
-  needs_administrator: 'It needed the password of an administrator of this Mac, and the right one did not come',
+  needs_administrator: 'It needed the password of an administrator of this Mac, and did not get the right one',
 };
 const FROM_SOURCE: Record<string, string> = { not_supported: 'Endstate cannot update apps from', not_available: 'Endstate did not find' };
 
 /** Our own words for the reason of the engine, or undefined for a reason that is not here. `windows`: Windows asked. */
 function wordsFor({ reason, source, installedVersion }: RunApp, windows = true): string | undefined {
-  // Homebrew updates apps on a Mac alone, where the window asks for a password.
   const password = source === 'brew' && wordFor(PASSWORD, reason);
   if (password) return password;
   // A no, a window that was closed, and one that nobody answered in time are the same to the engine.
@@ -214,7 +215,7 @@ export function planQuestion(plan: RunAnswer, windows: boolean): PlanQuestion {
   const asks = updates.filter((app) => canAsk(app, plan.asks)).map(({ key }) => key);
   // One window can be about several apps, and an app can bring several windows.
   const isOneEach = plan.asks.length > 1 && plan.asks.length === asks.length && plan.asks.every(({ apps }) => apps.length === 1);
-  const line = updates.length > 0 ? askingLine(plan, windows) : null;
+  const line = updates.length > 0 ? askingLine(plan, windows, onMac(updates)) : null;
   return {
     title: updates.length > 0 ? `Update ${formatCount(updates.length, 'app')}?` : present > 0 && stay.length === 0 ? PRESENT : 'Nothing can be updated now',
     sub: sentences(line && (isOneEach ? `${line}, once for each marked app` : line), updates.length > 0 && present > 0 && `${formatCount(present, 'app')} ${present === 1 ? 'is' : 'are'} up to date already`),
@@ -244,7 +245,7 @@ export function runningLine(progress: RunProgress, windows: boolean, now: Date, 
   const current = progress.apps.find((app) => app.key === progress.current);
   if (progress.installer) return { text: stillUpdatingLine(progress.installer, now), app: current };
   if (progress.waiting) return { text: waitingLine(progress.waiting, apps, now), app: current };
-  if (current) return { text: progress.mayAsk ? `Updating. ${asker(windows)} may ask for your yes` : 'Updating', app: current };
+  if (current) return { text: progress.mayAsk ? `Updating. ${asker(windows, onMac([current])).join(' may ask for ')}` : 'Updating', app: current };
   if (progress.unsure) return { text: 'The update goes on' };
   const left = leftIn(progress);
   return { text: left === 0 ? 'Finishing' : left === progress.apps.length ? 'Getting ready' : 'Getting the next app ready' };

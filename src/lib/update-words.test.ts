@@ -263,7 +263,9 @@ describe('the results', () => {
   it('speaks of a password for an app of Homebrew', () => {
     const note = (source: string, reason: string) => notes(groupsOf([{ ...app('Paint', { status: 'failed', reason }), source }]))[0][2]![0];
     expect(note('brew', 'cancelled_by_user')).toBe('Paint: It needed the password of this Mac and did not get it');
-    expect(note('brew', 'needs_administrator')).toBe('Paint: It needed the password of an administrator of this Mac, and the right one did not come');
+    expect(note('brew', 'needs_administrator')).toBe('Paint: It needed the password of an administrator of this Mac, and did not get the right one');
+    const asks = [{ number: 1, certain: false, apps: ['a'] }, { number: 2, certain: false, apps: ['b'] }];
+    expect(askingLine({ asks }, false, true)).toBe('Homebrew usually asks for the password of this Mac 2 times');
     expect(note('winget', 'needs_administrator')).toBe('Paint: Your account was not allowed to update it');
   });
 
