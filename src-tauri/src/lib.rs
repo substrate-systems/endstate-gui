@@ -815,8 +815,37 @@ const OPENED_FILES_EVENT: &str = "endstate://opened-files";
 ///
 /// Which arguments actually name an importable profile is decided by the shared predicate in
 /// `src/lib/profile-extensions.ts`, so that rule is never duplicated here.
-#[derive(Default)]
-struct PendingOpenArgs(std::sync::Mutex<Vec<String>>);
+///
+/// It is `None` once the frontend has drained it: from then on there is a listener.
+struct PendingOpenArgs(std::sync::Mutex<Option<Vec<String>>>);
+
+/// macOS starts an app without arguments and hands over the opened files afterwards, in a message that can come
+/// before the page is there or at any later time.
+#[cfg(target_os = "macos")]
+fn hand_over_opened_files(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
+    let opened: Vec<String> = urls
+        .into_iter()
+        // A link has its own way in, the plugin for links.
+        .filter(|url| url.scheme() == "file")
+        .filter_map(|url| url.to_file_path().ok())
+        .filter_map(|path| path.into_os_string().into_string().ok())
+        .collect();
+    if opened.is_empty() {
+        return;
+    }
+    if let Ok(mut pending) = app.state::<PendingOpenArgs>().0.lock() {
+        if let Some(parked) = pending.as_mut() {
+            parked.extend(opened);
+            return;
+        }
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+    let _ = app.emit(OPENED_FILES_EVENT, opened);
+}
 
 /// Drain the launch arguments captured before the webview existed.
 ///
@@ -825,7 +854,7 @@ struct PendingOpenArgs(std::sync::Mutex<Vec<String>>);
 #[tauri::command]
 fn take_opened_file_args(pending: State<'_, PendingOpenArgs>) -> Vec<String> {
     match pending.0.lock() {
-        Ok(mut args) => std::mem::take(&mut *args),
+        Ok(mut args) => args.take().unwrap_or_default(),
         // A poisoned mutex only means a previous holder panicked; there is
         // nothing to import in that case and failing the launch would be worse.
         Err(_) => Vec::new(),
@@ -866,9 +895,9 @@ pub fn run() {
         .manage(EventBroadcaster::new())
         // Cold start: park argv now, before the window exists, so a bundle
         // double-clicked from Explorer survives until the frontend can drain it.
-        .manage(PendingOpenArgs(std::sync::Mutex::new(
+        .manage(PendingOpenArgs(std::sync::Mutex::new(Some(
             endstate_engine_core::launch_args::launch_file_args(std::env::args()),
-        )))
+        ))))
         .setup(|app| {
             #[cfg(all(not(debug_assertions), windows))]
             {
@@ -962,6 +991,12 @@ pub fn run() {
             take_opened_file_args,
             can_replace_appimage
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                hand_over_opened_files(_app, urls);
+            }
+        });
 }
