@@ -11,7 +11,7 @@ cat > $F <<PLIST
 PLIST
 say() { echo; echo "##### $*"; }
 run() { echo "\$ $*"; "$@" 2>&1 | head -${LINES_MAX:-12}; echo "-> ${PIPESTATUS[0]}"; }
-state() { LINES_MAX=40 run launchctl print gui/$U/$L; launchctl print-disabled gui/$U | grep "$L"; sudo sfltool dumpbtm 2>/dev/null | grep -B12 -A6 "$L" | head -40; }
+state() { LINES_MAX=40 run launchctl print gui/$U/$L; launchctl print-disabled gui/$U | grep -n "probe\|disabled services\|login item" | head -5; sudo sfltool dumpbtm 2>/dev/null | grep -B12 -A6 "$L" | head -40; }
 say facts; sw_vers; id; launchctl managername; (exec 3</dev/tty) && echo tty || echo "no tty"
 say not there; run launchctl print gui/$U/$L; run launchctl bootout gui/$U/$L; run launchctl print gui/99999
 say bootstrap; run launchctl bootstrap gui/$U $F; sleep 3; state; cat $D/ran $D/env
@@ -45,13 +45,13 @@ tell application "System Events" to set w to window 1 of process "System Setting
 set AppleScript's text item delimiters to linefeed
 return my walk(w, 0, {}) as text
 UI
-osascript $D/ui.applescript
+true
 cat > $D/press.applescript <<'UI'
 on lastSwitch(e, best)
   tell application "System Events"
     try
       repeat with c in (UI elements of e)
-        if role of c is "AXCheckBox" then set best to c
+        if role of c is "AXCheckBox" and (name of c as text) is "endstate" then set best to c
         set best to my lastSwitch(c, best)
       end repeat
     end try
