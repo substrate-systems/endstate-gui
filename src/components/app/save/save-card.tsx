@@ -48,7 +48,7 @@ export function SaveCard({ row, onToggle, onToggleSettings, onToggleKept, anchor
   if (isApp) {
     if (!switchable || (holds ? row.word !== 'Saved' : row.word.includes('another app'))) facts.push(['Settings', holds && row.word === 'Saved' && row.amount ? `Saved, ${row.amount}` : row.word]);
   } else facts.push(row.state === 'out' ? ['Left out', row.word.replace(/^Left out(, |$)/, '') || 'Yes'] : ['Saved', holds && row.word === 'Saved' ? row.amount || 'Yes' : row.word]);
-  if (row.extensions) facts.push(['Extensions', row.extensions]);
+  if (row.extensions > 0) facts.push(['Extensions', `${row.extensions} in this save`]);
   const own = row.package !== row.name && row.package;
   if (isApp && (row.foundBy || own)) facts.push(['Found by', [row.foundBy, own].filter(Boolean).join(', ')]);
   if (row.kind === 'settings-only') facts.push(['Used by', 'Not known. Endstate names no app of this list.']);

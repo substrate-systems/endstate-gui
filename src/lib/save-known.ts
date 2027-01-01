@@ -63,8 +63,8 @@ export interface KnownRow extends TableRow {
   word: string;
   /** How much of them there is: in the file, or left out of it. Empty when the engine counts nothing. */
   amount: string;
-  /** "3 extensions", of an editor. Empty without any. */
-  extensions: string;
+  /** How many extensions of this editor are in the save. */
+  extensions: number;
   /** The state in a few words, for the tile and the list. */
   note: string;
   /** Whether the person can leave it out or bring it back. */
@@ -310,10 +310,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     const owners = app && !file ? table.rows.filter((row) => row.kind === 'app' && row.modules.includes(app)) : [];
     return owners.length === 0 || owners.some((row) => row.on);
   });
-  const extensionsOf = (row: TableRow) => {
-    const its = additions.filter((one) => isExtension(one) && !!one.app && row.modules.includes(one.app));
-    return its.length > 0 ? countAdditions(its) : '';
-  };
+  const extensionsOf = (row: TableRow) => additions.filter((one) => isExtension(one) && !!one.app && row.modules.includes(one.app)).length;
 
   const byName = (a: { key: string }, b: { key: string }) => labels.get(a.key)!.localeCompare(labels.get(b.key)!, undefined, { sensitivity: 'base', numeric: true });
   const rows = [...table.rows].sort(byName).map((row): KnownRow => {
@@ -381,7 +378,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     return {
       ...row, name, letters: row.letters ?? row.name, state, settings: about.state, word,
       amount: isOut ? amountOf(row.kind, its.filter((piece) => piece.had?.held === 'yes'), (piece) => piece.had!.files) : amountOf(row.kind, mine.filter((piece) => piece.held === 'yes'), (piece) => piece.files),
-      extensions: isApp && state === 'in' ? extensionsOf(row) : '',
+      extensions: isApp && state === 'in' ? extensionsOf(row) : 0,
       note: noteOf(row.kind, state, about, isSome), isSome, shared: sharedWith(row, table.rows, look, labels),
       // What is left out can come back, also when it could not be read now.
       leavable: isApp || had || !row.on,
