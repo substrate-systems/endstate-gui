@@ -12,7 +12,7 @@ The app SHALL show extensions and tools, and give `--install-added`, only when t
 
 ### Requirement: A setup offers extensions and tools in one place
 
-The set-up page SHALL offer everything with the status `can_install` in one line with a switch, which is on at first. A list behind the line SHALL have a tick for each of them, set at first, and SHALL say once that they are programs of their makers and run with the rights of the person. The list SHALL put extensions below the name of their editor, and all other tools together. Additions that Endstate does not install SHALL have no tick. When a public shop was asked for names, the list SHALL say so in one sentence.
+The set-up page SHALL offer everything with the status `can_install` in one line with a switch, which is on at first. With the switch on, the run SHALL name each of them that has a tick, and no other addition.
 
 #### Scenario: A person leaves one out
 
@@ -39,6 +39,15 @@ The set-up page SHALL offer everything with the status `can_install` in one line
 
 - **WHEN** the setup comes from a file without additions
 - **THEN** the page has no such line
+
+### Requirement: The list has a tick for each of them
+
+The list behind the line SHALL have a tick for each addition that can be installed, set at first. It SHALL put extensions below the name of their editor, and all other tools together. It SHALL say once that they are programs of their makers and run with the rights of the person. Additions that Endstate does not install SHALL have no tick.
+
+#### Scenario: A public shop was asked
+
+- **WHEN** the look reports `additions_shop_asked`
+- **THEN** the list says so in one sentence, and no dialog opens
 
 ### Requirement: An editor has its extensions on its card
 
@@ -95,12 +104,17 @@ The save page SHALL say the number of extensions on the card of their editor. Th
 
 ### Requirement: Undo takes them back
 
-The page before an undo SHALL say how many extensions and tools leave. The result SHALL say what left, and SHALL name what stays or came back. A run that added only extensions and tools SHALL have an undo. The history SHALL name them in the setup that added them.
+The page before an undo SHALL say how many extensions and tools leave. The result SHALL say what left, and SHALL name what stays or came back. Where the app can undo a run, a run that added only extensions and tools SHALL have an undo. Where it cannot, as on Windows, the result SHALL say that they stay. The history SHALL name them in the setup that added them.
 
 #### Scenario: A run that added only tools
 
 - **WHEN** every app was here, and a tool came
 - **THEN** the result offers the undo
+
+#### Scenario: Windows
+
+- **WHEN** a run on Windows added tools
+- **THEN** the result says that the extensions and tools stay
 
 #### Scenario: A tool has another version now
 

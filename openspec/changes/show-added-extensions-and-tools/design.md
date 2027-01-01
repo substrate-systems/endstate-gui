@@ -30,3 +30,4 @@ A run that gets the option says `not_asked` also for additions that Endstate nev
 
 - A run needs at least one app or settings, because the engine refuses an empty list. With every app left out, no addition can come. The page says so.
 - The newest version comes, not the saved one. The details say it.
+- The app has no undo of a run on Windows, so extensions and tools stay there. The result and the history say so.
