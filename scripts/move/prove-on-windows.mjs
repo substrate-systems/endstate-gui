@@ -430,7 +430,7 @@ try {
     const entries = await namesOf(session, lines);
     console.log(`    the history: ${entries.join(' || ')}`);
     checks.report('the history has the setup, with three apps', entries.some((line) => /^Set up from .*3 apps/.test(line)) ? [] : [`the history has: ${entries.join(' || ')}`]);
-    await press(session, /^Set up from /, { selector: lines });
+    await press(session, /^Set up from .*3 apps/, { selector: lines }); // a second try stands above it
     await shoot('history-of-the-setup');
     console.log(`    the page of the setup: ${await session.read('return document.querySelector("[data-testid=history-screen] section").innerText.replace(/\\s+/g, " ");')}`);
     await press(session, /^Undo/, { selector: '[data-testid=history-screen] section button' });
