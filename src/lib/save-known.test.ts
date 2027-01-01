@@ -412,7 +412,7 @@ describe('a word that every object has', () => {
 });
 
 describe('notes', () => {
-  const textsOf = (warnings: Array<Partial<CaptureWarning>>) => known(answerOf([app('Notes')], [module('Notes')], { warnings: warnings as CaptureWarning[] })).notes.map((note) => note.text);
+  const textsOf = (warnings: Array<Partial<CaptureWarning>>, where: 'notes' | 'logins' = 'notes') => known(answerOf([app('Notes')], [module('Notes')], { warnings: warnings as CaptureWarning[] }))[where].map((note) => note.text);
 
   it('never name an option of the command line', () => {
     expect(textsOf([
@@ -424,20 +424,24 @@ describe('notes', () => {
 
   it('say what became of the settings of an earlier save, with the cause that only the engine knows', () => {
     const files = 'token.json, cache/history.db';
-    expect(textsOf([
+    const EARLIER = [
       { code: 'earlier_settings_left_out', message: `The new save does not have ${files}.`, moduleId: 'apps.notes' },
       { code: 'earlier_settings_kept', message: `It keeps ${files}. An update without --only leaves them out.`, moduleId: 'apps.example-mail' },
       { code: 'earlier_settings_unchecked', message: `Nobody checked ${files}.`, moduleId: 'apps.example-mail' },
       { code: 'earlier_settings_unchecked', message: `Nobody checked ${files}.` },
       { code: 'earlier_settings_not_found', message: 'This run got no settings.', moduleId: 'apps.notes' },
       { code: 'pinned_version_kept', message: 'The save keeps version 4.2.' },
-    ])).toEqual([
+    ];
+    expect(textsOf(EARLIER)).toEqual([
       'The new save does not have token.json, cache/history.db',
+      'Endstate found no settings of Notes on this computer, so the save keeps the earlier ones',
+      'The save keeps version 4.2',
+    ]);
+    // These stand open on the receipt.
+    expect(textsOf(EARLIER, 'logins')).toEqual([
       'The save still has earlier settings of Example Mail that Endstate does not save any more, for example because they can hold a login. Save this computer again to leave them out.',
       'Nobody checked token.json, cache/history.db. Look at them before you give the save to anyone.',
       'Nobody checked token.json, cache/history.db. Look at them before you give the save to anyone.',
-      'Endstate found no settings of Notes on this computer, so the save keeps the earlier ones',
-      'The save keeps version 4.2',
     ]);
   });
 

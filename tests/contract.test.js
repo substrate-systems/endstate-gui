@@ -216,8 +216,8 @@ async function testProfileInspectionAndRegenerateGolden() {
   const data = envelope.data;
   assertExactKeys(data, ['profile', 'apps', 'settingsApps', 'warnings', 'summary'], 'profile inspect data');
   // The engine leaves the system out when the save does not say where it is from.
-  const { sourceSystem, ...profile } = data.profile;
-  assertExactKeys(profile, ['name', 'capturedAt', 'manifestVersion', 'manifestPath'], 'profile inspect profile');
+  const { sourceSystem, ...others } = data.profile;
+  assertExactKeys(others, ['name', 'capturedAt', 'manifestVersion', 'manifestPath'], 'profile inspect profile');
   if (sourceSystem !== undefined && !['windows', 'linux', 'darwin'].includes(sourceSystem)) {
     throw new Error(`Unexpected profile inspect sourceSystem ${JSON.stringify(sourceSystem)}`);
   }

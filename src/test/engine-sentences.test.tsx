@@ -60,7 +60,7 @@ const update = (status: string, reason: string, message: string | undefined, dry
   const groups = resultGroups({ results: answer.apps, alsoChanged: [] } as never);
   return groups.map(({ title, apps }) => [title, ...apps.map(({ note }) => note)].join(' | ')).join(' | ');
 };
-const saveText = (save: ReturnType<typeof known>) => JSON.stringify([save.rows.map(({ word }) => word), save.missing.map(({ why }) => why), save.stays, save.notes, save.unsure, save.unreadWords, save.gone]);
+const saveText = (save: ReturnType<typeof known>) => JSON.stringify([save.rows.map(({ word }) => word), save.missing.map(({ why }) => why), save.stays, save.notes, save.logins, save.unsure, save.unreadWords, save.gone]);
 
 type Place = (code: string, message: string | undefined) => string;
 const PLACES: Record<string, Place> = {
