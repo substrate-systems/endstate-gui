@@ -3672,7 +3672,11 @@ mod capture_cache_tests {
             let key = format!("# Remark of the engine\n\n{}\n", "word ".repeat(24));
             fs::write(path(name), key).unwrap();
         }
-        fs::write(path("recovery-2.txt"), "# Remark of the engine\n\nword word\n").unwrap();
+        fs::write(
+            path("recovery-2.txt"),
+            "# Remark of the engine\n\nword word\n",
+        )
+        .unwrap();
         fs::write(path("recovery-3.txt"), [0xff, 0xfe, 0x00]).unwrap();
         let key = path("recovery-1730000000000-a1b2c3.txt");
         assert_eq!(clean_cache(folder.path()), [key.to_string_lossy()]);
@@ -3726,7 +3730,9 @@ mod capture_cache_tests {
             super::refuse_own_cache(&copy),
             crate::storage::save_profile(&copy, "{}", None, false),
         ] {
-            assert!(refused.unwrap_err().starts_with("Endstate empties this folder"));
+            assert!(refused
+                .unwrap_err()
+                .starts_with("Endstate empties this folder"));
         }
         let elsewhere = text(folder.path().join("copy.endstate"));
         super::copy_file(&source, &elsewhere).unwrap();
@@ -3744,7 +3750,9 @@ mod capture_cache_tests {
         assert_eq!(read("damaged.txt").unwrap_err(), "File is not text");
         // No system reads a folder as a file, so it stands for each file that cannot be opened.
         fs::create_dir(folder.path().join("shut.txt")).unwrap();
-        assert!(read("shut.txt").unwrap_err().starts_with("Failed to read file: "));
+        assert!(read("shut.txt")
+            .unwrap_err()
+            .starts_with("Failed to read file: "));
     }
 
     #[cfg(unix)]
