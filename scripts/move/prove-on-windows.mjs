@@ -398,13 +398,20 @@ try {
       await session.press('\uE00C');
       await closed();
     }).catch((error) => console.log(`    the card of the app: ${error.message}`));
-    await press(session, 'Try again', { timeoutMs: 8000 }).then(async () => {
+    await press(session, /^Try again/, { timeoutMs: 8000 }).then(async () => {
       await sleep(1000);
       await shoot('setup-tries-again');
-      await waitUntil('the end of the second try', async () => (await namesOf(session, 'button')).includes('Try again'), { timeoutMs: 5 * MINUTE });
+      await waitUntil('the end of the second try', async () => (await namesOf(session, 'button')).some((name) => /^Try again/.test(name)), { timeoutMs: 5 * MINUTE });
       await shoot('setup-tried-again');
     }).catch((error) => console.log(`    the second try: ${error.message}`));
-    console.log(`    the check: ${await checkSetup(session).catch((error) => error.message)}`);
+    // What a new window of the command line finds, with the places that Windows gives to programs now.
+    const fresh = spawnSync('pwsh', ['-NoProfile', '-Command', `$old = $env:PATH; $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User'); "now: $((Get-Command bat -CommandType Application -ErrorAction SilentlyContinue).Source) $(bat --version)"; $env:PATH = $old; "with the places from the start of the app: $((Get-Command bat -CommandType Application -ErrorAction SilentlyContinue).Source)"`], { encoding: 'utf8' });
+    console.log(`    the command bat, ${fresh.stdout.trim().replace(/\s*\n/g, ' | ')}`);
+    const check = await checkSetup(session).catch((error) => error.message);
+    console.log(`    the check: ${check}`);
+    checks.report('the check finds the command of an app that is installed', /Command not found: .bat/.test(check) && /now: \S+bat\.exe/.test(fresh.stdout) ? [`the page says "${check}", and Windows starts bat`] : []);
+    const inSight = await session.read('const box = document.querySelector("section[aria-label=\\"Check of this setup\\"] p").getBoundingClientRect(); const at = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2); return { top: box.top, high: innerHeight, seen: !!at?.closest("section[aria-label=\\"Check of this setup\\"]") };');
+    checks.report('the answer of the check is in sight after the press', inSight.seen ? [] : [`its title is at ${Math.round(inSight.top)} of ${inSight.high}, behind something else or below the window`]);
     await shoot('setup-result-checked');
     console.log(`    the buttons: ${(await namesOf(session, 'button')).join(' | ')}`);
     await press(session, 'Done');
