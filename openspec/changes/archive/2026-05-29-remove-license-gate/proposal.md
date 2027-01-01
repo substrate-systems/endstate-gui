@@ -2,7 +2,7 @@
 
 ## Why
 
-The Endstate product strategy (codified in the engine repo's [PRINCIPLES.md](https://github.com/Artexis10/endstate/blob/main/PRINCIPLES.md), linked from this GUI's README) is **free local product + Hosted Backup subscription (server-side gated) + Supporter License (public recognition only — website + SUPPORTERS.md, nothing in-app)**. PRINCIPLES.md states explicitly:
+The Endstate product strategy (codified in the engine repo's [PRINCIPLES.md](https://github.com/substrate-systems/endstate/blob/main/PRINCIPLES.md), linked from this GUI's README) is **free local product + Hosted Backup subscription (server-side gated) + Supporter License (public recognition only — website + SUPPORTERS.md, nothing in-app)**. PRINCIPLES.md states explicitly:
 
 > "Local features never check subscription status against any server."
 > "Every part of Endstate that runs on your own machine ... works without a subscription, forever."
