@@ -11,9 +11,10 @@ cat > $F <<PLIST
 PLIST
 say() { echo; echo "##### $*"; }
 run() { echo "\$ $*"; "$@" 2>&1 | head -${LINES_MAX:-12}; echo "-> ${PIPESTATUS[0]}"; }
-state() { LINES_MAX=40 run launchctl print gui/$U/$L; launchctl print-disabled gui/$U | grep -n "probe\|disabled services\|login item" | head -5; sudo sfltool dumpbtm 2>/dev/null | grep -B12 -A6 "$L" | head -40; }
+allowed() { osascript -l JavaScript -e 'function run(a) { ObjC.import("ServiceManagement"); return "status " + $.SMAppService.statusForLegacyURL($.NSURL.fileURLWithPath(a[0])) }' "${1:-$F}" 2>&1; }
+state() { time allowed; LINES_MAX=3 run launchctl print gui/$U/$L; launchctl print-disabled gui/$U | grep -n "probe\|disabled services\|login item" | head -5; sudo sfltool dumpbtm 2>/dev/null | grep -B12 -A6 "$L" | head -40; }
 say facts; sw_vers; id; launchctl managername; (exec 3</dev/tty) && echo tty || echo "no tty"
-say not there; run launchctl print gui/$U/$L; run launchctl bootout gui/$U/$L; run launchctl print gui/99999
+say not there; allowed; allowed /nowhere.plist; run launchctl print gui/$U/$L; run launchctl bootout gui/$U/$L; run launchctl print gui/99999
 say bootstrap; run launchctl bootstrap gui/$U $F; sleep 3; state; cat $D/ran $D/env
 say the system settings
 open "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"; sleep 12; screencapture -x "$A/settings-1.png"
@@ -63,12 +64,15 @@ end tell
 UI
 osascript $D/press.applescript; sleep 4; screencapture -x "$A/settings-2.png"; state
 say allowed again; osascript $D/press.applescript; sleep 5; state
-say off, and the file goes and comes back; osascript $D/press.applescript; sleep 4; cp $F $D/copy; rm $F; sleep 2; cp $D/copy $F; run launchctl bootstrap gui/$U $F; state; run launchctl bootout gui/$U/$L
-say off, and another program in the file; sed -i '' 's#probe/endstate#probe/endstate2#' $F; cp $D/endstate $D/endstate2; sleep 2; run launchctl bootstrap gui/$U $F; state
+say off, and Endstate goes off and on; osascript $D/press.applescript; sleep 4; state; cp $F $D/copy; launchctl bootout gui/$U/$L; rm $F; sleep 2; allowed; cp $D/copy $F; allowed; run launchctl bootstrap gui/$U $F; sleep 2; state
+say allowed again after that; osascript $D/press.applescript; sleep 5; state
 osascript -e 'quit app "System Settings"'
-say a window in front of another app
-open -a TextEdit; sleep 4; osascript -e 'tell application "TextEdit" to activate' ; sleep 2
-ask() { osascript -e 'on run argv' ${1:+-e "$1"} -e 'display dialog "To install " & item 1 of argv & ", enter your Mac password." default answer "" with hidden answer buttons {"Skip this app", "Continue"} default button 2 cancel button 1 with title "Endstate" giving up after 8' -e 'end run' "Example App"; }
-( ask "" & sleep 4; screencapture -x "$A/front-plain.png"; wait ); echo "-> $?"
-osascript -e 'tell application "TextEdit" to activate'; sleep 2
-( ask "tell current application to activate" & sleep 4; screencapture -x "$A/front-activate.png"; osascript -e 'tell application "System Events" to keystroke "a b$`\"c"' -e 'tell application "System Events" to key code 36'; wait ); echo "-> $?"
+say a service of root, and a no
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+brew info --cask stats; brew install --cask stats 2>&1 | tail -3
+printf '#!/bin/sh\necho "$PPID $(ps -o command= -p $PPID)" >> "$HOME/probe/asked"\nexit 1\n' > $D/no; chmod +x $D/no
+sudo sh -c "echo '$(id -un) ALL=(ALL) PASSWD: ALL' > /etc/sudoers.d/zz-probe; chmod 440 /etc/sudoers.d/zz-probe"; sudo -k; sudo -n true; echo "sudo without a password -> $?"
+C=$(brew --caskroom)/stats; V=$(ls $C | grep -v '^\.' | head -1); mv $C/$V $C/0.1; mv $C/.metadata/$V $C/.metadata/0.1
+export SUDO_ASKPASS=$D/no
+LINES_MAX=60 run brew upgrade --cask stats; cat $D/asked; rm -f $D/asked; brew list --cask --versions stats; ls -d /Applications/Stats.app
+LINES_MAX=60 run brew uninstall --cask stats; cat $D/asked; brew list --cask --versions stats; ls -d /Applications/Stats.app
