@@ -18,10 +18,6 @@ jobs:
           persist-credentials: false
       - run: mkdir -p answers && bash scripts/mac-probe-launchd.sh > answers/launchd.txt 2>&1
         continue-on-error: true
-      - run: bash scripts/mac-probe-apps.sh > answers/apps.txt 2>&1
-        continue-on-error: true
-      - run: bash scripts/mac-probe-sudo.sh > answers/sudo.txt 2>&1
-        continue-on-error: true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

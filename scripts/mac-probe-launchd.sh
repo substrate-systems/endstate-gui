@@ -15,10 +15,6 @@ state() { LINES_MAX=40 run launchctl print gui/$U/$L; launchctl print-disabled g
 say facts; sw_vers; id; launchctl managername; (exec 3</dev/tty) && echo tty || echo "no tty"
 say not there; run launchctl print gui/$U/$L; run launchctl bootout gui/$U/$L; run launchctl print gui/99999
 say bootstrap; run launchctl bootstrap gui/$U $F; sleep 3; state; cat $D/ran $D/env
-say twice; run launchctl bootstrap gui/$U $F
-say bootout and bootstrap at once; for i in 1 2 3 4 5; do run launchctl bootout gui/$U/$L; run launchctl bootstrap gui/$U $F; done
-say disable; run launchctl disable gui/$U/$L; state; run launchctl bootout gui/$U/$L; run launchctl bootstrap gui/$U $F; state
-say enable; run launchctl enable gui/$U/$L; run launchctl bootstrap gui/$U $F; state
 say the system settings
 open "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"; sleep 12; screencapture -x "$A/settings-1.png"
 cat > $D/ui.applescript <<'UI'
@@ -66,6 +62,13 @@ tell application "System Events"
 end tell
 UI
 osascript $D/press.applescript; sleep 4; screencapture -x "$A/settings-2.png"; state
-say start it again after that; run launchctl bootout gui/$U/$L; run launchctl bootstrap gui/$U $F; run launchctl enable gui/$U/$L; run launchctl bootstrap gui/$U $F; sleep 2; state; cat $D/ran
-say away; launchctl bootout gui/$U/$L; rm $F; LINES_MAX=3 run launchctl print gui/$U/$L
+say allowed again; osascript $D/press.applescript; sleep 5; state
+say off, and the file goes and comes back; osascript $D/press.applescript; sleep 4; cp $F $D/copy; rm $F; sleep 2; cp $D/copy $F; run launchctl bootstrap gui/$U $F; state; run launchctl bootout gui/$U/$L
+say off, and another program in the file; sed -i '' 's#probe/endstate#probe/endstate2#' $F; cp $D/endstate $D/endstate2; sleep 2; run launchctl bootstrap gui/$U $F; state
 osascript -e 'quit app "System Settings"'
+say a window in front of another app
+open -a TextEdit; sleep 4; osascript -e 'tell application "TextEdit" to activate' ; sleep 2
+ask() { osascript -e 'on run argv' ${1:+-e "$1"} -e 'display dialog "To install " & item 1 of argv & ", enter your Mac password." default answer "" with hidden answer buttons {"Skip this app", "Continue"} default button 2 cancel button 1 with title "Endstate" giving up after 8' -e 'end run' "Example App"; }
+( ask "" & sleep 4; screencapture -x "$A/front-plain.png"; wait ); echo "-> $?"
+osascript -e 'tell application "TextEdit" to activate'; sleep 2
+( ask "tell current application to activate" & sleep 4; screencapture -x "$A/front-activate.png"; osascript -e 'tell application "System Events" to keystroke "a b$`\"c"' -e 'tell application "System Events" to key code 36'; wait ); echo "-> $?"
