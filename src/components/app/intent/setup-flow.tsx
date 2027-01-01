@@ -1326,6 +1326,7 @@ export function SetupFlow({
             earlierActions={fromHistory?.apps ?? appliedActions}
             icons={icons}
             settings={own?.settings}
+            additions={own?.additions}
             homeManager={activatedHome(main!)}
             oneTimeSetup={oneTimeSetups.current.has(runId!)}
             onLeave={() => void goOn()}
