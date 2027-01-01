@@ -201,11 +201,14 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await page.getByRole('button', { name: 'Check it' }).click();
   await expect(page.getByText('Alternate Editor · Check failed')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Undo' }).click();
+  const question = page.getByRole('heading', { name: /^Undo the setup/ });
+  await page.getByRole('button', { name: 'Undo this setup' }).click();
+  await expect(question).toBeVisible();
   await expect(page.getByText('alternate-editor')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('button', { name: 'Undo this setup' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(question).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo this setup' }).click();
+  await expect(question).toBeVisible();
   await page.getByRole('button', { name: 'Undo this setup' }).click();
   await expect(page.getByText('Back to how it was', { exact: true })).toBeVisible();
   const calls = await page.evaluate(() => (window as any).__choiceCalls);
