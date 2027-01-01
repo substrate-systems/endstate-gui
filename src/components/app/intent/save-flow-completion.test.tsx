@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '../../../test/test-utils';
-import { answerOf, module } from '../../../test/save-answer';
+import { answerOf, app, module } from '../../../test/save-answer';
 import { capture, closeCard, openApp, openSave, saveButton, saveNow } from '../../../test/save-flow';
 
 it('counts an app with settings once, whatever module or preference brings them', async () => {
@@ -48,6 +48,18 @@ describe('SaveFlow completion', () => {
     expect(props.onSaveToFile).toHaveBeenCalledTimes(2);
     expect(vi.mocked(props.onSaveToFile).mock.calls[1][0]).toBe(vi.mocked(props.onSaveToFile).mock.calls[0][0]);
     expect(props.onStartCapture).toHaveBeenCalledTimes(1);
+  });
+
+  it('saved-login: leaves the settings with the login out, and saves only when the person says so', async () => {
+    const held = answerOf([app('Notes'), app('Mail')], [module('Notes', { warnings: ['The saved settings of Notes have an address with a login in one file, at Notes/feeds.ini.'] })]);
+    const { props } = await openSave({ onStartCapture: vi.fn().mockResolvedValue(capture(held)) });
+    await saveNow();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave them out: Notes' }));
+    // Nothing is written yet, and the card of the app says what goes.
+    expect(props.onSaveToFile).toHaveBeenCalledTimes(1);
+    expect(openApp('Notes').getByRole('switch', { name: 'Save its settings' })).not.toBeChecked();
+    closeCard();
+    expect(saveButton()).toBeEnabled();
   });
 
   it('omits the way to the file when its place is not known', async () => {

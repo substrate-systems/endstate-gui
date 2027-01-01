@@ -153,12 +153,32 @@ pub fn get_capture_cache_directory() -> Result<String, String> {
         .map(|s| s.to_string())
 }
 
+/// Each start empties the folder of captures (`clean_cache`), so a copy that a person puts there is lost. The files
+/// that Endstate itself writes there are not copies, and do not come here. save-failure.ts knows the text.
+pub fn refuse_own_cache(path: &str) -> Result<(), String> {
+    match capture_cache_dir() {
+        Some(cache) if is_directly_in(Path::new(path), &cache) => Err(
+            "Endstate empties this folder when it starts. Choose another folder for your copy"
+                .to_string(),
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// A folder inside `folder` does not count: the cleanup leaves it alone. Two ways to one folder do.
+fn is_directly_in(path: &Path, folder: &Path) -> bool {
+    let real = |one: &Path| fs::canonicalize(one).unwrap_or_else(|_| one.to_path_buf());
+    path.parent()
+        .is_some_and(|parent| real(parent) == real(folder))
+}
+
 pub fn copy_file(source_path: &str, dest_path: &str) -> Result<(), String> {
     let source = Path::new(source_path);
     let dest = Path::new(dest_path);
     if !source.exists() || !source.is_file() {
         return Err(format!("Source file does not exist: {}", source_path));
     }
+    refuse_own_cache(dest_path)?;
     if let Some(parent) = dest.parent() {
         require_full_folder_path(parent)?;
         fs::create_dir_all(parent)
@@ -175,7 +195,8 @@ pub fn delete_file_silent(path: &str) -> Result<(), String> {
     fs::remove_file(p).map_err(|e| format!("Failed to delete file: {}", e))
 }
 
-/// Removes what earlier runs left, and answers with the files that hold a recovery key: those stay.
+/// Removes what earlier runs left, and answers with the files in which a recovery key can be. A damaged file of a
+/// sign-up stays too, but the answer leaves it out: nobody can read a key in it, so nothing may say that one is there.
 pub fn cleanup_capture_cache() -> Vec<String> {
     capture_cache_dir().map_or_else(Vec::new, |folder| clean_cache(&folder))
 }
@@ -187,8 +208,10 @@ fn clean_cache(folder: &Path) -> Vec<String> {
         if !path.is_file() {
             continue;
         }
-        if holds_recovery_key(&path) {
-            kept.push(path.to_string_lossy().into_owned());
+        if is_of_sign_up(&path) {
+            if !is_damaged(&path) {
+                kept.push(path.to_string_lossy().into_owned());
+            }
         } else {
             let _ = fs::remove_file(&path);
         }
@@ -210,10 +233,27 @@ pub fn real_paths(paths: Vec<String>) -> Vec<String> {
 
 /// A sign-up that ended before the person saved the key leaves its file here (sign-up-form.tsx), and it
 /// can be the only key of the account. The dialog that shows the key removes the file.
-fn holds_recovery_key(path: &Path) -> bool {
+fn is_of_sign_up(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.starts_with("recovery-") && name.ends_with(".txt"))
+}
+
+/// The file can be read and holds no key. Lines with # are remarks, and a key has 24 words: the same rule as
+/// `readKeyFile` in key-file.ts. An editor can put a byte-order mark before the text, and that is no part of it.
+/// A file that cannot be read now can still hold a key.
+fn is_damaged(path: &Path) -> bool {
+    match fs::read_to_string(path) {
+        Ok(text) => {
+            let words = text
+                .trim_start_matches('\u{feff}')
+                .lines()
+                .filter(|line| !line.trim_start().starts_with('#'))
+                .flat_map(str::split_whitespace);
+            words.count() != 24
+        }
+        Err(error) => error.kind() == std::io::ErrorKind::InvalidData,
+    }
 }
 
 /// A folder that a person chose for their setups must be a full path on this
@@ -740,12 +780,14 @@ pub fn list_manifest_files(directory: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// The page of the recovery key tells its states apart by the first two texts (`lookForKey` in
+/// key-file.ts), so a file or folder that Endstate may not open must keep its own error.
 pub fn read_text_file(path: &str) -> Result<String, String> {
-    let p = Path::new(path);
-    if !p.exists() || !p.is_file() {
-        return Err("File does not exist".to_string());
-    }
-    fs::read_to_string(p).map_err(|e| format!("Failed to read file: {}", e))
+    fs::read_to_string(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => "File does not exist".to_string(),
+        std::io::ErrorKind::InvalidData => "File is not text".to_string(),
+        _ => format!("Failed to read file: {}", e),
+    })
 }
 
 pub fn write_text_file(path: &str, content: &str) -> Result<(), String> {
@@ -769,6 +811,7 @@ pub fn replace_text_file(path: &str, content: &str) -> Result<(), String> {
 /// uses it to save a generated PDF without a filesystem plugin in the webview.
 pub fn write_file_base64(path: &str, data_base64: &str) -> Result<(), String> {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
+    refuse_own_cache(path)?;
     let bytes = STANDARD
         .decode(data_base64)
         .map_err(|e| format!("Failed to decode base64: {}", e))?;
@@ -3626,13 +3669,90 @@ mod capture_cache_tests {
             "work.endstate",
             "recovery-1.jsonc",
         ] {
-            fs::write(path(name), "x").unwrap();
+            let key = format!("# Remark of the engine\n\n{}\n", "word ".repeat(24));
+            fs::write(path(name), key).unwrap();
         }
+        fs::write(
+            path("recovery-2.txt"),
+            "# Remark of the engine\n\nword word\n",
+        )
+        .unwrap();
+        fs::write(path("recovery-3.txt"), [0xff, 0xfe, 0x00]).unwrap();
         let key = path("recovery-1730000000000-a1b2c3.txt");
         assert_eq!(clean_cache(folder.path()), [key.to_string_lossy()]);
         assert!(key.exists());
+        assert!(path("recovery-2.txt").exists() && path("recovery-3.txt").exists());
         assert!(!path("work.endstate").exists() && !path("recovery-1.jsonc").exists());
         assert!(clean_cache(&path("missing")).is_empty());
+    }
+
+    #[test]
+    fn a_byte_order_mark_does_not_hide_a_key() {
+        let folder = tempfile::tempdir().unwrap();
+        let key = folder.path().join("recovery-1.txt");
+        for remark in ["# Remark of the engine\n\n", ""] {
+            let text = format!("\u{feff}{remark}{}\n", "word ".repeat(24));
+            fs::write(&key, text).unwrap();
+            assert_eq!(clean_cache(folder.path()), [key.to_string_lossy()]);
+        }
+    }
+
+    #[test]
+    fn only_a_place_right_in_the_folder_counts_as_in_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let cache = folder.path().join("captures");
+        fs::create_dir_all(cache.join("mine")).unwrap();
+        let is_in = |path: &std::path::Path| super::is_directly_in(path, &cache);
+        assert!(is_in(&cache.join("copy.txt")));
+        assert!(is_in(&cache.join("mine").join("..").join("copy.txt")));
+        assert!(!is_in(&cache.join("mine").join("copy.txt")));
+        assert!(!is_in(&folder.path().join("copy.txt")));
+        assert!(!is_in(&folder.path().join("missing").join("copy.txt")));
+        #[cfg(unix)]
+        {
+            let link = folder.path().join("link");
+            std::os::unix::fs::symlink(&cache, &link).unwrap();
+            assert!(is_in(&link.join("copy.txt")));
+        }
+    }
+
+    /// Each way in which the app writes a copy to a place that a person chose. All refuse before they write.
+    #[test]
+    fn no_copy_goes_into_the_folder_that_each_start_empties() {
+        let folder = tempfile::tempdir().unwrap();
+        let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
+        let source = text(folder.path().join("work.endstate"));
+        fs::write(&source, "a save").unwrap();
+        let copy = text(super::capture_cache_dir().unwrap().join("copy.txt"));
+        for refused in [
+            super::copy_file(&source, &copy),
+            super::write_file_base64(&copy, "YQ=="),
+            super::refuse_own_cache(&copy),
+            crate::storage::save_profile(&copy, "{}", None, false),
+        ] {
+            assert!(refused
+                .unwrap_err()
+                .starts_with("Endstate empties this folder"));
+        }
+        let elsewhere = text(folder.path().join("copy.endstate"));
+        super::copy_file(&source, &elsewhere).unwrap();
+        super::write_file_base64(&text(folder.path().join("copy.pdf")), "YQ==").unwrap();
+        assert_eq!(fs::read_to_string(elsewhere).unwrap(), "a save");
+    }
+
+    /// The page of the recovery key chooses what it says by these texts (`lookForKey` in key-file.ts).
+    #[test]
+    fn a_file_that_is_gone_damaged_or_shut_has_its_own_error() {
+        let folder = tempfile::tempdir().unwrap();
+        let read = |name: &str| super::read_text_file(&folder.path().join(name).to_string_lossy());
+        assert_eq!(read("gone.txt").unwrap_err(), "File does not exist");
+        fs::write(folder.path().join("damaged.txt"), [0xff, 0xfe, 0x00]).unwrap();
+        assert_eq!(read("damaged.txt").unwrap_err(), "File is not text");
+        // No system reads a folder as a file, so it stands for each file that cannot be opened.
+        fs::create_dir(folder.path().join("shut.txt")).unwrap();
+        assert!(read("shut.txt")
+            .unwrap_err()
+            .starts_with("Failed to read file: "));
     }
 
     #[cfg(unix)]

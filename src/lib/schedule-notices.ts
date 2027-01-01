@@ -12,13 +12,13 @@ import { driftStateFromStatus } from './schedule-bridge';
 const THE_CHECK = `The ${DAILY_CHECK.toLowerCase()}`;
 
 export interface ScheduleNotice {
-  id: 'check' | 'changes' | 'save' | 'upload' | 'setup';
+  id: 'check' | 'changes' | 'save' | 'upload' | 'setup' | 'key';
   tone: 'warn' | 'muted';
   text: string;
   /** When the check or the setup ran. */
   at?: string;
   /** Where the person can act on it. */
-  act?: 'settings' | 'sign-in' | 'backup' | 'manage' | 'save' | 'history';
+  act?: 'settings' | 'sign-in' | 'backup' | 'manage' | 'save' | 'history' | 'key';
 }
 
 export interface BackupServiceKind {

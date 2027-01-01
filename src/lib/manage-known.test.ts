@@ -245,7 +245,7 @@ describe('what the screen may say, for any answer', () => {
       const heading = headingFor(known, { filter: 'unchecked', query: '', now: NOW }).sub ?? '';
       return listed === counts.all && shown('updates') === counts.updates && shown('restart') === counts.restart && shown('cannot_start') === counts.cannotStart && shown('changed') === counts.changed && shown('held') === counts.held
         && shown('same') === counts.same && shown('by_hand') === counts.byHand && shown('unchecked') === counts.unchecked
-        && (counts.unchecked === 0 || heading.startsWith(`${counts.unchecked} app`));
+        && (counts.unchecked === 0 || heading.startsWith(`${counts.unchecked} app`) || /^(It comes|They come) from .+\. Endstate does not look for updates there$/.test(heading));
     }, ({ known }) => known.counts.unchecked > 0);
   });
 

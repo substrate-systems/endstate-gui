@@ -1,11 +1,10 @@
 /** What a save is, beside its apps: when it was made, what it holds, and what a person can do with the file. */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Cloud, Monitor } from 'lucide-react';
 import { AnchoredDialog } from '@/components/ui/anchored-dialog';
-import { Button } from '@/components/ui/button';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
 import { day } from '@/lib/manage-model';
 import { inventoryOf } from '@/lib/profile-packages';
 import type { SaveContents } from '@/lib/save-contents';
@@ -15,11 +14,15 @@ import { packageCountPhrases, type SourceInventory } from '@/lib/source-inventor
 import { sourceName } from '@/lib/source-names';
 import type { BackupListItem, ProfileInspectionData, ProfileInspectionSettingsApp } from '@/types';
 import type { SaveAction } from './setup-places';
+import { SideButton } from '../board/parts';
 import { appCount } from './rows';
 
 interface AboutSaveProps {
   name: string;
-  path: string;
+  /** Absent for a save that is only online. */
+  path?: string;
+  /** What the list of the online saves says of it. */
+  cloud?: { where: string; savedAt: string; holds?: string };
   /** Absent while the engine did not read the file, or cannot. */
   contents?: SaveContents;
   /** The packages in a plain setup file. Null for a save file, whose packages the engine names. */
@@ -49,7 +52,8 @@ function noteOf(row: ProfileInspectionSettingsApp): string | undefined {
   return row.associationStatus === 'ambiguous' || row.associationStatus === 'unresolved' ? 'Endstate does not know which app it belongs to' : undefined;
 }
 
-const when = (iso: string): string => new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso));
+/** "14 Dec, 20:15" */
+const when = (iso: string): string => `${day(iso, new Date())}, ${new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' }).format(new Date(iso))}`;
 
 /** A group that opens in place. */
 function Group({ title, rows }: { title: string; rows: Array<{ key: string; name: string; note?: string }> }) {
@@ -95,12 +99,12 @@ function Technical({ data }: { data: ProfileInspectionData }) {
 }
 
 /** The card of one save, from its row in the list. */
-export function AboutSave({ name, path, contents, onReadPackages, online, actions, open, onClose, anchor }: AboutSaveProps) {
+export function AboutSave({ name, path, cloud, contents, onReadPackages, online, actions, open, onClose, anchor }: AboutSaveProps) {
   const [read, setRead] = useState<{ path: string; packages: SourceInventory | null } | null>(null);
   const ask = useRef(onReadPackages);
   ask.current = onReadPackages;
   useEffect(() => {
-    if (!open || !ask.current) return;
+    if (!open || !ask.current || !path) return;
     let isHere = true;
     // A list of packages that cannot be read shows nothing.
     void ask.current(path).catch(() => null).then((packages) => { if (isHere) setRead({ path, packages }); });
@@ -109,7 +113,7 @@ export function AboutSave({ name, path, contents, onReadPackages, online, action
 
   const data = contents?.data;
   // What the app read in a plain setup file comes first.
-  const inventory = (read?.path === path && read.packages) || inventoryOf(data?.sourceInventory) || {};
+  const inventory = (read && read.path === path && read.packages) || inventoryOf(data?.sourceInventory) || {};
   const settings = (data?.settingsApps ?? []).map((row) => ({ row, kind: kindOf(row) }));
   const ofKind = (kind: SettingsKind) => settings.filter((one) => one.kind === kind).map(({ row }) => ({ key: row.id, name: row.displayName, note: kind === 'app' ? noteOf(row) : undefined }));
   const holds = data && [
@@ -118,17 +122,26 @@ export function AboutSave({ name, path, contents, onReadPackages, online, action
     ...NON_APP_SETTINGS_KINDS.map((kind) => { const count = ofKind(kind).length; return count > 0 && countSettingsPhrase(kind, count); }),
     ...packageCountPhrases(Object.fromEntries(Object.entries(inventory).map(([manager, names]) => [sourceName(manager), names.length]))),
   ].filter(Boolean).join(', ');
+  const savedAt = cloud?.savedAt ?? contents?.savedAt;
+  const Place = cloud ? Cloud : Monitor;
 
   return (
-    <AnchoredDialog open={open} onClose={onClose} anchor={anchor} className="tone-setup grid w-[460px] gap-4 p-5 [overflow-wrap:anywhere]">
-      <div>
-        <DialogTitle className="pr-8 text-[17px] font-semibold tracking-normal">{name}</DialogTitle>
-        <DialogDescription className="sr-only">About this save</DialogDescription>
+    <AnchoredDialog open={open} onClose={onClose} anchor={anchor} className="tone-setup grid w-[372px] gap-4 p-5 [overflow-wrap:anywhere]">
+      <div className="flex items-center gap-3.5 pr-8">
+        <span className="tone-save flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-[16px] bg-tone/25"><Place className="h-8 w-8" aria-hidden="true" /></span>
+        <div className="min-w-0">
+          <DialogTitle className="text-[19px] font-semibold leading-tight tracking-normal">{name}</DialogTitle>
+          <DialogDescription className="text-[13.5px] text-muted-foreground">{savedAt ? `Saved ${when(savedAt)}` : data ? 'The file does not say when' : 'Not known when it was saved'}</DialogDescription>
+        </div>
       </div>
-      <dl className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-2 text-[14px]">
-        {data && <Fact label="Saved">{contents.savedAt ? when(contents.savedAt) : 'The file does not say when'}</Fact>}
-        <Fact label="Holds">{holds ?? 'Not known'}</Fact>
-        <Fact label="File">{oneLine(path)}</Fact>
+      {actions.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {actions.map(({ id, label, onPress }) => <SideButton key={id} className="h-[38px] w-full text-[14px] lg:h-[38px]" onClick={() => { onClose(); onPress(); }}>{label}</SideButton>)}
+        </div>
+      )}
+      <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-2.5 text-[14px]">
+        <Fact label="In it">{(cloud ? cloud.holds : holds) ?? 'Not known'}</Fact>
+        <Fact label="Where">{cloud?.where ?? oneLine(path ?? '')}</Fact>
         {online && <Fact label="Online">{[online.versionCount > 0 && `${online.versionCount} version${online.versionCount === 1 ? '' : 's'}`, `backed up ${day(online.updatedAt, new Date())}`].filter(Boolean).join(', ')}</Fact>}
       </dl>
       {data?.warnings.some(({ impact }) => impact === 'inventory_incomplete') && <p role="status" className="text-[14px] text-status-warning">Endstate could not read everything in this file, so something can be missing here</p>}
@@ -138,13 +151,6 @@ export function AboutSave({ name, path, contents, onReadPackages, online, action
           {NON_APP_SETTINGS_KINDS.map((kind) => <Group key={kind} title={SETTINGS_GROUP_COPY[kind].heading} rows={ofKind(kind)} />)}
           {Object.entries(inventory).map(([manager, names]) => <Group key={manager} title={`${sourceName(manager)} packages`} rows={names.map((one, i) => ({ key: `${one} ${i}`, name: plainName(one) }))} />)}
           <Technical data={data} />
-        </div>
-      )}
-      {actions.length > 0 && (
-        <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-          {actions.map(({ id, label, onPress, danger }) => (
-            <Button key={id} variant="secondary" className={cn('rounded-full', danger && 'text-status-danger hover:text-status-danger')} onClick={() => { onClose(); onPress(); }}>{label}</Button>
-          ))}
         </div>
       )}
     </AnchoredDialog>

@@ -122,15 +122,15 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
       {apps.view === 'icons' && children}
       {checked}
       <StepButtons
-        above={<>{lead && <InRoom>{(room) => isAtButtons(room) && <div className="mx-auto max-w-[760px]">{lead}</div>}</InRoom>}{above}{(wayBack.text || reminder) && (
+        above={<>{lead && <InRoom>{(room) => isAtButtons(room) && <div className="mx-auto max-w-[760px]">{lead}</div>}</InRoom>}{above}{wayBack.text && (
           <p className="text-balance break-words text-center text-[13px] text-muted-foreground">
-            {wayBack.text && <span data-testid="way-back">{wayBack.text}</span>}{wayBack.text && reminder && (wayBack.text.endsWith('.') ? ' ' : '. ')}{reminder && <span>{reminder}</span>}
+            <span data-testid="way-back">{wayBack.text}</span>
           </p>
         )}</>}
         low={<>
           <InRoom>{(room) => <MoreLeft rows={left.slice(inSight(room))} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />}</InRoom>
           {extra}
-          {onUndo && <LowButton onClick={onUndo} disabled={blocked}>{wayBack.button ?? 'Undo'}</LowButton>}
+          {onUndo && <LowButton onClick={onUndo} disabled={blocked}>{wayBack.button ?? 'Undo this setup'}</LowButton>}
           {onChooseMore && waiting > 0 && <LowButton onClick={onLater} disabled={blocked}>Later</LowButton>}
         </>}
       >
@@ -141,6 +141,8 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
           </>
         ) : <GoButton onClick={onDone} disabled={blocked}>Done</GoButton>}
       </StepButtons>
+      {/* Above the empty edge of the buttons, which covers what goes under them. */}
+      {reminder && <p className="relative z-10 mt-2 text-balance break-words text-center text-[13px] leading-snug text-muted-foreground lg:mt-3">{reminder}</p>}
     </Column>
   );
 }

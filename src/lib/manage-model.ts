@@ -290,7 +290,7 @@ function groupLine(filter: Exclude<Filter, 'all'>, known: Known, title: string, 
     case 'none': return both(`${formatCount(counts.none, 'app')} without an update`, 'Endstate looked, and found no new version');
     case 'apps': return both(formatCount(counts.all - counts.byHand - known.programs.length, 'app'), 'Click an app to manage it');
     case 'by_hand': return nothing('No app that you update by hand');
-    case 'unchecked': return counts.unchecked > 0 ? both(`${formatCount(counts.unchecked, 'app')} ${uncheckedWords(known.rows)}`, known.notLookedAt.length > 0 ? leavesOut(known.notLookedAt) : 'Click an app to see why') : nothing('No app without an answer');
+    case 'unchecked': return counts.unchecked > 0 && isOnlyOf(known) ? { sub: `${counts.unchecked === 1 ? 'It comes' : 'They come'} from ${fromSource(known.notLookedAt[0])}. Endstate does not look for updates there` } : counts.unchecked > 0 ? both(`${formatCount(counts.unchecked, 'app')} ${uncheckedWords(known.rows)}`, known.notLookedAt.length > 0 ? leavesOut(known.notLookedAt) : 'Click an app to see why') : nothing('No app without an answer');
   }
 }
 
@@ -324,7 +324,7 @@ function unaskedLine({ unasked, nobodyAnswered, rows }: Known): string {
   const [{ source, reason, remotes }, ...others] = unasked;
   if (others.length > 0 || remotes?.length) return `Not checked for updates: ${named(unasked)}`;
   const count = appsIn(rows.filter((row) => row.source === source && row.update.kind === 'not_checked'));
-  return `${startsBig(sourceInList(source))} ${whyFailed(reason) ?? 'gave no answer'}${count > 0 ? `, so ${formatCount(count, 'app')} could not be checked` : ''}`;
+  return `${startsBig(sourceInList(source))} ${whyFailed(reason) ?? 'did not answer'}${count > 0 ? ', so its apps are not checked' : ''}`;
 }
 
 /** What failed, by name, with the button for another try, or null when nothing did. It stands in the line below the title. */
@@ -370,6 +370,9 @@ export function waitingLine({ app, since }: Wait, apps: Array<{ source: string; 
 /** An update that nobody saw the end of. */
 export const cutOffLine = ({ name }: CutOff): string => `The update of ${shortName(name)} was interrupted. Check that the app works`;
 
+const fromSource = (source: string) => (source === 'msstore' ? 'the Microsoft Store' : sourceInList(source));
+/** Each app without an answer is of one source, and Endstate does not ask that one. */
+const isOnlyOf = ({ notLookedAt, rows }: Known) => notLookedAt.length === 1 && rows.every((row) => !isUnchecked(row) || row.source === notLookedAt[0]);
 const leavesOut = (sources: string[]) => `Endstate does not look for updates from ${sources.map(sourceInList).join(', ')}`;
 
 /** What Endstate does not look at by its own rule. Nothing failed, so this is no warning. */

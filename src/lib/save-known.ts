@@ -20,7 +20,7 @@ import { ownEntry } from './own-entry';
 /** What no save brings. The receipt says it before a person erases a computer. */
 export const NOT_IN_A_SAVE = 'documents, photos, mail, browser bookmarks, browser passwords and app licences';
 /** The end of a setup says it once more, because the old computer is often erased next. */
-export const NOT_IN_ANY_SAVE = `Not in a save: ${NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again`;
+export const NOT_IN_ANY_SAVE = `Not in a save: ${NOT_IN_A_SAVE}. Copy them before you erase the old computer`;
 
 export interface SavedTo {
   place: 'folder' | 'elsewhere' | 'cloud';
@@ -43,6 +43,9 @@ export interface Note {
   text: string;
   /** What the engine sent, for the technical details. */
   warning?: CaptureWarning;
+  /** The app that it is about: its row, when the save has one, and its name. */
+  key?: string;
+  name?: string;
 }
 
 /** `none`: nothing is known to be there. `part`: some are in the file. `missing`: some are there, and none is in the file. */
@@ -149,6 +152,9 @@ export const isLack = ({ text, warning }: Note): boolean => text === PROBLEM || 
  */
 const isOfLogin = ({ text, warning }: Note): boolean =>
   warning?.code === 'earlier_settings_unchecked' || warning?.code === 'earlier_settings_kept' || /\baddress(?:es)? with a login\b/.test(text);
+/** `found`: an address with a login is in the file. `earlier`: settings that Endstate does not save any more are. `unchecked`: nobody could look. */
+export const loginKind = ({ text, warning }: Note): 'found' | 'earlier' | 'unchecked' =>
+  warning?.code === 'earlier_settings_kept' ? 'earlier' : /\baddress(?:es)? with a login\b/.test(text) ? 'found' : 'unchecked';
 const NOT_WHOLE = new Set([
   'historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', UNREAD_APP, 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP,
   'settings_not_saved', 'settings_path_unavailable', 'settings_path_unreadable', 'settings_path_unsafe', 'settings_content_unsupported', 'config_secret_scope_conflict',
@@ -403,9 +409,10 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     ...(answer.problems.length > 0 && missing.length === 0 && gone.length === 0 ? [{ text: PROBLEM }] : []),
     ...answer.warnings.filter((warning) => isNoted(warning) && !(warning.code === 'excluded_settings_kept' && said.has(warning.moduleId ?? '')) && !(warning.code === SAME_APP && gone.length > 0 && table.lost.some(({ row, module }) => !module && isAbout(warning, row)))).map((warning) => ({
       text: textOf(warning, joinPhrases(ownersOf(warning.moduleId)) || rows.find((row) => isAbout(warning, row))?.name || (warning.code.startsWith('earlier_settings_') && warning.moduleId ? moduleName(warning.moduleId) : undefined), rows.some((row) => !row.on && isAbout(warning, row))), warning,
+      ...(warning.code.startsWith('earlier_settings_') && warning.moduleId ? { key: rows.find((row) => row.modules.includes(warning.moduleId!))?.key, name: moduleName(warning.moduleId) } : {}),
     })),
     // On the receipt no card says them.
-    ...inSave.filter((row) => file || (row.kind !== 'app' && row.kind !== 'settings-only')).flatMap((row) => row.remarks.filter((text) => !isNoLoss(text)).map((text) => ({ text: `${row.name}: ${text}` }))),
+    ...inSave.filter((row) => file || (row.kind !== 'app' && row.kind !== 'settings-only')).flatMap((row) => row.remarks.filter((text) => !isNoLoss(text)).map((text) => ({ text: `${row.name}: ${text}`, key: row.key, name: row.name }))),
   ].filter((note: Note) => {
     if (!file || note.warning?.code !== UNREAD_APP || !note.warning.ref) return true;
     if (namedUnread.has(note.text)) return false;

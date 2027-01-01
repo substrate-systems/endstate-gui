@@ -119,6 +119,12 @@ describe('the apps after a run', () => {
     for (const end of ends) expect(after([app('notes', { status: 'installed' }), app('mail', end)])[1]).toMatchObject({ group: 'noyes', word: 'It did not get your yes' });
   });
 
+  it('name the password of the Mac, not a yes, for an app of Homebrew', () => {
+    const word = (reason: string) => after([app('notes', { status: 'failed', driver: 'brew', reason, message: 'Endstate could not install it.' })])[0];
+    expect(word('cancelled_by_user')).toMatchObject({ group: 'noyes', word: 'It needed the password of this Mac and did not get it' });
+    expect(word('needs_administrator')).toMatchObject({ group: 'failed', word: 'It needed the password of an administrator of this Mac' });
+  });
+
   it('need a restart when the engine says so, and are then not installed like the others', () => {
     const rows = after([app('notes', { status: 'installed', rebootRequired: true }), app('mail', { status: 'installed' })]);
     expect(rows.slice(0, 2)).toMatchObject([{ group: 'restart', word: 'Restart the computer to finish' }, { group: 'installed', word: undefined }]);

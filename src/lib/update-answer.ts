@@ -30,6 +30,8 @@ export interface RunApp {
   rebootRequired: boolean;
   /** The engine does not call the app updated, and a new version was there all the same. Also with `present`. */
   newVersionPresent?: boolean;
+  /** The update had begun to change the app and did not end well, so the app can be missing or not open. */
+  checkApp?: boolean;
   canRetry: boolean;
   /** Whether the save has the app with `installedVersion`. Absent when nobody knows it. */
   inSave?: boolean;
@@ -65,20 +67,20 @@ export const knowsEnd = (status: string): boolean => ['updated', 'present', 'ski
 export type Outcome = 'restart' | 'updated' | 'present' | 'unknown' | 'not_started' | 'refused' | 'failed';
 
 /** Each outcome follows from the words of the engine alone. The texts of the versions are only for the screen. */
-export function outcomeOf({ status, reason, rebootRequired, newVersionPresent }: Pick<RunApp, 'status' | 'reason'> & Partial<Pick<RunApp, 'rebootRequired' | 'newVersionPresent'>>): Outcome {
+export function outcomeOf({ status, reason, rebootRequired, newVersionPresent, checkApp }: Pick<RunApp, 'status' | 'reason'> & Partial<Pick<RunApp, 'rebootRequired' | 'newVersionPresent' | 'checkApp'>>): Outcome {
   if (status === 'updated') return rebootRequired ? 'restart' : 'updated';
   if (status === 'present') return 'present';
   if (newVersionPresent) return 'unknown';
   switch (status) {
     case 'not_started': return 'not_started';
-    case 'skipped': case 'failed': return reason === 'cancelled_by_user' ? 'refused' : 'failed';
+    case 'skipped': case 'failed': return reason === 'cancelled_by_user' && !checkApp ? 'refused' : 'failed'; // a late no is not harmless
     // No answer, or a word that this app does not know.
     default: return 'unknown';
   }
 }
 
-/** Whether a press can repeat the app. Before a restart nothing helps, and the restart ends this app too. */
-export const mayRepeat = ({ canRetry, reason }: RunApp): boolean => canRetry && reason !== 'reboot_required';
+/** Whether a press can repeat the app. Before a restart nothing helps, and the restart ends this app too. What the person updates by hand ends the same way each time. */
+export const mayRepeat = ({ canRetry, reason }: RunApp): boolean => canRetry && reason !== 'reboot_required' && reason !== 'update_by_hand';
 
 /** One window of the system that asks for permission. */
 export interface Ask {
@@ -129,6 +131,7 @@ export function parseInstallUpdates(data: unknown, dryRun: boolean): RunAnswer {
         open: typeof row.open === 'boolean' ? row.open : undefined,
         rebootRequired: row.rebootRequired === true,
         newVersionPresent: row.newVersionPresent === true,
+        checkApp: row.checkApp === true || undefined,
         canRetry: row.canRetry === true,
         inSave: typeof row.inSave === 'boolean' ? row.inSave : undefined,
         save,

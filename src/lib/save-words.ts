@@ -175,8 +175,7 @@ export function entryNote(save: SaveEntry, now: Date): string {
   const parts = [when(save.madeAt, now)];
   if (save.kind === 'by_hand' && save.apps !== undefined) parts.push(formatCount(save.apps, 'app'));
   if (save.kind === 'automatic') parts.push('by itself');
-  if (save.undoneAt) parts.push('undone');
-  return parts.join(', ');
+  return `${parts.join(', ')}${save.undoneAt ? '. Undone' : ''}`;
 }
 
 /** A move without versions is the same version from another source, for example from Winget and not from a file. */

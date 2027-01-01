@@ -339,7 +339,6 @@ export const SENTENCES: Sentence[] = [
   { says: 'This setup has no apps', where: 'heading', when: 'The setup names no app, and the run brings nothing', holds: (w) => isBefore(w) && w.apps.length === 0 && !wantsSettings(w) },
   { says: 'From {name}', where: 'line', when: 'The setup comes from this save', holds: (w, { name }) => isBefore(w) && name === w.from },
   { says: '{n} {brings its|bring their} settings', where: 'line', when: 'After this. The settings of so many apps come along', holds: (w, { n }) => isBefore(w) && n > 0 && n === coming(w).filter(({ kind }) => kind === 'app').length },
-  { says: '{n} can bring {its|their} settings', where: 'line', when: 'The same, while the settings are off and the setup was made on another system', holds: (w, { n }) => isBefore(w) && !w.restores && n > 0 && n === usable(w).filter(({ kind }) => kind === 'app').length },
   { says: 'This computer has all {n} {app|apps} from {name}', where: 'line', when: 'Every app of the save is here, and the run brings nothing else', holds: (w, { n, name }) => isBefore(w) && n > 1 && n === w.apps.length && n === count(w, 'here') && name === w.from },
   { says: 'This computer has the app from {name}', where: 'line', when: 'The same, for a save of one app', holds: (w, { name }) => isBefore(w) && w.apps.length === 1 && count(w, 'here') === 1 && name === w.from },
   { says: '{n} apps could not be checked', where: 'line', when: 'Nobody could look at so many apps', holds: (w, { n }) => isBefore(w) && n > 2 && n === count(w, 'unchecked') },
@@ -525,7 +524,7 @@ export const SENTENCES: Sentence[] = [
   // The buttons after a run.
   { says: 'Later', where: 'button', when: 'Apps wait for a choice, and the person can leave them for now', holds: (w) => isAfter(w) && count(w, 'replace', 'licence') > 0 },
   { says: 'Check it', where: 'button', when: 'The engine can check this run', holds: isAfter },
-  { says: 'Undo', where: 'button', when: 'The engine can take back what this run changed, or may have changed', holds: (w) => isAfter(w) && !w.windows && (w.unclear || changed(w) > 0 || wroteSettings(w)), must: (w) => isAfter(w) && !w.windows && (changed(w) > 0 || wroteSettings(w)) },
+  { says: 'Undo this setup', where: 'button', when: 'The engine can take back what this run changed, or may have changed', holds: (w) => isAfter(w) && !w.windows && (w.unclear || changed(w) > 0 || wroteSettings(w)), must: (w) => isAfter(w) && !w.windows && (changed(w) > 0 || wroteSettings(w)) },
   { says: 'Undo the settings', where: 'button', when: 'The engine can put back the settings of this run, and no app', holds: (w) => isAfter(w) && w.windows && wroteSettings(w), must: (w) => isAfter(w) && w.windows && wroteSettings(w) },
   { says: 'Try again', where: 'left', when: 'Beside an app that failed, and beside settings that are not in and that another try can bring', holds: (w) => count(w, 'failed') > 0 || lostIn(w).length > 0 },
   { says: 'Ask again', where: 'left', when: 'Beside an app that got a no', holds: (w) => count(w, 'noyes') > 0 },

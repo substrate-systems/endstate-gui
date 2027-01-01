@@ -116,8 +116,9 @@ describe('friendlyAuthError', () => {
       remediation: 'Re-run `endstate backup login` after addressing the keychain access issue.',
       detail: { recoveryKeySavedTo: '/cache/recovery-1.txt', accountMade },
     });
-    expect(failed(true).remediation).toBe('Your account was created. Its only recovery key is in /cache/recovery-1.txt. Copy that file to a safe place, then sign in.');
-    expect(failed(false).remediation).toMatch(/may have been created.*\/cache\/recovery-1\.txt/);
+    expect(failed(true).keyFile).toBe('/cache/recovery-1.txt');
+    expect(failed(true).remediation).toBe('Your account was created. Its only recovery key is in the file recovery-1.txt, in Endstate’s own folder on this computer. Copy that file to a safe place, then sign in.');
+    expect(failed(false).remediation).toMatch(/may have been created.* the file recovery-1\.txt/);
     expect(failed(false).cta).toEqual({ label: 'Sign in', tab: 'sign-in' });
   });
 });

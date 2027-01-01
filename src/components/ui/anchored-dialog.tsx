@@ -65,9 +65,13 @@ export function AnchoredDialog({ open, onClose, anchor, side = 'beside', classNa
   React.useLayoutEffect(() => {
     if (!content) return;
     const put = () => {
-      const rect = anchorRef.current()?.getBoundingClientRect() ?? { left: 0, right: 0, top: 0, bottom: 0 };
+      const control = anchorRef.current();
+      const { left, right, top, bottom } = control?.getBoundingClientRect() ?? { left: 0, right: 0, top: 0, bottom: 0 };
       // offsetWidth, not the rectangle: the opening animation scales the latter.
       const card = { width: content.offsetWidth, height: content.offsetHeight };
+      // Right of the whole box of the control when there is room, so that the box stays in sight.
+      const edge = control?.closest('[data-beside]')?.getBoundingClientRect().right ?? right;
+      const rect = { left, right: edge + card.width + 2 * EDGE <= window.innerWidth ? edge : right, top, bottom };
       setPlace(PLACES[side](rect, card, { width: window.innerWidth, height: window.innerHeight }));
     };
     put();

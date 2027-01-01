@@ -13,11 +13,10 @@ import { whileWorkChanges } from '@/lib/computer-state';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
 import { rememberApps } from '@/lib/known-apps';
 import { DEFAULT_BUNDLE_EXTENSION } from '@/lib/profile-extensions';
-import { accept, compare, forget, newest, nextLook, NOTHING_SEEN, put, tableOf, withKept, type LeftOut, type Seen, type Table } from '@/lib/save-choices';
+import { accept, compare, forget, newest, nextLook, NOTHING_SEEN, put, putSettings, tableOf, withKept, type LeftOut, type Seen, type Table } from '@/lib/save-choices';
 import { isSure, namesOf, whatIsKnown, type KnownSave, type SavedTo } from '@/lib/save-known';
 import { exact, foundAllApps, lacksOf, packageOf } from '@/lib/save-model';
 import { seenBefore } from '@/lib/manage-model';
-import { formatCount } from '@/lib/pluralize';
 import { cleanName, firstName, freeName, nameProblem } from '@/lib/save-name';
 import { joinPhrases } from '@/lib/settings-kind';
 import { motionAllowed } from '@/lib/motion';
@@ -533,7 +532,6 @@ export function SaveFlow({
   }, [saving, known, isWritten, resting, liveAppEvents]);
   const packedCount = useOneByOne(goesIn.length);
   const packed = useMemo(() => new Set(goesIn.slice(0, packedCount)), [goesIn, packedCount]);
-  const lastIn = known?.rows.find(({ key }) => key === goesIn[packedCount - 1])?.name;
   const saved = receipt && phase === 'saved' ? receipt : null;
   const inFile = useMemo(() => (saved ? whatIsKnown(saved.table, saved.to) : null), [saved]);
   const choose = (next: LeftOut) => {
@@ -582,7 +580,7 @@ export function SaveFlow({
 
       {phase === 'ready' && known && nothing && (
         <Column>
-          <StepHeading step="empty" sub={cause ? `${cause}. ${NO_CHANGE}` : others[0] ? <LeadLine line={others[0]} /> : NO_CHANGE}>No apps found</StepHeading>
+          <StepHeading step="empty" sub={cause ? <span className="text-status-warning">{`${cause}. ${NO_CHANGE}`}</span> : others[0] ? <LeadLine line={others[0]} /> : NO_CHANGE}>No apps found</StepHeading>
           <div className="mt-3 flex justify-center empty:hidden"><MoreNotes lines={cause ? others : withLead(others).behind} notes={[...known.logins, ...known.notes]} /></div>
           <div className="mt-7 flex justify-center"><GoButton onClick={lookAgain}>Look again</GoButton></div>
         </Column>
@@ -615,11 +613,11 @@ export function SaveFlow({
               : engineConnected && (engineProblem ?? (isRunning && 'Another run has to finish first')) && <p className="mt-1.5 text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">{engineProblem ?? 'Another run has to finish first'}</p>,
           } : undefined}
           packing={saving && known ? {
-            // Only the engine knows how far it is. A copy of its file has no such number.
-            title: isAsFound || packed.size === 0 || known.counts.apps === 0 || packed.size === goesIn.length && isWritten ? `Packing ${known.contents}` : `Packing ${Math.min(packed.size, known.counts.apps)} of ${formatCount(known.counts.apps, 'app')}`,
+            // The engine gives no number of it, so none stands here. The apps still go into the file as it names them.
+            title: `Packing ${known.contents}`,
             packed,
-            says: isAsFound ? <p className="mt-1 truncate text-center text-[15px] text-muted-foreground lg:mt-1.5 lg:text-[17px]">{lastIn}</p>
-              : <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} note={lastIn} />,
+            says: resting || waitsFor ? <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} />
+              : <p className="mt-1 truncate text-center text-[15px] text-muted-foreground lg:mt-1.5 lg:text-[17px]">Your apps and their settings go into one file</p>,
             name: place === 'cloud' ? cloudName : `${cleaned}${ending}`,
           } : undefined}
           leftOut={leftOut}
@@ -660,6 +658,7 @@ export function SaveFlow({
               act: onOpenHostedBackup && { label: 'See your saves', onPress: onOpenHostedBackup },
             } : copyFailure && { text: `The copy to ${cloudName} failed. ${copyFailure.message}`, warns: true }}
             onLookAgain={lookAgain}
+            onLeaveOut={(row) => { choose(putSettings(leftOut, row, false)); setTaken(null); setPhase('ready'); }}
             note={saveNote && saveNote.path === saved.to.path && saveNote.lines.length > 0 ? saveNote : null}
             backup={autoBackupState === 'idle' || autoBackupState === 'full' ? null : { name: cloudName, state: autoBackupState, onSignIn: onOpenHostedBackup }}
             invitation={cloudInvitationVisible ? { onOpen: () => { if (dismissCloudInvitation()) onOpenHostedBackup?.(); }, onClose: dismissCloudInvitation } : null}

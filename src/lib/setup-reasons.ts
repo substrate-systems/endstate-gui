@@ -44,6 +44,7 @@ const REASONS = new Map([...kindReasons('app'), ...Object.entries({
   setting_unreadable: 'Endstate could not read this setting.',
   app_running: 'Close the app, then try again.',
   app_migration_pending: 'Its settings can come back only after a start of the app.',
+  needs_administrator: 'It needed the password of an administrator of this Mac.',
   cancelled_by_user: 'It did not get your yes.',
   user_denied: 'It did not get your yes.',
   // Engine reason on an install row whose package is not on this computer yet.

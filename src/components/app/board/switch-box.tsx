@@ -19,7 +19,7 @@ export function SwitchBox({ title, says, on, onChange, busy = false, className }
   const id = useId();
   return (
     <label className={cn('mx-auto mt-3 flex w-full max-w-[508px] cursor-pointer items-center gap-3 rounded-[14px] border border-foreground/[0.14] px-4 py-2.5 text-left lg:mt-4', ARRIVES, className)}>
-      <span className="min-w-0 flex-1 break-words leading-snug">
+      <span className="min-w-0 flex-1 break-words leading-tight">
         <span id={`${id}-title`} className="block text-[15px]">{title}</span>
         {says && <span id={`${id}-says`} className="block text-[13.5px] text-muted-foreground">{says}</span>}
       </span>

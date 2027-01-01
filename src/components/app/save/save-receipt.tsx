@@ -8,11 +8,12 @@ import { KEEP_SAVE_SWITCH } from '@/lib/manage-names';
 import { keepsWhat } from '@/lib/save-words';
 import { openExternal } from '@/lib/tauri-bridge';
 import { cn } from '@/lib/utils';
-import { isLack, NOT_IN_A_SAVE, type KnownSave, type Loss } from '@/lib/save-known';
+import { withoutStop } from '@/lib/setup-text';
+import { isLack, loginKind, NOT_IN_A_SAVE, type KnownRow, type KnownSave, type Loss } from '@/lib/save-known';
 import { NOT_READABLE } from '@/lib/save-model';
 import type { SaveSwitch } from '../manage/daily-panel';
 import { FactButton, FactLine, type Fact } from '../board/fact-line';
-import { LeftForYou, MoreForYou, ROWS_IN_SIGHT, type LeftThing } from '../board/left-for-you';
+import { LeftForYou, LeftRows, MoreForYou, ROWS_IN_SIGHT, type LeftThing } from '../board/left-for-you';
 import { useRoom } from '../board/room';
 import { ARRIVES_LATE, GoButton, LowButton, SideButton, StepButtons, StepHeading, WorkingButton } from '../board/parts';
 import { Picture } from '../board/picture';
@@ -54,6 +55,8 @@ interface SaveReceiptProps {
   /** What failed after the file was saved. It takes the place of the line that says where the file is. */
   problem?: Fact | null;
   onLookAgain: () => void;
+  /** Leaves the settings of an app out, and leads to the save without them. */
+  onLeaveOut?: (row: KnownRow) => void;
   /** What the engine says of its own copy of this save. `cause` is in the words of the system. */
   note?: { lines: string[]; cause?: string } | null;
   /** The daily check that adds to this save, when the engine has one. */
@@ -155,8 +158,27 @@ function WhatElse({ known: { stays, leftOut, notes: all, problems } }: { known: 
 }
 
 /** What was saved, where it is, what is not in it, and the next step. */
-export function SaveReceipt({ fileName, known, problem, onLookAgain, note, dailySave, backup, invitation, onShowFile, copyTo, onSaveAnother, onDone }: SaveReceiptProps) {
-  const { gone, stillIn, logins, stays } = known;
+export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut, note, dailySave, backup, invitation, onShowFile, copyTo, onSaveAnother, onDone }: SaveReceiptProps) {
+  const { gone, stillIn, stays } = known;
+  /** What can hurt the person when the file goes to somebody else, one row for each app. */
+  const logins = known.logins.map((login, at): LeftThing => {
+    const row = known.rows.find((one) => one.key === login.key);
+    const name = row?.name ?? login.name ?? fileName;
+    const kind = loginKind(login);
+    const leaves = kind === 'found' && row?.settingsLeavable && onLeaveOut;
+    const button = (label: string, onClick: () => void) => <WorkingButton working={false} aria-label={`${label}: ${name}`} onClick={onClick}>{label}</WorkingButton>;
+    const ownText = login.text.replace(`${name}: `, '');
+    const says = kind === 'earlier' ? `It still has earlier settings of ${name}, and they can hold a login`
+      : kind === 'unchecked' ? 'Endstate could not check its settings for logins. Look at them first'
+        : leaves ? 'Its settings have an address with a login in it. You can leave them out and save again' : withoutStop(ownText);
+    // The engine says which file it is. The person must see that without a press, before they give the file to anyone.
+    const engineSays = withoutStop(login.warning?.message ?? ownText);
+    return {
+      key: `${kind} ${login.key ?? at}`, name, picture: <Picture item={{ name, letters: row?.letters, icon: row?.icon, look: 'plain' }} size={36} marks={false} />,
+      says, below: !says.includes(engineSays) && <span className="mt-0.5 block text-[13px] font-normal text-foreground/85 [overflow-wrap:anywhere]">{engineSays}</span>,
+      act: leaves ? button('Leave them out', () => leaves(row)) : kind === 'earlier' || (kind === 'found' && row) ? button('Save again', onLookAgain) : onShowFile && button('Show them', onShowFile),
+    };
+  });
   // An app that can bring its settings the next time stands under the file with its picture, and in no list again.
   const again = known.missing.flatMap((loss): LeftThing[] => {
     const row = loss.broke && known.rows.find((one) => one.key === loss.key && one.kind === 'app');
@@ -170,6 +192,9 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, note, daily
   const unsure = [...known.unsure, ...known.notes.filter(isLack)];
   // A small window has room for one, so that the last lines are not cut.
   const inSight = useRoom().small ? 1 : ROWS_IN_SIGHT;
+  // With the logins on the page all buttons share one row, so that the last lines stay in sight.
+  const isFull = logins.length > 0;
+  const another = <LowButton onClick={onSaveAnother}>Save another copy</LowButton>;
 
   return (
     <div data-testid="save-receipt">
@@ -184,8 +209,9 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, note, daily
         {missing.length > 0 && <More label={missingLabel({ missing, rows: known.rows })} open={missing.some((loss) => loss.broke)}><Losses losses={missing} /></More>}
       </section>}
       {logins.length > 0 && (
-        <section aria-label="Logins in this file" className={cn('mx-auto mt-3 max-w-[508px] rounded-[14px] border border-warning/60 px-4 text-[14px]', ARRIVES_LATE)}>
-          <More label="Look at this before you give the file to anyone" open><SaveNotes notes={logins} /></More>
+        <section aria-label="Logins in this file" className={cn('mx-auto mt-3 w-full max-w-[600px] rounded-[18px] border border-warning bg-warning/[0.06] px-[18px] pb-1 pt-2.5', ARRIVES_LATE)}>
+          <h2 className="border-b border-border pb-1.5 text-[15px] font-semibold leading-snug">Look at this before you give the file to anyone</h2>
+          <LeftRows things={logins} className="[&>li:last-child]:border-b-0" />
         </section>
       )}
       {stillIn.length > 0 && (
@@ -210,16 +236,18 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, note, daily
       <StepButtons
         low={<>
           <MoreForYou things={again.slice(inSight)} title="Apps without all of their settings" tone="tone-save" />
-          <LowButton onClick={onSaveAnother}>Save another copy</LowButton>
-          {onShowFile && <LowButton onClick={onDone}>Done</LowButton>}
+          {!isFull && another}
+          {!isFull && onShowFile && <LowButton onClick={onDone}>Done</LowButton>}
         </>}
       >
         {onShowFile ? <GoButton onClick={onShowFile}>Show the file</GoButton> : <GoButton onClick={onDone}>Done</GoButton>}
         {copyTo && <SideButton onClick={copyTo.onCopy}>Copy to {copyTo.name}</SideButton>}
+        {isFull && onShowFile && <SideButton onClick={onDone}>Done</SideButton>}
+        {isFull && another}
       </StepButtons>
       {/* Above the empty edge of the buttons, which covers what goes under them. */}
       <div className="relative z-10 mt-2 space-y-1.5 text-balance text-center text-[13px] leading-snug text-muted-foreground lg:mt-3">
-        <section aria-label="Not in this file" data-testid="save-never-in">Not in this file: {NOT_IN_A_SAVE}{stays.length > 0 && `, and settings of ${stays.length} ${stays.length === 1 ? 'app' : 'apps'} that stay on this computer`} <WhatElse known={known} /></section>
+        <section aria-label="Not in this file" data-testid="save-never-in">Not in this file: {stays.length > 0 ? NOT_IN_A_SAVE.replace(' and ', ', ') : NOT_IN_A_SAVE}{stays.length > 0 && `, and settings of ${stays.length} ${stays.length === 1 ? 'app' : 'apps'} that stay on this computer`} <WhatElse known={known} /></section>
         {known.holdsFiles && (
           <p data-testid="save-typed-logins">
             Keep the file private: a password or key in your settings can be in it{' '}

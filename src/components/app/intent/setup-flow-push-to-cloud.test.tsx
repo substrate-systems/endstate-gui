@@ -66,7 +66,7 @@ describe('SetupFlow: a copy of a save goes online', () => {
 
   it('offers it for a save that is only here, and says of the other one that it is online', async () => {
     renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPushProfileToCloud={vi.fn()} />);
-    expect(await offers('local-pc')).toEqual(['Copy it to Endstate Cloud', 'Delete it']);
+    expect(await offers('local-pc')).toEqual(['Copy to Endstate Cloud', 'Delete it']);
     expect(await offers('cloud-pc')).toEqual(['Delete it']);
     expect(screen.getByTestId('profile-card-cloud-pc-cloud-badge')).toBeVisible();
   });
@@ -77,14 +77,14 @@ describe('SetupFlow: a copy of a save goes online', () => {
   ])('sends %s with its path and the name that the person reads', async (name, path, shown) => {
     const onPushProfileToCloud = vi.fn();
     renderWithProviders(<SetupFlow {...baseProps} {...signedIn} onPushProfileToCloud={onPushProfileToCloud} />);
-    await aboutSave(name, 'Copy it to Endstate Cloud');
+    await aboutSave(name, 'Copy to Endstate Cloud');
     expect(onPushProfileToCloud.mock.calls).toEqual([[path, shown]]);
   });
 
   it('needs no plan for a service of your own, and names it so', async () => {
     const onPushProfileToCloud = vi.fn();
     renderWithProviders(<SetupFlow {...baseProps} {...signedIn} hostedBackupProviderKind="self-hosted" hostedBackupSubscriptionStatus="none" onPushProfileToCloud={onPushProfileToCloud} />);
-    await aboutSave('local-pc', 'Copy it to your own service');
+    await aboutSave('local-pc', 'Copy to your own service');
     expect(onPushProfileToCloud).toHaveBeenCalledWith('C:\\profiles\\local-pc.jsonc', 'local-pc');
   });
 });

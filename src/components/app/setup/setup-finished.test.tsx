@@ -302,7 +302,7 @@ describe('the way back from a run', () => {
   const CHANGES = '“Undo changes”, on the page with your saves, shows what can go back';
 
   it('is named by what the undo takes back', () => {
-    expect(way(['installed'], { undoes: 'run' })).toEqual(['Undo', null]);
+    expect(way(['installed'], { undoes: 'run' })).toEqual(['Undo this setup', null]);
     expect(way(['installed'], { undoes: 'settings', ...WINDOWS })).toEqual(['Undo the settings', 'The apps stay, and you can remove them in the Windows settings']);
     expect(way(['here'], { undoes: 'settings', ...WINDOWS })).toEqual(['Undo the settings', null]);
     // The end of the run is not known, and it was about no app.

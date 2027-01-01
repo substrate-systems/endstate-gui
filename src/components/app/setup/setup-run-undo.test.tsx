@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { confirmButton, confirmUndo, lookAgainButton, openRunUndo } from '../../../test/setup-run';
-import { act, screen, userEvent, waitFor, within } from '../../../test/test-utils';
+import { act, screen, userEvent, within } from '../../../test/test-utils';
 import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../../../types';
 import { gone, leaving } from '../../../test/undo-page';
 
@@ -61,7 +61,7 @@ async function setup({ rollback = rollbackOk as Answer, revertAnswer = revert as
 const lookAgain = () => userEvent.click(lookAgainButton()!);
 
 describe('a run undo that covers rollback and revert', () => {
-  it('keeps the apps that leave on the page while it removes them, and says which part is at work', async () => {
+  it('keeps the apps that leave on the page while it removes them, and says what the undo does', async () => {
     let removed = () => {};
     let restored = () => {};
     await setup({
@@ -71,10 +71,10 @@ describe('a run undo that covers rollback and revert', () => {
     await screen.findByRole('heading', { name: 'Undo this setup?' });
     await confirmUndo();
     expect(await screen.findByRole('heading', { name: 'Going back' })).toBeVisible();
-    expect(screen.getByRole('status')).toHaveTextContent('Removing 1 app');
+    expect(screen.getByRole('status')).toHaveTextContent('Undoing this setupApp leaves, and settings go back');
     expect(leaving()).toContain('Editor');
     removed();
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Putting your settings back'));
+    await act(async () => { await Promise.resolve(); });
     // The page keeps its shape until the whole undo is done.
     expect(leaving()).toEqual(['Editor']);
     await act(async () => { await Promise.resolve(); });
@@ -363,21 +363,22 @@ describe('the pages of an undo', () => {
   it('undo: says which setup, what leaves, what goes back, and what is not touched', async () => {
     await open();
     expect(await screen.findByRole('heading', { name: `Undo ${FROM}?` })).toBeVisible();
-    expect(screen.getByText('Today, 21:41')).toBeVisible();
+    expect(screen.getByText('Its apps leave, and settings go back')).toBeVisible();
     expect(leaving()).toEqual(['Clock', 'Editor', 'Viewer']);
-    expect(screen.getByText('3 apps').parentElement).toHaveTextContent('Added by that setup. They leave');
+    expect(screen.getByText('3 apps').parentElement).toHaveTextContent('Added by this setup. They leave');
     expect(screen.getByText('1 setting').parentElement).toHaveTextContent('Goes back to how it was before the setup. What you changed since is then only in a backup');
+    expect(screen.getByText('Your other apps').parentElement).toHaveTextContent('Stay on this computer');
     expect(screen.getByText('Your documents and photos').parentElement).toHaveTextContent('Not touched');
     expect(screen.getByText('/home/example/.config/editorrc')).not.toBeVisible();
     await userEvent.click(screen.getByText('Show the files'));
     expect(screen.getByText('/home/example/.config/editorrc')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Undo 3 apps' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeVisible();
   });
 
   it('undo: says nothing of the documents when one of them goes back', async () => {
     await open({ revertAnswer: (dryRun) => revert(dryRun, { results: [item('dry-run', { targetPath: 'C:\\Users\\example\\Documents\\Example\\profile.ini' })] }) });
-    await screen.findByRole('button', { name: 'Undo 3 apps' });
+    await screen.findByRole('button', { name: 'Undo this setup' });
     expect(screen.queryByText('Your documents and photos')).toBeNull();
   });
 
@@ -387,12 +388,19 @@ describe('the pages of an undo', () => {
     expect(screen.getByText('Your apps').parentElement).toHaveTextContent('Stay on this computer');
   });
 
+  it.each([['darwin', 'brew', true], ['darwin', 'nix', false], ['linux', 'nix', false]] as const)('undo: says on %s who asks for a password before an app of %s leaves: %s', async (hostOs, driver, says) => {
+    await openRunUndo({ runId: RUN, hostOs, onRollback: async (dryRun) => rollbackOk(dryRun), actions: installed.map((action) => ({ ...action, driver })) as never });
+    const line = screen.queryByText('Homebrew may ask for the password of this Mac');
+    expect(!!line).toBe(says);
+    if (line) expect(line).toHaveTextContent('Endstate does not see it. Without it, parts of an app can stay, and the app may not open any more');
+  });
+
   it('undoing: shows the apps and the work, without a count or a way out', async () => {
     await open({ rollback: (dryRun) => (dryRun ? rollbackOk(true, { removedRefs: refs }) : new Promise(() => {}) as never) });
     await confirmUndo();
     expect(await screen.findByRole('heading', { name: 'Going back' })).toBeVisible();
     expect(leaving()).toEqual(['Clock', 'Editor', 'Viewer']);
-    expect(screen.getByRole('status')).toHaveTextContent('Removing 3 apps');
+    expect(screen.getByRole('status')).toHaveTextContent(/Undoing .*Apps leave, and settings go back/);
     expect(document.body).not.toHaveTextContent(/ of 3/);
     expect(screen.queryByRole('button', { name: /Pause|Cancel|Done|Show the/ })).toBeNull();
   });
@@ -424,7 +432,7 @@ describe('the pages of an undo', () => {
     expect(screen.getAllByRole('button', { name: 'Try again' })).toEqual([within(row).getByRole('button')]);
     // It says once more what it would remove, and removes nothing before the yes.
     await userEvent.click(within(row).getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('button', { name: /^Undo \d apps?$/ })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Undo this setup' })).toBeVisible();
     expect(onRollback.mock.calls.map(([dryRun]) => dryRun)).toEqual([true, false, true]);
   });
 

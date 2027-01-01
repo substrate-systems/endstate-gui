@@ -289,6 +289,22 @@ What the result says about an app SHALL follow from `status`, `reason`, `rebootR
 - **WHEN** the result opens
 - **THEN** it is under "Not updated", with "The update did not work" and the button "Try again"
 
+### Requirement: An app that its update had begun to change needs a check
+
+For an app with `checkApp`, whatever its `reason` is, the result SHALL say "Check that" with its name and "opens" after the sentence of the reason, unless the row says "Check that the app works". It SHALL NOT be under "Did not get your yes", because the app can be missing or not whole. Without the field nothing changes.
+
+#### Scenario: A no to the second question of Homebrew
+
+- **GIVEN** an app of Homebrew with `cancelled_by_user`, `canRetry` and `checkApp`
+- **WHEN** the result opens
+- **THEN** it is under "Not updated", with "It needed the password of this Mac and did not get it. Check that Example Paint opens" and the button "Try again"
+
+#### Scenario: No answer of the engine, only its last event
+
+- **GIVEN** the event of an app has `checkApp`, and the run ends without an answer
+- **WHEN** the result opens
+- **THEN** the row says to check that the app opens
+
 ### Requirement: A closed installer is no missing yes
 
 An app with the `reason` `installer_closed` SHALL be under "Not updated", with "Its installer was closed or stopped", the version that was still there, and the button "Try again" when it has `canRetry`. The words SHALL NOT speak of a yes. Only `cancelled_by_user` means that a window asked and got no yes. `closed_or_not_allowed` means one of the two, and its words SHALL name both.

@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Check, Minus, X } from 'lucide-react';
+import { Check, Minus, RotateCw, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Face } from './face';
 import type { BoardItem, Look } from './item';
@@ -19,6 +19,7 @@ const LOOKS: Partial<Record<Look, string>> = {
   busy: 'scale-110',
   // It goes at once, because it is on its way to another place already.
   ghost: 'scale-50 opacity-[.09] !duration-vanish',
+  gone: '-rotate-[70deg] scale-50 opacity-[.09] grayscale',
 };
 
 /** A ring is an element of its own: its opacity costs nothing, and a shadow that changes is drawn anew in each frame. */
@@ -28,9 +29,9 @@ export const Ring = ({ shadow }: { shadow: string }) => <span className={cn('abs
 export const SLOWLY = 'transition-[opacity,transform,filter] [transition-duration:theme(transitionDuration.state),theme(transitionDuration.state),0s] ease-soft [transition-delay:var(--late,0ms)] motion-reduce:transition-none';
 
 function Mark({ look, size }: { look: Look; size: number }) {
-  if (look !== 'done' && look !== 'bad' && look !== 'off') return null;
+  if (look !== 'done' && look !== 'bad' && look !== 'off' && look !== 'restart') return null;
   const mark = Math.max(14, Math.min(22, Math.round(size * 0.36)));
-  const Icon = look === 'done' ? Check : look === 'off' ? Minus : X;
+  const Icon = look === 'done' ? Check : look === 'off' ? Minus : look === 'restart' ? RotateCw : X;
   return (
     <span
       className={cn('absolute flex animate-mark items-center justify-center rounded-full ring-2 ring-background motion-reduce:animate-none', look === 'done' ? 'bg-tone-solid text-white' : look === 'off' ? 'bg-foreground/80 text-background' : 'bg-warning text-background')}

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ApplyAction, EndstateEnvelope, EndstateRollbackData, PortableSettingResult } from '@/types';
 import { SetupSettingResults } from '../intent/destination-setup-details';
@@ -13,8 +13,10 @@ import { saidSettings } from '@/lib/setup-reasons';
 import { asLine, plainName } from '@/lib/setup-text';
 import { whileWorkChanges } from '@/lib/computer-state';
 import { useOneRun } from '@/lib/use-one-run';
+import { useHostOs } from '@/lib/host-os';
 import { allEntries } from '@/lib/join-apps';
 import { LeftRows } from '../board/left-for-you';
+import { MacPassword } from '../board/mac-password';
 import { SideButton } from '../board/parts';
 import { Picture } from '../board/picture';
 import { appCount } from './rows';
@@ -43,6 +45,8 @@ interface SetupRunUndoProps {
   onAnswer?: (undo: SetupUndo) => void;
   /** Called around a confirmed undo, so that the person stays until its result is here. */
   onUndoing?: (undoing: boolean) => void;
+  /** Something went back, and the page says what. */
+  onOver?: (isOver: boolean) => void;
   /** The run's apps, to name the packages that undo lists by reference. */
   actions?: ApplyAction[];
   /** The apps of setups that ran earlier. This undo may belong to any of them, so only a package's ref names it from here. */
@@ -65,11 +69,12 @@ interface SetupRunUndoProps {
 }
 
 /** The undo of one whole setup: its apps, and the settings and files that it brought. */
-export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, restored = false, onUndone, onAnswer, onUndoing, actions, earlierActions, icons, settings, homeManager, oneTimeSetup, initialRollback, initialRevert, children, onLeave, onHistory }: SetupRunUndoProps) {
+export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, restored = false, onUndone, onAnswer, onUndoing, onOver, actions, earlierActions, icons, settings, homeManager, oneTimeSetup, initialRollback, initialRevert, children, onLeave, onHistory }: SetupRunUndoProps) {
   const [pending, setPending] = useState('');
-  /** The part of the undo at work. The engine says nothing of single apps while it undoes, so nor does the page. */
-  const [doing, setDoing] = useState<'apps' | 'files' | null>(null);
   const [leaving, setLeaving] = useState<UndoApp[]>([]);
+  /** What the undo that runs does. The engine says nothing of it before its end, so nor does the page. */
+  const [does, setDoes] = useState('');
+  const isMac = useHostOs() === 'darwin';
   const oneRun = useOneRun();
   const working = pending !== '';
   const [rollback, setRollback] = useState<CheckResult<EndstateRollbackData> | null>(initialRollback ?? null);
@@ -108,6 +113,11 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
     return { key: ref, name, icon: action?.icon ?? icons?.get(action?.id ?? id ?? '') ?? iconOf({ refs: [ref, id], name }) };
   });
   const result = resultOf(rollback, appsTried, files, !previewed);
+  const isOver = !previewed && result.changed;
+  useEffect(() => {
+    onOver?.(isOver);
+    return () => onOver?.(false);
+  }, [onOver, isOver]);
   // A part that the engine has closed is not asked for again.
   const appsDone = !!result.apps && result.apps !== 'open';
   const filesDone = !!result.settings && result.settings !== 'open';
@@ -123,6 +133,8 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
   const leaves = appsPreview && data ? shown(removedPackages(data)) : [];
   /** The undo removed apps, will remove some, or can do more to them than it names. */
   const touchesApps = appsTried || leaves.length > 0 || !!data?.toNative || !!data?.failedRefs?.length || appsHeld;
+  /** Homebrew does not say before which apps need it. */
+  const homebrewMayAsk = isMac && canConfirm && leaves.some(({ key }) => [undefined, 'brew'].includes(runEntries?.find(({ ref }) => ref === key)?.driver ?? undefined));
   const why = new Map(result.facts.flatMap(({ app, notes }) => (app ? [[app, notes?.join('. ')]] : [])));
   const stay = shown([...why.keys()].map((ref) => ({ ref }))).map((app): UndoApp => ({ ...app, stays: true }));
   // Each app keeps its place from the page before.
@@ -142,6 +154,7 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
     setFiles(null);
     setPreviewed(dryRun);
     setLeaving(dryRun ? [] : leaves);
+    setDoes(whatItDoes);
     if (!dryRun) onUndoing?.(true);
     let nextRollback = dryRun && !appsDone ? null : rollback;
     let nextTried = dryRun ? appsDone && appsTried : appsTried;
@@ -149,11 +162,9 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
     try {
       if (dryRun ? !appsDone : appsReady) {
         nextTried = !dryRun;
-        setDoing('apps');
         nextRollback = await asked(() => onRollback(dryRun));
       }
       if (onRevert && runId && (dryRun ? !filesDone : files?.state === 'ready')) {
-        setDoing('files');
         nextFiles = dryRun ? previewRunFiles(await asked(() => onRevert(true)), runId, restored, nextRollback) : await undoRunFiles(onRevert, runId);
       } else if (!dryRun && files?.refusal && finishesRestore(nextRollback)) {
         // The answer that held the files back is out of date now.
@@ -191,18 +202,20 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
   );
   // To try the whole undo again is to try this one app again when nothing else is left of it.
   const isOneApp = !previewed && stay.length === 1 && result.apps === 'open' && result.settings !== 'open';
-  const changes = filesPreview?.state === 'ready' && filesPreview.data ? revertChanges(filesPreview.data).map(({ targetPath }) => targetPath) : [];
+  const changes = filesPreview?.state === 'ready' && filesPreview.data ? revertChanges(filesPreview.data) : [];
+  const parts = [leaves.length > 0 && (leaves.length === 1 ? 'app leaves' : 'apps leave'), changes.length > 0 && 'settings go back'].filter(Boolean).join(', and ');
+  const whatItDoes = parts ? `${parts[0].toUpperCase()}${parts.slice(1)}` : 'This can take a few minutes';
   /** Whether the undo reaches nothing but apps and their settings. To finish a restore that stopped can reach the files of another setup. */
-  const leavesDocuments = canConfirm && areSettingsPlaces(changes) && !finishesRestore(rollback);
+  const leavesDocuments = canConfirm && areSettingsPlaces(changes.map(({ targetPath }) => targetPath)) && !finishesRestore(rollback);
   if (working) {
     return (
       <UndoPage
         step={`undo-${pending}`}
         heading={pending}
-        sub={previewed ? undefined : 'This can take a few minutes'}
+        sub={previewed ? undefined : 'You see here what went back when it is done'}
         // They leave together: what is still here, only the answer says.
         apps={leaving}
-        now={previewed ? undefined : doing === 'apps' && leaving.length > 0 ? `Removing ${appCount(leaving.length)}` : 'Putting your settings back'}
+        now={previewed ? undefined : { name: `Undoing ${which}${save ? ` from ${save}` : ''}`, text: does }}
         busy
       />
     );
@@ -212,14 +225,15 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
       step={canConfirm ? 'undo' : previewed ? 'undo-none' : 'undone'}
       heading={title}
       isLong={canConfirm && isLongName(save)}
-      sub={canConfirm ? facts && asLine(facts)
+      // The name of the setup and its time stand here only when the title does not say which setup it is.
+      sub={canConfirm ? (which !== setup && facts ? asLine(facts) : parts && `Its ${parts}`)
         : stay.length > 0 ? `${appCount(stay.length)} ${stay.length === 1 ? 'is' : 'are'} still here`
         : ranAt && result.title === 'Back to how it was' && !previewed ? `As it was before ${ranAt.replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}` : undefined}
       apps={canConfirm ? leaves : after}
       areGone={!canConfirm}
       buttons={canConfirm ? (
         <>
-          <UndoButton onClick={() => void undo(false)}>{leaves.length > 0 ? `Undo ${appCount(leaves.length)}` : data?.toNative || changes.length === 0 ? 'Undo this setup' : 'Undo the settings'}</UndoButton>
+          <UndoButton onClick={() => void undo(false)}>{leaves.length > 0 || data?.toNative || changes.length === 0 ? 'Undo this setup' : 'Undo the settings'}</UndoButton>
           <SideButton onClick={beforePreview.current ? cancel : onLeave}>Cancel</SideButton>
         </>
       ) : (
@@ -232,10 +246,12 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
     >
       {(rollback || filesShown || children) && (
         <>
-          {canConfirm && leaves.length > 0 && <UndoLine text={appCount(leaves.length)} note={`Added by ${which === 'this setup' ? 'this setup' : 'that setup'}. ${leaves.length === 1 ? 'It leaves' : 'They leave'}`} />}
-          {changes.length > 0 && <SettingsGoBack paths={changes} />}
+          {canConfirm && leaves.length > 0 && <UndoLine text={appCount(leaves.length)} note={`Added by this setup. ${leaves.length === 1 ? 'It leaves' : 'They leave'}`} />}
+          {changes.length > 0 && <SettingsGoBack items={changes} />}
           {canConfirm && !touchesApps && <UndoLine text="Your apps" note="Stay on this computer" />}
+          {canConfirm && leaves.length > 0 && <UndoLine text="Your other apps" note="Stay on this computer" />}
           {leavesDocuments && <UndoLine text="Your documents and photos" note="Not touched" />}
+          {homebrewMayAsk && <MacPassword isBare says="Endstate does not see it. Without it, parts of an app can stay, and the app may not open any more" />}
           <UndoFacts facts={result.facts} />
           <LeftRows
             className="!py-0 empty:hidden [&>li:last-child]:border-b-0"

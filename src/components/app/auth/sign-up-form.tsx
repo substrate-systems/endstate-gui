@@ -19,6 +19,7 @@ import { backupSignup, backupClaim, BackupCommandError } from '@/lib/backup-brid
 import type { BackupSignupData } from '@/types';
 import type { AppSettings } from '@/settings';
 import { invoke } from '@/lib/tauri-bridge';
+import { showKeyFile } from './key-file';
 import { friendlyAuthError, type FriendlyAuthError } from './auth-errors';
 import { Field, FORM, OtherWay, Problem, QuietWay, SubmitButton } from './form-parts';
 import type { AuthTab } from './use-auth-state';
@@ -33,7 +34,7 @@ export interface SignUpFormProps {
   settings: AppSettings;
   onSignedUp: (data: BackupSignupData) => void;
   /** True at the press that makes the account, and false when none was made. After a success `onSignedUp` says so. */
-  onMaking?: (making: boolean, tellsOfKey?: boolean) => void;
+  onMaking?: (making: boolean, /** The file with a key that the error names. */ keyFile?: string) => void;
   onSwitchTab: (tab: AuthTab) => void;
   initialClaimMode?: boolean;
   initialClaimToken?: string;
@@ -138,7 +139,8 @@ export function SignUpForm({
       onSignedUp(data);
     } catch (err) {
       // The error can name the file with the only key of an account. A purchase link must not take that message away.
-      onMaking?.(false, err instanceof BackupCommandError && !!err.detail?.recoveryKeySavedTo);
+      const keyFile = err instanceof BackupCommandError && err.detail?.recoveryKeySavedTo;
+      onMaking?.(false, typeof keyFile === 'string' && keyFile ? keyFile : undefined);
       if (err instanceof BackupCommandError) {
         setAuthError(friendlyAuthError(err));
       } else {
@@ -166,6 +168,9 @@ export function SignUpForm({
       <Field label="Password again" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
       {(inlineError || authError) && (
         <Problem text={(authError?.message ?? inlineError)!} more={authError?.remediation} data-testid="sign-up-error">
+          {authError?.keyFile && (
+            <Button type="button" variant="link" size="inline" onClick={() => showKeyFile(authError.keyFile!)} className="mr-4 mt-1 text-foreground">Show the file</Button>
+          )}
           {authError?.cta && (
             <Button type="button" variant="link" size="inline" onClick={() => onSwitchTab(authError.cta!.tab)} className="mt-1 text-foreground">{authError.cta.label}</Button>
           )}

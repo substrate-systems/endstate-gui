@@ -192,6 +192,10 @@ export interface SetupFlowProps {
   /** Native file browse (Tauri mode only) */
   onBrowse?: () => void;
   onDeleteProfile: (path: string, displayName: string) => void;
+  /** Asks first, as for a save on this computer. */
+  onDeleteCloudSave?: (backupId: string, name: string) => void;
+  /** Opens the folder with the file. */
+  onShowFile?: (path: string) => void;
   // Apply flow props
   isRunning: boolean;
   setupProgress: { message: string; detail?: string } | null;
@@ -238,6 +242,9 @@ export interface SetupFlowProps {
   onListSavedSetups?: () => Promise<SavedSetup[]>;
   /** The undo to open at once: of everything that can go back, or of this one setup, which the history asked for. */
   pendingUndo?: boolean | SetupDone;
+  /** The save to open at once, which the history asked for. */
+  saveToOpen?: DiscoveredProfile | null;
+  onSaveOpened?: () => void;
   onPendingUndoConsumed?: () => void;
   /** Increment to reset internal state (used when parent keeps component mounted) */
   resetKey?: number;
@@ -337,6 +344,8 @@ export function SetupFlow({
   profileImportActive = false,
   onBrowse,
   onDeleteProfile,
+  onDeleteCloudSave,
+  onShowFile,
   isRunning,
   setupProgress,
   waitsFor,
@@ -354,6 +363,8 @@ export function SetupFlow({
   onListGenerations,
   onListSavedSetups,
   pendingUndo,
+  saveToOpen,
+  onSaveOpened,
   onPendingUndoConsumed,
   resetKey,
   onFlowReset,
@@ -382,7 +393,7 @@ export function SetupFlow({
   const [isEndingLook, setIsEndingLook] = useState(false);
   // The dialog about the save. It stays open when the look ends.
   /** The save whose card is open, and the button that opened it. */
-  const [aboutOf, setAboutOf] = useState<{ profile: DiscoveredProfile; button: HTMLElement } | null>(null);
+  const [aboutOf, setAboutOf] = useState<{ of: DiscoveredProfile | BackupListItem; button: HTMLElement } | null>(null);
   const [arrived, setArrived] = useState<DiscoveredProfile | null>(null);
   // The last look: what is on screen, and the lists that the engine had for it.
   const [look, setLook] = useState<Look<PreviewResult> | null>(null);
@@ -432,8 +443,10 @@ export function SetupFlow({
   const [unfinishedRestore, setUnfinishedRestore] = useState<UndoRefusal | null>(null);
   // An undo of apps is on: leaving the screen now would lose the result.
   const [cardUndoing, setCardUndoing] = useState(false);
+  /** The card says what went back. */
+  const [isCardOver, setCardOver] = useState(false);
   // The runs that this setup began, also one that gave no answer or no name. An undo belongs to one of them.
-  const [runs, setRuns] = useState<Array<{ runId?: string; restores: boolean }>>([]);
+  const [runs, setRuns] = useState<Array<{ runId?: string; restores: boolean; /** When it was over. */ at: string }>>([]);
   // What happened after the result on screen, so that it can be out of date: an undo started, whatever came of it, or a run gave no answer.
   const [since, setSince] = useState<'undone' | 'lost' | null>(null);
   // The result that a new look at the setup covers, so that Back leads to it again.
@@ -466,7 +479,8 @@ export function SetupFlow({
   useEffect(() => {
     if (keepsIconsOf) rememberIcons(keepsIconsOf.map(asComes).flatMap(({ icon, hasOldIcon, action }) => (icon && !hasOldIcon ? entriesOf(action).map(({ ref }) => ({ ref, icon })) : [])));
   }, [keepsIconsOf]);
-  const saveName = saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save';
+  const ownName = saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name);
+  const saveName = ownName || 'a save';
   const from = [saveName, savedOn(contents, new Date())].filter(Boolean).join(', ');
   // The settings that this run was about.
   const runSettings = [...applyResult?.settings ?? [], ...applyResult?.configResolutions ?? []];
@@ -630,6 +644,12 @@ export function SetupFlow({
       if (isAwaited()) setComing(null);
     }
   };
+  useEffect(() => {
+    if (!saveToOpen) return;
+    setArrived(saveToOpen);
+    onSaveOpened?.();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each save that the history asks for
+  }, [saveToOpen]);
   // The import has ended only in the next render, and a look waits for that.
   useEffect(() => {
     if (!arrived || interactionBlocked) return;
@@ -728,7 +748,7 @@ export function SetupFlow({
 
   /** Every run of the setup goes through here, because a result does not say how many runs there were. */
   const runSetup = async (options: ApplyRestoreOptions) => {
-    const began = (runId?: string) => setRuns((before) => [...before, { runId, restores: restoresAny(options) }]);
+    const began = (runId?: string) => setRuns((before) => [...before, { runId, restores: restoresAny(options), at: new Date().toISOString() }]);
     try {
       const result = await onApply(selectedProfile!, options);
       if (!result.dryRun) began(result.stateRunId);
@@ -889,6 +909,9 @@ export function SetupFlow({
   const settingsApps = useMemo(() => fromHistory?.settingsOf.map((name) => ({ key: name, name, icon: iconOf({ name }) })), [fromHistory]);
   /** The result on screen, when it is the answer of this run alone. */
   const ownResult = (runId?: string | null) => (runs.length === 1 && applyResult?.stateRunId === runId ? applyResult : null);
+  /** The save of the setup that an undo is about, and when it ran. The history knows them, and so does the result on screen. */
+  const undoneRun = (runId?: string | null): { save?: string; at?: string } => (fromHistory ? { save: saveOf(fromHistory), at: fromHistory.at }
+    : ownResult(runId) ? { save: ownName || undefined, at: runs[0].at } : {});
   /** The run on screen knows from its own result that it activated Home Manager, an older one from the engine's history. */
   const activatedHome = ({ runId, homeManager }: UndoOffer) =>
     !!homeManager || !!ownResult(runId)?.homeManager?.activated;
@@ -899,6 +922,7 @@ export function SetupFlow({
     if (undo) showOutlook({ outlook: { ...undo.outlook, main: offer, obstacle: null, others: [] } });
   };
 
+  const undoneSave = undoneRun(undo?.outlook.main?.runId).save;
   /** "Done" and Back. The undo of a result's own run is all that it offered. After any other, the engine may have more of the setup. */
   const goOn = () => (applyResult && undo?.changed && !undo.ownRunId ? handleStartUndo(undefined, true) : leaveUndo());
 
@@ -992,7 +1016,8 @@ export function SetupFlow({
   };
   // A preview run did nothing, so it covers a result too.
   const covers = behind && (!applyResult || applyResult.dryRun) && phase !== 'browse';
-  const back = isWorking ? undefined
+  // After an undo, "Done" is the way on.
+  const back = isWorking || (isUndo && (isCardOver || (phase === 'undo-done' && !!undo?.result?.changed && undo.result.settings !== 'open'))) ? undefined
     : leaveTopic ? leaveTopic
     : phase === 'browse' && !coming ? onBack
       : isBoard && step !== 'board' ? () => takePicks(picks)
@@ -1001,7 +1026,23 @@ export function SetupFlow({
           : covers ? showResultAgain : handleBackToProfiles;
 
   /** What a save is, and what a person can do with the file itself. */
-  const aboutSave = ({ profile, button }: NonNullable<typeof aboutOf>) => {
+  const aboutSave = ({ of, button }: NonNullable<typeof aboutOf>) => {
+    const service = hostedBackupProviderKind === 'endstate-cloud' ? 'Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Self-hosted backup' : 'Online backup';
+    if (!('path' in of)) {
+      const title = plainName(of.name) || of.id;
+      const count = of.profile?.appCount;
+      return (
+        <AboutSave
+          name={title}
+          cloud={{ where: service, savedAt: of.updatedAt, holds: typeof count === 'number' ? appCount(count) : undefined }}
+          anchor={() => button}
+          open
+          onClose={() => setAboutOf(null)}
+          actions={onDeleteCloudSave && !interactionBlocked && !fetching ? [{ id: 'delete', label: 'Delete it', onPress: () => onDeleteCloudSave(of.id, title) }] : []}
+        />
+      );
+    }
+    const profile = of;
     const { path, displayName, name } = profile;
     const online = cloudStorageKnown ? cloudBackupIndex?.get(profileKeyFor(profile)) : undefined;
     const canCopy = hostedBackupSignedIn && cloudStorageKnown && !online && !!onPushProfileToCloud && (hostedBackupProviderKind === 'self-hosted' || hostedBackupSubscriptionStatus === 'active');
@@ -1016,8 +1057,9 @@ export function SetupFlow({
         open
         onClose={() => setAboutOf(null)}
         actions={[
-          ...(canCopy ? [{ id: 'push', label: hostedBackupProviderKind === 'endstate-cloud' ? 'Copy it to Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Copy it to your own service' : 'Copy it online', onPress: () => onPushProfileToCloud!(path, displayName || name) }] : []),
-          { id: 'delete', label: 'Delete it', danger: true, onPress: () => onDeleteProfile(path, displayName || name) },
+          ...(onShowFile ? [{ id: 'show', label: 'Show the file', onPress: () => onShowFile(path) }] : []),
+          ...(canCopy ? [{ id: 'push', label: hostedBackupProviderKind === 'endstate-cloud' ? 'Copy to Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Copy to your own service' : 'Copy it online', onPress: () => onPushProfileToCloud!(path, displayName || name) }] : []),
+          { id: 'delete', label: 'Delete it', onPress: () => onDeleteProfile(path, displayName || name) },
         ]}
       />
     );
@@ -1144,7 +1186,7 @@ export function SetupFlow({
   const isLeftOpen = !!shown && ['preview-done', 'apply-done', 'error'].includes(phase);
   const openText = [
     openCounts.installed > 0 && `${openCounts.installed} installed`, missedText(openRows), openCounts.ready > 0 && `${openCounts.ready} ready to install`,
-    openCounts.replace > 0 && `${openCounts.replace} to replace`, openCounts.licence > 0 && `${openCounts.licence} ${openCounts.licence === 1 ? 'licence' : 'licences'} to accept`,
+    openCounts.replace > 0 && `${openCounts.replace} ${openCounts.replace === 1 ? 'replacement' : 'replacements'} to choose`, openCounts.licence > 0 && `${openCounts.licence} ${openCounts.licence === 1 ? 'licence' : 'licences'} to accept`,
   ].filter(Boolean).join(', ');
   const openTitle = isLeftOpen ? `Carry on with ${saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'your setup'}` : '';
   const isOver = phase === 'apply-done' && openCounts.ready + openCounts.replace + openCounts.licence === 0;
@@ -1185,7 +1227,8 @@ export function SetupFlow({
           contentsOf={contentsOf}
           onSelect={handleSelectProfile}
           onDelete={onDeleteProfile}
-          onAbout={(profile, button) => setAboutOf({ profile, button })}
+          onAbout={(of, button) => setAboutOf({ of, button })}
+          onAboutCloud={(of, button) => setAboutOf({ of, button })}
           onFileDrop={onFileDrop}
           onUnsupportedFiles={onUnsupportedFiles}
           refusedFiles={refusedFiles}
@@ -1255,13 +1298,14 @@ export function SetupFlow({
         const { runId, setup, rollback, revert, skipPending } = main!;
         // The run on screen knows what it did; no other run's data may stand in for it.
         const own = ownResult(runId);
+        const { save, at } = undoneRun(runId);
         return (
           <SetupRunUndo
             // Keyed by the run, so a different run's undo starts from its own preview.
             key={runId}
-            setup={setup}
-            save={fromHistory ? saveOf(fromHistory) : undefined}
-            ranAt={fromHistory ? when(fromHistory.at, new Date()) : undefined}
+            setup={save ? 'the setup' : setup}
+            save={save}
+            ranAt={at && when(at, new Date())}
             initialRollback={rollback}
             initialRevert={revert}
             onRollback={dryRun => undoSources.rollback!(runId!, dryRun)}
@@ -1271,6 +1315,7 @@ export function SetupFlow({
             onUndone={noteChanged}
             onAnswer={(undo) => onSetupUndone?.(runId!, undo)}
             onUndoing={setCardUndoing}
+            onOver={setCardOver}
             actions={own?.actions}
             earlierActions={fromHistory?.apps ?? appliedActions}
             icons={icons}
@@ -1318,8 +1363,9 @@ export function SetupFlow({
         const { main, others, nameOf } = undo.outlook;
         const { runId, setup, revert } = main!;
         const preview = (revert as Extract<RevertResult, { success: true }>).envelope.data;
-        const paths = revertChanges(preview).map(({ targetPath }) => targetPath);
-        const from = fromHistory && saveOf(fromHistory);
+        const changes = revertChanges(preview);
+        const paths = changes.map(({ targetPath }) => targetPath);
+        const from = undoneRun(runId).save;
         return (
           <UndoPage
             step="undo-confirm"
@@ -1329,7 +1375,7 @@ export function SetupFlow({
             apps={settingsApps}
             buttons={<><UndoButton onClick={handleExecuteUndo}>Undo the settings</UndoButton><SideButton onClick={leaveUndo}>Cancel</SideButton></>}
           >
-            <SettingsGoBack paths={paths} />
+            <SettingsGoBack items={changes} />
             <UndoLine text="Your apps" note="Stay on this computer" />
             {areSettingsPlaces(paths) && <UndoLine text="Your documents and photos" note="Not touched" />}
             <UndoFacts facts={[...settingFacts(preview, runId, nameOf), ...(activatedHome(main!) ? [HOME_MANAGER_NOT_BACK] : [])]} />
@@ -1346,7 +1392,7 @@ export function SetupFlow({
         );
       })()}
 
-      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="Your settings go back to how they were" apps={undo?.outlook.main ? settingsApps : []} now="Putting your settings back" busy />}
+      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="You see here what went back when it is done" apps={undo?.outlook.main ? settingsApps : []} now={{ name: `Undoing the settings${undoneSave ? ` from ${undoneSave}` : ''}`, text: 'They go back to how they were' }} busy />}
 
       {/* The result, or why the engine refuses the undo before it starts. */}
       {(phase === 'undo-done' || phase === 'undo-error') && undo && (() => {

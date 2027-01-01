@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": ["endstate"],
+        "name": "Endstate save",
+        "mimeType": "application/x-endstate",
+        "rank": "Owner",
+        "exportedType": {
+          "identifier": "com.substratesystems.endstate.save",
+          "conformsTo": ["public.data"]
+        }
+      }
+    ]
+  }
+}

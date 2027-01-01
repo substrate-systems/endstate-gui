@@ -47,7 +47,7 @@ interface IntentLandingProps {
 }
 
 const NOTICE_ACTIONS: Record<NonNullable<ScheduleNotice['act']>, string> = {
-  settings: 'Open Settings', 'sign-in': 'Sign in', backup: 'Open backup', manage: 'See them', save: 'Save this computer', history: 'See it',
+  settings: 'Open Settings', 'sign-in': 'Sign in', backup: 'Open backup', manage: 'See them', save: 'Save this computer', history: 'See it', key: 'See it',
 };
 
 const onDay = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' });

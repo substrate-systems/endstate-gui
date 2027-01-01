@@ -31,6 +31,9 @@ const CAUSES: ReadonlyArray<readonly [numbers: readonly number[], failure: SaveF
 /** The save that the scheduled checks use holds the whole computer. One with less in it never takes its place. */
 export const NAME_IN_USE = 'Scheduled checks use this file. Choose another name for this save.';
 
+/** The refusal of `refuse_own_cache` in cmd.rs: a copy in that folder is gone after the next start. */
+const EMPTIED = /^Endstate empties this folder when it starts/;
+
 const NOT_SAVED: SaveFailure = { title: NOT_WRITTEN, message: 'The file could not be saved. Nothing on this computer changed', elsewhere: false };
 
 export function saveFailure(error: unknown): SaveFailure {
@@ -39,6 +42,7 @@ export function saveFailure(error: unknown): SaveFailure {
   const said = backendErrorMessage(error);
   if (/^Source file does not exist/i.test(said)) return { ...NOT_SAVED, message: 'What Endstate had ready for the file is gone. Look again, then save', changed: true };
   if (said === NAME_IN_USE) return { ...NOT_SAVED, message: said, renames: true };
+  if (EMPTIED.test(said)) return { ...NOT_SAVED, message: said, elsewhere: true };
   const number = Number(/\(os error (\d+)\)/.exec(said)?.[1]);
   const known = CAUSES.find(([numbers]) => numbers.includes(number))?.[1];
   if (known) return known;

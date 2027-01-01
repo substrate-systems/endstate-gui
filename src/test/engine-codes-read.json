@@ -93,7 +93,7 @@
   "Required target backups could not be created."
  ],
  "blocked_by_policy": [
-  "= \"A rule of your organisation does not allow the update of \" + a.title() + \".\" + stays"
+  "= \"A rule of your organisation does not allow the update of \" + a.title() + \". Ask the person who manages this computer.\" + stays"
  ],
  "broken": [],
  "build_failed": [
@@ -355,6 +355,7 @@
   "Compatibility unknown",
   "The compatibility of these settings could not be verified."
  ],
+ "list_not_refreshed": [],
  "lock_unavailable": [],
  "manual_required": [
   "= \"Not found at \"+expanded"
@@ -407,9 +408,11 @@
   "Endstate could not find out whether the package exists. Trying again in a few minutes can help, because the package lists may still be loading"
  ],
  "needs_administrator": [
-  "= \"Your account may not update \" + a.title() + \".\" + stays"
+  "= \"The update of \" + a.title() + \" needs the password of an administrator, and Endstate could not ask for it. Update it in the app itself or with Homebrew.\" + stays",
+  "= \"Your account may not update \" + a.title() + \". Ask an administrator of this computer to update it.\" + stays"
  ],
  "needs_answer": [],
+ "needs_app_permission": [],
  "network": [],
  "network_path_not_checked": [
   "= \"Source on a network share, outside the export folder, not checked: \"+entry.Source",

@@ -1,3 +1,4 @@
+import { HostOsContext, type HostOs } from '../lib/host-os';
 import type { ComponentProps } from 'react';
 import { vi } from 'vitest';
 import { SetupRunUndo } from '../components/app/setup/setup-run-undo';
@@ -8,11 +9,11 @@ import { renderWithProviders, screen, userEvent } from './test-utils';
 type UndoProps = ComponentProps<typeof SetupRunUndo>;
 
 /** The undo of one setup, as the flow opens it: after a preview of each part. */
-export async function openRunUndo({ onRollback, onRevert, ...more }: Pick<UndoProps, 'onRollback'> & Partial<UndoProps>) {
+export async function openRunUndo({ onRollback, onRevert, hostOs = null, ...more }: Pick<UndoProps, 'onRollback'> & Partial<UndoProps> & { hostOs?: HostOs | null }) {
   const initialRollback = await asked(() => onRollback(true));
   const initialRevert = onRevert && await asked(() => onRevert(true));
   return renderWithProviders(
-    <SetupRunUndo setup="this setup" onLeave={vi.fn()} {...more} onRollback={onRollback} onRevert={onRevert} initialRollback={initialRollback} initialRevert={initialRevert} />,
+    <HostOsContext.Provider value={hostOs}><SetupRunUndo setup="this setup" onLeave={vi.fn()} {...more} onRollback={onRollback} onRevert={onRevert} initialRollback={initialRollback} initialRevert={initialRevert} /></HostOsContext.Provider>,
   );
 }
 

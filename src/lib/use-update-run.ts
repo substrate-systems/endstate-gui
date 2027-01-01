@@ -23,6 +23,7 @@ interface Said {
   message?: string;
   rebootRequired?: boolean;
   newVersionPresent?: boolean;
+  checkApp?: boolean;
 }
 
 /** Where a run is, from its events. */
@@ -105,7 +106,7 @@ export function follow(before: RunProgress, event: StreamingEvent): RunProgress 
   if (event.status === 'to_update' || !progress.apps.some((app) => app.key === key)) return progress;
   const end: Said = {
     status: event.status, reason: event.reason || undefined, message: oneLine(event.message) || undefined,
-    rebootRequired: event.rebootRequired === true, newVersionPresent: event.newVersionPresent === true,
+    rebootRequired: event.rebootRequired === true, newVersionPresent: event.newVersionPresent === true, checkApp: event.checkApp === true || undefined,
   };
   const said = { ...progress.said, [key]: end };
   if (event.status !== 'updating') {

@@ -8,7 +8,7 @@ vi.mock('../streaming-runner', () => ({
 const onceMock = vi.fn();
 vi.mock('./engine-exec', async (original) => ({ ...(await original<object>()), runEndstateOnce: (...args: unknown[]) => onceMock(...args) }));
 
-import { backupList, backupPush, backupStatus } from './backup-bridge';
+import { backupDelete, backupDeleteVersion, backupList, backupPull, backupPush, backupStatus } from './backup-bridge';
 import type { AppSettings } from '../settings';
 
 const SETTINGS = {} as AppSettings;
@@ -66,5 +66,25 @@ describe('the commands that share a login', () => {
     await vi.waitFor(() => expect(onceMock).toHaveBeenCalledTimes(3));
     ends[2]({ success: true, envelope: { success: true, data: { signedIn: false } } });
     await again;
+  });
+});
+
+describe('a save that still comes to this computer', () => {
+  it.each([['here', true], ['broken off', false]])('is not deleted until the download has ended, %s', async (_, arrives) => {
+    let end = (_answer: unknown) => {};
+    streamingMock.mockReturnValue(new Promise((resolve) => { end = resolve; }));
+    onceMock.mockReset().mockResolvedValue({ success: true, envelope: { success: true, data: { backupId: 'b1', deleted: true } } });
+    const download = backupPull(SETTINGS, { backupId: 'b1', to: 'C:\\saves\\studio' });
+
+    await expect(backupDelete(SETTINGS, { backupId: 'b1' })).rejects.toThrow('It still comes to this computer');
+    await expect(backupDeleteVersion(SETTINGS, { backupId: 'b1', versionId: 'v1' })).rejects.toThrow('It still comes to this computer');
+    expect(onceMock).not.toHaveBeenCalled();
+    await backupDelete(SETTINGS, { backupId: 'b2' });
+    expect(onceMock).toHaveBeenCalledTimes(1);
+
+    end(arrives ? { envelope: { success: true, data: { backupId: 'b1' } }, exitCode: 0 } : { exitCode: 1 });
+    if (arrives) await download; else await expect(download).rejects.toThrow();
+    await backupDelete(SETTINGS, { backupId: 'b1' });
+    expect(onceMock).toHaveBeenCalledTimes(2);
   });
 });

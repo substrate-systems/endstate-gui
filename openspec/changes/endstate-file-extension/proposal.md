@@ -77,6 +77,7 @@ module. It is internal to the app, not a published API.
 
 - **Associating `.endstate` on macOS or Linux.** `fileAssociations` is declared for the Windows
   installer only, which is the shipped desktop target.
+  Later changes add both: `open-linux-links-and-saves` and `match-the-corrected-design`.
 - **A distinct "opened file" experience.** An opened bundle deliberately reuses the drop flow
   wholesale — same Set up navigation, same busy refusal, same error reporting — rather than growing
   a second import UX to keep in sync.

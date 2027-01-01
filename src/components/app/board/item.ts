@@ -10,6 +10,8 @@ export type Look =
   | 'ask'
   /** Waits for a look, because something about it is unusual. */
   | 'look'
+  /** Is there, and the computer has to restart first. */
+  | 'restart'
   /** Went wrong, or cannot be done. */
   | 'bad'
   /** Is at work, or came just now. */
@@ -18,6 +20,8 @@ export type Look =
   | 'wait'
   /** Gone from here to another place on the screen. */
   | 'ghost'
+  /** Left this computer. */
+  | 'gone'
   | 'done';
 
 /** One app, or one group of settings, on the screens that save and set up. */
