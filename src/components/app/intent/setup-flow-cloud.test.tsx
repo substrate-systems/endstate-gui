@@ -120,9 +120,17 @@ describe('SetupFlow: a save comes from online', () => {
     expect(onPreview).not.toHaveBeenCalled();
   });
 
-  it('offers no save while another run works', () => {
-    renderWithProviders(flow({ isRunning: true }));
+  it('opens and deletes no save while another run works, and still says what one is', async () => {
+    const onDeleteCloudSave = vi.fn();
+    const { rerender } = renderWithProviders(flow({ isRunning: true, onDeleteCloudSave }));
     expect(place().getAllByRole('listitem')).toHaveLength(2);
-    expect(place().queryByRole('button')).toBeNull();
+    const buttons = place().getAllByRole('button');
+    for (const button of buttons) expect(button).toHaveAccessibleName(/^About /);
+    await userEvent.click(buttons[0]);
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Delete it' })).toBeNull();
+    rerender(flow({ isRunning: false, onDeleteCloudSave }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete it' }));
+    expect(onDeleteCloudSave).toHaveBeenCalledTimes(1);
   });
 });

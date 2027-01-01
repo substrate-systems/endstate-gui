@@ -380,7 +380,7 @@ describe('App native profile drag ownership', () => {
     await user.click(await screen.findByTestId('intent-setup'));
     await screen.findByTestId('profile-card-existing-profile');
     await askToDelete(user);
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete it' }));
 
     await waitFor(() => expect(screen.queryByTestId('profile-card-existing-profile')).not.toBeInTheDocument());
     expect(screen.queryByTestId('profile-missing-modal')).not.toBeInTheDocument();
@@ -396,7 +396,7 @@ describe('App native profile drag ownership', () => {
     await user.click(await screen.findByTestId('intent-setup'));
     await screen.findByTestId('profile-card-existing-profile');
     await askToDelete(user);
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete it' }));
 
     expect(await screen.findByText(`Couldn't delete “existing-profile”: ${deleteRefusal}`)).toBeInTheDocument();
     expect(screen.getByTestId('profile-card-existing-profile')).toBeInTheDocument();
@@ -410,7 +410,7 @@ describe('App native profile drag ownership', () => {
     await user.click(await screen.findByTestId('intent-setup'));
     await screen.findByTestId('profile-card-existing-profile');
     await askToDelete(user);
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete it' }));
 
     await waitFor(() => expect(screen.queryByTestId('profile-card-existing-profile')).not.toBeInTheDocument());
     const expectedKey = createHash('sha256').update('C:\\test\\profiles\\existing-profile.jsonc').digest('hex');

@@ -1038,7 +1038,7 @@ export function SetupFlow({
           anchor={() => button}
           open
           onClose={() => setAboutOf(null)}
-          actions={onDeleteCloudSave ? [{ id: 'delete', label: 'Delete it', onPress: () => onDeleteCloudSave(of.id, title) }] : []}
+          actions={onDeleteCloudSave && !interactionBlocked ? [{ id: 'delete', label: 'Delete it', onPress: () => onDeleteCloudSave(of.id, title) }] : []}
         />
       );
     }
@@ -1059,7 +1059,7 @@ export function SetupFlow({
         actions={[
           ...(onShowFile ? [{ id: 'show', label: 'Show the file', onPress: () => onShowFile(path) }] : []),
           ...(canCopy ? [{ id: 'push', label: hostedBackupProviderKind === 'endstate-cloud' ? 'Copy to Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Copy to your own service' : 'Copy it online', onPress: () => onPushProfileToCloud!(path, displayName || name) }] : []),
-          { id: 'delete', label: 'Delete it', onPress: () => onDeleteProfile(path, displayName || name) },
+          ...(interactionBlocked ? [] : [{ id: 'delete', label: 'Delete it', onPress: () => onDeleteProfile(path, displayName || name) }]),
         ]}
       />
     );
