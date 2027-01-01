@@ -1367,6 +1367,38 @@ when the switch is off. Without these files a save still counts as the whole com
 The result of a setup names them after every run, also after one without settings: “Keep this save: it has files of
 MSI Afterburner that a setup does not bring back”. A person who throws the save away loses them.
 
+## Extensions and Tools
+
+A person adds extensions to an editor, and command-line tools with npm, pipx, uv, Cargo, Go or .NET. The engine gives one
+row for each (`additions`), and the words are in `src/lib/additions.ts`. All of them together are **extensions and tools**;
+a count of one kind says “extensions” or “tools”. They are never counted as apps.
+
+| Where | What it says |
+|-------|--------------|
+| The card of an editor | “Extensions: 3 in this save” |
+| The receipt | “12 apps, 9 with settings and 24 extensions and tools” |
+| The line on the set-up page | “Install 24 extensions and tools”, with a switch. Below it “2 are left out” or “3 more are left for you” |
+| The button for the list | “See the extensions and tools” |
+| The top of the list | “They come from their makers, not from Endstate, and can do whatever you can do on this computer. Each comes in its newest version.” |
+| The end of the list, when a public shop was asked | “To find out what it can install, Endstate asked the public shops of npm and Python for some of these names.” |
+| The card of an editor on the set-up page | “Install its 3 extensions”, with a switch |
+| The run | “Extensions and tools: {name}” |
+| The result | “24 extensions and tools installed” |
+| The undo | “24 extensions and tools. Added by this setup. They leave”, and then “Removed” |
+| Windows, which has no undo of a run | “The extensions and tools stay too” |
+
+“Left for you” has one row for each reason, and the names stand behind “See them”:
+
+| Reason | What the row says |
+|--------|-------------------|
+| `other_source`, `unknown_source`, `no_version`, `not_confirmed` | “Endstate can’t tell that they came from the public shop. Install them from where you had them.” |
+| `not_installed_by_endstate` | “Endstate does not install them. You install them yourself.” |
+| `waiting_for_app` | “Cargo is not here yet. Once it is, set up again and they come too.” |
+| `no_tool` | “Cargo is not on this computer, and this setup does not bring it.” |
+| `not_in_shop` | “The public shop does not have them for this computer.” |
+| `refused` | “Their names have a form that Endstate does not accept, so it does nothing with them.” |
+| `failed` | “Could not be installed. Set up again to try them once more.” |
+
 ## Start Screen
 
 ### The daily check and the uploads
