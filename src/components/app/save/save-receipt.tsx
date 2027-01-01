@@ -167,13 +167,15 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
     const kind = loginKind(login);
     const leaves = kind === 'found' && row?.settingsLeavable && onLeaveOut;
     const button = (label: string, onClick: () => void) => <WorkingButton working={false} aria-label={`${label}: ${name}`} onClick={onClick}>{label}</WorkingButton>;
+    const ownText = login.text.replace(`${name}: `, '');
+    const says = kind === 'earlier' ? `It still has earlier settings of ${name}, and they can hold a login`
+      : kind === 'unchecked' ? 'Endstate could not check its settings for logins. Look at them first'
+        : leaves ? 'Its settings have an address with a login in it. You can leave them out and save again' : withoutStop(ownText);
+    // The engine says which file it is. The person must see that without a press, before they give the file to anyone.
+    const engineSays = withoutStop(login.warning?.message ?? ownText);
     return {
       key: `${kind} ${login.key ?? at}`, name, picture: <Picture item={{ name, letters: row?.letters, icon: row?.icon, look: 'plain' }} size={36} marks={false} />,
-      says: kind === 'earlier' ? `It still has earlier settings of ${name}, and they can hold a login`
-        : kind === 'unchecked' ? 'Endstate could not check its settings for logins. Look at them first'
-          // The engine says where it is, for a person who has to take it out there.
-          : leaves ? 'Its settings have an address with a login in it. You can leave them out and save again' : withoutStop(login.text.replace(`${name}: `, '')),
-      below: <DetailsDisclosure className="mt-0.5"><p className="text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">{login.warning?.message ?? login.text}</p></DetailsDisclosure>,
+      says, below: !says.includes(engineSays) && <span className="mt-0.5 block text-[13px] font-normal text-foreground/85 [overflow-wrap:anywhere]">{engineSays}</span>,
       act: leaves ? button('Leave them out', () => leaves(row)) : kind === 'earlier' || (kind === 'found' && row) ? button('Save again', onLookAgain) : onShowFile && button('Show them', onShowFile),
     };
   });
