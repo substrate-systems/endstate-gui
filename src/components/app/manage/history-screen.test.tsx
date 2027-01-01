@@ -303,7 +303,7 @@ describe('the setups in the history', () => {
     open('first', around);
     await heading(2, 'Set up from desk');
     expect(screen.getByText(saveIsThere ? 'Open the save again to bring the rest. What is here is left alone. Some settings may have come back already'
-      : 'Choose the save to bring the rest. What is here is left alone. Some settings may have come back already')).toBeVisible();
+      : 'Choose the save to bring the rest. What is here is left alone. Some settings may have come back already. “Undo changes”, on the page with your saves, shows what can go back')).toBeVisible();
     expect(!!screen.queryByRole('button', { name: 'Undo this setup' })).toBe(canRemoveApps);
     await press(button);
     expect(around.onOpenAgain).toHaveBeenCalledWith(cutOff);
