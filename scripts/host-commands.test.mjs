@@ -14,6 +14,10 @@ import ts from 'typescript';
 // and stay absent from the bridge; the test fails when an entry goes stale.
 const HOST_ONLY = {
   can_replace_appimage: 'asks Tauri which AppImage is running, and the dev bridge is not an installed app',
+  clean_opened_saves: "works in the app's own local data folder, which only Tauri resolves",
+  keep_opened_save_folder: "works in the app's own local data folder, which only Tauri resolves",
+  make_opened_save_folder: "works in the app's own local data folder, which only Tauri resolves",
+  remove_opened_save_folder: "works in the app's own local data folder, which only Tauri resolves",
   setup_destination_choices: "stores choices under the app's own data folder, which only Tauri resolves",
   take_opened_file_args: 'drains the launch arguments that the Tauri host parks before the window exists',
 };

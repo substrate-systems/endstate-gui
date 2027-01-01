@@ -540,6 +540,14 @@ async fn handle_invoke(
             Ok(paths) => ok_response(serde_json::json!(crate::opened_saves::locked_saves(paths))),
             Err(e) => err_response(e.to_string()),
         },
+        "replace_with_locked" => {
+            let new_path = text_arg(&req.args, "newPath", "new_path");
+            let old_path = text_arg(&req.args, "oldPath", "old_path");
+            match crate::opened_saves::replace_with_locked(&new_path, &old_path) {
+                Ok(()) => ok_response(serde_json::json!(null)),
+                Err(e) => err_response(e),
+            }
+        }
         "stage_save_file" => {
             let source_path = text_arg(&req.args, "sourcePath", "source_path");
             let profiles_dir = text_arg(&req.args, "profilesDir", "profiles_dir");

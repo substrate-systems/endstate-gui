@@ -61,8 +61,13 @@ pub fn replace_with_locked(new: &str, old: &str) -> Result<(), String> {
 /// Makes an empty folder for one opened save. On Linux and macOS only this user can enter it.
 pub fn make(app_data: &Path) -> Result<PathBuf, String> {
     let root = app_data.join(ROOT);
+    let mut folder = tempfile::Builder::new();
+    folder.prefix(PREFIX);
+    // Without this the folder gets the usual rights, and then every user of the computer can read the save.
+    #[cfg(unix)]
+    folder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
     fs::create_dir_all(&root)
-        .and_then(|()| tempfile::Builder::new().prefix(PREFIX).tempdir_in(&root))
+        .and_then(|()| folder.tempdir_in(&root))
         .map(tempfile::TempDir::keep)
         .map_err(|e| format!("Failed to make the folder for the opened save: {e}"))
 }
