@@ -120,7 +120,7 @@ A text about the engine's file with a recovery key SHALL give the name of the fi
 
 ### Requirement: No copy goes into the folder that each start empties
 
-Endstate SHALL refuse its own folder of captures as the place of a copy of a recovery key or of a save, because the next start deletes what is there. It SHALL say why. A copy that was refused SHALL NOT count as a way in which the key was kept.
+Endstate SHALL refuse its own folder of captures as the place of a copy of a recovery key or of a save file, because the next start deletes the files there. An online save that comes back is a folder, which that start leaves alone. It SHALL say why. A copy that was refused SHALL NOT count as a way in which the key was kept.
 
 #### Scenario: A copy of the key in the folder of captures
 - **WHEN** the person presses "Save to file" or "Save as PDF" and chooses that folder, also through a link to it
