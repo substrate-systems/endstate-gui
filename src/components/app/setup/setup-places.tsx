@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ChevronRight, Info, type LucideIcon } from 'lucide-react';
+import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FactButton } from '../board/fact-line';
@@ -72,18 +72,17 @@ function Save({ save }: { save: PlaceSave }) {
     </>
   );
   return (
-    <li data-testid={`profile-card-${save.testId ?? save.key}`} data-new={save.isNew || undefined} className={cn('flex items-center gap-1 rounded-2xl border border-border', save.onOpen && 'border-tone/40 bg-tone/[0.06]', save.isNew && 'border-tone')}>
+    <li data-testid={`profile-card-${save.testId ?? save.key}`} data-new={save.isNew || undefined} className={cn('relative flex items-center gap-1 rounded-2xl border border-border', save.onOpen && 'border-tone/40 bg-tone/[0.06]', save.isNew && 'border-tone')}>
       {save.onOpen ? (
-        <Button variant="ghost" onClick={save.onOpen} className="h-auto min-h-[58px] min-w-0 flex-1 justify-between gap-4 whitespace-normal rounded-2xl px-4 py-1.5 text-left hover:bg-tone/15">
+        // The whole row opens the save, with "About" above it.
+        <Button variant="ghost" onClick={save.onOpen} className="static h-auto min-h-[58px] min-w-0 flex-1 justify-start gap-4 whitespace-normal rounded-2xl px-4 py-1.5 text-left after:absolute after:inset-0 after:rounded-2xl hover:bg-transparent hover:after:bg-tone/10">
           {text}
-          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
         </Button>
       ) : <div className="flex min-h-[58px] min-w-0 flex-1 items-center gap-4 px-4 py-2">{text}</div>}
       {save.onAbout && (
-        <Button variant="ghost" size="icon" aria-haspopup="dialog" aria-label={`About ${save.name}`} title="About this save" onClick={(event) => save.onAbout!(event.currentTarget)} className="mr-1.5 h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:bg-tone/15 hover:text-foreground">
-          <Info className="h-4 w-4" aria-hidden="true" />
-        </Button>
+        <Button variant="ghost" size="sm" aria-haspopup="dialog" aria-label={`About ${save.name}`} onClick={(event) => save.onAbout!(event.currentTarget)} className={cn('relative z-10 shrink-0 rounded-full font-normal hover:bg-tone/15', !save.onOpen && 'mr-1.5')}>About</Button>
       )}
+      {save.onOpen && <ChevronRight className="mr-4 h-4 w-4 shrink-0" aria-hidden="true" />}
       {action && <Button variant="ghost" size="sm" className={cn('mr-2 shrink-0 rounded-full', action.danger && 'text-status-danger hover:text-status-danger')} aria-label={`${action.label}: ${save.name}`} onClick={action.onPress}>{action.label}</Button>}
     </li>
   );

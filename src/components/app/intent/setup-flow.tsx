@@ -192,6 +192,10 @@ export interface SetupFlowProps {
   /** Native file browse (Tauri mode only) */
   onBrowse?: () => void;
   onDeleteProfile: (path: string, displayName: string) => void;
+  /** Asks first, as for a save on this computer. */
+  onDeleteCloudSave?: (backupId: string, name: string) => void;
+  /** Opens the folder with the file. */
+  onShowFile?: (path: string) => void;
   // Apply flow props
   isRunning: boolean;
   setupProgress: { message: string; detail?: string } | null;
@@ -340,6 +344,8 @@ export function SetupFlow({
   profileImportActive = false,
   onBrowse,
   onDeleteProfile,
+  onDeleteCloudSave,
+  onShowFile,
   isRunning,
   setupProgress,
   waitsFor,
@@ -387,7 +393,7 @@ export function SetupFlow({
   const [isEndingLook, setIsEndingLook] = useState(false);
   // The dialog about the save. It stays open when the look ends.
   /** The save whose card is open, and the button that opened it. */
-  const [aboutOf, setAboutOf] = useState<{ profile: DiscoveredProfile; button: HTMLElement } | null>(null);
+  const [aboutOf, setAboutOf] = useState<{ of: DiscoveredProfile | BackupListItem; button: HTMLElement } | null>(null);
   const [arrived, setArrived] = useState<DiscoveredProfile | null>(null);
   // The last look: what is on screen, and the lists that the engine had for it.
   const [look, setLook] = useState<Look<PreviewResult> | null>(null);
@@ -1012,7 +1018,23 @@ export function SetupFlow({
           : covers ? showResultAgain : handleBackToProfiles;
 
   /** What a save is, and what a person can do with the file itself. */
-  const aboutSave = ({ profile, button }: NonNullable<typeof aboutOf>) => {
+  const aboutSave = ({ of, button }: NonNullable<typeof aboutOf>) => {
+    const service = hostedBackupProviderKind === 'endstate-cloud' ? 'Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Self-hosted backup' : 'Online backup';
+    if (!('path' in of)) {
+      const title = plainName(of.name) || of.id;
+      const count = of.profile?.appCount;
+      return (
+        <AboutSave
+          name={title}
+          cloud={{ where: service, savedAt: of.updatedAt, holds: typeof count === 'number' ? appCount(count) : undefined }}
+          anchor={() => button}
+          open
+          onClose={() => setAboutOf(null)}
+          actions={onDeleteCloudSave ? [{ id: 'delete', label: 'Delete it', onPress: () => onDeleteCloudSave(of.id, title) }] : []}
+        />
+      );
+    }
+    const profile = of;
     const { path, displayName, name } = profile;
     const online = cloudStorageKnown ? cloudBackupIndex?.get(profileKeyFor(profile)) : undefined;
     const canCopy = hostedBackupSignedIn && cloudStorageKnown && !online && !!onPushProfileToCloud && (hostedBackupProviderKind === 'self-hosted' || hostedBackupSubscriptionStatus === 'active');
@@ -1027,8 +1049,9 @@ export function SetupFlow({
         open
         onClose={() => setAboutOf(null)}
         actions={[
-          ...(canCopy ? [{ id: 'push', label: hostedBackupProviderKind === 'endstate-cloud' ? 'Copy it to Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Copy it to your own service' : 'Copy it online', onPress: () => onPushProfileToCloud!(path, displayName || name) }] : []),
-          { id: 'delete', label: 'Delete it', danger: true, onPress: () => onDeleteProfile(path, displayName || name) },
+          ...(onShowFile ? [{ id: 'show', label: 'Show the file', onPress: () => onShowFile(path) }] : []),
+          ...(canCopy ? [{ id: 'push', label: hostedBackupProviderKind === 'endstate-cloud' ? 'Copy to Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Copy to your own service' : 'Copy it online', onPress: () => onPushProfileToCloud!(path, displayName || name) }] : []),
+          { id: 'delete', label: 'Delete it', onPress: () => onDeleteProfile(path, displayName || name) },
         ]}
       />
     );
@@ -1196,7 +1219,8 @@ export function SetupFlow({
           contentsOf={contentsOf}
           onSelect={handleSelectProfile}
           onDelete={onDeleteProfile}
-          onAbout={(profile, button) => setAboutOf({ profile, button })}
+          onAbout={(of, button) => setAboutOf({ of, button })}
+          onAboutCloud={(of, button) => setAboutOf({ of, button })}
           onFileDrop={onFileDrop}
           onUnsupportedFiles={onUnsupportedFiles}
           refusedFiles={refusedFiles}

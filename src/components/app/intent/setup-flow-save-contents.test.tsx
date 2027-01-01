@@ -55,7 +55,7 @@ describe('the list of saves', () => {
     expect(dialog).toHaveTextContent(desk.path);
     await userEvent.keyboard('{Escape}');
     expect(within(card('desk.endstate')).getByRole('button', { name: 'About desk' })).toHaveFocus();
-    await aboutSave('desk.endstate', 'Copy it to Endstate Cloud');
+    await aboutSave('desk.endstate', 'Copy to Endstate Cloud');
     expect(onPushProfileToCloud).toHaveBeenCalledWith(desk.path, desk.name);
     await aboutSave('laptop.endstate', 'Delete it');
     expect(at.onDeleteProfile).toHaveBeenCalledWith(laptop.path, laptop.name);

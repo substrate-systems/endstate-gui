@@ -84,7 +84,8 @@ import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artif
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
 import { loadRunSummaries, runCountLabel, runKindLabel, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, RunSummaryKeeper, type SavedRuns } from './lib/run-artifacts';
 import { FactLine } from './components/app/board/fact-line';
-import { SideButton } from './components/app/board/parts';
+import { GoButton, SideButton } from './components/app/board/parts';
+import { Question } from './components/app/board/question';
 import { AppShell } from './components/layout/app-shell';
 import { CommandPalette } from './components/layout/command-palette';
 import { PageHeader } from './components/app/page-header';
@@ -157,7 +158,7 @@ import {
   PROFILE_DIALOG_EXTENSIONS,
   isBundlePath,
 } from './lib/profile-extensions';
-import { backupStatus, backupList, backupPull, backupPush, backupLogout, BackupCommandError } from './lib/backup-bridge';
+import { backupDelete, backupStatus, backupList, backupPull, backupPush, backupLogout, BackupCommandError } from './lib/backup-bridge';
 import { friendlyBackupError } from './lib/backup-errors';
 import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
@@ -695,6 +696,8 @@ function AppContent() {
   const [showDeleteProfileModal, setShowDeleteProfileModal] = useState(false);
   const [deleteProfilePath, setDeleteProfilePath] = useState('');
   const [deleteProfileName, setDeleteProfileName] = useState('');
+  /** The save to delete is this one online, and not a file. */
+  const [deleteCloudId, setDeleteCloudId] = useState<string | null>(null);
   
   
   // Saved runs for the Reports page; 'unreadable' when the Runs folder could not be read.
@@ -1409,6 +1412,21 @@ function AppContent() {
     setPendingSuggestedName('');
   };
 
+
+  /** Without the id of a save that is gone, a later copy makes a new one and does not go to the old one. */
+  const forgetCloudSave = (backupId: string) => updateSettings((current) => ({ profileBackupIds: pruneProfileBackupIds(current.profileBackupIds, backupId) }));
+  const handleDeleteCloudSave = async (backupId: string) => {
+    setShowDeleteProfileModal(false);
+    try {
+      await backupDelete(settings, { backupId });
+      forgetCloudSave(backupId);
+    } catch (err) {
+      const said = err instanceof BackupCommandError ? friendlyBackupError(err, { providerKind: backupProviderKind }).headline : backendErrorMessage(err);
+      showToast(`Couldn't delete ${quotedName(deleteProfileName)}: ${said}`, 'error', { id: 'profile-delete' });
+    }
+    // Also after a failure: the save can be gone all the same.
+    void cloudBackupIndex.refresh();
+  };
 
   const handleDeleteProfile = async () => {
     if (!deleteProfilePath) return;
@@ -3421,7 +3439,10 @@ function AppContent() {
               onSaysRefused={onSaysRefused}
               profileImportActive={isProfileImporting}
               onBrowse={isTauriRuntime() ? handleBrowseFiles : undefined}
+              onDeleteCloudSave={(backupId, name) => { setDeleteCloudId(backupId); setDeleteProfileName(name); setShowDeleteProfileModal(true); }}
+              onShowFile={isTauriRuntime() ? (path) => void openFolder(path.replace(/[\\/][^\\/]+$/, '')) : undefined}
               onDeleteProfile={(path: string, displayName: string) => {
+                setDeleteCloudId(null);
                 setDeleteProfilePath(path);
                 setDeleteProfileName(displayName);
                 setShowDeleteProfileModal(true);
@@ -3766,14 +3787,7 @@ function AppContent() {
               initialStatus={backupStatusData}
               initialBackups={backupListData}
               renameSupported={renameSupported}
-              onBackupDeleted={(backupId) => {
-                // Drop the local id-mapping for a deleted backup so a later
-                // "Back up to cloud" creates a fresh one instead of pushing to
-                // a dead --backup-id.
-                updateSettings((current) => ({
-                  profileBackupIds: pruneProfileBackupIds(current.profileBackupIds, backupId),
-                }));
-              }}
+              onBackupDeleted={forgetCloudSave}
               onRestored={(writtenTo, backupId, isWhole) => void linkRestored(writtenTo, backupId, isWhole)}
               isReauthOpen={() => reauthOpenRef.current}
               onAuthLost={() => {
@@ -4441,26 +4455,10 @@ function AppContent() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Profile Confirmation Modal */}
-      <Dialog open={showDeleteProfileModal} onOpenChange={setShowDeleteProfileModal}>
-        <DialogContent data-testid="delete-profile-modal" role="alertdialog">
-          <DialogHeader>
-            <DialogTitle>Delete this save</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete <strong>{quotedName(deleteProfileName)}</strong>?
-              This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="secondary" onClick={() => setShowDeleteProfileModal(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={handleDeleteProfile}>
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Question open={showDeleteProfileModal} onClose={() => setShowDeleteProfileModal(false)} title={`Delete ${deleteProfileName}?`} text="You cannot get it back." className="tone-setup">
+        <GoButton onClick={() => setShowDeleteProfileModal(false)}>Keep it</GoButton>
+        <SideButton onClick={() => void (deleteCloudId ? handleDeleteCloudSave(deleteCloudId) : handleDeleteProfile())}>Delete it</SideButton>
+      </Question>
 
       {/* Log Viewer Modal */}
       <LogViewerModal

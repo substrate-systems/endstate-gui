@@ -45,9 +45,9 @@ const inGroup = async (dialog: HTMLElement, title: RegExp) => {
 describe('what a save is', () => {
   it('says when it was made, what it holds and where it is', async () => {
     const dialog = await about(dataOf());
-    expect(dialog).toHaveTextContent('Saved18 July 2026');
-    expect(dialog).toHaveTextContent('Holds2 apps, the settings of 2 apps, 1 Windows setting');
-    expect(dialog).toHaveTextContent('FileC:\\Setups\\desk.endstate');
+    expect(dialog).toHaveTextContent(/Saved 18 Jul.*, \d\d:\d\d/);
+    expect(dialog).toHaveTextContent('In it2 apps, the settings of 2 apps, 1 Windows setting');
+    expect(dialog).toHaveTextContent('WhereC:\\Setups\\desk.endstate');
   });
 
   it('keeps settings of the system apart, and says of the others when their app is not known', async () => {
@@ -71,7 +71,7 @@ describe('what a save is', () => {
   });
 
   it('says that a file has no date', async () => {
-    expect(await about(dataOf({ profile: { ...dataOf().profile, capturedAt: null } }))).toHaveTextContent('SavedThe file does not say when');
+    expect(await about(dataOf({ profile: { ...dataOf().profile, capturedAt: null } }))).toHaveTextContent('The file does not say when');
   });
 
   it('says that something can be missing only when the engine could not read all of it', async () => {
@@ -94,8 +94,8 @@ describe('what a save is', () => {
 
   it('says nothing of what a file holds that nobody read, and still offers what a person can do with it', async () => {
     const onPress = vi.fn();
-    const dialog = await about(null, { actions: [{ id: 'delete', label: 'Delete it', danger: true, onPress }] });
-    expect(dialog).toHaveTextContent('HoldsNot known');
+    const dialog = await about(null, { actions: [{ id: 'delete', label: 'Delete it', onPress }] });
+    expect(dialog).toHaveTextContent('In itNot known');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete it' }));
     expect(onPress).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -568,7 +568,7 @@ has every group with its words.
   and the steps. When no app waits, or the engine named none before it stopped, its reason and what helps stand in the
   line below the title too.
 - **The button “About” in the row of a save** opens a card beside it: when the file was made, what it holds, its place,
-  and what a person can do with it: “Copy it to Endstate Cloud”, “Delete it”. The page of the setup has no such button,
+  and what a person can do with it: “Show the file”, “Copy to Endstate Cloud”, “Delete it”. A save that is only online has the card too, with “Delete it”. “Delete it” asks first: “Delete example-save?”, “You cannot get it back.”, with “Keep it” and “Delete it”. The page of the setup has no such button,
   because it is about the computer and not about the file.
 - **What a person can turn on stands in a box below the counts:** “Bring back the settings of 39 apps”, “Off until you
   turn it on”. When it is on, the box says that yours are kept for undo and from what day the settings are, and the line
