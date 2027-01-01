@@ -5,6 +5,7 @@
  */
 
 import type { CaptureWarning } from '@/types';
+import { countAdditions, isExtension } from './additions';
 import { keptOf, toName, wants, type Piece, type Table, type TableRow, type Thing } from './save-choices';
 import { causeSaid, personSentences } from './engine-sentence';
 import { knowsWarning, warningWords } from './engine-warnings';
@@ -64,6 +65,8 @@ export interface KnownRow extends TableRow {
   word: string;
   /** How much of them there is: in the file, or left out of it. Empty when the engine counts nothing. */
   amount: string;
+  /** "3 extensions", of an editor. Empty without any. */
+  extensions: string;
   /** The state in a few words, for the tile and the list. */
   note: string;
   /** Whether the person can leave it out or bring it back. */
@@ -156,7 +159,7 @@ const isOfLogin = ({ text, warning }: Note): boolean =>
 export const loginKind = ({ text, warning }: Note): 'found' | 'earlier' | 'unchecked' =>
   warning?.code === 'earlier_settings_kept' ? 'earlier' : /\baddress(?:es)? with a login\b/.test(text) ? 'found' : 'unchecked';
 const NOT_WHOLE = new Set([
-  'historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', UNREAD_APP, 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP,
+  'historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', 'additions_unread', 'additions_limit', UNREAD_APP, 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP,
   'settings_not_saved', 'settings_path_unavailable', 'settings_path_unreadable', 'settings_path_unsafe', 'settings_content_unsupported', 'config_secret_scope_conflict',
 ]);
 
@@ -302,6 +305,16 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
   const piecesOf = new Map<string, Piece[]>();
   for (const piece of table.pieces) for (const key of piece.by) piecesOf.set(key, [...(piecesOf.get(key) ?? []), piece]);
 
+  // Before the save the engine was not told yet what stays out, so what belongs to an app that the person left out goes here.
+  const additions = (answer.additions ?? []).filter(({ app }) => {
+    const owners = app && !file ? table.rows.filter((row) => row.kind === 'app' && row.modules.includes(app)) : [];
+    return owners.length === 0 || owners.some((row) => row.on);
+  });
+  const extensionsOf = (row: TableRow) => {
+    const its = additions.filter((one) => isExtension(one) && !!one.app && row.modules.includes(one.app));
+    return its.length > 0 ? countAdditions(its) : '';
+  };
+
   const byName = (a: { key: string }, b: { key: string }) => labels.get(a.key)!.localeCompare(labels.get(b.key)!, undefined, { sensitivity: 'base', numeric: true });
   const rows = [...table.rows].sort(byName).map((row): KnownRow => {
     const isApp = row.kind === 'app';
@@ -368,6 +381,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     return {
       ...row, name, letters: row.letters ?? row.name, state, settings: about.state, word,
       amount: isOut ? amountOf(row.kind, its.filter((piece) => piece.had?.held === 'yes'), (piece) => piece.had!.files) : amountOf(row.kind, mine.filter((piece) => piece.held === 'yes'), (piece) => piece.files),
+      extensions: isApp && state === 'in' ? extensionsOf(row) : '',
       note: noteOf(row.kind, state, about, isSome), isSome, shared: sharedWith(row, table.rows, look, labels),
       // What is left out can come back, also when it could not be read now.
       leavable: isApp || had || !row.on,
@@ -426,7 +440,9 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
   // Every app is in it, and some came without their settings for good. Then the title says just that.
   const lacks = untold.every((loss) => rowOf(loss)?.settings === 'missing') && `Saved, but ${untold.length} ${untold.length === 1 ? 'app' : 'apps'} without settings`;
   const title = isCut ? 'Saved, but not everything' : untold.length > 0 ? lacks || 'Saved, but not everything' : unsure.length > 0 ? 'Saved, but not everything is known' : 'Saved';
-  const contents = contentsOf(counts, answer.packages);
+  const held = contentsOf(counts, answer.packages);
+  const added = additions.length > 0 ? countAdditions(additions) : '';
+  const contents = held ?? (added || null);
   const ofApps = [
     ...(counts.apps > 0 && counts.withSettings > 0 ? [`${counts.withSettings} with settings`] : []),
     ...(counts.apps > 0 ? packageCountPhrases(answer.packages) : []),
@@ -434,11 +450,12 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
 
   return {
     rows, counts, packages: answer.packages, labels,
-    contents, inBox: [contents, ...ofApps].filter(Boolean).join(', '),
+    contents, inBox: [contents, ...ofApps].filter(Boolean).join(', ') + (held && added && ` and ${added}`),
     besides: [
       ...ofApps,
       ...(counts.apps > 0 && system > 0 ? [`${system} system ${system === 1 ? 'setting' : 'settings'}`] : []),
       ...(counts.apps > 0 && counts.settingsOnly > 0 ? [`${counts.settingsOnly} settings only`] : []),
+      ...(held && added ? [added] : []),
     ],
     missing, missingWords: wordsFor(missing, rows), stays, gone, lost, leftOut: leftOutNames, stillIn,
     unreadWords: answer.unread.length > 0 ? `Endstate couldn't read ${joinPhrases([...answer.unread])}` : null,

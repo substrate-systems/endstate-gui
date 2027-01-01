@@ -152,6 +152,15 @@ const WORDS: Record<string, Words> = {
   profile_path_unavailable: 'Endstate could not make the commands of these apps ready for a terminal.',
   user_bin_not_on_path: 'A terminal does not find the commands of these apps yet. Add the folder ~/.local/bin to your PATH.',
 
+  // Extensions of editors and command-line tools.
+  additions_unread: ({ message }, name) => (name ? `Endstate could not read all extensions or tools of ${name}.` : plainSentences(message) || 'Endstate could not read a list of extensions or tools.'),
+  additions_gone: said('A folder in which an earlier save found extensions or tools is gone, so they are not in the save.'),
+  additions_not_carried: 'Some extensions and tools are not in the save: those of other profiles of an editor, of pnpm, Yarn and Bun, and what you added to a tool itself.',
+  additions_refused: 'Some extensions or tools have a name that Endstate does not know how to read, so they are not in the save.',
+  additions_limit: 'You have more extensions and tools than a save holds, so some are not in it.',
+  additions_shop_asked: 'Endstate asked the public shops of npm and Python for some names of tools.',
+  additions_are_programs: 'Extensions and tools come from their makers, and can do whatever you can do on this computer.',
+
   // A save.
   settings_catalog_unavailable: NO_CATALOGUE,
   winget_source_unavailable: 'Endstate could not read the apps of Winget.',

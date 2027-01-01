@@ -3,7 +3,7 @@
  * only reads. `save-choices.ts` says what is in the save, and `save-known.ts` says it in words.
  */
 
-import type { CaptureConfigModule, CapturedApp, CaptureWarning, EndstateCaptureData } from '@/types';
+import type { CaptureConfigModule, CapturedApp, CaptureWarning, EndstateCaptureData, SavedAddition } from '@/types';
 import { descriptionOf, lookOf } from './app-look';
 import { isPart } from './app-part';
 import { iconOf, iconSeen } from './known-apps';
@@ -15,7 +15,7 @@ import type { SourceInventoryCounts } from './source-inventory';
 import { sourceName } from './source-names';
 import { ownEntry } from './own-entry';
 
-export type SaveAnswer = Pick<EndstateCaptureData, 'appsIncluded' | 'configModules' | 'configsCaptureErrors' | 'modulesWithoutApp' | 'sourceInventoryCounts' | 'warnings' | 'discovery'>;
+export type SaveAnswer = Pick<EndstateCaptureData, 'appsIncluded' | 'configModules' | 'configsCaptureErrors' | 'modulesWithoutApp' | 'sourceInventoryCounts' | 'warnings' | 'discovery' | 'additions'>;
 
 /** `settings-only`: settings of an app, and the engine does not say of which. */
 export type SaveRowKind = 'app' | 'settings-only' | Exclude<SettingsKind, 'app'>;
@@ -77,6 +77,8 @@ export interface Look {
   /** Modules whose preferences left the save with a left-out app. */
   leftAlong: ReadonlySet<string>;
   packages: SourceInventoryCounts;
+  /** The extensions of editors and the command-line tools. Absent from an older engine. */
+  additions?: readonly SavedAddition[];
   /** The warnings that are not about the settings of one module. */
   warnings: readonly CaptureWarning[];
   /** The engine's own words about settings that it failed to save. They are for the details alone. */
@@ -300,6 +302,7 @@ export function readAnswer(answer: SaveAnswer): Look {
     rows, modules, here,
     leftAlong: new Set(others.filter((warning) => warning.code === 'excluded_preferences_left_out').map((warning) => warning.moduleId ?? '')),
     packages: Object.fromEntries(Object.entries(answer.sourceInventoryCounts ?? {}).filter(([, count]) => count > 0)),
+    additions: answer.additions,
     warnings: others,
     problems: [...new Set((answer.configsCaptureErrors ?? []).map(oneLine).filter(Boolean))],
     read: new Set(sources.filter((source) => source.state === 'succeeded').map((source) => source.id)),
