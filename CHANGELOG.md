@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.26.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.25.0...gui-v3.26.0) (2027-01-01)
+
+
+### Features
+
+* **app:** follow the corrected design, lead on when something goes wrong, and say more about a Mac ([#323](https://github.com/substrate-systems/endstate-gui/issues/323)) ([a8db8c6](https://github.com/substrate-systems/endstate-gui/commit/a8db8c666341bc4f3c7caf34b0e4e1d11bd826a6))
+
 ## [3.25.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.24.0...gui-v3.25.0) (2027-01-01)
 
 
