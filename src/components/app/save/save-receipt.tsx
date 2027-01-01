@@ -190,6 +190,10 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
   const unsure = [...known.unsure, ...known.notes.filter(isLack)];
   // A small window has room for one, so that the last lines are not cut.
   const inSight = useRoom().small ? 1 : ROWS_IN_SIGHT;
+  // With the logins on the page all buttons share one row, so that the last lines stay in sight.
+  const isFull = logins.length > 0;
+  const isDoneLow = !!onShowFile && !isFull && (again.length > 0 || !!copyTo);
+  const another = <LowButton onClick={onSaveAnother}>Save another copy</LowButton>;
 
   return (
     <div data-testid="save-receipt">
@@ -231,13 +235,14 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
       <StepButtons
         low={<>
           <MoreForYou things={again.slice(inSight)} title="Apps without all of their settings" tone="tone-save" />
-          <LowButton onClick={onSaveAnother}>Save another copy</LowButton>
-          {onShowFile && again.length > 0 && <LowButton onClick={onDone}>Done</LowButton>}
+          {!isFull && another}
+          {isDoneLow && <LowButton onClick={onDone}>Done</LowButton>}
         </>}
       >
         {onShowFile ? <GoButton onClick={onShowFile}>Show the file</GoButton> : <GoButton onClick={onDone}>Done</GoButton>}
         {copyTo && <SideButton onClick={copyTo.onCopy}>Copy to {copyTo.name}</SideButton>}
-        {onShowFile && again.length === 0 && <SideButton onClick={onDone}>Done</SideButton>}
+        {onShowFile && !isDoneLow && <SideButton onClick={onDone}>Done</SideButton>}
+        {isFull && another}
       </StepButtons>
       {/* Above the empty edge of the buttons, which covers what goes under them. */}
       <div className="relative z-10 mt-2 space-y-1.5 text-balance text-center text-[13px] leading-snug text-muted-foreground lg:mt-3">
