@@ -438,7 +438,7 @@ The screen SHALL hold a name for the file and a place: the folder of Endstate, a
 
 ### Requirement: The receipt says what was saved
 
-After a save, the page SHALL show the name and folder of the file, and its numbers of apps and settings. An app whose settings another try can bring SHALL have a row with its reason. Any other loss SHALL be there and in the title. What is left out, what stays by a rule and the notes SHALL be behind one button. A note about a login that is or can be in the file SHALL be open. The receipt SHALL name a thing once and SHALL NOT say that a file holds no passwords. Only the title "Saved" SHALL have the tick.
+After a save, the page SHALL show the name and folder of the file, and its numbers of apps and settings. An app whose settings another try can get SHALL have a row with its reason. Any other loss SHALL be there and in the title. Omissions, what stays by a rule and the notes SHALL be behind one button. A note about a login that is or can be in the file SHALL be open. The receipt SHALL name a thing once and SHALL NOT say that a file holds no passwords. Only the title "Saved" SHALL have the tick.
 
 #### Scenario: Settings are missing
 - **GIVEN** the engine did not save the settings of an app
