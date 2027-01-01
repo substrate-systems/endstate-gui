@@ -323,7 +323,7 @@ find it:
 `command_failed`, `computer_unknown`, `conflicting_handlers`,
 `duplicate_settings`, `endstate_itself`, `eval_failed`, `file_names_other_system`,
 `handler_overridden`, `handler_unavailable`, `held_by_package_manager`, `held_in_save`, `insecure`,
-`kept`,
+`kept`, `list_not_refreshed`, `needs_app_permission`,
 `installer_closed`, `installer_running`, `invalid_setting`,
 `inventory_incomplete`, `lock_unavailable`, `needs_answer`, `network`,
 `new_version_unknown`, `no_restore`, `no_version`, `not_available`, `not_installed`, `not_readable`, `not_started`, `not_supported`, `older_save`,
