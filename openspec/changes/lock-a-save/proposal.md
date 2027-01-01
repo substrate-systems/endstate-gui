@@ -10,13 +10,15 @@ A save holds app settings, and a person carries it on a stick or sends it by mai
 - A file with a password opens into a folder of its own in the local data of the app. That folder goes when the person leaves the save, and at the next start at the latest. After a setup began it stays until the person removes it, because apps can link to files in it.
 - The checks of a new password, the reason to suggest one, and each way in which the work can fail are one model for the screens.
 
-**Not in this change:** the screens, which follow from a design. Until the screen that asks for a password is there, a file with one shows a line that says so.
+- A file with a password opens the page that asks for it. That page says whether the password, the file, the memory or the disk is the reason when the save does not open.
+- Each result of a setup from such a save names the readable copy, and so do the settings, until the person removes it.
 
 ## Capabilities
 
 ### New Capabilities
 
 - `locked-save`: a save with a password, from the capture to the setup.
+- `open-a-locked-save`: the question for the password, and the readable copy after a setup.
 
 ## Impact
 

@@ -9,8 +9,8 @@
 ## 2. Screens
 
 - [ ] 2.1 The choice of a password on the page of a save, with the words before and after.
-- [ ] 2.2 The question for the password of a file, in place of the line that says that the app cannot ask yet.
-- [ ] 2.3 The line about a readable copy after a setup, with the button that removes it.
+- [x] 2.2 The question for the password of a file, in place of the line that says that the app cannot ask yet.
+- [x] 2.3 The line about a readable copy after a setup, with the button that removes it.
 
 ## 3. Proof
 
