@@ -6,7 +6,7 @@ import type { AppEvent } from '@/lib/apply-utils';
 import { byName } from '@/lib/by-name';
 import { iconOf } from '@/lib/known-apps';
 import type { SaveContents } from '@/lib/save-contents';
-import { settingsKind } from '@/lib/settings-kind';
+import { appModuleKey, settingsKind } from '@/lib/settings-kind';
 import { plainName } from '@/lib/setup-text';
 import type { BoardItem } from '../board/item';
 import { Legend, StepButtons } from '../board/parts';
@@ -20,14 +20,14 @@ import { isFinished, NowCard, runItem, type RunRow } from './setup-progress';
 const lower = (text: string) => text.toLowerCase();
 
 /** What the save calls the settings of an app that it does not have. The engine makes an app of most of them. */
-const groupsOf = ({ data }: SaveContents): Array<{ key: string; name: string }> => data.settingsApps
+const groupsOf = ({ data }: SaveContents): Array<{ key: string; name: string; refs: readonly string[] }> => data.settingsApps
   .filter(({ associationStatus, moduleIds }) => associationStatus === 'not_in_profile' && moduleIds.some((id) => settingsKind(id) === 'app'))
-  .map(({ id, displayName, moduleIds }) => ({ key: id, name: plainName(displayName, moduleIds[0]) }));
+  .map(({ id, displayName, moduleIds, packageRefs }) => ({ key: id, name: plainName(displayName, moduleIds[0]), refs: [...packageRefs, ...moduleIds.map(appModuleKey)] }));
 
 /**
  * The apps of the save. Each is dim until the engine said something about it. Without the save there are only those of
- * the engine. The engine also looks for the apps that the save has only settings of, so these stand here from the
- * start, and count as soon as it names them.
+ * the engine. Settings whose app is not in the save stand after all apps and are none. The engine says which those are,
+ * and it looks for their apps too, so they stand here from the start.
  */
 function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[]): { items: BoardItem[]; total: number } {
   const apps = events.filter(({ kind }) => !kind || kind === 'app');
@@ -47,10 +47,10 @@ function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[
   const items = contents.apps
     .map(({ key, name, icon, refs, part }): BoardItem & { part: boolean } => ({ part: !!part, key, name, icon, spoken: name, look: lookOf([key, name, ...refs]) }));
   const groups = groupsOf(contents)
-    .map(({ key, name }): BoardItem & { part: boolean } => ({ part: false, key, name, icon: iconOf({ refs: [], name }), spoken: name, look: lookOf([name]) }));
+    .map(({ key, name, refs }): BoardItem => ({ key, name, icon: iconOf({ refs, name }), spoken: `${name}, settings only`, look: lookOf(refs) }));
   return {
-    items: [...items, ...groups].sort((a, b) => Number(a.part) - Number(b.part) || byName(a, b)),
-    total: items.length + groups.filter(({ look }) => look !== 'wait').length,
+    items: [...items.sort((a, b) => Number(a.part) - Number(b.part) || byName(a, b)), ...groups.sort(byName)],
+    total: items.length,
   };
 }
 

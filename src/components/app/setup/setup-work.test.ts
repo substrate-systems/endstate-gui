@@ -1,3 +1,5 @@
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AppEvent } from '@/lib/apply-utils';
 import { contentsOf } from '@/lib/save-contents';
@@ -26,6 +28,16 @@ describe('the board while Endstate looks at this computer', () => {
     expect(start).toHaveLength(SAVED + only.length);
     expect(start.every((item) => item.look === 'wait')).toBe(true);
     expect(look([...names, ...only].map(named)).map(({ key }) => key)).toEqual(start.map(({ key }) => key));
+  });
+
+  it('has settings whose app is not in the save after all apps, and counts them as none', () => {
+    expect(look([]).slice(-only.length).map(({ name, spoken }) => [name, spoken])).toEqual(only.map((name) => [name, `${name}, settings only`]));
+    const { below } = lookingWork({ sub: '', contents, events: only.map(named) });
+    expect(renderToStaticMarkup(below as ReactElement)).toContain(`data-label="Install ${SAVED} apps"`);
+  });
+
+  it('knows settings by what the engine calls them, and not by a name that another app has too', () => {
+    expect(bright([{ ...named('Key Map'), app: 'another-key-map' }])).toEqual([]);
   });
 
   it('lights up only what the engine named, and gives the newest one the ring', () => {

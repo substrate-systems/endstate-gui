@@ -118,6 +118,10 @@ export function AboutSave({ name, path, lockedFrom, cloud, contents, onReadPacka
   const inventory = (read && read.path === path && read.packages) || inventoryOf(data?.sourceInventory) || {};
   const settings = (data?.settingsApps ?? []).map((row) => ({ row, kind: kindOf(row) }));
   const ofKind = (kind: SettingsKind) => settings.filter((one) => one.kind === kind).map(({ row }) => ({ key: row.id, name: row.displayName, note: kind === 'app' ? noteOf(row) : undefined }));
+  // The engine says whose the settings are. An app has one row, with its own name, also when the engine keeps its settings in parts or under another name.
+  const apps = new Map((data?.apps ?? []).map(({ id, displayName }) => [id, displayName]));
+  const ownerOf = (key: string) => { const { associationStatus, appId } = data!.settingsApps.find(({ id }) => id === key)!; return associationStatus === 'included' && appId !== null && apps.has(appId) ? appId : null; };
+  const ofApps = [...new Map(ofKind('app').map((one) => { const owner = ownerOf(one.key); return [owner ?? one.key, owner === null ? one : { ...one, name: apps.get(owner)! }]; })).values()];
   const holds = data && [
     appCount(data.apps.length),
     data.summary.verifiedSettingsAppCount > 0 && `the settings of ${appCount(data.summary.verifiedSettingsAppCount)}`,
@@ -149,7 +153,7 @@ export function AboutSave({ name, path, lockedFrom, cloud, contents, onReadPacka
       {data?.warnings.some(({ impact }) => impact === 'inventory_incomplete') && <p role="status" className="text-[14px] text-status-warning">Endstate could not read everything in this file, so something can be missing here</p>}
       {data && (
         <div>
-          <Group title="Settings of apps" rows={ofKind('app')} />
+          <Group title="Settings of apps" rows={ofApps} />
           {NON_APP_SETTINGS_KINDS.map((kind) => <Group key={kind} title={SETTINGS_GROUP_COPY[kind].heading} rows={ofKind(kind)} />)}
           {Object.entries(inventory).map(([manager, names]) => <Group key={manager} title={`${sourceName(manager)} packages`} rows={names.map((one, i) => ({ key: `${one} ${i}`, name: plainName(one) }))} />)}
           <Technical data={data} />

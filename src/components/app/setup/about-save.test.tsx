@@ -56,6 +56,12 @@ describe('what a save is', () => {
     expect(await inGroup(dialog, /^Windows settings/)).toEqual(['Theme']);
   });
 
+  it('has one row for an app with settings, by the name of the app, also when the engine keeps them in parts under other names', async () => {
+    const its = { ownerId: 'app:Sketch', appId: 'app:Sketch' };
+    const dialog = await about(dataOf({ settingsApps: [setting('Sketchbook Files', its), setting('Brushes', its), setting('Notes Files', { associationStatus: 'not_in_profile', appIncluded: false })] }));
+    expect(await inGroup(dialog, /^Settings of apps, 2$/)).toEqual(['Sketch', 'Notes FilesIts app is not in this save']);
+  });
+
   it.each([
     ['that the engine names', { sourceInventory: { brew: ['example-tool'] } }, undefined, ['example-tool']],
     ['that the app read in a plain file first', { sourceInventory: { brew: ['example-tool'] } }, { brew: ['read-one', 'read-two'] }, ['read-one', 'read-two']],

@@ -58,16 +58,15 @@ export function findIn(contents: SaveContents | undefined): (refs: ReadonlyArray
   };
 }
 
-/** Whether the save has settings of an app. The settings of an app that is not in its list count when they name the app. */
+/** Whether the save has settings of an app. Those of an app that is not in its list count when the engine names a package of it. */
 export function settingsIn(contents: SaveContents): (app: { ref: string; name: string }) => boolean {
   const find = findIn(contents);
   const held = contents.data.settingsApps.filter(({ capturedEntryCount }) => capturedEntryCount > 0);
   const ofApps = new Set(held.map(({ appId }) => appId));
-  const alone = findIn({ ...contents, apps: held.filter(({ associationStatus }) => associationStatus === 'not_in_profile')
-    .map(({ id, displayName, packageRefs }) => ({ key: id, name: displayName, refs: packageRefs })) });
+  const alone = new Set(held.filter(({ associationStatus }) => associationStatus === 'not_in_profile').flatMap(({ packageRefs }) => packageRefs.map((ref) => ref.toLowerCase())));
   return ({ ref, name }) => {
     const app = find([ref], name);
-    return (!!app && ofApps.has(app.key)) || !!alone([ref], name);
+    return (!!app && ofApps.has(app.key)) || alone.has(ref.toLowerCase());
   };
 }
 
