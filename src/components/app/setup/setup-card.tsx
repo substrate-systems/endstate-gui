@@ -11,6 +11,9 @@ import { boardItem, replacementText, TAKE_BACK, tickLabel, type SetupLine, type 
 import { optionTitle, SetupOptions } from './setup-option';
 import { WithCommands } from './with-commands';
 
+/** Something of an app that the person can leave out while the app comes. */
+export interface CardSwitch { label: string; on: boolean; onChange: (on: boolean) => void }
+
 interface SetupCardProps {
   row: SetupRow;
   busy?: boolean;
@@ -19,14 +22,14 @@ interface SetupCardProps {
   onOpenLink?: (link: string) => void;
   /** Another look at the computer. */
   onCheckAgain?: () => void;
-  /** Whether its settings come, when the person can choose it here. */
-  bring?: { on: boolean; onChange: (on: boolean) => void };
+  /** Whether its settings and its extensions come, when the person can choose it here. */
+  bring?: readonly CardSwitch[];
   anchor: () => HTMLElement | null;
   onClose: () => void;
 }
 
 /** One app beside its tile: what the setup does with it, where it comes from, and what the person can choose. */
-export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, onCheckAgain, bring, anchor, onClose }: SetupCardProps) {
+export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, onCheckAgain, bring = [], anchor, onClose }: SetupCardProps) {
   const item = boardItem(row);
   // The lists have the name of the package. A person asks where the app comes from.
   const sources = row.lines.filter(({ label }) => label === 'Source');
@@ -81,12 +84,12 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, onCheckAgai
           <Switch checked={row.ticked} aria-disabled={busy || undefined} onCheckedChange={(on) => onTick(row, on)} className="aria-disabled:opacity-50 data-[state=checked]:bg-tone-solid" />
         </label>
       )}
-      {bring && row.ticked !== false && (
-        <label className="mt-3 flex cursor-pointer items-center justify-between gap-4 text-[15px] font-medium">
-          Bring its settings
-          <Switch checked={bring.on} aria-disabled={busy || undefined} onCheckedChange={(on) => { if (!busy) bring.onChange(on); }} className="aria-disabled:opacity-50 data-[state=checked]:bg-tone-solid" />
+      {row.ticked !== false && bring.map(({ label, on, onChange }) => (
+        <label key={label} className="mt-3 flex cursor-pointer items-center justify-between gap-4 text-[15px] font-medium">
+          {label}
+          <Switch checked={on} aria-disabled={busy || undefined} onCheckedChange={(next) => { if (!busy) onChange(next); }} className="aria-disabled:opacity-50 data-[state=checked]:bg-tone-solid" />
         </label>
-      )}
+      ))}
       {facts.length > 0 && (
         <dl className="mt-3.5 grid grid-cols-[114px_1fr] gap-x-3 gap-y-3 border-t border-border pt-4 text-[14px]">
           {facts.map((fact) => (

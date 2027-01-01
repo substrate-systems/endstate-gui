@@ -11,6 +11,7 @@ import { iconOf } from '@/lib/known-apps';
 import { descriptionOf, lookOf, type AppLook } from '@/lib/app-look';
 import { entriesOf, entriesOfApp, modulesOf, networkPlaceOf, sourcesOf, waitsForYes, THIS_APP_TEXT } from '@/lib/join-apps';
 import { isPlainSet } from '@/lib/plain-files';
+import { additionId, isExtension } from '@/lib/additions';
 import { appModuleKey } from '@/lib/settings-kind';
 import { waitsForSetup, type AppBox } from '@/lib/setup-choices';
 import type { SettingsLine, SetupAnswer, SetupScreen } from '@/lib/setup-look';
@@ -30,6 +31,8 @@ export interface AppRow extends SetupRow {
   /** What the engine calls the app of the file. A choice belongs to it. */
   sourceId?: string;
   also?: AppRow[];
+  /** The extensions of this editor, as `--install-added` calls them. */
+  extensions?: string[];
   /** It comes in place of another app and has the icon of that one, because Endstate knows none of its own. */
   hasOldIcon?: boolean;
 }
@@ -242,7 +245,7 @@ export interface AppRowsInput {
   screen: Pick<SetupScreen, 'blocks' | 'settings'>;
   /** What the one-time setup of a package manager does: this run asks for it, or it waits for the person. */
   setup: 'none' | 'asked' | 'waits';
-  answer: Pick<SetupAnswer, 'actions' | 'configModuleMap' | 'packageModuleMap' | 'savedApps'>;
+  answer: Pick<SetupAnswer, 'actions' | 'additions' | 'configModuleMap' | 'packageModuleMap' | 'savedApps'>;
   /** The saved choices, by source. Absent when this engine takes none, so there is nothing to choose. */
   matches?: DestinationChoices;
   /** What the save itself knows of an app, by its packages or its name. */
@@ -312,6 +315,9 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
     const canTick = home === 'look' || (home === 'here' ? !!box && (isOff || !box.startsTicked) : isOff || !question);
     const also = (row.carried ?? []).map((carried) => carriedRow(carried, group));
     const look = lookOfRow(row, name);
+    const itsIds = new Set(entriesOf(row).flatMap((entry) => [entry.id, ...modulesOf(entry, answer)]).map(appModuleKey));
+    const extensions = (answer.additions ?? []).filter((one) => isExtension(one) && !!one.app && itsIds.has(appModuleKey(one.app)));
+    const isHere = extensions.filter(({ status }) => status === 'present').length;
     return {
       key: count === 1 ? row.id : `${row.id} ${count}`,
       action: row, name, group, ...(place === group ? {} : { home: place }), box, sourceId: mapping?.sourceId, ...look,
@@ -324,6 +330,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
         ...(also.length > 0 ? [{ label: 'Comes with it', text: also.map(({ name: other }) => quotedName(other)).join(', ') }] : []),
         ...notes.filter((text) => !said.includes(text) && text.includes(': ')).map((text) => lineOf(text, waits && !/^(Package|Version): /.test(text))),
         ...systemLines(row, answer.actions ?? []),
+        ...(extensions.length > 0 ? [{ label: 'Extensions', text: `${extensions.length} in this save${!live && isHere > 0 ? `, ${isHere === extensions.length ? 'all' : isHere} here already` : ''}` }] : []),
         // The words of the row are plain. What the package manager says itself stands with the other facts.
         ...(row.status === 'failed' && message ? [{ label: 'Message', text: message }] : []),
       ],
@@ -338,6 +345,7 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
       ...(FROM_A_SOURCE.has(home) ? { source: sourcesOf(row).map(sourceName).join(' and ') || undefined } : {}),
       ...(isOnlyLookedFor(row) ? { looksFor: true } : {}),
       ...(also.length > 0 ? { also } : {}),
+      ...(extensions.length > 0 ? { extensions: extensions.map(additionId) } : {}),
     };
   };
   /** An app that comes with another one. Only a choice that the person made for it is left to change. */
