@@ -213,7 +213,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     expect(run).toHaveLength(1);
     expect(run[0][run[0].indexOf('--only') + 1].split(',').filter((id) => setupWith({}).apps.some((app) => app.id === id && app.status !== 'present'))).toHaveLength(Number(count));
 
-    await press(button(page, 'Undo'));
+    await press(button(page, 'Undo this setup'));
     await expect(heading(page, /Undo/)).toBeFocused();
     await press(page.getByTestId('step-buttons').getByRole('button', { name: /^Undo/ }));
     await expect(button(page, 'Done')).toBeVisible({ timeout: 15_000 });

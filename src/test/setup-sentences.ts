@@ -525,7 +525,7 @@ export const SENTENCES: Sentence[] = [
   // The buttons after a run.
   { says: 'Later', where: 'button', when: 'Apps wait for a choice, and the person can leave them for now', holds: (w) => isAfter(w) && count(w, 'replace', 'licence') > 0 },
   { says: 'Check it', where: 'button', when: 'The engine can check this run', holds: isAfter },
-  { says: 'Undo', where: 'button', when: 'The engine can take back what this run changed, or may have changed', holds: (w) => isAfter(w) && !w.windows && (w.unclear || changed(w) > 0 || wroteSettings(w)), must: (w) => isAfter(w) && !w.windows && (changed(w) > 0 || wroteSettings(w)) },
+  { says: 'Undo this setup', where: 'button', when: 'The engine can take back what this run changed, or may have changed', holds: (w) => isAfter(w) && !w.windows && (w.unclear || changed(w) > 0 || wroteSettings(w)), must: (w) => isAfter(w) && !w.windows && (changed(w) > 0 || wroteSettings(w)) },
   { says: 'Undo the settings', where: 'button', when: 'The engine can put back the settings of this run, and no app', holds: (w) => isAfter(w) && w.windows && wroteSettings(w), must: (w) => isAfter(w) && w.windows && wroteSettings(w) },
   { says: 'Try again', where: 'left', when: 'Beside an app that failed, and beside settings that are not in and that another try can bring', holds: (w) => count(w, 'failed') > 0 || lostIn(w).length > 0 },
   { says: 'Ask again', where: 'left', when: 'Beside an app that got a no', holds: (w) => count(w, 'noyes') > 0 },

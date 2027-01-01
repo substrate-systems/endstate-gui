@@ -535,7 +535,7 @@ has every group with its words.
   the apps says “{name} needs the administrator password. Press {name} to see how you
   install it.”, or how many do. During a run it ends with “You install it yourself after
   this setup, and Endstate shows you how.”
-- **Every end names the way back** (`src/components/app/setup/way-back.ts`). “Undo”
+- **Every end names the way back** (`src/components/app/setup/way-back.ts`). “Undo this setup”
   takes back the apps and the settings of the run. “Undo the settings” is there where the engine cannot take back apps, and the text above
   it says that they stay. When more than one run is behind the result, or one gave
   no answer, the button is “Undo changes” and opens that page. Without an undo the
@@ -984,7 +984,7 @@ table.
 | Done | Buttons | Nothing is left to do or to choose here, or a run ended |
 | Later | Buttons | Apps wait for a choice, and the person can leave them for now |
 | Check it | Buttons | The engine can check this run |
-| Undo | Buttons | The engine can take back what this run changed, or may have changed |
+| Undo this setup | Buttons | The engine can take back what this run changed, or may have changed |
 | Undo the settings | Buttons | The engine can put back the settings of this run, and no app |
 | Try again | Left for you | Beside an app that failed, and beside settings that are not in and that another try can bring |
 | Ask again | Left for you | Beside an app that got a no |
@@ -1230,7 +1230,7 @@ Artifact visibility is required (the produced artifact is always surfaced).
 - What the engine skipped is a line with the name of its app and “Left as it is” below it, once for all its files. When other settings of that app went back, the line says “Its other settings stay as they are”. The name comes from what Endstate wrote down about the setup. Without it, the line has the name of the file or setting. The engine gives one reason for all of them, so the result gives none. A file where the setup wrote nothing, because the save has none for it or it was the same already, gets no line: nothing of the setup can stay there.
 - No path begins with the prefix of Windows for long paths (`\\?\`).
 - An undo that has no part for apps says so. On Windows it names Windows Settings as the way to remove an app. On Linux and macOS it names Undo changes on the page with the saves.
-- What went back is a line with what happened below it: “71 apps”, “Removed” and “5 settings”, “Put back”. Neither says “Checked”, because nothing looks again.
+- What went back is a line with what happened below it: “71 apps”, “Removed” and “Settings of 5 apps”, “Put back”. Neither says “Checked”, because nothing looks again.
 - An app that is still here has a line with its icon and the reason that the engine gave, or “It could not be removed”. Below the title stands “1 app is still here”.
 - “Try again” looks once more at what is left and asks before it removes anything. It stands at the app when nothing else is left, and with the other buttons when more is.
 - What waits of another setup is a fact with its owner. It never changes the title.
@@ -1240,9 +1240,10 @@ Artifact visibility is required (the produced artifact is always surfaced).
 - When nothing says whether the setup also put back settings or files, the result says “If the setup also put back settings or files, they are not part of this undo”.
 - A preview never says that files stay while it offers to put them back.
 - An undo from the history asks “Undo the setup from desktop?”, or “Undo the settings from desktop?” on Windows. The name of the save has no ending of a file, as in the history, and stands in one line when it fits in one. With a long name the title is smaller.
-- The page before an undo has one line for each part: “71 apps”, “Added by this setup. They leave” (“that setup” in an undo from the history); “5 settings”, “Go back to how they were before the setup. What you changed since is then only in a backup”, with the files behind “Show the files”; and “Your apps”, “Stay on this computer”, when only settings go back.
+- The page before an undo has one line for each part: “71 apps”, “Added by this setup. They leave”; “Settings of 5 apps”, “Go back to how they were before the setup. What you changed since is then only in a backup”, with the files behind “Show the files”; and “Your other apps”, or “Your apps” when only settings go back, “Stay on this computer”. Where no file of a setup names the app of each setting, it says “5 settings”. Below the title stands “Its apps leave, and settings go back”.
 - It says “Your documents and photos”, “Not touched” only when each file or setting that goes back is in a place where apps keep their settings (`areSettingsPlaces`). A setup can also bring files of the person, and an undo takes those back too.
-- While an undo runs, the page shows its apps and which part is at work. It has no count and no app at work, because the engine names neither.
+- While an undo runs, the page shows its apps and what the undo does: “Undoing the setup from desktop”, “Apps leave, and settings go back”. It has no count and no app at work, because the engine names neither.
+- On a Mac, an undo that can remove an app of Homebrew says before: “Homebrew may ask for the password of this Mac”, “Endstate does not see it. Without it, parts of an app can stay, and the app may not open any more”.
 - The confirmation of an undo says “This undo does not bring back what Home Manager replaced” when the setup's own result or the engine's history says that the setup activated a Home Manager configuration. When neither says so, the confirmation does not mention Home Manager.
 - An undo page is about one run of the engine. Its offer, its title and its rows come from the engine's answers about that run alone.
 - The result of a setup with one run opens the undo of that run, and “Done” goes back to the result. With more runs, or with one that gave no answer, its button is “Undo changes” and opens the page that looks at every setup. “Done” there looks again, and goes back to the result when the engine names nothing more of this setup. After an undo that the history began, “Done”, “Cancel” and Back lead to the history. After any other undo of the setup on screen, “See it in History” opens it. Back does the same as “Done”, and “Cancel” goes to the result.
@@ -1678,11 +1679,11 @@ before it that changed something, which has the undo.
 |-----------|-------|
 | A setup | "Set up from desktop", with the time and "71 apps" below it. A name that is not one word has quotation marks |
 | What it did, one line for each app | "Installed from Flatpak, with its settings", "Installed from Nix", or "Settings put in place" for an app that was here |
-| It can go back | "Undo". On Windows "Undo the settings", with "The apps stay, and you can remove them in the Windows settings" |
+| It can go back | "Undo this setup". On Windows "Undo the settings", with "The apps stay, and you can remove them in the Windows settings" |
 | A later setup can go back too | "The setups after this one go back first", and no button |
 | Only its settings or only its apps went back | "settings undone" or "apps undone" |
 | The page of the undo said "Partly undone" or "Nothing was undone" | "partly undone" or "nothing was undone", with a full square and a plain title |
-| An error stopped a setup after it did something | It is in the list with what it did, and can go back |
+| An error, or the end of the computer, stopped a setup after it did something (`history-cut-off`) | It is in the list with "not finished" and with what it did. "Open this save again", or "Choose the save" when the file is not there. The line: "Open the save again to bring the rest. What is here is left alone. Some settings may have come back already". On Windows it begins with "There is no undo for this". The last sentence is there only when the setup was to bring settings |
 | Endstate changes the computer now | "You can undo this when Endstate is done with your apps" |
 | An older Endstate ran it, or the engine gave it no name | "“Undo changes”, on the page with your saves, shows what can go back", where there is no button |
 | Nothing is in it | "Nothing is here yet" and "What Endstate saves and sets up shows here", with "Set up this computer" and "Save this computer" |

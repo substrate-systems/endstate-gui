@@ -238,6 +238,9 @@ export interface SetupFlowProps {
   onListSavedSetups?: () => Promise<SavedSetup[]>;
   /** The undo to open at once: of everything that can go back, or of this one setup, which the history asked for. */
   pendingUndo?: boolean | SetupDone;
+  /** The save to open at once, which the history asked for. */
+  saveToOpen?: DiscoveredProfile | null;
+  onSaveOpened?: () => void;
   onPendingUndoConsumed?: () => void;
   /** Increment to reset internal state (used when parent keeps component mounted) */
   resetKey?: number;
@@ -354,6 +357,8 @@ export function SetupFlow({
   onListGenerations,
   onListSavedSetups,
   pendingUndo,
+  saveToOpen,
+  onSaveOpened,
   onPendingUndoConsumed,
   resetKey,
   onFlowReset,
@@ -630,6 +635,12 @@ export function SetupFlow({
       if (isAwaited()) setComing(null);
     }
   };
+  useEffect(() => {
+    if (!saveToOpen) return;
+    setArrived(saveToOpen);
+    onSaveOpened?.();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each save that the history asks for
+  }, [saveToOpen]);
   // The import has ended only in the next render, and a look waits for that.
   useEffect(() => {
     if (!arrived || interactionBlocked) return;
@@ -1318,7 +1329,8 @@ export function SetupFlow({
         const { main, others, nameOf } = undo.outlook;
         const { runId, setup, revert } = main!;
         const preview = (revert as Extract<RevertResult, { success: true }>).envelope.data;
-        const paths = revertChanges(preview).map(({ targetPath }) => targetPath);
+        const changes = revertChanges(preview);
+        const paths = changes.map(({ targetPath }) => targetPath);
         const from = fromHistory && saveOf(fromHistory);
         return (
           <UndoPage
@@ -1329,7 +1341,7 @@ export function SetupFlow({
             apps={settingsApps}
             buttons={<><UndoButton onClick={handleExecuteUndo}>Undo the settings</UndoButton><SideButton onClick={leaveUndo}>Cancel</SideButton></>}
           >
-            <SettingsGoBack paths={paths} />
+            <SettingsGoBack items={changes} />
             <UndoLine text="Your apps" note="Stay on this computer" />
             {areSettingsPlaces(paths) && <UndoLine text="Your documents and photos" note="Not touched" />}
             <UndoFacts facts={[...settingFacts(preview, runId, nameOf), ...(activatedHome(main!) ? [HOME_MANAGER_NOT_BACK] : [])]} />
@@ -1346,7 +1358,7 @@ export function SetupFlow({
         );
       })()}
 
-      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="Your settings go back to how they were" apps={undo?.outlook.main ? settingsApps : []} now="Putting your settings back" busy />}
+      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="You see here what went back when it is done" apps={undo?.outlook.main ? settingsApps : []} now={{ name: `Undoing the settings${fromHistory ? ` from ${saveOf(fromHistory)}` : ''}`, text: 'They go back to how they were' }} busy />}
 
       {/* The result, or why the engine refuses the undo before it starts. */}
       {(phase === 'undo-done' || phase === 'undo-error') && undo && (() => {

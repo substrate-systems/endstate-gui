@@ -112,9 +112,9 @@ afterEach(() => {
 describe('a result with one run', () => {
   it('opens the undo of that run, asks only about it, and leads back to the result', async () => {
     const { engine } = await setUp([{ ...BOTH, holds: { files: [FILE] } }], { before: [{ id: EARLIER_SETUP, apps: ['org.example.Writer'] }] });
-    await isResult('Undo');
+    await isResult('Undo this setup');
     expect(since()).toBeNull();
-    await press('Undo');
+    await press('Undo this setup');
     await screen.findByRole('heading', { name: 'Undo this setup?' });
     expect(engine.calls).toEqual([`rollback preview ${OLD_RUN}`, 'revert preview']);
     await pressUndo();
@@ -129,10 +129,10 @@ describe('a result with one run', () => {
 
   it.each(['Cancel', 'Back'])('says nothing of an undo that did not happen: %s', async (way) => {
     const { engine } = await setUp([BOTH]);
-    await press('Undo');
+    await press('Undo this setup');
     await screen.findByRole('heading', { name: 'Undo this setup?' });
     await (way === 'Back' ? back() : press(way));
-    await isResult('Undo');
+    await isResult('Undo this setup');
     expect(since()).toBeNull();
     expect(live(engine)).toEqual([]);
   });
@@ -154,8 +154,8 @@ describe('a result after an undo that started, whatever came of it', () => {
     ['it kept a changed preference and closed the setup', EDITED, {}, 'Nothing was undone'],
   ])('says that it may no longer be true, and leads to “Undo changes”: %s', async (_, run, fails, end) => {
     const { engine } = await setUp([run]);
-    await isResult('Undo');
-    await press('Undo');
+    await isResult('Undo this setup');
+    await press('Undo this setup');
     Object.assign(engine.fails, fails);
     await press(/^Undo (this setup|\d apps?)$/);
     await waitFor(() => expect(title()).toBe(end));
@@ -179,10 +179,10 @@ describe('a result after an undo that started, whatever came of it', () => {
   it('says nothing when the look at the undo failed, because no undo started', async () => {
     const { engine } = await setUp([BOTH]);
     engine.fails['rollback preview'] = REFUSED;
-    await press('Undo');
+    await press('Undo this setup');
     await waitFor(() => expect(title()).toBe('Endstate can’t undo this now'));
     await press('Done');
-    await isResult('Undo');
+    await isResult('Undo this setup');
     expect(since()).toBeNull();
     expect(live(engine)).toEqual([]);
   });
@@ -199,7 +199,7 @@ describe('a new run or a new look, which covers a result', () => {
     ['“Try again” of the one-time setup', { ...ONE_WAITS, warnings: oneTimeSetup('failed') }, undefined, 'Try again'],
   ])('leads back to that result when the answer of the run is lost: %s', async (_, first, start, again) => {
     const { engine } = await setUp([first, { ...SET_UP, isLost: true }], { start });
-    await isResult('Undo');
+    await isResult('Undo this setup');
     await press(again);
     await waitFor(() => expect(title()).toBe('The setup did not finish'));
     await press('Back to your choices');
@@ -208,7 +208,7 @@ describe('a new run or a new look, which covers a result', () => {
     await isResult('Undo changes');
     expect(since()).toBe(LOST);
     await press('Undo changes');
-    await screen.findByRole('button', { name: 'Undo 1 app' });
+    await screen.findByRole('button', { name: 'Undo this setup' });
     expect(engine.calls.pop()).toBe(`rollback preview ${NEW_RUN}`);
   });
 
@@ -220,10 +220,10 @@ describe('a new run or a new look, which covers a result', () => {
     await press(again);
     await screen.findByText(FILE_CHANGED);
     await back();
-    await isResult('Undo');
+    await isResult('Undo this setup');
     expect(since()).toBeNull();
-    await press('Undo');
-    await screen.findByRole('button', { name: 'Undo 1 app' });
+    await press('Undo this setup');
+    await screen.findByRole('button', { name: 'Undo this setup' });
     expect(engine.calls).toEqual([`rollback preview ${OLD_RUN}`, 'revert preview']);
   });
 
@@ -244,7 +244,7 @@ describe('a new run or a new look, which covers a result', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Set up and install' })).toBeNull());
     await isResult(null);
     await back();
-    await isResult('Undo');
+    await isResult('Undo this setup');
     expect(since()).toBeNull();
     expect(onPark).not.toHaveBeenCalled();
     await back();
@@ -284,11 +284,11 @@ describe('a new run or a new look, which covers a result', () => {
     await press('Accept and install');
     await startButton();
     undoFromPalette();
-    await screen.findByRole('button', { name: 'Undo 1 app' });
+    await screen.findByRole('button', { name: 'Undo this setup' });
     await press('Cancel');
     await startButton();
     await back();
-    await isResult('Undo');
+    await isResult('Undo this setup');
     expect(since()).toBeNull();
     expect(live(engine)).toEqual([]);
   });
@@ -303,7 +303,7 @@ describe('what the engine says in its field `warning`', () => {
   ])('stands on the page before and after the undo, and the title counts it: %s', async (_, warning, end, line) => {
     const { engine } = await setUp([{ ...BOTH, holds: { files: [FILE] } }]);
     engine.warning = warning;
-    await press('Undo');
+    await press('Undo this setup');
     await screen.findByRole('heading', { name: 'Undo this setup?' });
     expect(screen.getByText(line)).toBeVisible();
     await pressUndo();
@@ -325,8 +325,8 @@ describe('a run with the one-time setup of a package manager', () => {
     ['got a no', DECLINE, undefined, 0],
   ])('says after the undo what stays of a setup that %s', async (_, start, code, times) => {
     await setUp([{ ...ONE_WAITS, ...(code ? { warnings: oneTimeSetup(code) } : {}) }], { start });
-    await isResult('Undo');
-    await press('Undo');
+    await isResult('Undo this setup');
+    await press('Undo this setup');
     await pressUndo();
     await waitFor(() => expect(title()).toBe('The apps are back to how they were'));
     expect(screen.queryAllByText(STAYS)).toHaveLength(times);
@@ -350,11 +350,11 @@ describe('a run with the one-time setup of a package manager', () => {
 describe('a result with more than one run', () => {
   it.each<[string, Run]>([['brought its app', PLAYER], ['failed', { apps: { Player: 'failed' } }]])('leads to the page that looks at every setup when “Try again” %s', async (_, second) => {
     const { engine } = await setUp([ONE_OF_TWO, second]);
-    await isResult('Undo');
+    await isResult('Undo this setup');
     await tryPlayerAgain();
     await isResult('Undo changes');
     await press('Undo changes');
-    await screen.findByRole('button', { name: 'Undo 1 app' });
+    await screen.findByRole('button', { name: 'Undo this setup' });
     // It goes by the history of the engine, and by no order that this app remembers.
     expect(engine.calls).toEqual(['revert preview', 'generations', `rollback preview ${engine.runs[0].id}`]);
   });
@@ -386,7 +386,7 @@ describe('a result with more than one run', () => {
     await pressUndo();
     await waitFor(() => expect(gone()).toEqual(['Player']));
     await press('Done');
-    await screen.findByRole('button', { name: 'Undo 1 app' });
+    await screen.findByRole('button', { name: 'Undo this setup' });
     await (way === 'Back' ? back() : press(way));
     await isResult('Undo changes');
     expect(since()).toBe(UNDONE);
@@ -409,7 +409,7 @@ describe('a run whose answer was lost', () => {
 
   it('keeps the result of the run before it, after “Back to your choices” and Back', async () => {
     const { engine } = await setUp([{ apps: { Reader: 'installed', Player: 'asks' } }, { ...PLAYER, isLost: true }]);
-    await isResult('Undo');
+    await isResult('Undo this setup');
     await press('Go through 1 licence');
     await press('Accept and install');
     await startButton();
@@ -424,7 +424,7 @@ describe('a run whose answer was lost', () => {
     await isResult('Undo changes');
     expect(since()).toBe(LOST);
     await press('Undo changes');
-    await screen.findByRole('button', { name: 'Undo 1 app' });
+    await screen.findByRole('button', { name: 'Undo this setup' });
     expect(engine.calls.pop()).toBe(`rollback preview ${NEW_RUN}`);
   });
 });

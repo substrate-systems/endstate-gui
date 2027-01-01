@@ -164,7 +164,7 @@ import { useBackupNameIndex } from './components/app/backup/use-backup-name-inde
 import { profileKeyFor } from './lib/profile-key';
 import { cutOffNotice } from './lib/setup-history-words';
 import { isSetupSeen, noteSetupSeen } from './lib/cut-off';
-import { noteUndone, readCutOff, readSetups, setupRecord, SetupHistoryContext, withApps, type SetupDone, type SetupHistory } from './lib/setups-done';
+import { canOpenAgain, noteUndone, readCutOff, readSetups, setupRecord, SetupHistoryContext, withApps, type SetupDone, type SetupHistory } from './lib/setups-done';
 import type { SetupUndo } from './lib/undo-result';
 import { joinAppActions, joinAppEvents, rowFinder, warningsApart } from './lib/join-apps';
 import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
@@ -783,7 +783,9 @@ function AppContent() {
   runsFolderNow.current = runsFolder;
   const readDoneSetups = useCallback(async () => {
     await noting.current;
-    return readSetups(await runsFolderNow.current());
+    const setups = await readSetups(await runsFolderNow.current());
+    return Promise.all(setups.map(async (setup) => (canOpenAgain(setup)
+      ? { ...setup, saveIsThere: !!setup.profilePath && await invoke<boolean>('check_file_exists', { path: setup.profilePath }).catch(() => false) } : setup)));
   }, []);
   /** A setup whose end nobody saw, for the start page. */
   const [cutOffSetup, setCutOffSetup] = useState<SetupDone | null>(null);
@@ -809,7 +811,15 @@ function AppContent() {
       setCurrentPage('setup');
     },
     onSetUp: () => { setHistoryOpen(false); void handleNavigate('setup'); },
+    onOpenAgain: (setup) => {
+      if (blockProfileImportNavigation()) return;
+      setHistoryOpen(false);
+      profileImportDependencies.openSetup();
+      if (setup.saveIsThere) void openSaveAt(setup.profilePath!);
+    },
   };
+  /** The save that the history asked for. The setup opens it once. */
+  const [saveToOpen, setSaveToOpen] = useState<DiscoveredProfile | null>(null);
   const [openSetup, setOpenSetup] = useState<OpenWork | null>(null);
   const handleBack = () => {
     if (isPageHeld() || blockProfileImportNavigation()) return;
@@ -858,6 +868,13 @@ function AppContent() {
     }
     reportedDiscoveryIssueRef.current = issue ?? '';
     return discovery.profiles;
+  };
+
+  /** Opens the save in this file, wherever it lies. When it cannot be listed, the person chooses on the page that is open. */
+  const openSaveAt = async (path: string) => {
+    const found = profiles.find((profile) => profilePathKey(profile.path) === profilePathKey(path))
+      ?? findImportedProfile((await discoverProfiles(path.replace(/[\\/][^\\/]*$/, '')).catch(() => ({ profiles: [] }))).profiles, path);
+    if (found) setSaveToOpen(found);
   };
 
   const refreshProfiles = async (): Promise<DiscoveredProfile[]> => {
@@ -3516,6 +3533,8 @@ function AppContent() {
                 .filter(({ summary }) => summary.mode === 'apply')
                 .map(({ summary: { stateRunId, profileName, timestamp } }) => ({ runId: stateRunId, profileName, timestamp }))}
               onUndoComplete={(result) => showToast(result.title, ['Back to how it was', 'The settings are back'].includes(result.title) ? 'success' : 'info')}
+              saveToOpen={saveToOpen}
+              onSaveOpened={() => setSaveToOpen(null)}
               pendingUndo={setupPendingUndo}
               onPendingUndoConsumed={() => setSetupPendingUndo(false)}
               onSetupUndone={noteSetupUndone}

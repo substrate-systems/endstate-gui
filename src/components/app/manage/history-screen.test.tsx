@@ -225,7 +225,7 @@ const setup = (more: Partial<SetupDone> = {}): SetupDone => ({
 });
 const older = setup({ id: 'folder-1', runId: 'run-1', name: 'old save', at: '2001-01-01T09:00:00Z' });
 const ran = (setups: SetupDone[], more: Partial<SetupHistory> = {}) => {
-  const around = { read: vi.fn(async () => setups), canRemoveApps: true, isBusy: false, onUndo: vi.fn(), onSetUp: vi.fn(), ...more };
+  const around = { read: vi.fn(async () => setups), canRemoveApps: true, isBusy: false, onUndo: vi.fn(), onSetUp: vi.fn(), onOpenAgain: vi.fn(), ...more };
   return around;
 };
 const steps = () => within(screen.getByRole('region', { name: /^Set up/ })).getAllByRole('listitem').map((item) => Array.from(item.children, (part) => part.textContent));
@@ -242,7 +242,7 @@ describe('the setups in the history', () => {
       ['Fern Mail', 'Settings put in place'],
       ['Maple Chat', 'Installed from Flatpak'],
     ]);
-    await press('Undo');
+    await press('Undo this setup');
     expect(around.onUndo).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-2' }));
   });
 
@@ -252,7 +252,7 @@ describe('the setups in the history', () => {
     await heading(2, 'Set up from desk');
     expect(entries()[0]).toHaveTextContent(/, nothing new$/);
     expect(entries()[1]).toHaveAttribute('aria-pressed', 'true');
-    await press('Undo');
+    await press('Undo this setup');
     expect(around.onUndo).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-2' }));
     await userEvent.click(entries()[0]);
     expect(screen.getByText('Nothing was installed, so there is nothing to undo')).toBeVisible();
@@ -272,11 +272,11 @@ describe('the setups in the history', () => {
     open('first', ran([setup({ undone: 'all' }), setup({ id: 'b', runId: 'b', name: 'middle' }), older]));
     await heading(2, 'Set up from desk');
     expect(entries()[0]).toHaveTextContent(/, 2 apps, undone$/);
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo this setup' })).toBeNull();
     await userEvent.click(entries()[1]);
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeEnabled();
     await userEvent.click(entries()[2]);
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo this setup' })).toBeNull();
     expect(screen.getByText('The setups after this one go back first')).toBeVisible();
   });
 
@@ -293,8 +293,20 @@ describe('the setups in the history', () => {
   it('history: lets nobody undo a setup while Endstate changes the computer', async () => {
     open('first', ran([setup()], { isBusy: true }));
     await heading(2, 'Set up from desk');
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeDisabled();
     expect(screen.getByText('You can undo this when Endstate is done with your apps')).toBeVisible();
+  });
+
+  it.each([[true, 'Open this save again', true], [false, 'Choose the save', false]])('history-cut-off: opens the save again, with the file there: %s', async (saveIsThere, button, canRemoveApps) => {
+    const cutOff = setup({ unfinished: true, saveIsThere, ...(!saveIsThere && { restored: undefined }) });
+    const around = ran([cutOff], { canRemoveApps });
+    open('first', around);
+    await heading(2, 'Set up from desk');
+    expect(screen.getByText(saveIsThere ? 'Open the save again to bring the rest. What is here is left alone. Some settings may have come back already'
+      : 'Choose the save to bring the rest. What is here is left alone. Some settings may have come back already')).toBeVisible();
+    expect(!!screen.queryByRole('button', { name: 'Undo this setup' })).toBe(canRemoveApps);
+    await press(button);
+    expect(around.onOpenAgain).toHaveBeenCalledWith(cutOff);
   });
 
   it('history: opens the setup that a person came back to', async () => {

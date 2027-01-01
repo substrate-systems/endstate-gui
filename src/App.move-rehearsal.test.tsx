@@ -186,7 +186,7 @@ it('checks and undoes a setup of one app from its own result', async () => {
   await screens.runSetup(session);
   expect(rowsOf((await screens.readList(session, 'The result')).groups)).toMatchObject([{ name: 'Reader', group: 'Installed' }]);
   expect(await screens.checkSetup(session)).toContain('Everything that was checked is here');
-  expect(await screens.undo(session, 'Undo')).toBe('The apps are back to how they were');
+  expect(await screens.undo(session, 'Undo this setup')).toBe('The apps are back to how they were');
 }, TIME);
 
 it('saves only the apps that it names', async () => {

@@ -6,7 +6,7 @@
  */
 import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
 import { formatCount } from './pluralize';
-import { PACKAGE_LEFT, packagesLeft, revertChanges, revertNotes, rollbackNotes, rollbackWarnings, type FilesUndo, type RollbackResult } from './run-undo';
+import { PACKAGE_LEFT, packagesLeft, revertChanges, revertNotes, rollbackNotes, rollbackWarnings, settingsCount, type FilesUndo, type RollbackResult } from './run-undo';
 import { EDITED, engineRefusal, entriesOf, needsRecovery, pendingUndoItems, plainPaths, settingName, undoNotes, type UndoRefusal } from './undo-refusal';
 
 export interface UndoFact {
@@ -254,7 +254,10 @@ export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, o
       elsewhere && !waits && `Endstate did not say that it undid the settings${of(runId)}.`,
       !revertCount && 'No setting was put back.',
     );
-    if (revertCount > 0) facts.push({ text: formatCount(revertCount, 'setting'), notes: ['Put back'] });
+    if (revertCount > 0) {
+      const back = (data.results ?? []).filter(({ status }) => status === 'reverted');
+      facts.push({ text: back.length === revertCount ? settingsCount(back) : formatCount(revertCount, 'setting'), notes: ['Put back'] });
+    }
     say(
       counted(failCount, 'setting', 'could not be put back.', 'could not be put back.'),
     );

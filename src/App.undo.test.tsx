@@ -121,14 +121,14 @@ it('names the last setup after a restart and undoes both of its parts by its run
   const user = await undoChanges();
   expect(await screen.findByRole('heading', { name: 'Undo your last setup?' })).toBeVisible();
   expect(screen.getByText('“fresh-pc”, 1m ago')).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Undo 1 app' }));
+  await user.click(screen.getByRole('button', { name: 'Undo this setup' }));
   expect(await screen.findByText('1 setting')).toBeInTheDocument();
   expect(host.calls.filter((call) => !call.includes('--dry-run'))).toEqual([
     ['generations'], ['rollback', '--run-id', NEW_RUN, '--enable-restore', '--confirm'], ['revert'],
   ]);
 });
 
-it.each([['linux', 'Undo 1 app'], ['windows', 'Undo the settings']])('undo: is at work from its first part to its last on %s, so that no restart of Endstate fits between them', async (os, button) => {
+it.each([['linux', 'Undo this setup'], ['windows', 'Undo the settings']])('undo: is at work from its first part to its last on %s, so that no restart of Endstate fits between them', async (os, button) => {
   host.os = os;
   await applySetup();
   const user = await undoChanges();
@@ -171,20 +171,20 @@ it('undo: takes a setup back from the history, comes back to it, and says there 
   await applySetup();
   const user = await openHistory();
   expect(await screen.findByRole('heading', { level: 2, name: 'Set up from fresh-pc' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  await user.click(screen.getByRole('button', { name: 'Undo this setup' }));
   expect(await screen.findByRole('heading', { name: 'Undo the setup from fresh-pc?' })).toBeVisible();
 
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(await screen.findByRole('heading', { level: 2, name: 'Set up from fresh-pc' })).toBeVisible();
   expect(host.calls.filter((call) => call.includes('--confirm'))).toEqual([]);
 
-  await user.click(screen.getByRole('button', { name: 'Undo' }));
-  await user.click(await screen.findByRole('button', { name: 'Undo 1 app' }));
+  await user.click(screen.getByRole('button', { name: 'Undo this setup' }));
+  await user.click(await screen.findByRole('button', { name: 'Undo this setup' }));
   await screen.findByRole('heading', { name: 'The apps are back to how they were' });
   expect(host.calls.filter((call) => call.includes('--confirm') || call.join() === 'revert')).toEqual([['rollback', '--run-id', NEW_RUN, '--enable-restore', '--confirm'], ['revert']]);
   await user.click(screen.getByRole('button', { name: 'Done' }));
   expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, undone$/ })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Undo this setup' })).toBeNull();
 });
 
 it('undo: gives each app the name that the setup kept, also after a restart', async () => {
@@ -195,8 +195,8 @@ it('undo: gives each app the name that the setup kept, also after a restart', as
     apps: [{ name: 'The Cog', ref: 'org.example.cog', source: 'flatpak' }], restored: false, settingsOf: [],
   }));
   const user = await openHistory();
-  await user.click(await screen.findByRole('button', { name: 'Undo' }));
-  await screen.findByRole('button', { name: 'Undo 1 app' });
+  await user.click(await screen.findByRole('button', { name: 'Undo this setup' }));
+  await screen.findByRole('button', { name: 'Undo this setup' });
   expect(leaving()).toEqual(['The Cog']);
   // The save goes without the ending of its file, as in the history.
   expect(screen.getByRole('heading', { name: 'Undo the setup from my-desk?' })).toBeVisible();
@@ -274,11 +274,11 @@ it.each([true, false])('undo: has a setup in the history that an error stopped a
   const user = await openHistory();
   expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, not finished$/ })).toBeVisible();
   expect(screen.getByText('Installed from Nix')).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Undo' }));
-  expect(await screen.findByRole('button', { name: 'Undo 1 app' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Undo this setup' }));
+  expect(await screen.findByRole('button', { name: 'Undo this setup' })).toBeVisible();
 });
 
-it.each([['linux', 'Undo 1 app'], ['windows', null]])('undo: has a setup in the history that ended with the computer, after the app that it installed, on %s', async (os, button) => {
+it.each([['linux', 'Undo this setup'], ['windows', null]])('undo: has a setup in the history that ended with the computer, after the app that it installed, on %s', async (os, button) => {
   host.os = os;
   await applyUntilError('installed', false, false, 'the computer');
   const user = userEvent.setup();
@@ -292,7 +292,7 @@ it.each([['linux', 'Undo 1 app'], ['windows', null]])('undo: has a setup in the 
   expect(document.querySelector(`[data-testid=history-screen] img[src="${COG}"]`)).not.toBeNull();
   if (!button) {
     // The person had left the settings off, so nothing waits on another page either.
-    expect(screen.getByText('There is no undo for this. The apps stay, and you can remove them in the Windows settings.')).toBeVisible();
+    expect(screen.getByText('There is no undo for this. Open the save again to bring the rest. What is here is left alone')).toBeVisible();
     // Who looked at it is not told again, also not after another start. The history keeps it.
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await screen.findByTestId('intent-setup');
@@ -300,9 +300,11 @@ it.each([['linux', 'Undo 1 app'], ['windows', null]])('undo: has a setup in the 
     cleanup();
     await openHistory();
     expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, not finished$/ })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Open this save again' }));
+    expect(await screen.findByRole('button', { name: 'Install 1 app' })).toBeVisible();
     return;
   }
-  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  await user.click(screen.getByRole('button', { name: 'Undo this setup' }));
   await user.click(await screen.findByRole('button', { name: button }));
   await screen.findByRole('heading', { name: 'The apps are back to how they were' });
   await user.click(screen.getByRole('button', { name: 'Done' }));

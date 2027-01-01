@@ -15,7 +15,7 @@ import { appKey } from '@/lib/answer-shape';
 import { problemText } from '@/lib/ask-engine';
 import { changeNote, entryNote, entryTitle, goingBack, notReadLines, onlyHereLine, stepProblem, when, workingTitle } from '@/lib/save-words';
 import type { SaveChange, SaveEntry } from '@/lib/saves-answer';
-import { changedNothing, SetupHistoryContext, takesBack, undoneNote, useSetups, type SetupDone } from '@/lib/setups-done';
+import { canOpenAgain, changedNothing, SetupHistoryContext, takesBack, undoneNote, useSetups, type SetupDone } from '@/lib/setups-done';
 import { setupNote, setupStays, setupSteps, setupTitle } from '@/lib/setup-history-words';
 import { useSavesList, useSaveSteps } from '@/lib/use-saves';
 import { cn } from '@/lib/utils';
@@ -86,6 +86,9 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
   /** The engine takes setups back from the newest one. */
   const nextBack = setups.find((setup) => takesBack(setup, !!around?.canRemoveApps));
   const back = entry?.setup ? takesBack(entry.setup, !!around?.canRemoveApps) : null;
+  const opens = around && entry?.setup && canOpenAgain(entry.setup) ? entry.setup : null;
+  // A page has one filled button.
+  const BackButton = opens ? SideButton : UndoButton;
   // Another command changes the computer or the save now, for example an update.
   const isBusy = underWay > 0 && !working;
   const waits = isBusy && !!(entry?.save?.canUndo || entry?.save?.canGoBack);
@@ -199,12 +202,13 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
               {entry.save?.canGoBack && newest && (
                 <UndoButton data-go-back disabled={waits || !!working} onClick={() => void askToGoBack(newest.id, entry.save)}>Go back to this save</UndoButton>
               )}
-              {back && entry.setup === nextBack && <UndoButton disabled={setupWaits} onClick={() => around!.onUndo(entry.setup!)}>{back === 'run' ? 'Undo' : 'Undo the settings'}</UndoButton>}
+              {opens && <UndoButton disabled={isBusy || around!.isBusy} onClick={() => around!.onOpenAgain(opens)}>{opens.saveIsThere ? 'Open this save again' : 'Choose the save'}</UndoButton>}
+              {back && entry.setup === nextBack && <BackButton disabled={setupWaits} onClick={() => around!.onUndo(entry.setup!)}>{back === 'run' ? 'Undo this setup' : 'Undo the settings'}</BackButton>}
             </div>
           </div>
 
           {entry.save ? <Below>{waits ? 'You can change your save when Endstate is done with your apps' : entry.save.canUndo && onlyTheSave('Undo')}</Below>
-            : <Below>{setupWaits ? 'You can undo this when Endstate is done with your apps' : back && entry.setup !== nextBack ? 'The setups after this one go back first' : setupStays(entry.setup, back, onWindows)}</Below>}
+            : <Below>{setupWaits ? 'You can undo this when Endstate is done with your apps' : back && entry.setup !== nextBack && !opens ? 'The setups after this one go back first' : setupStays(entry.setup, back, onWindows)}</Below>}
 
           <div aria-live="polite">
             {working && working !== 'look' && <p className="sr-only">{workingTitle(working)}</p>}

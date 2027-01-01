@@ -3,6 +3,7 @@
  * and `revert` for its restored settings and files. `revert` takes no run id and undoes the newest
  * restore, so its answer counts for a run only when it names that run.
  */
+import { formatCount } from './pluralize';
 import type { EngineExecResult } from './engine-exec';
 import type { ApplyAction, CommandWarning, EndstateEnvelope, EndstateRevertData, EndstateRollbackData, PortableSettingResult, RevertResultItem } from '../types';
 import { warningWords } from './engine-warnings';
@@ -63,6 +64,12 @@ export const areSettingsPlaces = (paths: readonly string[]): boolean =>
 /** The entries of a preview that a live revert would change. */
 export function revertChanges(data: EndstateRevertData): RevertResultItem[] {
   return entriesOf(data).filter((item) => !['skip', 'skipped', 'pending', 'kept'].includes(item.status));
+}
+
+/** "Settings of 5 apps", when the files of the setups name the app of each. Else the number of the files and entries. */
+export function settingsCount(items: readonly RevertResultItem[]): string {
+  const apps = new Set(items.map(({ app }) => app));
+  return items.length > 0 && !apps.has(undefined) ? `Settings of ${formatCount(apps.size, 'app')}` : formatCount(items.length, 'setting');
 }
 
 /**

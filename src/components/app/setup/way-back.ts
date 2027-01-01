@@ -39,7 +39,7 @@ interface Ending {
 /** Every end of a run names the way back that is there, or says that there is none. */
 export function wayBack({ rows, dryRun, oneTime, isUnclear, onWindows, undoes, canRemoveApps }: Ending): WayBack {
   if (dryRun) return {};
-  if (undoes === 'run') return { button: 'Undo' };
+  if (undoes === 'run') return { button: 'Undo this setup' };
   const { installed, restart, flawed, unclear } = countRows(rows.filter(isLeftByRun));
   const isHere = installed + restart + flawed > 0;
   const mayBeHere = isUnclear || unclear > 0;

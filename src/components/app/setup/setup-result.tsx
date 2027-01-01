@@ -130,7 +130,7 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
         low={<>
           <InRoom>{(room) => <MoreLeft rows={left.slice(inSight(room))} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />}</InRoom>
           {extra}
-          {onUndo && <LowButton onClick={onUndo} disabled={blocked}>{wayBack.button ?? 'Undo'}</LowButton>}
+          {onUndo && <LowButton onClick={onUndo} disabled={blocked}>{wayBack.button ?? 'Undo this setup'}</LowButton>}
           {onChooseMore && waiting > 0 && <LowButton onClick={onLater} disabled={blocked}>Later</LowButton>}
         </>}
       >
