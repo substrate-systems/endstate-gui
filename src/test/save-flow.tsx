@@ -78,7 +78,7 @@ let ahead = 0;
 /** Settings without their app have only the name of it on their tile: "Settings of Notes" is the tile "Notes, settings only". */
 export function openApp(name: string) {
   const alone = /^Settings of (.+)$/.exec(name)?.[1];
-  fireEvent.click(screen.getByRole('button', { name: alone ? new RegExp(`^${alone}, settings only(,|$)`) : new RegExp(`^${name}(,|$)`) }));
+  fireEvent.click(screen.getByRole('button', { name: alone ? new RegExp(`^(${alone}, settings only|${name})(,|$)`) : new RegExp(`^${name}(,|$)`) }));
   return within(screen.getByRole('dialog'));
 }
 export const closeCard = () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });

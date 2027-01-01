@@ -63,8 +63,8 @@ const partOf = (row: KnownRow): boolean => row.kind === 'app' && !!row.part;
 const inTray = (row: KnownRow) => row.kind === 'app' || row.kind === 'settings-only';
 const kindOf = (row: KnownRow): Kind => (partOf(row) ? 'part' : inTray(row) ? 'app' : 'settings');
 const CHIPS: readonly Kind[] = ['app', 'part', 'settings'];
-/** What stands at a tile. That settings belong to no app on the list, their place and their card say. */
-const nameOf = (row: KnownRow): string => (row.kind === 'settings-only' ? row.letters ?? row.name : row.name);
+/** What stands at a tile. That settings belong to no app on the list, their place and their card say. Where an app has the same name, the tile says it too. */
+const nameOf = (row: KnownRow, taken?: ReadonlySet<string>): string => (row.kind === 'settings-only' && row.letters && !taken?.has(row.letters) ? row.letters : row.name);
 /** So many names fit in the line below the heading. */
 const MANY_FOUND = 3;
 
@@ -130,13 +130,14 @@ export function SaveBoard({ known, looking, packing, comes = false, leftOut, onL
   );
   const narrowed = !!filter || !!words;
 
+  const appNames = useMemo(() => new Set(rows.filter(({ kind }) => kind === 'app').map(({ name }) => name)), [rows]);
   const items = useMemo(() => new Map(rows.map((row): [string, BoardItem] => {
-    const name = nameOf(row);
+    const name = nameOf(row, appNames);
     return [row.key, {
-      key: row.key, name, letters: row.letters, icon: row.icon, glyph: settingsGlyph(inTray(row) ? undefined : row.modules[0]), note: row.note, look: row.state === 'in' ? 'plain' : row.state === 'out' ? 'off' : 'out', spoken: [name, row.kind === 'settings-only' && 'settings only', row.note.toLowerCase()].filter(Boolean).join(', '),
+      key: row.key, name, letters: row.letters, icon: row.icon, glyph: settingsGlyph(inTray(row) ? undefined : row.modules[0]), note: row.note, look: row.state === 'in' ? 'plain' : row.state === 'out' ? 'off' : 'out', spoken: [name, row.kind === 'settings-only' && name !== row.name && 'settings only', row.note.toLowerCase()].filter(Boolean).join(', '),
       tick: row.leavable ? { on: row.state === 'in', label: `Save ${row.name}` } : undefined,
     }];
-  })), [rows]);
+  })), [rows, appNames]);
   const itemsOf = (some: KnownRow[]) => some.map((row) => items.get(row.key)!);
 
   const come = looking?.soFar.items ?? [];
@@ -197,7 +198,7 @@ export function SaveBoard({ known, looking, packing, comes = false, leftOut, onL
   else if (packing || rows.length === 0) sub = undefined;
   else if (words && (!filter || found.size === 0)) {
     const hits = rows.filter((row) => found.has(row.key));
-    const names = hits.map(nameOf);
+    const names = hits.map((row) => nameOf(row, appNames));
     const ofApps = hits.every((row) => row.kind === 'app');
     sub = names.length === 0 ? `No app called “${search.trim()}” on this computer` : `${names.length}${!ofApps ? '' : names.length === 1 ? ' app' : ' apps'} found${names.length <= MANY_FOUND ? `: ${names.join(', ')}` : ''}`;
   }

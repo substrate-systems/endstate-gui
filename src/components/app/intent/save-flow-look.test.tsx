@@ -19,7 +19,7 @@ const marks = () => new Set(tiles().map((tile) => tile.dataset.look));
 const count = () => screen.queryByRole('group', { name: 'In this save' })?.textContent ?? null;
 const card = () => document.querySelector<HTMLElement>('[data-look-card]');
 /** The step, its name and the line below it. */
-const stepNow = () => [card()!.dataset.lookCard, ...Array.from(card()!.querySelectorAll('.block')).map((line) => line.textContent)];
+const stepNow = () => [card()!.dataset.lookCard, ...Array.from(card()!.querySelectorAll('.min-w-0 > .block')).map((line) => line.textContent)];
 const pass = (seconds: number) => act(() => { vi.advanceTimersByTime(seconds * 1000); });
 /** The names of the installed programs, as they come from the engine. */
 const installed = (...programs: Array<{ name: string; icon?: string }>) => act(() => { programs.forEach(noteProgram); vi.advanceTimersByTime(100); });
@@ -194,7 +194,7 @@ describe('an app and its settings', () => {
 
   it('are not put together by their name', async () => {
     await openSave(look(answerOf([app('Notes', { moduleIds: [] })], [module('Notes')])));
-    expect(names()).toEqual([expect.stringMatching(/^Notes(?!, settings only)/), expect.stringMatching(/^Notes, settings only/)]);
+    expect(names()).toEqual([expect.stringMatching(/^Notes/), expect.stringMatching(/^Settings of Notes/)]);
   });
 
   it('save-settings-only: stand after all apps when no app on the list owns them, and count as none', async () => {
