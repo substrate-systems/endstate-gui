@@ -16,6 +16,7 @@ pub mod cmd;
 pub mod destination_choices;
 pub mod engine;
 pub mod launch_args;
+pub mod opened_saves;
 pub mod saved_runs;
 pub mod storage;
 #[cfg(target_os = "linux")]

@@ -184,4 +184,21 @@ describe('native profile drop handling', () => {
     expect(openSetup).not.toHaveBeenCalled();
     expect(importPaths).not.toHaveBeenCalled();
   });
+
+  it('takes a save with a password whatever its name is, and names the other files', async () => {
+    const dependencies = {
+      isRunning: () => false, coordinator: createProfileImportCoordinator(), openSetup: vi.fn(), onBlocked: vi.fn(),
+      importPaths: vi.fn().mockResolvedValue(undefined), onUnsupportedFiles: vi.fn(), lockedAmong: vi.fn(async () => ['/mail/photo.jpg']),
+    };
+    const handleDrag = createNativeProfileDropHandler(dependencies);
+    handleDrag({ payload: { type: 'drop', paths: ['/mail/a.endstate', '/mail/photo.jpg', '/mail/letter.txt'] } });
+    await vi.waitFor(() => expect(dependencies.importPaths).toHaveBeenCalledWith(['/mail/a.endstate', '/mail/photo.jpg']));
+    expect(dependencies.lockedAmong).toHaveBeenCalledWith(['/mail/photo.jpg', '/mail/letter.txt']);
+    expect(dependencies.onUnsupportedFiles).toHaveBeenCalledWith(['letter.txt']);
+
+    dependencies.importPaths.mockClear();
+    dependencies.lockedAmong.mockRejectedValueOnce(new Error('unreadable'));
+    handleDrag({ payload: { type: 'drop', paths: ['/mail/a.endstate', '/mail/letter.txt'] } });
+    await vi.waitFor(() => expect(dependencies.importPaths).toHaveBeenCalledWith(['/mail/a.endstate']));
+  });
 });

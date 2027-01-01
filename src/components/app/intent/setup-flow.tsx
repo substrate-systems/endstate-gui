@@ -245,6 +245,8 @@ export interface SetupFlowProps {
   /** The save to open at once, which the history asked for. */
   saveToOpen?: DiscoveredProfile | null;
   onSaveOpened?: () => void;
+  /** The person goes on without this save. */
+  onSaveLeft?: (path: string) => void;
   onPendingUndoConsumed?: () => void;
   /** Increment to reset internal state (used when parent keeps component mounted) */
   resetKey?: number;
@@ -365,6 +367,7 @@ export function SetupFlow({
   pendingUndo,
   saveToOpen,
   onSaveOpened,
+  onSaveLeft,
   onPendingUndoConsumed,
   resetKey,
   onFlowReset,
@@ -650,6 +653,10 @@ export function SetupFlow({
     onSaveOpened?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each save that the history asks for
   }, [saveToOpen]);
+  const left = useRef(onSaveLeft);
+  left.current = onSaveLeft;
+  const openPath = selectedProfile?.path;
+  useEffect(() => (openPath === undefined ? undefined : () => left.current?.(openPath)), [openPath]);
   // The import has ended only in the next render, and a look waits for that.
   useEffect(() => {
     if (!arrived || interactionBlocked) return;

@@ -151,4 +151,16 @@ describe('SetupFlow: the saves on this computer', () => {
     expect(screen.getByText('Nothing here yet')).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('tells which save the person left, also when the page goes', async () => {
+    const onSaveLeft = vi.fn();
+    const { rerender, unmount } = renderWithProviders(setupFlow(makeProps({ onSaveLeft, saveToOpen: importedProfile })));
+    await waitFor(() => expect(screen.queryByTestId('profile-card-existing-profile')).toBeNull());
+    expect(onSaveLeft).not.toHaveBeenCalled();
+    rerender(setupFlow(makeProps({ onSaveLeft, resetKey: 1 })));
+    await waitFor(() => expect(onSaveLeft.mock.calls).toEqual([[importedProfile.path]]));
+    await openSetup('existing-profile');
+    unmount();
+    expect(onSaveLeft.mock.calls).toEqual([[importedProfile.path], [existingProfile.path]]);
+  });
 });

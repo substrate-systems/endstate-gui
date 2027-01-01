@@ -11,6 +11,7 @@ import { saveFileBlock } from './apply-capabilities';
 import { messageOf } from './ask-engine';
 import { SaveRefused } from './dropped-profile-import';
 import { runEndstateOnce } from './engine-exec';
+import { lockBlock, lockedAmong } from './locked-save';
 
 /** The engine's part in a save file, for the import and for the list. */
 export interface SaveFileEngineAnswers {
@@ -20,6 +21,10 @@ export interface SaveFileEngineAnswers {
   inspect: (path: string) => Promise<void>;
   /** `profile validate` of the file. It rejects when the engine said neither yes nor no. */
   validate: (path: string) => Promise<ValidationResult>;
+  /** Those of the files that have a password, by their content. */
+  lockedAmong: (paths: readonly string[]) => Promise<string[]>;
+  /** Why this engine cannot open a file with a password, as a sentence for the person, or null when it can. */
+  lockBlock: string | null;
 }
 
 type Asked = { data: unknown } | { refusal: { code: string; message: string; advice?: string } } | { failure: string };
@@ -36,6 +41,8 @@ async function ask(settings: AppSettings, question: 'inspect' | 'validate', path
 export function saveFileEngine(settings: AppSettings, capabilities: EndstateCapabilitiesData | null | undefined): SaveFileEngineAnswers {
   return {
     block: saveFileBlock(capabilities, settings.engineMode === 'path'),
+    lockBlock: lockBlock(capabilities, settings.engineMode === 'path'),
+    lockedAmong,
     inspect: async (path) => {
       const answer = await ask(settings, 'inspect', path);
       if ('refusal' in answer) throw new SaveRefused(answer.refusal.message, answer.refusal.advice);

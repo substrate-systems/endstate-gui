@@ -66,9 +66,6 @@ fn run_engine_once(
     args: Vec<String>,
     stdin_input: Option<String>,
 ) -> Result<ExecResult, ExecError> {
-    use std::io::Write as _;
-    use std::process::Stdio;
-
     let mut cmd = if exe == "__bundled__" {
         engine_adapter::build_bundled_command(&app, &args).map_err(|e| ExecError {
             code: e.code,
@@ -78,19 +75,7 @@ fn run_engine_once(
         cmd_impl::build_engine_command(&exe, &args)
     };
 
-    let output = if let Some(input) = stdin_input {
-        cmd.stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = cmd.spawn()?;
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(input.as_bytes())?;
-            // Drop closes stdin so the child sees EOF.
-        }
-        child.wait_with_output()?
-    } else {
-        cmd.output()?
-    };
+    let output = cmd_impl::run_to_end(&mut cmd, stdin_input)?;
 
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
@@ -360,12 +345,49 @@ fn setup_destination_choices(
     app: AppHandle,
     profile_key: String,
     apps: Option<std::collections::BTreeMap<String, serde_json::Value>>,
+    opened_folder: Option<String>,
 ) -> Result<endstate_engine_core::destination_choices::SavedChoices, String> {
-    let app_data = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|error| error.to_string())?;
+    let app_data = local_data(&app)?;
+    let app_data = match opened_folder {
+        Some(folder) => endstate_engine_core::opened_saves::own_folder(&app_data, &folder)?,
+        None => app_data,
+    };
     endstate_engine_core::destination_choices::destination_choices(&app_data, &profile_key, apps)
+}
+
+/// The paths that are saves with a password, by their content.
+#[tauri::command(async)]
+fn locked_saves(paths: Vec<String>) -> Vec<String> {
+    endstate_engine_core::opened_saves::locked_saves(paths)
+}
+
+/// The folders of opened saves lie in the app's local data: nothing copies that to another computer.
+fn local_data(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path().app_local_data_dir().map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn make_opened_save_folder(app: AppHandle) -> Result<std::path::PathBuf, String> {
+    endstate_engine_core::opened_saves::make(&local_data(&app)?)
+}
+
+#[tauri::command(async)]
+fn keep_opened_save_folder(app: AppHandle, folder: String) -> Result<(), String> {
+    endstate_engine_core::opened_saves::keep(&local_data(&app)?, &folder)
+}
+
+#[tauri::command(async)]
+fn remove_opened_save_folder(
+    app: AppHandle,
+    folder: String,
+    after_setup: bool,
+) -> Result<bool, String> {
+    endstate_engine_core::opened_saves::remove(&local_data(&app)?, &folder, after_setup)
+}
+
+#[tauri::command(async)]
+fn clean_opened_saves(app: AppHandle) -> Result<endstate_engine_core::opened_saves::Left, String> {
+    endstate_engine_core::opened_saves::clean(&local_data(&app)?)
 }
 
 /// Read a text file from disk.
@@ -954,6 +976,11 @@ pub fn run() {
             discover_sync_folders,
             save_profile,
             setup_destination_choices,
+            locked_saves,
+            make_opened_save_folder,
+            keep_opened_save_folder,
+            remove_opened_save_folder,
+            clean_opened_saves,
             run_endstate_streaming,
             check_file_exists,
             list_saved_runs,

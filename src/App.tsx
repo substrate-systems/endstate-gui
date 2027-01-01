@@ -38,6 +38,9 @@ import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPha
 import { HOME_MANAGER_CONFIGURATION, settleHomeManager } from './lib/home-manager-item';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsCommandFlag, manifestEntriesWord, saveBlock, undoPreviewBlock } from './lib/apply-capabilities';
+import { canLock, failureOf, isLockedFile, lockedAmong, LockedSaveFailed, lockSave } from './lib/locked-save';
+import { cleanOpenedSaves, keepForSetup, leaveOpenedSave, openedFolderOf, whileOpenedSaveRuns } from './lib/opened-saves';
+import { useLockedOpening } from './lib/use-locked-save';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
 import { joinLocalPath } from './lib/local-path';
 import {
@@ -856,8 +859,8 @@ function AppContent() {
     if (!isCurrent()) return discovery.profiles;
     // The rows are there at once. What the engine says about a save file comes to its row later.
     setProfiles(discovery.profiles);
-    void askAboutSaves(discovery.saves, saveFiles, (path, problem) => {
-      setProfiles((rows) => rows.map((row) => (row.path === path && row.problem !== problem ? { ...row, problem } : row)));
+    void askAboutSaves(discovery.saves, saveFiles, (path, problem, locked) => {
+      setProfiles((rows) => rows.map((row) => (row.path === path && (row.problem !== problem || (row.locked ?? false) !== locked) ? { ...row, problem, locked } : row)));
     }, isCurrent);
     setProfilesFolderMissing(discovery.folderMissing === true);
     const unreadable = discovery.error
@@ -1014,6 +1017,20 @@ function AppContent() {
     if (!says) forgetFiles();
   }, [forgetFiles]);
 
+  // Its screen reads `file` and `work`, and calls `open` and `ask(null)`.
+  const lockedOpening = useLockedOpening(settings, setSaveToOpen);
+
+  /** A file with a password is opened where it lies. Nothing of it comes into the folder of the saves. */
+  const takeLockedFile = (source: ImportSource, block: string | null) => {
+    const name = quotedName(importedFileName(source));
+    if (block) return refuseFile(`${name}: ${block}`);
+    // A browser gives no path, and the engine needs one.
+    if (!('path' in source)) return refuseFile(`${name} has a password. Open it in the Endstate desktop app.`);
+    lockedOpening.ask(source.path);
+    // No screen asks for the password yet. This line goes when one does.
+    refuseFile(`${name} has a password. This version of Endstate cannot ask for it yet.`);
+  };
+
   /**
    * Browse, drop and double-click bring a file in the same way. A file comes as a path in the desktop app, and as a
    * DOM File without one in a browser or over the dev bridge.
@@ -1029,8 +1046,13 @@ function AppContent() {
     let folder: Promise<void> | undefined;
     const makeFolder = () => (folder ??= ensureDirectory(dir));
 
+    const withPassword = new Set(await lockedAmong(sources.flatMap((source) => ('path' in source ? [source.path] : []))));
     for (const source of sources) {
       try {
+        if ('path' in source ? withPassword.has(source.path) : await isLockedFile(source.file)) {
+          takeLockedFile(source, (await saveFiles()).lockBlock);
+          continue;
+        }
         // A save that lies in the folder already is in the list. It is shown there, and not added once more.
         if ('path' in source && isBundlePath(source.path) && isBelow(source.path, dir)) {
           const listed = findImportedProfile(await loadDiscoveredProfiles(dir), source.path);
@@ -1159,6 +1181,7 @@ function AppContent() {
       }
     },
     onBlocked: () => showToast(PROFILE_IMPORT_BUSY_MESSAGE, 'error'),
+    lockedAmong,
   };
   const showUnsupportedProfileFiles = (fileNames: string[]) => {
     forgetFiles();
@@ -1480,6 +1503,9 @@ function AppContent() {
       invoke<string[] | null>('cleanup_capture_cache').then((keys) => keys?.forEach(noteKeyFile)).catch(() => {
         // Ignore cleanup errors - best effort only
       });
+      if (isTauriRuntime()) cleanOpenedSaves().then(({ failed }) => {
+        if (failed.length > 0) showToast(`A readable copy of a save with a password could not be deleted. Delete this folder: ${failed.map(oneLine).join(', ')}`, 'error');
+      }).catch((err) => console.warn('[opened-saves] The cleanup at the start failed:', err));
 
       // Load profiles directory first
       const dir = await loadProfilesDirectory();
@@ -2346,7 +2372,7 @@ function AppContent() {
       throw new Error('Failed to determine profiles directory');
     }
     const runId = generateRunId();
-    const runBundle = await createRunBundle(dir, runId);
+    const runBundle = await createRunBundle(openedFolderOf(profilePath) ?? dir, runId);
     const runStartTime = Date.now();
 
     // Track preview live activity via NDJSON events
@@ -2478,8 +2504,8 @@ function AppContent() {
         bundleDir: runBundle.directory,
       } : undefined,
     };
-    const newState = recordLifecycleEvent('preview', previewEvent);
-    setLifecycleState(newState);
+    // A look at a save with a password leaves nothing behind.
+    if (!openedFolderOf(profilePath)) setLifecycleState(recordLifecycleEvent('preview', previewEvent));
 
     setOverviewActionProgress('setup', {
       message: `${installed} to install, ${alreadyPresent} already here`
@@ -2527,7 +2553,7 @@ function AppContent() {
       throw new Error('Failed to determine profiles directory');
     }
     const runId = generateRunId();
-    const runBundle = await createRunBundle(dir, runId);
+    const runBundle = await createRunBundle(openedFolderOf(profilePath) ?? dir, runId);
     const runStartTime = Date.now();
 
     // Track apply live activity via NDJSON events
@@ -2599,6 +2625,7 @@ function AppContent() {
         { ...counters }
       );
     };
+    if (!requestedDryRun) await keepForSetup(profilePath);
     const applyResult = await runEngineStreaming<EndstateApplyData>(
       settings,
       'apply',
@@ -3230,9 +3257,16 @@ function AppContent() {
                 const storageDir = await getProfilesDirectory(settingsRef.current.storageDestination);
                 return writtenAt(storageDir, joinLocalPath(storageDir, fileName));
               } : undefined}
-              onSaveToFile={async (captureResult, { fileName, place }) => {
+              onSaveToFile={async (captureResult, { fileName, place, password }) => {
                 const isZip = captureResult.outputFormat === 'zip' && captureResult.outputPath;
                 let savedPath: string | undefined;
+                const locks = password !== undefined;
+                // A file without the password must never stand in for one with it.
+                if (locks && !(isZip && isTauriRuntime() && canLock(state.capabilities?.data))) {
+                  throw new LockedSaveFailed(canLock(state.capabilities?.data)
+                    ? failureOf('other', 'This Endstate cannot put a password on this save.')
+                    : failureOf('needs-update', 'This Endstate is too old to put a password on a save. Update Endstate.'));
+                }
                 if (isTauriRuntime()) {
                   const storageDir = await getProfilesDirectory(settingsRef.current.storageDestination);
                   await ensureDirectory(storageDir);
@@ -3242,7 +3276,7 @@ function AppContent() {
                     savePath = await save({
                       defaultPath: savePath,
                       filters: isZip
-                        ? [{ name: 'Endstate Bundle', extensions: BUNDLE_DIALOG_EXTENSIONS }]
+                        ? [{ name: 'Endstate Bundle', extensions: locks ? [DEFAULT_BUNDLE_EXTENSION.slice(1)] : BUNDLE_DIALOG_EXTENSIONS }]
                         : [{ name: 'Endstate Profile', extensions: ['jsonc'] }],
                       title: 'Save Capture File',
                     });
@@ -3253,7 +3287,9 @@ function AppContent() {
                     throw new Error(NAME_IN_USE);
                   }
                   savedPath = savePath;
-                  if (isZip) {
+                  if (password !== undefined) {
+                    await lockSave(settingsRef.current, captureResult.outputPath!, savePath, password);
+                  } else if (isZip) {
                     await invoke('copy_file', { sourcePath: captureResult.outputPath, destPath: savePath });
                   } else {
                     await invoke('save_profile', { path: savePath, content: captureResult.draftText, metadata: null, createNew: false });
@@ -3270,7 +3306,8 @@ function AppContent() {
                   // keep paired with the bundle. If protection is already on,
                   // re-point the task at the fresh snapshot (idempotent).
                   // A save with something left out is not the computer that scheduled checks compare with.
-                  const baselinePath = captureResult.partial
+                  // Nor is a file with a password: nobody types it for them.
+                  const baselinePath = captureResult.partial || locks
                     ? null
                     : resolveScheduleBaselinePath(savePath, scheduleBundleManifestCapable);
                   if (baselinePath) {
@@ -3283,7 +3320,7 @@ function AppContent() {
                     }
                   }
                   // Without an app that the person left out, it is not the whole computer.
-                  noteNewSave(settingsRef.current, savePath, !captureResult.partial && engineTakes(state.capabilities?.data, 'saves', '--from'));
+                  noteNewSave(settingsRef.current, savePath, !captureResult.partial && engineTakes(state.capabilities?.data, 'saves', '--from'), locks ? captureResult.outputPath : savePath);
                 } else {
                   // Web / browser-bridge: browser download.
                   // scheduleManifestPath is deliberately NOT updated on this
@@ -3325,7 +3362,7 @@ function AppContent() {
                 if (!captureResult.partial) backUpAfterSave(captureResult.outputPath);
                 if (!savedPath) return { saved: true };
                 const ownFolder = await getProfilesDirectory().catch(() => null);
-                return { saved: true, path: savedPath, onThisDisk: ownFolder !== null && isOnOwnDisk(savedPath, ownFolder) };
+                return { saved: true, path: savedPath, onThisDisk: ownFolder !== null && isOnOwnDisk(savedPath, ownFolder), ...(locks && { locked: true }) };
               }}
               onOpenSavedFolder={async (savedPath) => {
                 const parentDirectory = savedPath.replace(/[\\/][^\\/]+$/, '');
@@ -3465,7 +3502,7 @@ function AppContent() {
                 setOverviewActionStatus('setup', 'running');
                 setOverviewActionProgress('setup', { message: 'Looking at this computer' });
                 try {
-                  const result = await handlePreviewFromOverview(profile, previewOptions);
+                  const result = await whileOpenedSaveRuns(profile.path, () => handlePreviewFromOverview(profile, previewOptions));
                   setOverviewActionStatus('setup', result.success === false ? 'error' : 'success');
                   setFlowHasWork(prev => ({ ...prev, setup: true }));
                   return result;
@@ -3483,7 +3520,7 @@ function AppContent() {
                 setOverviewActionStatus('setup', 'running');
                 setOverviewActionProgress('setup', { message: 'Getting ready' });
                 try {
-                  const run = () => handleApplyFromOverview(profile, restoreOptions);
+                  const run = () => whileOpenedSaveRuns(profile.path, () => handleApplyFromOverview(profile, restoreOptions));
                   const result = await (settings.dryRunEnabled ? run() : whileWorkChanges('apply', run));
                   setOverviewActionStatus(
                     'setup',
@@ -3556,6 +3593,7 @@ function AppContent() {
               onUndoComplete={(result) => showToast(result.title, ['Back to how it was', 'The settings are back'].includes(result.title) ? 'success' : 'info')}
               saveToOpen={saveToOpen}
               onSaveOpened={() => setSaveToOpen(null)}
+              onSaveLeft={(path) => void leaveOpenedSave(path)}
               pendingUndo={setupPendingUndo}
               onPendingUndoConsumed={() => setSetupPendingUndo(false)}
               onSetupUndone={noteSetupUndone}

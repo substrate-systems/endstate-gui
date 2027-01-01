@@ -49,6 +49,8 @@ export interface SaveTarget {
   /** With its ending. */
   fileName: string;
   place: Exclude<SavePlace, 'cloud'>;
+  /** Locks the file. Only for this call: no state and no store keeps it. */
+  password?: string;
 }
 
 export interface SaveOutcome {
@@ -56,6 +58,8 @@ export interface SaveOutcome {
   path?: string;
   /** The app knows that this path is on the own disk of this computer. */
   onThisDisk?: boolean;
+  /** The file has a password, so the scheduled checks do not use it. */
+  locked?: boolean;
 }
 
 interface CloudInvitationConditions {

@@ -32,6 +32,8 @@ export interface ProfileImportDependencies {
   openSetup: () => void;
   importPaths: (paths: string[]) => Promise<void>;
   onBlocked: () => void;
+  /** Those of the files that are saves with a password. They come in whatever their name is. */
+  lockedAmong?: (paths: readonly string[]) => Promise<string[]>;
 }
 
 export interface NativeProfileDropDependencies extends ProfileImportDependencies {
@@ -76,6 +78,25 @@ export function beginProfileImport(
     () => lease.release(),
     () => lease.release(),
   );
+}
+
+/**
+ * Starts the import of the files that Endstate takes, and names the others. A file with the name of something else can be
+ * a save with a password, so its first line is read before it is refused.
+ */
+export function sortFiles(
+  dependencies: ProfileImportDependencies & { onUnsupportedFiles: (fileNames: string[]) => void },
+  paths: readonly string[],
+): void {
+  const accepted = paths.filter(isSupportedProfilePath);
+  const others = paths.filter((path) => !isSupportedProfilePath(path));
+  const sort = (locked: readonly string[]) => {
+    const refused = others.filter((path) => !locked.includes(path));
+    if (refused.length > 0) dependencies.onUnsupportedFiles(refused.map(fileNameOf));
+    beginProfileImport(dependencies, [...accepted, ...locked]);
+  };
+  if (others.length === 0 || !dependencies.lockedAmong) return sort([]);
+  void dependencies.lockedAmong(others).catch(() => []).then(sort);
 }
 
 export interface NativeProfileDropHandler {
@@ -138,11 +159,8 @@ export function createNativeProfileDropHandler(
     if (eventType !== 'drop') return;
     setAccepted(false);
     const droppedPaths = event.payload.paths ?? [];
-    const refused = droppedPaths.filter((path) => !isSupportedProfilePath(path));
-    if (droppedPaths.length === 0 || refused.length > 0) {
-      dependencies.onUnsupportedFiles(refused.map(fileNameOf));
-    }
-    beginProfileImport(dependencies, acceptedPaths);
+    if (droppedPaths.length === 0) dependencies.onUnsupportedFiles([]);
+    sortFiles(dependencies, droppedPaths);
   }) as NativeProfileDropHandler;
 
   handler.dispose = () => setAccepted(false);

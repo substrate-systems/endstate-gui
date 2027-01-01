@@ -240,9 +240,6 @@ async fn handle_invoke(
                 .map(String::from);
 
             match tokio::task::spawn_blocking(move || {
-                use std::io::Write as _;
-                use std::process::Stdio;
-
                 let mut cmd = if exe == "__bundled__" {
                     match crate::engine::build_bundled_command(&args) {
                         Ok(c) => c,
@@ -256,18 +253,7 @@ async fn handle_invoke(
                 } else {
                     crate::cmd::build_engine_command(&exe, &args)
                 };
-                let output = if let Some(input) = stdin_input {
-                    cmd.stdin(Stdio::piped())
-                        .stdout(Stdio::piped())
-                        .stderr(Stdio::piped());
-                    let mut child = cmd.spawn()?;
-                    if let Some(mut stdin) = child.stdin.take() {
-                        stdin.write_all(input.as_bytes())?;
-                    }
-                    child.wait_with_output()?
-                } else {
-                    cmd.output()?
-                };
+                let output = crate::cmd::run_to_end(&mut cmd, stdin_input)?;
                 Ok(crate::cmd::ExecResult {
                     stdout: String::from_utf8_lossy(&output.stdout).to_string(),
                     stderr: String::from_utf8_lossy(&output.stderr).to_string(),
@@ -550,6 +536,10 @@ async fn handle_invoke(
         "cleanup_capture_cache" => {
             ok_response(serde_json::json!(crate::cmd::cleanup_capture_cache()))
         }
+        "locked_saves" => match serde_json::from_value(req.args["paths"].clone()) {
+            Ok(paths) => ok_response(serde_json::json!(crate::opened_saves::locked_saves(paths))),
+            Err(e) => err_response(e.to_string()),
+        },
         "stage_save_file" => {
             let source_path = text_arg(&req.args, "sourcePath", "source_path");
             let profiles_dir = text_arg(&req.args, "profilesDir", "profiles_dir");

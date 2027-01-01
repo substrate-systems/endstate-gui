@@ -60,6 +60,8 @@ export interface DiscoveredProfile {
   problem?: string;
   /** The time of the file. */
   modified?: number;
+  /** The file has a password. */
+  locked?: boolean;
 }
 
 /**
@@ -71,6 +73,10 @@ export interface SaveFileList {
   block: string | null;
   /** `profile validate` of the file. It rejects when the engine said neither yes nor no. */
   validate: (path: string) => Promise<ValidationResult>;
+  /** Those of the files that have a password. */
+  lockedAmong?: (paths: readonly string[]) => Promise<string[]>;
+  /** Why this engine cannot open a file with a password, or null when it can. */
+  lockBlock?: string | null;
 }
 
 interface ProfileMetadata {
@@ -153,15 +159,18 @@ function problemIn(answer: ValidationResult): string | undefined {
 export async function askAboutSaves(
   saves: readonly ListedEntry[],
   engine: () => Promise<SaveFileList>,
-  tell: (path: string, problem: string | undefined) => void,
+  tell: (path: string, problem: string | undefined, locked: boolean) => void,
   isCurrent: () => boolean,
 ): Promise<void> {
   if (saves.length === 0) return;
   const asked = await engine();
+  const withPassword = new Set(await asked.lockedAmong?.(saves.map(({ path }) => path)));
   await Promise.all(saves.map(async (entry) => {
+    const locked = withPassword.has(entry.path);
     // An engine that cannot read a save file is not given one.
-    let problem = asked.block ?? undefined;
-    if (!asked.block) {
+    const block = (locked && asked.lockBlock) || asked.block;
+    let problem = block ?? undefined;
+    if (!block) {
       try {
         const answer = await validateSaveFile(entry, asked, isCurrent);
         if (!answer) return;
@@ -170,7 +179,7 @@ export async function askAboutSaves(
         problem = messageOf(err);
       }
     }
-    if (isCurrent()) tell(entry.path, problem);
+    if (isCurrent()) tell(entry.path, problem, locked);
   }));
 }
 

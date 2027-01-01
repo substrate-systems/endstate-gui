@@ -880,6 +880,8 @@ export interface EndstateCaptureData {
   appsIncluded?: CapturedApp[];
   /** Warning codes from capture (e.g., WINGET_EXPORT_FAILED_FALLBACK_USED) */
   captureWarnings?: string[];
+  /** The apps whose saved settings can hold a login. An empty or missing list does not say that there is none. */
+  privateContent?: Array<{ moduleId?: string; displayName: string; reason: 'login_found' | 'can_hold_login' }>;
   /** Structured non-fatal source and portability warnings from the engine. */
   warnings?: CaptureWarning[];
   /** Output format: 'jsonc' (manifest only) or 'zip' (bundle with configs) */

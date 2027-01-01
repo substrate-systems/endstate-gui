@@ -119,6 +119,14 @@ describe('createOpenedFilesHandler', () => {
     expect(deps.onBlocked).not.toHaveBeenCalled();
   });
 
+  it('opens a save with a password that has the name of another file', async () => {
+    const deps = { ...dependencies(), lockedAmong: vi.fn(async () => ['/mail/photo.jpg']) };
+    createOpenedFilesHandler(deps)(['--updated', 'endstate://claim?token=x', '/mail/photo.jpg']);
+    await vi.waitFor(() => expect(deps.importPaths).toHaveBeenCalledWith(['/mail/photo.jpg']));
+    expect(deps.lockedAmong).toHaveBeenCalledWith(['/mail/photo.jpg']);
+    expect(deps.onUnsupportedFiles).not.toHaveBeenCalled();
+  });
+
   it('does nothing at all for argv that names no profile', () => {
     const deps = dependencies();
 

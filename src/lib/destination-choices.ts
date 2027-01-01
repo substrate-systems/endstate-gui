@@ -1,4 +1,5 @@
 import { invoke, isBrowserBridgeMode } from './tauri-bridge';
+import { openedFolderOf } from './opened-saves';
 import { engineSupportsCommandFlag } from './apply-capabilities';
 import type { DestinationChoice, DestinationChoices, EndstateCapabilitiesData } from '@/types';
 
@@ -12,8 +13,11 @@ export function supportsDestinationChoices(
 export async function savedDestinationChoices(profilePath: string, apps?: DestinationChoices) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(profilePath));
   const profileKey = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  // The choices for a save with a password lie in its folder, and go with it.
+  const openedFolder = openedFolderOf(profilePath);
   return invoke<{ apps: DestinationChoices; path: string | null }>('setup_destination_choices', {
     profileKey,
+    ...(openedFolder && { openedFolder }),
     ...(apps === undefined ? {} : { apps }),
   });
 }

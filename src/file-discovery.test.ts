@@ -559,6 +559,22 @@ describe('save files in the list', () => {
     forgetSaveFileAnswers();
   });
 
+  it('knows a file with a password by its content, and gives it to no engine that is too old for one', async () => {
+    listing([save('/Setups/photo.zip'), save('/Setups/work (locked).endstate')]);
+    const { saves } = await discoverProfiles('/Setups');
+    const told = async (more: Partial<SaveFileList>) => {
+      const engine = { ...accepting(), lockedAmong: async () => ['/Setups/photo.zip'], ...more };
+      const rows: unknown[] = [];
+      await askAboutSaves(saves, async () => engine, (...row) => { rows.push(row); }, () => true);
+      return { rows: rows.sort(), asked: vi.mocked(engine.validate).mock.calls.flat() };
+    };
+    expect(await told({ lockBlock: 'Update Endstate.' })).toEqual({
+      rows: [['/Setups/photo.zip', 'Update Endstate.', true], ['/Setups/work (locked).endstate', undefined, false]], asked: ['/Setups/work (locked).endstate'],
+    });
+    forgetSaveFileAnswers();
+    expect((await told({ lockBlock: null })).asked).toEqual(['/Setups/photo.zip', '/Setups/work (locked).endstate']);
+  });
+
   it('gives each save file a row and asks the engine about it, not the validator of the app', async () => {
     listing([save('/Setups/work.endstate'), save('/Setups/old.zip'), save('/Setups/plain.jsonc')]);
     const saveFiles = accepting();

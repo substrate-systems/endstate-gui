@@ -1,0 +1,152 @@
+/** A save with a password, from the page to the engine: what is written where, and what is never written. */
+import { act } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import type { ComponentProps } from 'react';
+import type { SaveFlow as RealSaveFlow, SetupFlow as RealSetupFlow } from './components/app/intent';
+import { capabilitiesOf } from './test/fake-setup-engine';
+import { engine, installSetup, removeSetup } from './test/setup-app';
+import { renderWithProviders, screen, waitFor } from './test/test-utils';
+
+const pages = vi.hoisted(() => ({ save: null as unknown, setup: null as unknown, drop: null as null | ((event: unknown) => void) }));
+vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
+vi.mock('@tauri-apps/api/webviewWindow', () => ({
+  getCurrentWebviewWindow: () => ({ onDragDropEvent: vi.fn(async (listener: (event: unknown) => void) => { pages.drop = listener; return vi.fn(); }) }),
+}));
+vi.mock('./lib/engine-exec', async () => (await import('./test/setup-app')).mockEngineExec());
+// The screens for a password come later, so the tests call what such a screen calls.
+vi.mock('./components/app/intent', async (load) => ({
+  ...(await load<object>()),
+  SaveFlow: (props: unknown) => { pages.save = props; return null; },
+  SetupFlow: (props: unknown) => { pages.setup = props; return null; },
+}));
+
+import App from './App';
+import { runEndstateOnce } from './lib/engine-exec';
+import { openLockedSave } from './lib/opened-saves';
+import { loadSettings } from './settings';
+
+const PASSWORD = 'seven quiet lamps, invented';
+const CAPTURE = '/test/capture-cache/capture-1.endstate';
+const PLACE = '/test/profiles/my-computer (locked).endstate';
+const ORDINARY = '/test/profiles/my-computer.endstate';
+let OPENED = '';
+let opened = 0;
+const captured = { outputPath: CAPTURE, outputFormat: 'zip', draftText: '{}', apps: [] } as never;
+const savePage = () => pages.save as ComponentProps<typeof RealSaveFlow>;
+const setupPage = () => pages.setup as ComponentProps<typeof RealSetupFlow>;
+const asked = () => vi.mocked(runEndstateOnce).mock.calls.map(([, command, args]) => [command, ...(args ?? [])]);
+const host = () => (window as unknown as { __TAURI__: { core: { invoke: Mock<(command: string, args?: { paths?: string[] }) => Promise<unknown>> } } }).__TAURI__.core.invoke;
+const sentTo = (command: string) => host().mock.calls.filter(([name]) => name === command).map(([, args]) => args as Record<string, unknown>);
+
+const withLock = () => {
+  const capabilities = capabilitiesOf();
+  Object.assign(capabilities.commands as object, { lock: { supported: true }, unlock: { supported: true }, saves: { supported: true, flags: ['--from'] } });
+  return capabilities;
+};
+
+async function openApp(rest: Parameters<typeof installSetup>[1] = {}, locked: string[] = []) {
+  installSetup({ apps: [] }, { capabilities: withLock(), ...rest });
+  const before = host().getMockImplementation()!;
+  host().mockImplementation(async (command, args) => (
+    command === 'make_opened_save_folder' ? OPENED : command === 'remove_opened_save_folder' ? true :
+    command === 'locked_saves' ? args!.paths!.filter((path) => locked.includes(path)) : before(command, args)));
+  renderWithProviders(<App />);
+  await waitFor(() => expect(asked().some(([command]) => command === 'capabilities')).toBe(true));
+  await waitFor(() => expect(pages.save).not.toBeNull());
+  await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+}
+
+beforeEach(() => {
+  OPENED = `/local/opened-saves/opened-${++opened}`;
+  Object.assign(pages, { save: null, setup: null, drop: null }); vi.mocked(runEndstateOnce).mockClear(); });
+afterEach(() => { vi.restoreAllMocks(); removeSetup(); localStorage.clear(); });
+
+const save = (fileName: string, password?: string) => act(async () => savePage().onSaveToFile(captured, { fileName, place: 'folder', password } as never));
+
+describe('App: a save with a password', () => {
+  it('is written straight to its place by the engine, and the kept save is the ordinary one', async () => {
+    const kept: string[][] = [];
+    await openApp({ fail: (command, args) => { if (command === 'saves') kept.push(args); return null; } });
+    expect(await save('my-computer (locked).endstate', PASSWORD)).toMatchObject({ saved: true, path: PLACE, locked: true });
+    expect(asked()).toContainEqual(['lock', '--from', CAPTURE, '--out', PLACE]);
+    expect(vi.mocked(runEndstateOnce).mock.calls.find(([, command]) => command === 'lock')![3]).toBe(`${PASSWORD}\n`);
+    expect(sentTo('copy_file')).toEqual([]);
+    expect(kept).toEqual([['keep', '--from', CAPTURE]]);
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/quiet lamps|\(locked\)/);
+    expect(JSON.stringify(host().mock.calls)).not.toContain('quiet lamps');
+  });
+
+  it.each([
+    ['the disk is full', { code: 'MANIFEST_WRITE_FAILED', message: 'The file could not be written.' }],
+    ['the name is taken', { code: 'SAVE_OUTPUT_EXISTS', message: 'There is a file with this name.' }],
+  ])('writes nothing else there when %s', async (_, error) => {
+    await openApp({ fail: (command) => (command === 'lock' ? error : null) });
+    await expect(save('my-computer (locked).endstate', PASSWORD)).rejects.toThrow();
+    expect(sentTo('copy_file')).toEqual([]);
+    expect(JSON.stringify({ ...localStorage })).not.toContain('scheduleManifestPath":"');
+  });
+
+  it('is refused, and not written without one, by an engine that cannot lock', async () => {
+    await openApp({ capabilities: capabilitiesOf() });
+    await expect(save('my-computer (locked).endstate', PASSWORD)).rejects.toMatchObject({ failure: { kind: 'needs-update' } });
+    expect(sentTo('copy_file')).toEqual([]);
+  });
+
+  it('leaves the way without a password as it was', async () => {
+    await openApp();
+    const outcome = await save('my-computer.endstate');
+    expect(outcome).toMatchObject({ saved: true, path: ORDINARY });
+    expect(outcome).not.toHaveProperty('locked');
+    expect(sentTo('copy_file')).toEqual([{ sourcePath: CAPTURE, destPath: ORDINARY }]);
+    expect(asked().some(([command]) => command === 'lock')).toBe(false);
+  });
+});
+
+describe('App: a file with a password that comes in', () => {
+  const drop = (...paths: string[]) => act(async () => { pages.drop!({ payload: { type: 'drop', paths } }); await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+
+  it('stays where it is, whatever its name, and is not refused as another kind of file', async () => {
+    await openApp({}, ['/mail/photo.jpg']);
+    await drop('/mail/photo.jpg', '/mail/letter.txt');
+    expect(await screen.findByText(/photo\.jpg.* has a password/)).toBeVisible();
+    expect(sentTo('stage_save_file')).toEqual([]);
+    expect(sentTo('import_profile')).toEqual([]);
+  });
+
+  it('asks for an update when the engine cannot open it', async () => {
+    await openApp({ capabilities: capabilitiesOf() }, ['/mail/work.endstate']);
+    await drop('/mail/work.endstate');
+    expect(await screen.findByText(/work\.endstate.*Update Endstate\./)).toBeVisible();
+    expect(sentTo('stage_save_file')).toEqual([]);
+  });
+
+  it('writes the logs of an opened save into its folder, and marks that before a setup', async () => {
+    await openApp();
+    const profile = await openLockedSave(loadSettings(), '/mail/work (locked).endstate', PASSWORD);
+    await act(async () => { await setupPage().onPreview!(profile, {} as never).catch(() => undefined); });
+    const folders = () => sentTo('ensure_dir').map(({ path }) => path as string).filter((path) => path.includes('/Runs/'));
+    expect(folders()).toEqual([expect.stringContaining(`${OPENED}/Runs/`)]);
+    expect(JSON.stringify({ ...localStorage })).not.toContain('opened-saves');
+    expect(sentTo('keep_opened_save_folder')).toEqual([]);
+
+    const order: string[] = [];
+    const before = host().getMockImplementation()!;
+    host().mockImplementation(async (command, args) => { if (command === 'keep_opened_save_folder') order.push('mark'); return before(command, args); });
+    engine.before = (command) => { order.push(command); };
+    await act(async () => { await setupPage().onApply!(profile, { manifestHash: 'hash', everyApp: true } as never).catch((err: unknown) => order.push(String(err))); });
+    expect(order.slice(0, 2)).toEqual(['mark', 'apply']);
+    expect(folders().every((path) => path.startsWith(`${OPENED}/Runs/`))).toBe(true);
+    act(() => setupPage().onSaveLeft!(profile.path));
+    expect(sentTo('remove_opened_save_folder')).toEqual([]);
+  });
+
+  it('removes an opened save when the page leaves it, and leaves an ordinary one alone', async () => {
+    await openApp();
+    const profile = await openLockedSave(loadSettings(), '/mail/work (locked).endstate', PASSWORD);
+    act(() => setupPage().onSaveLeft!('/test/profiles/a.endstate'));
+    expect(sentTo('remove_opened_save_folder')).toEqual([]);
+    act(() => setupPage().onSaveLeft!(profile.path));
+    expect(sentTo('remove_opened_save_folder')).toEqual([{ folder: OPENED, afterSetup: false }]);
+    expect(sentTo('clean_opened_saves')).toHaveLength(1);
+  });
+});

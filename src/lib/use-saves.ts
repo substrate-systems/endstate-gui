@@ -36,16 +36,17 @@ export interface SaveNote { path: string; lines: string[]; cause?: string }
 
 /**
  * `begin` is for each file that a save wrote. What was said of an earlier save is not about this one, also at the same
- * place and also when it comes late. `tells` is false for a file that the engine does not take.
+ * place and also when it comes late. `tells` is false for a file that the engine does not take. `readable` is the same
+ * save without its password, for a file that has one: the engine cannot read that file.
  */
 export function useSaveNote() {
   const [note, setNote] = useState<SaveNote | null>(null);
   const newest = useRef(0);
-  const begin = useCallback((settings: AppSettings, path: string, tells: boolean) => {
+  const begin = useCallback((settings: AppSettings, path: string, tells: boolean, readable = path) => {
     const turn = ++newest.current;
     setNote(null);
     // The file is good whatever comes of this, so nobody waits for it.
-    if (tells) void noteSave(settings, path).then((said) => { if (turn === newest.current) setNote({ path, ...said }); });
+    if (tells) void noteSave(settings, readable).then((said) => { if (turn === newest.current) setNote({ path, ...said }); });
   }, []);
   return { note, begin };
 }

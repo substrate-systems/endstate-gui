@@ -1,0 +1,18 @@
+## 1. Below the screens
+
+- [x] 1.1 Offer a password only when `capabilities` names `lock` and `unlock`.
+- [x] 1.2 Know a locked file by its first line at each way in.
+- [x] 1.3 Let the engine write the locked file straight to the chosen place, and keep the ordinary capture for the kept save.
+- [x] 1.4 Open a locked file into a folder of its own, and remove the folder when nothing needs it.
+- [x] 1.5 Give the screens one model for the suggestion, the checks and the failures.
+
+## 2. Screens
+
+- [ ] 2.1 The choice of a password on the page of a save, with the words before and after.
+- [ ] 2.2 The question for the password of a file, in place of the line that says that the app cannot ask yet.
+- [ ] 2.3 The line about a readable copy after a setup, with the button that removes it.
+
+## 3. Proof
+
+- [ ] 3.1 Save with a password, and open the file on another computer, with the app on Windows and on Linux.
+- [ ] 3.2 Tell the engine the path of the locked file with `saves keep`, once the engine takes it.

@@ -16,12 +16,12 @@
  * On a Mac no file comes on the command line. The system sends it in a message, and Rust
  * parks it or emits it in the same way.
  *
- * Both routes end in {@link beginProfileImport} — the same funnel the native
+ * Both routes end in {@link sortFiles} — the same funnel the native
  * drag-drop handler uses — so an opened file and a dropped file are
  * indistinguishable from there on, including the busy-state refusal.
  */
 
-import { beginProfileImport, type ProfileImportDependencies } from './native-profile-drop';
+import { sortFiles, type ProfileImportDependencies } from './native-profile-drop';
 import { isSupportedProfilePath } from './profile-extensions';
 
 /** A launch can also carry an address to open, such as the `endstate://claim` sign-in link. */
@@ -63,11 +63,12 @@ export function selectProfilePathsFromArgv(argv: readonly string[]): string[] {
  * addresses (a deep link is handled elsewhere) are not files and are skipped.
  */
 export function unsupportedFileNamesFromArgv(argv: readonly string[]): string[] {
-  return argv
-    .filter(argument => argument.trim() !== '' && !isOptionArgument(argument)
-      && !ADDRESS.test(argument.trim()) && !isSupportedProfilePath(argument))
-    .map(argument => argument.split(/[/\\]/).pop() || argument);
+  return otherPathsFromArgv(argv).map(argument => argument.split(/[/\\]/).pop() || argument);
 }
+
+const otherPathsFromArgv = (argv: readonly string[]): string[] => argv
+  .filter(argument => argument.trim() !== '' && !isOptionArgument(argument)
+    && !ADDRESS.test(argument.trim()) && !isSupportedProfilePath(argument));
 
 /**
  * The names of the saves that a file manager handed over by an address, such as
@@ -103,10 +104,8 @@ export function createOpenedFilesHandler(
 ): (argv: readonly string[] | null | undefined) => void {
   return argv => {
     if (!argv) return;
-    const unsupported = unsupportedFileNamesFromArgv(argv);
-    if (unsupported.length > 0) dependencies.onUnsupportedFiles(unsupported);
     const elsewhere = savesElsewhereFromArgv(argv);
     if (elsewhere.length > 0) dependencies.onSavesElsewhere(elsewhere);
-    beginProfileImport(dependencies, selectProfilePathsFromArgv(argv));
+    sortFiles(dependencies, [...selectProfilePathsFromArgv(argv), ...otherPathsFromArgv(argv)]);
   };
 }

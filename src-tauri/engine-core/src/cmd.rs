@@ -9,7 +9,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[cfg(target_os = "windows")]
@@ -151,6 +151,27 @@ pub fn get_capture_cache_directory() -> Result<String, String> {
         .to_str()
         .ok_or_else(|| "Invalid path encoding".to_string())
         .map(|s| s.to_string())
+}
+
+/// Runs a command to its end, with `input` on its standard input.
+pub fn run_to_end(cmd: &mut Command, input: Option<String>) -> std::io::Result<Output> {
+    let Some(input) = input else {
+        return cmd.output();
+    };
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    // Dropping it closes the input, so the program sees its end.
+    if let Some(mut stdin) = child.stdin.take() {
+        match stdin.write_all(input.as_bytes()) {
+            // The program ended without reading it, and its answer says why.
+            Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+            written => written?,
+        }
+    }
+    child.wait_with_output()
 }
 
 pub fn copy_file(source_path: &str, dest_path: &str) -> Result<(), String> {
@@ -3685,5 +3706,28 @@ mod capture_cache_tests {
         ]);
         assert_eq!(real[0], real[1]);
         assert_eq!(real[2], text("gone"));
+    }
+}
+
+#[cfg(all(test, unix))]
+mod run_to_end_tests {
+    use super::{run_to_end, Command};
+
+    fn shell(script: &str, input: &str) -> std::process::Output {
+        run_to_end(Command::new("sh").args(["-c", script]), Some(input.into())).unwrap()
+    }
+
+    #[test]
+    fn a_program_that_ends_without_reading_its_input_still_answers() {
+        // More than a pipe holds, so the write is under way when the program ends.
+        let input = "an invented password".repeat(20_000);
+        let output = shell("exec <&-; echo taken; exit 1", &input);
+        assert_eq!(output.stdout, b"taken\n");
+        assert_eq!(output.status.code(), Some(1));
+    }
+
+    #[test]
+    fn the_input_arrives_whole_and_ends() {
+        assert_eq!(shell("cat", " two words \n").stdout, b" two words \n");
     }
 }

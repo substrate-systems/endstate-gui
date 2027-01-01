@@ -23,6 +23,16 @@ describe('the state of the computer', () => {
     expect(computerState().changes).toBe(before + 1);
   });
 
+  it.each(['lock', 'unlock'])('is at work with %s, which changes nothing and forgets no saved file', async (command) => {
+    fileIsSaved('/home/example/my-pc.endstate');
+    const before = computerState();
+    await whileComputerChanges(command, ['--from', 'a', '--out', 'b'], async () => {
+      expect(computerState()).toMatchObject({ underWay: 1, changing: 0, changes: before.changes });
+      expect(isAtWork()).toBe(true);
+    });
+    expect(computerState()).toMatchObject({ underWay: 0, changes: before.changes, saved: before.saved });
+  });
+
   it.each([[['refresh', '--by-hand']], [['undo', '--id', 'a']], [['keep', '--from', 'a.endstate']]])('changes with saves %j, because the save is another one then', async (args) => {
     const before = computerState().changes;
     await whileComputerChanges('saves', args, async () => undefined);

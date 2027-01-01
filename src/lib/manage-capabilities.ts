@@ -1,7 +1,7 @@
 import type { EndstateCapabilitiesData } from '../types';
 
 /** Whether the engine reports a command. Only the map `commands.<name>` is trusted, as for its flags. */
-export function engineHasCommand(caps: EndstateCapabilitiesData | null | undefined, command: 'scan' | 'updates' | 'install-updates' | 'saves'): boolean {
+export function engineHasCommand(caps: EndstateCapabilitiesData | null | undefined, command: 'scan' | 'updates' | 'install-updates' | 'saves' | 'lock' | 'unlock'): boolean {
   return commandOf(caps, command) !== null;
 }
 
