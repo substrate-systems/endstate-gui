@@ -51,7 +51,7 @@ describe('the list of saves', () => {
     renderWithProviders(<SetupFlow {...at} />);
     await waitFor(() => expect(card('desk.endstate')).toHaveTextContent('2 apps'));
     const dialog = await openAbout('desk.endstate');
-    expect(dialog).toHaveTextContent('Holds2 apps');
+    expect(dialog).toHaveTextContent('In it2 apps');
     expect(dialog).toHaveTextContent(desk.path);
     await userEvent.keyboard('{Escape}');
     expect(within(card('desk.endstate')).getByRole('button', { name: 'About desk' })).toHaveFocus();
@@ -66,8 +66,8 @@ describe('the list of saves', () => {
   it('shows of each save its name without the ending, its apps and its day, and starts no look', async () => {
     const at = props({ profiles: [desk, laptop] });
     renderWithProviders(<SetupFlow {...at} />);
-    await waitFor(() => expect(card('laptop.endstate')).toHaveTextContent(/^laptop2 apps, saved 14 Dec$/));
-    expect(card('desk.endstate')).toHaveTextContent(/^desk2 apps, saved 14 Dec$/);
+    await waitFor(() => expect(card('laptop.endstate')).toHaveTextContent(/^laptop2 apps, saved 14 DecAbout$/));
+    expect(card('desk.endstate')).toHaveTextContent(/^desk2 apps, saved 14 DecAbout$/);
     expect(card('desk.endstate').querySelector('img')).toHaveAttribute('src', PNG);
   });
 

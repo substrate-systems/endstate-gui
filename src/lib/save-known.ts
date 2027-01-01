@@ -20,7 +20,7 @@ import { ownEntry } from './own-entry';
 /** What no save brings. The receipt says it before a person erases a computer. */
 export const NOT_IN_A_SAVE = 'documents, photos, mail, browser bookmarks, browser passwords and app licences';
 /** The end of a setup says it once more, because the old computer is often erased next. */
-export const NOT_IN_ANY_SAVE = `Not in a save: ${NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again`;
+export const NOT_IN_ANY_SAVE = `Not in a save: ${NOT_IN_A_SAVE}. Copy them before you erase the old computer`;
 
 export interface SavedTo {
   place: 'folder' | 'elsewhere' | 'cloud';

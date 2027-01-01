@@ -1,6 +1,7 @@
 /** What stands on the board of a setup while Endstate looks at the computer, and while it installs. */
 
 import type { ReactNode } from 'react';
+import { Search } from 'lucide-react';
 import type { AppEvent } from '@/lib/apply-utils';
 import { byName } from '@/lib/by-name';
 import { iconOf } from '@/lib/known-apps';
@@ -9,7 +10,7 @@ import { settingsKind } from '@/lib/settings-kind';
 import { plainName } from '@/lib/setup-text';
 import type { BoardItem } from '../board/item';
 import { Legend, StepButtons } from '../board/parts';
-import { useRoom } from '../board/room';
+import { WorkCard } from '../board/work-card';
 import { asComes, needsSetup, type AppRow } from './app-rows';
 import { appCount, boardItem, isInRun, trayOrder } from './rows';
 import type { BoardWork } from './setup-board';
@@ -52,10 +53,15 @@ function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[
   };
 }
 
-/** As high as the box of the settings, which comes in its place. */
-function SettingsPlace() {
-  return <div className={useRoom().close ? 'mt-2 h-[51px] lg:mt-2.5' : 'mt-3 h-[59px] lg:mt-4'} />;
-}
+/** What the look is about, while the apps are dim. About as high as what comes in its place, so that the apps keep their size. */
+const WhichAreHere = ({ count }: { count?: number }) => (
+  <WorkCard
+    className="mt-3 lg:mt-4"
+    picture={<span className="tone-save flex h-full w-full items-center justify-center rounded-xl bg-tone/25"><Search className="h-[22px] w-[22px]" aria-hidden="true" /></span>}
+    name={count === undefined ? 'Which apps are already here?' : count === 1 ? 'Is the app already here?' : `Which of the ${count} apps are already here?`}
+    says="Nothing is installed yet"
+  />
+);
 
 interface LookingAt {
   /** The save and its day. */
@@ -75,11 +81,11 @@ export function lookingWork({ sub, contents, events, waitsFor }: LookingAt): Boa
     below: (
       <>
         <Legend keep chosen={null} onChoose={() => {}} entries={[]} />
-        {!!contents?.data.settingsApps.length && <SettingsPlace />}
-        <StepButtons>
+        <WhichAreHere count={contents?.data.apps.length || undefined} />
+        {!!contents?.data.settingsApps.length && <StepButtons>
           {/* As large as the button that comes here. Its words are no text of the page. */}
           <span aria-hidden="true" data-label={`Install ${appCount(total)}`} className="invisible inline-flex h-11 px-7 text-[16px] font-semibold before:content-[attr(data-label)] lg:h-12" />
-        </StepButtons>
+        </StepButtons>}
       </>
     ),
   };

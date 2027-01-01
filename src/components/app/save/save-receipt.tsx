@@ -232,11 +232,12 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
         low={<>
           <MoreForYou things={again.slice(inSight)} title="Apps without all of their settings" tone="tone-save" />
           <LowButton onClick={onSaveAnother}>Save another copy</LowButton>
-          {onShowFile && <LowButton onClick={onDone}>Done</LowButton>}
+          {onShowFile && again.length > 0 && <LowButton onClick={onDone}>Done</LowButton>}
         </>}
       >
         {onShowFile ? <GoButton onClick={onShowFile}>Show the file</GoButton> : <GoButton onClick={onDone}>Done</GoButton>}
         {copyTo && <SideButton onClick={copyTo.onCopy}>Copy to {copyTo.name}</SideButton>}
+        {onShowFile && again.length === 0 && <SideButton onClick={onDone}>Done</SideButton>}
       </StepButtons>
       {/* Above the empty edge of the buttons, which covers what goes under them. */}
       <div className="relative z-10 mt-2 space-y-1.5 text-balance text-center text-[13px] leading-snug text-muted-foreground lg:mt-3">

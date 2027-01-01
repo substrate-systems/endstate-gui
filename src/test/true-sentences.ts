@@ -192,7 +192,7 @@ export const SENTENCES: Sentence[] = [
   { says: 'Click an app to manage it, or tick several', where: ['heading'], when: 'As before, and more than one app can be updated', holds: ({ world, list }) => !!list && count(world, isOffered) > 1 },
   { says: '{n} {app|apps} on this computer', where: ['heading'], when: 'So many apps are on this computer. As a title, it says that nobody could look for updates', holds: number(isHere) },
   { says: '{n} on this computer', where: ['numbers'], when: 'So many apps are on this computer, and there is no save to compare them with', holds: (moment, said) => moment.world.save !== 'compared' && number(isHere)(moment, said) },
-  { says: '{text}, so {n} {app|apps} could not be checked', where: ['heading'], when: 'The package manager of so many apps did not answer about updates. The text says which one and why', holds: ({ world }, { n }) => world.source === 'fails' && n === count(world, isUnasked) },
+  { says: '{text}, so its apps are not checked', where: ['heading'], when: 'The package manager of some apps did not answer about updates. The text says which one and why', holds: ({ world }) => world.source === 'fails' && count(world, isUnasked) > 0 },
   { says: '{n} {app|apps} found', where: ['heading'], when: 'The search found so many apps', holds: ({ chosen, under }, { n }) => chosen === 'search' && n === under!.length },
   { says: '{n} {app|apps} found: {text}', where: ['heading'], when: 'The search found up to three apps, and these are their names',
     holds: ({ chosen, under }, { n, text }) => chosen === 'search' && n === under!.length && (text as string).split(', ').sort().join() === under!.map((app) => app.name).sort().join() },

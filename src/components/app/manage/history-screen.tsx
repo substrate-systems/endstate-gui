@@ -130,7 +130,7 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
       <div ref={root} onKeyDown={onKeyDown} data-testid="history-screen" className="flex min-h-full flex-col justify-center px-6 py-10">
         {page === 'empty' ? (
           <>
-            <StepHeading step="history-empty" sub="What Endstate saves and sets up shows here">Nothing is here yet</StepHeading>
+            <StepHeading step="history-empty" sub="What Endstate saves and sets up shows here">Nothing has changed yet</StepHeading>
             <StepButtons className="mt-7 lg:mt-[30px]">
               {around && <UndoButton onClick={around.onSetUp}>Set up this computer</UndoButton>}
               <SideButton onClick={onSave}>Save this computer</SideButton>
@@ -207,7 +207,7 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
             </div>
           </div>
 
-          {entry.save ? <Below>{waits ? 'You can change your save when Endstate is done with your apps' : entry.save.canUndo && onlyTheSave('Undo')}</Below>
+          {entry.save ? <Below>{waits ? 'You can change your save when Endstate is done with your apps' : entry.save.canUndo ? onlyTheSave('Undo') : entry.save.canGoBack && 'Only your save goes back. Your apps stay as they are'}</Below>
             : <Below>{setupWaits ? 'You can undo this when Endstate is done with your apps' : back && entry.setup !== nextBack && !opens ? 'The setups after this one go back first' : setupStays(entry.setup, back, onWindows)}</Below>}
 
           <div aria-live="polite">

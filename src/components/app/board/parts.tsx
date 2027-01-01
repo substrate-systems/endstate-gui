@@ -143,7 +143,7 @@ export interface LegendEntry {
  * What stands before a count. The colour is never alone: each mark has its own shape.
  * `solid`: what this page is about. `done`: here already, or with an update. `soft`: a part of the first. `ring`: waits
  * for the person, or changed. `kept`: stays on its version. `restart`, `blocked`, `unknown`: an arrow or a question mark in
- * a circle. `warn`: went wrong. `faded`: not part of it. `dashed`: in the hands of the person.
+ * a circle, and the one for a restart is amber. `warn`: went wrong. `faded`: not part of it. `dashed`: in the hands of the person.
  */
 export type CountMark = 'solid' | 'done' | 'soft' | 'ring' | 'kept' | 'restart' | 'blocked' | 'unknown' | 'warn' | 'faded' | 'dashed';
 
@@ -159,7 +159,7 @@ const MARKS: Record<Exclude<CountMark, 'restart' | 'blocked' | 'unknown'>, strin
 };
 
 function Mark({ mark }: { mark: CountMark }) {
-  if (mark === 'restart') return <RotateCw className="h-[14px] w-[14px] shrink-0 text-tone" strokeWidth={2.6} aria-hidden="true" />;
+  if (mark === 'restart') return <span aria-hidden="true" className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full bg-warning text-background"><RotateCw className="h-[10px] w-[10px]" strokeWidth={3.2} /></span>;
   if (mark === 'blocked') return <ArrowUp className="h-[14px] w-[14px] shrink-0 rounded-full border border-tone text-tone" strokeWidth={2.6} aria-hidden="true" />;
   if (mark === 'unknown') return <CircleHelp className="h-[14px] w-[14px] shrink-0 text-muted-foreground" aria-hidden="true" />;
   return <span aria-hidden="true" className={cn('h-[13px] w-[13px] shrink-0', MARKS[mark])} />;

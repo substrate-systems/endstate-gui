@@ -333,5 +333,5 @@ it('undo: does not list a setup that an error stopped before it did anything, an
   host.os = 'linux';
   await applyUntilError('failed', true);
   await openHistory();
-  expect(await screen.findByRole('heading', { level: 1, name: 'Nothing is here yet' })).toBeVisible();
+  expect(await screen.findByRole('heading', { level: 1, name: 'Nothing has changed yet' })).toBeVisible();
 });

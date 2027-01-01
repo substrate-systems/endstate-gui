@@ -588,7 +588,7 @@ has every group with its words.
 
 #### The Save screen (what is in the file)
 
-While Endstate writes the file, the title is **“Packing 64 apps”**, and the apps go from the board into the file. With something left out, the engine writes the file anew and names its apps, so the title counts them: **“Packing 31 of 64 apps”**.
+While Endstate writes the file, the title is **“Packing 64 apps”**, and the apps go from the board into the file. The line below it is “Your apps and their settings go into one file”. The engine gives no number, so none stands there.
 
 A group of settings is in the file or it is not. It has one switch, and every card
 that has the group shows it.
@@ -632,8 +632,8 @@ computer” when it is on the disk of this computer.
 - “Keep it up to date” is the switch of Manage and the settings too. On the receipt it says “Once a day, in the copy on
   this computer. This file stays as it is”. A person can erase the computer after a save, so the words never let the file
   look as if it follows. While the engine did not say whether the switch is on, the receipt has no switch.
-- The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. Below them are “Save another copy”
-  and “Done”.
+- The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. “Done” stands beside
+  them, and below them when an app lacks its settings. “Save another copy” is below them.
 - When the online backup has no room, the line below the title is amber: “Endstate Cloud is full, so the file is only on this
   computer”, with the button “See your saves”. “Copy to Endstate Cloud” is not there then, because it was just refused.
 - **Two small lines stand at the end of every receipt that they are true for:** “Not in this file: documents, photos, mail,
@@ -766,7 +766,6 @@ table.
 | This setup has no apps | Title | The setup names no app, and the run brings nothing |
 | From {name} | Line below the title | The setup comes from this save |
 | {n} {brings its\|bring their} settings | Line below the title | After this. The settings of so many apps come along |
-| {n} can bring {its\|their} settings | Line below the title | The same, while the settings are off and the setup was made on another system |
 | This computer has all {n} {app\|apps} from {name} | Line below the title | Every app of the save is here, and the run brings nothing else |
 | This computer has the app from {name} | Line below the title | The same, for a save of one app |
 | {n} apps could not be checked | Line below the title | Nobody could look at so many apps |
@@ -1028,7 +1027,7 @@ table.
 
 <!-- /setup-sentences -->
 
-**After every real setup of more than one app** these words stand above the buttons too, together with the words of the way back: “Not in a save: documents, photos, mail, browser bookmarks, browser passwords and app licences. Copy them before you erase the old computer, and sign in to your apps again”.
+**After every real setup of more than one app** this line stands once, below the buttons: “Not in a save: documents, photos, mail, browser bookmarks, browser passwords and app licences. Copy them before you erase the old computer”.
 
 #### Settings compatibility (setup preview and results)
 
@@ -1496,7 +1495,7 @@ The title says how it stands with all apps. Below it stands one line, with at mo
 
 1. What the person just did: "Saved 2 changes" with "Undo", or why it did not work, in amber.
 2. An update that was cut off, in amber, with "Hide".
-3. What nobody could read or check, in amber, with "Try again": "Winget could not reach its server, so 3 apps could not be checked". For more than one source: "Not checked for updates: Winget (could not reach its server), Flatpak". When no source answered: "No source for updates could be reached".
+3. What nobody could read or check, in amber, with "Try again": "Winget could not reach its server, so its apps are not checked". For more than one source: "Not checked for updates: Winget (could not reach its server), Flatpak". When no source answered: "No source for updates could be reached".
 4. What changed since the save, with "Save them" or "See them".
 
 A press on a number below the apps shows only these apps, and the line then says what they are: "These are different from your save of 4 May. The new ones are already in it", with "Keep them all". The title stays, except for "5 apps you update by hand".
@@ -1669,7 +1668,7 @@ The words are in `src/lib/save-words.ts`, and the line about the changes is in `
 - "Undo" and "Go back to this save" change the save, and nothing on the computer. The history says so beside the button, and the question before going back says it too.
 - "Daily check" and "once a day" need a daily run that the system has. Without it, the panel says that Endstate saves only when this screen opens.
 - The panel says why there is no daily run, in words for each reason: "The daily run belongs to another account of this computer", "Windows cannot say now whose the daily run is, so Endstate leaves it as it is", "Something else has the name of the daily run, and Endstate leaves it as it is", "The folder of the daily run is not here, for example because its drive is away". Then it says that Endstate saves only when this screen opens, and what helps. When the system did not answer, it says neither that there is a daily run nor that there is none.
-- A list that cannot be read is never "Nothing is here yet". See "The history".
+- A list that cannot be read is never "Nothing has changed yet". See "The history".
 - A file that is written is "saved", whatever the engine says after it.
 
 ### The history
@@ -1693,7 +1692,7 @@ before it that changed something, which has the undo.
 | An error, or the end of the computer, stopped a setup after it did something (`history-cut-off`) | It is in the list with "not finished" and with what it did. "Open this save again", or "Choose the save" when the file is not there. The line: "Open the save again to bring the rest. What is here is left alone. Some settings may have come back already". On Windows it begins with "There is no undo for this". The last sentence is there only when the setup was to bring settings |
 | Endstate changes the computer now | "You can undo this when Endstate is done with your apps" |
 | An older Endstate ran it, or the engine gave it no name | "“Undo changes”, on the page with your saves, shows what can go back", where there is no button |
-| Nothing is in it | "Nothing is here yet" and "What Endstate saves and sets up shows here", with "Set up this computer" and "Save this computer" |
+| Nothing is in it | "Nothing has changed yet" and "What Endstate saves and sets up shows here", with "Set up this computer" and "Save this computer" |
 | Neither the saves nor the setups can be shown, and one of them could not be read | "The history can’t be read" and "Your apps and your saves are as they were", with the reason of the engine and "Try again" |
 | One of the two could not be read | The other one, and below it "Your saves can’t be read" or "The setups can’t be read", with the reason and "Try again" |
 
@@ -1755,7 +1754,7 @@ each sentence to it. Change both together.
 | Click an app to manage it, or tick several | Title and the line below it | As before, and more than one app can be updated |
 | {n} {app\|apps} on this computer | Title and the line below it | So many apps are on this computer. As a title, it says that nobody could look for updates |
 | {n} on this computer | Numbers below the icons | So many apps are on this computer, and there is no save to compare them with |
-| {text}, so {n} {app\|apps} could not be checked | Title and the line below it | The package manager of so many apps did not answer about updates. The text says which one and why |
+| {text}, so its apps are not checked | Title and the line below it | The package manager of some apps did not answer about updates. The text says which one and why |
 | {n} {app\|apps} found | Title and the line below it | The search found so many apps |
 | {n} {app\|apps} found: {text} | Title and the line below it | The search found up to three apps, and these are their names |
 | Restart to finish {n} {update\|updates} | Start screen | As the last look found it. While apps are updated, nobody should restart the computer, so it says nothing until the next look |

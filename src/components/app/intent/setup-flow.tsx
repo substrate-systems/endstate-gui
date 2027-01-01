@@ -1178,7 +1178,7 @@ export function SetupFlow({
   const isLeftOpen = !!shown && ['preview-done', 'apply-done', 'error'].includes(phase);
   const openText = [
     openCounts.installed > 0 && `${openCounts.installed} installed`, missedText(openRows), openCounts.ready > 0 && `${openCounts.ready} ready to install`,
-    openCounts.replace > 0 && `${openCounts.replace} to replace`, openCounts.licence > 0 && `${openCounts.licence} ${openCounts.licence === 1 ? 'licence' : 'licences'} to accept`,
+    openCounts.replace > 0 && `${openCounts.replace} ${openCounts.replace === 1 ? 'replacement' : 'replacements'} to choose`, openCounts.licence > 0 && `${openCounts.licence} ${openCounts.licence === 1 ? 'licence' : 'licences'} to accept`,
   ].filter(Boolean).join(', ');
   const openTitle = isLeftOpen ? `Carry on with ${saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'your setup'}` : '';
   const isOver = phase === 'apply-done' && openCounts.ready + openCounts.replace + openCounts.licence === 0;

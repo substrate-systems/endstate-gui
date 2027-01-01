@@ -210,7 +210,7 @@ describe('the second look', () => {
     expect(screen.queryByText('Packing your save…')).toBeNull();
     expect(onCaptureWithout).not.toHaveBeenCalled();
     await waitFor(() => expect(onCaptureWithout).toHaveBeenCalled(), { timeout: 6_000 });
-    expect(await screen.findByText('Packing your save…')).toBeVisible();
+    expect(await screen.findByText('Your apps and their settings go into one file')).toBeVisible();
   }, 10_000);
 
   it('names what is gone although the person wanted it', async () => {

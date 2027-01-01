@@ -427,16 +427,14 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
   const oneTime = canSetUp && !isOpenQuestion ? oneTimePart(backendSetup, shownWaiting) : null;
   const asksAboutSetup = backendSetup.state !== 'none' && wantsSetup && !canSetUp;
   const isAllHere = !failed && !other && rows.length > 0 && rows.every(({ group }) => group === 'here');
-  // The line says how many bring their settings, or could. Settings of the computer itself are no app.
-  // It is about the same settings as their box, so those that wait for the one-time setup are not in it.
-  const others = screen.settings.filter((row) => !held.includes(row));
-  const [come, can] = [appsWith(chosen), choices.restores ? 0 : appsWith((others.length > 0 ? others : screen.settings).filter(({ works }) => works))];
+  // The line says how many bring their settings. Settings of the computer itself are no app. While they are off, their box says how many could.
+  const come = appsWith(chosen);
   return (
     <SetupBoard
       rows={rows}
       sub={busy ? waitsFor ?? 'Endstate looks at this computer again'
         : isAllHere ? `This computer has ${rows.length === 1 ? 'the app' : `all ${appCount(rows.length)}`} from ${saveName}`
-          : `From ${from}${come > 0 ? `. ${come} ${come === 1 ? 'brings its' : 'bring their'} settings` : can > 0 && rows.some(({ action }) => action.mapping) ? `. ${can} can bring ${can === 1 ? 'its' : 'their'} settings` : ''}`}
+          : `From ${from}${come > 0 ? `. ${come} ${come === 1 ? 'brings its' : 'bring their'} settings` : ''}`}
       system={system}
       other={other}
       looks={looks}

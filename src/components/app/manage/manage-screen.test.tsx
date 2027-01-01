@@ -216,7 +216,7 @@ describe('what nobody checked', () => {
   it('manage-not-checked: names the source that failed, and never says that all is up to date', async () => {
     open('source_fails');
     await heading('1 app can be updated');
-    await line(/^Winget could not reach its server, so 87 apps could not be checked ?Try again$/);
+    await line(/^Winget could not reach its server, so its apps are not checked ?Try again$/);
     expect(numberOf('not fully checked')).toBeGreaterThan(50);
     expect(screen.queryByText(/up to date/i)).not.toBeInTheDocument();
   });
@@ -261,7 +261,7 @@ describe('what nobody checked', () => {
     open('system_packages');
     expect(await screen.findByText(/12 other packages of your system are not checked$/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^\d+ not fully checked$/ }));
-    await line(/Endstate does not look for updates from dnf/);
+    await line(/come(s)? from dnf\. Endstate does not look for updates there/);
   });
 
   it('says on Linux that nobody counted the other packages of the system', async () => {
