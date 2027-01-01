@@ -455,6 +455,60 @@ try {
     await shoot('history-after-the-undo');
   });
 
+  await part('a setup that the computer cuts off', async () => {
+    for (const { id } of NEW) winget(5, 'uninstall', '--id', id, '--exact', '--silent');
+    const gone = windowsSays('5-before-the-cut');
+    checks.report('the three apps are gone before the setup that is cut off', NEW.flatMap(({ id }) => (isHere(gone, id) ? [`${id} is still here`] : [])));
+    await openApp();
+    checks.report('the start page names no setup without an end yet', /did not finish/.test(await session.pageText()) ? ['it names one'] : []);
+    await pressTestId(session, 'intent-setup');
+    await openSave(session);
+    const runs = join(await session.invoke('get_default_profiles_directory'), 'Runs');
+    const open = () => (existsSync(runs) ? readdirSync(runs) : []).flatMap((run) => {
+      try { const said = JSON.parse(readFileSync(join(runs, run, 'summary.json'), 'utf8')); return said.unfinished ? [said] : []; } catch { return []; }
+    });
+    checks.report('no file of an earlier setup says that it has no end', open().length === 0 ? [] : [`${open().length} do`]);
+    await session.click(await installButton(session));
+    await waitUntil('the first app in the file of the setup', () => open()[0]?.apps?.length > 0, { timeoutMs: 20 * MINUTE, intervalMs: 200 });
+    // As when the power fails: nobody can write anything after this.
+    for (const name of ['endstate-gui.exe', 'endstate.exe', 'winget.exe']) spawnSync('taskkill', ['/F', '/T', '/IM', name], { encoding: 'utf8' });
+    const [told] = open();
+    console.log(`    the file at the cut: ${JSON.stringify({ apps: told.apps, outcome: told.outcome, stateRunId: told.stateRunId })}`);
+    await closeApp().catch(() => {});
+    await sleep(20_000); // an installer of Windows itself can still be at work
+    const after = windowsSays('5-after-the-cut');
+
+    await openApp();
+    const starts = await waitUntil('the line of the start page', async () => /The setup from .+ did not finish/.exec(await session.pageText())?.[0], { timeoutMs: MINUTE });
+    console.log(`    the start page: ${starts}`);
+    await shoot('start-after-the-cut');
+    await press(session, 'See it');
+    const lines = 'nav[aria-label="What changed"] li button';
+    await waitUntil('the history', async () => (await namesOf(session, lines)).length > 0);
+    await sleep(1500);
+    await shoot('history-after-the-cut');
+    const entries = await namesOf(session, lines);
+    const page = await session.read('return document.querySelector("[data-testid=history-screen] section").innerText.replace(/\\s+/g, " ");');
+    console.log(`    the history: ${entries.join(' || ')}`);
+    console.log(`    the page of the setup: ${page}`);
+    checks.report('the history says that the setup is not finished', /not finished/.test(entries[0]) ? [] : [`its first line is "${entries[0]}"`]);
+    checks.report('each app that the history names is on this computer', told.apps.flatMap(({ name, ref }) => [
+      ...(page.includes(name.split(' ')[0]) ? [] : [`the page does not name ${name}`]), ...(after.apps[ref] && !isHere(after, ref) ? [`Windows does not have ${ref}`] : []),
+    ]));
+
+    await openApp();
+    await pressTestId(session, 'intent-setup');
+    await openSave(session);
+    await session.click(await installButton(session));
+    await waitUntil('the result of the setup', async () => (await namesOf(session, '[role=group][aria-label="The result"]')).length > 0, { timeoutMs: 45 * MINUTE, intervalMs: 2000 });
+    await shoot('setup-after-the-cut');
+    checks.report('the same save brings the rest', hereProblems(windowsSays('5-after-the-rest'), NEW));
+    await openApp();
+    await sleep(4000);
+    checks.report('the start page is free of the old setup after a new one', /did not finish/.test(await session.pageText()) ? ['it still names it'] : []);
+    await shoot('start-after-the-rest');
+  });
+
   await part('update one app from Manage', async () => {
     await openApp();
     await pressTestId(session, 'intent-manage');
