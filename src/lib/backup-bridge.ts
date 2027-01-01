@@ -309,6 +309,14 @@ export interface DeleteBackupArgs {
   backupId: string;
 }
 
+/** The downloads that go on now. A download writes nothing until all of it is here. */
+const coming = new Set<{ backupId: string }>();
+
+/** Nobody deletes what still comes to this computer: if the download then broke off, no copy would be left. */
+function refuseWhileComing(backupId: string) {
+  if ([...coming].some((one) => one.backupId === backupId)) throw new Error('It still comes to this computer. Delete it after that.');
+}
+
 /**
  * Permanently delete a backup and all its versions.
  *
@@ -320,6 +328,7 @@ export async function backupDelete(
   settings: AppSettings,
   args: DeleteBackupArgs,
 ): Promise<BackupDeleteData> {
+  refuseWhileComing(args.backupId);
   return runBackupOnce<BackupDeleteData>(
     settings,
     'backup',
@@ -359,6 +368,7 @@ export async function backupDeleteVersion(
   settings: AppSettings,
   args: DeleteVersionArgs,
 ): Promise<BackupDeleteVersionData> {
+  refuseWhileComing(args.backupId);
   return runBackupOnce<BackupDeleteVersionData>(
     settings,
     'backup',
@@ -456,6 +466,19 @@ export interface PullArgs {
  * `downloading` -> `verified` -> `decrypted` per chunk.
  */
 export async function backupPull(
+  settings: AppSettings,
+  args: PullArgs,
+): Promise<BackupPullData> {
+  const own = { backupId: args.backupId };
+  coming.add(own);
+  try {
+    return await pull(settings, args);
+  } finally {
+    coming.delete(own);
+  }
+}
+
+async function pull(
   settings: AppSettings,
   args: PullArgs,
 ): Promise<BackupPullData> {

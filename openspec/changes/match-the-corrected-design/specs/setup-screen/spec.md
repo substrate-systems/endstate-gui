@@ -24,13 +24,20 @@ After every real setup of more than one app, wherever its save came from, the re
 
 ### Requirement: An online save can be deleted where it is listed
 
-"About" in the row of an online save SHALL say when it was saved and where it is, and SHALL offer "Delete it". The GUI SHALL ask before it deletes. It SHALL NOT offer this while a setup works.
+"About" in the row of an online save SHALL say when it was saved and where it is, and SHALL offer "Delete it". The GUI SHALL ask before it deletes. It SHALL NOT offer this while a setup works. While an online save still comes to this computer, no page SHALL delete it or a version of it.
 
 #### Scenario: The person deletes an online save
 
 - **WHEN** the person presses "Delete it" on the card of an online save
 - **THEN** a question names the save and says that the person cannot get it back, and its first button is "Keep it"
 - **AND** only "Delete it" in that question deletes the save, with its online versions, and the list is read again
+
+#### Scenario: The save still comes to this computer
+
+- **GIVEN** a person who opened an online save and went back before it was here
+- **WHEN** the person opens "About" of a save in that time
+- **THEN** there is no "Delete it", and another page that can delete it says that it still comes to this computer
+- **AND** it can be deleted again as soon as the download has ended, also when it broke off
 
 #### Scenario: The service refuses
 

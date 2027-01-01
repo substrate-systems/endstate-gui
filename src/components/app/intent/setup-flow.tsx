@@ -1067,7 +1067,7 @@ export function SetupFlow({
           anchor={() => button}
           open
           onClose={() => setAboutOf(null)}
-          actions={onDeleteCloudSave && !interactionBlocked && !deletingCloudSaves?.includes(of.id) ? [{ id: 'delete', label: 'Delete it', onPress: () => onDeleteCloudSave(of.id, title) }] : []}
+          actions={onDeleteCloudSave && !interactionBlocked && !fetching && !deletingCloudSaves?.includes(of.id) ? [{ id: 'delete', label: 'Delete it', onPress: () => onDeleteCloudSave(of.id, title) }] : []}
         />
       );
     }

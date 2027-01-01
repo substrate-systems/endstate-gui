@@ -131,6 +131,18 @@ describe('SetupFlow: a save comes from online', () => {
     expect(screen.queryByRole('button', { name: 'Delete it' })).toBeNull();
   });
 
+  it('deletes no save while one comes, also after the person went back to the places', async () => {
+    let arrive = (_: DiscoveredProfile | null) => {};
+    renderWithProviders(flow({ onDeleteCloudSave: vi.fn(), onGetCloudSave: vi.fn(() => new Promise<DiscoveredProfile | null>((resolve) => { arrive = resolve; })) }));
+    await userEvent.click(place().getByRole('button', { name: /^studio/ }));
+    await userEvent.click(screen.getByTestId('setup-flow-back'));
+    await userEvent.click(place().getAllByRole('button', { name: /^About / })[0]);
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Delete it' })).toBeNull();
+    await act(async () => arrive(arrived));
+    expect(await screen.findByRole('button', { name: 'Delete it' })).toBeVisible();
+  });
+
   it('opens and deletes no save while another run works, and still says what one is', async () => {
     const onDeleteCloudSave = vi.fn();
     const { rerender } = renderWithProviders(flow({ isRunning: true, onDeleteCloudSave }));
