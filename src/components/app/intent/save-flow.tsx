@@ -13,7 +13,7 @@ import { whileWorkChanges } from '@/lib/computer-state';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
 import { rememberApps } from '@/lib/known-apps';
 import { DEFAULT_BUNDLE_EXTENSION } from '@/lib/profile-extensions';
-import { accept, compare, forget, newest, nextLook, NOTHING_SEEN, put, tableOf, withKept, type LeftOut, type Seen, type Table } from '@/lib/save-choices';
+import { accept, compare, forget, newest, nextLook, NOTHING_SEEN, put, putSettings, tableOf, withKept, type LeftOut, type Seen, type Table } from '@/lib/save-choices';
 import { isSure, namesOf, whatIsKnown, type KnownSave, type SavedTo } from '@/lib/save-known';
 import { exact, foundAllApps, lacksOf, packageOf } from '@/lib/save-model';
 import { seenBefore } from '@/lib/manage-model';
@@ -660,6 +660,7 @@ export function SaveFlow({
               act: onOpenHostedBackup && { label: 'See your saves', onPress: onOpenHostedBackup },
             } : copyFailure && { text: `The copy to ${cloudName} failed. ${copyFailure.message}`, warns: true }}
             onLookAgain={lookAgain}
+            onLeaveOut={(row) => { choose(putSettings(leftOut, row, false)); setTaken(null); setPhase('ready'); }}
             note={saveNote && saveNote.path === saved.to.path && saveNote.lines.length > 0 ? saveNote : null}
             backup={autoBackupState === 'idle' || autoBackupState === 'full' ? null : { name: cloudName, state: autoBackupState, onSignIn: onOpenHostedBackup }}
             invitation={cloudInvitationVisible ? { onOpen: () => { if (dismissCloudInvitation()) onOpenHostedBackup?.(); }, onClose: dismissCloudInvitation } : null}

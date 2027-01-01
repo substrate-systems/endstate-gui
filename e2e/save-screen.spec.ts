@@ -153,7 +153,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await page.setViewportSize(size);
     await openSave(page, windowsWith([...LOCKED, ...numbered(25)], { settings: { ...NOTHING_THERE, 'example-suite': 'there' }, logins: ['example-suite'] }), { native: true });
     await saveCapture(page);
-    const says = page.getByRole('region', { name: 'Logins in this file' }).getByText('have an address with a login in one file');
+    const says = page.getByRole('region', { name: 'Logins in this file' }).getByText('Its settings have an address with a login in it');
     await expect(says).toBeInViewport({ ratio: 1 });
     // Nothing lies over it either, such as the buttons.
     expect(await says.evaluate((element) => {

@@ -640,7 +640,11 @@ computer” when it is on the disk of this computer.
   browser bookmarks, browser passwords and app licences”, and “Keep the file private: a password or key in your settings
   can be in it”, with the button “Which apps?”. No receipt says that a file has no password in it.
 - What the engine found of a login in the file, or could not look through, stands open on the page below “Look at this before
-  you give the file to anyone”. It is never behind a button. “Not in this file” also counts the apps whose settings stay on
+  you give the file to anyone”, in a box with an amber edge. It is never behind a button. Each app has a row: “Its settings
+  have an address with a login in it. You can leave them out and save again”, with “Leave them out”. That button leaves the
+  settings out on the page of the save, and the person saves again. Settings of an earlier save say “It still has earlier
+  settings of Example Notes, and they can hold a login”, with “Save again”. Settings that nobody could check say “Endstate
+  could not check its settings for logins. Look at them first”, with “Show them”. “Not in this file” also counts the apps whose settings stay on
   this computer by a rule: “…, and settings of 2 apps that stay on this computer”.
 - The button “What else?” opens a card with what stays on this computer by a rule, what the person left out, and the notes
   of the engine. It is there only when it has something to say.
