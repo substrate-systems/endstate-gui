@@ -461,9 +461,11 @@ export function SetupFlow({
   const pickedRows = useMemo(() => withPicks(rows, picks), [rows, picks]);
   const ranRows = useMemo(() => (look && applyResult ? resultRows(rows, look.answer, applyResult, system) : []), [look, applyResult, rows, system]);
   const icons = useMemo(() => new Map((applyResult ? ranRows : rows.map(asComes)).flatMap(({ icon, action }) => (icon ? entriesOf(action).map(({ id }) => [id, icon] as const) : []))), [applyResult, ranRows, rows]);
+  // From the start of the run, because a setup that is cut off stands in the history too.
+  const keepsIconsOf = applyResult ? !applyResult.dryRun && ranRows : phase === 'applying' && !dryRun && rows;
   useEffect(() => {
-    if (applyResult && !applyResult.dryRun) rememberIcons(ranRows.flatMap(({ icon, hasOldIcon, action }) => (icon && !hasOldIcon ? entriesOf(action).map(({ ref }) => ({ ref, icon })) : [])));
-  }, [applyResult, ranRows]);
+    if (keepsIconsOf) rememberIcons(keepsIconsOf.map(asComes).flatMap(({ icon, hasOldIcon, action }) => (icon && !hasOldIcon ? entriesOf(action).map(({ ref }) => ({ ref, icon })) : [])));
+  }, [keepsIconsOf]);
   const saveName = saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save';
   const from = [saveName, savedOn(contents, new Date())].filter(Boolean).join(', ');
   // The settings that this run was about.

@@ -2,6 +2,9 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { whileComputerChanges } from '@/lib/computer-state';
+import { holdPage } from '@/lib/page-hold';
+import { renderWithProviders } from '@/test/test-utils';
+import { RecoveryKeyDialog } from './app/auth/recovery-key-dialog';
 import { LeaveGuard, mayLeave } from './leave-guard';
 
 type Close = (event: { preventDefault: () => void }) => Promise<void>;
@@ -10,7 +13,7 @@ vi.mock('@tauri-apps/plugin-process', () => ({ exit: app.exit }));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ onCloseRequested: async (handler: unknown) => { app.close = handler; return () => { app.close = null; }; } }),
 }));
-vi.mock('@/lib/tauri-bridge', async (original) => ({ ...await original<object>(), isTauriRuntime: () => true }));
+vi.mock('@/lib/tauri-bridge', async (original) => ({ ...await original<object>(), isTauriRuntime: () => true, invoke: async () => Array.from({ length: 24 }, (_, at) => `word${at}`).join(' ') }));
 
 /** A run of the engine that ends when the test says so. */
 function aRun(command: string, args: string[] = []) {
@@ -55,6 +58,42 @@ describe('closing the window', () => {
 
     await end();
     await waitFor(() => expect(app.close, 'nothing is at work, so the window closes by itself').toBeNull());
+  });
+
+  it('asks on a page with a recovery key that nobody kept yet, and no longer when it is kept', async () => {
+    render(<LeaveGuard />);
+    let kept!: () => void;
+    act(() => { kept = holdPage(); });
+    await waitFor(() => expect(app.close).not.toBeNull());
+    await closeWindow();
+    expect(await screen.findByRole('dialog', { name: 'Your recovery key is not kept yet' })).toHaveTextContent('When you lose your password, only this key opens your online saves. Keep it in two ways before you close Endstate.');
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(app.exit).not.toHaveBeenCalled();
+    act(() => kept());
+    await waitFor(() => expect(app.close).toBeNull());
+  });
+
+  it('asks again on top of the recovery key when the account is ready while the question stands', async () => {
+    const Both = ({ isReady }: { isReady: boolean }) => (
+      <>
+        <LeaveGuard />
+        {isReady && <RecoveryKeyDialog open recoveryKeySavedTo="/home/example/key.txt" email="user@example.com" onContinue={() => {}} />}
+      </>
+    );
+    const making = holdPage('account');
+    const { rerender } = renderWithProviders(<Both isReady={false} />);
+    await waitFor(() => expect(app.close).not.toBeNull());
+    await closeWindow();
+    await screen.findByRole('dialog', { name: 'Your account is being made' });
+    rerender(<Both isReady />);
+    act(() => making());
+    await waitFor(() => expect(screen.getAllByRole('dialog', { hidden: true })).toHaveLength(1));
+    expect(app.exit).not.toHaveBeenCalled();
+    await closeWindow();
+    await screen.findByRole('dialog', { name: 'Your recovery key is not kept yet' });
+    await userEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+    await waitFor(() => expect(app.exit).toHaveBeenCalledOnce());
   });
 
   it('takes the question away when the run ends, and the app stays with what became of it', async () => {

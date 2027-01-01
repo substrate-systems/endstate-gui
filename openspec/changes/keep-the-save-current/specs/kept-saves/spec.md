@@ -181,6 +181,16 @@ A failed automatic save SHALL show on Manage when it happened there, and on the 
 - **GIVEN** a setup that an error stopped after it installed an app
 - **WHEN** a person opens the history, also after a new start of Endstate
 - **THEN** the setup stands there with that app and can go back
+- **AND** its line says "not finished"
+
+#### Scenario: The computer went off during a setup
+
+- **GIVEN** a setup that installed an app, and the computer or Endstate stopped before its end
+- **WHEN** a person starts Endstate again
+- **THEN** the start page says that the setup did not finish, and leads to the history
+- **AND** the history shows the setup with each app whose installation the engine had reported, and it can go back
+- **AND** it names no settings of that setup, because nobody saw whether they stayed
+- **AND** the line of the start page is gone once the person followed it, the setup went back or a later setup ran
 
 #### Scenario: An undo that brought back a part
 

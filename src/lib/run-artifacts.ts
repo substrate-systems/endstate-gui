@@ -47,6 +47,8 @@ export const RunSummarySchema = z.object({
   // For the history of the setups. A run of an older Endstate has none of these, and a damaged one does not hide its run.
   /** The run was a try, which changes nothing. */
   dryRun: z.boolean().optional().catch(undefined),
+  /** Nobody saw its end: an error, the end of Endstate or of the computer stopped it. */
+  unfinished: z.boolean().optional().catch(undefined),
   /** The apps that it installed. */
   apps: z.array(z.object({ name: z.string(), ref: z.string().optional(), source: z.string().optional() })).optional().catch(undefined),
   /** It brought settings, and the apps that they belong to. */
@@ -139,9 +141,15 @@ export async function writeSummary(
     return false;
   }
 
+  const content = JSON.stringify(validation.data, null, 2);
+  // The power can fail while a setup runs, and a half file would hide its run.
+  const write = () => invoke('write_text_file', { path: bundle.summaryPath, content, inOneStep: true });
   try {
-    const content = JSON.stringify(validation.data, null, 2);
-    await invoke('write_text_file', { path: bundle.summaryPath, content });
+    await write().catch(async () => {
+      // Another program can have the file open for a moment. Without this write, a good setup would stand as one without an end.
+      await new Promise((resolve) => { setTimeout(resolve, 500); });
+      await write();
+    });
     return true;
   } catch (err) {
     console.error('[run-artifacts] Failed to write summary:', err);
@@ -218,6 +226,34 @@ export async function writeLog(
 
 /** How many saved runs one read lists: the host opens one summary file per run. */
 const RECENT_RUNS_LIMIT = 50;
+
+/** Keeps the file of a run up to date while it runs: one write at a time, and the newest state is the one that counts. */
+export class RunSummaryKeeper {
+  private next: (() => RunSummary) | null = null;
+  private writing: Promise<void> | null = null;
+
+  constructor(private readonly bundle: RunBundle) {}
+
+  note(summary: () => RunSummary): void {
+    this.next = summary;
+    this.writing ??= this.write();
+  }
+
+  /** Nothing overwrites the file after this. */
+  async end(): Promise<void> {
+    this.next = null;
+    await this.writing;
+  }
+
+  private async write(): Promise<void> {
+    while (this.next) {
+      const summary = this.next;
+      this.next = null;
+      await writeSummary(this.bundle, summary());
+    }
+    this.writing = null;
+  }
+}
 
 export interface SavedRuns {
   /** The newest saved runs that could be read, newest first. */

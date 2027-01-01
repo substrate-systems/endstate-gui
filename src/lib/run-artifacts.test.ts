@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { loadRunSummaries, runCountLabel, runKindLabel, writeDiagnostics, writeLog, type RunBundle } from './run-artifacts';
+import { loadRunSummaries, runCountLabel, runKindLabel, RunSummaryKeeper, writeDiagnostics, writeLog, writeSummary, type RunBundle, type RunSummary } from './run-artifacts';
 
 vi.mock('./tauri-bridge', () => ({
   invoke: vi.fn(),
@@ -120,5 +120,49 @@ describe('the files of a run', () => {
     expect(written()[0]).toContain('app-49');
     expect(written()[0]).toContain('the last line');
     expect(written()[0]).not.toContain('truncated');
+  });
+});
+
+describe('the file of a run that goes on', () => {
+  it('writes one state at a time, leaves out the ones that are old already, and nothing after the end', async () => {
+    const written: number[] = [];
+    const answers: Array<() => void> = [];
+    mockInvoke.mockImplementation(async (_command, args) => {
+      const { content, inOneStep } = args as { content: string; inOneStep?: boolean };
+      expect(inOneStep).toBe(true);
+      written.push(JSON.parse(content).counts.installed);
+      await new Promise<void>((resolve) => answers.push(resolve));
+    });
+    const bundle = { summaryPath: '/profiles/Runs/a/summary.json' } as RunBundle;
+    const came = (installed: number) => ({ ...summary(1), counts: { installed } }) as RunSummary;
+    const keeper = new RunSummaryKeeper(bundle);
+    for (const n of [1, 2, 3]) keeper.note(() => came(n));
+    expect(written).toEqual([1]);
+    answers.shift()!();
+    await vi.waitFor(() => expect(written).toEqual([1, 3]));
+
+    keeper.note(() => came(4));
+    const end = keeper.end().then(() => void writeSummary(bundle, came(9)));
+    answers.shift()!();
+    await end;
+    await vi.waitFor(() => expect(written).toEqual([1, 3, 9]));
+  });
+
+  it('goes on after a write that failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockInvoke.mockReset().mockRejectedValueOnce(new Error('The disk is full')).mockRejectedValueOnce(new Error('The disk is full')).mockResolvedValue(null);
+    const keeper = new RunSummaryKeeper({ summaryPath: '/profiles/Runs/a/summary.json' } as RunBundle);
+    keeper.note(() => summary(1) as RunSummary);
+    await keeper.end();
+    keeper.note(() => summary(2) as RunSummary);
+    await keeper.end();
+    expect(mockInvoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('writes once more when another program has the file open for a moment', async () => {
+    mockInvoke.mockReset().mockRejectedValueOnce(new Error('The file is in use')).mockResolvedValue(null);
+    expect(await writeSummary({ summaryPath: '/profiles/Runs/a/summary.json' } as RunBundle, summary(1) as RunSummary)).toBe(true);
+    expect(mockInvoke).toHaveBeenCalledTimes(2);
+    expect(mockInvoke.mock.calls[1]).toEqual(mockInvoke.mock.calls[0]);
   });
 });

@@ -1,5 +1,5 @@
 {
- "engine": "2.45.0",
+ "engine": "2.45.1",
  "codes": {
   "account_bound": [],
   "account_unknown": [],
@@ -43,6 +43,7 @@
   ],
   "app_identity_unavailable": [
    "= message",
+   "No package manager brought %q. On this system Endstate reads the preferences of an app only from a package that it knows, so the preferences of %s were not read.%s%s",
    "Windows lists %q, but Endstate found no package of %s that it knows, so the preferences of %[2]s were not read.%s %s"
   ],
   "app_migration_pending": [
@@ -322,7 +323,7 @@
    "directory destination already exists"
   ],
   "detected": [
-   "Detected %s",
+   "= \"Detected \"+name",
    "catalog module resolved"
   ],
   "developer_name": [],
@@ -610,6 +611,7 @@
    "platforms.%s.equivalents: host package equivalents are read with Linux distribution tools only",
    "platforms.%s.equivalents: unsupported package manager %q (apt, dnf, pacman or zypper)",
    "platforms.%s.install: Nix ref %q must be a bare attribute name, without a flake reference",
+   "platforms.%s.install: ref %q is no name of a Homebrew package",
    "platforms.%s.install: ref %q must not start with \"-\"",
    "platforms.%s.install: ref %q names every package in Chocolatey",
    "platforms.%s.install: ref is required",
@@ -701,6 +703,9 @@
   "malformed_xcu": [],
   "manual_required": [
    "= \"Not found at \"+expanded"
+  ],
+  "manual_text_dropped": [
+   "Homebrew installs %s now, so the save no longer has your own text on how to install it (%s). An earlier save that you kept still has it."
   ],
   "mapped_target_incompatible": [
    "= set.CauseDetail",
@@ -820,7 +825,9 @@
    "Endstate could not read its catalogue of apps, so it compared nothing. Install Endstate again, then repeat this step."
   ],
   "not_enough_space": [],
-  "not_found": [],
+  "not_found": [
+   "Winget has no app with the ID %s in its source %s. It can be gone, or have another ID now."
+  ],
   "not_held": [],
   "not_in_profile": [],
   "not_installed": [],

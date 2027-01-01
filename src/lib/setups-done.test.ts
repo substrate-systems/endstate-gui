@@ -15,7 +15,7 @@ vi.mock('./tauri-bridge', () => ({
 import type { ApplyAction } from '../types';
 import type { AppEvent } from './apply-utils';
 import { setupNote, setupStays, setupSteps, setupTitle } from './setup-history-words';
-import { changedNothing, noteUndone, readSetups, setupRecord, takesBack, undoneNote, withApps, type SetupDone } from './setups-done';
+import { changedNothing, noteUndone, readCutOff, readSetups, setupRecord, takesBack, undoneNote, withApps, type SetupDone } from './setups-done';
 import type { SetupUndo } from './undo-result';
 import { undoNoteOf, undoneOf, type UndoResult } from './undo-result';
 
@@ -28,6 +28,27 @@ const setup = (more: Partial<SetupDone> = {}): SetupDone => ({ id: 'a', runId: '
 beforeEach(() => {
   host.files.clear();
   host.fails = '';
+});
+
+describe('a setup whose end nobody saw', () => {
+  const at = (hour: number) => ({ timestamp: `2031-05-04T0${hour}:00:00.000Z` });
+  it.each([
+    ['is the last one', {}, 'b'],
+    ['went back', { undone: 'all' }, null],
+    ['went back in part', { undoneAs: 'partly' }, null],
+    ['was a try', { dryRun: true, unfinished: undefined }, null],
+  ])('%s', async (_, more, expected) => {
+    save('a', at(7));
+    save('b', { ...at(8), unfinished: true, ...more });
+    save('look', { ...at(9), mode: 'preview' });
+    expect((await readCutOff('/profiles'))?.id ?? null).toBe(expected);
+  });
+
+  it('is old news after a later setup', async () => {
+    save('a', { ...at(7), unfinished: true });
+    save('b', at(8));
+    expect(await readCutOff('/profiles')).toBeNull();
+  });
 });
 
 describe('the file of a run', () => {

@@ -6,7 +6,7 @@
  * leads back.
  */
 
-import { useState, useCallback, useLayoutEffect, type ReactNode } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useAuthState, AuthTab } from './use-auth-state';
 import { SignInForm } from './sign-in-form';
 import { SignUpForm } from './sign-up-form';
@@ -68,7 +68,7 @@ export function AuthPane({
   });
   const [pendingSignup, setPendingSignup] = useState<BackupSignupData | null>(null);
   const [making, setMaking] = useState(false);
-  useLayoutEffect(() => (making ? holdPage() : undefined), [making]);
+  useLayoutEffect(() => (making ? holdPage('account') : undefined), [making]);
 
   const handleSwitchTab = useCallback((tab: AuthTab) => {
     if (!allowAccountCreation && tab === 'sign-up') return;
@@ -94,10 +94,14 @@ export function AuthPane({
     (data: BackupLoginData) => onAuthenticated({ kind: 'signed-in', data }),
     [onAuthenticated],
   );
-  const handleMaking = useCallback((isMaking: boolean) => {
+  const handleMaking = useCallback((isMaking: boolean, tellsOfKey = false) => {
     setMaking(isMaking);
-    onRecoveryPendingChange?.(isMaking);
+    onRecoveryPendingChange?.(isMaking || tellsOfKey);
   }, [onRecoveryPendingChange]);
+  // With the page goes what it waited for, so that a purchase link opens again.
+  const pendingChange = useRef(onRecoveryPendingChange);
+  pendingChange.current = onRecoveryPendingChange;
+  useEffect(() => () => pendingChange.current?.(false), []);
   const handleSignedUp = useCallback((data: BackupSignupData) => {
     setMaking(false);
     setPendingSignup(data);
