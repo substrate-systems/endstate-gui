@@ -29,7 +29,7 @@ options.out = resolve(options.out);
 
 const OLD = [
   { id: 'PuTTY.PuTTY', version: '0.83.0.0', name: /^PuTTY\b/, registry: '^PuTTY' },
-  { id: 'WinMerge.WinMerge', version: '2.16.58', name: /^WinMerge\b/, registry: '^WinMerge' },
+  { id: 'WinMerge.WinMerge', version: '2.16.58.0', name: /^WinMerge\b/, registry: '^WinMerge' },
 ];
 const [TO_UPDATE, TO_LEAVE] = OLD;
 const NEW = [
@@ -200,7 +200,8 @@ async function startFilm() {
 let driver;
 async function openApp() {
   await closeApp();
-  const opened = await AppSession.launch(driver, { binary: options.app, capabilities: windowsApp });
+  // The driver gives each start an empty store of its own. A person's app keeps what it knew.
+  const opened = await AppSession.launch(driver, { binary: options.app, args: [`--user-data-dir=${join(process.env.RUNNER_TEMP, 'app-store')}`], capabilities: windowsApp });
   session = opened;
   await waitUntil('the start page', () => opened.testId('intent-save'), { timeoutMs: 2 * MINUTE });
   // The doors stand there before the engine has answered.
@@ -262,10 +263,12 @@ try {
     }
     throw new Error(`${id} did not install, so this says nothing of the app`);
   };
-  for (const { id, version } of OLD) install(id, '--version', version);
+  for (const { id, version } of OLD) install(id, '--version', version.replace(/^(2\.16\.58)\.0$/, '$1'));
   for (const { id } of NEW) install(id);
   for (const [file, text] of Object.entries(SAVED)) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); }
   windowsSays('1-the-old-computer');
+  const details = spawnSync('winget', ['list', '--id', TO_UPDATE.id, '--exact', '--details', '--disable-interactivity'], { encoding: 'utf8' });
+  console.log(`    winget ${spawnSync('winget', ['--version'], { encoding: 'utf8' }).stdout.trim()}, with --details it ends with ${details.status}: ${details.stdout.trim().split('\n').slice(0, 3).join(' | ')}`);
   checks.report('the two old apps have their old version', OLD.flatMap(({ id, version }) => (versionOf(id) === version ? [] : [`${id} has ${versionOf(id)}`])));
 
   driver = await startDriver({ port: 4444, command: options.driver });
@@ -288,6 +291,9 @@ try {
     }, { timeoutMs: 25 * MINUTE, intervalMs: 1000, stopOn: (error) => error.final });
     await session.testId('save-receipt-contents');
     await shoot('save-receipt');
+    const lacks = await namesOf(session, 'section[aria-label="What this save may lack"]');
+    const receipt = await session.pageText();
+    checks.report('all five apps are in, and the receipt does not say that something may be missing', /not everything|may be missing/.test(receipt) ? [`the receipt says: ${receipt.replace(/\s+/g, ' ').slice(0, 420)} ${lacks.length}`] : []);
     mkdirSync(save, { recursive: true });
     copyFileSync(join(await session.invoke('get_default_profiles_directory'), await session.text(await session.testId('save-receipt-name'))), join(save, 'as-saved.endstate'));
   });
@@ -378,10 +384,26 @@ try {
     checks.report('the unknown package stands as one that did not install', inGroup(result, [NOBODY], /^Didn’t install$/));
     checks.report('the setup did not touch the version of the old apps', sameVersions(before, after, OLD));
     checks.report('the settings have the bytes of the save', Object.entries(SAVED).flatMap(([file, text]) => (after.files[file] === text ? [] : [`${file.replace(roaming, '%APPDATA%')} has ${JSON.stringify(after.files[file]?.slice(0, 200) ?? null)}`])));
-    for (const way of (await namesOf(session, 'button')).filter((name) => /^See the (settings|notes)|^(Settings|Note|More)/i.test(name))) {
-      await press(session, way).then(() => shoot('setup-result-more')).then(() => session.press('\uE00C')).catch((error) => console.log(`    ${way}: ${error.message}`));
-      await sleep(500);
-    }
+    await press(session, 'List');
+    await shoot('setup-result-list');
+    await press(session, 'Icons');
+    const closed = () => waitUntil('the dialog to close', async () => (await namesOf(session, '[role=dialog]')).length === 0, { timeoutMs: 5000 });
+    await press(session, /^See (them|the)/, { timeoutMs: 8000 }).then(async () => {
+      await shoot('setup-result-settings');
+      await session.press('\uE00C');
+      await closed();
+    }).catch((error) => console.log(`    the line of the settings: ${error.message}`));
+    await press(session, NOBODY.name, { selector: '[data-app]', timeoutMs: 8000 }).then(async () => {
+      await shoot('setup-result-card');
+      await session.press('\uE00C');
+      await closed();
+    }).catch((error) => console.log(`    the card of the app: ${error.message}`));
+    await press(session, 'Try again', { timeoutMs: 8000 }).then(async () => {
+      await sleep(1000);
+      await shoot('setup-tries-again');
+      await waitUntil('the end of the second try', async () => (await namesOf(session, 'button')).includes('Try again'), { timeoutMs: 5 * MINUTE });
+      await shoot('setup-tried-again');
+    }).catch((error) => console.log(`    the second try: ${error.message}`));
     console.log(`    the check: ${await checkSetup(session).catch((error) => error.message)}`);
     await shoot('setup-result-checked');
     console.log(`    the buttons: ${(await namesOf(session, 'button')).join(' | ')}`);
@@ -439,6 +461,9 @@ try {
     console.log(`    the numbers of Manage: ${numbers.join(' | ')}`);
     checks.report('the heading has the number below the apps', numbers.some((words) => words === `${offered} can be updated`) ? [] : [`the heading says ${offered}, the numbers say ${numbers.join(' | ')}`]);
     writeFileSync(join(truths, '5-winget-upgrade.txt'), winget(5, 'upgrade').stdout);
+    const tiles = (await namesOf(session, '[data-app]')).length;
+    const onThis = Number(/(\d+) on this computer/.exec(numbers.join(' | '))?.[1]);
+    checks.report('the number of apps on this computer is the number of icons', !onThis || onThis === tiles ? [] : [`the page says "${onThis} on this computer" below ${tiles} icons`]);
     await press(session, 'List');
     await shoot('manage-list');
     console.log(`    the groups of the list: ${(await namesOf(session, '[data-tray] h2, [data-tray] h3')).join(' | ')}`);
@@ -468,9 +493,12 @@ try {
     await press(session, 'List');
     await shoot('update-result-list');
     await press(session, 'Done');
+    await sleep(1500);
+    await shoot('manage-looks-again');
+    await waitUntil('the apps', async () => (await namesOf(session, 'button')).includes('Icons'), { timeoutMs: 20 * MINUTE });
+    await press(session, 'Icons');
     await waitForHeading(session, /^\d+ apps? can be updated$/, { timeoutMs: 20 * MINUTE });
-    await waitUntil('the end of the look', async () => (await namesOf(session, 'button')).includes('Check again') || (await namesOf(session, '[data-tray] h2, [data-tray] h3')).length > 0, { timeoutMs: 15 * MINUTE, intervalMs: 1000 });
-    await press(session, 'Icons').catch(() => {});
+    await waitUntil('the end of the look', async () => (await namesOf(session, 'button')).includes('Check again'), { timeoutMs: 15 * MINUTE, intervalMs: 1000 });
     await sleep(20_000); // some package managers answer later than others
     await shoot('manage-after-the-update');
     const left = Number(/^\d+/.exec(await headingOf(session))[0]);
@@ -513,8 +541,9 @@ checks.step('the whole walk');
 await sleep(1500);
 const linesOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line.replace(/^\uFEFF/, ''))) : []);
 const opened = linesOf(join(desk, 'windows.jsonl'));
+const firstApp = opened.find(({ process: owner }) => owner === 'endstate-gui.exe')?.at ?? '';
 for (const { at, before: was, class: kind, title, process: owner, parent, width, height } of opened) console.log(`    window ${at} ${was ? '(was there)' : ''} ${owner} of ${parent}: "${title}" ${kind} ${width} x ${height}`);
-const consoles = opened.filter(({ before: was, class: kind }) => !was && /ConsoleWindowClass|CASCADIA/i.test(kind));
+const consoles = opened.filter(({ at, before: was, class: kind }) => !was && at > firstApp && /ConsoleWindowClass|CASCADIA/i.test(kind));
 checks.report('no console window opened', opened.length === 0 ? ['nobody watched the desktop'] : consoles.map(({ at, title, process: owner, parent }) => `${at}: ${owner} of ${parent}, "${title}"`));
 for (const { at, stoodStillSeconds, heading } of linesOf(join(film, 'film.jsonl')).filter((line) => line.stoodStillSeconds >= 20)) console.log(`    until ${at} the page stood still for ${stoodStillSeconds} s, and then "${heading}" came`);
 

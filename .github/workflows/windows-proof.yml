@@ -21,6 +21,11 @@ jobs:
   prove:
     runs-on: windows-latest
     timeout-minutes: 120
+    # The runner has an older winget than a computer that gets its updates.
+    strategy:
+      fail-fast: false
+      matrix:
+        winget: [as-it-is, newest]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,6 +51,17 @@ jobs:
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Start-Sleep 3
           Get-DisplayResolution
+
+      - name: Get the newest winget
+        if: matrix.winget == 'newest'
+        shell: pwsh
+        run: |
+          winget --version
+          Install-PSResource Microsoft.WinGet.Client -TrustRepository
+          Import-Module Microsoft.WinGet.Client
+          Repair-WinGetPackageManager -Latest -Force
+          Start-Sleep 5
+          winget --version
 
       # As in move-save-windows of bundle-check.yml.
       - name: Install the app and the WebDriver server
@@ -77,7 +93,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
-          name: windows-proof
+          name: windows-proof-${{ matrix.winget }}
           path: proof
           retention-days: 14
           if-no-files-found: warn
