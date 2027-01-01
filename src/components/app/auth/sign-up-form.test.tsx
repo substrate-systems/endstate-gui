@@ -18,6 +18,7 @@ import { renderWithProviders, screen, waitFor, within } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event';
 import { SignUpForm, normalizeClaimCode } from './sign-up-form';
 import { BackupCommandError } from '@/lib/backup-bridge';
+import { isPageHeld } from '@/lib/page-hold';
 import type { AppSettings } from '@/settings';
 import type { BackupSignupData } from '@/types';
 
@@ -107,6 +108,21 @@ describe('SignUpForm — default branch', () => {
     expect(
       screen.queryByRole('textbox', { name: /purchase code/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it('keeps the person on the page while the account is made, because its recovery key comes next', async () => {
+    const user = userEvent.setup();
+    let refuse = (_: Error) => {};
+    backupSignupMock.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; }));
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /email/i }), 'buyer@example.com');
+    await user.type(screen.getByLabelText('Password'), VALID_PASSWORD);
+    await user.type(screen.getByLabelText('Password again'), VALID_PASSWORD);
+    expect(isPageHeld()).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Make an account' }));
+    await waitFor(() => expect(isPageHeld()).toBe(true));
+    refuse(new Error('no connection'));
+    await waitFor(() => expect(isPageHeld()).toBe(false));
   });
 
   it('submits via backupSignup and forwards data through onSignedUp', async () => {

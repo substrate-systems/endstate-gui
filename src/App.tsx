@@ -4224,7 +4224,7 @@ function AppContent() {
         showBackupNav={hostedBackupSupported}
         showManageNav={engineHasCommand(state.capabilities?.data, 'scan')}
         onUndoSettings={isAtWork ? undefined : () => {
-          if (blockProfileImportNavigation()) return;
+          if (isPageHeld() || blockProfileImportNavigation()) return;
           setSetupPendingUndo(true);
           setCurrentPage('setup');
         }}

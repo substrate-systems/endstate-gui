@@ -82,7 +82,7 @@ function passes(filter: string, row: KnownRow): boolean {
   }
 }
 
-const NOTHING: Pick<KnownSave, 'rows' | 'packages' | 'notes' | 'missingWords' | 'contents'> & { counts: Partial<KnownSave['counts']> } = { rows: [], counts: {}, packages: {}, notes: [], missingWords: '', contents: '' };
+const NOTHING: Pick<KnownSave, 'rows' | 'packages' | 'notes' | 'logins' | 'missingWords' | 'contents'> & { counts: Partial<KnownSave['counts']> } = { rows: [], counts: {}, packages: {}, notes: [], logins: [], missingWords: '', contents: '' };
 const more = (count: number | undefined): boolean => (count ?? 0) > 0;
 
 /** What the file holds, in a few words. */
@@ -102,7 +102,7 @@ function BoardTools({ count, search, onSearch, ...props }: Omit<ToolsProps, 'onS
 
 /** Everything that the save holds, and what the person can leave out of it. The apps keep their place when the answer comes. */
 export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, children }: SaveBoardProps) {
-  const { rows, counts, packages, notes, missingWords, contents } = known ?? NOTHING;
+  const { rows, counts, packages, notes, logins, missingWords, contents } = known ?? NOTHING;
   const [view, setView] = useState<View>('icons');
   const [search, setSearch] = useState('');
   const [chosen, setFilter] = useState<string | null>(null);
@@ -241,7 +241,7 @@ export function SaveBoard({ known, looking, packing, leftOut, onLeftOut, lines, 
         </div>
       )}
       {packing ? <div className="mt-3 lg:mt-4"><SaveBox name={packing.name} contents={known!.inBox} items={packs} packed={packing.packed} /></div> : <Legend keep={!!looking} entries={looking ? foundSoFar(looking.soFar) : legend} chosen={filter} onChoose={setFilter}>
-        {!looking && <MoreNotes lines={isAboutLook ? behind : lines} notes={notes} />}
+        {!looking && <MoreNotes lines={isAboutLook ? behind : lines} notes={[...logins, ...notes]} />}
       </Legend>}
       {children}
       {open && !packing && (

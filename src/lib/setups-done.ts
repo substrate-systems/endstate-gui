@@ -105,7 +105,11 @@ export async function noteUndone(profilesDirectory: string, runId: string, undo:
   }
 }
 
-const placeKey = (path: string) => plainPaths(path).replace(/\\/g, '/').toLowerCase();
+/** One place, however it is written. Only Windows reads large and small letters as the same. */
+const placeKey = (path: string) => {
+  const plain = plainPaths(path);
+  return /^([a-z]:|[\\/]{2})/i.test(plain) ? plain.replace(/\\/g, '/').toLowerCase() : plain;
+};
 
 /** The answer of `revert` with the app of each setting, and whether the setup wrote it, as far as the files of the setups have it. Without them it stays as it is. */
 export async function withApps(profilesDirectory: () => Promise<string>, answer: RevertResult): Promise<RevertResult> {

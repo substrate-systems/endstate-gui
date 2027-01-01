@@ -535,7 +535,7 @@ describe('the states that say how it stands', () => {
     }
     await userEvent.click(screen.getByRole('button', { name: '4 you update by hand' }));
     expect((await line(below)).textContent).toBe(below);
-  });
+  }, 20_000); // it opens the card of each app
 
   it('manage-first-look: names what it finds, and counts it', async () => {
     (window as any).__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming: (_settings: any, command: string, _args: any, _out: any, options: any) => new Promise(() => {

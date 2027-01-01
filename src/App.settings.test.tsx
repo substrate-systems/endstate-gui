@@ -105,10 +105,10 @@ it('stays on a page that holds a recovery key which nobody has kept yet', async 
   await screen.findByTestId('intent-setup');
   const letGo = holdPage();
   await user.keyboard('{Control>},{/Control}');
+  expect(screen.getByTestId('intent-setup')).toBeInTheDocument();
   await user.keyboard('{Control>}k{/Control}');
   await user.click(await screen.findByText('Go to Backup'));
-  expect(screen.queryByText('Sign in to Endstate Cloud')).toBeNull();
-  expect(screen.queryByRole('heading', { name: 'Settings' })).toBeNull();
+  expect(screen.getByTestId('intent-setup')).toBeInTheDocument();
   letGo();
   await user.keyboard('{Control>},{/Control}');
   await title('Settings');

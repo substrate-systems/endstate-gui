@@ -75,12 +75,14 @@ export function RecoveryKeyDialog({
   const savingMethodRef = useRef<'file' | 'pdf' | null>(null);
   const [continuing, setContinuing] = useState(false);
   const letGo = useRef<(() => void) | null>(null);
+  // Without a key there is nothing to keep, and this page has no other way out.
+  const hasNoKey = loadError !== null;
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || hasNoKey) return;
     const release = holdPage();
     letGo.current = release;
     return release;
-  }, [open]);
+  }, [open, hasNoKey]);
 
   // Load mnemonic from engine's temp file
   useEffect(() => {
