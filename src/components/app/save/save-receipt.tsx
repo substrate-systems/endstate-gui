@@ -156,7 +156,7 @@ function WhatElse({ known: { stays, leftOut, notes: all, problems } }: { known: 
 
 /** What was saved, where it is, what is not in it, and the next step. */
 export function SaveReceipt({ fileName, known, problem, onLookAgain, note, dailySave, backup, invitation, onShowFile, copyTo, onSaveAnother, onDone }: SaveReceiptProps) {
-  const { gone, stillIn } = known;
+  const { gone, stillIn, logins, stays } = known;
   // An app that can bring its settings the next time stands under the file with its picture, and in no list again.
   const again = known.missing.flatMap((loss): LeftThing[] => {
     const row = loss.broke && known.rows.find((one) => one.key === loss.key && one.kind === 'app');
@@ -183,6 +183,11 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, note, daily
         {gone.length > 0 && <More label={`${things(gone.length)} that Endstate found before ${gone.length === 1 ? 'is' : 'are'} not in it`} open><Losses losses={gone} /></More>}
         {missing.length > 0 && <More label={missingLabel({ missing, rows: known.rows })} open={missing.some((loss) => loss.broke)}><Losses losses={missing} /></More>}
       </section>}
+      {logins.length > 0 && (
+        <section aria-label="Logins in this file" className={cn('mx-auto mt-3 max-w-[508px] rounded-[14px] border border-warning/60 px-4 text-[14px]', ARRIVES_LATE)}>
+          <More label="Look at this before you give the file to anyone" open><SaveNotes notes={logins} /></More>
+        </section>
+      )}
       {stillIn.length > 0 && (
         <section aria-label="Left out, and still in the file" className={cn('mx-auto mt-3 max-w-[508px] rounded-[14px] border border-warning/60 px-4 text-[14px]', ARRIVES_LATE)}>
           <More label={`${things(stillIn.length)} that you left out ${stillIn.length === 1 ? 'is' : 'are'} still in the file`} open><Losses losses={stillIn} /></More>
@@ -214,7 +219,7 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, note, daily
       </StepButtons>
       {/* Above the empty edge of the buttons, which covers what goes under them. */}
       <div className="relative z-10 mt-2 space-y-1.5 text-balance text-center text-[13px] leading-snug text-muted-foreground lg:mt-3">
-        <section aria-label="Not in this file" data-testid="save-never-in">Not in this file: {NOT_IN_A_SAVE} <WhatElse known={known} /></section>
+        <section aria-label="Not in this file" data-testid="save-never-in">Not in this file: {NOT_IN_A_SAVE}{stays.length > 0 && `, and settings of ${stays.length} ${stays.length === 1 ? 'app' : 'apps'} that stay on this computer`} <WhatElse known={known} /></section>
         {known.holdsFiles && (
           <p data-testid="save-typed-logins">
             Keep the file private: a password or key in your settings can be in it{' '}

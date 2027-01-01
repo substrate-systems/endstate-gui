@@ -104,6 +104,7 @@ import { OwnUpdateFoot } from './components/app/own-update-foot';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useOwnUpdate } from './lib/own-update';
 import { LeaveGuard } from './components/leave-guard';
+import { isPageHeld } from './lib/page-hold';
 import { unsavedRecoveryKeys } from './components/app/auth/auth-errors';
 import { AuthPane } from './components/app/auth/auth-pane';
 import {
@@ -197,7 +198,8 @@ function AppContent() {
     loadCloudInvitationConsumption,
   );
   const cloudInvitationConsumptionRef = useRef(cloudInvitationConsumption);
-  const [currentPage, setCurrentPage] = useState<PageType>('landing');
+  const [currentPage, setPage] = useState<PageType>('landing');
+  const setCurrentPage = useCallback((page: PageType) => { if (!isPageHeld()) setPage(page); }, []);
   // A message is about the page where it came.
   useEffect(closeEarlierToasts, [currentPage]);
   /** What the engine says of the last save by hand. The page of that save shows it. */
@@ -246,6 +248,7 @@ function AppContent() {
   const [cameFromManage, setCameFromManage] = useState(false);
   /** Shows the page, and remembers the way back from a page that belongs to no flow. */
   const turnTo = (page: PageType) => {
+    if (isPageHeld()) return;
     const isAside = (one: PageType) => !['landing', 'save', 'setup', 'manage'].includes(one);
     // The form for signing in is done when the person leaves it, so nothing leads back to it.
     setWayBack((way) => (!isAside(page) ? [] : way.includes(page) ? way.slice(0, way.indexOf(page)) : currentPage === page || currentPage === 'auth' ? way : [...way, currentPage]));
@@ -3617,12 +3620,13 @@ function AppContent() {
     invalidateBackupStatusRequests();
     setAuthSessionTruth(sessionSignedOut);
     setBackupStatusData(markBackupStatusSignedOut);
+    // At once: a page that comes later takes the message about what was done away with it.
+    void handleNavigate('auth');
     try {
       await readAndApplyBackupStatus();
     } catch (err) {
       console.warn('post-logout status refresh failed:', err);
     }
-    void handleNavigate('auth');
   };
 
   const renderPage = () => {

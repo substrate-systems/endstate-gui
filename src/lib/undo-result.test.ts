@@ -426,6 +426,8 @@ describe('undoResult', () => {
   it.each<[string, UndoAnswers, UndoResult['title'], string[]]>([
     ['a file and a registry value that the engine left', { settings: reverts({ revertCount: 1, skipCount: 2, results: [item('reverted'), item('skip', 'C:\\Example\\theme.json'), item('skip', 'HKCU\\Software\\Example\\Accent')] }) },
       'The settings are back', ['1 setting', 'theme.json: Left as it is', 'Accent: Left as it is', NO_APPS]],
+    ['files that the setup never wrote', { settings: reverts({ revertCount: 1, skipCount: 2, results: [item('reverted'), { ...item('skip', 'C:\\Example\\theme.json'), app: 'Cedar', unwritten: true }, item('skip', 'C:\\Example\\keys.json')] }) },
+      'The settings are back', ['1 setting', 'keys.json: Left as it is', NO_APPS]],
     ['a file that the setup changed twice, of which one change went back', { settings: reverts({ revertCount: 1, skipCount: 1, results: [item('reverted'), item('skip')] }) },
       'The settings are back', ['1 setting', NO_APPS]],
     ['an undo of the apps, and settings that it only looked at', { apps: rolls({ removedRefs: ['org.example.One'], newGeneration: 9 }), settings: { state: 'none', data: { dryRun: true, revertedRestoreRunId: NEW_RUN, revertCount: 0, skipCount: 1, failCount: 0, backupLocation: null, results: [item('skip')] } } },

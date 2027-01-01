@@ -51,9 +51,17 @@ export function useSetupCheck({ onVerify, actions, settings, disabled }: SetupCh
   const [checked, setChecked] = useState<Answer | null>(null);
   const [error, setError] = useState('');
   const oneRun = useOneRun();
-  // The answer has the focus, so that a screen reader reads it. The page scrolls to it by itself.
+  // The answer has the focus, so that a screen reader reads it. The page scrolls to it by itself. Somebody who went on to
+  // another part of the page in the meantime keeps their place, and the answer is then only announced.
   const answer = useRef<HTMLElement>(null);
-  useLayoutEffect(() => { if (checked) answer.current?.focus({ preventScroll: true }); }, [checked]);
+  const button = useRef<HTMLButtonElement>(null);
+  const [isElsewhere, setIsElsewhere] = useState(false);
+  useLayoutEffect(() => {
+    const at = document.activeElement;
+    const wentOn = !!at && at !== document.body && at !== button.current;
+    setIsElsewhere(!!checked && wentOn);
+    if (checked && !wentOn) answer.current?.focus({ preventScroll: true });
+  }, [checked]);
   const verification = checked?.envelope;
   // One check per app, as the run's list has one row per app.
   const joined = verification?.data && joinVerifyData(verification.data, actions);
@@ -113,9 +121,10 @@ export function useSetupCheck({ onVerify, actions, settings, disabled }: SetupCh
   });
 
   return {
-    button: <LowButton disabled={disabled || working} onClick={() => void verify()}>Check it</LowButton>,
+    button: <LowButton ref={button} disabled={disabled || working} onClick={() => void verify()}>Check it</LowButton>,
     result: (
       <>
+        <p role="status" className="sr-only">{isElsewhere ? title : ''}</p>
         {working && <p data-answer role="status" className="mt-2 text-center text-[14px] text-muted-foreground">Looking whether everything is here</p>}
         {error && <p data-answer role="alert" className="mt-2 text-center text-[14px] text-status-danger">{error}</p>}
         {checked && (

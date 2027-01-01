@@ -149,6 +149,21 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
 }
 
 for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) {
+  test(`a login that the engine found is in sight on the receipt at ${size.width} by ${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openSave(page, windowsWith([...LOCKED, ...numbered(25)], { settings: { ...NOTHING_THERE, 'example-suite': 'there' }, logins: ['example-suite'] }), { native: true });
+    await saveCapture(page);
+    const says = page.getByRole('region', { name: 'Logins in this file' }).getByText('have an address with a login in one file');
+    await expect(says).toBeInViewport({ ratio: 1 });
+    // Nothing lies over it either, such as the buttons.
+    expect(await says.evaluate((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return [top + 4, top + height - 4].every((y) => element.contains(document.elementFromPoint(left + width / 2, y)));
+    })).toBe(true);
+  });
+}
+
+for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) {
   test(`shared settings have one switch, and a loss stays in sight at ${size.width} by ${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
     const walk = await openSave(page, SHARED);

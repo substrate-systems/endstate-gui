@@ -162,7 +162,7 @@ const WORDS: Record<string, Words> = {
   ordinary_discovery_failed: 'Endstate could not read the lists of apps on this computer. The save has the apps that Endstate installed.',
   snap_command_evidence_unavailable: 'Some Snap apps say too little of themselves, so they are not in the save.',
   capture_app_unreadable: ({ ref }) => `Endstate could not read ${ref ? quotedName(ref) : 'one of the apps'}, so it is not in the save.`,
-  capture_cask_unreadable: 'Homebrew could not read some of its apps. Nothing is missing from the save, and such an app can be in it twice.',
+  capture_cask_unreadable: 'Homebrew could not read some of its apps. Nothing is missing from the save. Such an app can be in it twice, and another Mac can get another app of the same name.',
   settings_not_saved: (_, name) => `Not all ${settingsOf(name)} could be saved.`,
   config_secret_scope_conflict: (_, name) => `Some ${settingsOf(name)} are not in the save, because they can hold private data.`,
   desktop_settings_not_read: 'The settings of your desktop are not in the save. Open Endstate from that desktop to save them.',

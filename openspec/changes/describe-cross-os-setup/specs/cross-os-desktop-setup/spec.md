@@ -497,6 +497,7 @@ The GUI SHALL turn the live answers of `rollback` and `revert` into the result o
 - **THEN** the GUI says "Left as it is" with the name of its app, once for all its files, and gives no cause
 - **AND** it has the name of the file or setting when nothing says which app it belongs to
 - **AND** it does not say this of a path that the same answer put back
+- **AND** it does not say this of a path where the file of that setup says that nothing was written, so that an undo that put everything back is shown as whole in its answer and in the history
 
 #### Scenario: The files that a setup placed
 

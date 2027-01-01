@@ -62,3 +62,19 @@ it('saved: says of the switch that the file stays as it is, and has no switch wh
   rerender(receipt(null));
   expect(screen.queryByRole('switch')).toBeNull();
 });
+
+const FOUND = 'The saved settings of Notes have an address with a login in one file, at Notes/feeds.ini. Keep the save private, or take the login out there and save again.';
+it.each<[string, Parameters<typeof answerOf>, RegExp]>([
+  ['found in one file', [[app('Notes')], [module('Notes', { warnings: [FOUND] })]], /have an address with a login in one file/],
+  ['found in some files', [[app('Notes')], [module('Notes', { warnings: [FOUND.replace('an address with a login in one file, at', 'addresses with a login in 3 files, the first at')] })]], /addresses with a login in 3 files/],
+  ['not looked for', [[app('Notes')], [module('Notes')], { warnings: [{ code: 'earlier_settings_unchecked', message: 'The saved settings have an address with a login in one file for Home Manager.' }] }], /Look at them before you give the save to anyone/],
+  ['kept from before', [[app('Notes')], [module('Notes')], { warnings: [{ code: 'earlier_settings_kept', message: 'The save keeps earlier settings.', moduleId: 'apps.notes' }] }], /because they can hold a login/],
+])('shows a login in the file without a press: %s', (_, of, says) => {
+  show(save(...of));
+  expect(within(screen.getByRole('region', { name: 'Logins in this file' })).getByText(says)).toBeVisible();
+});
+
+it('says on the page that settings of an app stay on this computer', () => {
+  show(save([app('Notes'), app('Mail')], [module('Notes'), module('Mail', lost('withheld'))]));
+  expect(screen.getByTestId('save-never-in')).toHaveTextContent('app licences, and settings of 1 app that stay on this computer What else?');
+});

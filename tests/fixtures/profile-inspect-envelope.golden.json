@@ -8,6 +8,7 @@
     "profile": {
       "name": null,
       "capturedAt": null,
+      "sourceSystem": "windows",
       "manifestVersion": 2,
       "manifestPath": "<fixture-manifest-path>"
     },

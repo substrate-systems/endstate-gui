@@ -14,6 +14,25 @@ describe('the check after a setup', () => {
     expect(await screen.findByText('The check could not run')).toBeInTheDocument();
   });
 
+  it('takes the focus for its answer, but not from somebody who went on to another part of the page', async () => {
+    let answer: (said: never) => void = () => {};
+    const verify = () => new Promise<never>((resolve) => { answer = resolve; });
+    const said = { success: false, envelope: { schemaVersion: '1.0', cliVersion: 'test', command: 'verify', runId: 'run', timestampUtc: '2026-12-17T00:00:00Z', success: false, error: { code: 'INTERNAL_ERROR', message: 'No answer.' } } } as never;
+    await checkSetup({ onVerify: verify });
+    answer(said);
+    expect(await screen.findByRole('region', { name: 'Check of this setup' })).toHaveFocus();
+    cleanup();
+
+    const search = document.body.appendChild(document.createElement('input'));
+    await checkSetup({ onVerify: verify });
+    search.focus();
+    answer(said);
+    await screen.findByRole('region', { name: 'Check of this setup' });
+    expect(search).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('The check could not run');
+    search.remove();
+  });
+
   it('says why it could not run and what to do, and no command', async () => {
     const answer = (error: object) => (async () => ({ success: false, envelope: { schemaVersion: '1.0', cliVersion: 'test', command: 'verify', runId: 'run', timestampUtc: '2026-12-17T00:00:00Z', success: false, error } }) as never);
     const message = `This computer cannot store a file of this save, because its name is too long: "${'n'.repeat(120)}". Nothing was changed.`;

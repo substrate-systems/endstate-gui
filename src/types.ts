@@ -303,6 +303,8 @@ export interface ProfileInspectionProfile {
   capturedAt: string | null;
   manifestVersion: number;
   manifestPath: string;
+  /** The system that the save is from. Absent when the save does not say it. */
+  sourceSystem?: 'windows' | 'linux' | 'darwin';
 }
 
 /** Finalized inspection counts, derived by the engine from returned rows. */
@@ -1132,6 +1134,8 @@ export interface RevertResultItem {
   restoreRunId?: string;
   /** The app that the setting belongs to. The engine does not say it: this app adds it from its own file of the setup. */
   app?: string;
+  /** The setup wrote nothing here, for example because the save has no such file. This app adds it from the same file. */
+  unwritten?: boolean;
 }
 
 /** Revert command data from CLI envelope */

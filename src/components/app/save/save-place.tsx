@@ -151,7 +151,7 @@ export function SavePlaceRow({
         <Question
           open
           title={`${name} is already there`}
-          text={takenAt ? `It was saved ${momentOf(takenAt, new Date())}.` : 'A file with this name is in the folder.'}
+          text={`${takenAt ? `It was saved ${momentOf(takenAt, new Date())}.` : 'A file with this name is in the folder.'} If you replace it, that file is gone.`}
           className="tone-save"
           onClose={onNotTaken}
           from={() => go.current}

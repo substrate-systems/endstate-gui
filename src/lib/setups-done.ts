@@ -45,8 +45,10 @@ interface RunSaid {
   modules?: ReadonlyArray<{ id: string; displayName?: string }>;
 }
 
+const WROTE_NOTHING: ReadonlySet<AppEvent['restoreStatus']> = new Set(['skipped_missing_source', 'skipped_up_to_date']);
+
 /** What the history needs of a run, in the words of its file. */
-export function setupRecord({ rows, events, resolutions = [], settings = [], modules = [] }: RunSaid): Pick<RunSummary, 'apps' | 'restored' | 'settingsOf' | 'settingPlaces'> {
+export function setupRecord({ rows, events, resolutions = [], settings = [], modules = [] }: RunSaid): Pick<RunSummary, 'apps' | 'restored' | 'settingsOf' | 'settingPlaces' | 'unwritten'> {
   const came = [
     ...events.flatMap(({ kind, restoreStatus, module }) => (kind === 'restore' && restoreStatus === 'restored' ? [module] : [])),
     // A restore that could not take back a part has written something too.
@@ -58,12 +60,15 @@ export function setupRecord({ rows, events, resolutions = [], settings = [], mod
     const paths = [...new Set(events.flatMap(({ kind, module, target }) => (kind === 'restore' && module === id && target ? [target] : [])))];
     return displayName && paths.length > 0 ? [{ app: displayName, paths }] : [];
   });
+  const unwritten = [...new Set(events.flatMap(({ kind, restoreStatus, target }) => (kind === 'restore' && target && WROTE_NOTHING.has(restoreStatus) ? [target] : [])))]
+    .filter((path) => !events.some(({ kind, restoreStatus, target }) => kind === 'restore' && target === path && !WROTE_NOTHING.has(restoreStatus)));
   return {
     apps: rows.filter(({ status, addedOnFailure, standsFor }) => !standsFor && (status === 'installed' || addedOnFailure))
       .map(({ name, id, ref, driver, source }) => ({ name: name || id, ...(ref ? { ref } : {}), ...(source || driver ? { source: source || driver } : {}) })),
     restored: came.length > 0 || countRestoreOutcomes(events).restored > 0,
     settingsOf: [...new Set(names)],
     ...(settingPlaces.length > 0 ? { settingPlaces } : {}),
+    ...(unwritten.length > 0 ? { unwritten } : {}),
   };
 }
 
@@ -102,7 +107,7 @@ export async function noteUndone(profilesDirectory: string, runId: string, undo:
 
 const placeKey = (path: string) => plainPaths(path).replace(/\\/g, '/').toLowerCase();
 
-/** The answer of `revert` with the app of each setting, as far as the files of the setups have it. Without them it stays as it is. */
+/** The answer of `revert` with the app of each setting, and whether the setup wrote it, as far as the files of the setups have it. Without them it stays as it is. */
 export async function withApps(profilesDirectory: () => Promise<string>, answer: RevertResult): Promise<RevertResult> {
   const results = answer.success ? answer.envelope.data.results : undefined;
   if (!answer.success || !results?.length) return answer;
@@ -110,7 +115,10 @@ export async function withApps(profilesDirectory: () => Promise<string>, answer:
     const { runs } = await loadRunSummaries(await profilesDirectory(), MOST);
     // The newest one has the last word.
     const apps = new Map([...runs].reverse().flatMap(({ summary }) => (summary.settingPlaces ?? []).flatMap(({ app, paths }) => paths.map((path) => [placeKey(path), app] as const))));
-    const named = results.map((item) => ({ ...item, app: apps.get(placeKey(item.targetPath)) }));
+    // Another setup can have written what this one did not.
+    const undone = answer.envelope.data.revertedRestoreRunId;
+    const unwritten = new Set(runs.find(({ summary }) => !!undone && summary.stateRunId === undone)?.summary.unwritten?.map(placeKey));
+    const named = results.map((item) => ({ ...item, app: apps.get(placeKey(item.targetPath)), ...(unwritten.has(placeKey(item.targetPath)) ? { unwritten: true } : {}) }));
     return { ...answer, envelope: { ...answer.envelope, data: { ...answer.envelope.data, results: named } } };
   } catch (err) {
     console.error('[setups] Could not name the apps of an undo:', err);

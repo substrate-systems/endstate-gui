@@ -438,7 +438,7 @@ The screen SHALL hold a name for the file and a place: the folder of Endstate, a
 
 ### Requirement: The receipt says what was saved
 
-After a save, the screen SHALL show the name and the folder of the file, and the numbers of apps and settings in it. An app whose settings can come with another try SHALL have a row with its reason. What takes from the save otherwise SHALL stand on the page and in the title. What the person left out, what stays by a rule and the notes SHALL be behind one button. The receipt SHALL name a thing once. It SHALL NOT say that a file holds no passwords. The tick SHALL show only with the title "Saved".
+After a save, the screen SHALL show the name and the folder of the file, and the numbers of apps and settings in it. An app whose settings can come with another try SHALL have a row with its reason. What takes from the save otherwise SHALL stand on the page and in the title. What the person left out, what stays by a rule and the notes SHALL be behind one button. A note about a login that is in the file, or can be, SHALL stand open on the page. The receipt SHALL name a thing once. It SHALL NOT say that a file holds no passwords. The tick SHALL show only with the title "Saved".
 
 #### Scenario: Settings are missing
 - **GIVEN** the engine did not save the settings of an app
@@ -455,7 +455,12 @@ After a save, the screen SHALL show the name and the folder of the file, and the
 
 #### Scenario: Settings stay on this computer by a rule
 - **WHEN** the engine keeps settings back, for example because they belong to an account
-- **THEN** the receipt names them behind the button "What else?", and the title stays "Saved"
+- **THEN** the receipt says on the page of how many apps the settings stay on this computer, and the title stays "Saved"
+- **AND** it names them behind the button "What else?"
+
+#### Scenario: The engine found a login in the saved settings
+- **WHEN** the engine says that saved settings have an address with a login, or that it could not check earlier settings for one, or that the save keeps some which can hold one
+- **THEN** its sentence stands open on the page, and not behind a button
 
 #### Scenario: A step after the save fails
 - **WHEN** the file is written and a later step of the app fails
@@ -481,7 +486,7 @@ A note SHALL stand for each warning of the engine and for each warning of a Wind
 #### Scenario: The engine warns about the capture
 - **WHEN** the answer holds a warning, for example that a version was not recorded
 - **THEN** the screen counts the notes beside the numbers and opens them on request
-- **AND** the receipt opens them with the button "What else?"
+- **AND** the receipt opens them with the button "What else?", except a note about a login, which stands open
 
 ### Requirement: Save works by keyboard, by screen reader and in a small window
 

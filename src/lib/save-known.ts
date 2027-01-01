@@ -20,7 +20,7 @@ import { ownEntry } from './own-entry';
 /** What no save brings. The receipt says it before a person erases a computer. */
 export const NOT_IN_A_SAVE = 'documents, photos, mail, browser bookmarks, browser passwords and app licences';
 /** The end of a setup says it once more, because the old computer is often erased next. */
-export const NOT_IN_ANY_SAVE = `Not in a save: ${NOT_IN_A_SAVE}. Copy them before you erase the old computer`;
+export const NOT_IN_ANY_SAVE = `Not in a save: ${NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again`;
 
 export interface SavedTo {
   place: 'folder' | 'elsewhere' | 'cloud';
@@ -116,6 +116,8 @@ export interface KnownSave {
   /** What is not known of this save, in a sentence each. */
   unsure: Note[];
   notes: Note[];
+  /** What the engine found of a login in the file, or could not look through. It always stands on the page. */
+  logins: Note[];
   /** The engine's own words about settings that it failed to save. */
   problems: readonly string[];
   /** Files of settings are in it, and the engine saves some of these as they are, with a login that the person typed into one. */
@@ -141,6 +143,12 @@ const isNoLoss = (text: string): boolean => / is not set on this PC, so restore 
 const PROBLEM = 'Endstate had a problem with some settings';
 /** The save has less than it should, and no row of an app says it. */
 export const isLack = ({ text, warning }: Note): boolean => text === PROBLEM || NOT_WHOLE.has(warning?.code ?? '');
+/**
+ * A note about a login that is in the file, or can be. For a login in the settings that it just saved, the engine has no
+ * code, only the sentence "The saved settings of … have an address with a login in …".
+ */
+const isOfLogin = ({ text, warning }: Note): boolean =>
+  warning?.code === 'earlier_settings_unchecked' || warning?.code === 'earlier_settings_kept' || /\baddress(?:es)? with a login\b/.test(text);
 const NOT_WHOLE = new Set([
   'historical_settings_omitted', 'earlier_settings_left_out', 'config_not_carried', UNREAD_APP, 'input_provenance_unavailable', 'home_manager_ownership_preserved', SAME_APP,
   'settings_not_saved', 'settings_path_unavailable', 'settings_path_unreadable', 'settings_path_unsafe', 'settings_content_unsupported', 'config_secret_scope_conflict',
@@ -427,7 +435,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     ],
     missing, missingWords: wordsFor(missing, rows), stays, gone, lost, leftOut: leftOutNames, stillIn,
     unreadWords: answer.unread.length > 0 ? `Endstate couldn't read ${joinPhrases([...answer.unread])}` : null,
-    unsure, notes, problems: answer.problems,
+    unsure, notes: notes.filter((note) => !isOfLogin(note)), logins: notes.filter(isOfLogin), problems: answer.problems,
     holdsFiles: [...answer.modules.values()].some(({ id, held, files }) => held === 'yes' && files > 0 && settingsKind(id) !== 'windows'),
     title,
     whole: title === 'Saved' && stillIn.length === 0,

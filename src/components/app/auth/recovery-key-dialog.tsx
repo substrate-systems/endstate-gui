@@ -23,13 +23,14 @@
  * passphrase and key are lost. See contract §1 and §6.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { GoButton, SideButton } from '@/components/app/board/parts';
 import { WorkRing } from '@/components/app/board/work-ring';
 import { invoke, isTauriRuntime } from '@/lib/tauri-bridge';
 import jsPDF from 'jspdf';
 import { Check } from 'lucide-react';
+import { holdPage } from '@/lib/page-hold';
 import { useToast } from '@/components/ui/toast';
 import { Problem } from './form-parts';
 
@@ -73,6 +74,13 @@ export function RecoveryKeyDialog({
   const [savingMethod, setSavingMethod] = useState<'file' | 'pdf' | null>(null);
   const savingMethodRef = useRef<'file' | 'pdf' | null>(null);
   const [continuing, setContinuing] = useState(false);
+  const letGo = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const release = holdPage();
+    letGo.current = release;
+    return release;
+  }, [open]);
 
   // Load mnemonic from engine's temp file
   useEffect(() => {
@@ -258,6 +266,7 @@ export function RecoveryKeyDialog({
       // The start of the app leaves this file alone, so the person has to know that it is there.
       showToast(`Endstate could not delete its own copy of your recovery key. Delete this file: ${recoveryKeySavedTo}`, 'warning', { stays: true });
     }
+    letGo.current?.();
     onContinue();
   }, [canContinue, recoveryKeySavedTo, onContinue, showToast]);
 

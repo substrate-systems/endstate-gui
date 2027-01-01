@@ -59,6 +59,26 @@ describe('the file of a run', () => {
     expect(await withApps(async () => '/profiles', answer)).toBe(answer);
   });
 
+  it('keeps where a setup wrote nothing, so that its undo does not say that something stayed', async () => {
+    const restore = (restoreStatus: string, target: string) => ({ kind: 'restore', restoreStatus, module: 'apps.cedar', target });
+    const { unwritten } = setupRecord({
+      rows: [], events: [restore('restored', 'C:\\Example\\a.xml'), restore('skipped_missing_source', 'C:\\Example\\b.xml'), restore('skipped_up_to_date', 'C:\\Example\\c.xml'),
+        restore('failed', 'C:\\Example\\d.xml'), restore('skipped_up_to_date', 'C:\\Example\\a.xml')] as AppEvent[],
+    });
+    expect(unwritten).toEqual(['C:\\Example\\b.xml', 'C:\\Example\\c.xml']);
+
+    save('a', { unwritten });
+    save('b', { unwritten: ['C:\\Example\\d.xml'] });
+    const item = (targetPath: string) => ({ id: targetPath, targetPath, type: 'revert', status: 'skip', reason: null });
+    const marked = async (revertedRestoreRunId: string | null) => {
+      const answer = { success: true, envelope: { data: { dryRun: false, revertedRestoreRunId, results: [item('\\\\?\\C:\\example\\B.xml'), item('C:\\Example\\d.xml')] } } } as never;
+      const said = await withApps(async () => '/profiles', answer);
+      return said.success ? said.envelope.data.results?.map((one) => !!one.unwritten) : null;
+    };
+    expect(await marked('run-a')).toEqual([true, false]);
+    expect(await marked(null)).toEqual([false, false]);
+  });
+
   it('leads to a list of the setups, without looks and saves', async () => {
     save('a', { dryRun: false, apps: [{ name: 'Maple Chat' }], restored: false });
     save('look', { dryRun: true });

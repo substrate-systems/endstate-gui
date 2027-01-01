@@ -612,7 +612,7 @@ What a person reads around the board:
 | Nothing to say | “Click an app to see what is saved” |
 | A place could not be read | “Endstate couldn't read Winget, so some apps or settings may be missing”, with the button “Look again” |
 | No app was found | Title “No apps found”. Below it what could not be read, and “Nothing on this computer has changed”. The only button is “Look again” |
-| The name is in the folder already | A question in the middle of the page: “my-computer is already there”, and below it “It was saved today at 14:02.”, or “A file with this name is in the folder.” when nobody knows the time. The answers are “Keep both”, which has the focus and writes over nothing, “Replace it”, and “Cancel” |
+| The name is in the folder already | A question in the middle of the page: “my-computer is already there”, and below it “It was saved today at 14:02.”, or “A file with this name is in the folder.” when nobody knows the time. Then comes “If you replace it, that file is gone.” The answers are “Keep both”, which has the focus and writes over nothing, “Replace it”, and “Cancel” |
 | The file could not be written | Title “Your file was not saved”. The line below it says why, and what helps. The file is there with an amber dashed edge. The buttons are “Try again” and “Save to another place”, each only when it can help |
 | The disk is full | “The disk is full. Make room on it, or choose another place. Nothing is lost” |
 
@@ -639,6 +639,9 @@ computer” when it is on the disk of this computer.
 - **Two small lines stand at the end of every receipt that they are true for:** “Not in this file: documents, photos, mail,
   browser bookmarks, browser passwords and app licences”, and “Keep the file private: a password or key in your settings
   can be in it”, with the button “Which apps?”. No receipt says that a file has no password in it.
+- What the engine found of a login in the file, or could not look through, stands open on the page below “Look at this before
+  you give the file to anyone”. It is never behind a button. “Not in this file” also counts the apps whose settings stay on
+  this computer by a rule: “…, and settings of 2 apps that stay on this computer”.
 - The button “What else?” opens a card with what stays on this computer by a rule, what the person left out, and the notes
   of the engine. It is there only when it has something to say.
 - The offer to keep an encrypted copy online is one quiet row, once in the life of an installation. It goes away with its
@@ -1021,7 +1024,7 @@ table.
 
 <!-- /setup-sentences -->
 
-**After every real setup of more than one app** these words stand above the buttons too, together with the words of the way back: “Not in a save: documents, photos, mail, browser bookmarks, browser passwords and app licences. Copy them before you erase the old computer”.
+**After every real setup of more than one app** these words stand above the buttons too, together with the words of the way back: “Not in a save: documents, photos, mail, browser bookmarks, browser passwords and app licences. Copy them before you erase the old computer, and sign in to your apps again”.
 
 #### Settings compatibility (setup preview and results)
 
@@ -1224,7 +1227,7 @@ Artifact visibility is required (the produced artifact is always surfaced).
 - `undoResult` in `src/lib/undo-result.ts` writes the whole result of an undo: the title and one sentence for each fact. No screen derives a title or a result sentence of its own.
 - The result states what the undo did, as the live answers say it. No title is "Undone". Only below “Back to how it was” stands the time, after an undo from the history: “As it was before today, 21:41”.
 - Each fact copies one field of the engine's live answer. A preview, the setup's own result or the path of a copy never proves that something went back. Only the note on the files of Home Manager comes from the setup's own result, or from the engine's history (`generations`) for an older setup.
-- What the engine skipped is a line with the name of its app and “Left as it is” below it, once for all its files. When other settings of that app went back, the line says “Its other settings stay as they are”. The name comes from what Endstate wrote down about the setup. Without it, the line has the name of the file or setting. The engine gives one reason for all of them, so the result gives none.
+- What the engine skipped is a line with the name of its app and “Left as it is” below it, once for all its files. When other settings of that app went back, the line says “Its other settings stay as they are”. The name comes from what Endstate wrote down about the setup. Without it, the line has the name of the file or setting. The engine gives one reason for all of them, so the result gives none. A file where the setup wrote nothing, because the save has none for it or it was the same already, gets no line: nothing of the setup can stay there.
 - No path begins with the prefix of Windows for long paths (`\\?\`).
 - An undo that has no part for apps says so. On Windows it names Windows Settings as the way to remove an app. On Linux and macOS it names Undo changes on the page with the saves.
 - What went back is a line with what happened below it: “71 apps”, “Removed” and “5 settings”, “Put back”. Neither says “Checked”, because nothing looks again.

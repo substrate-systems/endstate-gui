@@ -433,7 +433,7 @@ describe('the file', () => {
     fireEvent.change(nameField(), { target: { value: 'laptop' } });
     fireEvent.click(saveButton());
     const question = await screen.findByRole('dialog', { name: 'laptop is already there' });
-    expect(question).toHaveAccessibleDescription('It was saved today at 14:02.');
+    expect(question).toHaveAccessibleDescription('It was saved today at 14:02. If you replace it, that file is gone.');
     fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(saveButton()).toHaveFocus());
     expect(props.onSaveToFile).not.toHaveBeenCalled();

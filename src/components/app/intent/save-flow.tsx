@@ -583,7 +583,7 @@ export function SaveFlow({
       {phase === 'ready' && known && nothing && (
         <Column>
           <StepHeading step="empty" sub={cause ? `${cause}. ${NO_CHANGE}` : others[0] ? <LeadLine line={others[0]} /> : NO_CHANGE}>No apps found</StepHeading>
-          <div className="mt-3 flex justify-center empty:hidden"><MoreNotes lines={cause ? others : withLead(others).behind} notes={known.notes} /></div>
+          <div className="mt-3 flex justify-center empty:hidden"><MoreNotes lines={cause ? others : withLead(others).behind} notes={[...known.logins, ...known.notes]} /></div>
           <div className="mt-7 flex justify-center"><GoButton onClick={lookAgain}>Look again</GoButton></div>
         </Column>
       )}

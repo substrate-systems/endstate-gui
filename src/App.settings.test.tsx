@@ -2,6 +2,7 @@
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
+import { holdPage } from './lib/page-hold';
 import { capabilitiesOf } from './test/fake-setup-engine';
 import { installSetup, removeSetup } from './test/setup-app';
 import { cleanup, renderWithProviders, screen, waitFor, within } from './test/test-utils';
@@ -17,7 +18,7 @@ vi.mock('./streaming-runner', async () => ({
 vi.mock('./components/app/settings/storage-location', () => ({ StorageLocation: () => null }));
 vi.mock('./lib/engine-exec', async () => (await import('./test/setup-app')).mockEngineExec());
 
-const session = { signedIn: true };
+const session = { signedIn: true, slow: 0 };
 beforeEach(() => {
   vi.stubGlobal('__APP_VERSION__', '1.0.0');
   session.signedIn = true;
@@ -28,6 +29,7 @@ beforeEach(() => {
       if (command !== 'backup') return data;
       if (args[0] === 'logout') { session.signedIn = false; return {}; }
       if (args[0] === 'login') { session.signedIn = true; return { userId: 'person', email: 'person@example.com', subscriptionStatus: 'active' }; }
+      if (args[0] === 'status' && session.slow) return new Promise((done) => { setTimeout(() => done({ signedIn: false }), session.slow); });
       if (args[0] === 'status') return session.signedIn ? { signedIn: true, userId: 'person', email: 'person@example.com', issuerUrl: 'https://backup.example', subscriptionStatus: 'active' } : { signedIn: false, issuerUrl: 'https://backup.example' };
       return args[0] === 'list' ? { backups: [] } : args[0] === 'versions' ? { versions: [] } : data;
     },
@@ -58,8 +60,13 @@ it('sign-in: comes after signing out, leads to the saves, and Back does not retu
   const user = userEvent.setup();
   renderWithProviders(<App />);
   await press(user, 'Settings');
+  // The engine needs a moment for its next status. The message stays all the same.
+  session.slow = 800;
   await press(user, 'Sign out');
   await title('Sign in to Endstate Cloud');
+  await new Promise((done) => { setTimeout(done, 1_000); });
+  session.slow = 0;
+  expect(screen.getByText('Signed out.')).toBeVisible();
   expect(session.signedIn).toBe(false);
   await user.type(screen.getByLabelText('Email'), 'person@example.com');
   await user.type(screen.getByLabelText('Password'), 'an invented password{Enter}');
@@ -90,4 +97,19 @@ it('sign-in: stands in the place of the saves online for a person who is not sig
   await user.click(await screen.findByText('Go to Backup'));
   expect(await title('Sign in to Endstate Cloud')).toBeVisible();
   expect(screen.getByLabelText('Email')).toBeVisible();
+});
+
+it('stays on a page that holds a recovery key which nobody has kept yet', async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<App />);
+  await screen.findByTestId('intent-setup');
+  const letGo = holdPage();
+  await user.keyboard('{Control>},{/Control}');
+  await user.keyboard('{Control>}k{/Control}');
+  await user.click(await screen.findByText('Go to Backup'));
+  expect(screen.queryByText('Sign in to Endstate Cloud')).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Settings' })).toBeNull();
+  letGo();
+  await user.keyboard('{Control>},{/Control}');
+  await title('Settings');
 });

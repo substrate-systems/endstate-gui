@@ -26,6 +26,8 @@ export interface Computer {
   /** The lists that cannot be read. */
   fails?: readonly Lister[];
   settings: Readonly<Record<string, Settings>>;
+  /** The programs with an address with a login in their settings. */
+  logins?: readonly string[];
 }
 
 export type Answer = Pick<EndstateCaptureData, 'configModules' | 'sourceInventoryCounts' | 'warnings' | 'discovery'> & Required<Pick<EndstateCaptureData, 'appsIncluded' | 'modulesWithoutApp'>>;
@@ -116,7 +118,7 @@ const withModules = (ids: string[], what: (id: string) => readonly string[]) => 
 
 /** What the engine answers, and so what it writes: an app, a file or a preference is in the save when it is in the answer. */
 export function standIn(computer: Computer, exclude: readonly string[] = []): Answer {
-  const { system, fails = [], settings, menu = [], winget = [], msstore = [] } = computer;
+  const { system, fails = [], logins = [], settings, menu = [], winget = [], msstore = [] } = computer;
   // On Windows, an empty list of Winget means that it could not be read.
   if (system === 'windows' && (fails.includes('winget') || winget.length + msstore.length === 0)) throw new Refusal('CAPTURE_FAILED');
   const all = system === 'windows' ? onWindows(computer) : onLinux(computer);
@@ -180,6 +182,7 @@ export function standIn(computer: Computer, exclude: readonly string[] = []): An
     configModules: saved.filter((id) => PROGRAMS[id].files > 0).map((id): CaptureConfigModule => ({
       id: `apps.${id}`, appId: id, displayName: PROGRAMS[id].title, wingetRefs: [],
       ...({ there: { status: 'captured', filesCaptured: PROGRAMS[id].files }, none: NOT_FOUND, preferences: NOT_FOUND, unread: NOT_FOUND, unreadable: { status: 'error', reason: 'not_readable', filesCaptured: 0 } } as const)[settings[id] ?? 'none'],
+      ...(logins.includes(id) && { warnings: [`The saved settings of ${PROGRAMS[id].title} have an address with a login in one file, at ${id}/feeds.ini. Keep the save private, or take the login out there and save again.`] }),
     })),
     ...(counted > 0 && { sourceInventoryCounts: { apt: counted } }),
     ...(warnings.length > 0 && { warnings }),

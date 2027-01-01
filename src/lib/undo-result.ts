@@ -171,7 +171,8 @@ export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, o
     || leftBeside(data).some(({ reason }) => !FOLDER_STAYS.test(reason));
   const saySkipped = (data: EndstateRevertData) => {
     const put = revertChanges(data);
-    const skipped = entriesOf(data).filter(({ status, targetPath }) => status === 'skip' && !put.some((other) => other.targetPath === targetPath));
+    // Where the setup wrote nothing, nothing can stay of it.
+    const skipped = entriesOf(data).filter(({ status, targetPath, unwritten }) => status === 'skip' && !unwritten && !put.some((other) => other.targetPath === targetPath));
     // The name of its app, or of the file when nobody knows the app.
     const all = [...new Set(skipped.map(({ app, targetPath }) => app ?? settingName(targetPath)))];
     if (all.length > 0) left = all;
