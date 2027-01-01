@@ -33,9 +33,14 @@ After a save, the page SHALL show the name and folder of the file, and its numbe
 - **THEN** the title stays, and the line below it says what failed in place of the folder
 
 #### Scenario: The saved file is the baseline of scheduled checks
-- **GIVEN** scheduled checks compare this computer with a file
+- **GIVEN** the scheduled checks are on and compare this computer with a file
 - **WHEN** a save with something left out, or one with a password, would go to that file
 - **THEN** nothing is written, and the screen asks for another name
+
+#### Scenario: The scheduled checks are off
+- **WHEN** a save with something left out, or one with a password, takes the place of the last save of everything while the scheduled checks are off
+- **THEN** the file is written
+- **AND** nothing compares this computer with that file any more, and the checks can be turned on again after a save of everything
 
 ### Requirement: Notes of the engine are on the screen
 

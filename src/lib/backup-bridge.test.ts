@@ -8,7 +8,7 @@ vi.mock('../streaming-runner', () => ({
 const onceMock = vi.fn();
 vi.mock('./engine-exec', async (original) => ({ ...(await original<object>()), runEndstateOnce: (...args: unknown[]) => onceMock(...args) }));
 
-import { backupDelete, backupDeleteVersion, backupList, backupPull, backupPush, backupStatus } from './backup-bridge';
+import { accountDelete, backupDelete, backupDeleteVersion, backupList, backupPull, backupPush, backupStatus } from './backup-bridge';
 import type { AppSettings } from '../settings';
 
 const SETTINGS = {} as AppSettings;
@@ -78,6 +78,8 @@ describe('a save that still comes to this computer', () => {
 
     await expect(backupDelete(SETTINGS, { backupId: 'b1' })).rejects.toThrow('It still comes to this computer');
     await expect(backupDeleteVersion(SETTINGS, { backupId: 'b1', versionId: 'v1' })).rejects.toThrow('It still comes to this computer');
+    // The account takes all online saves with it.
+    await expect(accountDelete(SETTINGS)).rejects.toThrow('An online save still comes to this computer. Delete the account after that.');
     expect(onceMock).not.toHaveBeenCalled();
     await backupDelete(SETTINGS, { backupId: 'b2' });
     expect(onceMock).toHaveBeenCalledTimes(1);
@@ -85,6 +87,7 @@ describe('a save that still comes to this computer', () => {
     end(arrives ? { envelope: { success: true, data: { backupId: 'b1' } }, exitCode: 0 } : { exitCode: 1 });
     if (arrives) await download; else await expect(download).rejects.toThrow();
     await backupDelete(SETTINGS, { backupId: 'b1' });
-    expect(onceMock).toHaveBeenCalledTimes(2);
+    await accountDelete(SETTINGS);
+    expect(onceMock).toHaveBeenCalledTimes(3);
   });
 });

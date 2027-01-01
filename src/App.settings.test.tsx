@@ -5,6 +5,7 @@ import App from './App';
 import { BackupCommandError } from './lib/backup-bridge';
 import { holdPage } from './lib/page-hold';
 import { capabilitiesOf } from './test/fake-setup-engine';
+import { KEY_WORDS } from './test/recovery-key';
 import { installSetup, removeSetup } from './test/setup-app';
 import { act, cleanup, renderWithProviders, screen, waitFor, within } from './test/test-utils';
 
@@ -170,7 +171,7 @@ it('leaves the message that names the file with the only key until the person go
 });
 
 it.each([
-  ['a line', 'a key', Array.from({ length: 24 }, (_, at) => `word${at + 1}`).join(' '), 1],
+  ['a line', 'a key', KEY_WORDS.join(' '), 1],
   ['no line', 'something else', 'word1 word2', 0],
 ])('has %s on the start page after a sign-up that failed, when its file holds %s', async (_, __, text, lines) => {
   const user = userEvent.setup();

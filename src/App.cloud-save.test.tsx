@@ -3,6 +3,7 @@ import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
+import { loadSettings, saveSettings } from './settings';
 import { capabilitiesOf } from './test/fake-setup-engine';
 import { engine, installSetup, looked, PROFILE, removeSetup } from './test/setup-app';
 import { cleanup, renderWithProviders, screen, waitFor, within } from './test/test-utils';
@@ -83,6 +84,14 @@ it('says which file of the save this computer cannot have', async () => {
   // It is not the same as the save online, so a later push must not become its newest version.
   expect(stored()).not.toMatch(LINKED);
   expect(screen.getByRole('button', { name: 'Close toast' })).toBeVisible();
+});
+
+it.each([['says nothing of a file that it does not know', {}, ''], ['says that its file stays', { [PROFILE]: 'b-1' }, ' Its file on this computer stays.']])('asks before an online save goes, and %s', async (_, profileBackupIds, more) => {
+  saveSettings({ ...loadSettings(), profileBackupIds });
+  const { user } = await openPlaces();
+  await user.click(within(screen.getByRole('region', { name: 'Endstate Cloud' })).getByRole('button', { name: 'About studio' }));
+  await user.click(await screen.findByRole('button', { name: 'Delete it' }));
+  expect(await screen.findByText(`All its online versions go, and you cannot get them back.${more}`)).toBeVisible();
 });
 
 it('says that a save goes from the yes to the end, and not to open it meanwhile', async () => {

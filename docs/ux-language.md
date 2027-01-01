@@ -572,7 +572,7 @@ has every group with its words.
   and the steps. When no app waits, or the engine named none before it stopped, its reason and what helps stand in the
   line below the title too.
 - **The button “About” in the row of a save** opens a card beside it: when the file was made, what it holds, its place,
-  and what a person can do with it: “Show the file”, “Copy to Endstate Cloud”, “Delete it”. A save that is only online has the card too, with “Delete it”. “Delete it” asks first: “Delete example-save?”, “You cannot get it back.”, with “Keep it” and “Delete it”. After “Delete it”, the row of an online save says “Deleting” and cannot be opened until the list is read again. The page of the setup has no such button,
+  and what a person can do with it: “Show the file”, “Copy to Endstate Cloud”, “Delete it”. A save that is only online has the card too, with “Delete it”. “Delete it” asks first: “Delete example-save?”, “You cannot get it back.”, with “Keep it” and “Delete it”. For an online save it says “All its online versions go, and you cannot get them back.”, and “Its file on this computer stays.” only when Endstate knows that file and it is there. After “Delete it”, the row of an online save says “Deleting” and cannot be opened until the list is read again. The page of the setup has no such button,
   because it is about the computer and not about the file.
 - **What a person can turn on stands in a box below the counts:** “Bring back the settings of 39 apps”, “Off until you
   turn it on”. When it is on, the box says that yours are kept for undo and from what day the settings are, and the line
@@ -672,7 +672,11 @@ computer” when it is on the disk of this computer.
 - **A locked file says so in three places:** the title “Saved and locked”, a lock in place of the tick, and the end
   “(locked)” of its name. The line below the title asks to open it once on the other computer before this one is wiped.
   “Scheduled checks: They do not use this file” stands there when the checks are on. “Still there: desk, without a
-  password” names a save in the same folder that anyone can read, with “Show it”. Endstate deletes none.
+  password” names a save in the same folder that anyone can read, with “Show it”. Endstate deletes none of its own accord.
+- **A file from before that has a login in it** has the row “Still there: desk, with a login in it” on the next receipt, with
+  “Delete it”, or “Show it” in a folder that is not the one of the saves. “Delete desk?” says “A login is in it. You cannot
+  get the file back.” When the scheduled checks are on and use that file, it goes on: “Your scheduled checks use it, so they
+  go off too. You can turn them on again after a save of everything.”
 - The offer to keep an encrypted copy online is one quiet row, once in the life of an installation. It goes away with its
   own button alone, because the buttons of the page stand below it and would move under the pointer.
 
@@ -1488,7 +1492,8 @@ file too, so nothing says that the account works. For a file that is gone, "If y
 works" comes before that line.
 
 The page names the account and the day of the key when they are known: "For user@example.com, made on 9 March 2026". The
-text file and the PDF that the person saves name them too.
+text file and the PDF that the person saves name them too. The text file also has the warning of the engine in its words: "Anyone
+with this phrase can reset your passphrase and decrypt your data." A line that a person wrote beside the 24 words hides no key.
 
 Endstate empties its folder of captures at each start, so it takes no copy there, of a key or of a save: "Endstate empties
 this folder when it starts. Choose another folder for your copy".

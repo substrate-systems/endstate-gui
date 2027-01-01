@@ -13,7 +13,7 @@ vi.mock('@tauri-apps/plugin-process', () => ({ exit: app.exit }));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ onCloseRequested: async (handler: unknown) => { app.close = handler; return () => { app.close = null; }; } }),
 }));
-vi.mock('@/lib/tauri-bridge', async (original) => ({ ...await original<object>(), isTauriRuntime: () => true, invoke: async () => Array.from({ length: 24 }, (_, at) => `word${at}`).join(' ') }));
+vi.mock('@/lib/tauri-bridge', async (original) => ({ ...await original<object>(), isTauriRuntime: () => true, invoke: async () => (await import('@/test/recovery-key')).KEY_WORDS.join(' ') }));
 
 /** A run of the engine that ends when the test says so. */
 function aRun(command: string, args: string[] = []) {

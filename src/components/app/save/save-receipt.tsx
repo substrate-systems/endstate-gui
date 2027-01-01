@@ -59,6 +59,8 @@ interface SaveReceiptProps {
     /** A save without a password in the same folder, and how many more. */
     stillThere?: { name: string; more: number; onShow: () => void };
   } | null;
+  /** Files from before that anyone can read, with a login in them. The person left it out of this one alone. */
+  withLogin?: ReadonlyArray<{ path: string; name: string; act?: 'Delete it' | 'Show it'; onAct?: () => void }>;
   /** A file of a person, which the box says how to open. False for a save that is only online. */
   isFile: boolean;
   /** What failed after the file was saved. It takes the place of the line that says where the file is. */
@@ -199,7 +201,7 @@ const BoxRow = ({ name, children, act }: { name: string; children: ReactNode; ac
 );
 
 /** What was saved, where it is, what is not in it, and the next step. */
-export function SaveReceipt({ fileName, known, logins, lock = null, isFile, problem, onLookAgain, onLeaveOut, note, dailySave, backup, invitation, onShowFile, copyTo, onDone }: SaveReceiptProps) {
+export function SaveReceipt({ fileName, known, logins, lock = null, isFile, problem, onLookAgain, onLeaveOut, withLogin = [], note, dailySave, backup, invitation, onShowFile, copyTo, onDone }: SaveReceiptProps) {
   const { gone, stillIn, stays } = known;
   // Nobody reads a locked file without its password, so a login in it can hurt nobody.
   const boxes = lock ? [] : [
@@ -233,6 +235,9 @@ export function SaveReceipt({ fileName, known, logins, lock = null, isFile, prob
         {/* In a small window the apps give way first, so that the buttons stay in sight below a login. */}
         <SaveBox name={fileName} contents={lock ? known.contents ?? '' : known.inBox} items={small && boxes.length > 0 ? [] : known.rows.filter(isPacked)} whole={known.whole} lock={lock ? 'done' : undefined} low={again.length + boxes.length > 1}>
           <dl data-testid="save-facts" className="border-t border-tone/25 px-4 py-0.5 text-[14px] lg:px-[18px]">
+            {withLogin.map(({ path, name, act, onAct }) => (
+              <BoxRow key={path} name="Still there" act={act && <FactButton className="ml-0" data-delete={path} aria-label={`${act}: ${name}`} onClick={onAct}>{act}</FactButton>}>{name}, with a login in it</BoxRow>
+            ))}
             <BoxRow name="Not in it" act={<FullList known={known} />}>Photos, documents, mail{stays.length > 0 && `, settings of ${stays.length} ${stays.length === 1 ? 'app' : 'apps'}`}, and more</BoxRow>
             {isFile && <BoxRow name="To open it">{lock ? `The password, and Endstate ${OPENS_LOCKED_SINCE} or newer` : 'No password. Anyone who has it can read it'}</BoxRow>}
             {lock?.checksSkipIt && <BoxRow name="Scheduled checks">They do not use this file</BoxRow>}

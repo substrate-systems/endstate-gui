@@ -13,6 +13,8 @@ A save holds app settings, and a person carries it on a stick or sends it by mai
 - A page asks for a password after Save and before anything is written. One press goes on without one. The app remembers a no for this computer as the place, and asks again for another place and for a login that the engine found.
 - The page after a save says how the file opens, what is not in it, and that it is locked when it is. The two quiet lines at its end, "What else?" and "Save another copy" are gone.
 - A file with a password opens the page that asks for it. That page says whether the password, the file, the memory or the disk is the reason when the save does not open.
+- The page after a save names a file from before that still holds a login, and can delete it there. While the scheduled checks are on, a save with something left out does not take the place of their file, because they would then compare less than the whole computer and say nothing of the rest. So the person gets a second file and a button that deletes the first one, and the question says that the checks go off with it. While the checks are off, no file is theirs, and "Replace it" works.
+- The text copy of a recovery key has the warning of the engine, and a line that a person wrote beside the key does not hide the key.
 - Each result of a setup from such a save names the readable copy, and so do the settings, until the person removes it.
 
 The requirements for `save-screen` and `capture-artifact-flow` change what `save-apps-on-one-screen` adds, so that change is archived first.
@@ -28,6 +30,7 @@ The requirements for `save-screen` and `capture-artifact-flow` change what `save
 
 - `save-screen`: what the page after a save says.
 - `capture-artifact-flow`: the buttons of that page.
+- `auth-ui`: which text holds a recovery key, and the warning in its copy.
 
 ## Impact
 

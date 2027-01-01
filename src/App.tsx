@@ -720,6 +720,8 @@ function AppContent() {
   /** The save to delete is this one online, and not a file. */
   const [deleteCloudId, setDeleteCloudId] = useState<string | null>(null);
   /** The online saves that go now, until the list is read again. */
+  /** The online save in the question, when the file that belongs to it is on this computer. */
+  const [fileStaysOf, setFileStaysOf] = useState<string | null>(null);
   const [deletingCloudIds, setDeletingCloudIds] = useState<readonly string[]>([]);
   
   
@@ -1503,17 +1505,52 @@ function AppContent() {
     setDeletingCloudIds((ids) => ids.filter((id) => id !== backupId));
   };
 
+  /** Deletes the file, and the choices under its path: a setup made at the same path later starts clean. */
+  const deleteFiles = async (path: string) => {
+    // The native delete removes the setup, its sidecar, and an imported bundle's folder
+    await deleteProfileFiles(path, profilesDirectory || (await loadProfilesDirectory()) || '');
+    // The setup is already gone, so a choice that cannot be cleared is left behind without a message.
+    await savedDestinationChoices(path, {}).catch(() => undefined);
+  };
+
+  /** The files that the scheduled checks compare with. While they are off, no file is theirs. */
+  const filesOfChecks = () => (settingsRef.current.scheduleEnabled || scheduleStatusData?.enabled
+    ? [scheduleStatusData?.manifest, settingsRef.current.scheduleManifestPath] : []);
+
+  /** Deletes a save of the page "Save". The checks go off with their file: without it, each of them would only fail. */
+  const handleDeleteSave = async (path: string): Promise<boolean> => {
+    const isOfChecks = await isOneOf(path, filesOfChecks(), hostOs);
+    const isLastSave = await isOneOf(path, [settingsRef.current.scheduleManifestPath], hostOs);
+    try {
+      await deleteFiles(path);
+    } catch (err) {
+      // A file that somebody else deleted is gone all the same.
+      if (await invoke<boolean>('check_file_exists', { path }).catch(() => true) !== false) {
+        showToast(`Couldn't delete ${quotedName(path.replace(/^.*[\\/]/, ''))}: ${backendErrorMessage(err)}`, 'error', { id: 'profile-delete' });
+        return false;
+      }
+    }
+    void refreshProfiles();
+    if (isLastSave) updateSettings({ scheduleManifestPath: null });
+    if (isOfChecks) {
+      try {
+        await scheduleDisable(settingsRef.current);
+        updateSettings({ scheduleEnabled: false });
+      } catch (err) {
+        showToast(`The save is deleted, but its scheduled checks could not be turned off. ${scheduleErrorText(err)}`, 'error');
+      }
+      await refreshScheduleStatus();
+    }
+    return true;
+  };
+
   const handleDeleteProfile = async () => {
     if (!deleteProfilePath) return;
     const name = deleteProfileName;
 
     try {
       const deletedProfile = profiles.find((profile) => profile.path === deleteProfilePath);
-      // The native delete removes the setup, its sidecar, and an imported bundle's folder
-      await deleteProfileFiles(deleteProfilePath, profilesDirectory || (await loadProfilesDirectory()) || '');
-      // The choices saved under this path go with the setup; a setup made at the same path later starts clean.
-      // The setup is already gone, so a choice that cannot be cleared is left behind without a message.
-      await savedDestinationChoices(deleteProfilePath, {}).catch(() => undefined);
+      await deleteFiles(deleteProfilePath);
       if (recentlyImportedProfile?.path === deleteProfilePath) {
         setRecentlyImportedProfile(null);
       }
@@ -3318,7 +3355,9 @@ function AppContent() {
               savesWithoutPassword={settings.savesWithoutPassword === true}
               onPasswordChoice={(without) => { updateSettings({ savesWithoutPassword: without }); }}
               scheduledChecks={scheduleSupported && settings.scheduleEnabled}
-              onSaveToFile={async (captureResult, { fileName, place, password, onLocking, replaces }) => {
+              isOfChecks={(path) => isOneOf(path, filesOfChecks(), hostOs)}
+              onDeleteSave={isTauriRuntime() ? handleDeleteSave : undefined}
+              onSaveToFile={async (captureResult, { fileName, place, password, onLocking, replaces, withLogin }) => {
                 const isZip = captureResult.outputFormat === 'zip' && captureResult.outputPath;
                 let savedPath: string | undefined;
                 const locks = password !== undefined;
@@ -3349,8 +3388,8 @@ function AppContent() {
                     savePath += DEFAULT_BUNDLE_EXTENSION;
                     mayReplace = false;
                   }
-                  const baselines = [scheduleStatusData?.manifest, settingsRef.current.scheduleManifestPath];
-                  if ((captureResult.partial || locks) && await isOneOf(savePath, baselines, hostOs)) {
+                  const isNoBaseline = captureResult.partial || locks;
+                  if (isNoBaseline && await isOneOf(savePath, filesOfChecks(), hostOs)) {
                     throw new Error(NAME_IN_USE);
                   }
                   savedPath = savePath;
@@ -3376,9 +3415,11 @@ function AppContent() {
                   // re-point the task at the fresh snapshot (idempotent).
                   // A save with something left out is not the computer that scheduled checks compare with.
                   // Nor is a file with a password: nobody types it for them.
-                  const baselinePath = captureResult.partial || locks
+                  const baselinePath = isNoBaseline
                     ? null
                     : resolveScheduleBaselinePath(savePath, scheduleBundleManifestCapable);
+                  // It took the place of the last save of everything, so nothing may compare with this path any more.
+                  if (isNoBaseline && await isOneOf(savePath, [settingsRef.current.scheduleManifestPath], hostOs)) updateSettings({ scheduleManifestPath: null });
                   if (baselinePath) {
                     if (!updateSettings({ scheduleManifestPath: baselinePath })) {
                       showToast('File saved, but Endstate could not remember it for scheduled setup checks.', 'warning');
@@ -3431,7 +3472,10 @@ function AppContent() {
                 if (!captureResult.partial) backUpAfterSave(captureResult.outputPath);
                 if (!savedPath) return { saved: true };
                 const ownFolder = await getProfilesDirectory().catch(() => null);
-                return { saved: true, path: savedPath, onThisDisk: ownFolder !== null && isOnOwnDisk(savedPath, ownFolder), ...(locks && { locked: true, stillThere: await readableBeside(savedPath, profiles) }) };
+                const newFile = savedPath;
+                const stillThere = withLogin && (await Promise.all(withLogin.map(async (path) => (
+                  await invoke<boolean>('check_file_exists', { path }).catch(() => true) === false || await isOneOf(path, [newFile], hostOs) ? [] : [path])))).flat();
+                return { saved: true, path: savedPath, ...(stillThere && { withLogin: stillThere }), onThisDisk: ownFolder !== null && isOnOwnDisk(savedPath, ownFolder), ...(locks && { locked: true, stillThere: await readableBeside(savedPath, profiles) }) };
               }}
               onOpenSavedFolder={async (savedPath) => {
                 const parentDirectory = savedPath.replace(/[\\/][^\\/]+$/, '');
@@ -3545,7 +3589,16 @@ function AppContent() {
               onSaysRefused={onSaysRefused}
               profileImportActive={isProfileImporting}
               onBrowse={isTauriRuntime() ? handleBrowseFiles : undefined}
-              onDeleteCloudSave={(backupId, name) => { setDeleteCloudId(backupId); setDeleteProfileName(name); setShowDeleteProfileModal(true); }}
+              onDeleteCloudSave={(backupId, name) => {
+                setDeleteCloudId(backupId);
+                setDeleteProfileName(name);
+                setFileStaysOf(null);
+                setShowDeleteProfileModal(true);
+                // Only a file that is there now counts. Without one the question says nothing: a file can have moved.
+                const files = profiles.filter((one) => ownEntry(settings.profileBackupIds, profileKeyFor(one)) === backupId);
+                void Promise.all(files.map(({ path }) => invoke<boolean>('check_file_exists', { path }).catch(() => false)))
+                  .then((there) => { if (there.includes(true)) setFileStaysOf(backupId); });
+              }}
               deletingCloudSaves={deletingCloudIds}
               onShowFile={isTauriRuntime() ? (path) => void openFolder(path.replace(/[\\/][^\\/]+$/, '')) : undefined}
               onDeleteProfile={(path: string, displayName: string) => {
@@ -4575,7 +4628,7 @@ function AppContent() {
         </DialogContent>
       </Dialog>
 
-      <Question open={showDeleteProfileModal} onClose={() => setShowDeleteProfileModal(false)} title={`Delete ${deleteProfileName}?`} text="You cannot get it back." className="tone-setup">
+      <Question open={showDeleteProfileModal} onClose={() => setShowDeleteProfileModal(false)} title={`Delete ${deleteProfileName}?`} text={!deleteCloudId ? 'You cannot get it back.' : `All its online versions go, and you cannot get them back.${fileStaysOf === deleteCloudId ? ' Its file on this computer stays.' : ''}`} className="tone-setup">
         <GoButton onClick={() => setShowDeleteProfileModal(false)}>Keep it</GoButton>
         <SideButton onClick={() => void (deleteCloudId ? handleDeleteCloudSave(deleteCloudId) : handleDeleteProfile())}>Delete it</SideButton>
       </Question>

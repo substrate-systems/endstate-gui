@@ -260,19 +260,31 @@ fn is_of_sign_up(path: &Path) -> bool {
         .is_some_and(|name| name.starts_with("recovery-") && name.ends_with(".txt"))
 }
 
-/// The file can be read and holds no key. Lines with # are remarks, and a key has 24 words: the same rule as
-/// `readKeyFile` in key-file.ts. An editor can put a byte-order mark before the text, and that is no part of it.
-/// A file that cannot be read now can still hold a key.
+/// A key has 24 English words in small letters, of 3 to 8 letters each.
+fn is_key(words: &[&str]) -> bool {
+    words.len() == 24
+        && words.iter().all(|word| {
+            (3..=8).contains(&word.len()) && word.bytes().all(|byte| byte.is_ascii_lowercase())
+        })
+}
+
+/// The same rule as `keyWordsOf` in key-file.ts. Lines with # are remarks. The key is all of the rest, or the one
+/// line that is a key when somebody wrote a line of their own beside it. Two such lines are none. An editor can put
+/// a byte-order mark before the text, and that is no part of it.
+fn has_key(text: &str) -> bool {
+    let lines: Vec<Vec<&str>> = text
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    is_key(&lines.concat()) || lines.iter().filter(|line| is_key(line)).count() == 1
+}
+
+/// The file can be read and holds no key. A file that cannot be read now can still hold one.
 fn is_damaged(path: &Path) -> bool {
     match fs::read_to_string(path) {
-        Ok(text) => {
-            let words = text
-                .trim_start_matches('\u{feff}')
-                .lines()
-                .filter(|line| !line.trim_start().starts_with('#'))
-                .flat_map(str::split_whitespace);
-            words.count() != 24
-        }
+        Ok(text) => !has_key(&text),
         Err(error) => error.kind() == std::io::ErrorKind::InvalidData,
     }
 }
@@ -3715,6 +3727,32 @@ mod capture_cache_tests {
             let text = format!("\u{feff}{remark}{}\n", "word ".repeat(24));
             fs::write(&key, text).unwrap();
             assert_eq!(clean_cache(folder.path()), [key.to_string_lossy()]);
+        }
+    }
+
+    // `key-file.test.ts` has the same cases.
+    #[test]
+    fn a_line_of_a_person_beside_the_key_does_not_hide_it() {
+        let key = ["word"; 24].join(" ");
+        let many = ["word"; 24].join("\n");
+        for text in [
+            format!("# A remark\n\n{key}\nthis is my key, keep it\n"),
+            format!("my key\r\n{key}\r\n"),
+            format!("# A remark\n{many}\n"),
+        ] {
+            assert!(super::has_key(&text), "{text}");
+        }
+        for text in [
+            format!("{key}\n{key}\n"),
+            format!("my key\n{many}\n"),
+            format!("# {key}\n"),
+            format!("{key} word\n"),
+            key.replacen("word", "w0rd", 1),
+            key.replacen("word", "Word", 1),
+            key.replacen("word", "to", 1),
+            key.replacen("word", "wordwordw", 1),
+        ] {
+            assert!(!super::has_key(&text), "{text}");
         }
     }
 

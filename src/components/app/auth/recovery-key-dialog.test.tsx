@@ -17,9 +17,10 @@ import { renderWithProviders, screen, waitFor } from '@/test/test-utils';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '@/components/ui/toast';
 import { isPageHeld } from '@/lib/page-hold';
+import { KEY_WORDS } from '@/test/recovery-key';
 import { RecoveryKeyDialog } from './recovery-key-dialog';
 
-const TWENTY_FOUR_WORDS = Array.from({ length: 24 }, (_, i) => `word${i + 1}`).join(' ');
+const TWENTY_FOUR_WORDS = KEY_WORDS.join(' ');
 
 const invokeMock = vi.fn();
 const saveDialogMock = vi.hoisted(() => vi.fn());
@@ -88,8 +89,8 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
     await waitFor(() =>
       expect(screen.getByTestId('recovery-key-grid')).toBeInTheDocument(),
     );
-    expect(screen.getByTestId('recovery-key-grid')).toHaveTextContent('word1');
-    expect(screen.getByTestId('recovery-key-grid')).toHaveTextContent('word24');
+    expect(screen.getByTestId('recovery-key-grid')).toHaveTextContent('worda');
+    expect(screen.getByTestId('recovery-key-grid')).toHaveTextContent('wordx');
     expect(screen.getByTestId('saves-progress')).toHaveTextContent('0 of 2');
   });
 
@@ -195,7 +196,7 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
 
     await userEvent.click(screen.getByTestId('save-method-save-to-file'));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('write_text_file', expect.objectContaining({
-      content: `# Endstate recovery key\n# Account: first@example.com\n# Made on: 9 March 2026\n\n${TWENTY_FOUR_WORDS}\n`,
+      content: `# Endstate recovery key\n# Account: first@example.com\n# Made on: 9 March 2026\n# Anyone with this phrase can reset your passphrase and decrypt your data.\n\n${TWENTY_FOUR_WORDS}\n`,
     })));
     await userEvent.click(screen.getByTestId('save-method-save-as-pdf'));
     await waitFor(() => expect(pdfTexts).toEqual(expect.arrayContaining(['Account: first@example.com', 'Made on: 9 March 2026'])));

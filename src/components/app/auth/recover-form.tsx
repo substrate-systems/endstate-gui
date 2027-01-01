@@ -23,7 +23,7 @@ import type { BackupRecoverData } from '@/types';
 import type { AppSettings } from '@/settings';
 import { cn } from '@/lib/utils';
 import { Field, FIELD, FORM, Labelled, OtherWay, Problem, SubmitButton } from './form-parts';
-import { TOTAL_WORDS, wordsOf } from './key-file';
+import { keyWordsOf, TOTAL_WORDS, wordsOf } from './key-file';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSPHRASE_LENGTH = 12;
@@ -44,8 +44,8 @@ export function RecoverForm({ settings, onRecovered, onSwitchTab }: RecoverFormP
   const [errorRemediation, setErrorRemediation] = useState<string | null>(null);
 
   const emailValid = EMAIL_REGEX.test(email.trim());
-  // A person can paste the whole file that they saved, with its remarks.
-  const words = wordsOf(mnemonic);
+  // A person can paste the whole file that they saved, with its remarks and a line of their own.
+  const words = keyWordsOf(mnemonic) ?? wordsOf(mnemonic);
   const wordCount = words.length;
   const mnemonicValid = wordCount === TOTAL_WORDS;
   const passphraseLongEnough = newPassphrase.length >= MIN_PASSPHRASE_LENGTH;

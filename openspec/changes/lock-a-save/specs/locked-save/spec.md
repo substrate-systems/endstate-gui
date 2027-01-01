@@ -104,8 +104,32 @@ The name of a file SHALL get the end " (locked)" only for a file with a password
 - **AND** a locked file never takes the place of the file that they use
 
 #### Scenario: Another way to the file of the checks
-- **WHEN** a person chooses the file that the scheduled checks use by a typed name, in the window of the system, with "Replace it", in large letters where the system takes them for the same, or through a link
+- **GIVEN** the scheduled checks are on
+- **WHEN** a person chooses the file that they use by a typed name, in the window of the system, with "Replace it", in large letters where the system takes them for the same, or through a link
 - **THEN** nothing is written, and the page says that the scheduled checks use this file and asks for another name
+
+### Requirement: No file keeps a login without a word
+
+The page after a save SHALL name each file without a password that this page wrote before, in which the engine found a login, and which is still there. It SHALL offer to delete one in the folder of the saves, and to show one in another folder. The GUI SHALL ask before it deletes. When the scheduled checks are on and use that file, the question SHALL say that they go off with it, and the GUI SHALL turn them off only after the file is gone.
+
+#### Scenario: The person leaves the login out of a second file
+- **GIVEN** a save without a password that has a login in it
+- **WHEN** the person presses "Leave its settings out" and saves again under another name
+- **THEN** the page has the row "Still there" with the name of the first file, "with a login in it", and "Delete it"
+- **AND** the row is gone after the person deleted that file
+
+#### Scenario: The second file takes the place of the first
+- **WHEN** the person saves without the login in the place of the first file
+- **THEN** the page has no such row
+
+#### Scenario: The scheduled checks use the first file
+- **GIVEN** the scheduled checks are on and use the file with the login
+- **WHEN** the person presses "Delete it" and says yes
+- **THEN** the file is deleted and the checks are off, and the question said both before
+
+#### Scenario: The file cannot be deleted
+- **WHEN** the system refuses to delete the file
+- **THEN** a message says why, the row stays, and the checks stay on
 
 ### Requirement: The old file stays until the new one is locked
 

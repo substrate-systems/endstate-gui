@@ -30,11 +30,11 @@ const lockedWith = (count: number) => windowsWith([...LOCKED, ...numbered(count 
 const SHARED = windowsWith([['Example.Suite', 'Example Suite'], ['Example.Calendar', 'Example Calendar'], ...numbered(1), ['example-tool', 'Example Tool']], { settings: { ...NOTHING_THERE, 'example-suite': 'there' }, fails: ['chocolatey'] });
 
 /** Save with the stand-in engine. `native`: the app has a native side, which writes the file. */
-async function openSave(page: Page, first: Computer = LINUX(3), { native = false } = {}) {
+async function openSave(page: Page, first: Computer = LINUX(3), { native = false, checksOn = false } = {}) {
   let computer = first;
   const said = capabilitiesOf();
   const capabilities = { ...said, features: { ...said.features, schedule: { bundleManifestSupported: true } } } as EndstateCapabilitiesData;
-  const calls = await installStandInEngine(page, () => ({ computer, capabilities }), { settings: { scheduleManifestPath: BASELINE } });
+  const calls = await installStandInEngine(page, () => ({ computer, capabilities }), { settings: { scheduleEnabled: checksOn, scheduleManifestPath: BASELINE } });
   const walk = { change: (next: Computer) => { computer = next; }, captures: () => calls.filter(([command]) => command === 'capture') };
   await openApp(page);
   await openSaveScreen(page);
@@ -209,7 +209,7 @@ test('the receipt names the folder that the copy went to', async ({ page }) => {
 });
 
 test('a save with something left out keeps the full scheduled backup', async ({ page }) => {
-  await openSave(page, windowsWith(numbered(3)), { native: true });
+  await openSave(page, windowsWith(numbered(3)), { native: true, checksOn: true });
   await leaveOut(page, 'Example App 1');
   await page.getByRole('button', { name: 'to This computer' }).click();
   await page.getByRole('button', { name: /^Another folder/ }).click();

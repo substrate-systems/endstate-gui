@@ -525,5 +525,7 @@ async function pull(
  * validate the email itself.
  */
 export async function accountDelete(settings: AppSettings): Promise<AccountDeleteData> {
+  // All online saves go with the account, so it waits for any of them.
+  if (coming.size > 0) throw new Error('An online save still comes to this computer. Delete the account after that.');
   return runBackupOnce<AccountDeleteData>(settings, 'account', ['delete', '--confirm']);
 }

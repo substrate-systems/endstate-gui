@@ -31,6 +31,7 @@ import type { EndstateCaptureData, SubscriptionStatus } from '@/types';
 import { FlowBar } from '../board/flow-bar';
 import { LookCard, type LookStep } from '../board/look-card';
 import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
+import { Question } from '../board/question';
 import { Column } from '../board/room';
 import { holdsOf, isPacked, SaveBoard } from '../save/save-board';
 import { SaveBox } from '../save/save-box';
@@ -59,6 +60,8 @@ export interface SaveTarget {
   onLocking?: (path: string) => Promise<void>;
   /** The person wants to replace the file that is there. Without it, a locked file replaces none. */
   replaces?: boolean;
+  /** Files from before on this page that anyone can read, with a login in them. */
+  withLogin?: readonly string[];
 }
 
 export interface SaveOutcome {
@@ -70,6 +73,16 @@ export interface SaveOutcome {
   locked?: boolean;
   /** After a locked save: the newest save without a password in the same folder, and how many more there are. */
   stillThere?: { name: string; path: string; more: number };
+  /** Those of `withLogin` that are still there beside the new file. */
+  withLogin?: readonly string[];
+}
+
+/** A file that this page wrote without a password, with a login in it. */
+interface FileWithLogin {
+  path: string;
+  name: string;
+  /** In the folder of the saves, where Endstate may delete it. */
+  isInFolder: boolean;
 }
 
 interface CloudInvitationConditions {
@@ -150,6 +163,10 @@ export interface SaveFlowProps {
   scheduledChecks?: boolean;
   onSaveToFile: (result: CaptureResult, target: SaveTarget) => Promise<SaveOutcome>;
   onOpenSavedFolder?: (savedPath: string) => void | Promise<void>;
+  /** The scheduled checks are on and compare with this file. */
+  isOfChecks?: (path: string) => Promise<boolean>;
+  /** Deletes a file in the folder of the saves, and says whether it is gone. It tells the person itself when not. */
+  onDeleteSave?: (path: string) => Promise<boolean>;
   /** What the engine says of its own copy of the file at this place. */
   saveNote?: { path: string; lines: string[]; cause?: string } | null;
   /** Reports that the current capture has a durable saved copy. */
@@ -253,6 +270,8 @@ export function SaveFlow({
   scheduledChecks = false,
   onSaveToFile,
   onOpenSavedFolder,
+  isOfChecks,
+  onDeleteSave,
   saveNote,
   onSaved,
   onFlowReset,
@@ -285,6 +304,10 @@ export function SaveFlow({
   const [resting, setResting] = useState(false);
   /** The save that a person can look at now: what they chose from, what was written, and where it went. */
   const [receipt, setReceipt] = useState<{ table: Table; held: CaptureResult; to: SavedTo; stillThere?: SaveOutcome['stillThere'] } | null>(null);
+  /** The newest first. Leaving the login out of the next file takes it out of none of these. */
+  const [withLogin, setWithLogin] = useState<readonly FileWithLogin[]>([]);
+  const [asksDelete, setAsksDelete] = useState<(FileWithLogin & { isOfChecks: boolean }) | null>(null);
+  const [isDeleting, setDeleting] = useState(false);
   /** Why the copy that the person asked for did not reach the online backup. */
   const [copyFailure, setCopyFailure] = useState<{ isFull: boolean; message: string } | null>(null);
   const [error, setError] = useState<SaveFailure | null>(null);
@@ -534,6 +557,7 @@ export function SaveFlow({
       if (place === 'cloud') outcome = { saved: !!held.outputPath && await onPushToHostedBackup!(held.outputPath) };
       else outcome = await onSaveToFile(held, {
         fileName: nameIn(base, next) + ending, place,
+        ...(withLogin.length > 0 && { withLogin: withLogin.map(({ path }) => path) }),
         ...(next.password !== undefined && {
           password: next.password, replaces,
           onLocking: async (path) => {
@@ -564,6 +588,12 @@ export function SaveFlow({
         setCloudInvitationVisible(true);
       }
       setName(base);
+      const { path, locked } = outcome;
+      const isReadable = !!path && !locked && loginsIn(whatIsKnown(written.table), held.privateContent, true).found.length > 0;
+      setWithLogin((before) => [
+        ...(isReadable ? [{ path, name: path.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, ''), isInFolder: place === 'folder' }] : []),
+        ...before.filter((one) => one.path !== path && outcome.withLogin?.includes(one.path) !== false),
+      ]);
       setReceipt({ table: written.table, held, to: { place, path: outcome.path, onThisDisk: outcome.onThisDisk, locked: outcome.locked }, stillThere: outcome.stillThere });
       setCopyFailure(null);
       setPhase('saved');
@@ -648,6 +678,18 @@ export function SaveFlow({
       setLeaving(null);
     }
   }));
+
+  const askDelete = async (file: FileWithLogin) => setAsksDelete({ ...file, isOfChecks: await isOfChecks?.(file.path) ?? false });
+  const deleteFile = async () => {
+    if (!asksDelete || !onDeleteSave || isDeleting) return;
+    setDeleting(true);
+    try {
+      if (await onDeleteSave(asksDelete.path)) setWithLogin((all) => all.filter(({ path }) => path !== asksDelete.path));
+    } finally {
+      setDeleting(false);
+      setAsksDelete(null);
+    }
+  };
 
   const leave = () => {
     // The engine has no command that stops a look, so it goes on and is here when the person comes back.
@@ -832,6 +874,21 @@ export function SaveFlow({
         />
       )}
 
+      {asksDelete && (
+        <Question
+          open
+          title={`Delete ${asksDelete.name}?`}
+          text={`A login is in it. You cannot get the file back.${asksDelete.isOfChecks ? ' Your scheduled checks use it, so they go off too. You can turn them on again after a save of everything.' : ''}`}
+          className="tone-save"
+          onClose={() => { if (!isDeleting) setAsksDelete(null); }}
+          // The row is gone after a yes, and its button with it.
+          from={() => Array.from(root.current?.querySelectorAll<HTMLElement>('[data-delete]') ?? []).find((one) => one.dataset.delete === asksDelete.path) ?? root.current?.querySelector<HTMLElement>('h1') ?? null}
+        >
+          <GoButton disabled={isDeleting} onClick={() => setAsksDelete(null)}>Keep it</GoButton>
+          <SideButton disabled={isDeleting} aria-busy={isDeleting || undefined} onClick={() => void deleteFile()}>Delete it</SideButton>
+        </Question>
+      )}
+
       {saved && inFile && loginsInFile && (
         <Column>
           <SaveReceipt
@@ -840,8 +897,11 @@ export function SaveFlow({
             logins={loginsInFile}
             lock={saved.to.locked ? {
               checksSkipIt: scheduledChecks,
-              stillThere: saved.stillThere && onOpenSavedFolder && { name: saved.stillThere.name, more: saved.stillThere.more, onShow: () => void onOpenSavedFolder(saved.stillThere!.path) },
+              stillThere: saved.stillThere && onOpenSavedFolder && !(saved.stillThere.more === 0 && withLogin.some(({ path }) => path === saved.stillThere!.path)) ? { name: saved.stillThere.name, more: saved.stillThere.more, onShow: () => void onOpenSavedFolder(saved.stillThere!.path) } : undefined,
             } : null}
+            withLogin={withLogin.filter(({ path }) => path !== saved.to.path).flatMap((file) => (
+              file.isInFolder && onDeleteSave ? [{ ...file, act: 'Delete it' as const, onAct: () => void askDelete(file) }]
+              : onOpenSavedFolder ? [{ ...file, act: 'Show it' as const, onAct: () => void onOpenSavedFolder(file.path) }] : [{ ...file }]))}
             isFile={saved.to.place !== 'cloud'}
             problem={isCloudFull ? {
               text: `${cloudName} is full, so ${saved.to.onThisDisk ? 'the file is only on this computer' : 'this save is not in it'}`, warns: true,

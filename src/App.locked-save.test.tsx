@@ -140,15 +140,56 @@ describe('App: a save with a password', () => {
     ['other letters on a Mac', 'darwin', { fileName: 'My-Computer.endstate', replaces: true }],
     ['a picked folder in other letters on a Mac', 'darwin', { place: 'elsewhere' }, '/Disk/Setups/my-computer.endstate'],
   ])('never takes the place of the file that the scheduled checks use, by %s', async (_, os, ask, picked) => {
-    await openApp({ capabilities: withLock(os) }, [], { scheduleManifestPath: ORDINARY });
+    await openApp({ capabilities: withLock(os) }, [], { scheduleEnabled: true, scheduleManifestPath: ORDINARY });
     vi.mocked(saveDialog).mockResolvedValue(picked ?? null);
     await expect(saveLocked(ask)).rejects.toThrow(NAME_IN_USE);
     expect(asked().some(([command]) => command === 'lock')).toBe(false);
     expect(sentTo('replace_with_locked')).toEqual([]);
   });
 
+  it('takes the place of the last save while the checks are off, and nothing compares with that file any more', async () => {
+    await openApp({}, [], { scheduleManifestPath: ORDINARY });
+    const partial = { ...captured as object, partial: true } as never;
+    expect(await act(async () => savePage().onSaveToFile(partial, { fileName: 'my-computer.endstate', place: 'folder', replaces: true }))).toMatchObject({ saved: true, path: ORDINARY });
+    expect(sentTo('copy_file')).toEqual([{ sourcePath: CAPTURE, destPath: ORDINARY }]);
+    expect(loadSettings().scheduleManifestPath).toBeNull();
+  });
+
+  it('keeps the last save when a file with something left out goes beside it', async () => {
+    await openApp({}, [], { scheduleManifestPath: ORDINARY });
+    await act(async () => savePage().onSaveToFile({ ...captured as object, partial: true } as never, { fileName: 'other.endstate', place: 'folder' }));
+    expect(loadSettings().scheduleManifestPath).toBe(ORDINARY);
+  });
+
+  it('says which files with a login are still there beside the new one', async () => {
+    await openApp();
+    const behindLink = '/disk/setups/my-computer.endstate';
+    const other = '/test/profiles/other.endstate';
+    const outcome = await act(async () => savePage().onSaveToFile(captured, { fileName: 'my-computer.endstate', place: 'folder', withLogin: [behindLink, other] }));
+    expect(outcome.withLogin).toEqual([other]);
+  });
+
+  it.each([[true, 'and turns the checks off that use it'], [false, 'and no checks are on that it could turn off']])('deletes a save, %s: %s', async (scheduleEnabled) => {
+    await openApp({}, [], { scheduleEnabled, scheduleManifestPath: ORDINARY });
+    expect(await savePage().isOfChecks!(ORDINARY)).toBe(scheduleEnabled);
+    expect(await act(async () => savePage().onDeleteSave!(ORDINARY))).toBe(true);
+    expect(sentTo('delete_profile')).toEqual([{ path: ORDINARY, profilesDir: '/test/profiles' }]);
+    expect(asked().filter(([command, verb]) => command === 'schedule' && verb === 'disable')).toHaveLength(scheduleEnabled ? 1 : 0);
+    expect(loadSettings()).toMatchObject({ scheduleEnabled: false, scheduleManifestPath: null });
+  });
+
+  it('leaves the checks on when the file with a login is another one, or cannot be deleted', async () => {
+    await openApp({}, [], { scheduleEnabled: true, scheduleManifestPath: ORDINARY });
+    await act(async () => savePage().onDeleteSave!('/test/profiles/other.endstate'));
+    const before = host().getMockImplementation()!;
+    host().mockImplementation(async (command, args) => { if (command === 'delete_profile') throw new Error('The system refused the change.'); return before(command, args); });
+    expect(await act(async () => savePage().onDeleteSave!(ORDINARY))).toBe(false);
+    expect(asked().some(([command, verb]) => command === 'schedule' && verb === 'disable')).toBe(false);
+    expect(loadSettings()).toMatchObject({ scheduleEnabled: true, scheduleManifestPath: ORDINARY });
+  });
+
   it('takes a name in other letters on Linux, where it is another file', async () => {
-    await openApp({ capabilities: withLock('linux') }, [], { scheduleManifestPath: ORDINARY });
+    await openApp({ capabilities: withLock('linux') }, [], { scheduleEnabled: true, scheduleManifestPath: ORDINARY });
     expect(await saveLocked({ fileName: 'My-Computer.endstate' })).toMatchObject({ saved: true, path: '/test/profiles/My-Computer.endstate', locked: true });
   });
 

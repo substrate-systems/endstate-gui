@@ -6,6 +6,7 @@ import { installSetup, removeSetup } from './test/setup-app';
 import { settled } from './test/save-page';
 import type { Computer } from './test/save-engine/stand-in';
 import { act, fireEvent, renderWithProviders, screen, waitFor } from './test/test-utils';
+import { KEY_WORDS } from './test/recovery-key';
 import { forgetSaveFileAnswers } from './file-discovery';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
@@ -22,7 +23,7 @@ const COMPUTER: Computer = {
 };
 const REFUSAL = 'The stand-in engine does not take this file.';
 
-const WORDS = Array.from({ length: 24 }, (_, at) => `word${at + 1}`).join(' ');
+const WORDS = KEY_WORDS.join(' ');
 const KEY_LINE = 'Your recovery key is still in a file on this computer';
 /** What the files of the sign-ups hold. An error is the answer of the computer, and a file without one is gone. */
 const keyTexts = new Map<string, string | Error>();

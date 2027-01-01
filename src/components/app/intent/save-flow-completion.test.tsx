@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '../../../test/test-utils';
+import { fireEvent, screen, waitFor, within } from '../../../test/test-utils';
 import { answerOf, app, module } from '../../../test/save-answer';
-import { capture, closeCard, openApp, openSave, saveButton, saveNow } from '../../../test/save-flow';
+import { capture, closeCard, openApp, openSave, rested, saveButton, saveNow } from '../../../test/save-flow';
 
 it('counts an app with settings once, whatever module or preference brings them', async () => {
   const result = capture();
@@ -62,6 +62,51 @@ describe('SaveFlow completion', () => {
     expect(openApp('Notes').getByRole('switch', { name: 'Save its settings' })).not.toBeChecked();
     closeCard();
     expect(saveButton()).toBeEnabled();
+  });
+
+  describe('a first file with a login, and a second one without it', () => {
+    const found = answerOf([app('Notes'), app('Mail')], [module('Notes', { warnings: ['The saved settings of Notes have an address with a login in one file, at Notes/feeds.ini.'] })]);
+    const clean = answerOf([app('Notes'), app('Mail')], []);
+    const FOLDER = 'C:\\saves\\';
+    const both = async (second: string, more: Partial<Parameters<typeof openSave>[0]> = {}) => {
+      const onSaveToFile = vi.fn().mockResolvedValueOnce({ saved: true, path: `${FOLDER}desk.endstate` }).mockResolvedValueOnce({ saved: true, path: `${FOLDER}${second}.endstate` });
+      await openSave({ onStartCapture: vi.fn().mockResolvedValue(capture(found)), onCaptureWithout: vi.fn().mockResolvedValue(capture({ ...clean, partial: true })), onSaveToFile, ...more });
+      await saveNow();
+      expect(screen.queryByText('Still there')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Leave its settings out: Notes' }));
+      rested();
+      await saveNow();
+      return onSaveToFile;
+    };
+
+    it('says that the first one still has it, and deletes it after a question', async () => {
+      const onDeleteSave = vi.fn().mockResolvedValue(true);
+      const onSaveToFile = await both('desk (2)', { onDeleteSave, isOfChecks: vi.fn().mockResolvedValue(true) });
+      expect(onSaveToFile.mock.calls[1][1]).toMatchObject({ withLogin: [`${FOLDER}desk.endstate`] });
+      expect(screen.getByText('Still there').parentElement).toHaveTextContent('desk, with a login in it');
+      fireEvent.click(screen.getByRole('button', { name: 'Delete it: desk' }));
+      const question = within(await screen.findByRole('dialog', { name: 'Delete desk?' }));
+      expect(question.getByText(/Your scheduled checks use it, so they go off too/)).toBeVisible();
+      expect(onDeleteSave).not.toHaveBeenCalled();
+      fireEvent.click(question.getByRole('button', { name: 'Delete it' }));
+      await waitFor(() => expect(screen.queryByText('Still there')).toBeNull());
+      expect(onDeleteSave).toHaveBeenCalledExactlyOnceWith(`${FOLDER}desk.endstate`);
+    });
+
+    it('keeps the row when the file could not be deleted, and says nothing of checks that do not use it', async () => {
+      await both('desk (2)', { onDeleteSave: vi.fn().mockResolvedValue(false), isOfChecks: vi.fn().mockResolvedValue(false) });
+      fireEvent.click(screen.getByRole('button', { name: 'Delete it: desk' }));
+      const question = within(await screen.findByRole('dialog', { name: 'Delete desk?' }));
+      expect(question.queryByText(/scheduled checks/)).toBeNull();
+      fireEvent.click(question.getByRole('button', { name: 'Delete it' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByText('Still there')).toBeVisible();
+    });
+
+    it('says nothing of it when the second one took its place', async () => {
+      await both('desk', { onDeleteSave: vi.fn() });
+      expect(screen.queryByText('Still there')).toBeNull();
+    });
   });
 
   it('omits the way to the file when its place is not known', async () => {
