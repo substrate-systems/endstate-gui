@@ -7,7 +7,7 @@ on:
     branches: [test/windows-setup]
 
 env:
-  INSTALLER_RUN: '53060527784'
+  INSTALLER_RUN: '53079087117'
 
 permissions:
   actions: read
