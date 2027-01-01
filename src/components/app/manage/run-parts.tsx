@@ -30,8 +30,8 @@ export function RunCounts({ states, stage }: { states: ReadonlyMap<string, RunSt
   const of = (...some: RunState[]) => count(states, ...some);
   if (stage === 'question') {
     const [asks, free] = [of('asks'), of('free')];
-    // Where nothing asks, the title has the number already.
-    return <Counts entries={asks === 0 ? [] : [
+    // Where nothing asks, the title has the number already. The rows below keep their distance to the apps.
+    return asks === 0 ? <span aria-hidden="true" className="block h-1.5" /> : <Counts entries={[
       { id: 'asks', count: asks, label: `usually ${asks === 1 ? 'asks' : 'ask'}`, mark: 'done' },
       { id: 'free', count: free, label: `usually ${free === 1 ? 'doesn’t' : 'don’t'}`, mark: 'solid' },
     ]} />;

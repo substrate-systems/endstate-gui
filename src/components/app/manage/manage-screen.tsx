@@ -7,7 +7,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import type { AppSettings } from '@/settings';
-import { Button } from '@/components/ui/button';
 import { FilterChip } from '@/components/ui/filter-chip';
 import { Pill } from '@/components/ui/pill';
 import { appKey } from '@/lib/answer-shape';
@@ -363,7 +362,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
     line = null;
   } else if (failed) {
     title = 'Endstate could not read your apps';
-    line = { text: asLine(`${(failed.installer ? installerLine(failed.installer, now) : failed.message).replace(/\.$/, '')}. Nothing on this computer has changed`) };
+    line = { text: asLine(`${(failed.installer ? installerLine(failed.installer, now) : failed.message).replace(/\.$/, '')}. Nothing on this computer has changed`), warns: true };
   } else if (known) {
     const heading = headingFor(known, { filter, query, now, windows, list: view === 'list' ? { ticks: mayUpdate && offers.size > 1 } : undefined });
     title = !again ? heading.title : waiting ? WAITING_TITLE : 'Checking again';
@@ -423,8 +422,10 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   const others = picking ? visible.filter((row) => mayPick(row) && !picking.has(row.key)) : NO_ROWS;
   // The button goes away with its press, so the focus moves to the title.
   const pickAll = () => { setPicked(new Set([...picking!, ...others.map(({ key }) => key)])); focusTitle(); };
+  /** A list without an app to update, such as those you update by hand, has no buttons below it. */
+  const hasButtons = view === 'icons' || visible.some((row) => offers.has(appKey(row)));
   /** All apps stand there, and nothing goes on with them. */
-  const rests = known !== null && !run && !picking && !bare && !again && view === 'icons';
+  const rests = known !== null && !run && !picking && !bare && !again && hasButtons;
   /** Nothing here waits for the person. */
   const mayEnd = rests && !busy && known.updates === 'answered' && known.unasked.length === 0 && known.counts.updates + known.counts.restart + known.counts.cannotStart === 0;
   const isFirst = known?.save === 'none';
@@ -448,7 +449,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
     <div ref={root} onKeyDown={onKeyDown} data-testid="manage-screen" className="tone-manage flex h-full flex-col">
       <Column top={!failed && !question && stage !== 'failed'} tight={!!question || !!results} page={failed || stage === 'failed' ? 'nothing' : question ? 'question' : 'apps'}>
         <div aria-live="polite">
-          <StepHeading step={stage ?? (picking ? 'pick' : failed ? 'nothing' : known && !again ? 'board' : 'looking')} sub={line ? <FactLine {...line} text={typeof line.text === 'string' ? withoutStop(line.text) : line.text} /> : ''}>{title}</StepHeading>
+          <StepHeading step={stage ?? (picking ? 'pick' : failed ? 'nothing' : known && !again ? 'board' : 'looking')} sub={line ? <FactLine {...line} text={typeof line.text === 'string' ? withoutStop(line.text) : line.text} /> : question ? undefined : ''}>{title}</StepHeading>
         </div>
 
         {failed && <div className="mt-7 flex justify-center"><GoButton onClick={checkNow}>Try again</GoButton></div>}
@@ -481,7 +482,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
                   openKey={card?.key ?? null}
                   onOpen={picking ? pick : openApp}
                   onPick={picks && !picking ? (key) => { startPicking(); pick(key); } : undefined}
-                  onUpdateAll={mayUpdate && !query.trim() ? () => update(offers.keys()) : undefined}
+                  onUpdateAll={picking && mayUpdate && !query.trim() ? () => update(offers.keys()) : undefined}
                   picking={picking}
                   run={runStates}
                   coming={coming ?? undefined}
@@ -515,22 +516,22 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
         {/* The lower edge of the buttons covers what stands after them. */}
         {known && !run && !picking && notLookedAt && <p data-testid="manage-not-looked-at" className="mx-auto mt-2 max-w-[720px] text-center text-[13px] text-muted-foreground">{asLine(notLookedAt)}</p>}
-        {known && !run && !picking && (view === 'icons' || stillLooks) && (
+        {known && !run && !picking && (hasButtons || stillLooks) && (
           <StepButtons
             low={
               <>
-                {view === 'icons' && !known.waiting && (saveSwitch || dailyCheck) && <DailyPanel save={saveSwitch} check={dailyCheck} hasSave={hasSaveFor} isFirst={isFirst} onlyHere={onlyHere} windows={windows} onSave={onSave} />}
+                {hasButtons && !known.waiting && (saveSwitch || dailyCheck) && <DailyPanel save={saveSwitch} check={dailyCheck} hasSave={hasSaveFor} isFirst={isFirst} onlyHere={onlyHere} windows={windows} onSave={onSave} />}
                 {stillLooks ? (
                   <p role="status" data-testid="manage-still-looks" className="flex items-center gap-2 px-3.5 text-[14px] text-muted-foreground">
                     <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-tone motion-reduce:hidden" aria-hidden="true" />
                     {stillLooks}
                   </p>
                 ) : !busy && (
-                  <p className="px-3.5 text-[14px] text-muted-foreground">
-                    {known.checkedAt && `Checked at ${clock(known.checkedAt, now)}. `}
+                  <>
+                    {known.checkedAt && <p className="pl-3.5 text-[14px] text-muted-foreground">Checked at {clock(known.checkedAt, now)}</p>}
                     {/* The line below the title has the same button when something did not answer. */}
-                    {line?.act?.label !== ACTIONS.look && <Button variant="link" size="inline" className="font-medium text-foreground/85" onClick={checkNow}>Check again</Button>}
-                  </p>
+                    {line?.act?.label !== ACTIONS.look && <LowButton onClick={checkNow}>Check again</LowButton>}
+                  </>
                 )}
               </>
             }

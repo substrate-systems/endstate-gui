@@ -166,7 +166,7 @@ describe('the look, as a person sees it', () => {
     expect(screen.queryByText(/Checked at/)).not.toBeInTheDocument();
     vi.setSystemTime(new Date(2031, 4, 20, 10, 7));
     await release();
-    expect(await screen.findByText(/^Checked at/)).toHaveTextContent('Checked at 10:05. Check again');
+    expect(await screen.findByText(/^Checked at/)).toHaveTextContent(/^Checked at 10:05$/);
   });
 
   it('shows the last look with its time while it checks again', async () => {
@@ -181,7 +181,7 @@ describe('the look, as a person sees it', () => {
     expect(apps().length).toBeGreaterThan(100);
     await release();
     await heading('7 apps can be updated');
-    expect(await screen.findByText(/^Checked at/)).toHaveTextContent('Checked at 10:20.');
+    expect(await screen.findByText(/^Checked at/)).toHaveTextContent(/^Checked at 10:20$/);
   });
 
   it.each(['apply', 'revert', 'rollback'])('says of the apps from before %s only what they are and from when, also when the look for updates still runs', async (command) => {
@@ -297,6 +297,10 @@ describe('what nobody checked', () => {
     expect(numberOf('can be updated')).toBe(7);
     expect(apps().length).toBeGreaterThan(7);
     expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'List' }));
+    for (const name of ['Update 7 apps', 'Daily check', 'Check again']) expect(screen.getByRole('button', { name })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'By hand' }));
+    for (const name of ['Update 7 apps', 'Daily check', 'Check again']) expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
   it('asks for a new save when the save is from an older Endstate, and names no other computer', async () => {

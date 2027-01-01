@@ -148,11 +148,11 @@ function Icons({ rows, shown, openKey, onOpen, coming, unasked, follow, narrow, 
   const names = useMemo(() => rows.map(({ name }) => name), [rows]);
   // The marks are in it, so those of one answer come one after the other.
   const looks = rows.map((row) => (row.key === coming?.newest ? 'busy' : coming?.waits.has(row.key) ? 'wait' : modes.run ? lookIn(modes.run.get(appKey(row))) : [row.update.kind, row.change, row.restart].join(' ')));
-  const { size, keys, area, places, label, box, frame, motion } = useTray({ names, looks, slots: coming?.slots, share: 'board', most: narrow ? (small ? 580 : 880) : undefined });
+  const { size, keys, area, places, label, box, around, frame, motion } = useTray({ names, looks, slots: coming?.slots, share: 'board', most: narrow ? (small ? 580 : 880) : undefined });
   const reachable = shown.filter((row) => hasPress(row, modes));
   const inReach = new Set(reachable.map((row) => row.key));
   return (
-    <AppArea reachable={reachable} openKey={openKey} shown={inReach.size < rows.length ? inReach : null} still={!!coming} follow={follow} {...frame}>
+    <AppArea reachable={reachable} openKey={openKey} shown={inReach.size < rows.length ? inReach : null} still={!!coming} follow={follow} around={narrow ? around : undefined} {...frame}>
       {({ stop }) => (
         <div ref={area} className="relative mx-auto" style={box}>
           {rows.map((row, i) => {

@@ -1507,7 +1507,7 @@ On the first look the title is "Finding your apps", with the search and the fram
 
 "History" stands at the top when the engine keeps saves, also during an update, which goes on. The way back leads to what the person had: the picked apps, the view, the update or its results.
 
-"Checked at 10:05" and "Check again" stand below the apps beside "Daily check". That opens a panel with the switch "Keep it up to date", or "Check once a day" with an older engine.
+"Checked at 10:05" and "Check again" stand below the apps beside "Daily check", and so does the button for the updates. A list shows them only while it has an app to update. "Daily check" opens a panel with the switch "Keep it up to date", or "Check once a day" with an older engine.
 
 ### Changes since the save
 

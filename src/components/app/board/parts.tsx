@@ -20,12 +20,11 @@ export const ARRIVES_LATE = 'animate-arrive-late motion-reduce:animate-none';
 export function StepHeading({ children, sub, afterSub, step, small = false, middle = false, question = false }: { children: ReactNode; sub?: ReactNode; afterSub?: ReactNode; step: string; /** Where the content below needs the room. */ small?: boolean; /** Above the file of a save that is not there yet. */ middle?: boolean; /** One of a row of questions, with its own picture above it. */ question?: boolean }) {
   const heading = useStepFocus(step);
   const root = useHeadingMotion(step);
-  const { close } = useRoom();
   return (
     <div ref={root} className="relative text-center">
       <h1 ref={heading} tabIndex={-1} className={cn('break-words font-semibold tracking-[-0.032em] outline-none', small ? 'text-[24px] leading-[1.12] lg:text-[30px] lg:leading-[1.12]' : question ? 'text-[27px] leading-[1.12] lg:text-[36px] lg:leading-[1.12]' : middle ? 'text-[30px] leading-[1.12] lg:text-[38px] lg:leading-[1.12]' : 'text-[34px] leading-[1.08] lg:text-[46px] lg:leading-[1.08]')}>{children}</h1>
       {/* A button in this line does not make it higher, so nothing below it moves when the button comes and goes. */}
-      {sub !== undefined && <p className={cn('mx-auto min-h-[1.4em] text-balance text-muted-foreground [&_button]:-my-1.5', close ? 'max-w-[940px]' : 'max-w-[720px]', small ? 'mt-0.5 text-[14px] leading-snug lg:mt-1 lg:text-[15px] lg:leading-snug' : middle ? 'mt-1 text-[15px] leading-snug lg:mt-1.5 lg:text-[17px] lg:leading-snug' : 'mt-1.5 text-[15px] leading-snug lg:mt-2.5 lg:text-[17px] lg:leading-snug')}>{sub}</p>}
+      {sub !== undefined && <p className={cn('mx-auto min-h-[1.4em] text-balance text-muted-foreground [&_button]:-my-1.5 max-w-[940px]', small ? 'mt-0.5 text-[14px] leading-snug lg:mt-1 lg:text-[15px] lg:leading-snug' : middle ? 'mt-1 text-[15px] leading-snug lg:mt-1.5 lg:text-[17px] lg:leading-snug' : 'mt-1.5 text-[15px] leading-snug lg:mt-2.5 lg:text-[17px] lg:leading-snug')}>{sub}</p>}
       {afterSub}
     </div>
   );
@@ -177,9 +176,9 @@ export function Legend({ title, label = 'In this save', entries, chosen, onChoos
       <span className="tabular-nums"><b className="font-[650] text-foreground">{entry.count ?? '–'}</b> {entry.label}</span>
     </>
   );
-  // Five counts of Manage need a little more than the width of the apps.
+  // Five counts of Manage need a little more than the width of the apps, and six of them more again.
   return (
-    <div data-lines role="group" aria-label={title ?? label} className={cn('flex flex-wrap items-center justify-center', close ? 'mt-1 lg:-mx-14 lg:mt-2 [&>*]:h-7 [&>*]:px-2 [&>*]:text-[13px] lg:[&>*]:h-8 lg:[&>*]:px-2 lg:[&>*]:text-[13.5px]' : cn('mt-1.5 lg:-mx-5 lg:mt-2.5', entries.length > 5 ? '[&>*]:lg:px-2.5 [&>*]:lg:text-[14px]' : 'gap-x-0.5 lg:gap-x-1.5'), ARRIVES)}>
+    <div data-lines role="group" aria-label={title ?? label} className={cn('flex flex-wrap items-center justify-center', close ? 'mt-1 lg:-mx-14 lg:mt-2 [&>*]:h-7 [&>*]:px-2 [&>*]:text-[13px] lg:[&>*]:h-8 lg:[&>*]:px-2 lg:[&>*]:text-[13.5px]' : cn('mt-1.5 lg:mt-2.5', entries.length > 5 ? 'lg:-mx-10 [&>*]:lg:px-2.5 [&>*]:lg:text-[14px]' : 'gap-x-0.5 lg:-mx-5 lg:gap-x-1.5'), ARRIVES)}>
       {title && <span className="mr-1 text-[13.5px] text-muted-foreground lg:text-[15px]">{title}</span>}
       {entries.map((entry) => entry.fixed || entry.count === null ? (
         <span key={entry.id} className={cn(COUNT, 'text-foreground/85')}>{inside(entry)}</span>
