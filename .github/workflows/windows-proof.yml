@@ -36,12 +36,11 @@ jobs:
         with:
           node-version: 22
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: endstate-windows-nsis
-          path: packages
-          run-id: ${{ env.INSTALLER_RUN }}
-          github-token: ${{ github.token }}
+      - name: Get the public installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download gui-v3.24.0 --repo $env:GITHUB_REPOSITORY --pattern '*-setup.exe' --dir packages
 
       # The screen of the runner is smaller than the window of the app.
       - name: Give the screen a usual size
