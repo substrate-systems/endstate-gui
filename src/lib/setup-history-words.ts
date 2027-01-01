@@ -37,12 +37,15 @@ export function cutOffNotice(setup: SetupDone, canSee: boolean): ScheduleNotice 
 /** What the undo of this setup leaves, or why there is none. */
 export function setupStays(setup: SetupDone, back: TakesBack, onWindows: boolean): string | null {
   const { installed, restored, undone, runId } = setup;
+  const canLook = `“${UNDO_LABEL}”, on the page with your saves, shows what can go back`;
   if (canOpenAgain(setup)) {
+    // Without their switch, no settings came. On Windows nothing else can go back.
+    const isOnlyApps = restored === false && (onWindows || !!runId);
     return [
-      !back && onWindows && 'There is no undo for this',
+      !back && isOnlyApps && onWindows && 'There is no undo for this',
       `${setup.saveIsThere ? 'Open the save again' : 'Choose the save'} to bring the rest`, 'What is here is left alone',
-      // Without their switch, none came.
       restored !== false && 'Some settings may have come back already',
+      !back && !isOnlyApps && canLook,
     ].filter(Boolean).join('. ');
   }
   const stay = onWindows && installed > 0 ? 'The apps stay, and you can remove them in the Windows settings' : null;
@@ -50,7 +53,7 @@ export function setupStays(setup: SetupDone, back: TakesBack, onWindows: boolean
   if (undone) return stay;
   if (changedNothing(setup)) return 'Nothing was installed, so there is nothing to undo';
   // Without the name of the run, or in a file of an older Endstate, this screen does not know what can go back.
-  if (!runId || restored === undefined) return `“${UNDO_LABEL}”, on the page with your saves, shows what can go back`;
+  if (!runId || restored === undefined) return canLook;
   return stay && `There is no undo for this. ${stay}.`;
 }
 
