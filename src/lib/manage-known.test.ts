@@ -6,10 +6,10 @@
 import { describe, expect, it } from 'vitest';
 import { parseScan, parseUpdates } from './manage-answer';
 import { whatIsKnown, type Known, type Looked, type LookForUpdates } from './manage-known';
-import { changeSentence, filterRows, groupRows, headingFor, leftOutOf, notLookedAtLine, notReadLine, rowNote, spokenRow, updateSentence, type Filter } from './manage-model';
+import { changeSentence, filterRows, groupRows, headingFor, notLookedAtLine, notReadLine, rowNote, spokenRow, updateSentence, type Filter } from './manage-model';
 
 const NOW = new Date('2031-05-20T12:00:00Z');
-const FILTERS: Filter[] = ['all', 'updates', 'restart', 'cannot_start', 'held', 'changed', 'same', 'apps', 'by_hand', 'unchecked'];
+const FILTERS: Filter[] = ['all', 'updates', 'restart', 'cannot_start', 'held', 'changed', 'same', 'here', 'none', 'apps', 'by_hand', 'unchecked'];
 
 /** The same seed gives the same answers. */
 function random(seed: number) {
@@ -118,7 +118,7 @@ function allWords(known: Known): string {
     return [title, sub, action, ...groupRows(known, filter, filterRows(known.rows, filter, query)).map((group) => group.title)];
   }));
   const cards = known.rows.flatMap((row) => [rowNote(row), spokenRow(row), changeSentence(row, known, NOW), updateSentence(row)]);
-  return [...words, ...cards, notReadLine(known, NOW), notLookedAtLine(known), JSON.stringify(leftOutOf(known))].filter(Boolean).join('\n');
+  return [...words, ...cards, notReadLine(known, NOW)?.sub, notLookedAtLine(known)].filter(Boolean).join('\n');
 }
 
 const nameOf = ({ source, ref }: { source: string; ref: string }) => `${source} ${ref}`;
@@ -179,7 +179,7 @@ describe('what the screen may say, for any answer', () => {
       if (isUnsure(given)) return true;
       const due = dueIn(given);
       const rows = known.rows.filter((row) => row.restart);
-      const { title, due: line = '' } = headingFor(known, { filter: 'all', query: '', now: NOW });
+      const { title, sub: line = '' } = headingFor(known, { filter: 'all', query: '', now: NOW });
       return JSON.stringify(rows.map(nameOf).sort()) === JSON.stringify(due) && known.counts.restart === due.length
         && rows.every((row) => row.update.kind !== 'available' && /waits for a restart of the computer$/.test(updateSentence(row)) && spokenRow(row).includes('needs a restart') && rowNote(row).startsWith('Needs a restart'))
         && (due.length === 0 || title === 'Checking for updates' || `${title} ${line}`.includes('Restart the computer to finish'));
@@ -230,7 +230,7 @@ describe('what the screen may say, for any answer', () => {
 
   it('names an unreadable save in each view, and offers a new one', () => {
     const unreadable = ({ given }: { given: Generated }) => given.looked.saveError !== undefined;
-    always((one) => unreadable(one) === (one.words.includes('Save again, and you also see what changes') && one.words.includes('The file is damaged.')), unreadable);
+    always((one) => unreadable(one) === (one.words.includes('Your save can’t be read, so changes are not shown') && one.words.includes('The file is damaged')), unreadable);
   });
 
   it('shows no number of updates when nobody has an answer', () => {
@@ -242,7 +242,7 @@ describe('what the screen may say, for any answer', () => {
       const { counts, rows } = known;
       const shown = (filter: Filter) => filterRows(rows, filter, '').length;
       const listed = groupRows(known, 'all').reduce((sum, group) => sum + group.rows.length, 0);
-      const heading = headingFor(known, { filter: 'unchecked', query: '', now: NOW }).title;
+      const heading = headingFor(known, { filter: 'unchecked', query: '', now: NOW }).sub ?? '';
       return listed === counts.all && shown('updates') === counts.updates && shown('restart') === counts.restart && shown('cannot_start') === counts.cannotStart && shown('changed') === counts.changed && shown('held') === counts.held
         && shown('same') === counts.same && shown('by_hand') === counts.byHand && shown('unchecked') === counts.unchecked
         && (counts.unchecked === 0 || heading.startsWith(`${counts.unchecked} app`));
@@ -284,7 +284,7 @@ describe('what the screen may say, for any answer', () => {
   it('names each update that nobody can start, and offers none of them', () => {
     const blocked = (one: { given: Generated }) => free(one).filter((row: any) => row.reason && !waits(one, row));
     always(
-      (one) => one.known.counts.cannotStart === blocked(one).length && leftOutOf(one.known).flatMap((group) => group.names).length === blocked(one).length
+      (one) => one.known.counts.cannotStart === blocked(one).length && new Set(filterRows(one.known.rows, 'cannot_start', '').map((row) => row.ref)).size === blocked(one).length
         && filterRows(one.known.rows, 'updates', '').every((row) => !blocked(one).some((update: any) => update.ref === row.ref))
         && (!blocked(one).some((row: any) => row.reason === 'new_version_unknown') || one.words.includes("Endstate couldn't read the new version")),
       (one) => blocked(one).length > 0,

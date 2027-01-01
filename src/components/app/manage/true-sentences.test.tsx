@@ -18,15 +18,16 @@ import type { LastUpdateCheck } from '@/lib/last-update-check';
 import { whileComputerChanges } from '@/lib/computer-state';
 import { act, cleanup, fireEvent, renderWithProviders } from '@/test/test-utils';
 import {
-  answerOf, isDue, isListed, isOffered, isStuck, ownSave, putIntoSave, saveAll, settle as settleRow, waitsWith,
+  answerOf, isAsked, isDue, isListed, isOffered, ownSave, putIntoSave, saveAll, settle as settleRow, waitsWith,
   type End, type ModelApp, type ModelRow, type World,
 } from '@/test/model-computer';
+import { HostOsContext } from '@/lib/host-os';
 import { PLACES, SENTENCES, type Moment, type Place, type Said, type Sentence } from '@/test/true-sentences';
 import { ManageScreen } from './manage-screen';
 
 /**
  * What happens more often in a walk, so that a few walks reach the rare sentences too. `calm`: nearly everything is
- * as in the save. `kept`: the newest save has most of the changes. `auto`: "Save what changed" is on. `foreign`: the
+ * as in the save. `kept`: the newest save has most of the changes. `auto`: "Keep it up to date" is on. `foreign`: the
  * save is from elsewhere, and few of its apps are here. `restarts` and `repeats`: every app can be updated, and most
  * updates need one. `rare`: a computer of the list below.
  */
@@ -40,14 +41,15 @@ const FIRST = Number(process.env.FIRST_WALK ?? 2000);
 
 /** What the screens can say beside the table. None of it speaks of a save, a restart or a number. */
 const OTHER = [
-  /^(Checking for updates|Checking again|You can already click any app|You see what Endstate found at .*|Your apps|Your apps are here)$/,
-  /^(Show all|See them|Save them|Save them all|Keep them all|Check again|Pick several|Cancel|Done|Back to your apps|Update now|Stop|Update|Try (again|both again|all \d+ again|\d+ apps? again)|Ask again|Update them now)$/,
+  /^(Checking for updates|Checking again|You can already click any app|You see what Endstate found at .*|Your apps|Your apps are here|No updates found so far)$/,
+  /^(Show all|See them|Save them|Save them all|Keep them all|Check again|Pick several|Pick all|Cancel|Done|Back to your apps|Only the one that doesn’t ask|Update the other app|Stop|Stop after this app|Show \d more for you|Update|Try (again|both again|all \d+ again|\d+ apps? again)|Ask again|Update them now)$/,
   /^(Click an app to see why|Click the apps to update|Pick some apps|They come straight from their makers|It comes straight from its maker)$/,
   /^(You asked to keep it that way|You left it out|You update this app by hand|Not on this computer|Winget|Its own installer|Checking|From its maker|you update by hand|Endstate looks at this app again)$/i,
-  /^(Endstate couldn't read the new version|Not checked|Not checked: .*|Updates were not checked(: .*)?|Not checked for updates: .*)$/i,
-  /^(waits|updating|done|not updated|no result yet)$/,
-  /^(App \w is open|Close it, then try again|Endstate cannot tell whether App \w is open|Save your work and close it first|App \w waits for a restart|Choose Restart in Windows; switching off and on is not enough|\d\.\d to \d\.\d|\d\.\d|Windows asks|Windows may ask)$/,
-  /^(You can keep using your computer|Stops after this app|Stops before the next app|Finishing|Getting ready|Getting the next app ready|Updating "App \w"|The update goes on)$/,
+  /^(Endstate couldn't read the new version|Not checked|Not checked: .*|Updates were not checked(: .*)?|Not checked for updates(: .*)?|Winget did not answer in two minutes)$/i,
+  // The marks of an update. `markOf` holds them to what became of the app.
+  /^(waits|updating|done|not updated|no result yet|needed a restart|up to date already|not started|not known|can ask for your yes|does not ask|stays as it is)$/i,
+  /^(App \w is open|Close it, then try again|Endstate cannot tell whether App \w is open|Save your work and close it first|App \w waits for a restart|Choose Restart in Windows; switching off and on is not enough|\d\.\d to \d\.\d|\d\.\d|It is open|Close it, or it stays as it is)$/,
+  /^(You can keep using your computer|Stops after this app|Stops before the next app|Finishing|Getting ready|Getting the next app ready|Updating|Windows may ask for your yes|The update goes on)$/,
   /^(The update did not work|The update ended without an error, and there was no new version|The update ended without an error, but Endstate could not tell which version was there afterwards|It had another version than at the last look|Look again first|It was not found on this computer|The engine gave no answer\.?|The engine cannot start)$/,
   /^(Endstate|What would you like to do\?|Checked at \d\d:\d\d( on .*)?)$/,
 ];
@@ -83,7 +85,7 @@ function worldOf({ chance, of }: Random, bias: Bias): World {
   const updates = bias === 'restarts' || bias === 'repeats';
   const apps = Array.from({ length: updates ? of(2, 3) : of(1, 2, 3, 3, 4, 5) }, (_, i): ModelApp => {
     const app: ModelApp = { ref: `Example.${'ABCDE'[i]}`, name: `App ${'ABCDE'[i]}`, here: updates || chance({ kept: 0.85, foreign: 0.6 }[bias as 'kept'] ?? 0.94), version: '1.0', newest: updates || chance(calm ? 0.2 : 0.8) ? '2.0' : '1.0' };
-    if (!updates && chance(0.07)) return { ...app, here: true, manual: true, ...(save !== 'none' && { base: '1.0', saved: '1.0' }) };
+    if (!updates && chance(0.07)) return { ...app, here: true, manual: true, ...(save !== 'none' && { base: '1.0', saved: '1.0', settings: i % 2 === 0 }) };
     if (chance(0.12)) app.second = '0.9';
     if (chance(updates ? 0.2 : calm ? 0.02 : 0.08)) app.waits = true;
     if (updates) app.unreadable = false;
@@ -172,16 +174,18 @@ interface Play {
   /** What the person does: updates all apps or one of them, goes away and comes back, or looks again after a change. */
   steps?: Array<'all' | 'some' | 'away' | 'slow' | ((world: World) => void)>;
   runs?: PlayedRun[];
+  /** The app runs on Linux and not on Windows. */
+  linux?: boolean;
 }
 
 /** The start screen and Manage, connected as in the app. */
-function Screens({ open, save, saveMark }: { open: boolean; save: string; saveMark: string }) {
+function Screens({ open, save, saveMark, linux }: { open: boolean; save: string; saveMark: string; linux?: boolean }) {
   const [check, setCheck] = useState<LastUpdateCheck | null>(null);
   const [running, setRunning] = useState(0);
   const [restarts, setRestarts] = useState<string | null>(null);
   const nothing = () => {};
   return (
-    <>
+    <HostOsContext.Provider value={linux ? 'linux' : null}>
       {!open && <IntentLanding onSelectSave={nothing} onSelectSetup={nothing} onSelectManage={nothing} canManage lastUpdateCheck={check} updatingApps={running} restartLine={restarts} />}
       <div hidden={!open}>
         <ManageScreen
@@ -189,7 +193,7 @@ function Screens({ open, save, saveMark }: { open: boolean; save: string; saveMa
           onChecked={setCheck} onRunning={setRunning} onRestarts={setRestarts} history={false} onHistory={nothing} onSave={nothing} onBack={nothing}
         />
       </div>
-    </>
+    </HostOsContext.Provider>
   );
 }
 
@@ -272,10 +276,14 @@ async function walk(seed: number, play?: Play) {
       };
       void answer();
     }),
+    runEndstateOnce: async (_settings: unknown, command: string, args: string[]) => ({
+      success: true, stdout: '', stderr: '', exitCode: 0,
+      envelope: { schemaVersion: '1.0', cliVersion: '0.0.0', command, runId: 'example', timestampUtc: '2031-05-04T09:00:00Z', success: true, error: null, data: answerOf(world, `${command} ${args[0]}`, args, undefined) },
+    }),
   };
 
   const props = () => ({ open, save: world.save === 'none' ? '' : 'C:/Example/save.zip', saveMark: String(mark) });
-  const { rerender } = renderWithProviders(<Screens {...props()} />);
+  const { rerender } = renderWithProviders(<Screens {...props()} linux={play?.linux} />);
 
   const all = (selector: string, root: ParentNode = document) => Array.from(root.querySelectorAll<HTMLElement>(selector));
   const manage = () => document.querySelector<HTMLElement>('[data-testid=manage-screen]')!;
@@ -288,6 +296,20 @@ async function walk(seed: number, play?: Play) {
     await settle();
   };
   const fault = (what: string) => { if (faults.length < 40) faults.push(`${play ? 'script' : 'walk'} ${seed}: ${what}\n    after ${log.slice(-Number(process.env.STEPS ?? 9)).join(', ')}${process.env.STEPS ? JSON.stringify(world) : ''}`); };
+  /** The rows below the apps, also those that open with a press. */
+  const rowsBelow = async () => {
+    const read = (root: ParentNode) => all('li[data-row]', root).map((row) => row.children[1]).map((row) => ({ name: row.firstChild!.textContent!, says: row.querySelector('span')!.textContent! }));
+    const rows = read(manage());
+    const more = button(/^Show \d more for you$/);
+    if (!more) return rows;
+    fireEvent.click(more);
+    await settle();
+    const card = document.querySelector<HTMLElement>('[role=dialog]')!;
+    rows.push(...read(card));
+    fireEvent.keyDown(card, { key: 'Escape' });
+    await settle();
+    return rows;
+  };
   const lastCall = (name: string): Call => calls.filter(({ command }) => command === name).slice(-1)[0];
   const appOf = (key: string): ModelApp => world.apps.find((app) => key.includes(`"${app.ref}"`))!;
 
@@ -298,7 +320,7 @@ async function walk(seed: number, play?: Play) {
     const here = SENTENCES.filter(({ where }) => where.includes(place));
     const found = new Set<Sentence>();
     const about = more.app ? ` of ${more.app.name}` : '';
-    for (const text of texts.flatMap((text) => (text ? (place === 'app' ? text.split(', ') : split(text).flatMap((part) => (place === 'results' ? part.split(/, (?=because )/) : part))) : []))) {
+    for (const text of texts.flatMap((text) => (text ? (place === 'app' ? text.split(', ') : split(text).flatMap((part) => part.split(place === 'card' ? /$^/ : /, (?=because |once for )/))) : []))) {
       const matches = here.flatMap((sentence) => { const got = read(sentence, text, anyCase); return got ? [{ sentence, got }] : []; });
       if (matches.length === 0 && OTHER.some((other) => other.test(text))) continue;
       if (matches.length !== 1) fault(`${place}${about}: "${text}" is ${matches.length ? 'twice' : 'not'} in the table`);
@@ -311,13 +333,12 @@ async function walk(seed: number, play?: Play) {
     if (whole) for (const sentence of here) if (sentence.must?.(moment) && !found.has(sentence)) fault(`${place}${about}: "${sentence.says}" is missing. It says "${texts.filter(Boolean).join(' / ')}"`);
   }
 
-  const heading = () => { const title = document.querySelector('#nothing') ?? manage().querySelector('h1')!; return [title.textContent, ...all('p', title.parentElement!).map((one) => one.textContent)]; };
-  const buttons = () => all('button', manage().querySelector('[data-testid=manage-actions]') ?? document.createElement('p')).map((one) => one.textContent);
-  const problem = () => manage().querySelector('[data-testid=manage-problem] p')?.textContent;
+  const heading = () => { const title = document.querySelector('#nothing') ?? manage().querySelector('h1')!; return [title.textContent, ...all(':scope > span', title.nextElementSibling ?? title).map((one) => one.textContent)]; };
+  const buttons = () => all('button', manage().querySelector('[data-testid=manage-actions], [data-testid=step-buttons]') ?? document.createElement('p')).map((one) => one.textContent);
 
   function judgeDoor() {
     const door = document.querySelector<HTMLElement>('[data-testid=intent-manage]')!;
-    judge('door', [door.querySelector('#door-manage-chip')?.textContent, ...all('#door-manage-note p', door).map((one) => one.textContent)]
+    judge('door', ['#door-manage-more', '#door-manage-spoken'].map((part) => door.querySelector(part)?.textContent)
       .map((text) => text ?? undefined));
   }
 
@@ -356,9 +377,10 @@ async function walk(seed: number, play?: Play) {
     const card = document.querySelector<HTMLElement>('[role=dialog]');
     if (!card) return fault(`no card for ${app.name}`);
     const facts = all('dt', card).map((name) => [name.textContent, name.nextElementSibling!.textContent] as const);
-    const about = card.querySelector('dl')?.previousElementSibling;
-    judge('card', [card.querySelector('h2 + p')?.textContent, about?.className.includes('sr-only') ? '' : about?.textContent, ...facts.map(([, text]) => text)], { app });
-    const mayUpdate = all('button', card).some((one) => one.textContent === 'Update this app');
+    const about = card.querySelector('[data-testid=card-updates]');
+    const changed = document.getElementById(card.getAttribute('aria-describedby') ?? '');
+    judge('card', [card.querySelector('h2 + p')?.textContent, about?.textContent, changed?.textContent, ...facts.map(([, text]) => text), all('div > h3 + * > span > span', card)[1]?.textContent], { app });
+    const mayUpdate = all('button', card).some((one) => one.textContent ?.startsWith('Update it'));
     if (mayUpdate !== isOffered(world, app)) fault(`the card of ${app.name} ${mayUpdate ? 'offers' : 'does not offer'} the update`);
     fireEvent.keyDown(card, { key: 'Escape' });
     await settle();
@@ -370,16 +392,13 @@ async function walk(seed: number, play?: Play) {
     // With the source silent, the title says something else first.
     judge('heading', heading(), { chosen: world.looking ? 'group' : undefined });
     // The engine saves after it looked for updates.
-    judge('notice', [problem()?.replace(/ Check again$/, ''), manage().querySelector('[data-testid=manage-cut-off]')?.textContent?.replace(/ Hide$/, ''), manage().querySelector('[data-testid=manage-not-looked-at]')?.textContent]);
+    judge('notice', [manage().querySelector('[data-testid=manage-not-looked-at]')?.textContent]);
     if (!world.looking) judge('foot', buttons());
     judge('numbers', numbers().map((one) => one.textContent));
     judgeTiles();
     const listed = world.apps.filter((app) => isListed(world, app)).map((app) => app.name);
     const shown = [...new Set(tiles().map((tile) => appOf(keyOf(tile)).name))];
     if (JSON.stringify([...shown].sort()) !== JSON.stringify(listed)) fault(`the screen shows ${shown.join(', ')} and not ${listed.join(', ')}`);
-    const leftOut = manage().querySelector('[data-testid=manage-left-out]')?.textContent?.match(/App \w/g) ?? [];
-    const stuck = world.apps.filter((app) => isStuck(world, app)).map((app) => app.name);
-    if (button(/^Update \d/) && JSON.stringify([...leftOut].sort()) !== JSON.stringify(stuck)) fault(`left out are ${leftOut.join(', ')} and not ${stuck.join(', ')}`);
     const cards = tiles();
     for (const tile of play ? cards : cards.length > 0 ? [of(...cards)] : []) await judgeCard(tile);
     if (world.looking) return;
@@ -387,7 +406,7 @@ async function walk(seed: number, play?: Play) {
     if (world.cutOff && !world.cutOff.hidden && (play || chance(0.3))) {
       await press('Hide');
       world.cutOff.hidden = true;
-      judge('notice', [manage().querySelector('[data-testid=manage-cut-off]')?.textContent], {}, false);
+      judge('heading', heading());
       if (button('Hide')) fault('the line about the update that was cut off is still there');
     }
 
@@ -395,8 +414,10 @@ async function walk(seed: number, play?: Play) {
     for (const name of play ? chosen : chosen.length > 0 && chance(updates ? 0.1 : 0.5) ? [of(...chosen)] : []) {
       await press(name);
       judge('heading', heading(), { chosen: 'group' });
-      if (play || chance(0.5)) {
-        await press('List');
+      // The apps that a person updates by hand open the list by themselves.
+      const isList = numbers().length === 0;
+      if (isList || play || chance(0.5)) {
+        if (!isList) await press('List');
         judgeApps();
         await press('Icons');
       }
@@ -425,6 +446,9 @@ async function walk(seed: number, play?: Play) {
     }
   }
 
+  const numbersOfRun = () => all('[aria-label="How many"] > *', manage()).map((one) => one.textContent);
+  const markOf = (end: End) => ({ updated: 'done', restart: 'needed a restart', refused: 'not updated', failed: 'not updated', closed: 'not updated', unclear: 'not known', there: 'not known', not_started: 'not started', present: 'up to date already' })[end];
+
   async function judgeRun() {
     const run = world.run!;
     if (run.stage === 'running') {
@@ -435,26 +459,44 @@ async function walk(seed: number, play?: Play) {
         await press('Icons');
       }
       for (const tile of tiles()) judge('app', [tile.getAttribute('aria-label')!.slice(7)], { app: appOf(keyOf(tile)) }, false);
+      judge('run_numbers', numbersOfRun());
+      judge('run', all('p, span', manage().querySelector('[data-testid=manage-run-line]')!).filter((one) => one.children.length === 0 && !/^A(pp \w|[A-F])$/.test(one.textContent!)).map((one) => one.textContent), {}, false);
       return;
     }
-    const place = run.stage === 'preview' ? 'preview' : 'results';
-    judge(place, [...heading(), ...(place === 'results' ? buttons() : []), problem()]);
-    if (run.stage === 'nothing') return;
-    const region = manage().querySelector(`[aria-label="${place === 'preview' ? 'What will happen' : 'Results'}"]`);
-    if (!region) return fault('the list of the run is not there');
     const byName = (name: string) => world.apps.find((app) => app.name === name)!;
+    if (run.stage === 'preview') {
+      judge('preview', [...heading(), ...buttons()]);
+      judge('run_numbers', numbersOfRun());
+      const rows = await rowsBelow();
+      for (const { says } of rows) judge('preview', [says], {}, false);
+      const word = run.rows.filter(({ plan }) => plan === 'skipped').map(({ app }) => app.name);
+      if (!word.every((name) => rows.some((row) => row.name === name))) fault(`only ${rows.map(({ name }) => name).join(', ')} have a row, and ${word.join(', ')} stay as they are`);
+      return;
+    }
+    judge('results', [...heading(), ...buttons()]);
+    if (run.stage === 'nothing') return;
+    judge('run_numbers', numbersOfRun());
+    for (const { app, end } of run.rows) for (const tile of tiles().filter((tile) => appOf(keyOf(tile)) === app)) {
+      const mark = tile.getAttribute('aria-label')!.slice(app.name.length + 2);
+      if (mark !== markOf(end!)) fault(`the mark of ${app.name} says "${mark}" after ${end}`);
+    }
+    for (const { name, says } of await rowsBelow()) judge('result', [says], { app: byName(name) });
+    await press('List');
+    const region = manage().querySelector('[aria-label="Results"]');
+    if (!region) return fault('the list of the run is not there');
     const closed = all('button[aria-expanded=false]', region)[0];
     if (closed) {
       fireEvent.click(closed);
       await settle();
     }
     const names = judgeGroups('results_group', region, (section) => all('li', section).map((line) => byName(line.querySelector('p')!.textContent!)));
-    const expected = [...run.rows, ...(place === 'results' ? run.also ?? [] : [])].map(({ app }) => app.name).sort();
+    const expected = [...run.rows, ...run.also ?? []].map(({ app }) => app.name).sort();
     if (JSON.stringify(names) !== JSON.stringify(expected)) fault(`the list has ${names.join(', ')} and not ${expected.join(', ')}`);
     for (const section of all('section', region)) for (const line of all('li', section)) {
       const [name, note] = all('p', line).map((one) => one.textContent!);
-      judge('result', [note], { app: byName(name) }, !/^Also new in your save/.test(section.getAttribute('aria-label')!));
+      judge('result', [note], { app: byName(name) }, !/^Also saved/.test(section.getAttribute('aria-label')!));
     }
+    await press('Icons');
   }
 
   let seen = 0;
@@ -480,13 +522,13 @@ async function walk(seed: number, play?: Play) {
     away += 5 * 60_000;
     open = false;
     if (world.run && world.run.stage !== 'running') world.run = undefined;
-    rerender(<Screens {...props()} />);
+    rerender(<Screens {...props()} linux={play?.linux} />);
     await judgeNow();
   }
   async function comeBack() {
     log.push('come back');
     open = true;
-    rerender(<Screens {...props()} />);
+    rerender(<Screens {...props()} linux={play?.linux} />);
     await judgeNow();
   }
 
@@ -532,6 +574,7 @@ async function walk(seed: number, play?: Play) {
       // The record of the run before keeps an app that this one did not have.
       const done = new Map([...before, ...rows].map((row) => [row.app, row]));
       Object.assign(run, { stage: rows.length || before.length ? 'results' : 'nothing', rows: [...done.values()], now: [] });
+      world.noYes = run.rows.filter(({ end, canRetry }) => end === 'refused' && canRetry).map(({ app }) => app);
       // What the results say must be true before the look behind them, which can correct them.
       if (open && chance(0.75)) heldScans = [];
       await call.end(envelope);
@@ -586,7 +629,7 @@ async function walk(seed: number, play?: Play) {
         await leave();
         await comeBack();
       }
-      if (open && (play ? played.stops && i === 0 : chance(0.2)) && button('Stop')) { await press('Stop'); run.stopped = true; }
+      if (open && (play ? played.stops && i === 0 : chance(0.2)) && button('Stop after this app')) { await press('Stop after this app'); run.stopped = true; }
       const wanted = { restarts: of('restart', 'restart', 'restart', 'updated'), rare: 'restart', repeats: of('updated', 'updated', 'updated', 'refused', 'refused', 'restart', 'unclear', 'closed', 'there') }[bias as 'rare'];
       // Another program can have been here since the look.
       const kind: Kind = isDue(world, app) ? { end: 'failed', status: 'failed', more: { reason: 'reboot_required', canRetry: true } } : app.version === available ? PRESENT
@@ -679,7 +722,7 @@ async function walk(seed: number, play?: Play) {
           saveAll(world);
         }
         mark++;
-        rerender(<Screens {...props()} />);
+        rerender(<Screens {...props()} linux={play?.linux} />);
         await judgeNow();
       }
       const again = world.run.rows.filter((row) => row.canRetry);
@@ -695,9 +738,11 @@ async function walk(seed: number, play?: Play) {
           newer.version = newer.newest = '4.0';
           log.push(`elsewhere: 4.0 of ${newer.name}`);
         }
+        await press('List');
         // The button of the whole group, which counts when it has more than one app.
         const group = all('section', manage()).some((section) => section.getAttribute('aria-label') === 'Not updated, 1');
         await press(label !== 'Try again' || group ? label : /^Try (both again|all \d+ again|\d+ apps? again)$/);
+        await press('Icons');
         await drive(now, before);
       } else if (chance(0.3)) {
         await leave();
@@ -712,6 +757,7 @@ async function walk(seed: number, play?: Play) {
   }
 
   async function update(begin: () => Promise<void>, apps: ModelApp[]) {
+    world.noYes = undefined;
     played = runs.shift() ?? {};
     const rows = apps.map((app, i): ModelRow => {
       const plan = isDue(world, app) ? 'skipped' : played.plan?.[i] ?? of<ModelRow['plan']>('to_update', 'to_update', 'to_update', 'to_update', 'to_update', 'to_update', 'skipped', 'present');
@@ -722,13 +768,16 @@ async function walk(seed: number, play?: Play) {
     world.run = { stage: 'preview', rows, now: [], asks: played.asks ?? now.slice(0, of(0, 1, 1, 2, 3)).map(() => chance(0.6)) };
     await begin();
     log.push(`preview: ${rows.map(({ app, plan }) => `${app.name} ${plan}`).join(', ')}`);
-    await judgeNow();
-    if (chance(0.15)) {
-      await leave();
-      return comeBack();
+    // With nothing to answer, the press that chose the apps starts the update.
+    if (isAsked(world.run)) {
+      await judgeNow();
+      if (chance(0.15)) {
+        await leave();
+        return comeBack();
+      }
+      if (now.length === 0 || chance(0.1)) return back(/^(Cancel|Back to your apps)$/);
+      await press(/^Update \d+ apps?$/);
     }
-    if (now.length === 0 || chance(0.1)) return back(/^(Cancel|Back to your apps)$/);
-    await press('Update now');
     await drive(now, []);
     await results();
   }
@@ -740,11 +789,21 @@ async function walk(seed: number, play?: Play) {
     if (offered.length > 0 && what === 'all') await update(() => press(/^Update \d/), offered);
     else if (offered.length > 1 && what === 'some') {
       await press('Pick several');
-      world.picked = 1;
+      const judgePicked = () => {
+        const picked = tiles().filter((tile) => tile.getAttribute('aria-pressed') === 'true').map((tile) => appOf(keyOf(tile)));
+        Object.assign(world, { picked: picked.length, pickedOffers: new Set(picked.filter((app) => isOffered(world, app))).size });
+        judge('picking', [...heading(), ...buttons()]);
+      };
+      if (play || chance(0.3)) {
+        await press('Pick all');
+        judgePicked();
+        await press('Cancel');
+        await press('Pick several');
+      }
       const app = of(...offered);
       await act(async () => { fireEvent.click(tiles().find((tile) => appOf(keyOf(tile)) === app)!); });
-      judge('picking', [...heading(), ...buttons()]);
-      await update(() => press('Update 1 app'), [app]);
+      judgePicked();
+      await update(() => press('Update 1'), [app]);
     } else if (what === 'away') {
       await leave();
       if (chance(0.5)) elsewhere();
@@ -788,15 +847,18 @@ const PLAYS: Play[] = [
   { world: { apps: appsWith({}, { base: '0.5', saved: '0.5' }, { base: '0.5' }, { ...CURRENT, ...NEW }, { held: true }) }, steps: ['some', (world) => { world.source = 'fails'; }, (world) => { world.source = 'no_answer'; }, 'slow'] },
   { world: { apps: appsWith({ unreadable: true }, { ...CURRENT, manual: true }, { here: false, waits: true, leftOut: true }, { second: '0.9' }, { here: false }) }, steps: ['away'] },
   // One kind of app alone.
-  ...[{ ...CURRENT }, { held: true }, { unreadable: true }, { ...CURRENT, manual: true }, { here: false }, { ...CURRENT, base: '0.5' }, { ...CURRENT, base: '0.5', saved: '0.5' }, { ...CURRENT, leftOut: true }, { ...CURRENT, ...NEW }, { waits: true }]
+  ...[{ ...CURRENT }, { held: true }, { unreadable: true }, { ...CURRENT, manual: true }, { ...CURRENT, manual: true, settings: true }, { here: false }, { ...CURRENT, base: '0.5' }, { ...CURRENT, base: '0.5', saved: '0.5' }, { ...CURRENT, leftOut: true }, { ...CURRENT, ...NEW }, { waits: true }]
     .map((one): Play => ({ world: { apps: appsWith(one) } })),
   // The other saves.
   ...(['none', 'older', 'other_computer'] as const).flatMap((save): Play[] => [
     { world: { apps: appsWith({}, CURRENT, { here: false }), save, keeps: false }, steps: ['all'] },
     { world: { apps: appsWith(CURRENT), save, keeps: false } },
+    { world: { apps: appsWith({ ...CURRENT, manual: true, settings: save !== 'none' }), save, keeps: false } },
     { world: { apps: appsWith({ here: false, waits: true }), save, keeps: false } },
   ]),
-  // "Save what changed" is on, and each app that it leaves out has another reason.
+  // An app that may only be away until a restart: no answer about updates, about both, and beside an app without one about the save.
+  ...(['none', 'compared', 'other_computer'] as const).map((save): Play => ({ world: { apps: appsWith(CURRENT, { here: false, waits: true, ...NEW }), save, keeps: false, noStartTime: true } })),
+  // "Keep it up to date" is on, and each app that it leaves out has another reason.
   ...(['on', 'fails'] as const).map((auto): Play => ({ world: { apps: appsWith({ base: '0.5', saved: '0.5' }, { ...NEW, asks: 'may_be_left_out' }, { base: '0.5', saved: '0.5', asks: 'undone' }, { base: '0.5', saved: '0.5', held: true }), auto, newEntries: 1 } })),
   // A restart that is due, that may be, and an update that was cut off.
   ...[false, true].map((noStartTime): Play => ({ world: { apps: appsWith({ waits: true }, { waits: true, ...CURRENT }, {}), noStartTime, cutOff: { app: appNo(2), since: '2031-05-04T08:00:00Z' } }, steps: ['away', 'all'], runs: [{ ends: [UPDATED] }] })),
@@ -819,13 +881,20 @@ const PLAYS: Play[] = [
   // An app waits for a restart since the preview.
   { world: { apps: appsWith({}, {}) }, steps: ['all'], runs: [{ first: (world) => { world.apps[0].waits = true; } }] },
   { world: { apps: appsWith({}) }, steps: ['all'], runs: [{ refuses: true }] },
-  // How often a window asks, and nothing left to do in the preview or in the run.
-  ...[[true], [false], [true, true]].map((asks): Play => ({ world: { apps: appsWith({}, {}) }, steps: ['all'], runs: [{ asks, ends: [PRESENT, PRESENT] }] })),
+  // How often a window asks, with an app that stays as it is, and nothing left to do in the preview or in the run.
+  ...[[true], [false], [true, true]].map((asks): Play => ({ world: { apps: appsWith({}, {}, {}) }, steps: ['all'], runs: [{ plan: ['to_update', 'to_update', 'skipped'], asks, ends: [PRESENT, PRESENT] }] })),
   { world: { apps: appsWith({}, {}) }, steps: ['all'], runs: [{ plan: ['present', 'present'] }] },
   // Apps and changes that the newest save has already, and no app at all.
   { world: { apps: appsWith({ ...CURRENT, base: '0.5' }, { here: false }, { ...CURRENT, base: undefined }) } },
   { world: { apps: appsWith({ here: false, waits: true, leftOut: true }) } },
+  { world: { apps: appsWith({ here: false, waits: true, leftOut: true }) }, linux: true },
   { world: { apps: appsWith({ here: false }), save: 'none' } },
+  // Every app has an update, and one of them gets no yes.
+  { world: { apps: appsWith({}, {}, {}) }, steps: ['some', 'all'], runs: [{ ends: [REFUSED] }, { asks: [true, false], stops: true }] },
+  // An app got no yes, and the next look could not save.
+  { world: { apps: appsWith({}, {}), auto: 'fails' }, steps: ['all'], runs: [{ ends: [UPDATED, REFUSED] }] },
+  // Back on the start screen, with updates and no restart: the door has the number.
+  { world: { apps: appsWith({}, {}) }, steps: ['away'] },
 ];
 
 beforeEach(() => {

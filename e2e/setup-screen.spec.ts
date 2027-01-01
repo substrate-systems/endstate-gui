@@ -167,14 +167,14 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await press(button(page, 'Icons'));
 
     // The settings, and what stands behind them.
-    await press(page.getByRole('switch', { name: 'Bring the settings' }), 'Space');
+    await press(page.getByRole('switch', { name: /^Bring back / }), 'Space');
     await setupIsReady(page);
-    await expect(page.getByRole('switch', { name: 'Bring the settings' })).toBeChecked();
-    await expect(page.getByRole('switch', { name: 'Bring the settings' })).toBeFocused();
-    await press(button(page, /^See them: .*2 apps/));
+    await expect(page.getByRole('switch', { name: /^Bring back / })).toBeChecked();
+    await expect(page.getByRole('switch', { name: /^Bring back / })).toBeFocused();
+    await press(button(page, /^See the settings: .*2 apps/));
     await expect(page.getByRole('dialog').getByRole('heading').first()).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(button(page, /^See them: .*2 apps/)).toBeFocused();
+    await expect(button(page, /^See the settings: .*2 apps/)).toBeFocused();
 
     // One app at a time: a replacement, then none for the second one.
     await press(button(page, 'Choose 2 replacements'));
@@ -246,15 +246,21 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
       return { ...setup, apps: setup.apps.map(waits), warnings: [warningOf(words[0], words[1])] };
     });
     const region = page.getByRole('region', { name: 'One-time setup' });
-    const settings = page.getByRole('switch', { name: 'Bring the settings' });
+    const settings = page.getByRole('switch', { name: /^Bring back / });
+    // In a small window so many apps leave no room for the settings above the buttons. A person scrolls to them.
+    const expectSettingsInSight = async () => {
+      if (size.width < 1024) await settings.scrollIntoViewIfNeeded();
+      await expectWholeInSight(settings);
+    };
 
-    // A setup that only a terminal can do: the command is there to copy, and the settings are still in sight.
+    // A setup that only a terminal can do: the command is there to copy, and the settings can still be read.
     await openSetupOf(page);
     await setupIsReady(page);
-    for (const part of [region, region.getByText('example-tool setup --once', { exact: true }), region.getByRole('button', { name: 'Copy command' }), installButton(page), settings]) await expectWholeInSight(part);
+    for (const part of [region, region.getByText('example-tool setup --once', { exact: true }), region.getByRole('button', { name: 'Copy command' }), installButton(page)]) await expectWholeInSight(part);
+    await expectSettingsInSight();
     // The question and the count below the apps are about the same apps.
     const waiting = Number(/(\d+) (?:need the )?one-time setup/.exec(await setupCounts(page).innerText())![1]);
-    await expect(region).toContainText(`${waiting} programs need`);
+    await expect(region).toContainText(`${waiting} apps need`);
     // What stands below the settings can be scrolled past the buttons, all of it.
     const own = page.locator('[data-part=own]');
     await expect(own).toContainText('This setup writes 1 file itself');
@@ -265,11 +271,16 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     state = 'needed';
     await region.getByRole('button', { name: 'Check again' }).click();
 
-    const go = button(page, /^Set up and install \d+ apps$/);
-    for (const part of [region, go, button(page, /^Install \d+ without a password$/), settings]) await expectWholeInSight(part);
+    // The run installs the others until the person says yes to it.
+    const go = button(page, /^Install \d+ apps$/);
+    for (const part of [region, go, region.getByRole('button', { name: 'Leave these apps out' }), region.getByRole('button', { name: 'Set it up' })]) await expectWholeInSight(part);
+    await expectSettingsInSight();
+    await region.getByRole('button', { name: 'Set it up' }).click();
+    for (const part of [region, go]) await expectWholeInSight(part);
+    await expectSettingsInSight();
     await expect(region).toContainText(`${waiting} of these apps need it`);
     await region.getByRole('button', { name: 'See them: Your password, once' }).click();
-    await expect(page.getByRole('dialog', { name: 'Programs that wait for the setup' }).getByRole('listitem')).toHaveCount(9);
+    await expect(page.getByRole('dialog', { name: 'Apps that wait for the setup' }).getByRole('listitem')).toHaveCount(9);
     await page.keyboard.press('Escape');
 
     // The person closed the question for the password. The way to a second try is where the result says so.
@@ -289,9 +300,10 @@ test('nothing moves for a person who asked for less motion', async ({ page }) =>
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openWithEngine(page);
   await page.evaluate(() => { (window as any).__holdAt = 'Example App 40'; });
-  // A colour may still fade. That is no movement.
+  // A colour may still fade. That is no movement. The ring of the work turns on, slowly, because it says that Endstate is at work.
   const moving = () => page.evaluate(() => document.getAnimations()
     .filter((animation) => animation.playState === 'running' && Number(animation.effect?.getComputedTiming().duration) > 1)
+    .filter((animation) => (animation as CSSAnimation).animationName !== 'spin' || Number(animation.effect?.getComputedTiming().duration) < 2400)
     .filter((animation) => !(animation instanceof CSSTransition) || !/color|opacity|shadow|fill|stroke|gradient|^filter$/.test(animation.transitionProperty))
     .map((animation) => `${(animation as CSSAnimation).animationName ?? (animation as CSSTransition).transitionProperty}: ${((animation.effect as KeyframeEffect).target as HTMLElement).className}`));
   await openSetupOf(page);
@@ -322,37 +334,3 @@ test('an app that is done looks done while the others still wait', async ({ page
   await expect.poll(() => colourOf(done)).toEqual({ opacity: '1', filter: 'none' });
   await expect.poll(() => colourOf(page.locator('[data-look=wait]').first())).toEqual({ opacity: '0.3', filter: 'saturate(0.3)' });
 });
-
-for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) {
-  test(`"About this save" keeps its place when the look ends at ${size.width} by ${size.height}`, async ({ page }) => {
-    await page.setViewportSize(size);
-    await openWithEngine(page, (setup) => ({ ...setup, apps: setup.apps.slice(5), own: [] }));
-    await page.evaluate(() => {
-      const places: Array<{ looks: boolean; x: number; y: number }> = (window as any).__places = [];
-      const note = () => {
-        const about = [...document.querySelectorAll('button')].find((one) => one.textContent === 'About this save');
-        if (about) {
-          const { x, y } = about.getBoundingClientRect();
-          places.push({ looks: !document.querySelector('[data-testid=setup-flow-apply]'), x, y });
-        }
-        requestAnimationFrame(note);
-      };
-      note();
-    });
-    // The app has read the file by the time a person presses it.
-    await page.getByTestId('intent-setup').click();
-    const card = page.getByTestId('profile-card-test-profile');
-    await expect(card).toContainText('295 apps');
-    await card.getByRole('button').first().click();
-    await setupIsReady(page);
-    // The place is noted once in a frame, and the next one can still be to come.
-    await page.waitForFunction(() => (window as any).__places.at(-1)?.looks === false);
-    const places: Array<{ looks: boolean; x: number; y: number }> = await page.evaluate(() => (window as any).__places);
-    const during = places.filter(({ looks }) => looks).slice(-1)[0];
-    const after = places.slice(-1)[0];
-    expect(during).toBeDefined();
-    expect(after.looks).toBe(false);
-    expect(Math.abs(after.y - during.y), JSON.stringify({ during, after })).toBeLessThanOrEqual(2);
-    expect(Math.abs(after.x - during.x), JSON.stringify({ during, after })).toBeLessThanOrEqual(12);
-  });
-}

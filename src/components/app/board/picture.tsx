@@ -33,7 +33,7 @@ function Mark({ look, size }: { look: Look; size: number }) {
   const Icon = look === 'done' ? Check : look === 'off' ? Minus : X;
   return (
     <span
-      className={cn('absolute flex animate-mark items-center justify-center rounded-full ring-2 ring-background motion-reduce:animate-none', look === 'done' ? 'bg-tone-solid text-white' : look === 'off' ? 'bg-foreground/80 text-background' : 'bg-warning text-black')}
+      className={cn('absolute flex animate-mark items-center justify-center rounded-full ring-2 ring-background motion-reduce:animate-none', look === 'done' ? 'bg-tone-solid text-white' : look === 'off' ? 'bg-foreground/80 text-background' : 'bg-warning text-background')}
       style={{ width: mark, height: mark, right: -mark * 0.25, bottom: -mark * 0.25 }}
     >
       <Icon style={{ width: mark * 0.68, height: mark * 0.68 }} strokeWidth={3.2} />
@@ -42,7 +42,7 @@ function Mark({ look, size }: { look: Look; size: number }) {
 }
 
 /** The icon with its state. The button around it says all of this in words, so it is hidden from a screen reader. */
-export const Picture = memo(function Picture({ item, size, chosen = false, marks = true }: { item: Pick<BoardItem, 'name' | 'letters' | 'icon' | 'glyph' | 'look'>; size: number; chosen?: boolean; marks?: boolean }) {
+export const Picture = memo(function Picture({ item, size, chosen = false, marks = true, waits = false }: { item: Pick<BoardItem, 'name' | 'letters' | 'icon' | 'glyph' | 'look'>; size: number; chosen?: boolean; marks?: boolean; /** An app that needs an answer is dim, as among many others on a board. */ waits?: boolean }) {
   return (
     <span aria-hidden="true" className="relative block shrink-0" style={{ width: size, height: size }}>
       <span
@@ -50,6 +50,7 @@ export const Picture = memo(function Picture({ item, size, chosen = false, marks
           'block h-full w-full overflow-hidden rounded-[24%]',
           SLOWLY,
           LOOKS[item.look],
+          waits && item.look === 'ask' && !chosen && 'opacity-55',
         )}
       >
         <Face name={item.letters ?? item.name} icon={item.icon} glyph={item.glyph} size={size} />

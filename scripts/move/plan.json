@@ -3,7 +3,7 @@
     {
       "kind": "the same program on both, from Nix, with a settings file that crosses",
       "winget": "sharkdp.bat", "name": "^bat\\b",
-      "before": "Ready to install", "after": "Installed",
+      "before": "Need the one-time setup", "after": "Installed",
       "installs": { "command": "bat" },
       "start": { "command": "bat", "args": ["--paging=never", "{hello}"], "prints": "^\\s*1\\s+hello" }
     },

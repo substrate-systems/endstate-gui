@@ -62,7 +62,7 @@ function checkCards(board: Shown[], look: Answer, history: History) {
     const on = those.filter((id) => !history.off.has(id));
     if (tile.isIn && those.length > 0 && card.settings !== undefined) expect(card.settings, `the settings of ${tile.name}`).toBe(on.length === those.length || (on.length > 0 ? 'some' : false));
     if (tile.isIn) count('some of the settings', card.settings === 'some');
-    if (app) expect(card.facts.Package, tile.name).toBe(hasPackage(app) && packageOf(app) !== app.name ? packageOf(app) : undefined);
+    if (app) expect((card.facts['Found by'] ?? '').split(', ').includes(packageOf(app)!), tile.name).toBe(hasPackage(app) && packageOf(app) !== app.name);
     if (!tile.isIn && card.app === false && !app) expect(Object.values(card.facts).join(), tile.name).not.toMatch(/\bsaved\b/i);
     if (those.length > 0) expect(card.facts.Settings, `the settings of ${tile.name} are on this computer`).not.toBe('None found on this computer');
     const kept = readSave('card', card.facts.Settings ?? '');
@@ -156,7 +156,8 @@ function checkFile({ board, look, file, history, isSame: isUnchanged }: { board:
     if (now < before) { isWhole = false; expect(doubt).toContain(`had ${before} ${manager} package${before === 1 ? '' : 's'}, and the file has ${now}`); }
   }
   if (history.hasUnreadLoss(file)) { isWhole = false; expect(Object.keys({ ...said.gone, ...said.missing }), `settings that could never be read are gone, and nothing says it on ${said.text}`).not.toEqual([]); }
-  if (said.hasTick) expect(isWhole, `a tick on ${said.text}`).toBe(true);
+  // The tick says that the file is there. What a plain "Saved" does not have, the page names itself.
+  if (said.hasTick) expect(isWhole || Object.keys(said.missing).length > 0, `a tick on ${said.text}`).toBe(true);
   if (isUnchanged && isWhole) expect(said.hasTick, `no tick on ${said.text}`).toBe(true);
   if (/not everything/.test(said.title)) expect(isWhole, `nothing is missing on ${said.text}`).toBe(false);
   expect(said.title).not.toBe('');
@@ -194,7 +195,7 @@ async function walk(system: Computer['system'], seed: number, engine: Engine, lo
   let look = page.answer()!;
   let looks = 0;
   const isBoard = () => !!button('Save');
-  const isNotSaved = () => /^Not saved/.test(document.querySelector('h1')?.textContent ?? '');
+  const isNotSaved = () => /^Your file was not saved/.test(document.querySelector('h1')?.textContent ?? '');
   const brief = ({ settings, ...rest }: Computer) => JSON.stringify([rest, settings]);
   log.push(`starts on ${brief(computer)}`);
   let earlier = computer;

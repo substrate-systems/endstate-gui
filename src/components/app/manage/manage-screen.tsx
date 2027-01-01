@@ -4,43 +4,43 @@
  * numbers come from `manage-model` and `update-words`.
  */
 
-import { asLine } from '@/lib/setup-text';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowUp, CircleHelp, LoaderCircle, RotateCw, TriangleAlert } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { LoaderCircle } from 'lucide-react';
 import type { AppSettings } from '@/settings';
 import { Button } from '@/components/ui/button';
 import { FilterChip } from '@/components/ui/filter-chip';
 import { Pill } from '@/components/ui/pill';
-import { Switch } from '@/components/ui/switch';
 import { appKey } from '@/lib/answer-shape';
 import { useAppsSoFar, type FoundApp } from '@/lib/apps-so-far';
 import { hide, isHidden } from '@/lib/cut-off';
 import { isUnixHost, useHostOs } from '@/lib/host-os';
 import { useKeptOrder } from '@/lib/kept-order';
+import { useProgramsHere } from '@/lib/known-apps';
 import type { LastUpdateCheck } from '@/lib/last-update-check';
 import type { OfferedUpdate } from '@/lib/manage-answer';
 import { saidOf, whatIsKnown, type AppRow, type Known, type LookForUpdates } from '@/lib/manage-known';
-import { clock, cutOffLine, filterRows, groupRows, headingFor, installerLine, leftOutOf, notLookedAtLine, notReadLine, restartLine, seenBefore, stillLooksLine, waitingLine, type Filter, type Heading, type HeadingAction, type RowGroup } from '@/lib/manage-model';
-import { BY_HAND, BY_HAND_COUNT, DAILY_CHECK_SWITCH } from '@/lib/manage-names';
+import { clock, cutOffLine, filterRows, GOES_ON, groupRows, headingFor, installerLine, notLookedAtLine, notReadLine, restartOnDoor, seenBefore, startsBig, stillLooksLine, uncheckedWords, WAITING_TITLE, waitingLine, type Filter, type HeadingAction, type Line, type RowGroup } from '@/lib/manage-model';
+import { BY_HAND, BY_HAND_COUNT } from '@/lib/manage-names';
 import { formatCount } from '@/lib/pluralize';
+import { asLine, withoutStop } from '@/lib/setup-text';
 import { onlyHereLine, stepLine, stepProblem, workingTitle } from '@/lib/save-words';
-import { nextGroup, planGroups, resultGroups, runHeading, wantsSave } from '@/lib/update-words';
+import { needsAnswer, planQuestion, resultGroups, runHeading, wantsSave, type PlanQuestion, type RunGroup } from '@/lib/update-words';
 import { useManageLook } from '@/lib/use-manage-look';
+import { useSavedSettings } from '@/lib/use-saved-settings';
 import { useSaveSteps } from '@/lib/use-saves';
-import { isNews, knowsEnd } from '@/lib/update-answer';
+import { isNews, mayRepeat, outcomeOf, type RunAnswer } from '@/lib/update-answer';
 import { useUpdateRun, type RunProgress } from '@/lib/use-update-run';
 import { cn } from '@/lib/utils';
-import { GoButton, Tools } from '../board/parts';
+import { FactLine, type Fact } from '../board/fact-line';
+import { GoButton, Legend, LowButton, SideButton, StepButtons, StepHeading, Tools, type LegendEntry } from '../board/parts';
 import { Column } from '../board/room';
-import { AppIcons, AppList, type Picking } from './app-area';
+import { AppIcons, AppList, mayPick } from './app-area';
 import { AppCard, RunCard } from './app-card';
 import type { RunState } from './app-icon';
 import { DailyPanel, type SaveSwitch } from './daily-panel';
 import { HistoryScreen } from './history-screen';
-import { LeftOutLine } from './left-out';
-import { OnlyHere } from './only-here';
-import { AskFoot, DoneFoot, PickFoot, RunFoot, UpdateFoot } from './run-foot';
 import { RunList } from './run-list';
+import { AfterUpdate, BeforeUpdate, DuringUpdate, RunCounts, type RowOf } from './run-parts';
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
@@ -61,7 +61,7 @@ export interface ManageScreenProps {
   saveMark: string | null;
   /** The switch of the daily check, or null where the engine cannot run one. */
   dailyCheck: { on: boolean; busy: boolean; onChange: (on: boolean) => void } | null;
-  /** The switch "Save what changed", or null for an engine without it. It takes the place of the one above. */
+  /** The switch "Keep it up to date", or null for an engine without it. It takes the place of the one above. */
   saveSwitch: SaveSwitch | null;
   /** The number of the last look, or null when it no longer holds. */
   onChecked: (check: LastUpdateCheck | null) => void;
@@ -76,9 +76,7 @@ export interface ManageScreenProps {
   onBack: () => void;
 }
 
-const HEAD_PILL = 'border-manage/60 bg-manage/[0.16] px-3 py-1 text-sm font-medium text-foreground hover:bg-manage/25';
-
-const ACTIONS: Record<HeadingAction, string> = { see_changes: 'See them', save: 'Save this computer', show_all: 'Show all' };
+const ACTIONS: Record<HeadingAction, string> = { see_changes: 'See them', save: 'Save this computer', show_all: 'Show all', look: 'Try again' };
 
 const NO_ROWS: AppRow[] = [];
 const isPartRow = ({ part }: AppRow) => !!part;
@@ -96,16 +94,51 @@ function bareGroups(shown: AppRow[], states: Map<string, RunState> | null): RowG
   ]).filter((group) => group.rows.length > 0);
 }
 
+/** The mark for the end of an app that only an event has told. */
+const SO_FAR: Record<ReturnType<typeof outcomeOf>, RunState> = { updated: 'done', restart: 'restart', present: 'present', unknown: 'unsure', refused: 'stays', failed: 'stays', not_started: 'stays' };
+
 /** How far each app of a run is, for its mark. */
 function statesOf({ apps, said, current }: RunProgress): Map<string, RunState> {
   return new Map(apps.map(({ key }): [string, RunState] => {
-    const last = said[key]?.status;
-    if (key === current || last === 'updating') return [key, 'updating'];
-    if (last === undefined) return [key, 'waits'];
-    if (last === 'updated' || last === 'present') return [key, 'done'];
-    return [key, knowsEnd(last) ? 'stays' : 'unsure'];
+    const last = said[key];
+    if (key === current || last?.status === 'updating') return [key, 'updating'];
+    return [key, last ? SO_FAR[outcomeOf(last)] : 'waits'];
   }));
 }
+
+/** What each app of the preview is, for its mark. */
+const statesBefore = ({ asks, free, rows }: PlanQuestion): Map<string, RunState> => new Map([
+  ...asks.map((key): [string, RunState] => [key, 'asks']), ...free.map((key): [string, RunState] => [key, 'free']),
+  ...rows.filter(({ stays }) => stays).map(({ app }): [string, RunState] => [app.key, 'left']),
+]);
+
+const AFTER: Partial<Record<RunGroup['id'], RunState>> = { refused: 'stays', failed: 'stays', unknown: 'unclear', not_started: 'not_started', restart: 'restart', updated: 'done', present: 'present' };
+/** What became of each app, for its mark. */
+const statesAfter = (groups: readonly RunGroup[]): Map<string, RunState> =>
+  new Map(groups.flatMap(({ id, apps }) => { const state = AFTER[id]; return state ? apps.map(({ app }): [string, RunState] => [app.key, state]) : []; }));
+
+/** What the card of an app says after an update. */
+function noteAfter(groups: readonly RunGroup[], key: string): string | undefined {
+  const group = groups.find(({ apps }) => apps.some(({ app }) => app.key === key));
+  const note = group?.apps.find(({ app }) => app.key === key)!.note;
+  return group?.id === 'present' ? undefined : group?.id === 'also_changed' ? `${group.title}: ${note}` : note;
+}
+
+/** The results of the apps that the search lets through. */
+const inSearch = (groups: RunGroup[], query: string): RunGroup[] => groups
+  .map((group) => ({ ...group, apps: group.apps.filter(({ app }) => app.name.toLowerCase().includes(query.trim().toLowerCase())) }))
+  .filter(({ apps }) => apps.length > 0);
+
+/** A person can also pick an app without an update, so the line says for how many of them there is an update to start. */
+function pickedLine(picked: number, updates: number): string {
+  if (picked === 0) return 'Click the apps to update';
+  if (updates === 0) return picked === 1 ? 'There is no update to start for it' : 'There is no update to start for any of them';
+  if (updates === picked) return picked === 1 ? 'It can be updated' : 'All of them can be updated';
+  return `${updates} of them can be updated`;
+}
+
+/** What the engine waits for, below the title that says that it waits. */
+const waitsFor = (wait: Parameters<typeof waitingLine>[0], ...rest: [AppRow[], Date]) => (wait.app ? waitingLine(wait, ...rest) : GOES_ON);
 
 export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUpdate, keepsSaves, save, saveMark, dailyCheck, saveSwitch, onChecked, onRunning, onRestarts, history, onHistory, onSave, onBack }: ManageScreenProps) {
   const os = useHostOs();
@@ -114,6 +147,8 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   const { run, prepare, start, repeat, stop, close } = useUpdateRun(settings);
   const { step, save: saveChanges, undo, clear } = useSaveSteps(settings);
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  /** The apps of the last update that got no yes. */
+  const [gotNoYes, setGotNoYes] = useState<string[]>([]);
   const idle = atStart || (open && !history && !run && !picked && step?.phase !== 'working');
   const { look, last, lookAgain, changedAt, held } = useManageLook({ settings, canLookForUpdates, keepsSaves, save, saveMark, linux, open, idle, onChecked });
   const [filter, setFilter] = useState<Filter>('all');
@@ -123,7 +158,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   /** The update that was cut off and whose line the person just hid. */
   const [hidden, setHidden] = useState<Known['cutOff']>();
   const root = useRef<HTMLDivElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
+  const focusTitle = useCallback(() => root.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true }), []);
 
   // A person who opens the screen starts at its heading and with all apps. The card stands outside of the
   // screen, so it closes when the person leaves.
@@ -134,37 +169,49 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
     if (!open) return close();
     setFilter('all');
     setQuery('');
-    title.current?.focus({ preventScroll: true });
-  }, [open, close, clear]);
+    focusTitle();
+  }, [open, close, clear, focusTitle]);
 
   // While a new scan runs, the apps of the last look stay on the screen.
   const shown = look?.apps.phase === 'answered' ? look : look?.apps.phase === 'scanning' ? last : null;
+  const hasSettings = useSavedSettings(settings, shown);
   const known = useMemo(() => {
     if (shown?.apps.phase !== 'answered') return null;
     // The next step of the look comes after the command that has the package managers now.
     const updates: LookForUpdates = held && shown.updates.phase === 'looking' && !shown.updates.soFar ? { phase: 'looking', waiting: shown.updates.waiting ?? {} } : shown.updates;
-    return whatIsKnown({ scan: shown.apps.answer, updates, save: shown.save, kept: shown.kept, saveError: shown.apps.saveError, at: shown.at, linux, changedAt });
-  }, [shown, linux, changedAt, held]);
+    return whatIsKnown({ scan: shown.apps.answer, updates, save: shown.save, kept: shown.kept, saveError: shown.apps.saveError, at: shown.at, linux, changedAt, hasSettings });
+  }, [shown, linux, changedAt, held, hasSettings]);
   const progress = run?.phase === 'running' ? run.progress : null;
-  /** The preview and the results take the place of the apps. */
-  const showsApps = !run || run.phase === 'preparing' || run.phase === 'running';
+  /** The preview, when the person has to answer it. It stays while Endstate looks at the same apps again. */
+  const asked = useRef<RunAnswer | null>(null);
+  if (run?.phase === 'listed') asked.current = asked.current || needsAnswer(run.plan) ? run.plan : null;
+  else if (run?.phase !== 'preparing') asked.current = null;
+  const plan = asked.current;
+  const question = useMemo(() => plan && planQuestion(plan, windows), [plan, windows]);
+  const results = useMemo(() => (run?.phase === 'ended' ? resultGroups(run, windows) : null), [run, windows]);
+  /** The part of an update that the page shows. */
+  const stage = question ? 'question' as const : run?.phase === 'listed' ? 'preparing' as const : run?.phase;
+  const showsApps = run?.phase !== 'failed' && !(results && view === 'list');
   /** The engine works on the save, or the look after it still runs. */
   const settling = !run && step !== null && !known && look?.apps.phase !== 'failed';
   // An update makes the last look old, so a run keeps nothing of it but the names and the icons.
-  const bare = progress !== null || settling;
+  const bare = progress !== null || results !== null || settling;
   /** Before the answer: the apps of the last look, and those that the engine has seen in this one. */
   const isComing = open && showsApps && !known && !bare && look?.apps.phase !== 'failed';
   const soFar = useAppsSoFar(NONE_NAMED, { all: false, bySight: true });
+  const programsHere = useProgramsHere();
+  /** On the first look, the app that came last. */
+  const newest = isComing && !soFar.from ? [...programsHere.keys()].pop() : undefined;
   const come = useMemo(() => (isComing ? {
     slots: soFar.slots,
+    newest: newest && `program:${newest}`,
     waits: new Set(soFar.items.filter((item) => item.look === 'wait').map(({ key }) => key)),
     rows: soFar.items.map(({ key, name, icon, part }): AppRow => ({ key, source: '', ref: '', name, icon, part, manual: false, update: { kind: 'none' } })),
-  } : null), [isComing, soFar]);
+  } : null), [isComing, soFar, newest]);
 
-  const isRanked = !!shown && (shown.updates.phase !== 'looking' || !!shown.updates.soFar);
   /** The apps, and behind them the programs that nobody knows more about. */
   const found = useMemo(() => (known?.programs.length ? [...known.rows, ...known.programs] : known?.rows), [known]);
-  const ordered = useKeptOrder(come?.rows ?? found ?? NO_ROWS, isRanked, open, isPartRow);
+  const ordered = useKeptOrder(come?.rows ?? found ?? NO_ROWS, known !== null, open, isPartRow);
   const rows = known ? ordered : NO_ROWS;
   const coming = come && { ...come, rows: ordered };
   const visible = useMemo(() => filterRows(rows, filter, query), [rows, filter, query]);
@@ -183,32 +230,35 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
     }));
   }, [shown, rows]);
   const mayUpdate = canUpdate && offers.size > 0 && !again && !held && !run;
-  // A new look can take away the update of an app that the person picked.
-  const picking = useMemo((): Picking | null => (picked && mayUpdate
-    ? { from: new Set(offers.keys()), picked: new Set([...picked].filter((key) => offers.has(key))) }
-    : null), [picked, mayUpdate, offers]);
+  // A new look can take away an app that the person picked, or its update.
+  const picking = useMemo(() => (picked && mayUpdate ? new Set(rows.filter((row) => mayPick(row) && picked.has(row.key)).map(({ key }) => key)) : null), [picked, mayUpdate, rows]);
+  const pickedOffers = useMemo(() => [...new Set(picking ? rows.filter(({ key }) => picking.has(key)).map(appKey) : [])].filter((key) => offers.has(key)), [picking, rows, offers]);
   const update = (keys: Iterable<string>) => {
     setPicked(null);
     setOpenKey(null);
+    setGotNoYes([]);
     void prepare([...keys].flatMap((key) => offers.get(key) ?? []));
   };
 
-  const runStates = useMemo(() => progress && statesOf(progress), [progress]);
-  const list = run?.phase === 'listed' ? planGroups(run.plan, windows) : run?.phase === 'ended' ? resultGroups(run) : null;
-  const next = run?.phase === 'ended' ? nextGroup(list!) : undefined;
+  const runStates = useMemo(() => (question ? statesBefore(question) : progress ? statesOf(progress) : results && statesAfter(results)), [question, progress, results]);
 
   const lastRows = useRef<AppRow[]>([]);
   if (rows.length > 0) lastRows.current = rows;
   const updating = progress !== null;
-  const bareRows = useMemo(() => (bare ? lastRows.current.filter((row) => row.change !== 'gone').map(withoutAnswers) : []), [bare]);
+  const [bareRows, rowsBefore] = useMemo(() => (bare ? [lastRows.current.filter((row) => row.change !== 'gone').map(withoutAnswers), lastRows.current] : [NO_ROWS, NO_ROWS]), [bare]);
   /** The apps that the person had in sight stay in sight, also when their answers are old. */
   const bareVisible = useMemo(() => {
-    const inFilter = new Set(filterRows(lastRows.current, filter, '').map(({ key }) => key));
+    // The results are about the whole update.
+    const inFilter = new Set(filterRows(rowsBefore, results ? 'all' : filter, '').map(({ key }) => key));
     return filterRows(bareRows.filter(({ key }) => inFilter.has(key)), 'all', query);
-  }, [bareRows, filter, query]);
-  const area = coming ? { rows: coming.rows, visible: coming.rows, groups: [] } : bare
+  }, [bareRows, rowsBefore, results, filter, query]);
+  const asks = question && lastRows.current.filter((row) => runStates!.has(appKey(row)));
+  const comingVisible = coming ? filterRows(coming.rows, 'all', query) : NO_ROWS;
+  const area = asks ? { rows: asks, visible: asks, groups: [] } : coming ? { rows: coming.rows, visible: comingVisible, groups: bareGroups(comingVisible, null) } : bare
     ? { rows: bareRows, visible: bareVisible, groups: bareGroups(bareVisible, runStates) }
     : { rows, visible, groups };
+  /** On the first look the search and the frame stand there before the first app, so that nothing moves when it comes. */
+  const hasTray = showsApps && (area.rows.length > 0 || isComing);
   /** The filters of the list. During a run they are those of the last look. */
   const lastCounts = useRef<Known['counts'] | null>(null);
   if (known) lastCounts.current = known.counts;
@@ -224,24 +274,27 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
     tell.current.onRestarts(null);
   }, [runningApps]);
   // Without a look, what the last one said about a restart still holds: a restart of the computer ends this app.
-  const restart = known && !updating ? restartLine(known) : undefined;
+  const restart = known && !updating ? restartOnDoor(known) : undefined;
   useEffect(() => { if (restart !== undefined) tell.current.onRestarts(restart); }, [restart]);
 
   /** Looks again when the person asks for it. The button goes away until the answer is there. */
   const checkNow = () => {
-    title.current?.focus({ preventScroll: true });
+    focusTitle();
     void lookAgain();
   };
 
   // Each part of a run has other buttons, so the focus goes to the title that says what happens now.
-  const phase = run?.phase;
-  const phaseBefore = useRef(phase);
+  const stageBefore = useRef(stage);
   useEffect(() => {
-    if (phaseBefore.current === phase) return;
-    phaseBefore.current = phase;
+    if (stageBefore.current === stage) return;
+    stageBefore.current = stage;
     setOpenKey(null);
-    if (open) title.current?.focus({ preventScroll: true });
-  }, [phase, open]);
+    if (open) focusTitle();
+  }, [stage, open, focusTitle]);
+
+  useEffect(() => {
+    if (run?.phase === 'ended') setGotNoYes(run.results.filter((app) => outcomeOf(app) === 'refused' && mayRepeat(app)).map(({ key }) => key));
+  }, [run]);
 
   /** Set by a run: what it did can leave the filter of the person without any app. */
   const hasRun = useRef(false);
@@ -261,90 +314,121 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
   /** Goes back to the apps. */
   const closeRun = () => {
-    if (run?.phase === 'listed' && isNews(run.plan)) void lookAgain();
+    if (plan && isNews(plan)) void lookAgain();
     close();
   };
 
-  const tryAgain = (keys: string[]) => { if (phase === 'ended') begins(); void repeat(keys); };
+  const tryAgain = (keys: string[]) => { begins(); void repeat(keys); };
+  const startNow = (only?: string[]) => { begins(); void start(only); };
+  // The press that chose the apps is enough when there is nothing to answer.
+  const startSoon = useRef(startNow);
+  startSoon.current = startNow;
+  const isReady = run?.phase === 'listed' && !plan;
+  useEffect(() => { if (isReady) startSoon.current(); }, [isReady]);
 
+  const act = (action: HeadingAction): Fact['act'] => ({
+    label: ACTIONS[action],
+    onPress: () => {
+      if (action === 'save') return onSave();
+      if (action === 'look') return checkNow();
+      setFilter(action === 'see_changes' ? 'changed' : 'all');
+      if (action === 'show_all') setQuery('');
+      // The pressed button goes away or changes its meaning.
+      focusTitle();
+    },
+  });
+  /** A button that goes away with its press, so the focus moves to the title. */
+  const then = (label: string, what: () => void): Fact['act'] => ({ label, onPress: () => { setFilter('all'); focusTitle(); what(); } });
+  /** Without a save, the button for it stands beside the one for the updates. */
+  const factOf = ({ sub, warns, action, keep }: Line): Fact | null => (sub ? { text: sub, warns, act: keep ? then(keep, () => void saveChanges()) : action && act(action) } : null);
+
+  const failed = !run && look?.apps.phase === 'failed' ? look.apps : null;
   const done = stepLine(step);
-  let heading: Heading;
+  const waiting = look?.apps.phase === 'scanning' && look.apps.waiting ? look.apps.waiting : held ? {} : null;
+  /** The person looks at all apps, and not at one group of them. */
+  const looksAtAll = filter === 'all' && !query.trim();
+
+  let title: string;
+  let line: Fact | null;
   if (run) {
-    heading = runHeading(run, windows);
+    const heading = question ?? runHeading(run, windows);
+    const { problem } = run.phase === 'failed' || run.phase === 'ended' ? run : { problem: undefined };
+    title = heading.title;
+    line = problem ? { text: asLine([problem.installer ? installerLine(problem.installer, now, 'was') : problem.message, heading.sub].filter(Boolean).map((part) => part!.replace(/\.$/, '')).join('. ')), warns: true } : heading.sub ? { text: asLine(heading.sub) } : null;
   } else if (picking) {
-    heading = { title: picking.picked.size ? `${formatCount(picking.picked.size, 'app')} picked` : 'Pick some apps', sub: 'Click the apps to update' };
+    title = picking.size ? `${formatCount(picking.size, 'app')} picked` : 'Pick some apps';
+    line = { text: pickedLine(picking.size, pickedOffers.length) };
   } else if (step?.phase === 'working') {
-    heading = { title: workingTitle(step.what) };
-  } else if (look?.apps.phase === 'failed') {
-    heading = { title: 'Your apps could not be read', sub: look.apps.installer ? installerLine(look.apps.installer, now) : look.apps.message };
-  } else if (known && (!again || filter !== 'all' || query.trim())) {
-    heading = headingFor(known, { filter, query, now, windows, list: view === 'list' ? { ticks: mayUpdate && offers.size > 1 } : undefined });
+    title = workingTitle(step.what);
+    line = null;
+  } else if (failed) {
+    title = 'Endstate could not read your apps';
+    line = { text: asLine(`${(failed.installer ? installerLine(failed.installer, now) : failed.message).replace(/\.$/, '')}. Nothing on this computer has changed`) };
+  } else if (known) {
+    const heading = headingFor(known, { filter, query, now, windows, list: view === 'list' ? { ticks: mayUpdate && offers.size > 1 } : undefined });
+    title = !again ? heading.title : waiting ? WAITING_TITLE : 'Checking again';
     // The list has "All" beside its other groups already.
-    if (view === 'list' && heading.action === 'show_all' && !query.trim()) heading = { ...heading, action: undefined };
-    // What the person just did comes first. After an "Undo" the changes stand there again and say it.
-    if (done && step?.phase === 'saved' && filter === 'all' && !query.trim()) heading = { ...heading, sub: done.text, action: undefined, keep: undefined };
+    const isDoubled = view === 'list' && heading.action === 'show_all' && !query.trim();
+    line = again && looksAtAll ? { text: waiting ? waitsFor(waiting, lastRows.current, now) : seenBefore(shown!.at, now) } : factOf(isDoubled ? { ...heading, action: undefined } : heading);
   } else {
-    const waiting = look?.apps.phase === 'scanning' && look.apps.waiting ? look.apps.waiting : held && {};
-    heading = {
-      title: again || settling ? 'Checking again' : 'Finding your apps',
-      sub: done ? done.text : isComing ? undefined : waiting ? waitingLine(waiting, lastRows.current, now) : again ? seenBefore(shown!.at, now) : undefined,
-    };
+    title = waiting ? WAITING_TITLE : settling ? 'Checking again' : 'Finding your apps';
+    line = waiting ? { text: waitsFor(waiting, lastRows.current, now) }
+      : !coming ? null
+        // Names that go by are not for a screen reader.
+        : newest ? { text: <span aria-live="off">{newest}</span> } : { text: soFar.from ? seenBefore(soFar.from, now) : 'Asking the package managers' };
   }
-  /** What Endstate does while no app of this look is there. */
-  const comes = coming && (look?.apps.phase === 'scanning' && look.apps.waiting ? waitingLine(look.apps.waiting, lastRows.current, now)
-    : held ? waitingLine({}, lastRows.current, now)
-      : soFar.from ? seenBefore(soFar.from, now) : 'Asking the package managers');
 
-  const act = (action: HeadingAction) => {
-    if (action === 'save') return onSave();
-    setFilter(action === 'see_changes' ? 'changed' : 'all');
-    // The pressed button goes away or changes its meaning.
-    title.current?.focus({ preventScroll: true });
-  };
-
-  /** Does what a button of the heading says. The button goes away, so the focus moves to the title. */
-  const then = (what: () => void) => {
-    setFilter('all');
-    title.current?.focus({ preventScroll: true });
-    what();
-  };
+  const askAgain = mayUpdate ? gotNoYes.filter((key) => offers.has(key)) : [];
+  /** The update that was cut off, until the person hides the line. */
+  const cutOff = known?.cutOff && known.cutOff !== hidden && !isHidden(known.cutOff) ? known.cutOff : null;
+  /** The line says it below. It comes before the apps that got no yes, because nothing has the changes of this computer. */
+  const saveFailed = known?.keeping?.notSaved && !known.installer && !known.waiting;
+  // One line has the most important fact: what the person just did, then what went wrong.
+  const wentWrong = stepProblem(step, now);
+  if (!run && !picking) {
+    if (wentWrong) line = { text: asLine(wentWrong), warns: true, act: step?.phase === 'failed' && step.what === 'save' ? then('Try again', () => void saveChanges()) : then('Hide', clear) };
+    else if (done && looksAtAll && !failed) line = { text: done.text, act: done.undo && then('Undo', () => void undo(done.undo!)) };
+    else if (cutOff && looksAtAll && !again) line = { text: cutOffLine(cutOff), warns: true, act: { label: 'Hide', onPress: () => { hide(cutOff); setHidden(cutOff); focusTitle(); } } };
+    else if (known && looksAtAll && !again && askAgain.length > 0 && !saveFailed) line = { text: `${formatCount(askAgain.length, 'app')} did not get your yes`, warns: true, act: { label: 'Ask again', onPress: () => update(askAgain) } };
+    else if (known && looksAtAll && !again && !known.waiting) {
+      const problem = notReadLine(known, now);
+      if (problem) line = factOf(busy ? { ...problem, action: undefined } : problem);
+    }
+  }
 
   const openApp = useCallback((key: string) => setOpenKey(key), []);
   const pick = useCallback((key: string) => setPicked((before) => {
-    const row = lastRows.current.find((row) => row.key === key);
     const after = new Set(before);
-    if (row && !after.delete(appKey(row))) after.add(appKey(row));
+    if (!after.delete(key)) after.add(key);
     return after;
   }), []);
+  const rowOf = useCallback<RowOf>((app) => lastRows.current.find((row) => appKey(row) === app.key), []);
   const card = area.rows.find((row) => row.key === openKey);
   const tileOf = (key: string) => Array.from(root.current?.querySelectorAll<HTMLElement>('[data-app]') ?? []).find((tile) => tile.dataset.app === key) ?? null;
   // A new look can take away the app of the open card. The card then has nowhere to give the focus back to.
   useEffect(() => {
     if (openKey === null || card) return;
     setOpenKey(null);
-    title.current?.focus({ preventScroll: true });
-  }, [openKey, card]);
+    focusTitle();
+  }, [openKey, card, focusTitle]);
 
-  const problem = stepProblem(step, now) ?? (run
-    ? run.phase === 'failed' || run.phase === 'ended' ? run.problem && (run.problem.installer ? installerLine(run.problem.installer, now, 'was') : run.problem.message) : null
-    : known && !again ? notReadLine(known, now, heading.asks) : null);
-  const cutOff = known?.cutOff && !run && known.cutOff !== hidden && !isHidden(known.cutOff) ? known.cutOff : null;
-  // The list is there before the apps are, so "Saved 2 changes" does not stand alone while the look goes on.
   const onlyHere = onlyHereLine((look?.kept ?? shown?.kept)?.list, now);
-  const showsOnlyHere = !!onlyHere && (!run || (run.phase === 'ended' && !wantsSave(run))) && !picking && step?.phase !== 'working' && heading.action !== 'save';
   const notLookedAt = known && notLookedAtLine(known);
-  const leftOut = known && mayUpdate ? leftOutOf(known) : [];
   const stillLooks = known && !again && !bare ? stillLooksLine(known) : null;
   /** More than one app can be updated, so a person can pick some of them. */
   const picks = mayUpdate && offers.size > 1;
-  const startPicking = () => { setPicked(new Set()); title.current?.focus({ preventScroll: true }); };
-  const stopPicking = () => { setPicked(null); title.current?.focus({ preventScroll: true }); };
+  const startPicking = () => { setPicked(new Set()); focusTitle(); };
+  const stopPicking = () => { setPicked(null); focusTitle(); };
+  /** What "Pick all" would add: the apps that the filter and the search show. */
+  const others = picking ? visible.filter((row) => mayPick(row) && !picking.has(row.key)) : NO_ROWS;
+  // The button goes away with its press, so the focus moves to the title.
+  const pickAll = () => { setPicked(new Set([...picking!, ...others.map(({ key }) => key)])); focusTitle(); };
   /** All apps stand there, and nothing goes on with them. */
   const rests = known !== null && !run && !picking && !bare && !again && view === 'icons';
-  /** The button for it stands beside the one for the updates. */
-  const mayEnd = rests && !mayUpdate && !busy && known.counts.updates === 0;
-  const savesFirst = (rests && mayUpdate || mayEnd) && heading.action === 'save';
-  const checkAgain = <Button variant="link" size="inline" className="font-medium text-manage" onClick={checkNow}>Check again</Button>;
+  /** Nothing here waits for the person. */
+  const mayEnd = rests && !busy && known.updates === 'answered' && known.unasked.length === 0 && known.counts.updates + known.counts.restart + known.counts.cannotStart === 0;
+  const isFirst = known?.save === 'none';
+  const hasSaveFor = known?.save === 'compared' && (!saveSwitch || !!known.keeping);
 
   // An "Undo" of before does not fit any more when the person comes back from the history.
   useEffect(() => { if (history) clear(); }, [history, clear]);
@@ -362,165 +446,103 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
   return (
     <div ref={root} onKeyDown={onKeyDown} data-testid="manage-screen" className="tone-manage flex h-full flex-col">
-      <Column top>
-        <div aria-live="polite" className="flex min-h-[77px] w-full flex-col items-center text-center lg:min-h-[92px]">
-          <h1 ref={title} tabIndex={-1} className="max-w-full break-words text-[34px] font-semibold leading-tight tracking-[-0.032em] tabular-nums outline-none lg:text-[46px]">
-            {heading.title}
-          </h1>
-          {(heading.due || heading.sub || (heading.action && !savesFirst) || bare) && (
-            <div className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[15px] text-muted-foreground lg:text-[17px]">
-              {(bare || (busy && known && !stillLooks)) && <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-manage motion-reduce:hidden" aria-hidden="true" />}
-              {(heading.due || heading.sub) && <p className="min-w-0 break-words">{asLine([heading.due, heading.sub].filter(Boolean).join('. '))}</p>}
-              {done?.undo && heading.sub === done.text && <Pill onClick={() => then(() => void undo(done.undo!))} className={HEAD_PILL}>Undo</Pill>}
-              {heading.keep && <Pill onClick={() => then(() => void saveChanges())} className={HEAD_PILL}>{heading.keep}</Pill>}
-              {heading.action && !savesFirst && (
-                <Pill onClick={() => act(heading.action!)} className={HEAD_PILL}>
-                  {ACTIONS[heading.action]}
-                </Pill>
-              )}
-            </div>
-          )}
+      <Column top={!failed && !question && stage !== 'failed'} tight={!!question || !!results} page={failed || stage === 'failed' ? 'nothing' : question ? 'question' : 'apps'}>
+        <div aria-live="polite">
+          <StepHeading step={stage ?? (picking ? 'pick' : failed ? 'nothing' : known && !again ? 'board' : 'looking')} sub={line ? <FactLine {...line} text={typeof line.text === 'string' ? withoutStop(line.text) : line.text} /> : ''}>{title}</StepHeading>
         </div>
 
-        {showsOnlyHere && <OnlyHere line={onlyHere} onSave={onSave} className="mt-1.5 max-w-full break-words text-center text-sm text-muted-foreground" />}
+        {failed && <div className="mt-7 flex justify-center"><GoButton onClick={checkNow}>Try again</GoButton></div>}
 
-        {problem && (
-          <div role="status" data-testid="manage-problem" className="mx-auto mt-1.5 flex w-fit max-w-full items-start gap-2 text-sm lg:mt-2">
-            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-            <p className="min-w-0 break-words">{problem} {!run && !busy && known?.updates !== 'unsupported' && checkAgain}</p>
-          </div>
-        )}
-
-        {cutOff && (
-          <div role="status" data-testid="manage-cut-off" className="mx-auto mt-1.5 flex w-fit max-w-full items-start gap-2 text-sm lg:mt-2">
-            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-            <p className="min-w-0 break-words">
-              {cutOffLine(cutOff)}{' '}
-              <Button
-                variant="link"
-                size="inline"
-                aria-label="Hide this message"
-                className="font-medium text-manage"
-                onClick={() => { hide(cutOff); setHidden(cutOff); title.current?.focus({ preventScroll: true }); }}
-              >
-                Hide
-              </Button>
-            </p>
-          </div>
-        )}
-
-        {!run && look?.apps.phase === 'failed' && <div className="mt-5 flex justify-center"><GoButton onClick={checkNow}>Try again</GoButton></div>}
-
-        {list && list.length > 0 && (
-          <div data-tray className="mt-3 lg:mt-4">
-            <RunList
-              name={run?.phase === 'ended' ? 'Results' : 'What will happen'}
-              groups={list}
-              rowOf={(app) => lastRows.current.find((row) => appKey(row) === app.key)}
-              onRepeat={tryAgain}
-              main={next}
-            />
-          </div>
-        )}
-
-        {comes && (
-          <p data-testid="manage-look" className="mt-3 flex h-10 items-center justify-center gap-2.5 text-center text-[15px] text-muted-foreground lg:mt-5">
-            <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-manage motion-reduce:hidden" aria-hidden="true" />
-            <span aria-live="polite">{comes}</span>
-          </p>
-        )}
-
-        {showsApps && !coming && area.rows.length > 0 && (
+        {(hasTray && !question || (results && area.rows.length > 0)) && (
           <Tools search={query} onSearch={setQuery} view={view} onView={setView}>
-            {view === 'list' && lastCounts.current && (known || bare) ? <Chips filter={filter} counts={bare && filter !== 'unchecked' ? { ...lastCounts.current, unchecked: 0 } : lastCounts.current} onChoose={setFilter} /> : <span className="flex-1" />}
+            {view === 'list' && lastCounts.current && (known || bare) && !results ? <Chips filter={filter} unchecked={uncheckedWords(known?.rows ?? lastRows.current)} counts={bare && filter !== 'unchecked' ? { ...lastCounts.current, unchecked: 0 } : lastCounts.current} onChoose={setFilter} /> : <span className="flex-1" />}
             {view === 'icons' && picks && (
-              <Pill aria-pressed={!!picking} onClick={picking ? stopPicking : startPicking} className={cn('h-10 shrink-0 border-foreground/15 px-4 text-[14px] font-medium text-foreground hover:bg-foreground/[0.07]', picking && 'border-manage bg-manage/[0.16]')}>
+              <Pill aria-pressed={!!picking} onClick={picking ? stopPicking : startPicking} className={cn('h-10 shrink-0 border-foreground/15 bg-card px-[18px] text-[14px] font-semibold text-foreground hover:bg-foreground/[0.07]', picking && 'border-tone bg-tone/[0.16]')}>
                 Pick several
               </Pill>
             )}
           </Tools>
         )}
 
-        {/* One tray from the look to the answer, so that every app keeps its tile. */}
-        {showsApps && area.rows.length > 0 && (
+        {results && view === 'list' && (
           <div data-tray className="mt-2.5 lg:mt-3">
-            {coming || view === 'icons'
-              ? <AppIcons rows={area.rows} shown={area.visible} openKey={card?.key ?? null} onOpen={picking ? pick : openApp} picking={picking} run={runStates} coming={coming ?? undefined} />
+            <RunList name="Results" groups={inSearch(results, query)} rowOf={rowOf} onRepeat={tryAgain} />
+          </div>
+        )}
+
+        {/* One tray from the look to the results, so that every app keeps its tile. */}
+        {hasTray && (
+          <div data-tray className={question ? 'mt-4 lg:mt-6' : 'mt-2.5 lg:mt-3'}>
+            {view === 'icons' || question
+              ? <AppIcons narrow={!!question} follow={progress ? area.rows.find((row) => appKey(row) === progress.current)?.key : undefined} rows={area.rows} shown={area.visible} openKey={card?.key ?? null} onOpen={picking ? pick : openApp} picking={picking} run={runStates} coming={coming ?? undefined} unasked={!!known && saysNothing(known)} />
               : area.groups.length > 0 && (
                 <AppList
                   groups={area.groups}
                   openKey={card?.key ?? null}
                   onOpen={picking ? pick : openApp}
                   onPick={picks && !picking ? (key) => { startPicking(); pick(key); } : undefined}
-                  onUpdateAll={mayUpdate && !picking && !query.trim() ? () => update(offers.keys()) : undefined}
+                  onUpdateAll={mayUpdate && !query.trim() ? () => update(offers.keys()) : undefined}
                   picking={picking}
                   run={runStates}
+                  coming={coming ?? undefined}
                 />
               )}
           </div>
         )}
 
-        {/* What stands below the apps has one height in each state, so that no app moves when a button comes or goes. */}
-        <div className={cn('flow-root', showsApps && (view === 'icons' || picking || bare) && 'min-h-[126px] lg:min-h-[148px]')}>
-          {/* The list has a number at each group already. */}
-          {showsApps && view === 'icons' && !coming && area.rows.length > 0 && (known && !bare ? <Numbers known={known} filter={filter} onChoose={setFilter} /> : <div className={NUMBERS} />)}
+        {/* The list has a number at each group already. */}
+        {hasTray && (view === 'icons' || question) && (runStates
+          ? <RunCounts states={runStates} stage={question ? 'question' : results ? 'ended' : 'running'} windows={windows} />
+          : known && !bare ? <Numbers known={known} filter={filter} onChoose={(id) => { setFilter(id); if (id === 'by_hand') setView('list'); }} />
+          : <Legend keep label="How many" entries={newest ? [{ id: 'found', count: area.rows.length, label: 'found', mark: 'solid', fixed: true }] : []} chosen={null} onChoose={() => {}} />)}
 
-          {picking && (
-            <PickFoot
-              count={offers.size}
-              picked={picking.picked.size}
-              onUpdate={() => update(picking.picked)}
-              // The button goes away with its press, so the focus moves to the title.
-              onPick={() => { setPicked(new Set(offers.keys())); title.current?.focus({ preventScroll: true }); }}
-              onCancel={stopPicking}
-            />
-          )}
-          {rests && mayUpdate && <UpdateFoot count={offers.size} onUpdate={() => update(offers.keys())} onSave={savesFirst ? onSave : undefined} />}
-          {mayEnd && (heading.asks ? <AskFoot onAsk={checkNow} /> : <DoneFoot onDone={onBack} onSave={savesFirst ? onSave : undefined} />)}
-          {known && !run && !picking && view === 'icons' && !(rests && mayUpdate) && !mayEnd && <div className="mt-3 h-11 lg:mt-4 lg:h-12" />}
-          {view === 'icons' && leftOut.length > 0 && <LeftOutLine groups={leftOut} />}
-          {run && (
-            <RunFoot
-              apps={lastRows.current}
-              run={run}
-              windows={windows}
-              now={now}
-              onStart={() => { begins(); void start(); }}
-              onAgain={() => void prepare(run.chosen)}
-              onStop={() => { void stop(); title.current?.focus({ preventScroll: true }); }}
-              onSave={onSave}
-              onClose={closeRun}
-              repeat={next?.repeat ? { label: next.repeat, onPress: () => tryAgain(next.apps.map(({ app }) => app.key)) } : undefined}
-            />
-          )}
+        {picking && (
+          <StepButtons low={<>{view === 'icons' && picking.size > 0 && others.length > 0 && <LowButton onClick={pickAll}>Pick all</LowButton>}<LowButton onClick={stopPicking}>Cancel</LowButton></>}>
+            {picking.size > 0
+              ? <GoButton disabled={pickedOffers.length === 0} onClick={() => update(pickedOffers)}>{pickedOffers.length > 0 ? `Update ${pickedOffers.length}` : 'Update'}</GoButton>
+              : <SideButton onClick={pickAll}>Pick all</SideButton>}
+          </StepButtons>
+        )}
+        {question && <BeforeUpdate question={question} rowOf={rowOf} working={run?.phase === 'preparing'} onStart={startNow} onLookAgain={() => void repeat([])} onCancel={closeRun} />}
+        {progress && <DuringUpdate progress={progress} windows={windows} now={now} apps={lastRows.current} onStop={() => { void stop(); focusTitle(); }} />}
+        {results && <AfterUpdate groups={results} isList={view === 'list'} rowOf={rowOf} onRepeat={tryAgain} onSave={wantsSave(run!) ? onSave : undefined} onDone={closeRun} />}
+        {run?.phase === 'failed' && (
+          <StepButtons>
+            <GoButton onClick={() => void prepare(run.chosen)}>Try again</GoButton>
+            <SideButton onClick={closeRun}>Back to your apps</SideButton>
+          </StepButtons>
+        )}
 
-          {known && !run && !picking && (view === 'icons' || stillLooks || notLookedAt) && (
-            <div className="mt-2.5 flex flex-col items-center gap-2 text-sm lg:mt-3">
-              <div className="flex min-h-6 flex-wrap items-center justify-center gap-x-8 gap-y-2">
-                {stillLooks && (
-                  <p role="status" data-testid="manage-still-looks" className="flex items-center gap-2 text-muted-foreground">
-                    <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-manage motion-reduce:hidden" aria-hidden="true" />
+        {/* The lower edge of the buttons covers what stands after them. */}
+        {known && !run && !picking && notLookedAt && <p data-testid="manage-not-looked-at" className="mx-auto mt-2 max-w-[720px] text-center text-[13px] text-muted-foreground">{asLine(notLookedAt)}</p>}
+        {known && !run && !picking && (view === 'icons' || stillLooks) && (
+          <StepButtons
+            low={
+              <>
+                {view === 'icons' && !known.waiting && (saveSwitch || dailyCheck) && <DailyPanel save={saveSwitch} check={dailyCheck} hasSave={hasSaveFor} isFirst={isFirst} onlyHere={onlyHere} windows={windows} onSave={onSave} />}
+                {stillLooks ? (
+                  <p role="status" data-testid="manage-still-looks" className="flex items-center gap-2 px-3.5 text-[14px] text-muted-foreground">
+                    <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-tone motion-reduce:hidden" aria-hidden="true" />
                     {stillLooks}
                   </p>
+                ) : !busy && (
+                  <p className="px-3.5 text-[14px] text-muted-foreground">
+                    {known.checkedAt && `Checked at ${clock(known.checkedAt, now)}. `}
+                    {/* The line below the title has the same button when something did not answer. */}
+                    {line?.act?.label !== ACTIONS.look && <Button variant="link" size="inline" className="font-medium text-foreground/85" onClick={checkNow}>Check again</Button>}
+                  </p>
                 )}
-                {view === 'icons' && !busy && (known.checkedAt || !problem) && (
-                  <p className="text-muted-foreground">{known.checkedAt && `Checked at ${clock(known.checkedAt, now)}. `}{!problem && !heading.asks && checkAgain}</p>
-                )}
-                {view === 'icons' && saveSwitch && known.save !== 'none' && <DailyPanel {...saveSwitch} hasSave={known.save === 'compared' && !!known.keeping} onlyHere={onlyHere} onSave={onSave} />}
-                {view === 'icons' && !saveSwitch && dailyCheck && save && (dailyCheck.on || known.save !== 'unreadable') && (
-                  <div className="flex items-center gap-2.5">
-                    <label htmlFor="manage-daily-check">{DAILY_CHECK_SWITCH}</label>
-                    <Switch id="manage-daily-check" checked={dailyCheck.on} disabled={dailyCheck.busy} onCheckedChange={dailyCheck.onChange} />
-                  </div>
-                )}
-              </div>
-              {notLookedAt && <p data-testid="manage-not-looked-at" className="max-w-[720px] text-center text-[13px] text-muted-foreground">{asLine(notLookedAt)}</p>}
-            </div>
-          )}
-        </div>
+              </>
+            }
+          >
+            {rests && mayUpdate && <GoButton onClick={() => update(offers.keys())}>Update {formatCount(offers.size, 'app')}</GoButton>}
+            {mayEnd && <GoButton onClick={onBack}>Done</GoButton>}
+            {rests && isFirst && <SideButton onClick={onSave}>Save this computer</SideButton>}
+          </StepButtons>
+        )}
       </Column>
 
-      {card && bare && <RunCard row={card} note={runStates ? undefined : 'Endstate looks at this app again'} state={runStates?.get(appKey(card))} anchor={() => tileOf(card.key)} onClose={() => setOpenKey(null)} />}
+      {card && bare && <RunCard row={card} note={results ? noteAfter(results, appKey(card)) : runStates ? undefined : 'Endstate looks at this app again'} state={runStates?.get(appKey(card))} anchor={() => tileOf(card.key)} onClose={() => setOpenKey(null)} />}
       {card && known && !bare && (
         <AppCard
           row={card}
@@ -536,13 +558,13 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 }
 
 /** The groups of the list. */
-function Chips({ filter, counts, onChoose }: { filter: Filter; counts: Known['counts']; onChoose: (filter: Filter) => void }) {
+function Chips({ filter, counts, unchecked, onChoose }: { filter: Filter; counts: Known['counts']; /** What was not checked of the apps in that group. */ unchecked: string; onChoose: (filter: Filter) => void }) {
   const chips: Array<[Filter, string]> = [
     ['all', 'All'], ['updates', 'Updates'], ['changed', 'Changed'], ['apps', 'Apps'], ['by_hand', BY_HAND],
-    ...(counts.unchecked > 0 ? [['unchecked', 'Not checked'] as [Filter, string]] : []),
+    ...(counts.unchecked > 0 ? [['unchecked', startsBig(unchecked)] as [Filter, string]] : []),
   ];
   return (
-    <div role="group" aria-label="Show" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-1 lg:gap-1.5">
+    <div role="group" aria-label="Show" className="flex min-w-0 flex-1 flex-wrap items-center gap-1 p-1 lg:gap-1.5">
       {chips.map(([id, name]) => {
         const on = filter === id;
         return (
@@ -560,41 +582,26 @@ function Chips({ filter, counts, onChoose }: { filter: Filter; counts: Known['co
   );
 }
 
-/** One row, also when it is wider than the apps. */
-const NUMBERS = 'mx-auto mt-2 flex min-h-7 flex-wrap justify-center gap-x-1 lg:relative lg:left-1/2 lg:mx-0 lg:mt-3 lg:min-h-8 lg:w-max lg:max-w-[calc(100vw-48px)] lg:-translate-x-1/2';
+/** Nobody looked for updates, so there is nothing to tell the apps apart by. */
+const saysNothing = ({ updates, nobodyAnswered }: Known) => updates === 'failed' || nobodyAnswered;
 
-/** What each mark means and how many apps have it. A press shows only these apps. */
-function Numbers({ known: { counts, restartsUnsure }, filter, onChoose }: { known: Known; filter: Filter; onChoose: (filter: Filter) => void }) {
-  const dot = 'h-3 w-3 shrink-0';
-  const keys: Array<[Filter, number, string, ReactNode]> = [
-    ['updates', counts.updates, 'can be updated', <span className={cn(dot, 'rounded-full bg-manage')} />],
-    ['restart', counts.restart, restartsUnsure ? 'may need a restart' : counts.restart === 1 ? 'needs a restart' : 'need a restart', <RotateCw className="h-3.5 w-3.5 text-manage" strokeWidth={2.6} />],
-    ['cannot_start', counts.cannotStart, 'cannot be updated now', <ArrowUp className="h-3.5 w-3.5 rounded-full border border-manage text-manage" strokeWidth={2.6} />],
-    ['changed', counts.changed, 'changed', <span className={cn(dot, 'rounded-[4px] border-2 border-manage')} />],
-    ['held', counts.held, counts.held === 1 ? 'stays on its version' : 'stay on their version', <span className={cn(dot, 'rounded-full border-2 border-manage')} />],
-    ['same', counts.same, counts.same === 1 ? 'as you saved it' : 'as you saved them', <span className={cn(dot, 'rounded-[4px] bg-manage')} />],
-    ['by_hand', counts.byHand, BY_HAND_COUNT, <span className={cn(dot, 'rounded-[4px] border-2 border-dashed border-muted-foreground')} />],
-    ['unchecked', counts.unchecked, 'not checked', <CircleHelp className="h-3.5 w-3.5 text-muted-foreground" />],
+/** How many apps have each state. A press shows only these apps. */
+function Numbers({ known, filter, onChoose }: { known: Known; filter: Filter; onChoose: (filter: Filter) => void }) {
+  const { counts, restartsUnsure, unasked, save } = known;
+  /** Some did not answer, so it matters which apps have an answer. */
+  const isPartly = unasked.length > 0 && counts.updates === 0;
+  const all: Array<LegendEntry & { id: Filter }> = [
+    { id: 'updates', count: counts.updates, label: 'can be updated', mark: 'done' },
+    { id: 'restart', count: counts.restart, label: restartsUnsure ? 'may need a restart' : counts.restart === 1 ? 'needs a restart' : 'need a restart', mark: 'restart' },
+    { id: 'cannot_start', count: counts.cannotStart, label: 'cannot be updated now', mark: 'blocked' },
+    { id: 'changed', count: counts.changed, label: 'changed', mark: 'ring' },
+    { id: 'held', count: counts.held, label: counts.held === 1 ? 'stays on its version' : 'stay on their version', mark: 'kept' },
+    { id: 'same', count: isPartly ? 0 : counts.same, label: counts.same === 1 ? 'as you saved it' : 'as you saved them', mark: 'solid' },
+    { id: 'none', count: isPartly ? counts.none : 0, label: 'no update found', mark: 'solid' },
+    { id: 'here', count: save !== 'compared' && !isPartly ? counts.here : 0, label: 'on this computer', mark: 'solid' },
+    { id: 'by_hand', count: counts.byHand, label: BY_HAND_COUNT, mark: 'dashed' },
+    { id: 'unchecked', count: counts.unchecked, label: uncheckedWords(known.rows), mark: 'unknown' },
   ];
-  const some = keys.filter(([, count]) => count > 0);
-  if (some.length === 0) return <div className={NUMBERS} />;
-  return (
-    <div role="group" aria-label="How many" className={NUMBERS}>
-      {some.map(([id, count, text, mark]) => {
-        const on = filter === id;
-        const inside = (
-          <>
-            <span aria-hidden="true" className="flex">{mark}</span>
-            <span><b className="mr-0.5 font-semibold tabular-nums text-foreground">{count}</b> {text}</span>
-          </>
-        );
-        const shape = 'flex h-7 items-center gap-2 rounded-full px-2 text-[13px] text-muted-foreground lg:h-8 lg:px-2.5 lg:text-[15px]';
-        return (
-          <FilterChip key={id} pressed={on} onClick={() => onChoose(on ? 'all' : id)} className={cn(shape, on ? 'bg-manage/[0.18] text-foreground' : 'hover:bg-foreground/[0.07] hover:text-foreground', FOCUS)}>
-            {inside}
-          </FilterChip>
-        );
-      })}
-    </div>
-  );
+  if (saysNothing(known) || known.waiting) return null;
+  return <Legend keep label="How many" entries={all.filter(({ count }) => count! > 0)} chosen={filter} onChoose={(id) => onChoose((id ?? 'all') as Filter)} />;
 }

@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, LoaderCircle, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { BoardItem, Look } from '../board/item';
 import { Lifted } from '../board/lifted';
 import { ARRIVES, SideButton, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
+import { WorkCard } from '../board/work-card';
+import { clock } from '@/lib/manage-model';
 import { spokenNames } from './rows';
 
 export type RunState = 'waiting' | 'busy' | 'done' | 'failed' | 'skipped';
@@ -19,6 +21,12 @@ export interface RunRow {
   state: RunState;
   /** What happens to it now, how it ended, or why it failed. */
   word?: string;
+  /** When the engine began with it. */
+  since?: number;
+  /** The computer had it when the run came to it. */
+  wasHere?: boolean;
+  /** Its installer can show a window that waits for the person. */
+  hasWindow?: boolean;
   /** A larger number for what the engine said of later. */
   at?: number;
 }
@@ -35,15 +43,17 @@ const LOOKS: Record<RunState, { look: Look; words: string }> = {
 export const runItem = ({ key, name, icon, also, state }: RunRow): BoardItem => ({ key, name, icon, look: LOOKS[state].look, spoken: `${spokenNames({ name, also })}, ${LOOKS[state].words}` });
 export const isFinished = ({ state }: RunRow): boolean => state !== 'waiting' && state !== 'busy';
 
-const SLOW_AFTER_MS = 30_000;
-/** The engine gives no progress of a download, so a long install looks like one that stopped. */
-function SlowNote() {
-  const [isSlow, setSlow] = useState(false);
+const SLOW_AFTER_MS = 5 * 60_000;
+/** The engine gives no progress of a download, so a long install looks like one that stopped. The card then says since when it goes on. */
+function WhatHappens({ row: { word, since, hasWindow } }: { row: RunRow }) {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = globalThis.setTimeout(() => setSlow(true), SLOW_AFTER_MS);
+    if (since === undefined) return;
+    const timer = globalThis.setTimeout(() => setNow(Date.now()), Math.max(0, since + SLOW_AFTER_MS - Date.now()));
     return () => globalThis.clearTimeout(timer);
-  }, []);
-  return isSlow ? <span className={cn('block text-[13.5px] text-muted-foreground', ARRIVES)}>This can take several minutes. Answer if your computer asks for permission.</span> : null;
+  }, [since]);
+  if (since === undefined || now - since < SLOW_AFTER_MS) return word;
+  return `Still installing, since ${clock(new Date(since).toISOString(), new Date(now))}. ${hasWindow ? 'If its installer shows a window, answer it there' : 'A large app can take long'}`;
 }
 
 /** How the app ended, in the place of its picture, which is on its way back to the board. */
@@ -51,7 +61,7 @@ function Ended({ isGood }: { isGood: boolean }) {
   const Icon = isGood ? Check : X;
   return (
     <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center">
-      <span className={cn('flex h-7 w-7 animate-tick items-center justify-center rounded-full motion-reduce:animate-none', isGood ? 'bg-tone-solid text-white' : 'bg-warning text-black')}><Icon className="h-[18px] w-[18px]" strokeWidth={3} /></span>
+      <span className={cn('flex h-7 w-7 animate-tick items-center justify-center rounded-full motion-reduce:animate-none', isGood ? 'bg-tone-solid text-white' : 'bg-warning text-background')}><Icon className="h-[18px] w-[18px]" strokeWidth={3} /></span>
     </span>
   );
 }
@@ -60,16 +70,13 @@ function Ended({ isGood }: { isGood: boolean }) {
 export function NowCard({ busy: atWork, last, text = 'Working' }: { busy?: RunRow; last?: RunRow; text?: string }) {
   const app = atWork ?? last;
   return (
-    <div role="status" className={cn('mx-auto mt-3 flex min-h-[66px] w-full max-w-[420px] items-center gap-3.5 rounded-2xl border border-border bg-card px-3.5 py-2 lg:mt-5', ARRIVES)}>
-      {app && <span className="relative z-20 h-11 w-11 shrink-0">{atWork ? <Lifted key={atWork.key} app={atWork} size={44} /> : <Ended key={app.key} isGood={app.state === 'done'} />}</span>}
-      {/* Another app, or another word about it, comes as something new. */}
-      <span key={app ? `${app.key} ${app.state}` : text} className={cn('min-w-0 flex-1 break-words leading-snug', ARRIVES)}>
-        {app && <span className="block text-[15px] font-semibold">{app.name}</span>}
-        <span className="block text-[13.5px] text-muted-foreground">{app?.word ?? text}</span>
-        {atWork && <SlowNote key={atWork.key} />}
-      </span>
-      <LoaderCircle className="h-5 w-5 shrink-0 animate-spin text-tone motion-reduce:animate-none" aria-hidden="true" />
-    </div>
+    <WorkCard
+      picture={app && (atWork ? <Lifted key={atWork.key} app={atWork} size={44} /> : <Ended key={app.key} isGood={app.state === 'done'} />)}
+      name={app?.name}
+      says={atWork?.word ? <WhatHappens key={atWork.key} row={atWork} /> : app?.word ?? text}
+      // Another app, or another word about it, comes as something new.
+      turn={app ? `${app.key} ${app.state}` : text}
+    />
   );
 }
 

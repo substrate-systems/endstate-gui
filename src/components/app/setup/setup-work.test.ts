@@ -4,7 +4,7 @@ import { contentsOf } from '@/lib/save-contents';
 import type { ProfileInspectionData } from '@/types';
 import { lookingWork } from './setup-work';
 
-const SAVED = 168;
+const SAVED = 160;
 const names = Array.from({ length: SAVED }, (_, i) => `Program ${i + 1}`);
 const only = ['Colour Panel', 'Key Map', 'Shell Look'];
 /** A save with many apps, and with settings of three apps that it does not have. The last row is no app. */

@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Pill } from '@/components/ui/pill';
-import { HEAD_PILL, KindChips, Legend, StepHeading, Tools, type Kind, type View } from '../board/parts';
-import { useRoom } from '../board/room';
+import { FactLine } from '../board/fact-line';
+import { KindChips, Legend, StepHeading, Tools, type Kind, type View } from '../board/parts';
+import { edgeOf, useIsOldRoom, useRoom } from '../board/room';
+import { fitIcons } from '../board/fit';
 import { AppIcons, AppList, isFew } from '../board/tray';
 import { PARTS_TITLE } from '@/lib/app-part';
 import type { BoardGroup, BoardItem } from '../board/item';
-import { appCount, appDifferences, boardItem, groupTitle, legendOf, listItem, listOrder, LIST_ORDER, placeOf, trayOrder, type SetupGroup, type SetupRow } from './rows';
+import { appCount, appDifferences, boardItem, groupTitle, countsOf, isCounted, listItem, listOrder, LIST_ORDER, placeOf, trayOrder, type CountId, type SetupRow } from './rows';
 import { SetupCard } from './setup-card';
-import { ProgressLine } from './progress-line';
 
 /** What a count is about, and what a press leads to. Each is true before a run and after it. */
-const ABOUT: Partial<Record<SetupGroup, { text: (system: string) => string; press?: string }>> = {
+const ABOUT: Partial<Record<CountId, { text: (system: string) => string; press?: string }>> = {
   here: { text: () => 'This computer has them already. They stay as they are' },
   look: { text: () => 'They come from an unusual place. None comes without your tick', press: 'See where they come from' },
   unchecked: { text: () => 'Endstate could not look at these. The setup tries them all the same', press: 'See why' },
@@ -25,6 +25,7 @@ const ABOUT: Partial<Record<SetupGroup, { text: (system: string) => string; pres
   installed: { text: () => 'Installed and checked' },
   failed: { text: () => 'These didn’t install. Try them again', press: 'See why' },
   noyes: { text: () => 'They were not installed without your yes. Endstate can ask again' },
+  left: { text: () => 'These did not come as you asked', press: 'See what you can do' },
   unclear: { text: () => 'Endstate did not say how these ended. They can be here or not' },
   flawed: { text: () => 'They are here, but their installer reported a problem', press: 'See why' },
   restart: { text: () => 'They are installed. Restart the computer to finish' },
@@ -34,7 +35,7 @@ const ABOUT: Partial<Record<SetupGroup, { text: (system: string) => string; pres
 export interface OpenApp { key: string; at: 'app' | 'left' }
 
 /** A list of its own about one count, or about everything that is left for the person. */
-export type Topic = SetupGroup | 'left';
+export type Topic = CountId;
 
 interface ViewState { search: string; view: View; kind: Kind; filter: string | null; open: OpenApp | null; topic: Topic | null }
 
@@ -42,7 +43,7 @@ export interface AppsView {
   search: string;
   view: View;
   kind: Kind;
-  filter: SetupGroup | null;
+  filter: CountId | null;
   open: OpenApp | null;
   topic: Topic | null;
   found: ReadonlySet<string>;
@@ -58,10 +59,10 @@ export function useAppsView(rows: SetupRow[], onTopic?: (leave: (() => void) | n
   const [state, setState] = useState<ViewState>({ search: '', view: 'icons', kind: 'all', filter: null, open: null, topic: null });
   const { search, view, kind } = state;
   // A filter ends when nothing is left in it.
-  const filter = view === 'icons' && rows.some((row) => row.group === state.filter) ? (state.filter as SetupGroup) : null;
+  const filter = view === 'icons' && rows.some((row) => isCounted(row, state.filter as CountId)) ? (state.filter as CountId) : null;
   const words = search.trim().toLowerCase();
   const found = useMemo(() => new Set(rows
-    .filter((row) => (!filter || row.group === filter) && (view === 'icons' || kind === 'all' || !!row.part === (kind === 'part')) && (!words || textsOf(row).some((text) => text.toLowerCase().includes(words))))
+    .filter((row) => (!filter || isCounted(row, filter)) && (view === 'icons' || kind === 'all' || !!row.part === (kind === 'part')) && (!words || textsOf(row).some((text) => text.toLowerCase().includes(words))))
     .map((row) => row.key)), [rows, filter, words, view, kind]);
   const set: AppsView['set'] = (change) => setState((now) => ({ ...now, ...change }));
   const onKeyDown = (event: KeyboardEvent) => {
@@ -95,7 +96,7 @@ const MANY_FOUND = 3;
 
 /** The heading, with one line about what is in view, and beside it the way to what the line is about. */
 export function AppsHeading({ apps, rows, sub, system, step, crowded, onTurnOn, children }: AppsHeadingProps) {
-  const { small } = useRoom();
+  const { small, close } = useRoom();
   const differences = appDifferences(rows);
   const { search, filter, found } = apps;
   const off = filter === 'out' && onTurnOn ? rows.filter((row) => row.group === 'out' && row.ticked === false) : [];
@@ -104,17 +105,15 @@ export function AppsHeading({ apps, rows, sub, system, step, crowded, onTurnOn, 
     const names = rows.filter(({ key }) => found.has(key)).map(({ name }) => name);
     line = names.length === 0 ? `No app called “${search.trim()}” here` : `${appCount(names.length)} found${names.length <= MANY_FOUND ? `: ${names.join(', ')}` : ''}`;
   } else if (filter) {
-    line = (
-      <>
-        {ABOUT[filter]?.text(system) ?? sub}{' '}
-        {off.length > 0
-          ? <Pill className={HEAD_PILL} onClick={() => { apps.set({ filter: null }); onTurnOn!(off); }}>{off.length === 1 ? 'Turn it back on' : 'Turn them back on'}</Pill>
-          : <Pill className={HEAD_PILL} onClick={() => apps.set({ topic: filter })}>{ABOUT[filter]?.press ?? 'See them as a list'}</Pill>}
-      </>
-    );
-  } else if (apps.view === 'list') line = rows.some(({ ticked }) => ticked !== undefined) ? 'Click an app to open it. Its tick turns it off or on' : 'Click an app to open it';
+    line = <FactLine
+      text={ABOUT[filter]?.text(system) ?? sub}
+      act={off.length > 0
+        ? { label: off.length === 1 ? 'Turn it back on' : 'Turn them back on', onPress: () => { apps.set({ filter: null }); onTurnOn!(off); } }
+        : { label: ABOUT[filter]?.press ?? 'See them as a list', onPress: () => apps.set({ topic: filter }) }}
+    />;
+  } else if (apps.view === 'list') line = 'Click an app to open it';
   return (
-    <StepHeading step={step} sub={line} small={crowded && small}>{children}</StepHeading>
+    <StepHeading step={step} sub={line} small={close || (crowded && small)}>{children}</StepHeading>
   );
 }
 
@@ -124,12 +123,12 @@ export interface AppsAtWork {
   /** The app at work, by key. */
   busy?: string;
   readable?: boolean;
-  /** In the place of the search. */
-  says?: ReactNode;
+  /** The person can search the apps already, and see them as a list. */
+  canSearch?: boolean;
   /** The list of the steps is open, and takes a part of the room. */
   isLow?: boolean;
-  /** How many of the apps the engine has finished. */
-  progress?: { done: number; total: number; isAtWork: boolean };
+  /** The engine installs. All apps are in sight then, in a frame that stands close around them. */
+  isRun?: boolean;
 }
 
 interface SetupAppsProps {
@@ -142,6 +141,8 @@ interface SetupAppsProps {
   busy?: boolean;
   /** Apps that Endstate works on meanwhile, by key. */
   atWork?: ReadonlySet<string>;
+  /** Apps that are here and still need the person, by key. */
+  marked?: ReadonlySet<string>;
   onTick?: (rows: SetupRow[], on: boolean) => void;
   onChoose?: (row: SetupRow, id: string) => void;
   onOpenLink?: (link: string) => void;
@@ -172,18 +173,54 @@ function useKeptHeight(isBoard: boolean) {
   return now;
 }
 
+/** A run needs less room besides the apps than the page before it. Its icons take that room when they are so much larger then. */
+const WORTH_A_MOVE = 1.1;
+
+/** The height of the frame in a run. It is decided once, at the start, so that no app moves while Endstate installs. */
+function useRunHeight(isRun: boolean, count: number, kept: number | undefined): { height: number | undefined; grew: boolean } {
+  const { width, height, page, small, close, isUnknown } = useRoom();
+  const isOldRoom = useIsOldRoom();
+  const begun = useRef<{ width: number; page: number; height: number; grew: boolean } | null>(null);
+  let now = begun.current?.width === width && begun.current.page === page ? begun.current : null;
+  if (!now) {
+    const fit = (room: number) => fitIcons(count, width - 24, room - edgeOf(small, close), small);
+    const grew = kept !== undefined && height > kept && (fit(kept).scrollHeight !== null || fit(height).size >= fit(kept).size * WORTH_A_MOVE);
+    now = { width, page, grew, height: grew ? height : kept ?? height };
+  }
+  // The first pass can still have the room of the page before.
+  useEffect(() => { begun.current = isRun && !isUnknown && !isOldRoom.current ? now : null; });
+  return isRun ? now : { height: kept, grew: false };
+}
+
 /** The apps as icons or as a list, their counts, and the card of the open one. These are the children of a `Column`. */
-export function SetupApps({ rows, apps, work, label, busy, atWork, onTick, onChoose, onOpenLink, onCheckAgain, bringOf }: SetupAppsProps) {
+export function SetupApps({ rows, apps, work, label, busy, atWork, marked, onTick, onChoose, onOpenLink, onCheckAgain, bringOf }: SetupAppsProps) {
   const { view, kind, filter, found, set } = apps;
-  const items = useMemo(() => trayOrder(rows).map(boardItem).map((item): BoardItem => (atWork?.has(item.key) ? { ...item, look: 'busy' } : item)), [rows, atWork]);
+  const items = useMemo(() => trayOrder(rows).map(boardItem).map((item): BoardItem => (atWork?.has(item.key) ? { ...item, look: 'busy' } : marked?.has(item.key) ? { ...item, look: 'look' } : item)), [rows, atWork, marked]);
   const kept = useKeptHeight(!work && view === 'icons');
-  const height = work?.isLow && kept !== undefined ? Math.max(LOW_TRAY, kept - STEPS_HEIGHT) : kept;
-  const { small } = useRoom();
+  const { small, close, height: left } = useRoom();
+  const run = useRunHeight(!!work?.isRun, work?.items.length ?? 0, kept);
+  // The list of the steps is open by the wish of the person, and takes a part of the room.
+  const height = !work?.isLow || run.height === undefined ? run.height : run.grew ? left : Math.max(LOW_TRAY, run.height - STEPS_HEIGHT);
+  const trayClass = close ? 'mt-2 lg:mt-2.5' : 'mt-2.5 lg:mt-3';
+  if (work?.canSearch) {
+    const words = apps.search.trim().toLowerCase();
+    const inView = words ? work.items.filter(({ name }) => name.toLowerCase().includes(words)) : work.items;
+    return (
+      <>
+        <Tools search={apps.search} onSearch={isFew(work.items.length, small) && !apps.search ? undefined : (search) => set({ search })} view={view} onView={(next) => set({ view: next, filter: null })} />
+        <div data-tray className={trayClass}>
+          {view === 'icons'
+            ? work.items.length > 0 && <AppIcons height={kept} items={work.items} slots={work.items.length} follow={work.busy} shown={words ? new Set(inView.map(({ key }) => key)) : null} openKey={null} />
+            : <AppList groups={[{ id: 'save', title: `In this save, ${inView.length}`, items: inView }]} openKey={null} />}
+        </div>
+      </>
+    );
+  }
   if (work) {
     return (
       <>
-        {work.says ? <div className="mt-3 flex h-10 items-center justify-center text-center lg:mt-5">{work.says}</div> : <div className="flex h-[18px] items-end justify-center lg:h-[26px]">{work.progress && work.progress.total > 0 && <ProgressLine {...work.progress} />}</div>}
-        <div data-tray className="mt-2.5 lg:mt-3">{work.items.length > 0 && <AppIcons height={height} items={work.items} slots={work.items.length} dense={!!work.progress} readable={work.readable} follow={work.busy} shown={null} openKey={null} onOpen={() => {}} />}</div>
+        <div className="h-[18px] lg:h-[26px]" />
+        <div data-tray className="mt-2.5 lg:mt-3">{work.items.length > 0 && <AppIcons height={height} items={work.items} slots={work.items.length} hugs={work.isRun} readable={work.readable} follow={work.busy} shown={null} openKey={null} onOpen={() => {}} />}</div>
       </>
     );
   }
@@ -213,12 +250,12 @@ export function SetupApps({ rows, apps, work, label, busy, atWork, onTick, onCho
       <Tools search={apps.search} onSearch={isFew(rows.length, small) && !apps.search ? undefined : (search) => set({ search })} view={view} onView={(next) => set({ view: next, filter: null })}>
         {view === 'list' && rows.some(({ part }) => part) && rows.some(({ part }) => !part) && <KindChips kind={kind} onKind={(next) => set({ kind: next })} />}
       </Tools>
-      <div data-tray className="mt-2.5 lg:mt-3">
+      <div data-tray className={trayClass}>
         {view === 'icons'
           ? <AppIcons height={height} items={items} shown={filter || apps.search.trim() ? found : null} openKey={apps.open?.key ?? null} onOpen={openTile} />
           : <AppList groups={groups} openKey={apps.open?.key ?? null} onOpen={openTile} busy={busy} onTick={onTick && ((key) => { const row = rows.find((one) => one.key === key); if (row) onTick([row], !row.ticked); })} />}
       </div>
-      {view === 'icons' && <Legend label={label} entries={legendOf(rows, filter)} chosen={filter} onChoose={(id) => set({ filter: id })} />}
+      {view === 'icons' && <Legend label={label} entries={countsOf(rows, filter)} chosen={filter} onChoose={(id) => set({ filter: id })} />}
       <OpenCard rows={rows} apps={apps} busy={busy} onTick={onTick} onChoose={onChoose} onOpenLink={onOpenLink} onCheckAgain={onCheckAgain} bringOf={bringOf} />
     </>
   );

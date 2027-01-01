@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StreamingEvent } from './streaming-events';
 import { mayRepeat, parseInstallUpdates, type RunApp } from './update-answer';
-import { planGroups, resultGroups, runHeading, runningLine } from './update-words';
+import { planQuestion, resultGroups, runHeading, runningLine } from './update-words';
 import { follow, leftIn, resultsOf, type RunProgress } from './use-update-run';
 
 const NOW = new Date('2031-05-04T15:30:00Z');
@@ -122,7 +122,7 @@ describe('what the screen may say, for any run', () => {
     always((run) => {
       const there = run.asked.filter((app) => isThere(wordOn(run, app.ref))).length;
       const { title, sub } = heading(run);
-      const said = /(\d+) apps? updated/.exec(`${title}. ${sub ?? ''}`);
+      const said = /(\d+) apps? (?:was|were) updated/.exec(`${title}. ${sub ?? ''}`);
       return Number(said?.[1] ?? 0) === there;
     });
   });
@@ -191,8 +191,8 @@ describe('what the screen may say, for any run', () => {
     always((run) => walk(run).every((progress, i) => {
       const done = run.events.slice(0, i);
       const works = (ref: string) => done.some((event) => event.items?.[0]?.id === ref || (event.id === ref && event.status === 'updating')) && !done.some((event) => event.id === ref && !['to_update', 'updating'].includes(event.status));
-      const { text } = runningLine(progress, true, NOW);
-      const at = run.asked.filter((app) => text.includes(`“${app.name}”`));
+      const { text, app: working } = runningLine(progress, true, NOW);
+      const at = run.asked.filter((app) => app.ref === working?.ref);
       if (/needs? your|waits? for you/.test(text)) return false;
       if (/^Waiting for/.test(text)) return last(done)?.for === 'package-managers' && /another run/.test(text) === !last(done).items && (!last(done).items || text.includes('“Example.Other”, running since'));
       return at.length === 1 ? works(at[0].ref) : at.length === 0 && !run.asked.some((app) => works(app.ref));
@@ -219,15 +219,16 @@ describe('each word of the contract', () => {
   };
   const noted = (more: any, dryRun: boolean) => {
     const answer = parseInstallUpdates({ dryRun, permission: { asks: [] }, apps: [more] }, dryRun);
-    const [group] = dryRun ? planGroups(answer, true) : resultGroups(ended(answer.apps));
+    if (dryRun) return { group: 'Stays as it is', note: planQuestion(answer, true).rows[0]?.says };
+    const [group] = resultGroups(ended(answer.apps));
     return { group: group.title, repeat: group.repeat, note: group.apps[0].note };
   };
   const reasons = TABLE.filter(([, reason]) => reason);
 
   it('has words of its own, before the run and after it', () => {
     for (const dryRun of [true, false]) {
-      // The title of the group says these two.
-      const notes = reasons.filter(([, reason]) => !['cancelled_by_user', 'stopped'].includes(reason!)).map(([status, reason]) => noted(row(status, reason), dryRun).note);
+      // The title of the group says these two, and the line above the preview counts what is up to date.
+      const notes = reasons.filter(([status, reason]) => !['cancelled_by_user', 'stopped'].includes(reason!) && !(dryRun && status === 'present')).map(([status, reason]) => noted(row(status, reason), dryRun).note);
       expect(new Set(notes).size).toBe(notes.length);
       expect(notes.filter((note) => !note || note.includes(NO_REASON))).toEqual([]);
     }
@@ -235,12 +236,13 @@ describe('each word of the contract', () => {
 
   it.each(reasons)('%s, %s: the sentence of the engine stands before the run, and not in its record', (status, reason) => {
     const message = 'A sentence of the engine.';
-    if (['skipped', 'failed'].includes(status)) expect(noted(row(status, reason, { message }), true).note).toBe(message);
+    // The preview has a shorter sentence for an app that is open.
+    if (['skipped', 'failed'].includes(status) && reason !== 'app_open') expect(noted(row(status, reason, { message }), true).note).toBe('A sentence of the engine');
     expect(noted(row(status, reason, { message }), false).note).not.toContain(message);
   });
 
   it.each(NEW_WORDS)('%s, %s: says only that nothing was updated and that there is no reason', (status, reason) => {
-    expect(noted(row(status, reason), true)).toEqual({ group: 'Stay as they are', note: NO_REASON });
+    expect(noted(row(status, reason), true)).toEqual({ group: 'Stays as it is', note: NO_REASON });
     expect(noted(row(status, reason), false)).toEqual({ group: 'Not updated', note: NO_REASON });
   });
 

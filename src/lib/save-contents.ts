@@ -58,6 +58,19 @@ export function findIn(contents: SaveContents | undefined): (refs: ReadonlyArray
   };
 }
 
+/** Whether the save has settings of an app. The settings of an app that is not in its list count when they name the app. */
+export function settingsIn(contents: SaveContents): (app: { ref: string; name: string }) => boolean {
+  const find = findIn(contents);
+  const held = contents.data.settingsApps.filter(({ capturedEntryCount }) => capturedEntryCount > 0);
+  const ofApps = new Set(held.map(({ appId }) => appId));
+  const alone = findIn({ ...contents, apps: held.filter(({ associationStatus }) => associationStatus === 'not_in_profile')
+    .map(({ id, displayName, packageRefs }) => ({ key: id, name: displayName, refs: packageRefs })) });
+  return ({ ref, name }) => {
+    const app = find([ref], name);
+    return (!!app && ofApps.has(app.key)) || !!alone([ref], name);
+  };
+}
+
 /**
  * What to call each save of a list, by its path. A save file goes without its ending, unless another save has that name:
  * then the ending is what tells them apart.

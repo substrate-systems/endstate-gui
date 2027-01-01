@@ -2,6 +2,7 @@ import { AnswerShapeError } from './lib/answer-shape';
 import { messageOf } from './lib/ask-engine';
 import { backendErrorMessage } from './lib/import-errors';
 import { isBundlePath } from './lib/profile-extensions';
+import { profilePathKey } from './lib/profile-import';
 import { oneLine, quotedName } from './lib/setup-text';
 import { invoke } from './lib/tauri-bridge';
 
@@ -107,6 +108,13 @@ export interface ProfileDiscovery {
 }
 
 export type ListedEntry = { path: string; availability: 'local' | 'online-only'; metadataAvailable: boolean; size?: number | null; modified?: number | null };
+
+/** When a file of the folder was written last, or null when the system does not say it. */
+export async function writtenAt(directory: string, path: string): Promise<string | null> {
+  const listed = await invoke<ListedEntry[] | { entries: ListedEntry[] }>('list_manifest_files', { directory, includeAvailability: true });
+  const file = (Array.isArray(listed) ? listed : listed?.entries ?? []).find((entry) => typeof entry?.path === 'string' && profilePathKey(entry.path) === profilePathKey(path));
+  return typeof file?.modified === 'number' ? new Date(file.modified).toISOString() : null;
+}
 
 /** The answers of the engine about save files, each for the path, the size and the time of the file that it is about. */
 const saveFileAnswers = new Map<string, { size: number; modified: number; answer: ValidationResult }>();

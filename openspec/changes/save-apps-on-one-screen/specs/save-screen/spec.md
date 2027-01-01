@@ -87,7 +87,7 @@ The Save screen SHALL start one capture when a person opens it, and SHALL start 
 
 #### Scenario: The engine names the apps
 - **WHEN** the scan runs and the engine has named 12 apps
-- **THEN** the board shows "12 found"
+- **THEN** the board shows "12 found", or "12 found again" when it shows the apps of the last look
 - **AND** a count that only the answer holds, such as the settings, comes with the answer
 
 ### Requirement: Every app of the save is on the screen
@@ -108,7 +108,7 @@ The screen SHALL show one tile for each app in `appsIncluded`, one for each grou
 
 #### Scenario: No app is found
 - **WHEN** the answer holds no app, no settings and no packages
-- **THEN** the screen says so and offers to look again, and shows no Save button
+- **THEN** the title says "No apps found", the line below it says what could not be read and that nothing on this computer has changed, and the only button is "Look again"
 
 #### Scenario: Only packages are found
 - **WHEN** the answer holds packages and no app
@@ -415,7 +415,8 @@ The screen SHALL hold a name for the file and a place: the folder of Endstate, a
 #### Scenario: The name is taken
 - **WHEN** a file with this name is in the folder
 - **THEN** nothing is written until the person chooses to replace it or to keep both
-- **AND** the focus is on "Keep both", which never writes over a file
+- **AND** the question says when the file was written last, if the system says it
+- **AND** the focus is on "Keep both", which never writes over a file, and goes back to Save when the person cancels
 
 #### Scenario: The folder does not answer
 - **WHEN** the check for a taken name fails, or no number is free
@@ -437,28 +438,33 @@ The screen SHALL hold a name for the file and a place: the folder of Endstate, a
 
 ### Requirement: The receipt says what was saved
 
-After a save, the screen SHALL show the name of the file and the folder that it went to, the numbers of apps and settings in it, and what is not in it: what the person left out, also settings alone, the settings that the engine could not save, and documents and photos. It SHALL name a thing once. It SHALL NOT say that a file holds no passwords. The tick SHALL show only when all that the person did not leave out is in the file.
+After a save, the screen SHALL show the name and the folder of the file, and the numbers of apps and settings in it. An app whose settings can come with another try SHALL have a row with its reason. What takes from the save otherwise SHALL stand on the page and in the title. What the person left out, what stays by a rule and the notes SHALL be behind one button. A note about a login that is in the file, or can be, SHALL stand open on the page. The receipt SHALL name a thing once. It SHALL NOT say that a file holds no passwords. The tick SHALL show only with the title "Saved".
 
 #### Scenario: Settings are missing
 - **GIVEN** the engine did not save the settings of an app
 - **WHEN** the receipt opens
-- **THEN** it lists the app with the reason
-- **AND** it shows no tick, and the line is open when the reason is `not_readable`, `failed` or not known
+- **THEN** with the reason `not_readable`, `failed` or not known, the app has a row that says that only the app is saved, with the button "Try again"
+- **AND** with another reason the title counts the app, the page lists it with the reason, and there is no tick
 
 #### Scenario: The engine failed at some settings
 - **GIVEN** a module has the status `error` without a reason, or `configsCaptureErrors` holds a text
 - **WHEN** the receipt opens
-- **THEN** the module counts as `failed`, and its app stands in the list of missing settings
+- **THEN** the module counts as `failed`, and its app has its row
 - **AND** the text of the engine stands only behind "Details"
-- **AND** a note says that Endstate had a problem with some settings when the list names none, and there is no tick
+- **AND** when no row names a loss, the page says that Endstate had a problem with some settings, and there is no tick
 
 #### Scenario: Settings stay on this computer by a rule
 - **WHEN** the engine keeps settings back, for example because they belong to an account
-- **THEN** the receipt names them and shows no tick
+- **THEN** the receipt says on the page of how many apps the settings stay on this computer, and the title stays "Saved"
+- **AND** it names them behind the button "What else?"
+
+#### Scenario: The engine found a login in the saved settings
+- **WHEN** the engine says that saved settings have an address with a login, or that it could not check earlier settings for one, or that the save keeps some which can hold one
+- **THEN** its sentence stands open on the page, and not behind a button
 
 #### Scenario: A step after the save fails
 - **WHEN** the file is written and a later step of the app fails
-- **THEN** the title stays, and one line below it says what failed
+- **THEN** the title stays, and the line below it says what failed in place of the folder
 
 #### Scenario: The saved file is the baseline of scheduled checks
 - **GIVEN** scheduled checks compare this computer with a file
@@ -480,7 +486,7 @@ A note SHALL stand for each warning of the engine and for each warning of a Wind
 #### Scenario: The engine warns about the capture
 - **WHEN** the answer holds a warning, for example that a version was not recorded
 - **THEN** the screen counts the notes beside the numbers and opens them on request
-- **AND** the receipt shows them open
+- **AND** the receipt opens them with the button "What else?", except a note about a login, which stands open
 
 ### Requirement: Save works by keyboard, by screen reader and in a small window
 
@@ -488,7 +494,7 @@ Every control SHALL be reachable with the keyboard. The tray SHALL be one stop o
 
 #### Scenario: The look gives many lines
 - **WHEN** there are more lines about places, warnings and earlier choices than the window has room for
-- **THEN** the most serious one and the one about a loss stay in sight, the button with the notes counts and opens the others, and the Save button is whole
+- **THEN** the one about a loss, or else about a place that could not be read, stands below the title, the button with the notes counts and opens the others, and the Save button is whole
 
 #### Scenario: Keyboard alone
 - **WHEN** a person uses only the keyboard

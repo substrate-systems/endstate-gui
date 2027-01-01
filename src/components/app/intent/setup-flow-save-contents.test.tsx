@@ -1,14 +1,14 @@
 /** What a save holds shows before anything is chosen, and stays in sight from the list of saves to the run. */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiscoveredProfile } from '../../../file-discovery';
 import { forgetKnownApps, rememberApps } from '../../../lib/known-apps';
 import { forgetContents } from '../../../lib/save-contents';
 import type { AppEvent } from '../../../lib/apply-utils';
 import type { ProfileInspectionData } from '../../../types';
 import { looks } from '../../../test/fake-look';
-import { aboutSave, bringSettings, openSetup, rowOf, showList, startButton } from '../../../test/setup-flow';
-import { act, renderWithProviders, screen, userEvent, waitFor, within } from '../../../test/test-utils';
+import { aboutSave, bringSettings, openAbout, openSetup, rowOf, showList, startButton } from '../../../test/setup-flow';
+import { renderWithProviders, screen, userEvent, waitFor, within } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 
 const PNG = 'data:image/png;base64,AAAA';
@@ -39,9 +39,30 @@ const tiles = () => Array.from(document.querySelectorAll<HTMLElement>('[data-app
 const looksOf = () => Object.fromEntries(tiles().map((tile) => [tile.getAttribute('aria-label')!.split(',')[0], tile.dataset.look]));
 const iconOfTile = (name: string) => tiles().find((tile) => tile.getAttribute('aria-label')!.startsWith(name))!.querySelector('img')?.getAttribute('src') ?? null;
 
-beforeEach(() => { forgetContents(); forgetKnownApps(); });
+// In the year of the saves, so that their dates have no year.
+beforeEach(() => { vi.setSystemTime(new Date(2026, 11, 20, 12)); forgetContents(); forgetKnownApps(); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('the list of saves', () => {
+  it('setup-from: opens the card of a save beside its row, and does with the file what the person chooses there', async () => {
+    const onPushProfileToCloud = vi.fn();
+    const onPreview = vi.fn(looks(() => answer));
+    const at = props({ profiles: [desk, laptop], onPreview, onPushProfileToCloud, hostedBackupSupported: true, hostedBackupSignedIn: true, cloudStorageKnown: true, hostedBackupProviderKind: 'endstate-cloud', hostedBackupSubscriptionStatus: 'active', onOpenHostedBackup: vi.fn() });
+    renderWithProviders(<SetupFlow {...at} />);
+    await waitFor(() => expect(card('desk.endstate')).toHaveTextContent('2 apps'));
+    const dialog = await openAbout('desk.endstate');
+    expect(dialog).toHaveTextContent('Holds2 apps');
+    expect(dialog).toHaveTextContent(desk.path);
+    await userEvent.keyboard('{Escape}');
+    expect(within(card('desk.endstate')).getByRole('button', { name: 'About desk' })).toHaveFocus();
+    await aboutSave('desk.endstate', 'Copy it to Endstate Cloud');
+    expect(onPushProfileToCloud).toHaveBeenCalledWith(desk.path, desk.name);
+    await aboutSave('laptop.endstate', 'Delete it');
+    expect(at.onDeleteProfile).toHaveBeenCalledWith(laptop.path, laptop.name);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onPreview).not.toHaveBeenCalled();
+  });
+
   it('shows of each save its name without the ending, its apps and its day, and starts no look', async () => {
     const at = props({ profiles: [desk, laptop] });
     renderWithProviders(<SetupFlow {...at} />);
@@ -126,7 +147,8 @@ describe('the board of a save', () => {
     expect(tiles().every((tile) => (tile as HTMLButtonElement).disabled)).toBe(true);
     view.rerender(<SetupFlow {...at} liveAppEvents={[event('Example.Notes')]} />);
     expect(looksOf()).toEqual({ Mixer: 'wait', Notes: 'busy' });
-    expect(screen.getByText('of 2 apps looked at')).toHaveTextContent('1 of 2 apps looked at');
+    // Most answers come at the end, so no number says how far the look is.
+    expect(document.body).not.toHaveTextContent(/looked at/);
     view.rerender(<SetupFlow {...at} liveAppEvents={[event('Example.Notes'), event('Example.Mixer')]} />);
     expect(looksOf()).toEqual({ Mixer: 'busy', Notes: 'plain' });
     const tile = tiles()[0];
@@ -165,57 +187,32 @@ describe('the board of a save', () => {
     expect(rowOf('Mixer')).toHaveTextContent(/MixerExample SoundPackage: Example\.Mixer$/);
   });
 
-  it('says of what day the settings are, once they come', async () => {
+  it('says of what day the settings are, before they come and once they come', async () => {
     const configResolutions = [{ captureId: 'one', moduleId: 'apps.mixer', configSetId: 'preferences', targetCandidates: [], resolution: 'direct', status: 'planned', reason: null, migrationPath: [], resolvedTargets: [], label: 'Set', message: '', remediation: null }];
     renderWithProviders(<SetupFlow {...props({ onPreview: looks(() => ({ ...answer, configResolutions })) })} />);
     await openSetup('desk.endstate');
-    expect(await screen.findByText('Bring settings for 1 app')).toBeVisible();
+    expect(await screen.findByText('Bring back the settings of 1 app')).toBeVisible();
+    expect(screen.getByText('The ones from 14 Dec. Off until you turn it on')).toBeVisible();
     await bringSettings();
+    expect(screen.getByText(/^From the save of 14 Dec/)).toBeVisible();
     expect(screen.getByText(/saved 14 Dec/)).toBeVisible();
   });
 
-  it('has "About this save" during the look too, and the dialog stays open when the look ends', async () => {
-    const { end, at, view } = await open();
-    view.rerender(<SetupFlow {...at} isRunning />);
-    await userEvent.click(screen.getByRole('button', { name: 'About this save' }));
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent('Holds2 apps');
-    view.rerender(<SetupFlow {...at} />);
-    end();
-    await waitFor(() => expect(document.querySelector('[data-testid="setup-flow-apply"]')).not.toBeNull());
-    expect(screen.getByRole('dialog')).toBe(dialog);
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'About this save' })).toHaveFocus());
-  });
-
-  it('copies the save online beside the look, which goes on', async () => {
-    const onPushProfileToCloud = vi.fn();
-    const { end } = await open({ onPushProfileToCloud, hostedBackupSupported: true, hostedBackupSignedIn: true, hostedBackupProviderKind: 'endstate-cloud', hostedBackupSubscriptionStatus: 'active', onOpenHostedBackup: vi.fn() });
-    await aboutSave('Copy it to Endstate Cloud');
-    expect(onPushProfileToCloud).toHaveBeenCalledWith(desk.path, desk.name);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Looking at this computer');
-    end();
-    await startButton();
-  });
-
-  it('ends the look when the person deletes the save during it, and opens the next save at once', async () => {
+  it('opens the next save at once while the look at the last one still ends', async () => {
     let end = () => {};
     const held = new Promise<void>((resolve) => { end = resolve; });
     const onPreview = vi.fn().mockImplementationOnce(async () => { await held; return answer; }).mockResolvedValue(answer);
     const { at, view } = await open({ profiles: [desk, laptop], onPreview: looks(onPreview) });
-    await aboutSave('Delete it');
-    // The app asks first, and the look goes on until the person says yes.
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Looking at this computer');
-    act(() => vi.mocked(at.onDeleteProfile).mock.calls[0][2]!());
+    await userEvent.click(screen.getByTestId('setup-flow-back'));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Set up from what?');
-    view.rerender(<SetupFlow {...at} profiles={[laptop]} isRunning liveAppEvents={[event('Example.Notes')]} />);
+    view.rerender(<SetupFlow {...at} isRunning liveAppEvents={[event('Example.Notes')]} />);
 
     await openSetup('laptop.endstate');
     expect(screen.getByText('Endstate still ends the last look')).toBeVisible();
     // What the engine still says is about the other save.
     await waitFor(() => expect(looksOf()).toEqual({ Mixer: 'wait', Notes: 'wait' }));
     expect(onPreview).toHaveBeenCalledTimes(1);
-    view.rerender(<SetupFlow {...at} profiles={[laptop]} />);
+    view.rerender(<SetupFlow {...at} />);
     end();
     await startButton();
     expect(onPreview).toHaveBeenCalledTimes(2);
@@ -238,17 +235,5 @@ describe('the board of a save', () => {
     await openSetup('laptop.endstate');
     await startButton();
     expect(onPreview).toHaveBeenCalledTimes(2);
-  });
-
-  it('says what the save is, and leaves the board when the person deleted the file', async () => {
-    const { end, at, view } = await open();
-    end();
-    await startButton();
-    await aboutSave('Delete it');
-    expect(at.onDeleteProfile).toHaveBeenCalledWith(desk.path, desk.name, expect.any(Function));
-    // The app asks first. The board stays until the file is gone.
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('2 apps are ready to install');
-    view.rerender(<SetupFlow {...at} profiles={[]} />);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Set up from what?');
   });
 });

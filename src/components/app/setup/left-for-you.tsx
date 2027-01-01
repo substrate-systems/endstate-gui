@@ -1,9 +1,9 @@
 /** Each thing that is left for the person, before a setup and after it. */
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { quotedName } from '@/lib/setup-text';
 import { iconOf } from '@/lib/known-apps';
-import { cn } from '@/lib/utils';
+import { LeftForYou as Rows, LeftRows, MoreForYou, type LeftThing } from '../board/left-for-you';
 import { WorkingButton } from '../board/parts';
 import { Picture } from '../board/picture';
 import { useRoom } from '../board/room';
@@ -27,10 +27,6 @@ export interface TryState {
 }
 export const NOTHING_TRIED: TryState = { working: new Map(), said: new Map() };
 
-/** These wait for the person, and nothing went wrong with them. */
-// nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
-const WAITS: ReadonlySet<SetupGroup> = new Set(['noyes', 'restart']);
-
 /** The words that start the same again for an app. Endstate looks at the computer first. */
 const AGAIN: Partial<Record<SetupGroup, string>> = { failed: 'Try again', noyes: 'Ask again' };
 
@@ -43,6 +39,8 @@ export interface LeftRow {
   /** The person must read it, so it is not in the quiet colour of a note. */
   mustRead?: boolean;
   command?: string;
+  /** The person can do nothing about it here, so it has no button. */
+  isFact?: boolean;
   press?: { label: string; what: TryAgain };
 }
 
@@ -57,11 +55,11 @@ export function leftRows(rows: readonly SetupRow[], settings: readonly SettingsR
   const apps = trayOrder([...rows]).filter((row) => OPEN_ENDS.has(row.group) || row.checksAgain);
   return [
     ...apps.map((row): LeftRow => ({
-      key: appKey(row.key), name: row.name, row, says: (row.word ?? row.note ?? boardItem(row).note) ?? '', warns: OPEN_ENDS.has(row.group) && !WAITS.has(row.group), command: row.command,
+      key: appKey(row.key), name: row.name, row, says: (row.word ?? row.note ?? boardItem(row).note) ?? '', warns: OPEN_ENDS.has(row.group), command: row.command,
       press: AGAIN[row.group] ? { label: AGAIN[row.group]!, what: { apps: [row] } } : row.checksAgain ? { label: 'Check again', what: { apps: [row] } } : undefined,
     })),
-    ...settings.map(({ module, name, app, says, warns, press }): LeftRow => ({
-      key: settingsKey(module), name, row: app, says, warns, press: press ? { label: press, what: { modules: [module] } } : undefined,
+    ...settings.map(({ module, name, app, says, warns, press, isFact }): LeftRow => ({
+      key: settingsKey(module), name, row: app, says, warns, isFact, press: press ? { label: press, what: { modules: [module] } } : undefined,
     })),
   ];
 }
@@ -82,43 +80,33 @@ interface LeftForYouProps {
   lead?: ReactNode;
 }
 
-/** Each thing that is left, with its button beside it. The row stays while Endstate works on it, and goes when nothing is left. */
+/** The row of a thing, as each flow shows it. */
+function thingOf(left: LeftRow, { tries, blocked, onTryAgain, onOpen, whole }: Pick<LeftForYouProps, 'blocked' | 'onTryAgain' | 'onOpen' | 'whole'> & { tries: TryState }): LeftThing {
+  const { key, name, row, press } = left;
+  const busy = tries.working.get(key);
+  const said = tries.said.get(key);
+  const isBrief = !whole && !!left.command && !!row;
+  const says = busy ?? said ?? (isBrief ? `${/^You chose “[^”]+”\. /.exec(left.says)?.[0] ?? ''}${BY_HAND}` : left.says);
+  return {
+    key, name, says: <WithCommands text={says} />, warns: left.warns, mustRead: left.mustRead, isWorking: busy !== undefined, isNews: !!said,
+    picture: <Picture item={{ ...(row ? boardItem(row) : { name, icon: iconOf({ name }) }), look: busy === undefined || tries.isDone ? 'plain' : 'busy' }} size={36} />,
+    below: left.command && !isBrief && <CommandToCopy command={left.command} />,
+    act: <>
+      {row && !left.isFact && (isBrief || !press || !onTryAgain) && <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-foreground/75" aria-haspopup="dialog" aria-label={`Open ${quotedName(name)}`} data-left={row.key} onClick={() => onOpen(row.key)}>Open</Button>}
+      {press && onTryAgain && <WorkingButton working={busy !== undefined} done={tries.isDone} disabled={blocked} aria-label={`${press.label}: ${name}`} onClick={() => onTryAgain(press.what)}>{press.label}</WorkingButton>}
+    </>,
+  };
+}
+
+/** The rows without room on the page, behind one button. */
+export function MoreLeft({ rows, tries = NOTHING_TRIED, blocked, onTryAgain, onOpen }: Pick<LeftForYouProps, 'rows' | 'tries' | 'blocked' | 'onTryAgain' | 'onOpen'>) {
+  return <MoreForYou tone="tone-setup" things={rows.map((left) => thingOf(left, { tries, blocked, onTryAgain, onOpen, whole: true }))} />;
+}
+
+/** Each thing that is left, with its button beside it. */
 export function LeftForYou({ title = 'Left for you', rows, tries = NOTHING_TRIED, blocked, onTryAgain, onOpen, whole, lead }: LeftForYouProps) {
-  const { small, height } = useRoom();
-  const list = useRef<HTMLUListElement>(null);
-  // The row of the button that the person pressed goes when its work is done. The focus goes on to the one in its place.
-  const pressed = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (pressed.current === null || tries.working.size > 0 || document.activeElement !== document.body) return;
-    const buttons = Array.from(list.current?.querySelectorAll<HTMLElement>(':scope > li button') ?? []);
-    (buttons[Math.min(pressed.current, buttons.length - 1)] ?? document.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true });
-    pressed.current = null;
-  }, [rows, tries]);
-  return (
-    <section aria-label={title} className={whole ? undefined : 'mx-auto mt-2 max-w-[640px] lg:mt-3'}>
-      {!whole && !small && <h2 className="mb-1 px-1 text-[14px] font-semibold">{title}</h2>}
-      {lead && <div className={cn('px-1 py-1.5', rows.length > 0 && 'border-b border-border')}>{lead}</div>}
-      {rows.length > 0 && <ul ref={list} className={cn(whole && 'overflow-y-auto rounded-[20px] border-2 border-tone/30 bg-tone/[0.045] px-3 py-1.5 lg:rounded-[26px] lg:px-[18px] lg:py-2')} style={whole ? { maxHeight: height } : undefined}>
-        {rows.map((left, at) => {
-          const { key, name, row, press } = left;
-          const busy = tries.working.get(key);
-          const said = tries.said.get(key);
-          const isBrief = !whole && !!left.command && !!row;
-          const says = busy ?? said ?? (isBrief ? `${/^You chose “[^”]+”\. /.exec(left.says)?.[0] ?? ''}${BY_HAND}` : left.says);
-          return (
-            <li key={key} data-row={key} aria-busy={busy !== undefined || undefined} className="flex min-h-[52px] items-center gap-3 border-t border-border px-1 py-1.5 first:border-t-0">
-              <Picture item={{ ...(row ? boardItem(row) : { name, icon: iconOf({ name }) }), look: busy === undefined || tries.isDone ? 'plain' : 'busy' }} size={34} />
-              <span className="min-w-0 flex-1 break-words text-[14.5px] font-semibold leading-snug">
-                {name}
-                <span role={busy !== undefined || said ? 'status' : undefined} className={cn('block text-[13px] font-normal', busy !== undefined ? 'text-muted-foreground' : left.warns ? 'text-status-warning' : left.mustRead ? 'text-foreground/85' : 'text-muted-foreground')}><WithCommands text={says} /></span>
-                {left.command && !isBrief && <CommandToCopy command={left.command} />}
-              </span>
-              {row && (isBrief || !press || !onTryAgain) && <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-foreground/75" aria-haspopup="dialog" aria-label={`Open ${quotedName(name)}`} data-left={row.key} onClick={() => onOpen(row.key)}>Open</Button>}
-              {press && onTryAgain && <WorkingButton working={busy !== undefined} done={tries.isDone} disabled={blocked} aria-label={`${press.label}: ${name}`} onClick={() => { pressed.current = at; onTryAgain(press.what); }}>{press.label}</WorkingButton>}
-            </li>
-          );
-        })}
-      </ul>}
-    </section>
-  );
+  const { height } = useRoom();
+  const things = rows.map((left) => thingOf(left, { tries, blocked, onTryAgain, onOpen, whole }));
+  if (!whole) return <Rows title={title} things={things} lead={lead} />;
+  return <section aria-label={title}><LeftRows things={things} className="overflow-y-auto rounded-[20px] border-2 border-tone/30 bg-tone/[0.045] px-3 py-1.5 lg:rounded-[26px] lg:px-[18px] lg:py-2 [&>li:last-child]:border-b-0" style={{ maxHeight: height }} /></section>;
 }

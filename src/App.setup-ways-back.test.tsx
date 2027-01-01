@@ -1,9 +1,9 @@
 /** The person can leave a look, which changes nothing. Its answer comes all the same, and nobody waits for it. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { engine, installSetup, isLook, looked, openSetup, PROFILE, removeSetup, isRun, startButton, switchSettingsOn, tick, ticks } from './test/setup-app';
+import { engine, finished, installSetup, isLook, looked, openSetup, PROFILE, removeSetup, isRun, startButton, switchSettingsOn, tick, ticks } from './test/setup-app';
 import { UNDO_LABEL } from './lib/undo-copy';
 import { isTickOf } from './test/setup-flow';
-import { cleanup, screen, waitFor, within } from './test/test-utils';
+import { act, cleanup, screen, waitFor, within } from './test/test-utils';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
@@ -12,6 +12,7 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
 vi.mock('./lib/engine-exec', async () => (await import('./test/setup-app')).mockEngineExec());
 
 import App from './App';
+import { setOwnUpdate } from './lib/own-update';
 
 const OTHER = '/test/profiles/studio.jsonc';
 const save = (name: RegExp) => screen.queryByRole('button', { name });
@@ -36,7 +37,7 @@ it.each(['the first look', 'a look after a choice'])('goes back during %s, and s
   const user = await openSetup(App, { looks: !isFirst });
   if (!isFirst) {
     end = slowLook();
-    await user.click(screen.getByRole('switch', { name: 'Bring the settings' }));
+    await user.click(screen.getByRole('switch', { name: /^Bring back / }));
   }
   await waitFor(() => expect(engine.runs.filter(isLook)).toHaveLength(isFirst ? 1 : 2));
   expect(back()).toBeEnabled();
@@ -54,32 +55,21 @@ it.each(['the first look', 'a look after a choice'])('goes back during %s, and s
   expect(engine.runs[engine.runs.length - 1]).toContain(OTHER);
 });
 
-it('ends the look when the person deletes the save, before the file goes', async () => {
+it('lets the person delete a save while its last look still ends', async () => {
   const end = slowLook();
   const user = await openSetup(App, { looks: false });
-  await user.click(await screen.findByRole('button', { name: 'About this save' }));
+  await waitFor(() => expect(engine.runs.filter(isLook)).toHaveLength(1));
+  await user.click(back());
+  expect(await screen.findByText(/still ends the last look/)).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'About fresh-pc' }));
   await user.click(await screen.findByRole('button', { name: 'Delete it' }));
   await user.click(within(await screen.findByTestId('delete-profile-modal')).getByRole('button', { name: 'Delete' }));
-  expect(await screen.findByRole('heading', { name: 'Set up from what?' })).toBeVisible();
-  expect(await screen.findByText(/still ends the last look/)).toBeVisible();
+  // The question covers the saves until the delete has ended.
+  await waitFor(() => expect(screen.queryByTestId('delete-profile-modal')).toBeNull());
   await user.click(save(/^studio/)!);
   end();
   await looked();
   expect(engine.runs[engine.runs.length - 1]).toContain(OTHER);
-});
-
-it('keeps what the save is on the screen when the look ends behind it', async () => {
-  const end = slowLook();
-  const user = await openSetup(App, { looks: false });
-  await user.click(await screen.findByRole('button', { name: 'About this save' }));
-  expect(screen.getByRole('dialog')).toBeVisible();
-  end();
-  await screen.findByText('The setup is ready to look at');
-  await waitFor(() => expect(document.querySelector('[data-testid=setup-flow-apply]')).not.toBeNull());
-  expect(screen.getByRole('dialog')).toBeVisible();
-  // The way out leads to the button of the page that came.
-  await user.keyboard('{Escape}');
-  await waitFor(() => expect(screen.getByRole('button', { name: 'About this save' })).toHaveFocus());
 });
 
 it('starts no run when the person goes back during the look before it', async () => {
@@ -118,7 +108,7 @@ it('says what a look waits for, the first one and one after a choice', async () 
   expect(screen.queryByText(WAITS)).toBeNull();
 
   end = slowLook();
-  await user.click(screen.getByRole('switch', { name: 'Bring the settings' }));
+  await user.click(screen.getByRole('switch', { name: /^Bring back / }));
   expect(await screen.findByText(WAITS)).toBeVisible();
   end();
   await looked();
@@ -158,7 +148,8 @@ it('closes the buttons that start the engine afresh while a setup runs', async (
   expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
   await user.keyboard('{Control>}k{/Control}');
   await user.click(within(await screen.findByRole('dialog')).getByText('Go to Settings'));
-  const buttons = () => ['Reload Engine', 'Reset to Defaults'].map((name) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled);
+  await user.click(await screen.findByRole('button', { name: 'Show' }));
+  const buttons = () => ['Start it again', 'Reset them'].map((name) => screen.getByRole('button', { name }).getAttribute('aria-disabled') === 'true');
   await waitFor(() => expect(buttons()).toEqual([true, true]));
   // Save has the same line, on a page that is not in view.
   const lines = screen.getAllByText('Another run has to finish first');
@@ -179,24 +170,78 @@ it('keeps the choices when an undo from the list of commands changed nothing', a
   await user.click(back());
   await looked();
   expect(await ticks(user, 'Notes', 'Paint')).toEqual(['on', 'off']);
-  expect(screen.getByRole('switch', { name: 'Bring the settings' })).toBeChecked();
+  expect(screen.getByRole('switch', { name: /^Bring back / })).toBeChecked();
 });
 
-it('leads back from the first screen to a setup that ran, until the person ends it', async () => {
+it('home-waiting: leads back from the first screen to a setup that ran, until the person ends it', async () => {
   const user = await openSetup(App);
   await user.click(startButton());
   const done = await screen.findByRole('button', { name: 'Done' });
   const title = screen.getByRole('heading', { level: 1 }).textContent;
 
   await user.click(back());
-  const bar = await screen.findByTestId('carry-on');
-  expect(bar).toHaveTextContent(/^Carry on with \S.*2 installed/);
-  await user.click(bar);
+  // Nothing of it waits for a choice, so there is nothing to carry on with.
+  const door = await screen.findByRole('button', { name: 'Set up this computer Results ready' });
+  expect(screen.queryByTestId('carry-on')).toBeNull();
+  await user.click(door);
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title!);
 
   await user.click(done);
-  expect(await screen.findByTestId('intent-setup')).toBeVisible();
-  expect(screen.queryByTestId('carry-on')).toBeNull();
+  expect(await screen.findByRole('button', { name: 'Set up this computer' })).toBeVisible();
   await user.click(screen.getByTestId('intent-setup'));
   expect(await screen.findByRole('heading', { name: 'Set up from what?' })).toBeVisible();
+});
+
+it('home-waiting: counts an app that failed before an error stopped the setup as that, and not as ready', async () => {
+  const user = await openSetup(App);
+  const item = (id: string, status: string, reason: string | null = null) => ({ event: 'item', id: `org.example.${id}`, driver: 'flatpak', status, reason, timestamp: '2026-07-19T00:00:00Z' });
+  engine.alterEvents = (command, args, events) => (isRun([command, ...args]) ? [{ event: 'phase', phase: 'apply' }, item('Notes', 'failed', 'install_failed')] : events);
+  engine.fail = (command, args) => (isRun([command, ...args]) ? { code: 'INTERNAL_ERROR', message: 'The engine stopped.' } : null);
+  engine.alter = (command, args, data) => (isRun([command, ...args]) ? null : data) as typeof data;
+  await user.click(startButton());
+  await screen.findByTestId('setup-stopped');
+  await user.click(back());
+  expect(await screen.findByTestId('carry-on')).toHaveTextContent(/1 didn’t install, 1 ready to install$/);
+});
+
+it('own-update-foot: says how far the new version of Endstate is once on each screen, wherever the person goes', async () => {
+  const words = 'The new version of Endstate is here';
+  try {
+    const user = await openSetup(App);
+    act(() => setOwnUpdate({ update: { at: 'here' }, onPress: () => {} }));
+    expect(screen.getByText(words)).toBeVisible();
+    await user.click(back());
+    await user.click(await screen.findByTestId('setup-flow-back'));
+    expect(await screen.findByTestId('start-lines')).toHaveTextContent(words);
+    expect(screen.getAllByText(words)).toHaveLength(1);
+    vi.stubGlobal('__APP_VERSION__', '1.0.0');
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await screen.findByTestId('settings-page');
+    expect(screen.getByText(words)).toBeVisible();
+  } finally {
+    act(() => setOwnUpdate(null));
+  }
+});
+
+it('own-update-foot: leaves the result of a setup on the screen, and offers the restart only when the setup is over', async () => {
+  const onPress = vi.fn();
+  const foot = () => screen.getByTestId('own-update-foot');
+  try {
+    const user = await openSetup(App);
+    let release = () => {};
+    engine.hold = new Promise((resolve) => { release = resolve; });
+    await user.click(startButton());
+    await screen.findByRole('heading', { name: 'Setting up this computer' });
+    act(() => setOwnUpdate({ update: { at: 'here' }, onPress }));
+    expect(foot()).toHaveTextContent(/^The new version of Endstate is here\. It waits until the work of Endstate is done$/);
+    expect(within(foot()).queryByRole('button')).toBeNull();
+
+    await act(async () => release());
+    await finished();
+    expect(screen.getByRole('group', { name: 'The result' })).toBeVisible();
+    await user.click(within(foot()).getByRole('button', { name: 'Restart to update' }));
+    expect(onPress).toHaveBeenCalledOnce();
+  } finally {
+    act(() => setOwnUpdate(null));
+  }
 });

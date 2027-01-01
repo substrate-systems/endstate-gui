@@ -45,9 +45,12 @@ describe('what the screen says with such programs', () => {
   const title = (...args: Parameters<typeof known>) => headingFor(known(...args), { filter: 'all', query: '', now: new Date('2031-05-04T10:00:00Z') }).title;
   const seen = [{ name: 'Harbour Scanner', maker: 'Harbour', version: '2.0' }];
 
-  it('counts them nowhere, and shows them after all others', () => {
-    expect(known(seen).counts).toEqual(known([]).counts);
-    const { rows, programs } = known(seen);
+  it('counts them as apps on this computer and nowhere else, and shows them after all others', () => {
+    const { counts, rows, programs } = known(seen);
+    expect(counts).toEqual({ ...known([]).counts, all: 2, here: 2 });
+    // A title has as many apps as the list below it.
+    expect(groupRows(known(seen), 'all', [...rows, ...programs]).flatMap((group) => group.rows)).toHaveLength(counts.all);
+    expect(headingFor(known(seen), { filter: 'all', query: '', now: new Date('2031-05-04T10:00:00Z'), list: { ticks: false } }).title).toBe('Your 2 apps');
     expect(groupRows(known(seen), 'all', [...rows, ...programs]).map(groupTitle)).toEqual(['Apps, 1', 'Also on this computer, 1']);
     expect(groupRows(known(seen), 'apps', rows).map(groupTitle)).toEqual(['Apps, 1']);
   });
@@ -69,6 +72,6 @@ describe('what the screen says with such programs', () => {
   });
 
   it('finds them by name', () => {
-    expect(headingFor(known(seen), { filter: 'all', query: 'scanner', now: new Date() }).title).toBe('1 app found');
+    expect(headingFor(known(seen), { filter: 'all', query: 'scanner', now: new Date() }).sub).toBe('1 app found: Harbour Scanner');
   });
 });

@@ -1,13 +1,21 @@
 import { forwardRef, useMemo, type ReactNode } from 'react';
 import type { ButtonProps } from '@/components/ui/button';
+import { formatCount } from '@/lib/pluralize';
+import { plainPaths } from '@/lib/undo-refusal';
 import { cn } from '@/lib/utils';
 import { ARRIVES, GoButton, StepButtons, StepHeading } from '../board/parts';
 import type { BoardItem } from '../board/item';
-import { Column, useRoom } from '../board/room';
+import { Column, NarrowTray, useRoom } from '../board/room';
 import { AppIcons } from '../board/tray';
 import { NowCard } from './setup-progress';
 
-export interface UndoApp { key: string; name: string; icon?: string }
+export interface UndoApp {
+  key: string;
+  name: string;
+  icon?: string;
+  /** The undo could not remove it. */
+  stays?: boolean;
+}
 
 /** An undo puts back what was, so its button has no colour of a new setup. */
 export const UndoButton = forwardRef<HTMLButtonElement, ButtonProps>(({ className, ...props }, ref) => (
@@ -15,33 +23,56 @@ export const UndoButton = forwardRef<HTMLButtonElement, ButtonProps>(({ classNam
 ));
 UndoButton.displayName = 'UndoButton';
 
-/** An undo puts back whole folders, also with what an app wrote there later. */
-export const ReplacesFiles = () => (
-  <p>Undo backs up the current files first, then replaces them. What you changed in them after the setup, such as a profile that you saved in an app, is then only in that backup.</p>
+/** A longer name of a save takes a line of its own, and a title in a smaller size. */
+export const isLongName = (save?: string | null): boolean => (save?.length ?? 0) > 28;
+
+/** The title before an undo. The name of the save goes to the next line as a whole when both do not fit in one. */
+export const UndoQuestion = ({ what, save }: { what: string; save?: string | null }) => (
+  <>Undo {what}{save ? <> from <span className="inline-block max-w-full">{save}?</span></> : '?'}</>
 );
 
-/** The apps that leave, or that left. Their names stand below them, or come up at the pointer and with the arrow keys. */
-function Apps({ apps, areGone }: { apps: readonly UndoApp[]; areGone: boolean }) {
-  const { page, small } = useRoom();
-  const items = useMemo(() => apps.map(({ key, name, icon }): BoardItem => ({
-    key, name, icon, look: areGone ? 'out' : 'plain', note: '', spoken: areGone ? `${name}, removed` : name,
+/** The apps of an undo. Their names stand below them, or come up at the pointer and with the arrow keys. */
+function Apps({ apps, areGone, busy }: { apps: readonly UndoApp[]; areGone: boolean; busy?: boolean }) {
+  const { page, small, height: left } = useRoom();
+  const items = useMemo(() => apps.map(({ key, name, icon, stays }): BoardItem => ({
+    key, name, icon, note: '',
+    look: stays ? 'bad' : areGone ? 'out' : 'plain', spoken: stays ? `${name}, still here` : areGone ? `${name}, removed` : name,
   })), [apps, areGone]);
-  return <div data-tray data-testid="undo-apps" className="mt-4 lg:mt-6"><AppIcons items={items} shown={null} openKey={null} height={Math.max(small ? 116 : 150, Math.min(260, Math.round(page * (small ? 0.24 : 0.32))))} /></div>;
+  // What the undo does stands below them, so they take no more than the page has left.
+  const height = Math.min(left, busy ? Math.round(page * (small ? 0.42 : 0.46)) : Math.max(small ? 116 : 150, Math.min(260, Math.round(page * (small ? 0.24 : 0.27)))));
+  const icons = <AppIcons items={items} shown={null} openKey={null} height={height} />;
+  return <div data-tray data-testid="undo-apps" className="mt-4 lg:mt-6">{busy ? icons : <NarrowTray width={700}>{icons}</NarrowTray>}</div>;
 }
 
 /** One thing that goes back or stays, and what happens to it. */
-export const UndoLine = ({ text, note }: { text: string; note?: string }) => (
-  <div className="break-words"><p className="font-semibold">{text}</p>{note && <p className="text-[13px] text-muted-foreground">{note}</p>}</div>
+export const UndoLine = ({ text, note, children }: { text: string; note?: string; children?: ReactNode }) => (
+  <div className="break-words"><p className="text-[15px] font-semibold">{text}</p>{note && <p className="text-[13px] text-muted-foreground">{note}</p>}{children}</div>
+);
+
+/** The settings that go back, with the files and entries that they are in. An undo puts back whole folders, also with what an app wrote there later. */
+export const SettingsGoBack = ({ paths, children }: { paths: readonly string[]; children?: ReactNode }) => (
+  <UndoLine text={formatCount(paths.length, 'setting')} note={`${paths.length === 1 ? 'Goes back to how it was' : 'Go back to how they were'} before the setup. What you changed since is then only in a backup`}>
+    <details className="mt-0.5 text-[13px] text-muted-foreground">
+      <summary className="w-fit cursor-pointer rounded-md font-medium text-foreground/85 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Show the files</summary>
+      <ul aria-label="Settings that go back" className="mt-1 max-h-48 space-y-1 overflow-y-auto">
+        {paths.map((path, index) => <li key={`${path}-${index}`} className="[overflow-wrap:anywhere]">{plainPaths(path)}</li>)}
+      </ul>
+      <p className="mt-1.5">Undo backs up the current files first, then replaces them. What you changed in them after the setup, such as a profile that you saved in an app, is then only in that backup.</p>
+      {children}
+    </details>
+  </UndoLine>
 );
 
 interface UndoPageProps {
   /** A new step moves the focus to its heading. */
   step: string;
   heading: ReactNode;
+  /** The heading has a long name in it. */
+  isLong?: boolean;
   sub?: ReactNode;
-  /** The apps that leave this computer. */
+  /** The apps that leave this computer, or whose settings go back. */
   apps?: readonly UndoApp[];
-  /** They left already. */
+  /** They left already, but for those that stay. */
   areGone?: boolean;
   busy?: boolean;
   /** What Endstate does now, while the undo runs. */
@@ -52,13 +83,13 @@ interface UndoPageProps {
 }
 
 /** One step of an undo: before it, while it runs and after it. */
-export function UndoPage({ step, heading, sub, apps = [], areGone = false, busy, now, children, buttons }: UndoPageProps) {
+export function UndoPage({ step, heading, isLong, sub, apps = [], areGone = false, busy, now, children, buttons }: UndoPageProps) {
   return (
-    <Column aria-busy={busy}>
-      <StepHeading step={step} sub={sub}>{heading}</StepHeading>
-      {apps.length > 0 && <Apps apps={apps} areGone={areGone} />}
+    <Column apps={apps.length} aria-busy={busy}>
+      <StepHeading step={step} sub={sub} question={isLong}>{heading}</StepHeading>
+      {apps.length > 0 && <Apps apps={apps} areGone={areGone} busy={busy} />}
       {now && <NowCard text={now} />}
-      {children && <div className={cn('mx-auto mt-3 max-w-[640px] divide-y divide-border border-y border-border text-[14px] leading-snug empty:hidden lg:mt-5 [&>*]:py-2', ARRIVES)}>{children}</div>}
+      {children && <div className={cn('mx-auto mt-3 max-w-[600px] divide-y divide-border border-y border-border text-[14px] leading-snug empty:hidden lg:mt-[18px] [&>*]:py-2', ARRIVES)}>{children}</div>}
       {buttons && <StepButtons>{buttons}</StepButtons>}
     </Column>
   );

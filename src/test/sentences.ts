@@ -5,7 +5,7 @@
  *
  * `{n}` and `{m}` are numbers, `{name}` is a name, and `{names}` and `{from}` are one name or a list. `{app|apps}` is
  * the first word for one, and the second for more. `{settings}` counts settings: "the settings of 2 apps and 1 desktop
- * setting". `{files}` names files: "“a.ini” and 2 more". `{counts}` counts them by how they ended: "2 restored, 1 failed".
+ * setting". `{files}` names files: "“a.ini” and 2 more".
  * `{day}` is a day: "14 Dec".
  */
 
@@ -16,18 +16,18 @@ export interface Words<Place extends string = string> {
 }
 
 /** What a sentence on the screen has in the places of the table. */
-export interface Said { n: number; m: number; name: string; settings: string; names: string[]; from: string[]; files: string; counts: string }
+export interface Said { n: number; m: number; name: string; settings: string; names: string[]; from: string[]; files: string }
 export interface Reading<S extends Words> { sentence: S; said: Said }
 
 /** The names of a list: "A, B and C". An app with its settings is one thing of it. */
-const listed = (text = ''): string[] => (text === '' ? [] : text.replace(/ and ((some of )?its settings)/g, '+$1').split(/, | and /).map((name) => name.replace('+', ' and ')));
+/** Inside a sentence the settings of an app begin with a small letter. Here they have the name of their tile. */
+const listed = (text = ''): string[] => (text === '' ? [] : text.replace(/ and ((some of )?its settings)/g, '+$1').split(/, | and /).map((name) => name.replace('+', ' and ').replace(/^(some s|s)ettings of /, (start) => start[0].toUpperCase() + start.slice(1))));
 
 const SETTINGS = String.raw`(?:(?:the settings of|settings for) \d+ apps?(?: and \d+ desktop settings?)?|\d+ desktop settings?)`;
 const FILES = String.raw`“[^”]+”(?: and “[^”]+”| and \d+ more)?`;
-const COUNT = String.raw`\d+ (?:restored|already up to date|not in saved setup|failed)`;
 // A name does not read on into the next sentence.
 const NAME = String.raw`(?:(?!\. ).)+`;
-const PLACES: Record<string, string> = { '{day}': String.raw`\d{1,2} \p{L}+(?: \d{4})?`, '{files}': `(?<files>${FILES})`, '{counts}': `(?<counts>${COUNT}(?:, ${COUNT})*)`, '{n}': String.raw`(?<n>\d+)`, '{m}': String.raw`(?<m>\d+)`, '{settings}': `(?<settings>${SETTINGS})`, '{name}': `(?<name>${NAME})`, '{names}': `(?<names>${NAME})`, '{from}': `(?<from>${NAME})` };
+const PLACES: Record<string, string> = { '{day}': String.raw`\d{1,2} \p{L}+(?: \d{4})?`, '{files}': `(?<files>${FILES})`, '{n}': String.raw`(?<n>\d+)`, '{m}': String.raw`(?<m>\d+)`, '{settings}': `(?<settings>${SETTINGS})`, '{name}': `(?<name>${NAME})`, '{names}': `(?<names>${NAME})`, '{from}': `(?<from>${NAME})` };
 const escaped = (text: string): string => text.replace(/[.*+?^$()[\]\\]/g, '\\$&');
 
 /** The words of a sentence, as a pattern. A word for one or for more is checked with what it is about. */
@@ -61,8 +61,8 @@ export function readerOf<S extends Words>(sentences: readonly S[]) {
     const fits = patterns.filter(({ sentence }) => sentence.where === where).flatMap(({ sentence, pattern }) => {
       const found = pattern.exec(text);
       if (!found) return [];
-      const { n, m, name, settings, names, from, files, counts } = found.groups ?? {};
-      const said: Said = { n: Number(n ?? NaN), m: Number(m ?? NaN), name: name ?? '', settings: (settings ?? '').replace(/^(?:The settings of|settings for)/, 'the settings of'), names: listed(names), from: listed(from), files: files ?? '', counts: counts ?? '' };
+      const { n, m, name, settings, names, from, files } = found.groups ?? {};
+      const said: Said = { n: Number(n ?? NaN), m: Number(m ?? NaN), name: name ?? '', settings: (settings ?? '').replace(/^(?:The settings of|settings for)/, 'the settings of'), names: listed(names), from: listed(from), files: files ?? '' };
       return speaksWell(sentence, found[0], said) ? [{ reading: { sentence, said }, length: found[0].length }] : [];
     }).sort((a, b) => b.length - a.length);
     for (const { reading, length } of fits) {

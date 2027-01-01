@@ -2,19 +2,22 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Switch } from '@/components/ui/switch';
+import { isOfTheOldComputer } from '@/lib/engine-warnings';
+import { withoutStop } from '@/lib/setup-text';
 import { cn } from '@/lib/utils';
-
-export const BRING_SETTINGS_LABEL = 'Bring the settings';
+import type { CommandWarning } from '@/types';
+import { LowButton } from '../board/parts';
+import { useRoom } from '../board/room';
+import { SwitchBox } from '../board/switch-box';
 
 /** A part of a setup that is no app: the settings, and what the setup writes itself. */
 export interface SetupPartInfo {
   id: string;
-  /** What it is and how much, for example "5 apps can bring their settings". */
+  /** What it is and how much, for example "The settings of 2 apps can’t come along". */
   text: string;
   /** What it means for the person, for example what an undo brings back. */
   note?: string;
-  /** The name of the switch. */
+  /** What the switch does. It is the title of its box. */
   label: string;
   /** Without these the person cannot turn it on, and `text` says why. */
   on?: boolean;
@@ -27,17 +30,40 @@ export interface SetupPartInfo {
   place?: string;
   /** Only a list to open, so it stands with the small buttons below. */
   isLow?: boolean;
-  details?: { title: string; content: ReactNode };
+  /** `see`: the button for it, when the part has a box. It stands with the small buttons below then. */
+  details?: { title: string; content: ReactNode; see?: string };
+}
+
+/**
+ * A single note stands on the page itself. Several, or one that is about nothing a person made, wait behind a quiet button.
+ * `more`: how many the app adds, which never stand on the page.
+ */
+export function noteButton(notes: readonly CommandWarning[], first: string, more = 0): Pick<SetupPartInfo, 'isLow' | 'text'> {
+  if (notes.length === 1 && more === 0 && !isOfTheOldComputer(notes[0])) return { text: first };
+  const count = notes.length + more;
+  return { isLow: true, text: count === 1 ? '1 note about this setup' : `${count} notes about this setup` };
+}
+
+interface SeeThemProps {
+  /** What the list is about, in the words beside the button. */
+  about: string;
+  title: string;
+  /** What the button says, when nothing stands beside it. */
+  label?: string;
+  /** What a screen reader hears before `about`. The words of the button are a part of it. */
+  spoken?: string;
+  children: ReactNode;
 }
 
 /** A button that opens a list in a dialog, for what would take the room of the apps. */
-export function SeeThem({ about, title, label, children }: { /** What the list is about, in the words beside the button. */ about: string; title: string; /** What the button says, when nothing stands beside it. */ label?: string; children: ReactNode }) {
+export function SeeThem({ about, title, label, spoken = 'See them', children }: SeeThemProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const press = { ref: button, 'aria-haspopup': 'dialog' as const, 'aria-label': `${spoken}: ${about}`, onClick: () => setOpen(true) };
   return (
     <>
-      <Button ref={button} variant="ghost" size="sm" className={label ? 'h-9 rounded-full px-4 text-[14px] font-medium text-foreground/75 hover:text-foreground' : 'h-8 shrink-0 text-foreground/75'} aria-haspopup="dialog" aria-label={`See them: ${about}`} onClick={() => setOpen(true)}>{label ?? 'See them'}</Button>
+      {label ? <LowButton {...press}>{label}</LowButton> : <Button {...press} variant="ghost" size="sm" className="h-8 shrink-0 text-foreground/75">See them</Button>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           className="tone-setup max-h-[calc(100vh-48px)] max-w-[620px] overflow-y-auto [overflow-wrap:anywhere]"
@@ -59,11 +85,12 @@ export function SeeThem({ about, title, label, children }: { /** What the list i
 /** A line with more characters gets the width of the page, and shorter ones stand beside each other. */
 const LONG = 62;
 
-function SetupPart({ part }: { part: SetupPartInfo }) {
-  const note = part.note?.replace(/\.$/, '');
+/** What a part says and nobody can change. */
+function PartLine({ part }: { part: SetupPartInfo }) {
+  const { close } = useRoom();
+  const note = part.note && withoutStop(part.note);
   return (
-    <div data-part={part.id} role={part.place && 'region'} aria-label={part.place} className={cn('flex min-h-11 items-center gap-3', Math.max(part.text.length, note?.length ?? 0) > LONG ? 'max-w-[720px] lg:max-w-[940px]' : 'max-w-[440px]')}>
-      {part.onChange && <Switch aria-label={part.label} checked={!!part.on} onCheckedChange={(on) => { if (!part.busy) part.onChange!(on); }} aria-disabled={part.busy || undefined} className="shrink-0 aria-disabled:opacity-50 data-[state=checked]:bg-tone-solid" />}
+    <div data-part={part.id} role={part.place && 'region'} aria-label={part.place} className={cn('flex items-center gap-3', close ? 'min-h-9' : 'min-h-11', Math.max(part.text.length, note?.length ?? 0) > LONG ? 'max-w-[720px] lg:max-w-[940px]' : 'max-w-[440px]')}>
       {part.isLock && <Lock className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />}
       <span className="min-w-0 text-[14.5px] font-semibold leading-snug [overflow-wrap:anywhere]">
         {part.text}
@@ -74,13 +101,59 @@ function SetupPart({ part }: { part: SetupPartInfo }) {
   );
 }
 
-/** The parts that are only a list to open. */
-export const LowParts = ({ parts }: { parts: readonly SetupPartInfo[] }) => parts.filter(({ isLow }) => isLow).map(({ id, text, details }) => (
-  <span key={id} data-part={id}><SeeThem about={text} title={details!.title} label={text}>{details!.content}</SeeThem></span>
-));
+/** So much text in a box of the usual width would take a second line, and a row of the apps with it. */
+const WIDE = 64;
+
+/** One choice in its box. What it is about stands behind a button below. */
+function PartBox({ part, isAlone }: { part: SetupPartInfo; isAlone: boolean }) {
+  const { close } = useRoom();
+  const says = withoutStop([part.text !== part.label && part.text, part.note].filter(Boolean).join('. '));
+  return (
+    <div data-part={part.id} className={cn('min-w-0 flex-1 basis-[340px]', isAlone && says.length > WIDE ? 'max-w-[720px]' : 'max-w-[508px]')}>
+      <SwitchBox title={part.label} says={says} on={!!part.on} onChange={part.onChange!} busy={part.busy} className={cn('mt-0 h-full max-w-none lg:mt-0', close && 'py-1.5')} />
+    </div>
+  );
+}
+
+const isBox = ({ onChange }: SetupPartInfo) => !!onChange;
+
+/** The parts that are only a list to open, and the lists of the boxes. */
+export const LowParts = ({ parts }: { parts: readonly SetupPartInfo[] }) => parts.map((part) => {
+  const { id, text, details, isLow } = part;
+  if (!details || !(isLow || isBox(part))) return null;
+  return (
+    <span key={id} data-list={id}>
+      <SeeThem about={text} title={details.title} label={isLow ? text : details.see} spoken={isLow ? undefined : details.see}>{details.content}</SeeThem>
+    </span>
+  );
+});
+
+/** What stands in lines, and what the system asks in one row, so that it does not take two from the apps. */
+function PartLines({ lines }: { lines: readonly SetupPartInfo[] }) {
+  const { close } = useRoom();
+  const inOneRow = lines.length === 2 && lines.every(({ isLock }) => isLock);
+  return lines.length === 0 ? null : (
+    <div data-answer className={cn('mt-2 flex items-center justify-center gap-y-1.5', inOneRow ? 'gap-x-5 lg:gap-x-8 [&>*]:max-w-[460px]' : 'flex-wrap gap-x-8', close ? 'lg:mt-1.5' : 'lg:mt-3')}>{lines.map((part) => <PartLine key={part.id} part={part} />)}</div>
+  );
+}
+
+const isAsked = (part: SetupPartInfo) => !!part.isLock && !part.isLow && !isBox(part);
+/** So many apps in a small window push what stands below them out of sight. What the system asks then stands with the buttons. */
+const useAsksAtButtons = () => { const { close, small } = useRoom(); return !!close && small; };
+
+/** What the system asks of the person, when it stands with the buttons. */
+export function AskedParts({ parts }: { parts: readonly SetupPartInfo[] }) {
+  return useAsksAtButtons() ? <PartLines lines={parts.filter(isAsked)} /> : null;
+}
 
 export function SetupParts({ parts: all }: { parts: readonly SetupPartInfo[] }) {
-  const parts = all.filter(({ isLow }) => !isLow);
-  if (parts.length === 0) return null;
-  return <div className="mt-2 flex flex-wrap items-center justify-center gap-x-8 gap-y-1.5 lg:mt-3">{parts.map((part) => <SetupPart key={part.id} part={part} />)}</div>;
+  const { close } = useRoom();
+  const atButtons = useAsksAtButtons();
+  const boxes = all.filter(isBox);
+  return (
+    <>
+      {boxes.length > 0 && <div data-answer className={cn('flex flex-wrap items-stretch justify-center gap-2.5', close ? 'mt-2 lg:mt-2.5' : 'mt-3 lg:mt-4')}>{boxes.map((part) => <PartBox key={part.id} part={part} isAlone={boxes.length === 1} />)}</div>}
+      <PartLines lines={all.filter((part) => !part.isLow && !isBox(part) && !(atButtons && isAsked(part)))} />
+    </>
+  );
 }

@@ -1,57 +1,26 @@
-import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import type { ReactNode } from 'react';
+import { FactLine } from '@/components/app/board/fact-line';
+import { FormPage, SIGN_IN } from './form-parts';
 
 interface HostedBackupSessionCheckProps {
-  providerKind?: 'endstate-cloud' | 'self-hosted' | 'unknown';
+  providerKind?: keyof typeof SIGN_IN;
   failed: boolean;
   busy: boolean;
   onRetry: () => void;
+  /** Below it, as below the form. */
+  children?: ReactNode;
 }
 
-export function HostedBackupSessionCheck({
-  providerKind = 'endstate-cloud',
-  failed,
-  busy,
-  onRetry,
-}: HostedBackupSessionCheckProps) {
-  const serviceName = providerKind === 'self-hosted' ? 'self-hosted backup service' : providerKind === 'endstate-cloud' ? 'Endstate Cloud' : 'backup service';
-  if (!failed) {
-    return (
-      <div className="m-6 flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        <span>Checking your {serviceName} session…</span>
-      </div>
-    );
-  }
-
+/** Stands in the place of the form until the engine has said whether a person is signed in. It claims neither. */
+export function HostedBackupSessionCheck({ providerKind = 'endstate-cloud', failed, busy, onRetry, children }: HostedBackupSessionCheckProps) {
   return (
-    <div className="m-6 max-w-xl" role="alert">
-      <div className="flex items-start gap-2 text-sm">
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-        <div>
-          <p className="font-medium">Could not check your {serviceName} session.</p>
-          <p className="mt-1 text-muted-foreground">
-            {providerKind === 'endstate-cloud'
-              ? 'Retry before signing in, creating an account, or using a purchase code.'
-              : 'Retry before signing in.'}
-          </p>
-        </div>
-      </div>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        className="mt-3"
-        disabled={busy}
-        onClick={onRetry}
-      >
-        {busy ? (
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        ) : (
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-        )}
-        {busy ? 'Checking session' : 'Retry session check'}
-      </Button>
-    </div>
+    <FormPage
+      step="session" title={SIGN_IN[providerKind]}
+      sub={failed && !busy
+        ? <span role="alert"><FactLine warns text="Endstate could not find out whether you are signed in" act={{ label: 'Try again', onPress: onRetry }} /></span>
+        : 'Finding out whether you are signed in'}
+    >
+      {children}
+    </FormPage>
   );
 }

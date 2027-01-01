@@ -1,24 +1,13 @@
 /**
- * Account deletion confirmation modal.
- *
- * Per Hosted Backup contract §12: explicit warning + email-match
- * confirmation before invoking `endstate account delete --confirm`. The
- * engine command takes no email argument; the email match happens entirely
- * GUI-side as a friction gate against accidental clicks.
+ * The question before the account is deleted. The person types the email of the account first: that is friction of this
+ * app alone, because the engine takes no email for it. While it deletes, nothing closes the question.
  */
 
 import { useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Loader2 } from 'lucide-react';
+import { Field } from '@/components/app/auth/form-parts';
+import { GoButton, SideButton } from '@/components/app/board/parts';
+import { Question } from '@/components/app/board/question';
+import { WorkRing } from '@/components/app/board/work-ring';
 
 export interface AccountDeleteModalProps {
   open: boolean;
@@ -29,17 +18,17 @@ export interface AccountDeleteModalProps {
   onConfirm: () => Promise<void>;
 }
 
-export function AccountDeleteModal({
-  open,
-  onOpenChange,
-  expectedEmail,
-  onConfirm,
-}: AccountDeleteModalProps) {
+export function AccountDeleteModal({ open, onOpenChange, expectedEmail, onConfirm }: AccountDeleteModalProps) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const matches = typed.trim() === expectedEmail.trim() && expectedEmail.length > 0;
 
-  const handleConfirm = async () => {
+  const close = () => {
+    if (busy) return;
+    onOpenChange(false);
+    setTyped('');
+  };
+  const confirm = async () => {
     if (!matches || busy) return;
     setBusy(true);
     try {
@@ -52,61 +41,18 @@ export function AccountDeleteModal({
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (busy) return;
-        onOpenChange(o);
-        if (!o) setTyped('');
-      }}
+    <Question
+      open={open} onClose={close} className="tone-history" title="Delete your account?"
+      text="Your account, your subscription and all your saves there are deleted. This cannot be undone. The saves on this computer stay."
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Delete account</DialogTitle>
-          <DialogDescription>
-            This deletes your account, your subscription, and all backed-up data. This
-            cannot be undone.
-          </DialogDescription>
-        </DialogHeader>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm">
-            Type your email <code className="font-mono">{expectedEmail}</code> to confirm.
-          </span>
-          <Input
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder={expectedEmail}
-            autoComplete="off"
-            data-testid="account-delete-email-input"
-          />
-        </label>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => onOpenChange(false)}
-            disabled={busy}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            onClick={handleConfirm}
-            disabled={!matches || busy}
-            data-testid="account-delete-confirm"
-          >
-            {busy ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Deleting
-              </>
-            ) : (
-              'Delete account'
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <div className="mb-3 w-full text-left">
+        <Field label={`Type ${expectedEmail} to go on`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} data-testid="account-delete-email-input" />
+      </div>
+      <GoButton onClick={close} disabled={busy} className="bg-foreground text-background hover:bg-foreground/90">Keep it</GoButton>
+      <SideButton onClick={() => void confirm()} disabled={!matches || busy} aria-busy={busy || undefined} className="gap-2" data-testid="account-delete-confirm">
+        {busy && <WorkRing className="h-4 w-4" />}
+        Delete it
+      </SideButton>
+    </Question>
   );
 }

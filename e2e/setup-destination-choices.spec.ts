@@ -157,8 +157,8 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await close();
 
   // The sound device of this computer.
-  await expect(page.getByText('The settings of 1 app wait for a choice from you. “See them” has it')).toBeVisible();
-  const settings = await openSetupPart(page, /ettings for /);
+  await expect(page.getByText('The settings of 1 app wait for a choice from you. “See the settings” has it')).toBeVisible();
+  const settings = await openSetupPart(page, /ettings of /);
   const output = settings.getByRole('combobox', { name: 'Playback device for “Player”' });
   await expect(output).toContainText('Keep current output');
   await output.click();
@@ -195,8 +195,8 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await expect(installButton(page)).toHaveText('Install 1 app');
   await runSetup(page);
   await expect(page.getByRole('region', { name: 'Left for you' })).toBeVisible();
-  await expect((await openSetupPart(page, /ettings/)).getByRole('region', { name: 'Settings outcomes' })).toContainText('text-size');
-  await close();
+  // The settings were off for this run, so it says nothing of them.
+  await expect(page.getByRole('button', { name: /^See .*ettings/ })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Check it' }).click();
   await expect(page.getByText('Alternate Editor · Check failed')).toBeVisible();

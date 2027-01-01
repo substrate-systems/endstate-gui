@@ -44,6 +44,8 @@ export interface AppRow extends ScannedApp {
   update: AppUpdate;
   /** An update of the app needs a restart of the computer. `maybe`: the restart can be over. */
   restart?: 'due' | 'maybe';
+  /** The last save of this computer has settings of the app. Absent when it has none, and when nobody knows. */
+  settingsSaved?: true;
 }
 
 export type SaveState =
@@ -82,6 +84,8 @@ export interface Looked {
   linux: boolean;
   /** When the last save, set up or update of this computer began or ended, as far as the app knows. */
   changedAt: string | null;
+  /** Whether the last save has settings of an app. Absent while nobody read that save. */
+  hasSettings?: (app: Pick<ScannedApp, 'ref' | 'name'>) => boolean;
 }
 
 /** Numbers of apps. An app with two rows is one app. */
@@ -97,6 +101,8 @@ export interface Counts {
   byHand: number;
   changed: number;
   same: number;
+  /** The source answered, and it has no new version. */
+  none: number;
   /** For updates or against the save, each app once. */
   unchecked: number;
 }
@@ -120,7 +126,7 @@ export interface Known {
   /** Absent when the engine keeps no save of this computer. */
   keeping?: Keeping;
   rows: AppRow[];
-  /** The programs that a person saw during the look and that the answer does not have. They are in no number. */
+  /** The programs that a person saw during the look and that the answer does not have. They count as apps on this computer, and in no other number. */
   programs: AppRow[];
   counts: Counts;
   /** Nobody can say whether the restarts are over. */
@@ -154,6 +160,8 @@ export interface Known {
   /** The sources without an answer, and the ones that the engine leaves out by its own rule. */
   unread: SourceAnswer[];
   unasked: SourceAnswer[];
+  /** Endstate asked for updates, and not one source gave an answer. */
+  nobodyAnswered: boolean;
   notScanned: string[];
   notLookedAt: string[];
   /** Packages of the distribution that nobody checked. `unknown`: the engine did not count them. */
@@ -247,7 +255,7 @@ const PLACE: Record<Group, number> = { updates: 0, restart: 1, cannot_start: 2, 
 const byName = (a: AppRow, b: AppRow) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true });
 
 /** One row for each app, in the order of the screen: updates, what keeps an update waiting, changes, the rest, the apps by hand, and last the parts of the system. */
-function rowsOf({ scan, updates }: Looked): AppRow[] {
+function rowsOf({ scan, updates, hasSettings }: Looked): AppRow[] {
   const apps = [...scan.apps];
   const said = saidOf(updates);
   if (said) {
@@ -281,7 +289,7 @@ function rowsOf({ scan, updates }: Looked): AppRow[] {
     used.set(key, times + 1);
     const due = restarts.get(key);
     const restart = due && (due.unsure ? 'maybe' : 'due');
-    return { ...app, key: times ? `${key}#${times}` : key, update: updateOf(app, updates, restart === 'due'), restart };
+    return { ...app, key: times ? `${key}#${times}` : key, update: updateOf(app, updates, restart === 'due'), restart, ...(scan.changes?.sameComputer && hasSettings?.(app) && { settingsSaved: true as const }) };
   });
   return rows.sort((a, b) => PLACE[groupOf(a)] - PLACE[groupOf(b)] || byName(a, b));
 }
@@ -298,11 +306,12 @@ const programsOf = ({ apps, programs = [] }: ScanAnswer, rows: AppRow[]): AppRow
 /** How many apps these rows are. */
 export const appsIn = (rows: AppRow[]): number => new Set(rows.map(appKey)).size;
 
-function countsOf(rows: AppRow[]): Counts {
+function countsOf(rows: AppRow[], programs: AppRow[]): Counts {
   const count = (test: (row: AppRow) => boolean) => appsIn(rows.filter(test));
   return {
-    all: appsIn(rows),
-    here: count((row) => row.installed === true),
+    // A person counts what the screen shows.
+    all: appsIn(rows) + programs.length,
+    here: count((row) => row.installed === true) + programs.length,
     updates: count((row) => row.update.kind === 'available'),
     restart: count((row) => row.restart !== undefined),
     cannotStart: count((row) => row.update.kind === 'cannot_start'),
@@ -310,6 +319,7 @@ function countsOf(rows: AppRow[]): Counts {
     byHand: count((row) => row.manual),
     changed: count(hasChanged),
     same: count((row) => row.change === 'same'),
+    none: count((row) => row.update.kind === 'none'),
     unchecked: count(isUnchecked),
   };
 }
@@ -366,7 +376,7 @@ export function whatIsKnown(looked: Looked): Known {
   const { scan, updates, saveError } = looked;
   const rows = rowsOf(looked);
   const programs = programsOf(scan, rows);
-  const counts = countsOf(rows);
+  const counts = countsOf(rows, programs);
   const save = saveStateOf(looked);
   const asked = updates.phase === 'answered' ? updates.answer.sources : [];
 
@@ -403,6 +413,8 @@ export function whatIsKnown(looked: Looked): Known {
     checkedAt: updates.phase === 'answered' ? [looked.at, updates.answer.checkedAt].sort((a, b) => Date.parse(a) - Date.parse(b))[0] : null,
     unread: scan.sources.filter((source) => source.status === 'failed'),
     unasked: asked.filter((source) => source.status === 'failed'),
+    // Of a source with a list of parts, the other parts answered.
+    nobodyAnswered: asked.some((source) => source.status === 'failed') && !asked.some((source) => source.status === 'succeeded' || source.remotes?.length),
     notScanned: scan.sources.filter((source) => source.status === 'not_checked').map((source) => source.source),
     notLookedAt: asked.filter((source) => source.status === 'not_checked' && rows.some((row) => row.source === source.source)).map((source) => source.source),
     systemPackages,

@@ -30,7 +30,7 @@ async function closeWindow() {
 describe('closing the window', () => {
   beforeEach(() => app.exit.mockClear());
 
-  it('asks while a setup is at work, and staying is the usual choice', async () => {
+  it('close-while-working: asks while a setup is at work, and staying is the usual choice', async () => {
     render(<LeaveGuard />);
     expect(app.close).toBeNull();
     let end!: () => Promise<void>;
@@ -39,7 +39,7 @@ describe('closing the window', () => {
 
     await closeWindow();
     const dialog = await screen.findByRole('dialog', { name: 'Endstate is still at work' });
-    expect(dialog).toHaveTextContent('If you close Endstate now, an app or a setting on this computer can stay half done.');
+    expect(dialog).toHaveTextContent('If you close it now, an app or a setting can stay half done.');
     expect(screen.getByRole('button', { name: 'Keep it open' })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -73,7 +73,7 @@ describe('closing the window', () => {
     render(<LeaveGuard />);
     let end!: () => Promise<void>;
     await act(async () => { end = aRun(command, args); });
-    expect(await mayLeave('close')).toBe(true);
+    expect(await mayLeave()).toBe(true);
     expect(app.close).toBeNull();
     await end();
   });

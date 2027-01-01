@@ -16,9 +16,10 @@ const globalsCss = readFileSync(resolve(process.cwd(), 'src/styles/globals.css')
 type Rgb = [number, number, number];
 
 /** The `--name: H S% L%` declarations of one top-level CSS block. */
-function themeTokens(selector: ':root' | '.light'): Record<string, string> {
-  const start = globalsCss.indexOf(`${selector} {`);
-  expect(start, `${selector} block in globals.css`).toBeGreaterThanOrEqual(0);
+function themeTokens(theme: 'light' | 'dark'): Record<string, string> {
+  const from = theme === 'light' ? globalsCss.indexOf('@media (prefers-color-scheme: light)') : 0;
+  expect(from, `the ${theme} colours in globals.css`).toBeGreaterThanOrEqual(0);
+  const start = globalsCss.indexOf(':root {', from);
   const block = globalsCss.slice(start, globalsCss.indexOf('}', start));
   const tokens: Record<string, string> = {};
   for (const match of block.matchAll(/--([\w-]+):\s*([^;]+);/g)) tokens[match[1]] = match[2].trim();
@@ -82,8 +83,8 @@ const DARK_BASELINE: Record<SemanticColor, number> = {
 const AA = 4.5;
 
 describe('status text contrast', () => {
-  const light = themeTokens('.light');
-  const dark = themeTokens(':root');
+  const light = themeTokens('light');
+  const dark = themeTokens('dark');
 
   it.each(STATUS_COLORS)('%s reads at AA in the light theme on every row surface and its chip tint', (color) => {
     const fg = hslToRgb(light[textToken(color)]);
@@ -112,8 +113,8 @@ describe('status text contrast', () => {
 });
 
 describe('the purple of "Manage this computer"', () => {
-  it.each(['.light', ':root'] as const)('reads at AA as text, and under white text: %s', (theme) => {
-    const tokens = { ...themeTokens(':root'), ...themeTokens(theme) };
+  it.each(['light', 'dark'] as const)('reads at AA as text, and under white text: %s', (theme) => {
+    const tokens = { ...themeTokens('dark'), ...themeTokens(theme) };
     const purple = hslToRgb(tokens['phase-manage']);
     for (const surface of ['background', 'panel', 'popover']) {
       expect(contrast(purple, hslToRgb(tokens[surface])), surface).toBeGreaterThanOrEqual(AA);

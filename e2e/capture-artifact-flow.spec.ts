@@ -440,7 +440,7 @@ test.describe('capture artifact flow regression', () => {
     await importedCard.getByRole('button', { name: /Just opened/ }).click();
     await setupIsReady(page);
     await bringSettings(page);
-    await openSetupPart(page, /ettings for /);
+    await openSetupPart(page, /ettings of /);
     // No name comes with a saved set, so its ID has the words.
     await expect(page.getByRole('checkbox', { name: 'Fixture Stable' })).toBeChecked();
     await page.keyboard.press('Escape');
@@ -448,11 +448,12 @@ test.describe('capture artifact flow regression', () => {
 
     await expect(page.getByText(/^Settings came back: /)).toBeVisible();
     await page.getByRole('button', { name: 'Undo the settings' }).click();
+    await page.getByText('Show the files').click();
     await expect(page.getByText(connectedSettingsFileName)).toBeVisible();
-    await page.getByRole('button', { name: /^Undo( 1 setting)?$/ }).click();
+    await page.getByRole('button', { name: 'Undo the settings' }).click();
     // The setup also installed the app, which an undo of the settings leaves alone.
     await expect(page.getByText('This undo does not cover apps or app preferences.')).toBeVisible();
-    await expect(page.getByText('1 setting was put back')).toBeVisible();
+    await expect(page.getByText('1 setting', { exact: true })).toBeVisible();
 
     const journey = await page.evaluate(() => (window as any).__test_connectedJourney);
     expect(journey.importedBase64).toBe(connectedJourneyBundle.toString('base64'));
@@ -492,7 +493,7 @@ test.describe('capture artifact flow regression', () => {
 
     await importedCard.getByRole('button', { name: /Just opened/ }).click();
     await setupIsReady(page);
-    await expect(page.getByTestId('setup-flow')).toContainText('From capture-v2');
+    await expect(page.getByTestId('setup-flow')).toContainText('This computer has the app from capture-v2');
 
     const applyCalls = await page.evaluate(() => (window as any).__test_applyCalls as string[][]);
     expect(applyCalls).toEqual([[

@@ -1,13 +1,12 @@
 import { useRef, useState } from 'react';
 import { AnchoredDialog } from '@/components/ui/anchored-dialog';
-import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Pill } from '@/components/ui/pill';
 import { groupOf, type Table, type Thing, type Turned } from '@/lib/save-choices';
 import { namesOf, type KnownSave, type Note } from '@/lib/save-known';
 import { joinPhrases } from '@/lib/settings-kind';
 import { cn } from '@/lib/utils';
-import { useRoom } from '../board/room';
+import { FactButton, FactLine } from '../board/fact-line';
 import { notesTitle, SaveNotes } from './save-notes';
 import { INCOMPLETE_SAVE_NOTE, Mark } from './save-unknown';
 
@@ -15,6 +14,8 @@ import { INCOMPLETE_SAVE_NOTE, Mark } from './save-unknown';
 export interface Line {
   id: string;
   text: string;
+  /** The same with the first names alone, when it has too many for the line below the title. */
+  brief?: string;
   /** The save may lack something. */
   warns?: boolean;
   press?: { label: string; run: () => void };
@@ -31,26 +32,36 @@ interface Answers {
 /** One thing, and not a group of settings or an app with its settings. */
 const isOneThing = (names: readonly string[]) => names.length === 1 && !/^(Some s|S)ettings of | its settings$/.test(names[0]);
 
+const LOOK_AGAIN = 'Look again';
+/** So many names have room in the line below the title. */
+const MOST_NAMES = 3;
+/** A sentence with all names, and with the first ones when they are many. No name begins the sentence. */
+function sayOf(all: readonly string[], sentence: (names: string) => string): Pick<Line, 'text' | 'brief'> {
+  const names = all.map((name) => name.replace(/^(Some s|S)ettings of /, (start) => start.toLowerCase()));
+  const isLong = names.length > MOST_NAMES;
+  return { text: sentence(joinPhrases(names)), ...(isLong && { brief: sentence(`${names.slice(0, MOST_NAMES - 1).join(', ')} and ${names.length - MOST_NAMES + 1} more`) }) };
+}
+
 /** What a look could not say, and what became of the things of the look before it. The most serious comes first. */
 export function linesOf({ unreadWords, unsure, labels, lost }: KnownSave, { waiting, gone, lost: away, turned }: Table, { onLookAgain, onForget, onAccept, onChoose }: Answers): Line[] {
   const warnings: Line[] = [
-    ...(unreadWords ? [{ id: 'save-unread', text: `${unreadWords}. ${INCOMPLETE_SAVE_NOTE}` }] : []),
+    ...(unreadWords ? [{ id: 'save-unread', text: `${unreadWords}, ${INCOMPLETE_SAVE_NOTE}` }] : []),
     ...unsure.map((note) => ({ id: 'save-unsure', text: note.text })),
-  ].map((line, index) => ({ ...line, warns: true, press: index === 0 ? { label: 'Look again', run: onLookAgain } : undefined }));
+  ].map((line, index) => ({ ...line, warns: true, press: index === 0 ? { label: LOOK_AGAIN, run: onLookAgain } : undefined }));
   const lostNames = lost.map((loss) => loss.name);
   const isOneLost = isOneThing(lostNames);
   const leftOut = (id: string, all: readonly Thing[], one: string, many: string, press?: [string, string]): Line[] => {
     const names = namesOf(all, labels);
     const isOne = isOneThing(names);
-    return names.length === 0 ? [] : [{ id, text: `You left out ${joinPhrases(names)}. ${isOne ? one : many}.`, press: press && { label: press[isOne ? 0 : 1], run: onForget } }];
+    return names.length === 0 ? [] : [{ id, ...sayOf(names, (all) => `You left out ${all}. ${isOne ? one : many}.`), press: press && { label: press[isOne ? 0 : 1], run: onForget } }];
   };
   return [
-    ...warnings.slice(0, 1),
+    // An app with a name comes before a place that could not be read.
     ...(lostNames.length > 0 ? [{
-      id: 'save-lost', warns: true, press: { label: 'That’s right', run: onAccept },
-      text: `Endstate found ${joinPhrases(lostNames)} before${away.every((thing) => thing.isGone) ? `. ${isOneLost ? 'It is' : 'They are'} no longer on this computer.` : `, and does not find ${isOneLost ? 'it' : 'them'} now`}`,
+      id: 'save-lost', press: { label: 'That’s right', run: onAccept },
+      ...sayOf(lostNames, (all) => `Endstate found ${all} before${away.every((thing) => thing.isGone) ? `. ${isOneLost ? 'It is' : 'They are'} no longer on this computer.` : `, and does not find ${isOneLost ? 'it' : 'them'} now`}`),
     }] : []),
-    ...warnings.slice(1),
+    ...warnings,
     ...turned.map((one): Line => ({
       id: 'save-turned', text: turnedWords(one, labels), warns: true,
       press: !one.isIn ? { label: one.rows.length === 1 ? 'Save it' : 'Save them', run: () => onChoose(one.rows.map((row) => row.key), true) }
@@ -76,29 +87,33 @@ function turnedWords({ rows, from = [], modules, isSome, isIn, isInside }: Turne
   return from.length > 0 ? `${names} is back and stays left out${so}` : `${names} ${isOne ? 'is' : 'are'} left out${so}`;
 }
 
-/** How many lines have room above the name of the file. The others are behind the button with the notes, and never the one about a loss. */
-const useShown = (lines: readonly Line[]) => (!useRoom().small ? 3 : lines[1]?.id === 'save-lost' ? 2 : 1);
+/** The most important line. It stands in the line below the title, with its button. */
+export function LeadLine({ line: { id, text, brief = text, warns, press } }: { line: Line }) {
+  return <span role="note" data-testid={id}><FactLine text={brief} warns={warns} act={press && { label: press.label, onPress: press.run }} /></span>;
+}
 
-function LineRow({ line: { id, text, warns, press }, onBoard }: { line: Line; onBoard?: boolean }) {
+function LineRow({ line: { id, text, warns, press } }: { line: Line }) {
   return (
-    <div role="note" data-testid={id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1', !warns && 'text-muted-foreground', onBoard && 'mx-auto mt-2 max-w-[720px] justify-center text-center text-[13px] lg:text-[14px]')}>
-      <span className={cn('min-w-0 break-words', onBoard && 'max-h-10 overflow-y-auto lg:max-h-24')}>{warns && <Mark />}{text}</span>
-      {press && <Button variant="secondary" size="sm" className="h-7 rounded-full border border-foreground/15 px-4 text-foreground" onClick={press.run}>{press.label}</Button>}
+    <div role="note" data-testid={id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1', !warns && 'text-muted-foreground')}>
+      <span className="min-w-0 break-words">{warns && <Mark />}{text}</span>
+      {press && <FactButton className="ml-0" onClick={press.run}>{press.label}</FactButton>}
     </div>
   );
 }
 
-export function SaveLines({ lines, isAll }: { lines: readonly Line[]; /** Where no button has the rest of them. */ isAll?: boolean }) {
-  const shown = useShown(lines);
-  return lines.slice(0, isAll ? undefined : shown).map((line) => <LineRow key={line.id + line.text} line={line} onBoard />);
+/** The line for the place below the title, and those behind the button with the notes. What the first one does not say or offer in full stands there too. */
+export function withLead(lines: readonly Line[]): { lead?: Line; behind: readonly Line[] } {
+  const [first] = lines;
+  // A thing that is lost while a place could not be read may well be there.
+  const again = first?.id === 'save-lost' && lines.find(({ press }) => press?.label === LOOK_AGAIN)?.press;
+  return again ? { lead: { ...first, press: again }, behind: lines } : { lead: first, behind: first?.brief ? lines : lines.slice(1) };
 }
 
-/** The lines without a place of their own, and what the engine says about this save. */
+/** The lines that do not stand below the title, and what the engine says about this save. */
 export function MoreNotes({ lines, notes }: { lines: readonly Line[]; notes: readonly Note[] }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const folded = lines.slice(useShown(lines));
-  const count = folded.length + notes.length;
+  const count = lines.length + notes.length;
   if (count === 0) return null;
   return (
     <>
@@ -111,7 +126,7 @@ export function MoreNotes({ lines, notes }: { lines: readonly Line[]; notes: rea
           <DialogDescription className="sr-only">What Endstate says about this save</DialogDescription>
           <div className="space-y-2">
             {/* The line goes away with its press, so the dialog does too, and the focus is back on the button. */}
-            {folded.map((line) => <LineRow key={line.id + line.text} line={{ ...line, press: line.press && { ...line.press, run: () => { setOpen(false); line.press!.run(); } } }} />)}
+            {lines.map((line) => <LineRow key={line.id + line.text} line={{ ...line, press: line.press && { ...line.press, run: () => { setOpen(false); line.press!.run(); } } }} />)}
             {notes.length > 0 && <SaveNotes notes={notes} />}
           </div>
         </AnchoredDialog>

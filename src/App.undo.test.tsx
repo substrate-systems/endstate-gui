@@ -4,8 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, renderWithProviders, screen, waitFor } from './test/test-utils';
 import { capabilitiesOf } from './test/fake-setup-engine';
 import { NEW_RUN, UndoEngine } from './test/undo-engine';
+import { leaving } from './test/undo-page';
+import { isAtWork } from './lib/computer-state';
 
-const host = vi.hoisted(() => ({ os: 'linux', calls: [] as string[][], undo: undefined as unknown }));
+const host = vi.hoisted(() => ({ os: 'linux', keepsHistory: false, calls: [] as string[][], undo: undefined as unknown }));
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
@@ -26,7 +28,7 @@ vi.mock('./lib/engine-exec', async () => {
       if (command === 'generations') return undo.generations();
       const { commands, features } = capabilitiesOf();
       const data = command === 'plan' ? { manifest: { hash: 'hash-of-the-setup' } } : command !== 'capabilities' ? {} : {
-        commands: { capture: {}, report: {}, ...commands, revert: { supported: true, flags: ['--dry-run'] } },
+        commands: { capture: {}, report: {}, ...(host.keepsHistory && { scan: { supported: true }, saves: { supported: true } }), ...commands, revert: { supported: true, flags: ['--dry-run'] } },
         features, platform: { os: host.os },
       };
       return { success: true, envelope: envelope(command, data), stdout: '', stderr: '', exitCode: 0 };
@@ -77,12 +79,17 @@ async function undoChanges() {
 beforeEach(() => {
   files = new Map();
   host.calls = [];
+  host.keepsHistory = false;
   host.undo = new UndoEngine([{ id: NEW_RUN, apps: ['org.example.Cog'], files: ['/home/example/.cogrc'] }]);
   vi.useFakeTimers({ now: new Date('2026-12-21T08:01:00Z'), toFake: ['Date'] });
   Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
   Object.defineProperty(window, '__TAURI__', { configurable: true, value: { core: { invoke }, event: { listen: vi.fn(async () => vi.fn()) } } });
   window.__ENDSTATE_MOCK_ENGINE__ = {
-    runEndstateStreaming: async (_settings, _command, args) => {
+    runEndstateStreaming: async (_settings, command, args) => {
+      if (command === 'saves') {
+        const envelope = { schemaVersion: '1.0', cliVersion: 'test', command, runId: 'saves', timestampUtc: '2026-12-21T08:00:00Z', success: true, error: null, data: { history: [], unanswered: [], settings: 'none' } as never };
+        return { exitCode: 0, stdout: '', stderr: '', ndjsonEvents: [], envelope };
+      }
       const dryRun = args.includes('--dry-run');
       return {
         exitCode: 0, stdout: '', stderr: '', ndjsonEvents: [],
@@ -112,12 +119,28 @@ it('names the last setup after a restart and undoes both of its parts by its run
   await applySetup();
   const user = await undoChanges();
   expect(await screen.findByRole('heading', { name: 'Undo your last setup?' })).toBeVisible();
-  expect(screen.getByText('“fresh-pc”, 1m ago. 1 app leaves this computer.')).toBeVisible();
+  expect(screen.getByText('“fresh-pc”, 1m ago')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Undo 1 app' }));
-  expect(await screen.findByText('1 setting was put back')).toBeInTheDocument();
+  expect(await screen.findByText('1 setting')).toBeInTheDocument();
   expect(host.calls.filter((call) => !call.includes('--dry-run'))).toEqual([
     ['generations'], ['rollback', '--run-id', NEW_RUN, '--enable-restore', '--confirm'], ['revert'],
   ]);
+});
+
+it.each([['linux', 'Undo 1 app'], ['windows', 'Undo the settings']])('undo: is at work from its first part to its last on %s, so that no restart of Endstate fits between them', async (os, button) => {
+  host.os = os;
+  await applySetup();
+  const user = await undoChanges();
+  expect(isAtWork()).toBe(false);
+  const undo = host.undo as UndoEngine;
+  const revert = undo.revert.bind(undo);
+  const atWork: [boolean, boolean][] = [];
+  undo.revert = (dryRun) => { atWork.push([dryRun, isAtWork()]); return revert(dryRun); };
+  await user.click(await screen.findByRole('button', { name: button }));
+  await waitFor(() => expect(atWork).toHaveLength(2));
+  // The engine looks once more before it takes the settings back.
+  expect(atWork).toEqual([[true, true], [false, true]]);
+  await waitFor(() => expect(isAtWork()).toBe(false));
 });
 
 it('undoes only settings on Windows, and names the setup there too', async () => {
@@ -125,10 +148,135 @@ it('undoes only settings on Windows, and names the setup there too', async () =>
   await applySetup();
   const user = await undoChanges();
   expect(await screen.findByText('1 setting will be restored to how it was before your last setup (“fresh-pc”, 1m ago)')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Undo 1 setting' }));
+  await user.click(screen.getByRole('button', { name: 'Undo the settings' }));
   // On Windows no undo removes the program, so the screen says how to.
   const titles = await screen.findAllByText('The settings are back');
   expect(titles.some((title) => title.closest('[data-type="success"]'))).toBe(true);
   expect(screen.getByText('This undo does not cover apps or app preferences. To remove an app, use Windows Settings.')).toBeInTheDocument();
   await waitFor(() => expect(host.calls).toEqual([['revert', '--dry-run'], ['revert', '--dry-run'], ['revert']]));
+});
+
+/** The app after a restart, with its history open. */
+async function openHistory() {
+  host.keepsHistory = true;
+  const user = userEvent.setup();
+  renderWithProviders(<App />);
+  await user.click(await screen.findByRole('button', { name: 'History' }));
+  return user;
+}
+
+it('undo: takes a setup back from the history, comes back to it, and says there that it went back', async () => {
+  host.os = 'linux';
+  await applySetup();
+  const user = await openHistory();
+  expect(await screen.findByRole('heading', { level: 2, name: 'Set up from fresh-pc' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(await screen.findByRole('heading', { name: 'Undo the setup from fresh-pc?' })).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByRole('heading', { level: 2, name: 'Set up from fresh-pc' })).toBeVisible();
+  expect(host.calls.filter((call) => call.includes('--confirm'))).toEqual([]);
+
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  await user.click(await screen.findByRole('button', { name: 'Undo 1 app' }));
+  await screen.findByRole('heading', { name: 'The apps are back to how they were' });
+  expect(host.calls.filter((call) => call.includes('--confirm') || call.join() === 'revert')).toEqual([['rollback', '--run-id', NEW_RUN, '--enable-restore', '--confirm'], ['revert']]);
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, undone$/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+});
+
+it('undo: gives each app the name that the setup kept, also after a restart', async () => {
+  host.os = 'linux';
+  host.undo = new UndoEngine([{ id: NEW_RUN, apps: ['org.example.cog'] }]);
+  files.set('/test/profiles/Runs/one/summary.json', JSON.stringify({
+    runId: 'one', stateRunId: NEW_RUN, command: 'apply', mode: 'apply', dryRun: false, timestamp: '2026-12-21T08:00:00Z', profileName: 'my-desk.endstate', outcome: 'success',
+    apps: [{ name: 'The Cog', ref: 'org.example.cog', source: 'flatpak' }], restored: false, settingsOf: [],
+  }));
+  const user = await openHistory();
+  await user.click(await screen.findByRole('button', { name: 'Undo' }));
+  await screen.findByRole('button', { name: 'Undo 1 app' });
+  expect(leaving()).toEqual(['The Cog']);
+  // The save goes without the ending of its file, as in the history.
+  expect(screen.getByRole('heading', { name: 'Undo the setup from my-desk?' })).toBeVisible();
+});
+
+it('undo-windows: takes back the settings alone from the history', async () => {
+  host.os = 'windows';
+  files.set('/test/profiles/Runs/one/summary.json', JSON.stringify({
+    runId: 'one', stateRunId: NEW_RUN, command: 'apply', mode: 'apply', dryRun: false, timestamp: '2026-12-21T08:00:00Z', profileName: 'desk', outcome: 'success',
+    apps: [{ name: 'Cog' }], restored: true, settingsOf: ['Cog'],
+  }));
+  const user = await openHistory();
+  await user.click(await screen.findByRole('button', { name: 'Undo the settings' }));
+  expect(await screen.findByRole('heading', { name: 'Undo the settings from desk?' })).toBeVisible();
+  expect(screen.getByText('The apps stay, and you can remove them in the Windows settings')).toBeVisible();
+  expect(leaving()).toEqual(['Cog']);
+  await user.click(screen.getByRole('button', { name: 'Undo the settings' }));
+  await screen.findByRole('heading', { name: 'The settings are back' });
+  expect(screen.queryByRole('button', { name: 'See it in History' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(await screen.findByRole('region', { name: /^Set up from desk, .*settings undone$/ })).toBeVisible();
+  expect(host.calls.some(([command]) => command !== 'revert')).toBe(false);
+});
+
+/** Runs the setup until an error stops it. `told`: what the engine said of the app before. `second`: the setup has the app from a second source too. */
+async function applyUntilError(told: 'installed' | 'failed', hasAnswer: boolean, second = false) {
+  const usual = window.__ENDSTATE_MOCK_ENGINE__!.runEndstateStreaming!;
+  window.__ENDSTATE_MOCK_ENGINE__ = {
+    runEndstateStreaming: (async (settings: never, command: string, args: string[], onEvent: never, options: any) => {
+      if (command !== 'apply' || args.includes('--dry-run')) {
+        const answer: any = await usual(settings, command as never, args, onEvent, options);
+        if (second && command === 'apply') {
+          const row = { ...answer.envelope.data.actions[0], ref: 'Cog.Cog', driver: 'winget', source: 'winget' };
+          Object.assign(answer.envelope.data, {
+            actions: [row, { ...row, id: 'cog-store', ref: '9ZZCOG01', source: 'msstore', name: 'Cog (Preview)' }],
+            summary: { total: 2, success: 2, skipped: 0, failed: 0 }, configModuleMap: { 'Cog.Cog': 'apps.cog', '9ZZCOG01': 'apps.cog' },
+          });
+        }
+        return answer;
+      }
+      const event = { version: 1, runId: NEW_RUN, timestamp: '2026-12-21T08:00:00Z' };
+      const item = { ...event, event: 'item', id: 'org.example.Cog', driver: 'nix', name: 'Cog', reason: null };
+      options.onNdjsonEvent({ ...event, event: 'phase', phase: 'apply' });
+      options.onNdjsonEvent({ ...item, status: 'installing' });
+      for (const more of second ? [{ id: 'Cog.Cog', driver: 'winget' }, { id: '9ZZCOG01', driver: 'winget', name: 'Cog (Preview)' }] : [{}]) options.onNdjsonEvent({ ...item, ...more, status: told });
+      options.onNdjsonEvent({ ...event, event: 'phase', phase: 'verify' });
+      if (told === 'installed') options.onNdjsonEvent({ ...item, status: 'present' });
+      const error = { code: 'INTERNAL_ERROR', message: 'The disk is full.' };
+      return { exitCode: 1, stdout: '', stderr: '', ndjsonEvents: [], envelope: hasAnswer ? { schemaVersion: '1.0', cliVersion: 'test', command, runId: 'apply-command', timestampUtc: '2026-12-21T08:00:00Z', success: false, error, data: null } : undefined };
+    }) as never,
+  };
+  const user = userEvent.setup();
+  renderWithProviders(<App />);
+  await user.click(await screen.findByTestId('intent-setup'));
+  await user.click(await screen.findByRole('button', { name: /^fresh-pc/ }));
+  await user.click(await screen.findByRole('button', { name: 'Install 1 app' }));
+  await (hasAnswer ? screen.findByText(/The disk is full/) : waitFor(() => expect([...files.keys()].join()).toContain('summary.json')));
+  cleanup();
+}
+
+it.each([true, false])('undo: has a setup in the history that an error stopped after it installed an app, with an answer: %s', async (hasAnswer) => {
+  host.os = 'linux';
+  await applyUntilError('installed', hasAnswer);
+  const user = await openHistory();
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app$/ })).toBeVisible();
+  expect(screen.getByText('Installed from Nix')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(await screen.findByRole('button', { name: 'Undo 1 app' })).toBeVisible();
+});
+
+it('undo: counts an app with two packages once in a setup that an error stopped', async () => {
+  host.os = 'windows';
+  await applyUntilError('installed', true, true);
+  await openHistory();
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app$/ })).toBeVisible();
+  expect(screen.getAllByText(/^Installed from /)).toHaveLength(1);
+});
+
+it('undo: does not list a setup that an error stopped before it did anything, and does not say that nothing changed', async () => {
+  host.os = 'linux';
+  await applyUntilError('failed', true);
+  await openHistory();
+  expect(await screen.findByRole('heading', { level: 1, name: 'Nothing is here yet' })).toBeVisible();
 });

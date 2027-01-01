@@ -105,9 +105,8 @@ describe('SetupFlow: a save that was just opened', () => {
   it('asks for its deletion with the path and the name that the person reads', async () => {
     const onDeleteProfile = vi.fn();
     renderWithProviders(setupFlow(makeProps({ onDeleteProfile })));
-    await openSetup('captured-bundle');
-    await aboutSave('Delete it');
-    expect(onDeleteProfile).toHaveBeenCalledWith(importedProfile.path, importedProfile.name, expect.any(Function));
+    await aboutSave('captured-bundle', 'Delete it');
+    expect(onDeleteProfile).toHaveBeenCalledWith(importedProfile.path, importedProfile.name);
   });
 
   it('is still there when the look at it fails, and no import failed', async () => {

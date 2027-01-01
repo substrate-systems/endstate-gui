@@ -1,10 +1,11 @@
 import { useMemo, type ReactNode } from 'react';
-import { asLine } from '@/lib/setup-text';
+import { withoutStop } from '@/lib/setup-text';
 import { GoButton, LowButton, SideButton, StepButtons, WorkingButton } from '../board/parts';
 import { Column, useRoom } from '../board/room';
-import { appKey, LeftForYou, leftRows, lookRows, NOTHING_TRIED, type TryAgain, type TryState } from './left-for-you';
+import { appKey, LeftForYou, leftRows, lookRows, MoreLeft, NOTHING_TRIED, type TryAgain, type TryState } from './left-for-you';
 import type { LookFirst } from './look-first';
-import { appCount, askingRows, asResult, countRows, isOpen, LEFT, resultHeadingOf, type SetupRow } from './rows';
+import { SYSTEM_NAMES } from '@/lib/host-os';
+import { appCount, askingRows, asResult, countRows, isOpen, LEFT, missedText, resultHeadingOf, type SetupRow } from './rows';
 import { AppsHeading, SetupApps, useAppsView } from './setup-apps';
 import { choicesLeft } from './setup-board';
 import { SetupTopic } from './setup-topic';
@@ -49,15 +50,17 @@ interface SetupResultProps {
   lead?: ReactNode;
   /** What is left before all of it can come, right above the buttons. */
   above?: ReactNode;
-  /** What is good to know after all of it. It scrolls with the page, so that it lies over no app. */
+  /** What no setup brings, in a few words. It stands in one line with the way back. */
   reminder?: ReactNode;
   /** `above` takes so much room that a small window has none left for the settings. */
   crowded?: boolean;
 }
 
+/** For a part of the page that depends on how much room it has. */
+const InRoom = ({ children }: { children: (room: ReturnType<typeof useRoom>) => ReactNode }) => <>{children(useRoom())}</>;
+
 /** One state for each app after a run, what is left for the person, and the undo of the whole setup. */
 export function SetupResult({ rows: before, settings = [], looks = [], system, heading, trouble, children, tries = NOTHING_TRIED, onTryAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, onLater = onDone, onTopic, blocked, extra, checked, lead, above, reminder, crowded }: SetupResultProps) {
-  const { small } = useRoom();
   const rows = useMemo(() => asResult(before), [before]);
   const apps = useAppsView(rows, onTopic);
   const first = lookRows(looks);
@@ -68,24 +71,34 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
   const mustSee = left.filter(({ warns }) => warns).length;
   const asked = new Set([...askingRows(rows).filter(isOpen), ...left.flatMap(({ row }) => row ?? [])].map(({ key }) => key));
   const others = rows.filter(({ key, group }) => LEFT.has(group) && !asked.has(key)).length;
-  const { absent, setup, failed, noyes } = countRows(rows);
+  const { absent, setup, restart } = countRows(rows);
+  // Settings that only wait for a start of their app are no loss.
+  const lost = settings.filter(({ warns }) => warns);
+  const marked = useMemo(() => new Set(settings.flatMap(({ app, warns }) => (app && warns ? [app.key] : []))), [settings]);
   /** Said only when nothing is open. */
   const end = others > 0 ? `${others === 1 ? '1 other is' : `${others} others are`} left for you`
-    : onUndo && !wayBack.isPage ? 'You can undo this at any time' : absent > 0 ? `${appCount(absent)} did not come` : 'The setup did all that you asked';
+    : absent > 0 ? `${appCount(absent)} did not come` : 'The setup did all that you asked';
+  const missed = !trouble && [waiting === 0 && missedText(rows), lost.length > 0 && 'Some settings did not come back'].filter(Boolean).join('. ');
+  const toDo = left.filter(({ isFact }) => !isFact).length;
+  const says = [
+    trouble || missed,
+    restart > 0 && `Restart the computer to finish ${appCount(restart)}`,
+    // Only a choice is for the person to make here. The apps that wait for the one-time setup are more than those.
+    waiting > 0 && (setup > 0 ? `${waiting === 1 ? '1 waits' : `${waiting} wait`} for your choice, and ${setup} for the one-time setup` : `The other ${waiting === 1 ? 'one waits' : `${waiting} wait`} here until you choose`),
+  ].filter(Boolean);
   // The box of the one-time setup stands at the buttons. The apps that wait for it are the largest part of what is open.
-  const sub = trouble === '' && mustSee === 0 ? '' : !trouble && left.length === 0 && setup > 0 ? `${setup === 1 ? '1 other needs' : `${setup} others need`} the one-time setup first` : asLine([
-    trouble,
-    waiting > 0 && failed + noyes > 0 && `${failed + noyes} did not install`,
-    waiting > 0 && `The other ${waiting === 1 ? 'one waits' : `${waiting} wait`} here until you choose`,
-    waiting === 0 && !trouble && left.length > 0 && `${left.length === 1 ? '1 thing is' : `${left.length} things are`} left for you`,
-    waiting === 0 && !trouble && left.length === 0 && end,
-  ].filter(Boolean).join('. '));
+  const sub = trouble === '' && mustSee === 0 ? ''
+    : says.length > 0 ? withoutStop([...says, ...(says.length === 1 && restart > 0 && system === SYSTEM_NAMES.windows ? ['Choose Restart, not Shut down'] : [])].join('. '))
+      : toDo > 0 ? `${toDo === 1 ? '1 thing is' : `${toDo} things are`} left for you`
+        : setup > 0 ? `${setup === 1 ? '1 other needs' : `${setup} others need`} the one-time setup first` : end;
   // A small window has room for one row beside the settings and the buttons.
   // What can do harm when nobody reads it is always in sight, and never behind a button.
-  const shown = left.slice(0, Math.max(first.length, small || crowded || lead ? 1 : 2));
-  const again = left.flatMap(({ press }) => (press?.label === 'Try again' ? [press.what] : []));
+  const inSight = ({ small, close }: ReturnType<typeof useRoom>) => Math.max(first.length, small || close || crowded || lead ? 1 : 2);
+  const again = left.flatMap(({ press, row }) => (press?.label === 'Try again' && (apps.topic === 'left' || row?.group === apps.topic) ? [press.what] : []));
   const openCard = (key: string) => apps.set({ open: { key, at: 'left' } });
-  const list = (whole: boolean, some = whole ? left : shown) => <LeftForYou whole={whole} lead={whole ? undefined : lead} rows={some} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />;
+  /** So many apps in a small window push the first of these rows below the buttons. It then stands with them. */
+  const isAtButtons = ({ small, close }: ReturnType<typeof useRoom>) => !!lead && small && !!close;
+  const list = (whole: boolean, some = left, isWithLead = !whole) => <LeftForYou whole={whole} lead={isWithLead && lead} rows={some} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />;
 
   if (apps.topic) {
     return (
@@ -94,24 +107,28 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
         onCheckAgain={onTryAgain && ((row) => onTryAgain({ apps: [row] }))}
         leftCount={left.length}
         left={left.length === 0 ? <p className="rounded-[20px] border-2 border-tone/30 px-5 py-8 text-center text-[14px] text-muted-foreground">Nothing is left for you</p> : list(true)}
-        besides={apps.topic === 'left' && again.length > 1 && onTryAgain && (
+        besides={again.length > 1 && onTryAgain && (
           <WorkingButton big working={tries.working.size > 1} disabled={blocked} onClick={() => onTryAgain({ apps: again.flatMap((what) => what.apps ?? []), modules: again.flatMap((what) => what.modules ?? []) })}>Try all again</WorkingButton>
         )}
       />
     );
   }
   return (
-    <Column tight onKeyDown={apps.onKeyDown} data-testid="setup-result">
+    <Column tight apps={rows.length} asList={apps.view === 'list'} onKeyDown={apps.onKeyDown} data-testid="setup-result">
       <AppsHeading apps={apps} rows={rows} sub={sub} system={system} step="result" crowded={crowded}>{heading ?? resultHeadingOf(rows)}</AppsHeading>
-      <SetupApps rows={rows} apps={apps} atWork={atWork} label="The result" onOpenLink={onOpenLink} />
-      {apps.view === 'icons' ? (left.length > 0 || lead) && list(false) : (first.length > 0 || lead) && list(false, first)}
+      <SetupApps rows={rows} apps={apps} atWork={atWork} marked={marked} label="The result" onOpenLink={onOpenLink} />
+      {apps.view === 'icons' ? (left.length > 0 || lead) && <InRoom>{(room) => list(false, left.slice(0, inSight(room)), !isAtButtons(room))}</InRoom>
+        : (first.length > 0 || lead) && <InRoom>{(room) => list(false, first, !isAtButtons(room))}</InRoom>}
       {apps.view === 'icons' && children}
       {checked}
-      {apps.view === 'icons' && reminder}
       <StepButtons
-        above={<>{above}{wayBack.text && <p data-testid="way-back" className="mx-auto max-w-[680px] break-words text-center text-[13px] text-muted-foreground">{wayBack.text}</p>}</>}
+        above={<>{lead && <InRoom>{(room) => isAtButtons(room) && <div className="mx-auto max-w-[760px]">{lead}</div>}</InRoom>}{above}{(wayBack.text || reminder) && (
+          <p className="text-balance break-words text-center text-[13px] text-muted-foreground">
+            {wayBack.text && <span data-testid="way-back">{wayBack.text}</span>}{wayBack.text && reminder && (wayBack.text.endsWith('.') ? ' ' : '. ')}{reminder && <span>{reminder}</span>}
+          </p>
+        )}</>}
         low={<>
-          {left.length > shown.length && <LowButton onClick={() => apps.set({ topic: 'left' })}>Show {left.length - shown.length} more for you</LowButton>}
+          <InRoom>{(room) => <MoreLeft rows={left.slice(inSight(room))} tries={tries} blocked={blocked} onTryAgain={onTryAgain} onOpen={openCard} />}</InRoom>
           {extra}
           {onUndo && <LowButton onClick={onUndo} disabled={blocked}>{wayBack.button ?? 'Undo'}</LowButton>}
           {onChooseMore && waiting > 0 && <LowButton onClick={onLater} disabled={blocked}>Later</LowButton>}

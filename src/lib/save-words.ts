@@ -22,9 +22,8 @@ export interface StepLine {
   undo?: SaveEntry;
 }
 
-/** What the last press on "Save them" or "Undo" did, or null while nothing came of it. */
+/** What the last press on "Save them" did, or null while nothing came of it. After "Undo", the line has the changes again. */
 export function stepLine(step: SaveStep | null): StepLine | null {
-  if (step?.phase === 'undone') return { text: 'Undone' };
   if (step?.phase !== 'saved') return null;
   const { status, save } = step.answer;
   if (status !== 'saved' || !save) return { text: 'Nothing was saved' };
@@ -71,6 +70,23 @@ export function dailyLine(on: boolean, daily: ScheduleDailyRun | undefined): { t
   return { text: [why, ON_SCREEN, adviceText(daily.remedy) ?? next].filter(Boolean).join(' '), warn: true };
 }
 
+/** Turning the switch on sets the daily run up, so a run that is only not there yet counts. */
+const runsDaily = (on: boolean | null, daily: ScheduleDailyRun | undefined): boolean =>
+  daily?.registered ? daily.interval !== 'weekly' : !daily || (!on && (daily.reason ?? 'NOT_REGISTERED') === 'NOT_REGISTERED');
+
+/**
+ * What "Keep it up to date" does. The engine writes only its own copy, so no file of the person changes. A person can
+ * erase the computer on the word of this line. `where`: on the receipt the switch stands below a file.
+ */
+export function keepsWhat({ on, daily }: { on: boolean | null; daily?: ScheduleDailyRun }, where: 'file' | 'settings' | 'panel', windows = false): string {
+  return [
+    runsDaily(on, daily) ? 'Once a day, in the copy on this computer' : 'In the copy on this computer',
+    where === 'file' ? 'This file stays as it is' : 'Settings only when you save',
+    // The daily run cannot tell there which program is an app that the person added.
+    where === 'panel' && windows && 'New apps are added when you open this screen',
+  ].filter(Boolean).join('. ');
+}
+
 /** What a save by hand could not read, one sentence for each thing. */
 export function notReadLines({ sources, apps, settings, notKept }: NotRead): string[] {
   const lines: string[] = [];
@@ -91,7 +107,7 @@ export function notReadLines({ sources, apps, settings, notKept }: NotRead): str
 
 /** The file is good. Only "Manage this computer" does not know it, so its changes still count from the save before. */
 export const notNotedLine = (problem?: Problem): string =>
-  ['Your file is saved, but Endstate could not note it for “Manage this computer”.', problem && (problem.installer ? installerLine(problem.installer, new Date()) : problemText(problem))].filter(Boolean).join(' ');
+  ['Your file is saved, but Endstate could not note it for “Manage this computer”.', problem && (problem.installer ? installerLine(problem.installer, new Date()) : problemText({ ...problem, cause: undefined }))].filter(Boolean).join(' ');
 
 /** The engine refuses the file itself, and nothing in its list changes. Its reason says what is wrong with the file. */
 export const cannotUseLine = (problem: Problem): string =>

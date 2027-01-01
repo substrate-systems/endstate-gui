@@ -76,7 +76,7 @@ it('puts in the settings of an app that was open, and says when it is still open
   engine.before = (command, args) => { if (isRun([command, ...args])) modules[0].open = true; };
   await user.click(startButton());
   await finished();
-  expect(rows()[0]).toHaveTextContent('It was open, so its settings are not in yet. Close it first');
+  expect(rows()[0]).toHaveTextContent('It was open, so its settings did not come back. Close it first');
 
   const looks = engine.runs.filter(isLook).length;
   await user.click(screen.getByRole('button', { name: 'Try again: Reader' }));

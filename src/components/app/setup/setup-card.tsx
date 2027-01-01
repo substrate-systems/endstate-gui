@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { Picture } from '../board/picture';
 import { WhatItIs } from '../board/what-it-is';
 import { CommandToCopy } from './command-to-copy';
-import { boardItem, replacementText, TAKE_BACK, tickLabel, type SetupRow } from './rows';
+import { boardItem, replacementText, TAKE_BACK, tickLabel, type SetupLine, type SetupRow } from './rows';
 import { optionTitle, SetupOptions } from './setup-option';
 import { WithCommands } from './with-commands';
 
@@ -28,7 +28,13 @@ interface SetupCardProps {
 /** One app beside its tile: what the setup does with it, where it comes from, and what the person can choose. */
 export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, onCheckAgain, bring, anchor, onClose }: SetupCardProps) {
   const item = boardItem(row);
-  const facts = [...row.lines, ...(row.settings ? [{ label: 'Settings', text: row.settings }] : [])];
+  // The lists have the name of the package. A person asks where the app comes from.
+  const sources = row.lines.filter(({ label }) => label === 'Source');
+  const facts: SetupLine[] = [
+    ...(row.settings ? [{ label: 'Settings', text: row.settings }] : []),
+    ...(sources.length > 0 ? sources : row.source ? [{ label: 'Source', text: row.source }] : []).map((line) => ({ ...line, label: 'Comes from' })),
+    ...row.lines.filter(({ label }) => label !== 'Source' && label !== 'Package'),
+  ];
   const chosen = row.choice?.options.find(({ id }) => id === row.choice?.chosen);
   // The chosen option already shows its facts and note lower in this card.
   const lossReason = [chosen?.lose, chosen?.note].includes(oneLine(row.less?.reason)) ? undefined : row.less?.reason;
@@ -82,11 +88,11 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, onCheckAgai
         </label>
       )}
       {facts.length > 0 && (
-        <dl className="mt-3.5 grid grid-cols-[88px_1fr] gap-x-3 gap-y-2 border-t border-border pt-3.5 text-sm">
+        <dl className="mt-3.5 grid grid-cols-[114px_1fr] gap-x-3 gap-y-3 border-t border-border pt-4 text-[14px]">
           {facts.map((fact) => (
             <div key={`${fact.label}-${fact.text}`} className="contents">
               <dt className="break-words text-muted-foreground">{fact.label}</dt>
-              <dd className={cn('min-w-0 [overflow-wrap:anywhere]', 'notable' in fact && fact.notable && 'text-status-warning')}>{fact.text}</dd>
+              <dd className={cn('min-w-0 [overflow-wrap:anywhere]', fact.notable && 'text-status-warning')}>{fact.text}</dd>
             </div>
           ))}
         </dl>

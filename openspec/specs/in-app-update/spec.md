@@ -1,7 +1,7 @@
 # in-app-update Specification
 
 ## Purpose
-Defines how the desktop app updates itself: a silent check at launch, a manual check in Settings, a single-gesture signed download, install and restart, a session-long defer, configuration kept in the Tauri updater settings, and a runbook for the manual steps.
+Defines how the desktop app updates itself: a silent check at launch with one line on the start screen, a manual check in Settings, a single-gesture signed download, install and restart, configuration kept in the Tauri updater settings, and a runbook for the manual steps.
 
 ## Requirements
 ### Requirement: Automatic update check on app launch
@@ -11,14 +11,14 @@ The GUI SHALL check for updates exactly once per app launch when running in the 
 #### Scenario: Tauri launch with an available update
 
 - **WHEN** the app starts in the Tauri desktop runtime and an update is available from the configured endpoint
-- **THEN** a non-modal toast SHALL appear announcing the new version
-- **AND** the toast SHALL include a primary action labelled "Install and restart"
-- **AND** the toast SHALL include a secondary action labelled "Later"
+- **THEN** the start screen SHALL have a line "A new version of Endstate is ready" with the button "Restart to update"
+- **AND** the tooltip of the line SHALL name the new version
+- **AND** no toast SHALL be shown
 
 #### Scenario: Tauri launch with no available update
 
 - **WHEN** the app starts in the Tauri desktop runtime and no update is available
-- **THEN** no toast SHALL be shown to the user
+- **THEN** no line and no toast SHALL be shown to the user
 - **AND** no error SHALL be surfaced
 
 #### Scenario: Launch outside the Tauri runtime
@@ -40,7 +40,14 @@ The Settings page SHALL expose a "Check for updates" action that triggers the sa
 
 - **WHEN** the user clicks "Check for updates" in Settings and an update is available
 - **THEN** a "Checking for updates…" progress toast SHALL be shown during the check
-- **AND** on completion the update prompt toast SHALL be shown with "Install and restart" and "Later" actions
+- **AND** on completion a toast SHALL be shown with the words of the line on the start screen and the actions "Restart to update" and "Later"
+- **AND** the toast SHALL go when the person presses either, and the line at the foot of the screen SHALL say the rest
+
+#### Scenario: Manual check while the update downloads
+
+- **WHEN** the user clicks "Check for updates" while the new version downloads or installs
+- **THEN** no toast SHALL be shown, because a line on the screen says how far it is
+- **AND** no second download SHALL start
 
 #### Scenario: Manual check with no update available
 
@@ -55,42 +62,44 @@ The Settings page SHALL expose a "Check for updates" action that triggers the sa
 #### Scenario: Manual check outside the Tauri runtime
 
 - **WHEN** the Settings page is rendered in a non-Tauri environment
-- **THEN** the "Check for updates" button SHALL be disabled
+- **THEN** the "Check for updates" button SHALL take no press
 - **AND** helper text SHALL indicate that updates are only available in the desktop app
 
 ### Requirement: Install and restart flow
 
-When the user accepts an update, the app SHALL download the signed bundle, verify its signature, install it, and restart in a single user gesture. Progress SHALL be visible throughout.
+When the user accepts an update, the app SHALL download the signed bundle, verify its signature, install it, and restart in a single user gesture, unless a save, a setup or other work ran or began since that gesture. Progress SHALL be visible throughout.
 
 #### Scenario: Successful install
 
-- **WHEN** the user clicks "Install and restart" on an update prompt
-- **THEN** a persistent progress toast SHALL be shown during download
-- **AND** the toast SHALL update to show the number of bytes downloaded and, when known, the total bundle size
+- **WHEN** the person presses "Restart to update", and no work runs or begins until the restart
+- **THEN** the line on the start screen SHALL say how much is downloaded and, when known, of how much
 - **AND** once the download completes and the bundle passes signature verification, the app SHALL be relaunched on the new version
-- **AND** the progress toast SHALL be dismissed before the relaunch
+
+#### Scenario: The app cannot start itself again
+
+- **WHEN** the install succeeds and the relaunch fails
+- **THEN** the line SHALL say that the new version is installed and that the person closes Endstate and opens it again
 
 #### Scenario: Install failure
 
-- **WHEN** the user clicks "Install and restart" and the download, verification, or install step fails
-- **THEN** the progress toast SHALL be dismissed
-- **AND** an error toast SHALL be shown including a human-readable failure description
+- **WHEN** the person presses "Restart to update" and the download, verification, or install step fails
+- **THEN** the line SHALL say in plain words what failed, in amber, with one button for what the person can do
 - **AND** the app SHALL continue running on the currently installed version
 
 ### Requirement: Deferred update handling
 
-When the user defers an available update, the app SHALL respect that choice for the current session without scheduling any re-prompt.
+An available update SHALL wait on the start screen until the person takes it. It SHALL NOT open a window or a toast by itself.
 
 #### Scenario: User clicks "Later"
 
-- **WHEN** the user clicks "Later" on an update prompt
-- **THEN** the toast SHALL be dismissed
-- **AND** no additional update prompt SHALL be shown for the same update during the current app launch
+- **WHEN** the user clicks "Later" on the toast of a manual check
+- **THEN** the toast SHALL be dismissed, and no other SHALL be shown during the current app launch without another manual check
+- **AND** the line on the start screen SHALL stay
 
 #### Scenario: Next launch re-check
 
-- **WHEN** the app is relaunched after the user previously dismissed an update with "Later"
-- **THEN** the automatic check SHALL run again and SHALL re-prompt if the update is still available
+- **WHEN** the app is relaunched and the person has not taken the update
+- **THEN** the automatic check SHALL run again, and the line SHALL be there if the update is still available
 
 ### Requirement: Silent failure for automatic checks
 
@@ -99,13 +108,13 @@ The automatic update check SHALL never surface errors to the user. All failures 
 #### Scenario: Network failure during auto-check
 
 - **WHEN** the automatic check fails to reach the update endpoint
-- **THEN** no toast SHALL be shown
+- **THEN** no line and no toast SHALL be shown
 - **AND** a diagnostic message SHALL be logged to the console
 
 #### Scenario: Signature verification failure during auto-check
 
 - **WHEN** the automatic check retrieves a manifest whose signature does not verify against the pubkey configured in `tauri.conf.json`
-- **THEN** no toast SHALL be shown
+- **THEN** no line and no toast SHALL be shown
 - **AND** the update SHALL NOT be installed
 
 #### Scenario: Placeholder pubkey in effect

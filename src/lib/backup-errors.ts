@@ -49,6 +49,9 @@ export function isNetworkErrorCode(code?: string): boolean {
   return code != null && NETWORK_ERROR_CODES.has(code);
 }
 
+/** The online backup refused a copy because it has no room for it. */
+export const isStorageFull = (failure: unknown): boolean => (failure as { code?: unknown } | null)?.code === 'STORAGE_QUOTA_EXCEEDED';
+
 export function friendlyBackupError(
   err: BackupCommandError | { code?: string; message: string; remediation?: string; detail?: Record<string, unknown> },
   options: { providerKind?: 'endstate-cloud' | 'self-hosted' | 'unknown' } = {},

@@ -4,12 +4,11 @@
  * The scan writes the file; Save copies it. No in-GUI capture history: the result lives as long as the screen.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Cloud, HardDrive, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { HardDrive } from 'lucide-react';
 import type { AppEvent } from '@/lib/apply-utils';
 import { PACKED_AFTER, useAppsSoFar, useOneByOne, type FoundApp } from '@/lib/apps-so-far';
+import { isStorageFull } from '@/lib/backup-errors';
 import { whileWorkChanges } from '@/lib/computer-state';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
 import { rememberApps } from '@/lib/known-apps';
@@ -22,7 +21,7 @@ import { formatCount } from '@/lib/pluralize';
 import { cleanName, firstName, freeName, nameProblem } from '@/lib/save-name';
 import { joinPhrases } from '@/lib/settings-kind';
 import { motionAllowed } from '@/lib/motion';
-import { saveFailure, type SaveFailure } from '@/lib/save-failure';
+import { NOT_WRITTEN, saveFailure, type SaveFailure } from '@/lib/save-failure';
 import { oneLine } from '@/lib/setup-text';
 import type { CaptureStage } from '@/lib/streaming-events';
 import { useOneRun } from '@/lib/use-one-run';
@@ -32,7 +31,7 @@ import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { holdsOf, isPacked, SaveBoard } from '../save/save-board';
 import { SaveBox } from '../save/save-box';
-import { linesOf, SaveLines } from '../save/save-lines';
+import { LeadLine, linesOf, MoreNotes, withLead } from '../save/save-lines';
 import { SavePlaceRow, type CloudPlace, type SavePlace } from '../save/save-place';
 import { SaveReceipt } from '../save/save-receipt';
 import type { SaveSwitch } from '../manage/daily-panel';
@@ -58,8 +57,6 @@ export interface SaveOutcome {
   path?: string;
   /** The app knows that this path is on the own disk of this computer. */
   onThisDisk?: boolean;
-  /** The file is saved, and something after it failed. One sentence for the receipt. */
-  problem?: string;
 }
 
 interface CloudInvitationConditions {
@@ -128,8 +125,12 @@ export interface SaveFlowProps {
   choosesFolder?: boolean;
   /** Whether a file with this name is in the folder of Endstate. */
   onIsTaken?: (fileName: string) => Promise<boolean>;
+  /** When that file was written last, or null when the system does not say it. */
+  onWrittenAt?: (fileName: string) => Promise<string | null>;
   onSaveToFile: (result: CaptureResult, target: SaveTarget) => Promise<SaveOutcome>;
   onOpenSavedFolder?: (savedPath: string) => void | Promise<void>;
+  /** What the engine says of its own copy of the file at this place. */
+  saveNote?: { path: string; lines: string[]; cause?: string } | null;
   /** Reports that the current capture has a durable saved copy. */
   onSaved?: (savedPath?: string) => void;
   /** Called when the flow lets go of its result (look again, leave). */
@@ -152,7 +153,7 @@ export interface SaveFlowProps {
   /** The daily check that adds to the last save. Null when this engine has none. */
   dailySave?: SaveSwitch | null;
   /** Automatic-backup status for the receipt. 'idle' renders nothing. */
-  autoBackupState?: 'idle' | 'backing-up' | 'backed-up' | 'paused';
+  autoBackupState?: 'idle' | 'backing-up' | 'backed-up' | 'paused' | 'full';
   /** Persisted ISO timestamp of the single post-capture Endstate Cloud invitation, or null. */
   cloudInvitationShownAt?: string | null;
   /** Persisted: the user already answered the invitation — never offer again. */
@@ -179,6 +180,7 @@ export interface SaveFlowProps {
 /** The package manager locks its database for a moment after a look. */
 const REST_AFTER_SCAN = 5_000;
 const NO_FILE = 'Nothing was written.';
+const NO_CHANGE = 'Nothing on this computer has changed';
 const NOT_READY = 'Not ready';
 
 const messageOf = (error: unknown, fallback: string) => oneLine(error instanceof Error ? error.message : null) || fallback;
@@ -200,7 +202,7 @@ function namedSoFar(events: readonly AppEvent[]): FoundApp[] {
 const appsOf = ({ rows }: KnownSave) => rows.flatMap(({ kind, excludeId, name, icon, part }) => (kind === 'app' && excludeId ? [{ source: excludeId.slice(0, excludeId.indexOf(':')), ref: packageOf(excludeId), name, icon, part }] : []));
 
 /** Where the name of the file and the button stand later. */
-const RoomForPlace = () => <div aria-hidden="true" className="mt-6 h-11 lg:mt-7 lg:h-12" />;
+const RoomForPlace = () => <div aria-hidden="true" className="mt-6 h-11 lg:h-12" />;
 
 export function SaveFlow({
   open,
@@ -220,8 +222,10 @@ export function SaveFlow({
   folder = null,
   choosesFolder = true,
   onIsTaken,
+  onWrittenAt,
   onSaveToFile,
   onOpenSavedFolder,
+  saveNote,
   onSaved,
   onFlowReset,
   onPushToHostedBackup,
@@ -246,13 +250,15 @@ export function SaveFlow({
   const [name, setName] = useState('');
   const [place, setPlace] = useState<SavePlace>('folder');
   /** The name that the folder already has, while the person has not said what to do. */
-  const [takenName, setTaken] = useState<string | null>(null);
+  const [takenFile, setTaken] = useState<{ name: string; at: string | null } | null>(null);
   /** What the screen showed, and what became of the things that the person left out. It outlives a look that fails. */
   const [seen, setSeen] = useState<Seen>(NOTHING_SEEN);
   /** Endstate waits before it asks the package manager again. */
   const [resting, setResting] = useState(false);
   /** The save that a person can look at now: what they chose from, what was written, and where it went. */
-  const [receipt, setReceipt] = useState<{ table: Table; held: CaptureResult; to: SavedTo; problem?: string } | null>(null);
+  const [receipt, setReceipt] = useState<{ table: Table; held: CaptureResult; to: SavedTo } | null>(null);
+  /** Why the copy that the person asked for did not reach the online backup. */
+  const [copyFailure, setCopyFailure] = useState<{ isFull: boolean; message: string } | null>(null);
   const [error, setError] = useState<SaveFailure | null>(null);
   /** The person came back from a failed save to choose another place. */
   const [asksPlace, setAsksPlace] = useState(false);
@@ -274,7 +280,6 @@ export function SaveFlow({
    * to keep rendering. This latch carries that decision through the render.
    */
   const [cloudInvitationVisible, setCloudInvitationVisible] = useState(false);
-  const cloudInvitationRef = useRef<HTMLDivElement>(null);
   /**
    * Spent for the lifetime of this mount, set the moment the invitation is
    * presented. The persisted flags are the durable guard, but they only take
@@ -293,26 +298,11 @@ export function SaveFlow({
     hostedBackupSignedIn,
     autoBackupConsentPending,
   };
-  const dismissCloudInvitation = useCallback((): boolean => {
+  const dismissCloudInvitation = (): boolean => {
     if (onCloudInvitationDismissed?.() !== true) return false;
     setCloudInvitationVisible(false);
     return true;
-  }, [onCloudInvitationDismissed]);
-
-  useEffect(() => {
-    if (!cloudInvitationVisible) return;
-    const dismiss = () => { dismissCloudInvitation(); };
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
-    const onPointerDown = (event: PointerEvent) => {
-      if (!cloudInvitationRef.current?.contains(event.target as Node)) dismiss();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('pointerdown', onPointerDown);
-    };
-  }, [cloudInvitationVisible, dismissCloudInvitation]);
+  };
 
   // ── Looking ────────────────────────────────────────────────────────────
   /** A look after a written save is for another save. */
@@ -358,18 +348,24 @@ export function SaveFlow({
     }
   };
 
+  /** Only a suggestion: Save asks the folder again. */
+  const suggestName = async (ending: string) => {
+    if (named.current) return;
+    const first = firstName(new Date());
+    const free = onIsTaken ? await freeName(first, (candidate) => onIsTaken(candidate + ending)).catch(() => null) : null;
+    if (!named.current) setName(free ?? first);
+  };
+
   const scan = () => oneRun(async () => {
     const chosen = choices();
     forgetLook();
     setPhase('scanning');
+    // The name of the file stands there before the look has ended.
+    const suggested = suggestName(endingOf(null));
     try {
       const found = await capture(onStartCapture);
-      if (!named.current) {
-        const first = firstName(new Date());
-        // Only a suggestion: Save asks the folder again.
-        const free = onIsTaken ? await freeName(first, (candidate) => onIsTaken(candidate + endingOf(found))).catch(() => null) : null;
-        setName(free ?? first);
-      }
+      await suggested;
+      if (endingOf(found) !== endingOf(null)) await suggestName(endingOf(found));
       const kept = nextLook(seen, chosen, found, isSure);
       setLeftOut(kept.leftOut);
       setSeen(kept.seen);
@@ -422,13 +418,13 @@ export function SaveFlow({
     // The place never changes by itself: the person would look for the file where it is not.
     : !onPushToHostedBackup ? `${cloudName} is not ready${!cloud?.missing || cloud.missing === NOT_READY ? '' : `: ${cloud.missing.toLowerCase()}`}. You can choose another place.`
       : partial ? `${cloudName} holds the whole computer. Choose another place, or bring back what you left out.` : null;
-  const taken = takenName !== null && takenName === cleaned && place === 'folder';
+  const taken = takenFile?.name === cleaned && place === 'folder';
 
   /** Where a stopped or failed save leads: to the receipt of an earlier save, else to the apps. */
   const goBack = () => setPhase(receipt ? 'saved' : 'ready');
 
   const notSaved = (failure: SaveFailure | string, changed = false) => {
-    setError(typeof failure === 'string' ? { title: 'Not saved', message: failure, elsewhere: false, changed } : failure);
+    setError(typeof failure === 'string' ? { title: NOT_WRITTEN, message: failure, elsewhere: false, changed } : failure);
     setPhase('not-saved');
   };
 
@@ -470,13 +466,15 @@ export function SaveFlow({
         setCloudInvitationVisible(true);
       }
       setName(as);
-      setReceipt({ table: written.table, held, to: { place, path: outcome.path, onThisDisk: outcome.onThisDisk }, problem: outcome.problem });
+      setReceipt({ table: written.table, held, to: { place, path: outcome.path, onThisDisk: outcome.onThisDisk } });
+      setCopyFailure(null);
       setPhase('saved');
       onSaved?.(outcome.path);
     } catch (failure) {
       // The engine names an id that it no longer finds before it writes anything.
       const changed = !isAsFound && failure instanceof EngineEnvelopeError && failure.code === 'MANIFEST_VALIDATION_ERROR';
-      notSaved(changed ? 'The apps on this computer have changed' : saveFailure(failure), changed);
+      if (place === 'cloud' && isStorageFull(failure)) notSaved({ title: NOT_WRITTEN, message: `${cloudName} is full. Make room there, or choose another place`, elsewhere: true });
+      else notSaved(changed ? 'The apps on this computer have changed' : saveFailure(failure), changed);
     }
   });
 
@@ -487,8 +485,9 @@ export function SaveFlow({
     if (place === 'folder' && onIsTaken) {
       try {
         if (await onIsTaken(cleaned + ending)) {
+          const at = await onWrittenAt?.(cleaned + ending).catch(() => null) ?? null;
           setPhase('ready');
-          return setTaken(cleaned);
+          return setTaken({ name: cleaned, at });
         }
       } catch {
         return notSaved(`Endstate couldn't look into the folder. ${NO_FILE}`);
@@ -537,7 +536,6 @@ export function SaveFlow({
   const lastIn = known?.rows.find(({ key }) => key === goesIn[packedCount - 1])?.name;
   const saved = receipt && phase === 'saved' ? receipt : null;
   const inFile = useMemo(() => (saved ? whatIsKnown(saved.table, saved.to) : null), [saved]);
-  const said = phase === 'ready' ? heading ?? 'Nothing to save yet' : inFile?.title ?? '';
   const choose = (next: LeftOut) => {
     setLeftOut(newest(seen, leftOut, next));
     setError(null);
@@ -549,12 +547,25 @@ export function SaveFlow({
     onChoose: (keys, on) => choose(keys.reduce((out, key) => put(out, key, on), leftOut)),
   }) : [];
   const looks = phase === 'idle' || phase === 'scanning';
+  const isCloudFull = copyFailure ? copyFailure.isFull : autoBackupState === 'full';
+  /** The file is there already, so a copy that fails takes nothing away from the save. */
+  const copyOnline = (path: string) => {
+    setCopyFailure(null);
+    onPushToHostedBackup!(path).catch((failure) => setCopyFailure({ isFull: isStorageFull(failure), message: messageOf(failure, 'Try it again') }));
+  };
   const hasPlaces = choosesFolder || !!cloud;
   const again = { label: 'Try again', run: () => void save() };
-  const otherPlace = { label: 'Choose another place', run: () => { setAsksPlace(true); setPhase('ready'); } };
+  const otherPlace = { label: 'Save to another place', run: () => { setAsksPlace(true); setPhase('ready'); } };
   /** The window of the system asks for the name of a file in another folder. This screen asks for the others. */
   const otherName = { label: 'Choose another name', run: () => { if (place === 'elsewhere') void save(); else setPhase('ready'); } };
   const nothing = !!known && known.rows.length === 0 && !known.contents;
+  const said = phase === 'ready' ? heading ?? (nothing ? 'No apps found' : 'Nothing left to save') : inFile?.title ?? '';
+  const canLook = engineConnected && !engineProblem;
+  /** The apps of the last look stand there, so the page is the one of the answer, and only Save waits. */
+  const looksAgain = looks && canLook && soFar.from !== null;
+  /** What could not be read. The words below the heading say it on a page without an app. */
+  const cause = known?.unreadWords ?? known?.unsure[0]?.text;
+  const others = lines.filter((line) => line.press?.run !== lookAgain);
 
   return (
     <div ref={root} className="tone-save flex h-full flex-col" data-testid="save-flow">
@@ -571,19 +582,18 @@ export function SaveFlow({
 
       {phase === 'ready' && known && nothing && (
         <Column>
-          <StepHeading step="empty" sub={known.unreadWords ?? known.unsure[0]?.text ?? 'Endstate found no apps on this computer'}>Nothing to save yet</StepHeading>
-          {/* The words below the heading say already what could not be read. */}
-          <SaveLines lines={lines.filter((line) => line.press?.run !== lookAgain)} isAll />
-          <div className="mt-7 flex justify-center gap-2.5"><GoButton onClick={lookAgain}>Look again</GoButton><SideButton onClick={leave}>Done</SideButton></div>
+          <StepHeading step="empty" sub={cause ? `${cause}. ${NO_CHANGE}` : others[0] ? <LeadLine line={others[0]} /> : NO_CHANGE}>No apps found</StepHeading>
+          <div className="mt-3 flex justify-center empty:hidden"><MoreNotes lines={cause ? others : withLead(others).behind} notes={[...known.logins, ...known.notes]} /></div>
+          <div className="mt-7 flex justify-center"><GoButton onClick={lookAgain}>Look again</GoButton></div>
         </Column>
       )}
 
       {phase === 'not-saved' && known && error && (
         <Column>
           <div role="alert" data-testid="save-flow-error">
-            <StepHeading step="not-saved" sub={error.message}>{error.title}</StepHeading>
+            <StepHeading step="not-saved" middle sub={error.message}>{error.title}</StepHeading>
           </div>
-          <div className="mt-4 lg:mt-8"><SaveBox name={place === 'cloud' ? cloudName : `${cleaned}${ending}`} contents={holdsOf(known)} items={known.rows.filter(isPacked)} isOpen /></div>
+          <div className="mt-4"><SaveBox name={place === 'cloud' ? cloudName : `${cleaned}${ending}`} contents={known.inBox} items={known.rows.filter(isPacked)} isStopped /></div>
           <StepButtons>
             {error.changed ? <GoButton onClick={lookAgain}>Look again</GoButton> : (error.renames ? [otherName, hasPlaces && otherPlace] : error.elsewhere && hasPlaces ? [otherPlace, again] : [again, hasPlaces && otherPlace]).map((one, index) => one && (
               index === 0 ? <GoButton key={one.label} onClick={one.run}>{one.label}</GoButton> : <SideButton key={one.label} onClick={one.run}>{one.label}</SideButton>
@@ -597,17 +607,18 @@ export function SaveFlow({
         <SaveBoard
           known={looks ? null : known}
           looking={looks ? {
-            title: engineConnected && !engineProblem ? 'Finding your apps' : 'Endstate can’t look yet',
+            title: !canLook ? 'Endstate can’t look yet' : looksAgain ? 'Looking at this computer' : 'Finding your apps',
+            isAgain: looksAgain,
             // A page that nobody sees draws no apps.
             soFar: open ? soFar : { ...soFar, items: [], slots: 0 },
-            says: phase === 'scanning' ? <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} note={soFar.newest ?? (soFar.from && seenBefore(soFar.from, new Date()))} />
+            says: phase === 'scanning' ? <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} note={looksAgain ? seenBefore(soFar.from!, new Date()) : soFar.newest} />
               : engineConnected && (engineProblem ?? (isRunning && 'Another run has to finish first')) && <p className="mt-1.5 text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">{engineProblem ?? 'Another run has to finish first'}</p>,
           } : undefined}
           packing={saving && known ? {
             // Only the engine knows how far it is. A copy of its file has no such number.
             title: isAsFound || packed.size === 0 || known.counts.apps === 0 || packed.size === goesIn.length && isWritten ? `Packing ${known.contents}` : `Packing ${Math.min(packed.size, known.counts.apps)} of ${formatCount(known.counts.apps, 'app')}`,
             packed,
-            says: isAsFound ? <p className="mt-1.5 truncate text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">{lastIn}</p>
+            says: isAsFound ? <p className="mt-1 truncate text-center text-[15px] text-muted-foreground lg:mt-1.5 lg:text-[17px]">{lastIn}</p>
               : <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} note={lastIn} />,
             name: place === 'cloud' ? cloudName : `${cleaned}${ending}`,
           } : undefined}
@@ -615,11 +626,11 @@ export function SaveFlow({
           onLeftOut={choose}
           lines={lines}
         >
-          {looks ? <RoomForPlace /> : !saving && <SavePlaceRow
+          {looks && !looksAgain ? <RoomForPlace /> : !saving && <SavePlaceRow
             name={name}
             ending={ending}
             onName={(next) => { named.current = true; setName(next); setTaken(null); }}
-            problem={problem}
+            problem={looks ? null : problem}
             place={place}
             onPlace={(next) => { setPlace(next); setTaken(null); }}
             choosesFolder={choosesFolder}
@@ -627,13 +638,14 @@ export function SaveFlow({
             cloud={cloud}
             partial={partial}
             taken={taken}
+            takenAt={takenFile?.at}
             onNotTaken={() => setTaken(null)}
-            holds={holdsOf(known!)}
+            holds={known ? holdsOf(known) : 'Your apps and their settings'}
             startOpen={asksPlace}
             onReplace={() => void replace()}
             onKeepBoth={() => void keepBoth()}
             onSave={() => void save()}
-            disabled={!!problem || !heading || isRunning}
+            disabled={looks || !!problem || !heading || isRunning}
           />}
         </SaveBoard>
       )}
@@ -643,43 +655,21 @@ export function SaveFlow({
           <SaveReceipt
             fileName={saved.to.place === 'cloud' ? cloudName : saved.to.path?.replace(/^.*[\\/]/, '') ?? `${cleaned}${ending}`}
             known={inFile}
-            problem={saved.problem}
+            problem={isCloudFull ? {
+              text: `${cloudName} is full, so ${saved.to.onThisDisk ? 'the file is only on this computer' : 'this save is not in it'}`, warns: true,
+              act: onOpenHostedBackup && { label: 'See your saves', onPress: onOpenHostedBackup },
+            } : copyFailure && { text: `The copy to ${cloudName} failed. ${copyFailure.message}`, warns: true }}
             onLookAgain={lookAgain}
-            backup={autoBackupState === 'idle' ? null : { name: cloudName, state: autoBackupState, onSignIn: onOpenHostedBackup }}
+            note={saveNote && saveNote.path === saved.to.path && saveNote.lines.length > 0 ? saveNote : null}
+            backup={autoBackupState === 'idle' || autoBackupState === 'full' ? null : { name: cloudName, state: autoBackupState, onSignIn: onOpenHostedBackup }}
+            invitation={cloudInvitationVisible ? { onOpen: () => { if (dismissCloudInvitation()) onOpenHostedBackup?.(); }, onClose: dismissCloudInvitation } : null}
             dailySave={saved.to.path && !saved.held.partial ? dailySave : null}
             onShowFile={saved.to.path && onOpenSavedFolder ? () => void onOpenSavedFolder(saved.to.path!) : undefined}
-            copyTo={saved.to.place !== 'cloud' && !saved.held.partial && saved.held.outputPath && onPushToHostedBackup && (autoBackupState === 'idle' || autoBackupState === 'paused')
-              ? { name: cloudName, onCopy: () => void onPushToHostedBackup(saved.held.outputPath!).catch(() => {}) } : undefined}
+            copyTo={saved.to.place !== 'cloud' && !saved.held.partial && saved.held.outputPath && onPushToHostedBackup && !isCloudFull && (autoBackupState === 'idle' || autoBackupState === 'paused')
+              ? { name: cloudName, onCopy: () => copyOnline(saved.held.outputPath!) } : undefined}
             onSaveAnother={() => { setTaken(null); setPhase('ready'); }}
             onDone={leave}
-          >
-            {cloudInvitationVisible && (
-              <div ref={cloudInvitationRef} className="mx-auto mt-5 max-w-[640px]">
-                <Card role="status" aria-live="polite" data-testid="save-flow-cloud-invitation" className="border-primary/30 bg-primary/10">
-                  <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex items-start gap-3">
-                      <Cloud className="mt-0.5 h-5 w-5 text-primary" aria-hidden="true" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium">Your setup is saved locally</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          In the file: {[inFile.contents, ...inFile.besides].filter(Boolean).join(', ')}
-                        </p>
-                        <p className="mt-4 text-sm font-medium">Keep an encrypted version with Endstate Cloud</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">Store protected versions of this setup without managing the backup location yourself.</p>
-                      </div>
-                    </div>
-                    <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
-                      <Button type="button" variant="primary" onClick={() => { if (dismissCloudInvitation()) onOpenHostedBackup?.(); }} data-testid="save-flow-cloud-invitation-accept">Open Endstate Cloud</Button>
-                      <Button type="button" variant="ghost" onClick={dismissCloudInvitation} data-testid="save-flow-cloud-invitation-dismiss">Keep it local</Button>
-                      <Button type="button" variant="ghost" size="icon" aria-label="Dismiss Endstate Cloud invitation" onClick={dismissCloudInvitation}>
-                        <X className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            )}
-          </SaveReceipt>
+          />
         </Column>
       )}
     </div>

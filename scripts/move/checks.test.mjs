@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
-  againProblems, Checks, failedProblems, fileProblems, foundProblems, groupProblems, headingProblems, installedTwice, installProblems, labelProblems, menuCommand,
-  menuProblems, openedBy, questionProblems, readPlan, receiptProblems, resultProblems, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
+  againProblems, askedAgainProblems, Checks, failedProblems, fileProblems, foundProblems, groupProblems, headingProblems, installedTwice, installProblems, labelProblems, menuCommand,
+  menuProblems, oneTimeProblems, openedBy, questionProblems, readPlan, receiptProblems, resultProblems, sameProblems, settingProblems, startProblems, undoProblems, whatChanged, wordProblems,
 } from './checks.mjs';
 
 const row = (name, group, says = '', spoken = '') => ({ key: name, name, group, says, spoken });
@@ -16,6 +16,10 @@ const settings = [{ name: '^Reader$', linux: '~/.reader', saved: 'new', earlier:
 const screen = {
   groups: [{ title: 'Ready to install', rows: [row('Reader')] }, { title: 'Need a replacement', rows: [row('Writer', '', 'It needs a password')] }],
   counts: [1, 1], programs, at: 'before',
+};
+const oneTime = {
+  question: { says: 'Nix Set up once, with your password. 1 app comes from it', ways: ['Leave that app out', 'Set it up'] },
+  agreed: 'Your password, once At the start. 1 of these apps needs it', rows: [row('Reader', 'Need the one-time setup'), row('Writer', 'Ready to install')],
 };
 const asked = [{ name: 'Writer', licence: false, marked: [], says: 'It needs a password' }, { name: 'Writer', licence: true, marked: [], says: '' }];
 const listed = [{ name: 'Reader', ticked: true, says: '1 file' }, { name: 'Writer', ticked: null, says: 'It has no place here' }];
@@ -40,6 +44,18 @@ const CHECKS = {
     'no words in the plan': () => wordProblems([row('Writer')], without('says'), 'says'),
     'an empty list of words': () => wordProblems([row('Writer')], [{ ...programs[1], says: [] }], 'says'),
     'an empty plan': () => wordProblems([row('Writer')], [], 'says'),
+  }],
+  'the one-time setup': [() => oneTimeProblems(oneTime), {
+    'an empty screen': () => oneTimeProblems({ ...oneTime, rows: [] }),
+    'no question': () => oneTimeProblems({ ...oneTime, question: null }),
+    'a question without words': () => oneTimeProblems({ ...oneTime, question: { ...oneTime.question, says: '' } }),
+    'no way to leave it': () => oneTimeProblems({ ...oneTime, question: { ...oneTime.question, ways: ['Set it up'] } }),
+    'no word after the yes': () => oneTimeProblems({ ...oneTime, agreed: undefined }),
+  }],
+  'one yes for all': [() => askedAgainProblems(null, [row('Reader', 'Ready to install')]), {
+    'an empty screen': () => askedAgainProblems(null, []),
+    'a second question': () => askedAgainProblems(oneTime.question, [row('Reader', 'Ready to install')]),
+    'a program that still waits': () => askedAgainProblems(null, oneTime.rows),
   }],
   questions: [() => questionProblems(asked, programs), {
     'no question': () => questionProblems([], programs),
@@ -171,6 +187,7 @@ test('a screen is wrong when a program is twice there, in another group, uncount
 
 test('a wrong answer is not taken for a right one', () => {
   assert.match(questionProblems([{ ...asked[0], marked: ['Cog'] }, asked[1]], programs).join(), /Cog is marked for Writer before the person chose/);
+  assert.match(oneTimeProblems({ ...oneTime, rows: [...oneTime.rows, row('Clock', 'Need the one-time setup')] }).join(), /does not say "2 apps come from it"/);
   assert.match(settingProblems([listed[0], { ...listed[1], ticked: true }], settings).join(), /Writer can be ticked, and they have to stay/);
   assert.match(settingProblems([{ ...listed[0], ticked: null }, listed[1]], settings).join(), /Reader are not ticked/);
   assert.match(undoProblems(['Partly undone']).join(), /Partly undone/);

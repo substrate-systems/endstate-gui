@@ -3,15 +3,15 @@ import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { CommandWarning, ConfigResolution, EndstateEnvelope, EndstateVerifyData, RestoreEntryRow, StayingItem } from '@/types';
-import { type AppEvent, formatRestoreCounts, isUnknownApplyOutcome } from '@/lib/apply-utils';
+import { type AppEvent, isUnknownApplyOutcome } from '@/lib/apply-utils';
 import { isAppEvent } from '@/lib/app-event-kind';
 import { readBackendSetup, withoutBackendSetup, type BackendSetupState } from '@/lib/backend-setup';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { homeManagerOutcome } from '@/lib/home-manager-item';
-import { allEntries } from '@/lib/join-apps';
+import { allEntries, entriesOf } from '@/lib/join-apps';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
 import { claimedApps, claimedPhrase, countOfEntries, entryText } from '@/lib/restore-entries';
-import { NOT_IN_A_SAVE } from '@/lib/save-known';
+import { NOT_IN_ANY_SAVE } from '@/lib/save-known';
 import { NOT_IN_THE_SAVE, SAVE_AGAIN, unreadInSave } from '@/lib/save-unread';
 import { STAYS_SAVED } from '@/lib/saved-versions';
 import { isLeftToDo, staysList } from '@/lib/settings-staying';
@@ -28,8 +28,9 @@ import { cameBack, cameBackText, hasPlainEnd, sameTogether } from './came-back';
 import { isLost, isToldAsLoss, lostSettings, MANY, OWN_FILES, settingsNews, stayedAfter, type NewsLine, type StayedOut, type VersionNews } from './run-rows';
 import { countRows, LEFT } from './rows';
 import { useSetupCheck } from './setup-check';
-import { BRING_SETTINGS_LABEL, SetupParts, type SetupPartInfo } from './setup-part';
-import { settingsLeft } from './settings-left';
+import { LowParts, noteButton, SetupParts, type SetupPartInfo } from './setup-part';
+import { settingsLeft, type SettingsRowLeft } from './settings-left';
+import { appModuleKey } from '@/lib/settings-kind';
 import type { TryAgain, TryState } from './left-for-you';
 import { lookFirst, needsALook } from './look-first';
 import { SetupResult } from './setup-result';
@@ -108,12 +109,11 @@ function theRest(parts: readonly SetupPartInfo[]): SetupPartInfo {
 }
 
 /** What happened to the settings, and to what Home Manager placed. A person reads two lines of it at once. */
-function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleNames, fileModuleNames, isNews, left = [], rest = left, versions = [] }: { /** Those of `left` without a row of their own. */ rest?: readonly StayedOut[] } & Pick<SetupFinishedProps, 'result' | 'ranModules' | 'ownModules' | 'ownLeft' | 'moduleNames' | 'fileModuleNames' | 'isNews' | 'left' | 'versions'>, showDetails: boolean): SetupPartInfo[] {
+function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleNames, fileModuleNames, isNews, left = [], rest = left, versions = [], isKeptTold }: { /** Those of `left` without a row of their own. */ rest?: readonly StayedOut[]; /** A row below the apps says what stays in the save. */ isKeptTold?: boolean } & Pick<SetupFinishedProps, 'result' | 'ranModules' | 'ownModules' | 'ownLeft' | 'moduleNames' | 'fileModuleNames' | 'isNews' | 'left' | 'versions'>, showDetails: boolean): SetupPartInfo[] {
   const { appEvents, dryRun, configResolutions = [], warnings, actions } = result;
   /** What did not work as asked, and what there is to know besides. */
   const [troubles, facts, counted]: SetupPartInfo[][] = [[], [], []];
   const events = appEvents.filter((event) => !isAppEvent(event) && event.kind === 'restore');
-  const counts = countRestoreOutcomes(appEvents);
   // What the lists of the run left out is no result of it.
   const wasAsked = ({ reason }: { reason?: string | null }) => reason !== 'restore_filtered';
   const resolutions = ranModules.length + ownModules.length > 0 ? configResolutions.filter(wasAsked) : [];
@@ -125,17 +125,15 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   const list = cameBack({ events, sets: resolutions, names, isTry: !!dryRun, isLossTold });
   const isTold = (row: ConfigResolution) => hasPlainEnd(row, !!dryRun) || (isLossTold && isLost(row, dryRun)) || (STAYS_SAVED.has(row.reason) && versions.length > 0);
   const hasSettingsDetails = list.length + settings.length > 0 || resolutions.some((row) => !isTold(row)) || (showDetails && events.length + resolutions.length > 0);
-  const settingsOff = result.settingsStayedOff && 'The settings stayed off';
-  if (hasSettingsDetails || settingsOff) {
+  // A run that brought no settings, as asked, says nothing of them.
+  if (hasSettingsDetails && ranModules.length + ownModules.length + events.length > 0) {
     // The names of apps say more than a count, as long as the list has nothing but these.
     const isAll = ownModules.length === 0 && settings.length === 0 && events.every(({ module }) => module) && resolutions.every(isTold);
-    const words = isLossTold ? '' : formatRestoreCounts(counts, { preview: dryRun });
     counted.push({
       id: 'settings', label: 'Settings',
-      text: settingsOff || (isLossTold ? 'What happened to the other settings'
-        : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : ranModules.length > 0 ? 'What happened to the settings' : 'The settings stayed off')),
-      note: settingsOff && !dryRun ? `To bring them, set up again with “${BRING_SETTINGS_LABEL}” on` : undefined,
-      details: hasSettingsDetails ? {
+      text: isLossTold ? 'What happened to the other settings'
+        : (isAll && cameBackText(list, !!dryRun)) || 'What happened to the settings',
+      details: {
         title: 'Settings after this setup',
         content: (
           <div className="space-y-3 text-[13.5px]">
@@ -145,11 +143,11 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
             {events.length > 0 && <DetailsDisclosure title="Every file"><SetupSteps events={sortFailedFirst(events)} /></DetailsDisclosure>}
           </div>
         ),
-      } : undefined,
+      },
     });
   }
   const staying = stayedAfter(result, ranModules);
-  if (staying.length > 0) {
+  if (staying.length > 0 && !isKeptTold) {
     const stays = staysList(staying, names);
     (staying.some(isLeftToDo) ? troubles : facts).push({
       id: 'stays', label: 'What stays in the save',
@@ -182,18 +180,30 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   }
   // The line about these settings has the words of the engine already.
   const notes = withoutBackendSetup(warnings).filter((warning) => !needsALook(warning) && isNews(warning) && !isToldAsLoss(warning, left, [...ranModules, ...ownModules]));
-  if (notes.length > 0) {
-    const [first, ...more] = warningTexts({ warnings: notes, actions, moduleNames: fileModuleNames });
+  const stayedOff = result.settingsStayedOff ? 1 : 0;
+  if (notes.length + stayedOff > 0) {
+    const [first] = warningTexts({ warnings: notes, actions, moduleNames: fileModuleNames });
     (notes.some((warning) => isInPart(warning, result.staying !== undefined)) ? troubles : facts).push({
-      id: 'notes', label: 'Notes', text: more.length > 0 ? `${notes.length} notes about this setup` : first,
-      details: { title: 'Notes about this setup', content: <CommandWarningList warnings={notes} actions={actions} moduleNames={fileModuleNames} /> },
+      id: 'notes', label: 'Notes', ...noteButton(notes, first, stayedOff),
+      details: {
+        title: 'Notes about this setup',
+        content: (
+          <>
+            {stayedOff > 0 && <p className="text-[13.5px]">The settings stayed off. To bring them back, set up again and turn on their switch.</p>}
+            <CommandWarningList warnings={notes} actions={actions} moduleNames={fileModuleNames} />
+          </>
+        ),
+      },
     });
   }
   const others = troubles.length + facts.length + counted.length;
   const news = settingsNews(rest, versions, !!dryRun, others);
   const isLoss = ({ id }: NewsLine) => id.startsWith('left-');
-  const parts = [...news.filter(isLoss).map(newsPart), ...troubles, ...news.filter((line) => !isLoss(line)).map(newsPart), ...facts, ...counted];
-  return parts.length > MANY ? [parts[0], theRest(parts.slice(1))] : parts;
+  // A list of notes is a quiet button below, as it was before the run.
+  const isQuiet = ({ isLow }: SetupPartInfo) => !!isLow;
+  const all = [...news.filter(isLoss).map(newsPart), ...troubles, ...news.filter((line) => !isLoss(line)).map(newsPart), ...facts, ...counted];
+  const parts = all.filter((part) => !isQuiet(part));
+  return parts.length > MANY ? [parts[0], theRest([...parts.slice(1), ...all.filter(isQuiet)])] : all;
 }
 
 const sortFailedFirst = (events: AppEvent[]) => [...events].sort((a, b) => Number(b.restoreStatus === 'failed') - Number(a.restoreStatus === 'failed'));
@@ -249,16 +259,34 @@ interface SetupFinishedProps {
   onLater?: () => void;
 }
 
+/** The save of one app has files that no setup brings back, so the save is still of use. That is one row, and for more apps a line with their list. */
+function keptRow({ rows, result, ranModules, moduleNames, settings = [] }: SetupFinishedProps, own: readonly SettingsRowLeft[]): SettingsRowLeft | null {
+  const staying = stayedAfter(result, ranModules);
+  const names = staysList(staying, moduleNames);
+  const module = staying[0]?.moduleId;
+  if (names.length !== 1 || !module || staying.some(({ reason }) => reason !== 'kept_only') || own.some((row) => appModuleKey(row.module) === appModuleKey(module))) return null;
+  const owners = settings.find(({ id }) => appModuleKey(id) === appModuleKey(module))?.owners ?? [];
+  const app = rows.find(({ action }) => entriesOf(action).some(({ id }) => owners.includes(id)));
+  return { module, name: app?.name ?? names[0].name, app, says: 'Keep this save: it has files of this app that a setup does not bring back', warns: false, isFact: true };
+}
+
 /** What a run did, app by app, with what the engine says besides. */
 export function SetupFinished(props: SetupFinishedProps) {
   const { rows, system, result, declinedSetup, blocked, onVerify, onApply, onLookAgain, onUndo, undoes, onWindows, canRemoveApps, onDone } = props;
   const showDetails = useShowDetails();
   const setup = readBackendSetup(result.warnings);
   const left = result.dryRun ? { own: [], rest: props.left ?? [] } : settingsLeft(props.left ?? [], rows);
+  const kept = result.dryRun ? null : keptRow(props, left.own);
   const check = useSetupCheck({ onVerify: onVerify ?? (async () => { throw new Error(); }), actions: result.actions, settings: result.settings, disabled: blocked });
+  const parts = partsOf({ ...props, rest: left.rest, isKeptTold: !!kept }, showDetails);
+  // The person said no, so the box says what came of it, with the way to a yes in the same row.
+  const isDeclined = !!declinedSetup && setup.state === 'can-set-up';
+  const again = <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Set up and install</Button>;
+  const notRun = <>The one-time setup was not run. Everything that needs it was left out.{props.declinedSettings && <> Some settings stayed in the save.</>}</>;
   const notice = setup.state !== 'none' && (
-    <BackendSetupNotice setup={setup} brief={CAN_RETRY.has(setup.state)} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
+    <BackendSetupNotice setup={setup} says={isDeclined ? notRun : undefined} brief={CAN_RETRY.has(setup.state)} shown={rows.filter(({ group }) => group === 'setup').map(({ action, name }) => ({ id: action.id, name }))}>
       {CAN_RETRY.has(setup.state) && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Try again</Button>}
+      {isDeclined && again}
       {(setup.state === 'needs-terminal' || setup.state === 'blocked') && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={onLookAgain}>Check again</Button>}
     </BackendSetupNotice>
   );
@@ -266,7 +294,7 @@ export function SetupFinished(props: SetupFinishedProps) {
     <SetupResult
       rows={rows}
       system={system}
-      settings={left.own}
+      settings={kept ? [...left.own, kept] : left.own}
       looks={lookFirst(result.warnings, { rows, moduleNames: props.moduleNames, settings: props.settings })}
       {...verdictOf(rows, result, props.ranModules, left.rest, props.versions, left.own.length > 0 || left.rest.length < (props.left?.length ?? 0))}
       tries={props.tries}
@@ -281,21 +309,21 @@ export function SetupFinished(props: SetupFinishedProps) {
       onDone={onDone}
       onLater={props.onLater}
       blocked={blocked}
-      extra={onVerify && check.button}
+      extra={<><LowParts parts={parts} />{onVerify && check.button}</>}
       checked={check.result}
       crowded={(setup.state !== 'none' && !CAN_RETRY.has(setup.state)) || declinedSetup}
       lead={CAN_RETRY.has(setup.state) && notice}
-      reminder={result.showMoveReminder && <p className="mx-auto mt-2 max-w-[920px] text-balance break-words text-center text-[13px] leading-snug text-muted-foreground lg:mt-2.5">Not in a save: your {NOT_IN_A_SAVE}. Copy them before you erase the old computer, and sign in to your apps again</p>}
+      reminder={result.showMoveReminder && NOT_IN_ANY_SAVE}
       above={<>
         {props.finishing && <p role="status" className="text-center text-[14px] font-medium">Endstate still ends the last look. Then you can go on.</p>}
         {props.since && <p data-testid="since" className="text-center text-[14px] font-medium">{props.since === 'lost' ? 'One run of this setup ended without an answer, so this may no longer be true'
           : `You started an undo since, so this may no longer be true${undoes ? `. “${UNDO_LABEL}” shows what can still go back.` : ''}`}</p>}
         {!CAN_RETRY.has(setup.state) && notice}
-        {declinedSetup && (
+        {declinedSetup && !isDeclined && (
           <div className="mx-auto flex max-w-[680px] flex-wrap items-center justify-center gap-3 text-[14px]">
-            <p>The one-time setup was not run. Everything that needs it was left out.{props.declinedSettings && <> Some settings stayed in the save.</>}</p>
+            <p>{notRun}</p>
             {/* The same choices again with a yes: what this run installed is then here. */}
-            <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={() => onApply('consent')}>Set up and install</Button>
+            {again}
           </div>
         )}
       </>}
@@ -306,7 +334,7 @@ export function SetupFinished(props: SetupFinishedProps) {
           {result.error.remediation && <p className="text-muted-foreground">{result.error.remediation}</p>}
         </div>
       )}
-      <SetupParts parts={partsOf({ ...props, rest: left.rest }, showDetails)} />
+      <SetupParts parts={parts} />
     </SetupResult>
   );
 }

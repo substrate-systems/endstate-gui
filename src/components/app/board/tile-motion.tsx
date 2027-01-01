@@ -71,6 +71,15 @@ function restInSight(scroller: HTMLElement, area: HTMLElement, tile: HTMLElement
   if (!isInSight) scroller.scrollTop = top - (scroller.clientHeight - tile.offsetHeight) / 2;
 }
 
+/** Top and bottom of the place where a tile comes to rest. On its way it is seen somewhere else. */
+export function restOf(tile: HTMLElement): { top: number; bottom: number } {
+  const { top, bottom, height } = tile.getBoundingClientRect();
+  if (!tile.getAnimations?.().length) return { top, bottom };
+  const seen = new DOMMatrixReadOnly(getComputedStyle(tile).transform).f;
+  const rests = top - seen + new DOMMatrixReadOnly(tile.style.transform).f;
+  return { top: rests, bottom: rests + (tile.offsetHeight || height) };
+}
+
 /** Where an icon starts. One that moves already can be half seen. */
 interface From extends Place { size: number; opacity?: number }
 
@@ -110,22 +119,6 @@ function letGo(node: HTMLElement, layer: HTMLElement, from: string) {
   const goes = play(node, [{ opacity: 0, transform: `${from} scale(.55)` }], { ms: MS.enter });
   if (goes) goes.onfinish = goes.oncancel = () => node.remove();
   else node.remove();
-}
-
-/** The app came back to its place: it gives a little, and a ring runs out from it. */
-export function land(tile: Element, isGood: boolean): void {
-  if (tile.firstElementChild) play(tile.firstElementChild, [{ transform: 'none' }, { transform: 'scale(1.18)', offset: 0.35 }, { transform: 'scale(.96)', offset: 0.7 }, { transform: 'none' }], { ms: MS.state });
-  const layer = tile.parentElement?.querySelector(':scope > [data-layer]');
-  if (!isGood || !layer) return;
-  const ring = document.createElement('span');
-  const { offsetWidth } = tile as HTMLElement;
-  const rests = (tile as HTMLElement).style.transform;
-  ring.className = 'absolute left-0 top-0 rounded-[24%] border-2 border-tone';
-  Object.assign(ring.style, { width: `${offsetWidth}px`, height: `${offsetWidth}px` });
-  layer.appendChild(ring);
-  const runs = play(ring, [{ transform: rests, opacity: 0.9 }, { transform: `${rests} scale(1.6)`, opacity: 0 }], { ms: MS.travel });
-  if (runs) runs.onfinish = runs.oncancel = () => ring.remove();
-  else ring.remove();
 }
 
 export function TileMotion({ area, keys, places, shape, looks = [], turns = [], isReady, isOld }: TileMotionProps) {

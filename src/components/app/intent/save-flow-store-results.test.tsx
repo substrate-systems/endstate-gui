@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CaptureWarning } from '@/types';
 import { fireEvent, screen, within } from '../../../test/test-utils';
 import { answerOf, app } from '../../../test/save-answer';
-import { capture, closeCard, openApp, openSave, rested, saveNow } from '../../../test/save-flow';
+import { capture, closeCard, looked, openApp, openSave, rested, saveNow } from '../../../test/save-flow';
 
 const warnings: CaptureWarning[] = [
   { code: 'store_source_unavailable', message: 'store command failed', driver: 'winget', source: 'msstore' },
@@ -11,19 +11,20 @@ const warnings: CaptureWarning[] = [
 ];
 const scan = (more: object) => openSave({ onStartCapture: vi.fn().mockResolvedValue(capture(more)) });
 const notes = () => screen.getByRole('list', { name: 'Notes about this save' });
+const whatElse = () => fireEvent.click(screen.getByRole('button', { name: 'What else?' }));
 
 describe('SaveFlow Store capture results', () => {
   it('preserves engine-supplied msstore identity without inferring it from IDs', async () => {
     await scan(answerOf([app('Store App', { id: '9EXAMPLE0001', source: 'msstore' }), app('Winget App', { id: '9EXAMPLE0002' })]));
-    expect(openApp('Store App').getByText('Microsoft Store')).toBeVisible();
+    expect(openApp('Store App').getByText(/Microsoft Store/)).toBeVisible();
     closeCard();
-    expect(openApp('Winget App').queryByText('Microsoft Store')).toBeNull();
+    expect(openApp('Winget App').queryByText(/Microsoft Store/)).toBeNull();
   });
 
   it('names the sources that could not be read, before the save and with it, each with a way to look again', async () => {
     const { props } = await scan({ warnings });
     const expectAll = () => {
-      expect(screen.getByTestId('save-unread')).toHaveTextContent("Endstate couldn't read Microsoft Store and Winget. Some apps or settings may be missing.");
+      expect(screen.getByTestId('save-unread')).toHaveTextContent("Endstate couldn't read Microsoft Store and Winget, so some apps or settings may be missing");
       expect(within(screen.getByTestId('save-unread')).getByRole('button', { name: 'Look again' })).toBeVisible();
     };
     expectAll();
@@ -32,7 +33,7 @@ describe('SaveFlow Store capture results', () => {
     expectAll();
     rested();
     fireEvent.click(within(screen.getByTestId('save-unread')).getByRole('button', { name: 'Look again' }));
-    await screen.findByRole('button', { name: 'Save' });
+    await looked();
     expect(props.onStartCapture).toHaveBeenCalledTimes(2);
   });
 
@@ -43,6 +44,7 @@ describe('SaveFlow Store capture results', () => {
     expect(within(notes()).getAllByRole('listitem').map((entry) => entry.textContent)).toEqual([text]);
     closeCard();
     await saveNow();
+    whatElse();
     expect(notes()).toHaveTextContent(text);
   });
 
@@ -68,6 +70,7 @@ describe('SaveFlow Store capture results', () => {
     expect(screen.getByRole('button', { name: '1 note' })).toBeVisible();
     await saveNow();
     expect(screen.getByRole('heading', { level: 1, name: 'Saved' })).toBeVisible();
+    whatElse();
     expect(notes()).toHaveTextContent('Chocolatey is not on this computer');
   });
 });

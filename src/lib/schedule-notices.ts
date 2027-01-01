@@ -66,7 +66,7 @@ function uploadLine(
   switch (kind) {
     case 'upload-pending': return { tone: 'muted', text: count > 1 ? `${count} uploads pending` : 'Upload pending' };
     case 'sign-in-required':
-      return { tone: 'warn', text: count > 1 ? `Sign in required to upload ${count} versions` : 'Sign in required to upload', act: 'sign-in' };
+      return { tone: 'warn', text: count > 1 ? `Sign in to upload ${count} saves` : 'Sign in to upload your save', act: 'sign-in' };
     case 'subscription-required':
       return { tone: 'warn', text: managed ? 'Subscription required to upload' : `Upload restricted by your ${service}`, act: 'backup' };
     case 'setup-required':

@@ -24,9 +24,12 @@ export const hasPlainEnd = (set: ConfigResolution, isTry: boolean): boolean => {
 };
 
 type CameBack = NonNullable<NewsLine['list']>[number] & {
-  /** The best end of a part of it. `other`: a part did not come, or the save does not have it. */
-  end: 'came' | 'here' | 'other';
+  /** What its line is about. `absent`: the save has nothing of it. `other`: a part did not come. */
+  end: 'absent' | 'here' | 'came' | 'other';
 };
+
+/** The later one counts when the parts of an app ended in different ways. What the save never had is no news beside what came. */
+const ENDS: readonly CameBack['end'][] = ['absent', 'here', 'came', 'other'];
 
 /**
  * The files and settings that came back, and those that were here before. `isLossTold`: another line says what did not
@@ -43,7 +46,7 @@ export function cameBack({ events, sets, names, isTry, isLossTold }: {
   const say = (key: string, name: string, text: string, end: CameBack['end']) => {
     const line = lines.get(key) ?? { name, says: new Set(), end };
     line.says.add(text);
-    if (line.end !== 'other' && end !== 'here') line.end = end;
+    if (ENDS.indexOf(end) > ENDS.indexOf(line.end)) line.end = end;
     lines.set(key, line);
   };
   const nameOf = (module: string, other?: string) => names.get(module) ?? other ?? appModuleKey(module);
@@ -76,14 +79,14 @@ export function cameBack({ events, sets, names, isTry, isLossTold }: {
   for (const { of, name, status, files: its } of files.values()) {
     const [after, inTry] = FILE_WORDS[status]!;
     const verb = status === 'skipped_up_to_date' ? (isTry ? `${isAre(its.length)} ` : its.length === 1 ? 'was ' : 'were ') : status === 'skipped_missing_source' ? `${isAre(its.length)} ` : '';
-    say(of, name, `${upper(listOfFiles(its))} ${verb}${isTry ? inTry : after}`, status === 'restored' ? 'came' : status === 'skipped_up_to_date' ? 'here' : 'other');
+    say(of, name, `${upper(listOfFiles(its))} ${verb}${isTry ? inTry : after}`, ({ restored: 'came', skipped_up_to_date: 'here', skipped_missing_source: 'absent' } as const)[status as string] ?? 'other');
   }
   return [...lines.values()].map((line) => ({ ...line, says: [...line.says] }));
 }
 
-/** All of it in one line. Undefined when a part of it did not come, or the save does not have it. */
+/** All of it in one line. Undefined when a part of it did not come, or the save has none of it. */
 export function cameBackText(list: readonly CameBack[], isTry: boolean): string | undefined {
-  if (list.length === 0 || list.some(({ end }) => end === 'other')) return undefined;
+  if (list.every(({ end }) => end === 'absent') || list.some(({ end }) => end === 'other')) return undefined;
   const came = list.filter(({ end }) => end === 'came').map(({ name }) => name);
   if (came.length === 0) return `The settings ${isTry ? 'are' : 'were'} already here`;
   return `Settings ${isTry ? 'would come' : 'came'} back: ${shownNames(came)}`;

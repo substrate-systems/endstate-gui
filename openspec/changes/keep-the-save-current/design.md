@@ -32,9 +32,11 @@ The look is old then. The screen keeps the names and the icons and nothing else,
 
 ### 6. The switch
 
-The engine has the switch, and the app does not store it. While its state is not known, the switch is disabled and says so. An engine without the switch keeps "Check once a day".
+The engine has the switch, and the app does not store it. While its state is not known, the switch is disabled and says so. In the panel, an engine without the switch keeps "Check once a day". The receipt of a save and the settings have the switch too. On the receipt it does not show while its state is not known.
 
-- With a save that the engine does not keep, there is nothing to add to. The panel then offers a new save. Without any save the panel does not show.
+The engine adds only to its own copy. The person has a file too, and can erase the computer with that file in hand. So the line below the switch names the copy on this computer, and on the receipt it says that the file stays as it is. The panel says when only this computer has what changed since the file.
+
+- With a save that the engine does not keep, there is nothing to add to. The panel then offers a new save. Without any save, the panel shows too, with "Save this computer first".
 - Without a daily run, for example as an AppImage, Endstate still saves when Manage opens. The panel says so.
 
 ### 7. The note after a save by hand

@@ -14,17 +14,17 @@
 
 ### Task 3: Record before present
 **File**: `src/components/app/intent/save-flow.tsx`
-- [x] `onCloudInvitationShown` fired synchronously in the durable save-success path, ahead of every state update that could render the card
+- [x] `onCloudInvitationShown` fired synchronously in the durable save-success path, ahead of every state update that could render the row
 - [x] A failed namespaced settings write returns `false` and leaves the invitation hidden rather than treating React state as durable consumption
-- [x] Card visibility driven by the session latch rather than the persisted flag (which is non-null by the time the card renders)
+- [x] Row visibility driven by the session latch rather than the persisted flag (which is non-null by the time the row renders)
 
-### Task 4: Invitation card
+### Task 4: Invitation row
 **File**: `src/components/app/intent/save-flow.tsx`
-- [x] Built from `ui/card.tsx`, following the `subscription-banner.tsx` BannerShell tone pattern inline (not extracted — see the `quota-notice.tsx` comment)
+- [x] One quiet row of the receipt (`src/components/app/save/save-receipt.tsx`) with two buttons: "Open Endstate Cloud" and the close control
 - [x] `role="status"`, `aria-live="polite"`, `data-testid="save-flow-cloud-invitation"`
 - [x] Actions use `ui/button.tsx` (focus-visible ring from the primitive; native `button` is forbidden outside `src/components/ui/**`)
 - [x] Reduced-motion respected via the existing `prefersReducedMotion()`-derived transition
-- [x] Exact copy, no price, accessible close, Escape, and outside-pointer dismissal
+- [x] Exact copy, no price, accessible close
 
 ### Task 5: Single settings count
 **File**: `src/components/app/intent/save-flow.tsx`
@@ -38,7 +38,7 @@
 - [x] Primary action reuses the existing `handleNavigate('backup')` route — no external checkout
 
 ### Task 7: Tests
-- [x] `src/components/app/intent/save-flow-cloud-invitation.test.tsx`: eligibility, record-before-present ordering, persistence failure, all dismissal paths, restart/crash, copy, count, availability, self-host, and prior-account pinning
+- [x] `src/components/app/intent/save-flow-cloud-invitation.test.tsx`: eligibility, record-before-present ordering, persistence failure, both buttons, restart/crash, copy, availability, self-host, and prior-account pinning
 - [x] `src/settings.test.ts`: defaults, round-trip, legacy-blob defaulting, migration preservation on both legacy paths
 - [x] `e2e/cloud-invitation.spec.ts`: appears once, absent after reload — both answered and unanswered
 - [x] Existing full `AppSettings` literals in test fixtures updated with the new fields

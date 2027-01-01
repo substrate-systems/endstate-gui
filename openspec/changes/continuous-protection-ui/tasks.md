@@ -32,22 +32,22 @@
 - [x] Handlers: toggle (enable/disable), time change, auto-push change — each re-asserts and refreshes status
 - [x] Save-to-file records `scheduleManifestPath` and re-points an active schedule
 - [x] "Scheduled setup checks" card rendered adjacent to Automatic backup, gated on `scheduleSupported`
-- [x] Drift chip props passed to `IntentLanding` from `driftStateFromStatus`
+- [x] The lines of `scheduleNotices()` passed to `IntentLanding`
 
-### Task 6: Drift chip
-**File**: `src/components/app/intent/intent-landing.tsx`
-- [x] Optional `driftCount` / `driftCheckedAt` / `driftCheckFailing` props
-- [x] Amber "N apps drifted since your snapshot" chip (pluralised), precedence over "Scan complete"
-- [x] Muted "Drift check failing" chip for last-run-failed; never-run/clean render nothing
+### Task 6: Lines on the start screen
+**File**: `src/lib/schedule-notices.ts`, `src/components/app/intent/intent-landing.tsx`
+- [x] One line for each fact below the doors, and none hides another
+- [x] "The daily check found N changes" (pluralised), and "The daily check did not finish" after a run that failed
+- [x] Nothing without a daily run, and nothing after a run that found and left nothing
 
 ### Task 7: Tests
 - [x] `src/lib/schedule-bridge.test.ts` — CLI args, error wrapping, capability gating, status→UI mapping (never-run/clean/drift/failed/disabled)
 - [x] `src/components/app/settings/continuous-protection-setting.test.tsx` — toggle consent, hint gating, sub-toggle availability, busy state
-- [x] `src/components/app/intent/intent-landing.drift-chip.test.tsx` — chip states + precedence
+- [x] `src/lib/schedule-notices.test.ts` — the line for each state, and several lines at once
 - [x] `src/settings.test.ts` — schedule field defaults, round-trip, legacy-blob defaulting, migration preservation
 
 ### Task 8: Contract review fixes (bundle baseline)
 - [x] `src/lib/schedule-bridge.ts` — direct bundle baselines require the additive `features.schedule.bundleManifestSupported` capability
 - [x] `src/App.tsx` — bundle save/re-pointing and boot self-heal fail closed against schedule-capable engines that lack that capability
 - [x] `src/lib/schedule-bridge.test.ts` — old schedule-capable and current bundle-capable baseline invariants
-- [x] `docs/ux-language.md` — "Scheduled Drift Check Chip" section (states + precedence)
+- [x] `docs/ux-language.md` — the words of the lines below the doors

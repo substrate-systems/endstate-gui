@@ -56,9 +56,9 @@ describe('an ID that is also the name of something else', () => {
       const more = screen.queryByRole('button', { name: /more for you$/ });
       if (more) await userEvent.click(more);
       expect(document.body.textContent).toMatch(/App constructor|Constructor/);
-      if (more) await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+      if (more) await userEvent.keyboard('{Escape}');
     }
-    for (const part of screen.getAllByRole('button', { name: /^See them: / }).map((button) => button.getAttribute('aria-label')!)) {
+    for (const part of screen.getAllByRole('button', { name: /^See (?:them|the settings|the files|the places): / }).map((button) => button.getAttribute('aria-label')!)) {
       await userEvent.click(screen.getByRole('button', { name: part }));
       expect(screen.getByRole('dialog').textContent).not.toMatch(/native code|\[object|function /);
       await userEvent.keyboard('{Escape}');

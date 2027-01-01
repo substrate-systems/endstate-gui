@@ -9,7 +9,7 @@ import { formatAppIdentity } from '@/lib/app-identity';
 import { isPart } from '@/lib/app-part';
 import { iconOf } from '@/lib/known-apps';
 import { descriptionOf, lookOf, type AppLook } from '@/lib/app-look';
-import { entriesOf, entriesOfApp, modulesOf, networkPlaceOf, waitsForYes, THIS_APP_TEXT } from '@/lib/join-apps';
+import { entriesOf, entriesOfApp, modulesOf, networkPlaceOf, sourcesOf, waitsForYes, THIS_APP_TEXT } from '@/lib/join-apps';
 import { isPlainSet } from '@/lib/plain-files';
 import { appModuleKey } from '@/lib/settings-kind';
 import { waitsForSetup, type AppBox } from '@/lib/setup-choices';
@@ -20,6 +20,7 @@ import { asLine, briefNames, oneLine, plainName, quotedName, withQuotedTexts } f
 import { NO_REASON } from '@/lib/engine-sentence';
 import { LEAVE_OUT, type SetupChoice, type SetupGroup, type SetupLine, type SetupOption, type SetupRow, TAKE_BACK } from './rows';
 import { ownEntry } from '@/lib/own-entry';
+import { sourceName } from '@/lib/source-names';
 
 /** One app, with what a press on it changes. */
 export interface AppRow extends SetupRow {
@@ -29,6 +30,18 @@ export interface AppRow extends SetupRow {
   /** What the engine calls the app of the file. A choice belongs to it. */
   sourceId?: string;
   also?: AppRow[];
+  /** It comes in place of another app and has the icon of that one, because Endstate knows none of its own. */
+  hasOldIcon?: boolean;
+}
+
+/**
+ * From the start of a run an app that comes in place of another one has its own icon. Before that it has the one of the app
+ * that was saved, so that a person finds it.
+ */
+export function asComes<Row extends AppRow>(row: Row): Row {
+  if (!row.replacement) return row;
+  const own = row.choice?.options.find(({ id }) => id === row.choice?.chosen)?.icon ?? iconOf({ refs: entriesOf(row.action).map(({ ref }) => ref), name: row.name });
+  return own ? { ...row, icon: own } : { ...row, hasOldIcon: true };
 }
 
 const ALLOW_PART = 'allow-part';
@@ -241,6 +254,10 @@ export interface AppRowsInput {
   live?: boolean;
 }
 
+/** The groups of the apps that a package manager has. */
+// nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
+const FROM_A_SOURCE: ReadonlySet<SetupGroup> = new Set(['ready', 'look', 'here', 'unchecked', 'setup']);
+
 /** What the one-time setup means for a run that changes nothing, or that can ask for it. */
 export const setupIn = ({ state }: SetupScreen['backendSetup'], canAsk = true): AppRowsInput['setup'] =>
   (state === 'none' ? 'none' : state === 'can-set-up' && canAsk ? 'asked' : 'waits');
@@ -317,6 +334,8 @@ export function appRows({ screen, setup, answer, matches, looks, system, restore
       ...(step ? { command: step.command, checksAgain: true } : {}),
       link: pageOf(row.manual?.launch),
       ...(home === 'behind' && mapping?.outcome === 'not_needed' ? { needless: true } : {}),
+      ...(home === 'behind' && mapping?.outcome === 'no_match' ? { unmade: true } : {}),
+      ...(FROM_A_SOURCE.has(home) ? { source: sourcesOf(row).map(sourceName).join(' and ') || undefined } : {}),
       ...(isOnlyLookedFor(row) ? { looksFor: true } : {}),
       ...(also.length > 0 ? { also } : {}),
     };

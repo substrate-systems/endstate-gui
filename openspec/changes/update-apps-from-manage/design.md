@@ -12,9 +12,13 @@ On Windows the system asks for permission in a window of its own, by default onc
 
 ## Decisions
 
-### 1. The run starts with a second press
+### 1. The run starts with a second press where the person has something to answer
 
-"Update N apps" runs the dry run and opens a list. "Update now" starts the run. `docs/ux-guardrails.md` forbids a run that follows a preview by itself, and here the list has something to decide on: which apps are open, and how many questions come. The dry run answers from the computer, so the list opens at once.
+"Update N apps" runs the dry run. It opens a question when there is something to decide on: the system will ask more than once, an app stays as it is, or the engine has a word about an app. "Update N apps" on that page starts the run. With nothing to answer, the page would only ask again what the person just said, so the run starts with the first press. The dry run answers from the computer, so the question opens at once.
+
+`docs/ux-guardrails.md` asks for an explicit command before the computer changes. "Update N apps" is that command. Nothing runs by a preview alone, and a question opens first whenever there is one to answer. This holds for updates only. It is no precedent for a setup, whose first run always follows a plan on the screen.
+
+"Look again" on the question is a new dry run, and it never starts a run. After a dry run that failed, "Try again" is a new press to update: the question opens, or the run starts when there is nothing to answer.
 
 ### 2. The app hands back the rows that it got
 
@@ -25,14 +29,14 @@ On Windows the system asks for permission in a window of its own, by default onc
 
 ### 3. Which apps are in a run
 
-All rows without `held`, `neededByEndstate` and `reason` that do not wait for a restart, or the ones that a person picked. Only an app with an update can be picked, because updating is the only thing that the screen can do with several apps. The other apps are dimmed while a person picks.
+All rows without `held`, `neededByEndstate` and `reason` that do not wait for a restart, or the ones of them that a person picked. A person can pick any app, except one that Endstate has only seen and one that is gone. Updating is the only thing that the screen does with several apps, so the button counts only the picked apps with such an update, and the line says how many these are.
 
 ### 4. The numbers and what they mean
 
 | Number | From |
 |--------|------|
 | "Update 12 apps" before the list | the rows of `updates` without `held`, `neededByEndstate` and `reason` that do not wait for a restart, or the picked ones |
-| "Update now" and the title of the list | the rows of the dry run with `to_update` |
+| The button and the title of the question | the rows of the dry run with `to_update` |
 | How often the system asks | the entries of `permission.asks`. "usually" when one of them has `certain` `false` |
 | "3 left" during the run | the apps without a final event |
 | The result | the rows of the answer. The events only for an app without a row, see decision 8 |
@@ -42,7 +46,7 @@ A repeated run gives new rows for its apps. They replace the old ones, so the re
 ### 5. A question of the system
 
 - The event has the number of the ask and its apps. Whether the window is certain is in `asks[].certain` of the preview.
-- The line below the apps says "Updating “Example Paint”. Windows may ask for your yes". It stands out, because the window can be behind another one, but not as a warning: the person can have said yes already, and no event says so.
+- The card below the apps has the name of the app and says "Updating. Windows may ask for your yes". It stands out, because the window can be behind another one, but not as a warning: the person can have said yes already, and no event says so.
 - The title does not become "Waiting for your answer". The event comes before the work on the app, and the window can open minutes later, so nobody knows that the run waits now.
 - The question stands until the app ends or the next one begins. The status `updating` does not end it.
 - The words name Windows on Windows only.
@@ -55,7 +59,7 @@ Before this, a look could correct a row. Each such correction had a case in whic
 
 Apps can stay as they are for several reasons in one run. The groups are "Did not get your yes", "Not updated", "Not known", "Not started", "Needed a restart", "Updated" and "Up to date already". Three of them have a button for the rows with `canRetry`: "Ask again", "Try again" and "Update them now".
 
-The preview shows what the engine wrote about an app. The record does not, because the engine writes about the moment: "Example Notes is open." There the words for the `reason` come first, and the sentence of the engine stands only for a reason that the GUI does not know. Without both, the row says that it was not clear why, because every other sentence would be a guess.
+The preview shows what the engine wrote about an app, except for `app_open`: there the app says itself that the program is open now, and what happens when it stays open. The record does not, because the engine writes about the moment: "Example Notes is open." There the words for the `reason` come first, and the sentence of the engine stands only for a reason that the GUI does not know. Without both, the row says that it was not clear why, because every other sentence would be a guess.
 
 An app with a `status` that the GUI does not know is "Not known". "Not updated" could be false for it. In an event, such a word can be a step on the way or an end. The GUI takes it for an end, so that the line does not name an app that is done, and says "The update goes on".
 
@@ -63,7 +67,7 @@ An app with a `status` that the GUI does not know is "Not known". "Not updated" 
 
 Two things look alike and are not. A window of the system that got no yes is `cancelled_by_user`. An installer that was closed or stopped is `installer_closed`, after a yes or without a question. Only the engine can tell them apart. Winget gives one code for both when its installer asks by itself, so the engine then says `closed_or_not_allowed`, and the words name both. Only the engine knows that 1.4 and 1.4.0 are one version. So the GUI compares no texts of versions, and each sentence follows from a word of the engine.
 
-`alsoChanged` has apps that the run did not list. A package manager updates them along, an earlier run could not save them, or they updated themselves. The group is called "Also new in your save". The save is the one thing that all of them share: "changed along with them" would be false for the last two, and "Also changed" could be read as something that Endstate did. An app of a repeat that the list has already stays in its row. The row names the saved version when it is another one.
+`alsoChanged` has apps that the run did not list. A package manager updates them along, an earlier run could not save them, or they updated themselves. The group is called "Also saved", the one thing that all of them share: "changed along with them" would be false for the last two, and "Also changed" could be read as something that Endstate did. An app of a repeat that the list has already stays in its row. The row names the saved version when it is another one.
 
 ### 7. A run makes the look old
 
@@ -83,7 +87,7 @@ The run can end without an answer, for example when the engine is stopped. Each 
 
 ### 10. An update that nobody can start
 
-A row of `updates` with a `reason` has no known new version. It has a mark, a group and a number of its own, no button and no tick. The words for each `reason` are in one table in `manage-names.ts`.
+A row of `updates` with a `reason` has no known new version. It has a mark, a group and a number of its own, and no button. A person can pick the app, and no button counts it. The words for each `reason` are in one table in `manage-names.ts`.
 
 ### 11. An installer that does not end
 
@@ -115,5 +119,5 @@ The table covers the computers of the model and no others. `docs/ux-language.md`
 
 ## Risks / Trade-offs
 
-- **The command is not in a released engine yet.** The fake engine follows the contract, and a test holds it to the parser. Another test reads the engine's own samples.
+- **An older engine has no `install-updates`.** Released engines have it from 2.40.0. With an older one, Manage shows the updates and no button. The fake engine follows the contract, and a test holds it to the parser. Another test reads the engine's own samples.
 - **The person closes the app during a run.** The engine then runs on or ends without an answer. The next look shows which versions are installed.

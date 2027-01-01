@@ -4,6 +4,7 @@ import { runEndstateStreaming } from '@/e2e/mock-engine';
 import type { SaveScene } from '@/e2e/mock-saves';
 import { whileComputerChanges } from '@/lib/computer-state';
 import type { AppSettings } from '@/settings';
+import { SetupHistoryContext, type SetupDone, type SetupHistory } from '@/lib/setups-done';
 import { HistoryScreen } from './history-screen';
 
 const globals = window as any;
@@ -36,20 +37,22 @@ afterEach(async () => {
   for (const key of Object.keys(globals)) if (key.startsWith('__ENDSTATE_') || key.startsWith('__endstate_')) delete globals[key];
 });
 
-function open(scene: SaveScene) {
+function open(scene: SaveScene, around: SetupHistory | null = null) {
   globals.__ENDSTATE_E2E_SAVES__ = scene;
   const [onBack, onSave] = [vi.fn(), vi.fn()];
-  renderWithProviders(<HistoryScreen settings={{} as AppSettings} rowOf={() => undefined} onSave={onSave} onBack={onBack} />);
+  renderWithProviders(
+    <SetupHistoryContext.Provider value={around}><HistoryScreen settings={{} as AppSettings} rowOf={() => undefined} onSave={onSave} onBack={onBack} /></SetupHistoryContext.Provider>,
+  );
   return { onBack, onSave };
 }
 
 const heading = (level: number, name: string) => screen.findByRole('heading', { level, name });
-const entries = () => within(within(screen.getByRole('navigation', { name: 'Saves' })).getByRole('list')).getAllByRole('button');
+const entries = () => within(within(screen.getByRole('navigation', { name: 'What changed' })).getByRole('list')).getAllByRole('button');
 const titles = () => entries().map((entry) => entry.querySelector('span > span')!.textContent);
 const press = async (name: string) => { await act(async () => { await userEvent.click(screen.getByRole('button', { name })); }); };
 
 describe('the history', () => {
-  it('begins with the newest save and shows what each one changed', async () => {
+  it('history-saves: begins with the newest save and shows what each one changed', async () => {
     open('history');
     expect(await heading(1, 'What changed')).toHaveFocus();
     await heading(2, 'Updated 2 apps');
@@ -168,17 +171,28 @@ describe('the history', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled());
   });
 
-  it('says so when nothing was saved yet', async () => {
-    open('first');
-    await heading(1, 'Nothing has changed yet');
+  it('history-empty: says so when nothing is in it yet, and leads to the first step', async () => {
+    const { onSave } = open('first');
+    await heading(1, 'Nothing is here yet');
     expect(screen.queryByRole('navigation')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save this computer' })).toBeVisible();
+    expect(screen.getByText('What Endstate saves and sets up shows here')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Set up this computer' }), 'nobody around it can set up').toBeNull();
+    await press('Save this computer');
+    expect(onSave).toHaveBeenCalledOnce();
   });
 
-  it('never calls a list empty that it could not read', async () => {
-    open('damaged');
-    await heading(1, 'The history could not be read');
-    expect(screen.getByText('The list of saves on this computer is damaged. Save this computer again. The older saves are not deleted.')).toBeInTheDocument();
+  it('history-not-read: never calls a list empty that it could not read, and reads it again', async () => {
+    instead = (line) => (line === 'saves list' ? { error: { code: 'SAVES_DAMAGED', message: 'The list of saves is damaged.' } } : undefined);
+    open('history');
+    expect(await heading(1, 'The history can’t be read')).toHaveFocus();
+    expect(screen.getByText('Your apps and your saves are as they were')).toBeVisible();
+    expect(screen.getByText(/The list of saves is damaged\./)).toBeVisible();
+    await press('Try again');
+    expect(await screen.findByRole('button', { name: 'Try again' })).not.toHaveAttribute('aria-busy');
+    instead = null;
+    await press('Try again');
+    await heading(2, 'Updated 2 apps');
+    expect(await heading(1, 'What changed')).toHaveFocus();
   });
 
   it('names what a save by hand could not read', async () => {
@@ -202,5 +216,111 @@ describe('the history', () => {
     expect(onBack).not.toHaveBeenCalled();
     await userEvent.keyboard('{Escape}');
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+const setup = (more: Partial<SetupDone> = {}): SetupDone => ({
+  id: 'folder-2', runId: 'run-2', name: 'desk', at: '2031-05-04T09:00:00Z', installed: 2, restored: true, settingsOf: ['Cedar Notes', 'Fern Mail'],
+  apps: [{ name: 'Maple Chat', ref: 'org.example.Maple', source: 'flatpak' }, { name: 'Cedar Notes', ref: 'cedar', source: 'nix' }], ...more,
+});
+const older = setup({ id: 'folder-1', runId: 'run-1', name: 'old save', at: '2001-01-01T09:00:00Z' });
+const ran = (setups: SetupDone[], more: Partial<SetupHistory> = {}) => {
+  const around = { read: vi.fn(async () => setups), canRemoveApps: true, isBusy: false, onUndo: vi.fn(), onSetUp: vi.fn(), ...more };
+  return around;
+};
+const steps = () => within(screen.getByRole('region', { name: /^Set up/ })).getAllByRole('listitem').map((item) => Array.from(item.children, (part) => part.textContent));
+
+describe('the setups in the history', () => {
+  it('history: shows each setup among the saves by its time, and what it did', async () => {
+    const around = ran([setup(), older]);
+    open('history', around);
+    await heading(2, 'Set up from desk');
+    expect(titles()).toEqual(['Set up from desk', 'Updated 2 apps', 'Saved 1 change', 'Saved 1 change', 'Saved this computer', 'Saved this computer', 'Set up from “old save”']);
+    expect(entries()[0]).toHaveTextContent(/, 2 apps$/);
+    expect(steps()).toEqual([
+      ['Cedar Notes', 'Installed from Nix, with its settings'],
+      ['Fern Mail', 'Settings put in place'],
+      ['Maple Chat', 'Installed from Flatpak'],
+    ]);
+    await press('Undo');
+    expect(around.onUndo).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-2' }));
+  });
+
+  it('history: opens the setup with the undo, and not a later try that changed nothing', async () => {
+    const around = ran([setup({ id: 'folder-3', runId: 'run-3', installed: 0, apps: [], restored: false, settingsOf: [] }), setup(), older]);
+    open('first', around);
+    await heading(2, 'Set up from desk');
+    expect(entries()[0]).toHaveTextContent(/, nothing new$/);
+    expect(entries()[1]).toHaveAttribute('aria-pressed', 'true');
+    await press('Undo');
+    expect(around.onUndo).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-2' }));
+    await userEvent.click(entries()[0]);
+    expect(screen.getByText('Nothing was installed, so there is nothing to undo')).toBeVisible();
+  });
+
+  it('history: strikes only the settings when the apps of an undone setup stay', async () => {
+    open('first', ran([setup({ undone: 'settings' })], { canRemoveApps: false }));
+    await heading(2, 'Set up from desk');
+    expect(entries()[0]).toHaveTextContent(/, settings undone$/);
+    const struck = Array.from(screen.getByRole('region', { name: /^Set up/ }).querySelectorAll('s'), (part) => part.textContent);
+    expect(struck).toEqual(['with its settings', 'Settings put in place']);
+    expect(steps()).toContainEqual(['Cedar Notes', 'Installed from Nix, with its settings (undone)']);
+    expect(steps()).toContainEqual(['Maple Chat', 'Installed from Flatpak']);
+  });
+
+  it('history: takes setups back from the newest one, past those that went back already', async () => {
+    open('first', ran([setup({ undone: 'all' }), setup({ id: 'b', runId: 'b', name: 'middle' }), older]));
+    await heading(2, 'Set up from desk');
+    expect(entries()[0]).toHaveTextContent(/, 2 apps, undone$/);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    await userEvent.click(entries()[1]);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
+    await userEvent.click(entries()[2]);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.getByText('The setups after this one go back first')).toBeVisible();
+  });
+
+  it('history: on a computer that cannot remove apps, offers the settings alone, and only when some came', async () => {
+    const around = ran([setup({ restored: false, settingsOf: [] }), older], { canRemoveApps: false });
+    open('first', around);
+    await heading(2, 'Set up from desk');
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+    await userEvent.click(entries()[1]);
+    await press('Undo the settings');
+    expect(around.onUndo).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-1' }));
+  });
+
+  it('history: lets nobody undo a setup while Endstate changes the computer', async () => {
+    open('first', ran([setup()], { isBusy: true }));
+    await heading(2, 'Set up from desk');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    expect(screen.getByText('You can undo this when Endstate is done with your apps')).toBeVisible();
+  });
+
+  it('history: opens the setup that a person came back to', async () => {
+    open('history', ran([setup(), older], { runId: 'run-1' }));
+    await heading(2, 'Set up from “old save”');
+  });
+
+  it('history: shows the setups when the saves cannot be read, and the saves when the setups cannot', async () => {
+    instead = (line) => (line === 'saves list' ? { error: { code: 'SAVES_DAMAGED', message: 'The list of saves is damaged.' } } : undefined);
+    const around = ran([setup()]);
+    open('history', around);
+    await heading(2, 'Set up from desk');
+    expect(screen.getByText('Your saves can’t be read')).toBeVisible();
+    instead = null;
+    vi.mocked(around.read).mockRejectedValue(new Error('no folder'));
+    await press('Try again');
+    await heading(2, 'Updated 2 apps');
+    expect(await screen.findByText('The setups can’t be read')).toBeVisible();
+    expect(screen.queryByText('Your saves can’t be read')).toBeNull();
+  });
+
+  it('history-empty: leads to a setup', async () => {
+    const around = ran([]);
+    open('first', around);
+    await heading(1, 'Nothing is here yet');
+    await press('Set up this computer');
+    expect(around.onSetUp).toHaveBeenCalledOnce();
   });
 });

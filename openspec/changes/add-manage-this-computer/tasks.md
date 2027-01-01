@@ -35,5 +35,5 @@
 ## 6. When this change is archived
 
 - `flow-selector-entry` still names two flows in its Purpose. Change it to three doors.
-- `continuous-protection-ui` is open and asks for the drift chip in "Scheduled status chip renders engine truth only". The change that is archived later MUST carry the lines below the doors instead.
+- `continuous-protection-ui` is open and has the words of the daily check in "The start screen says what the daily check found". The change that is archived later MUST keep the lines below the doors.
 - Confirm the shapes of `scan` against the released contract of the engine.

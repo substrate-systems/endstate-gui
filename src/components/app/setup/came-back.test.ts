@@ -83,9 +83,18 @@ describe('all of it in one line', () => {
     expect(hasPlainEnd(plain({ status: 'failed', cameInPart: true }), false)).toBe(false);
   });
 
-  it('is no line when a part is not here, or when there is nothing', () => {
-    expect(text([file('a.conf', 'restored'), file('b.conf', 'skipped_missing_source')])).toBeUndefined();
-    expect(text([file('b.conf', 'skipped_missing_source'), file('a.conf', 'restored')])).toBeUndefined();
+  it('leaves out what the save never had, which stands in the list', () => {
+    const [came, missing, here] = [file('a.conf', 'restored'), file('b.conf', 'skipped_missing_source'), file('c.conf', 'skipped_up_to_date')];
+    expect(text([came, missing])).toBe('Settings came back: Notes');
+    expect(text([missing, came])).toBe('Settings came back: Notes');
+    expect(text([missing, here])).toBe('The settings were already here');
+    expect(text([came, { ...missing, module: 'apps.paint' } as AppEvent])).toBe('Settings came back: Notes');
+    expect(list([came, missing])).toEqual([['Notes', '“a.conf” came back', '“b.conf” is not in the save']]);
+  });
+
+  it('is no line when a part did not come, when the save has nothing of it, or when there is nothing', () => {
+    expect(text([file('a.conf', 'restored'), file('b.conf', 'failed')])).toBeUndefined();
+    expect(text([file('b.conf', 'skipped_missing_source')])).toBeUndefined();
     expect(text([file('b.conf', 'failed')])).toBeUndefined();
     expect(text([])).toBeUndefined();
   });

@@ -37,6 +37,12 @@ const answer = (): any => ({
 });
 
 describe('parseInstallUpdates', () => {
+  it('leaves out the old version that the installer wrote into a name', () => {
+    const data = answer();
+    data.apps[0].name = 'Example Paint release 3.1 (64-bit)';
+    expect(parseInstallUpdates(data, true).apps.map(({ name }) => name)).toEqual(['Example Paint', 'Example Notes']);
+  });
+
   it.each<[string, (data: any) => void]>([
     ['it is about a real run', (data) => { data.dryRun = false; }],
     ['it does not say which kind of run it is about', (data) => { delete data.dryRun; }],

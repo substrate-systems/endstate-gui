@@ -19,14 +19,35 @@ const undoSave = (settings: AppSettings, id: string, { to, preview }: { to?: str
 
 /**
  * Tells the engine that this file is the save of this computer now, and gives the lines that the person has to know.
+ * `cause`: what stopped it, in the words of the system. It is for the details.
  * It never throws, because the file is there whatever the engine says.
  */
-export async function noteSave(settings: AppSettings, file: string): Promise<string[]> {
+export async function noteSave(settings: AppSettings, file: string): Promise<{ lines: string[]; cause?: string }> {
   try {
-    return keptLines(await askEngine(settings, 'saves', ['keep', '--from', file], parseKept));
+    return { lines: keptLines(await askEngine(settings, 'saves', ['keep', '--from', file], parseKept)) };
   } catch (err) {
-    return [(err instanceof EngineSaidNo && err.code === 'MANIFEST_VALIDATION_ERROR' ? cannotUseLine : notNotedLine)(problemOf(err))];
+    const problem = problemOf(err);
+    return { lines: [(err instanceof EngineSaidNo && err.code === 'MANIFEST_VALIDATION_ERROR' ? cannotUseLine : notNotedLine)(problem)], cause: problem.cause };
   }
+}
+
+/** What the engine said of the newest save. */
+export interface SaveNote { path: string; lines: string[]; cause?: string }
+
+/**
+ * `begin` is for each file that a save wrote. What was said of an earlier save is not about this one, also at the same
+ * place and also when it comes late. `tells` is false for a file that the engine does not take.
+ */
+export function useSaveNote() {
+  const [note, setNote] = useState<SaveNote | null>(null);
+  const newest = useRef(0);
+  const begin = useCallback((settings: AppSettings, path: string, tells: boolean) => {
+    const turn = ++newest.current;
+    setNote(null);
+    // The file is good whatever comes of this, so nobody waits for it.
+    if (tells) void noteSave(settings, path).then((said) => { if (turn === newest.current) setNote({ path, ...said }); });
+  }, []);
+  return { note, begin };
 }
 
 /** What to do about a list of saves that is too old. The app reads it again by itself after a step that failed. */
@@ -84,7 +105,7 @@ export type SavesShown = { phase: 'reading' } | { phase: 'read'; list: SavesList
  * The list of saves while its screen is open. It is read again when a command that can change the saves begins or ends,
  * and when a `step` failed, because the list on screen can be older than the saves.
  */
-export function useSavesList(settings: AppSettings, open: boolean, step?: SaveStep | null): SavesShown {
+export function useSavesList(settings: AppSettings, open: boolean, step?: SaveStep | null, /** A new number reads the list again. */ times = 0): SavesShown {
   const [shown, setShown] = useState<SavesShown>({ phase: 'reading' });
   const { changes } = useComputerState();
   const failed = step?.phase === 'failed' ? step : null;
@@ -98,6 +119,6 @@ export function useSavesList(settings: AppSettings, open: boolean, step?: SaveSt
       (err) => { if (wanted) setShown({ phase: 'failed', problem: problemOf(err) }); },
     );
     return () => { wanted = false; };
-  }, [open, changes, failed]);
+  }, [open, changes, failed, times]);
   return shown;
 }

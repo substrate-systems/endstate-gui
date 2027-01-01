@@ -10,7 +10,7 @@ describe('friendlyAuthError', () => {
     });
     const f = friendlyAuthError(err);
     expect(f.message).toMatch(/recognize/i);
-    expect(f.cta).toEqual({ label: 'Create an account', tab: 'sign-up' });
+    expect(f.cta).toEqual({ label: 'Make an account', tab: 'sign-up' });
   });
 
   it('maps AUTH_REQUIRED to friendly copy + reset CTA, and drops CLI-style remediation', () => {
@@ -22,7 +22,7 @@ describe('friendlyAuthError', () => {
     const f = friendlyAuthError(err);
     expect(f.message).toMatch(/doesn't match/i);
     expect(f.remediation).not.toMatch(/`endstate /);
-    expect(f.cta).toEqual({ label: 'Reset password', tab: 'recover' });
+    expect(f.cta).toEqual({ label: 'Choose a new password', tab: 'recover' });
   });
 
   it.each(['EMAIL_EXISTS', 'EMAIL_TAKEN', 'ALREADY_EXISTS'])('maps %s to "sign in instead"', (code) => {

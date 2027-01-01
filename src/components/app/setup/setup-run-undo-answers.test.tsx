@@ -290,7 +290,7 @@ describe('the undo of a setup, with an engine that names only what a failed roll
       : { dryRun: false, partial: true, removedRefs: ['org.example.Editor'], failedRefs: ['org.example.Viewer'], newGeneration: 9 }));
     await confirmUndo();
     expect(await screen.findByText('Partly undone')).toBeInTheDocument();
-    expect(screen.getByText('Failed to remove · org.example.Viewer')).toBeInTheDocument();
+    expect(screen.getByRole('listitem')).toHaveTextContent('org.example.ViewerIt could not be removed');
     expect(lookAgainButton()).toBeEnabled();
   });
 });

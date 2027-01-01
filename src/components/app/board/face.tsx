@@ -34,7 +34,8 @@ export const Face = memo(function Face({ name, icon, glyph: Glyph, size }: { nam
 
   if (Glyph && !picture) return <span className="flex h-full w-full items-center justify-center bg-tone/30"><Glyph style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={1.75} /></span>;
   return (
-    <span className="relative block h-full w-full">
+    // On light colours a white icon has a thin edge.
+    <span className={cn('relative block h-full w-full', picture && 'light:after:absolute light:after:inset-0 light:after:rounded-[24%] light:after:shadow-[inset_0_0_0_1px_hsl(var(--foreground)/0.06)]')}>
       {(!picture || changes) && (
         <span
           className={cn('absolute inset-0 flex select-none items-center justify-center font-semibold text-white', changes && 'animate-fade-out')}

@@ -36,17 +36,6 @@ describe('a run at work', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Sound DeskWaiting for another run of Endstate to finish');
   });
 
-  it('has a line that is as full as what the engine finished, and says nothing of its own', () => {
-    const { rerender } = render(<Page rows={rows} />);
-    const line = screen.getByTestId('run-line');
-    expect(line).toHaveAttribute('aria-hidden', 'true');
-    expect(line.querySelector('[data-done]')).toHaveStyle({ transform: 'scaleX(0.5)' });
-    // Between two apps nothing is at work, and the line is as full as before.
-    rerender(<Page rows={rows.map((row) => (row.state === 'busy' ? { ...row, state: 'waiting' as const } : row))} />);
-    expect(screen.getByTestId('run-line').children).toHaveLength(1);
-    expect(screen.getByTestId('run-line').querySelector('[data-done]')).toHaveStyle({ transform: 'scaleX(0.5)' });
-  });
-
   it('never calls an app done that the engine passed', () => {
     render(<Page rows={[...rows, { key: 'e', name: 'Photo Box', state: 'skipped' }]} />);
     expect(screen.getByRole('button', { name: /^Photo Box/ })).toHaveAccessibleName('Photo Box, not installed');
@@ -60,31 +49,46 @@ describe('a run at work', () => {
   });
 
   describe('that takes long', () => {
-    const NOTE = /This can take several minutes\. Answer if your computer asks for permission\./;
-    const pass = (seconds: number) => act(() => vi.advanceTimersByTime(seconds * 1000));
+    const pass = (minutes: number) => act(() => vi.advanceTimersByTime(minutes * 60_000));
     afterEach(() => vi.useRealTimers());
+    /** The engine began with the app at 13:00. */
+    const at = (key: string, minute: number, hasWindow = true) => rows.map((row) => (row.key === key
+      ? { ...row, state: 'busy' as const, word: 'Installing from Winget. Windows may ask for your yes', hasWindow, since: new Date(2026, 0, 5, 13, minute).getTime() } : { ...row, state: 'waiting' as const }));
 
-    it('says after half a minute with one app that this can be, and starts again with the next app', () => {
-      vi.useFakeTimers();
-      const page = (at: string) => <Page rows={rows.map((row) => ({ ...row, state: row.key === at ? 'busy' as const : 'waiting' as const }))} />;
-      const { rerender } = render(page('b'));
-      pass(29);
+    it('setup-slow: says since when the app at work installs, and starts again with the next app', () => {
+      vi.useFakeTimers({ now: new Date(2026, 0, 5, 13, 0) });
+      const { rerender } = render(<Page rows={at('b', 0)} />);
+      pass(4);
       // The engine can say the same again, which starts nothing anew.
-      rerender(page('b'));
-      expect(screen.getByRole('status')).not.toHaveTextContent(NOTE);
+      rerender(<Page rows={at('b', 0)} />);
+      expect(screen.getByRole('status')).toHaveTextContent('Sound DeskInstalling from Winget. Windows may ask for your yes');
       pass(1);
-      expect(screen.getByRole('status')).toHaveTextContent(NOTE);
-      rerender(page('c'));
-      expect(screen.getByRole('status')).not.toHaveTextContent(NOTE);
-      pass(30);
-      expect(screen.getByRole('status')).toHaveTextContent(NOTE);
+      expect(screen.getByRole('status')).toHaveTextContent('Sound DeskStill installing, since 13:00. If its installer shows a window, answer it there');
+      rerender(<Page rows={at('c', 5)} />);
+      expect(screen.getByRole('status')).toHaveTextContent('Tile MakerInstalling from Winget. Windows may ask for your yes');
+      pass(5);
+      expect(screen.getByRole('status')).toHaveTextContent('Tile MakerStill installing, since 13:05.');
+    });
+
+    it('speaks of no window where installers have none', () => {
+      vi.useFakeTimers({ now: new Date(2026, 0, 5, 13, 0) });
+      render(<Page rows={at('b', 0, false)} />);
+      pass(6);
+      expect(screen.getByRole('status')).toHaveTextContent('Sound DeskStill installing, since 13:00. A large app can take long');
+    });
+
+    it('says what it waits for, and not that it installs, while another run has the installers', () => {
+      vi.useFakeTimers({ now: new Date(2026, 0, 5, 13, 0) });
+      render(<Page rows={at('b', 0)} waits="Waiting for another run of Endstate to finish" />);
+      pass(6);
+      expect(screen.getByRole('status')).toHaveTextContent('Sound DeskWaiting for another run of Endstate to finish');
     });
 
     it('says nothing of it while no app is at work', () => {
-      vi.useFakeTimers();
+      vi.useFakeTimers({ now: new Date(2026, 0, 5, 13, 0) });
       render(<Page rows={rows.filter(({ state }) => state === 'waiting')} now="Getting ready" />);
-      pass(60);
-      expect(screen.getByRole('status')).not.toHaveTextContent(NOTE);
+      pass(6);
+      expect(screen.getByRole('status')).toHaveTextContent('Getting ready');
     });
   });
 
@@ -96,6 +100,13 @@ describe('a run at work', () => {
     expect(screen.getByRole('button', { name: 'Hide the steps' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
+
+/** What a person reads in it, without the letters that stand for a missing icon. */
+const read = (part: HTMLElement) => {
+  const copy = part.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[aria-hidden]').forEach((one) => one.remove());
+  return copy.textContent;
+};
 
 describe('the result', () => {
   const rows = [
@@ -110,13 +121,25 @@ describe('the result', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 app is ready to use');
     const left = within(screen.getByRole('region', { name: 'Left for you' }));
     expect(left.getAllByRole('listitem')[0]).toHaveTextContent('Sound DeskThe download stopped');
-    // Two rows are in sight. The button leads to all of them.
-    await userEvent.click(screen.getByRole('button', { name: 'Show 1 more for you' }));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Left for you');
-    await userEvent.click(screen.getByRole('button', { name: 'Put settings in: Chat Room' }));
+    await userEvent.click(left.getByRole('button', { name: 'Put settings in: Chat Room' }));
     expect(onTryAgain).toHaveBeenLastCalledWith({ modules: ['apps.chat'] });
+    // Two rows are in sight. The button opens a card with the others.
+    expect(left.getAllByRole('listitem')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Show 1 more for you' }));
+    const card = within(screen.getByRole('dialog', { name: 'Left for you' }));
+    expect(card.getAllByRole('listitem').map(read)).toEqual(['Map RoomNot in']);
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Try again: Sound Desk' }));
     expect(onTryAgain).toHaveBeenLastCalledWith({ apps: [rows[1]] });
+  });
+
+  it('counts what is left when nothing went wrong', () => {
+    const waits = (module: string, name: string) => ({ module, name, says: 'Open it once and close it', warns: false, press: 'Put settings in' });
+    const { unmount } = render(<SetupResult system="Linux" rows={[rows[0]]} settings={[waits('apps.chat', 'Chat Room'), waits('apps.map', 'Map Room')]} onDone={vi.fn()} />);
+    expect(screen.getByText('2 things are left for you')).toBeVisible();
+    unmount();
+    render(<SetupResult system="Linux" rows={[rows[0]]} settings={[waits('apps.chat', 'Chat Room')]} onDone={vi.fn()} />);
+    expect(screen.getByText('1 thing is left for you')).toBeVisible();
   });
 
   it('has a row for every app that the run was to bring and did not, and no other', () => {
@@ -127,7 +150,82 @@ describe('the result', () => {
       unmount();
       return has;
     };
-    expect(GROUP_IDS.filter(isListed)).toEqual(['failed', 'noyes', 'unclear', 'restart', 'flawed']);
+    // One line says it for all that wait for a restart.
+    expect(GROUP_IDS.filter(isListed)).toEqual(['failed', 'noyes', 'unclear', 'flawed']);
+  });
+
+  const only = (...groups: SetupGroup[]) => [rows[0], ...groups.map((group, at) => setupRow(`x${at}`, `App ${at}`, { group, ticked: undefined }))];
+  const counts = () => within(screen.getByRole('group', { name: 'The result' })).getAllByRole('button').map((one) => one.textContent);
+
+  it('setup-not-all: has one count for all that did not end well, which leads to them', async () => {
+    const onTryAgain = vi.fn();
+    render(<SetupResult system="Windows" rows={only('failed', 'noyes')} onTryAgain={onTryAgain} onDone={vi.fn()} />);
+    expect(screen.getByText('1 didn’t install, 1 did not get your yes')).toBeVisible();
+    expect(counts()).toEqual(['1 installed', '2 left for you']);
+    await userEvent.click(screen.getByRole('button', { name: '2 left for you' }));
+    await userEvent.click(screen.getByRole('button', { name: 'See what you can do' }));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Left for you');
+    expect(within(screen.getByRole('region', { name: 'Left for you' })).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Try again: App 0', 'Ask again: App 1']);
+  });
+
+  it('keeps the name of a count when only one thing went wrong', () => {
+    render(<SetupResult system="Windows" rows={only('failed', 'failed')} onDone={vi.fn()} />);
+    expect(screen.getByText('2 didn’t install', { selector: 'p' })).toBeVisible();
+    expect(counts()).toEqual(['1 installed', '2 didn’t install']);
+  });
+
+  it('tries all of one count again at once, from its list', async () => {
+    const onTryAgain = vi.fn();
+    const failed = only('failed', 'failed', 'noyes');
+    render(<SetupResult system="Windows" rows={failed} onTryAgain={onTryAgain} onDone={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: '3 left for you' }));
+    await userEvent.click(screen.getByRole('button', { name: 'See what you can do' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Try all again' }));
+    expect(onTryAgain).toHaveBeenLastCalledWith({ apps: [failed[1], failed[2]], modules: [] });
+  });
+
+  it.each([
+    ['Windows', 'Restart the computer to finish 2 apps. Choose Restart, not Shut down'],
+    ['Linux', 'Restart the computer to finish 2 apps'],
+  ])('setup-restart: one line says it for all apps, on %s', (system, line) => {
+    render(<SetupResult system={system} rows={only('restart', 'restart')} onDone={vi.fn()} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 app is ready to use');
+    expect(screen.getByText(line)).toBeVisible();
+    expect(counts()).toEqual(['1 installed', '2 need a restart']);
+    expect(screen.queryByRole('region', { name: 'Left for you' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeVisible();
+  });
+
+  it('setup-settings-missing: says it, and marks the app whose settings did not come back', () => {
+    const app = setupRow('a', 'Note Stack', { group: 'installed', ticked: undefined });
+    render(<SetupResult system="Windows" rows={[app]} settings={[
+      { module: 'apps.note', name: 'Note Stack', app: app as never, says: 'It was open, so its settings did not come back. Close it first', warns: true, press: 'Try again' },
+      { module: 'apps.map', name: 'Map Room', says: 'Keep this save: it has files of this app that a setup does not bring back', warns: false, isFact: true },
+    ]} onTryAgain={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.getByText('Some settings did not come back')).toBeVisible();
+    const left = within(screen.getByRole('region', { name: 'Left for you' }));
+    expect(left.getAllByRole('listitem').map(read)).toEqual([
+      'Note StackIt was open, so its settings did not come back. Close it firstTry again',
+      'Map RoomKeep this save: it has files of this app that a setup does not bring back',
+    ]);
+    expect(counts()).toEqual(['1 installed']);
+  });
+
+  it('setup-done: says that all of it is done, and has nothing to press but the end', () => {
+    render(<SetupResult system="Windows" rows={[rows[0], setupRow('h', 'Photo Box', { group: 'here', ticked: undefined })]} onDone={vi.fn()} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('2 apps are ready to use');
+    expect(screen.getByText('The setup did all that you asked')).toBeVisible();
+    expect(counts()).toEqual(['1 installed', '1 already here']);
+    expect(screen.getByRole('button', { name: 'Done' })).toBeVisible();
+  });
+
+  it('setup-left-for-you: leads to the licences, and says how many apps wait for that', () => {
+    render(<SetupResult system="Linux" rows={[rows[0], rows[1], ...SETUP_ROWS.filter(({ group }) => group === 'licence')]} onTryAgain={vi.fn()} onChooseMore={vi.fn()} onUndo={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.getByText(/^The other (one waits|\d+ wait) here until you choose$/)).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Go through \d+ licences?$/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Later' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
   it('has one word and one count for the apps that did not come', async () => {

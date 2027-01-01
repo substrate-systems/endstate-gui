@@ -108,11 +108,13 @@ async function openPreview(options: {
   return { ...view, onPreview, onApply };
 }
 
+/** The engine says "programs", and the screen says "apps". */
+const inApps = (text: string) => text.replace(/(\d+) program/, '$1 app');
 const setupRegion = () => screen.getByRole('region', { name: 'One-time setup' });
 /** The programs that wait, behind the button beside the sentence that counts them. */
 async function waitingPrograms() {
   await userEvent.click(within(setupRegion()).getByRole('button', { name: /^See them: / }));
-  const names = within(screen.getByRole('dialog', { name: 'Programs that wait for the setup' })).getAllByRole('listitem').map((item) => item.textContent);
+  const names = within(screen.getByRole('dialog', { name: 'Apps that wait for the setup' })).getAllByRole('listitem').map((item) => item.textContent);
   await closeDialog();
   return names;
 }
@@ -138,9 +140,9 @@ describe('SetupFlow one-time setup', () => {
     expect(screen.queryByText(NOT_SET_UP)).not.toBeInTheDocument();
     // Said once: the warning list does not repeat it.
     expect(screen.queryByText(/notes? about this setup/i)).not.toBeInTheDocument();
-    expect(await startButton()).toHaveTextContent('Set up and install 2 apps');
-    // Nothing else would change, so there is no way to go on without it.
-    expect(screen.queryByRole('button', { name: /without (it|a password)/ })).toBeNull();
+    expect(await startButton()).toHaveTextContent('Install 2 apps');
+    // Nothing else would change, so there is nothing to ask.
+    noButton('Set it up');
 
     await install();
     expect(onApply).toHaveBeenCalledTimes(1);
@@ -163,7 +165,7 @@ describe('SetupFlow one-time setup', () => {
     expect(screen.getByText('Another warning')).toBeVisible();
     expect(await startButton()).toBeEnabled();
 
-    await userEvent.click(button('Install 1 without a password'));
+    await install();
     expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['browser', 'editor', 'player'], everyApp: true, manifestHash: 'the-file', selectedModules: [], backendSetup: 'decline' });
     expect(await screen.findByText(NOT_RUN)).toBeInTheDocument();
     await showList();
@@ -185,22 +187,49 @@ describe('SetupFlow one-time setup', () => {
       applyResults: [applied({ installed: 3, actions: [browser, ...WAITING].map(action => ({ ...action, status: 'installed', reason: undefined })) })],
     });
 
-    await userEvent.click(button('Install 1 without a password'));
+    await install();
     await screen.findByText('3 apps are ready to use');
     expect(screen.queryByText(/one-time setup was not run/)).not.toBeInTheDocument();
     noButton('Set up and install');
   });
 
+  it('setup-one-time: asks before the run about the apps that need it, and Install does what the person chose', async () => {
+    const { onApply } = await openPreview({ previewResult: mixedPreview() });
+
+    expect(setupRegion()).toHaveTextContent('NixSet up once, with your password. 2 apps come from it');
+    expect(counts()).toEqual(['1 ready', '2 need the one-time setup']);
+    expect(await startButton()).toHaveTextContent(/^Install 1 app$/);
+
+    await userEvent.click(button('Set it up'));
+    expect(onApply).not.toHaveBeenCalled();
+    noButton('Set it up');
+    expect(setupRegion()).toHaveTextContent('Your password, onceAt the start. 2 of these apps need it');
+    expect(counts()).toEqual(['3 ready']);
+    expect(await startButton()).toHaveTextContent('Install 3 apps');
+    await install();
+    expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['browser', 'editor', 'player'], everyApp: true, manifestHash: 'the-file', selectedModules: [], backendSetup: 'consent' });
+  });
+
+  it('leaves the apps that need the setup out with one press, and asks no more', async () => {
+    const { onApply } = await openPreview({ previewResult: mixedPreview() });
+
+    await userEvent.click(button('Leave these apps out'));
+    expect(screen.queryByRole('region', { name: 'One-time setup' })).toBeNull();
+    expect(counts()).toEqual(['1 ready', '2 turned off']);
+    await install();
+    expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['browser'], everyApp: false, manifestHash: 'the-file', selectedModules: [] });
+  });
+
   it('gives the programs that wait for the setup a box, so a person can leave each app out', async () => {
-    const { onApply } = await openPreview({ previewResult: mixedPreview(), props: {} });
+    const { onApply } = await openPreview({ previewResult: mixedPreview() });
 
     await showList();
-    await userEvent.click(button('Turn all off'));
+    await tick('Browser', 'Editor', 'Player');
     expect(screen.queryByTestId('setup-flow-apply')).toBeNull();
-    expect(screen.queryByRole('button', { name: /without (it|a password)/ })).toBeNull();
+    noButton('Set it up');
 
     await tick('Editor');
-    await userEvent.click(button('Set up and install 1 app'));
+    await userEvent.click(button('Install 1 app'));
     expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['editor'], everyApp: false, manifestHash: 'the-file', selectedModules: [], backendSetup: 'consent' });
   });
 
@@ -208,12 +237,12 @@ describe('SetupFlow one-time setup', () => {
     const { onApply } = await openPreview({ previewResult: mixedPreview() });
     await showList();
     await tick('Editor');
-    expect(await startButton()).toHaveTextContent('Set up and install 2 apps');
+    expect(button('Leave that app out')).toBeEnabled();
     await tick('Player');
 
     expect(await startButton()).toHaveTextContent(/^Install 1 app$/);
     expect(screen.queryByRole('region', { name: 'One-time setup' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /without (it|a password)/ })).toBeNull();
+    noButton('Set it up');
     await install();
     expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['browser'], everyApp: false, manifestHash: 'the-file', selectedModules: [] });
   });
@@ -233,7 +262,7 @@ describe('SetupFlow one-time setup', () => {
 
     expect(screen.queryByRole('region', { name: 'One-time setup' })).not.toBeInTheDocument();
     expect(await startButton()).toHaveTextContent(/^Install 1 app$/);
-    expect(screen.queryByRole('button', { name: /without (it|a password)/ })).toBeNull();
+    noButton('Set it up');
 
     await install();
     expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['browser', 'editor', 'player'], everyApp: true, manifestHash: 'the-file', selectedModules: [] });
@@ -244,7 +273,7 @@ describe('SetupFlow one-time setup', () => {
   it('asks for no consent in a dry run, which sets nothing up', async () => {
     const { onApply } = await openPreview({ previewResult: mixedPreview(), props: { dryRun: true } });
 
-    expect(setupRegion()).toHaveTextContent(REQUIRED);
+    expect(setupRegion()).toHaveTextContent(inApps(REQUIRED));
     expect(await startButton()).toHaveTextContent(/^Install 1 app$/);
     await install();
     expect(onApply).toHaveBeenCalledWith(profile, { onlyAppIds: ['browser', 'editor', 'player'], everyApp: true, manifestHash: 'the-file', selectedModules: [] });
@@ -256,7 +285,7 @@ describe('SetupFlow one-time setup', () => {
     expect(await startButton()).toHaveTextContent(/^Install 1 app$/);
     expect(within(setupRegion()).getByText('example-tool setup').tagName).toBe('CODE');
     // The marks around the command are the engine's, and no part of what a person reads or hears.
-    expect(within(setupRegion()).getByRole('button', { name: /^See them: / })).toHaveAccessibleName(`See them: ${REQUIRED} Run this command in a terminal, then try again: example-tool setup`);
+    expect(within(setupRegion()).getByRole('button', { name: /^See them: / })).toHaveAccessibleName(`See them: ${inApps(REQUIRED)} Run this command in a terminal, then try again: example-tool setup`);
     await userEvent.click(within(setupRegion()).getByRole('button', { name: 'Copy command' }));
     expect(copyText).toHaveBeenCalledWith('example-tool setup');
 
@@ -298,7 +327,7 @@ describe('SetupFlow one-time setup', () => {
     const { onApply } = await openPreview({ previewResult: mixedPreview() });
     onApply.mockReturnValue(new Promise(() => {}));
 
-    await userEvent.click(button('Install 1 without a password'));
+    await install();
     expect(heading()).toBe('Setting up this computer');
     expect(screen.queryByText(/Running the one-time setup/)).not.toBeInTheDocument();
   });
@@ -315,7 +344,7 @@ describe('SetupFlow one-time setup', () => {
     await install();
     await screen.findByRole('group', { name: 'The result' });
     // “Try again” is the way on, so the rest of the message stands behind the button that also names the programs.
-    expect(setupRegion()).toHaveTextContent(message.slice(0, message.indexOf('. ') + 1));
+    expect(setupRegion()).toHaveTextContent(inApps(message.slice(0, message.indexOf('. ') + 1)));
     expect(screen.getByRole('region', { name: 'Left for you' })).toContainElement(setupRegion());
     expect(await waitingPrograms()).toEqual(['“Editor”', '“Player”']);
     await showList();
@@ -374,7 +403,7 @@ describe('SetupFlow one-time setup', () => {
 
     await userEvent.click(button('Check again'));
     expect(onPreview).toHaveBeenCalledTimes(2);
-    expect(await startButton()).toHaveTextContent('Set up and install 2 apps');
+    expect(await startButton()).toHaveTextContent('Install 2 apps');
   });
 
   it('after a setup that needs a terminal shows the command and checks again', async () => {
@@ -412,7 +441,7 @@ describe('SetupFlow one-time setup', () => {
       props: { onVerifyRun },
     });
 
-    await userEvent.click(button('Install 1 without a password'));
+    await install();
     await userEvent.click(await screen.findByRole('button', { name: 'Check it' }));
 
     expect(await screen.findByText(`Editor · Not checked · ${reason}`)).toBeInTheDocument();

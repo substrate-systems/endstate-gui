@@ -2,7 +2,7 @@
 
 ### Requirement: Every listed profile offers an in-app contents summary
 
-The first page of Set up SHALL show of each save that the engine can read the number of its apps, small pictures of them and its day. A press on it SHALL open the board of the setup, which SHALL show every app of the save at once, before the engine has looked at the computer. The board SHALL offer **About this save** with the rest of what the file is, also during the look. There SHALL be no second page with the apps of a save.
+The first page of Set up SHALL show of each save that the engine can read the number of its apps, small pictures of them and its day. A press on it SHALL open the board of the setup, which SHALL show every app of the save at once, before the engine has looked at the computer. The row of a save SHALL have a button **About** with its name, which opens a card with the rest of what the file is. There SHALL be no second page with the apps of a save.
 
 #### Scenario: Affordance is present on each profile card
 - **WHEN** the page lists a save and the engine has read it
@@ -15,14 +15,13 @@ The first page of Set up SHALL show of each save that the engine can read the nu
 - **AND** Back leads to the list of the saves
 
 #### Scenario: Summary is closed until requested
-- **WHEN** the person opens **About this save**
-- **THEN** a dialog has when it was made, what it holds, where the file is, and what can be done with it
-- **AND** nothing of the dialog is shown before the person asks
+- **WHEN** the person presses **About** in the row of a save
+- **THEN** a card beside the row has when it was made, what it holds, where the file is, and what can be done with it
+- **AND** nothing of the card is shown before the person asks, and no look at the computer begins
 
-#### Scenario: The person deletes the save during the look
-- **WHEN** the person says yes to deleting the save while Endstate still looks
-- **THEN** the app drops the look, and the list of the saves shows
-- **AND** the dialog of a person who does not delete stays open when the look ends
+#### Scenario: The person deletes a save
+- **WHEN** the person presses "Delete it" in the card and says yes
+- **THEN** the row of the save goes, and the page with the saves stays
 
 ### Requirement: Inspecting a profile changes nothing
 
@@ -36,11 +35,11 @@ Reading what a save holds SHALL be read-only. The GUI SHALL use only the profile
 #### Scenario: Inspection uses its own read-only command boundary
 - **WHEN** the GUI needs to know what a save holds
 - **THEN** it asks only the profile inspection of the engine, which reads the file and not the computer
-- **AND** for a plain setup file, **About this save** also reads the packages that the file names
+- **AND** for a plain setup file, the card of the save also reads the packages that the file names
 
 ### Requirement: Summary reports what the profile will apply
 
-**About this save** SHALL have the time at which the file was made when the file records one, the number of its apps, the number of apps whose settings it holds, and the settings of the system by their kind. Settings whose app is not in the save, and settings whose app Endstate does not know, SHALL be named as such. They SHALL NOT raise the number of apps with settings. It SHALL call no file and no entry a setting.
+The card of a save SHALL have the time at which the file was made when the file records one, the number of its apps, the number of apps whose settings it holds, and the settings of the system by their kind. Settings whose app is not in the save, and settings whose app Endstate does not know, SHALL be named as such. They SHALL NOT raise the number of apps with settings. It SHALL call no file and no entry a setting.
 
 #### Scenario: Apps and settings are counted
 - **WHEN** a save holds 72 apps and settings that belong to 8 of them
@@ -115,4 +114,4 @@ The summary SHALL NOT use a module id, a capture id or a config set id as the na
 ### Requirement: App and app-settings inventories are independently navigable
 
 **Reason**: The dialog with two tabs repeated the apps that the board of the setup shows, with less about each of them. The board has the search, the list and a card for each app.
-**Migration**: The apps are on the board. The settings are behind "See them" there, and in the groups of **About this save**.
+**Migration**: The apps are on the board. The settings are behind "See them" there, and in the groups of the card of the save.

@@ -56,13 +56,13 @@ function messageFor(err: AuthError): FriendlyAuthError {
       return {
         message: "We don't recognize that email.",
         remediation: 'Double-check it, or create a new account.',
-        cta: { label: 'Create an account', tab: 'sign-up' },
+        cta: { label: 'Make an account', tab: 'sign-up' },
       };
     case 'AUTH_REQUIRED':
       return {
         message: "Email or password doesn't match.",
         remediation: 'Try again — or reset your password if you forgot it.',
-        cta: { label: 'Reset password', tab: 'recover' },
+        cta: { label: 'Choose a new password', tab: 'recover' },
       };
     case 'EMAIL_EXISTS':
     case 'EMAIL_TAKEN':
@@ -81,18 +81,18 @@ function messageFor(err: AuthError): FriendlyAuthError {
       };
     case 'CLAIM_TOKEN_INVALID':
       return {
-        message: "That claim code doesn't match any active link.",
+        message: "That purchase code doesn't match any active purchase.",
         remediation:
-          'Double-check the code from your purchase email. The link expires after 30 days.',
+          'Double-check the code from your purchase email. It expires after 30 days.',
       };
     case 'CLAIM_TOKEN_EXPIRED':
       return {
-        message: 'This claim link has expired.',
-        remediation: 'Email founder@substratesystems.io to request a fresh link.',
+        message: 'This purchase code has expired.',
+        remediation: 'Email founder@substratesystems.io to request a new one.',
       };
     case 'CLAIM_TOKEN_CONSUMED':
       return {
-        message: 'This claim code has already been used to create an account.',
+        message: 'This purchase code has already been used to make an account.',
         cta: { label: 'Sign in', tab: 'sign-in' },
       };
     case 'KDF_TOO_WEAK':

@@ -102,6 +102,9 @@ export function pendingItemsOf(data: EndstateRevertData, runId: string | null): 
 /** "a", "a and b" or "a, b and c". */
 export const listed = (parts: string[]) => parts.join(', ').replace(/, (?=[^,]*$)/, ' and ');
 
+/** A text without the prefix that Windows gives a long path. It is for programs, and a person cannot use it. */
+export const plainPaths = (value: string) => value.replace(/\\\\\?\\(UNC\\)?/g, (_, share) => (share ? '\\\\' : ''));
+
 /** The name of a setting: the file, or the key of a desktop setting such as "kconfig:kwinrc[Windows]ElectricBorder". */
 export const settingName = (targetPath: string) => plainName(targetPath.replace(/^(kconfig:.*\]|.*[\\/])/s, ''), targetPath);
 
@@ -110,14 +113,19 @@ export const settingName = (targetPath: string) => plainName(targetPath.replace(
  * `--skip-pending` does at a terminal, so the sentence with that option stays out.
  */
 export function undoNotes(items: RevertResultItem[]): string[] {
-  const causes = new Map<string, string[]>();
+  const causes = new Map<string, RevertResultItem[]>();
   for (const item of items) {
-    const cause = [item.reason, adviceBeforeCommand(item.remediation)].filter(Boolean).join(' ');
-    causes.set(cause, [...new Set([...causes.get(cause) ?? [], quotedName(settingName(item.targetPath))])]);
+    const cause = plainPaths([item.reason, adviceBeforeCommand(item.remediation)].filter(Boolean).join(' '));
+    causes.set(cause, [...causes.get(cause) ?? [], item]);
   }
-  return [...causes].map(([cause, names]) => [
-    listed(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names), cause,
-  ].filter(Boolean).join(': ')).filter(Boolean);
+  return [...causes].map(([cause, those]) => {
+    const names = [...new Set(those.map(({ app, targetPath }) => {
+      if (!app) return quotedName(settingName(targetPath));
+      // One file of an app says which one, and more of them are the app.
+      return those.filter((other) => other.app === app).length > 1 ? app : `${app} (${settingName(targetPath)})`;
+    }))].filter(Boolean);
+    return [listed(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names), cause].filter(Boolean).join(': ');
+  }).filter(Boolean);
 }
 
 /**

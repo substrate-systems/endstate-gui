@@ -300,8 +300,8 @@ export function engineSupportsScheduleBundleManifest(
  * UI-facing drift state derived from `schedule status`.
  *
  * Pure mapping — no drift logic happens client-side; the engine's last-run
- * document is the only input. Chip rendering: `never-run` and `clean` show
- * nothing, `drift` shows the amber chip, `failing` shows the muted chip.
+ * document is the only input. `schedule-notices.ts` makes the lines of the
+ * start screen from it: `never-run` and `clean` have none.
  */
 export type DriftChipState =
   | { kind: 'never-run' }

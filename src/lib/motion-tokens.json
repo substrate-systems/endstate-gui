@@ -17,8 +17,7 @@
     "seat": 460,
     "shut": 500,
     "travel": 520,
-    "gather": 560,
-    "breathe": 1800
+    "gather": 560
   },
   "wave": {
     "travel": { "first": 0, "step": 2, "most": 200 },

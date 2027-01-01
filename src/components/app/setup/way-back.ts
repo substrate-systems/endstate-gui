@@ -50,8 +50,12 @@ export function wayBack({ rows, dryRun, oneTime, isUnclear, onWindows, undoes, c
   }
   if (mayBeHere) return { text: noAnswer(onWindows) };
   if (!isHere) return { text: !oneTime ? 'Nothing was installed, so there is nothing to undo' : `No app was installed, so there is none to undo${oneTime === 'done' ? '. The one-time setup stays on this computer.' : ''}` };
-  return { text: canRemoveApps && !onWindows ? UNDO_CHANGES : `There is no undo for this. ${stay}.` };
+  if (onWindows) return { text: stay };
+  return { text: canRemoveApps ? UNDO_CHANGES : `There is no undo for this. ${stay}` };
 }
 
-/** The way back after a run that ended without an answer. */
-export const noAnswer = (onWindows: boolean): string => (onWindows ? `${UNDO_CHANGES}. Apps stay, and ${REMOVE_APPS}.` : UNDO_CHANGES);
+/** The way back after a run that ended without an answer. `hasButton`: the page that says it has the button too. */
+export function noAnswer(onWindows: boolean, hasButton = false): string {
+  const way = hasButton ? `“${UNDO_LABEL}” shows what can go back` : UNDO_CHANGES;
+  return onWindows ? `${way}. Apps stay, and ${REMOVE_APPS}.` : way;
+}

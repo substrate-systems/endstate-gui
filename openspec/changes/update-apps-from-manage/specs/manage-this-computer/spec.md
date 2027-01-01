@@ -2,7 +2,7 @@
 
 ### Requirement: The card of an app
 
-A press on an app SHALL open a card with its name, its maker, its version, what changed since the save and what is known about its updates. A field that the engine does not report SHALL be left out or named as not known. An app with an update SHALL have the button "Update this app" when the engine reports `commands.install-updates`. An app that needs a restart, or whose update cannot start, SHALL have no such button, and the card SHALL say why. The card SHALL have no button to save, remove, install or go back to a version.
+A press on an app SHALL open a card with its name, its maker, its version, what changed since the save and what is known about its updates. A field that the engine does not report SHALL be left out or named as unknown. An app with an update SHALL have the button "Update it" when the engine reports `commands.install-updates`. An app that needs a restart, or whose update cannot start, SHALL have the reason in place of that button. The card SHALL have no button to save, remove, install or go back.
 
 #### Scenario: Open and close
 
@@ -18,8 +18,8 @@ A press on an app SHALL open a card with its name, its maker, its version, what 
 #### Scenario: Update one app
 
 - **GIVEN** an app with an update and an engine with `commands.install-updates`
-- **WHEN** the person presses "Update this app"
-- **THEN** the list before the run opens for this app only
+- **WHEN** the person presses "Update it"
+- **THEN** the run starts for this app only, or its question opens when there is something to answer
 
 ### Requirement: Apps as icons and as a list
 

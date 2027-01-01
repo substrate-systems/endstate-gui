@@ -14,8 +14,8 @@ import type { BoardGroup, BoardItem } from './item';
 import { nextApp } from './move-between-apps';
 import { Picture } from './picture';
 import { placesOf, tileKeys, type TileShape } from './places';
-import { useDrawn, useIsOldRoom, useRoom } from './room';
-import { closeEdge, TileMotion } from './tile-motion';
+import { edgeOf, useDrawn, useIsOldRoom, useRoom } from './room';
+import { closeEdge, restOf, TileMotion } from './tile-motion';
 import { useFrameMotion } from './frame-motion';
 
 export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background';
@@ -66,7 +66,7 @@ const Tile = memo(function Tile({ item, stop, chosen, dim, size, label, x, y, st
       style={{ width: label ?? size, transform: `translate(${x}px, ${y}px)` }}
     >
       <span className={cn('block transition-transform duration-touch motion-reduce:transition-none', !label && !still && 'group-hover/tile:scale-[1.14] motion-reduce:group-hover/tile:scale-100')}>
-        <Picture item={item} size={size} chosen={chosen} />
+        <Picture item={item} size={size} chosen={chosen} waits />
       </span>
       {label && <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off') && 'text-muted-foreground')}>{item.name}</span>}
       {label && item.iconNote && <span data-icon-note className="mt-1 line-clamp-2 w-full text-center text-[12px] leading-tight text-muted-foreground [overflow-wrap:anywhere]">{item.iconNote}</span>}
@@ -90,10 +90,11 @@ const Cell = memo(function Cell({ item, stop, chosen, onOpen, onTick, busy }: Ce
         data-look={item.look}
         data-tip={item.name}
         aria-label={item.spoken}
-        aria-haspopup="dialog"
+        aria-haspopup={onOpen && 'dialog'}
+        aria-disabled={!onOpen || undefined}
         tabIndex={stop ? 0 : -1}
         onClick={() => onOpen?.(item.key)}
-        className={cn('flex h-full w-full min-w-0 flex-col items-center rounded-2xl px-1.5 pb-2.5 pt-3 transition-colors hover:bg-foreground/[0.06]', FOCUS, chosen && 'bg-foreground/10')}
+        className={cn('flex h-full w-full min-w-0 flex-col items-center rounded-2xl px-1.5 pb-2.5 pt-3 transition-colors', onOpen ? 'hover:bg-foreground/[0.06]' : 'cursor-default', FOCUS, chosen && 'bg-foreground/10')}
       >
         <Picture item={item} size={56} />
         <span className={cn('mt-3 line-clamp-2 w-full break-words text-center text-[13px] font-medium leading-tight', (item.look === 'out' || item.look === 'off') && 'text-muted-foreground')}>{item.name}</span>
@@ -170,8 +171,12 @@ interface AreaProps {
   scrollHeight?: number | null;
   /** The height of a frame that shows all of its apps. */
   height?: number;
+  /** The frame is no wider than its apps need. */
+  maxWidth?: number;
   /** The most that a frame may take which is as high as its apps. It does not shrink again while a person searches. */
   atMost?: number;
+  /** The frame has the height of `atMost`, also around a few apps. */
+  fills?: boolean;
   /** The apps that are not dim. The area moves to the first of them when none is in sight. */
   shown?: ReadonlySet<string> | null;
   /** The apps only show, so there is nothing to press or to read out. */
@@ -180,11 +185,13 @@ interface AreaProps {
   follow?: string;
   /** A screen reader can read each app, also while there is nothing to press. */
   readable?: boolean;
+  /** How wide the drawn frame is, when it stands closer around the apps than the page allows. */
+  around?: number;
   children: (props: { stop: string | undefined }) => ReactNode;
 }
 
 /** The frame with the arrow keys, the names on hover and the button "More below". */
-export function AppArea({ reachable, openKey, className, scrollHeight, height, atMost, shown = null, still, follow, readable, children }: AreaProps) {
+export function AppArea({ reachable, openKey, className, scrollHeight, height, maxWidth, atMost, fills, shown = null, still, follow, readable, around, children }: AreaProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const [at, setAt] = useState<string | null>(null);
@@ -217,7 +224,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
     closeEdge(scroller);
     const keys = new Set(lit.split('\n'));
     const area = scroller.getBoundingClientRect();
-    const found = tiles().filter((tile) => keys.has(tile.dataset.app!)).map((tile) => tile.getBoundingClientRect());
+    const found = tiles().filter((tile) => keys.has(tile.dataset.app!)).map(restOf);
     if (found.length === 0 || found.some((tile) => tile.top >= area.top && tile.bottom <= area.bottom)) return;
     scroller.scrollBy({ top: found[0].top - area.top - 24 });
   }, [lit, scroller, tiles]);
@@ -226,7 +233,8 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
   useLayoutEffect(() => {
     if (!follow || !scroller) return;
     closeEdge(scroller);
-    const tile = Array.from(scroller.querySelectorAll<HTMLElement>('[data-app]')).find(({ dataset }) => dataset.app === follow)?.getBoundingClientRect();
+    const followed = Array.from(scroller.querySelectorAll<HTMLElement>('[data-app]')).find(({ dataset }) => dataset.app === follow);
+    const tile = followed && restOf(followed);
     const area = scroller.getBoundingClientRect();
     if (tile && (tile.top < area.top || tile.bottom > area.bottom)) scroller.scrollBy({ top: tile.top - area.top - area.height / 2, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }, [follow, scroller]);
@@ -266,8 +274,8 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
   };
 
   return (
-    <div ref={frame} data-frame className={cn('relative w-full rounded-[20px] p-0.5 lg:rounded-[26px]', className)}>
-      <div ref={edge} aria-hidden="true" className="pointer-events-none absolute inset-0 origin-top rounded-[inherit] border-2 border-tone/30 bg-tone/[0.045]" />
+    <div ref={frame} data-frame style={{ maxWidth }} className={cn('relative mx-auto w-full rounded-[20px] p-0.5 lg:rounded-[26px]', className)}>
+      <div ref={edge} aria-hidden="true" className="pointer-events-none absolute inset-0 mx-auto max-w-full origin-top rounded-[inherit] border-2 border-tone/30 bg-tone/[0.045] light:bg-tone/[0.06]" style={{ width: around }} />
       <div className={cn('relative rounded-[18px] lg:rounded-[24px]', cuts && 'overflow-hidden')}>
         <div
           ref={setScroller}
@@ -285,7 +293,7 @@ export function AppArea({ reachable, openKey, className, scrollHeight, height, a
           // Blur to nothing is what a moved element does. Blur to another control is the person.
           onBlur={(event) => { if (event.relatedTarget) focused.current = null; }}
           className={cuts ? 'overflow-y-auto overflow-x-hidden' : 'flow-root'}
-          style={atMost ? { maxHeight: atMost, minHeight: Math.min(highest, atMost) } : { height: scrollHeight ?? height }}
+          style={atMost ? { maxHeight: atMost, minHeight: fills ? atMost : Math.min(highest, atMost) } : { height: scrollHeight ?? height }}
         >
           {children({ stop })}
         </div>
@@ -318,11 +326,17 @@ interface AppsProps {
   slots?: number;
   /** All of them are in sight, however small. */
   dense?: boolean;
+  /** The frame stands close around the apps. */
+  hugs?: boolean;
   /** The app that stays in sight, by key. */
   follow?: string;
   readable?: boolean;
   /** The room of the frame, when it is not what the page has left. */
   height?: number;
+  /** The frame keeps its share of the page, so that what stands below it does so at each number of apps. */
+  share?: Share;
+  /** The names are of things of the system, and longer than those of apps. */
+  wide?: boolean;
   /** The frame is never lower than this. */
   atLeast?: number;
 }
@@ -330,13 +344,38 @@ interface AppsProps {
 /** So few apps get their names below the icons: two rows, or one in a small window. */
 const NAMED = 16;
 const NAMED_SMALL = 6;
+/** In a large window, more than these stand in two rows. */
+const ONE_ROW = 5;
 const LABEL = 104;
+const WIDE_LABEL = 156;
 /** Two lines of a name, and two lines of a note, each with its space above. */
 const NAME_HEIGHT = 45;
 const NOTE_HEIGHT = 34;
+/** Between two rows of names. */
+const ROW_GAP = 20;
+/** With smaller icons than this the names go too, and the icons can be larger again. */
+const LEAST_NAMED = 36;
+
+/** What the icons get of the height of the page, in a large and in a small window, while a person looks at them and while they go into a file. */
+const SHARES = { board: [0.411, 0.379], packing: [0.296, 0.272] } as const;
+export type Share = keyof typeof SHARES;
 
 /** So few apps that each one has its name in sight, and nobody has to search. */
 export const isFew = (count: number, small: boolean): boolean => count <= (small ? NAMED_SMALL : NAMED);
+
+/**
+ * The icons with their names, as large as the height allows. They stand in the usual number of columns, or in as many as
+ * the width has when that leaves larger icons. Null when the names have no room.
+ */
+export function fitNamed(count: number, height: number, { largest, usual, most, text }: { largest: number; usual: number; /** As many columns as fit. */ most: number; /** The height of what stands below an icon. */ text: number }): { size: number; columns: number } | null {
+  const sizeIn = (columns: number) => {
+    const rows = Math.ceil(count / columns);
+    return Math.min(largest, Math.floor((height - (rows - 1) * ROW_GAP) / rows) - text);
+  };
+  const columns = sizeIn(usual) >= Math.min(largest, sizeIn(most)) ? usual : most;
+  const size = sizeIn(columns);
+  return size < LEAST_NAMED ? null : { size, columns };
+}
 
 interface TrayInput {
   /** What each app is called through all steps. */
@@ -348,9 +387,16 @@ interface TrayInput {
   dense?: boolean;
   /** The room of the frame, when it is not what the page has left. */
   room?: number;
+  share?: Share;
+  wide?: boolean;
   /** Something stands below the names. */
   hasNotes?: boolean;
+  /** The frame is no wider than this. */
+  most?: number;
 }
+
+/** Left and right of the apps, in a frame that stands close around them. */
+const AROUND = 26;
 
 /** The frame is never lower than this, and the apps stand in its middle. */
 const atLeastSo = <T extends { height: number }>(box: T, frame: number | undefined, least: number): { box: T & { marginBlock?: number }; frame: number | undefined } => (
@@ -358,19 +404,26 @@ const atLeastSo = <T extends { height: number }>(box: T, frame: number | undefin
 );
 
 /** How large each tile is, where it stands, and how high the frame around them is. `motion` stands after the tiles, and moves them. */
-export function useTray({ names, looks, turns, slots, dense, room, hasNotes = false }: TrayInput) {
-  const { width, height: free, small, page } = useRoom();
+export function useTray({ names, looks, turns, slots, dense, room, share, wide = false, hasNotes = false, most: widest }: TrayInput) {
+  const { width: all, height: free, small, close, page } = useRoom();
+  const width = Math.min(all, widest ?? all);
   const isOld = useIsOldRoom();
-  const height = room ?? free;
-  const named = slots === undefined && isFew(names.length, small);
-  const above = small ? 16 : 22;
   // The frame and the space inside it.
-  const inside = height - (small ? 36 : 48);
-  const fit = named ? null : fitIcons(Math.max(names.length, slots ?? 0), width - 24, inside, small, dense);
-  const size = fit?.size ?? (small ? 56 : 72);
-  const shape: TileShape = fit
-    ? { size, columns: fit.columns, width: size, height: size, gapX: fit.gap, gapY: fit.gap }
-    : { size, columns: Math.max(1, Math.floor(width / (LABEL + 8))), width: LABEL, height: size + NAME_HEIGHT + (hasNotes ? NOTE_HEIGHT : 0), gapX: 8, gapY: 20 };
+  const edge = edgeOf(small, close);
+  const above = edge / 2 - 2;
+  const height = room ?? (share && page > 0 ? Math.min(free, Math.round(page * SHARES[share][small ? 1 : 0]) + edge) : free);
+  const label = wide && !small ? WIDE_LABEL : LABEL;
+  const most = Math.max(1, Math.floor(width / (label + 8)));
+  const text = NAME_HEIGHT + (hasNotes ? NOTE_HEIGHT : 0);
+  const usual = small || names.length <= ONE_ROW ? most : Math.min(most, Math.ceil(names.length / 2));
+  // Before anybody measured the page, the icons have their usual size.
+  const named = slots !== undefined || names.length === 0 || !isFew(names.length, small) ? null
+    : fitNamed(names.length, page > 0 ? (room ?? free) - 2 * above : Infinity, { largest: small ? 56 : 72, usual, most, text });
+  const fit = named ? null : fitIcons(Math.max(names.length, slots ?? 0), width - (share && page > 0 ? (small ? 120 : 60) : 24), height - edge, small, dense);
+  const size = (named ?? fit!).size;
+  const shape: TileShape = named
+    ? { size, columns: named.columns, width: label, height: size + text, gapX: 8, gapY: ROW_GAP }
+    : { size, columns: fit!.columns, width: size, height: size, gapX: fit!.gap, gapY: fit!.gap };
   const tray = placesOf(names.length, shape, slots);
   const keys = useMemo(() => tileKeys(names), [names]);
   const area = useRef<HTMLDivElement>(null);
@@ -378,9 +431,9 @@ export function useTray({ names, looks, turns, slots, dense, room, hasNotes = fa
     size, keys, area, places: tray.places,
     motion: <TileMotion area={area} keys={keys} places={tray.places} shape={shape} looks={looks} turns={turns} isReady={page > 0} isOld={isOld} />,
     /** How wide the name below each icon may be, or nothing without names. */
-    label: named ? LABEL : undefined,
+    label: named ? label : undefined,
     box: { width: tray.width, height: tray.height, marginBlock: above },
-    frame: { scrollHeight: fit?.scrollHeight ? Math.min(height - 4, fit.scrollHeight + 22) : null, height: fit?.scrollHeight ? undefined : tray.height + 2 * above },
+    frame: { scrollHeight: fit?.scrollHeight ? Math.min(height - 4, fit.scrollHeight + 22) : null, height: fit?.scrollHeight ? undefined : tray.height + 2 * above, maxWidth: fit && small && share === 'board' ? tray.width + edge : widest },
   };
 }
 
@@ -388,10 +441,10 @@ export function AppIcons(props: AppsProps) {
   return useDrawn(<Icons {...props} />, <Icons {...props} items={[]} />);
 }
 
-function Icons({ items, shown, openKey, onOpen, slots, dense, follow, readable, height, atLeast = 0 }: AppsProps) {
+function Icons({ items, shown, openKey, onOpen, slots, dense, hugs, follow, readable, height, share, wide, atLeast = 0 }: AppsProps) {
   const still = slots !== undefined;
   const names = useMemo(() => items.map(({ seat, name }) => seat ?? name), [items]);
-  const { size, keys, area, places, label, box, frame, motion } = useTray({ names, looks: items.map(({ look }) => look), turns: items.map(({ turn }) => turn), slots, dense, room: height, hasNotes: items.some(({ iconNote }) => iconNote) });
+  const { size, keys, area, places, label, box, frame, motion } = useTray({ names, looks: items.map(({ look }) => look), turns: items.map(({ turn }) => turn), slots, dense, room: height, share, wide, hasNotes: items.some(({ iconNote }) => iconNote) });
   const kept = atLeastSo(box, frame.height, atLeast);
 
   return (
@@ -402,6 +455,7 @@ function Icons({ items, shown, openKey, onOpen, slots, dense, follow, readable, 
       still={still}
       follow={follow}
       readable={readable}
+      around={hugs ? box.width + 2 * AROUND : undefined}
       {...frame}
       height={kept.frame}
     >
@@ -432,7 +486,8 @@ function Icons({ items, shown, openKey, onOpen, slots, dense, follow, readable, 
 interface AppListProps {
   groups: BoardGroup[];
   openKey: string | null;
-  onOpen: (key: string) => void;
+  /** Absent where an app only shows. */
+  onOpen?: (key: string) => void;
   onTick?: (key: string) => void;
   busy?: boolean;
 }

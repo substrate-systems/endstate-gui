@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { moduleName } from './lib/module-names';
 import { asLine } from './lib/setup-text';
 import { answerOf, capabilitiesOf, type FakeEnd, type FakeModule, type FakeSetup, type FileEnd } from './test/fake-setup-engine';
-import { countNamed, hasNoTick, isAsked, leftOut, lostIn, read, SENTENCES, stateBefore, stateOf, type Claim, type End, type Home, type ModelApp, type ModelSet, type Place, type PlainFile, type Sentence, type World } from './test/setup-sentences';
+import { countNamed, hasNoTick, isAsked, leftOut, lostIn, read, SENTENCES, stateAfter, stateBefore, type Claim, type End, type Home, type ModelApp, type ModelSet, type Place, type PlainFile, type Sentence, type World } from './test/setup-sentences';
 import { engine, installSetup, isRun, removeSetup } from './test/setup-app';
 import { atCounts, rowsBy } from './test/setup-flow';
 import { act, cleanup, fireEvent, renderWithProviders } from './test/test-utils';
@@ -118,6 +118,8 @@ class Computer {
   files: Record<string, FileEnd>;
   /** The run ends with an error, without an answer or with one, or with a word that says nothing of how it went. */
   breaks: (typeof BREAKS)[number];
+  /** The error comes when so many apps have ended and the next one is at work. The engine tells nothing after it. */
+  stopsAfter?: number;
   /** The one-time setup that the vault needs: the person does it in a terminal, or a run does it and that works or not. */
   readonly oneTime: NonNullable<FakeSetup['oneTime']>;
   readonly shape: (typeof SHAPES)[number];
@@ -204,9 +206,10 @@ class Computer {
   /** While the person looks at the run, it can still be at work. What it does after that comes with the end of the wait. */
   tellOf(events: Array<Record<string, unknown>>, isHeld: boolean): Array<Record<string, unknown>> {
     const items = events.filter(({ event, name }) => event === 'item' && this.entries.length > 0 && name !== 'home-manager');
-    const at = isHeld && this.reached !== undefined ? items.slice(this.reached).find(({ status }) => status === 'installed' || status === 'failed') : undefined;
+    const from = this.stopsAfter ?? (isHeld ? this.reached : undefined);
+    const at = from !== undefined ? items.slice(from).find(({ status }) => status === 'installed' || status === 'failed') : undefined;
     const shown = at ? [...events.slice(0, events.indexOf(at)), { ...at, status: 'installing', reason: null }] : events;
-    engine.later = at ? events.slice(events.indexOf(at)) : [];
+    engine.later = at && this.stopsAfter === undefined ? events.slice(events.indexOf(at)) : [];
     this.told = new Map(shown.filter((event) => items.includes(event) || event.status === 'installing').map(({ name, status }) => [name as string, status === 'installing' ? 'busy' : status === 'present' ? 'here' : 'ended']));
     return shown;
   }
@@ -248,7 +251,7 @@ class Computer {
         name: nameOf(entry, answer), also, home: this.homeOf(entry, isSeen && this.arrived.has(row.id)), ticked: seen.ticks.get(nameOf(entry, answer)), ...(answer ? { answer: 'skip' in answer ? 'left' : 'taken' } : {}),
         offers: asks === 'other', unseen: !oneTime && this.isUnseen(row.id), network: row.reason === 'network_path_not_checked', found: this.onNetwork && isTold, end: this.ends[row.id]?.[0] === 'unsaid' ? 'unsaid' : this.isUnseen(row.id) ? 'failed' : this.ends[row.id]?.[0] ?? 'installed',
       };
-      const state = stateOf({ when }, app);
+      const state = when === 'before' ? stateBefore(app) : stateAfter(app);
       if (answer && (when === 'before' ? state === 'ready' : ['installed', 'restart', 'flawed'].includes(state))) {
         if ('alternative' in answer) app.replacement = {};
         app.less = !!app.replacement || 'allowLossy' in answer;
@@ -285,7 +288,7 @@ class Computer {
       const lossOf = (): Pick<ModelSet, 'lost' | 'lostPart' | 'missesApp' | 'installFailed' | 'files'> => {
         const inRun = ['all', 'some'].includes(comes) && !isPlainOnly(module);
         const isRestLost = (!!module.open && hasApp) || (inRun && (!!module.end || !isThere));
-        const installFailed = inRun && !isThere && owners.some((id) => stateOf({ when }, modelOf(id)) === 'failed');
+        const installFailed = inRun && !isThere && when === 'after' && owners.some((id) => stateAfter(modelOf(id)) === 'failed');
         return { lost: ticked && (isRestLost || isAnyLost), lostPart: isAnyThere || (inRun && !isRestLost) || comes === 'part', missesApp: inRun && !isThere, installFailed, ...(itsFiles ? { files: itsFiles } : {}) };
       };
       // The engine names the owner of a preference, and the settings of a Winget package.
@@ -296,7 +299,7 @@ class Computer {
     const pair = [sets[twin], sets[this.modules.findIndex(({ id }) => id === TWIN.collides)]];
     if (twin >= 0 && pair.every((set) => set?.ticked && set.comes !== 'none')) for (const set of pair) Object.assign(set, { comes: 'none', clashes: true, lost: true, lostPart: false } satisfies Partial<ModelSet>);
     const setUp = when === 'after' && seen.setUp === 'yes' ? { setUp: this.oneTime === 'works' } : {};
-    return { ...setUp, when, from: 'fresh-pc', system: this.windows ? 'Windows' : 'Linux', windows: this.windows, apps, sets, restores: seen.restores, own: this.own.map(this.fileOf), ownTicked: seen.own, unclear: this.breaks === 'unclear', stopped: this.breaks === 'stopped' };
+    return { ...setUp, when, from: 'fresh-pc', system: this.windows ? 'Windows' : 'Linux', windows: this.windows, apps, sets, restores: seen.restores, own: this.own.map(this.fileOf), ownTicked: seen.own, saidYes: seen.setUp === 'yes', unclear: this.breaks === 'unclear', stopped: this.breaks === 'stopped' };
   }
 }
 
@@ -308,12 +311,18 @@ const button = (name: string | RegExp, from: ParentNode = document) =>
 /** The name of a control for a screen reader. */
 const spoken = (one: HTMLElement): string => one.getAttribute('aria-label')
   ?? (one.getAttribute('aria-labelledby') ? one.getAttribute('aria-labelledby')!.split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ') : (one as HTMLButtonElement).labels?.[0]?.textContent ?? one.textContent!);
-const switchOf = (label: string) => all('[role=switch]').find((one) => one.getAttribute('aria-label') === label);
+const switchOf = (label: RegExp) => all('[role=switch]').find((one) => label.test(spoken(one)));
+const settingsSwitch = () => switchOf(/^Bring back /);
+const ownSwitch = () => switchOf(/^Write the files of the setup$/);
+/** The page asks whether the run may do the one-time setup. */
+const asksOneTime = () => !!document.querySelector('[data-row=one-time]');
 /** The other pages of the app stay in the document, so this is the title of this one. */
 const heading = () => document.querySelector<HTMLElement>('[data-testid=setup-flow] h1')!;
 const dialog = () => document.querySelector<HTMLElement>('[role=dialog]');
 const ready = () => all('[role=status]').some((one) => one.textContent === 'The setup is ready to look at');
 const result = () => document.querySelector('[data-testid=setup-result]');
+/** The page of a run that ended with an error. */
+const stopped = () => document.querySelector('[data-testid=setup-stopped]');
 const goBack = () => button(/^(Try again|Back to your choices)$/);
 const start = () => document.querySelector<HTMLButtonElement>('[data-testid=setup-flow-apply]');
 
@@ -355,10 +364,12 @@ function lineBelow(title: Element): string {
 function leftRows(): Claim[] {
   const more = button(/more for you$/);
   const said = /^(\d+) things? (?:is|are) left for you$/.exec(lineBelow(heading()));
+  const inSight = all('section[aria-label="Left for you"] li');
   if (more) fireEvent.click(more);
-  const rows = all('section[aria-label="Left for you"] li');
-  if (said) expect(rows).toHaveLength(Number(said[1]));
-  const claims = rows.flatMap((row): Claim[] => {
+  const others = more ? all('li', dialog()!) : [];
+  if (more) expect(others).toHaveLength(Number(/\d+/.exec(more.textContent!)![0]));
+  if (said) expect(inSight.length + others.length).toBe(Number(said[1]));
+  const claims = [...inSight, ...others].flatMap((row): Claim[] => {
     // A row that only tells something has no button.
     const press = row.querySelector('button')?.textContent;
     const module = /^settings (.*)$/.exec(row.dataset.row!)?.[1];
@@ -366,7 +377,10 @@ function leftRows(): Claim[] {
     const says = row.querySelector('.break-words > span')!.textContent!;
     return [...(!press || press === 'Open' ? [] : [{ where: 'left' as const, text: press }]), ...(name ? [{ where: 'left' as const, text: withStop(`${name}: ${says}`) }] : [])];
   });
-  if (more) fireEvent.click(button('Done')!);
+  if (more) {
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(dialog()).toBeNull();
+  }
   return claims;
 }
 
@@ -376,8 +390,8 @@ function claimsOf(world: World, why: (what: string) => string): Claim[] {
   const texts = (where: Place, selector: string): Claim[] => all(selector).map((one) => ({ where, text: one.textContent! }));
   const title = heading();
   const partsNow = () => {
-  // The notice of the one-time setup has the words of the engine, and a list as well.
-  const parts = all('[aria-label^="See them: "]').filter((see) => !see.closest('[aria-label="One-time setup"]')).flatMap((see): Claim[] => {
+  // The notice of the one-time setup has the words of the engine, and a list as well. The quiet buttons are with the buttons.
+  const parts = all('[aria-label^="See them: "]').filter((see) => !see.closest('[aria-label="One-time setup"], [data-low]')).flatMap((see): Claim[] => {
     const text = see.getAttribute('aria-label')!.slice('See them: '.length);
     const where = placeOf(text);
     const note = see.parentElement!.querySelector(':scope > span > span.block')?.textContent ?? '';
@@ -393,8 +407,23 @@ function claimsOf(world: World, why: (what: string) => string): Claim[] {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(dialog()).toBeNull();
   }
+  const notes = button(/\d+ notes? about this setup$/);
+  if (notes) {
+    fireEvent.click(notes);
+    // The list says for a screen reader which button opened it.
+    const lines = Array.from(dialog()!.querySelectorAll('p'), (line) => line.textContent!).filter((line) => line !== notes.textContent);
+    parts.push(...lines.map((text): Claim => ({ where: 'settings', text })));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(dialog()).toBeNull();
+  }
+  // A box has its title and what it says. The button for its list stands with the others below.
+  const boxes = all('[data-part]:has([role=switch])').flatMap((box): Claim[] => {
+    const [title, says] = Array.from(box.querySelectorAll('label > span > span'), (line) => line.textContent!);
+    const where = box.dataset.part === 'own' ? 'own' as const : 'settings' as const;
+    return [{ where, text: title }, ...(says ? [{ where, text: withStop(says) }] : [])];
+  });
   return [
-    ...parts,
+    ...parts, ...boxes,
     ...all('[data-part=settings]:not(:has(button)) > span, [data-part^=left-]:not([data-part=left-all]) > span').flatMap((part): Claim[] => [part.firstChild!.textContent!, withStop(part.querySelector('span')?.textContent ?? '')].map((text) => ({ where: 'settings', text }))),
   ];
   };
@@ -425,6 +454,22 @@ function claimsOf(world: World, why: (what: string) => string): Claim[] {
   ];
 }
 
+/** What the page of a run that stopped says of its own, with the card behind its button. The states of the apps are those of the run. */
+function claimsOfStop(): Claim[] {
+  // Where no app waits, the line ends with the words of the engine for the reason.
+  const far = lineBelow(heading()).replace(new RegExp(`(^|\\. )${RUN_STOPPED}\\.?$`), '');
+  fireEvent.click(button('See what happened')!);
+  const way = document.querySelector('[data-testid=way-back]')!.textContent!;
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(dialog()).toBeNull();
+  return [
+    { where: 'heading', text: heading().textContent! },
+    ...(far ? [{ where: 'line' as const, text: withStop(far) }] : []),
+    ...all('[data-testid=step-buttons] :is([data-row], [data-low]) button').map((one): Claim => ({ where: 'button', text: one.textContent! })),
+    { where: 'way', text: way },
+  ];
+}
+
 /** What the engine said last of the settings, for a walk that fails. */
 function lastLook(): string {
   const [command, ...args] = engine.runs[engine.runs.length - 1];
@@ -435,7 +480,7 @@ function lastLook(): string {
 
 /** Each sentence on the screen is in the table and true, and none is missing. */
 function holdTrue(world: World, why: (what: string) => string) {
-  const claims = world.when === 'broken' ? claimsOf(world, why).filter(({ where }) => where === 'way') : claimsOf(world, why);
+  const claims = world.when === 'broken' ? claimsOfStop() : claimsOf(world, why);
   const said = new Set<Sentence>();
   /** What the result names of the settings that did not come back: left out by the lists of the run, or lost in it. */
   const named = { none: new Set<string>(), part: new Set<string>(), lost: new Set<string>() };
@@ -481,6 +526,10 @@ interface Seen {
   setUp?: 'yes' | 'no';
 }
 
+const THE_VAULT = POOL.find(({ row }) => row.id === 'vault')!.row.name!;
+
+const RUN_STOPPED = 'The run stopped';
+
 const counted = { runs: 0, setups: 0, partial: 0, settings: 0, own: 0, others: 0, stopped: 0, broken: 0, watched: 0 };
 
 class Walk {
@@ -495,7 +544,7 @@ class Walk {
     const { windows, breaks } = this.computer;
     installSetup(this.computer.setup([]), {
       choicesPath: '/test/choices.json', capabilities: capabilitiesOf({ os: windows ? 'windows' : 'linux' }),
-      fail: (command, args) => ((breaks === 'error' || breaks === 'stopped') && isRun([command, ...args]) ? { code: 'RUN_STOPPED', message: 'The run stopped.' } : null),
+      fail: (command, args) => ((breaks === 'error' || breaks === 'stopped') && isRun([command, ...args]) ? { code: 'RUN_STOPPED', message: `${RUN_STOPPED}.` } : null),
       alter: (command, args, data) => (!data || !isRun([command, ...args]) ? data : breaks === 'unclear' ? { ...data, outcome: 'a_later_word' } : breaks === 'error' ? undefined! : data),
     });
     engine.before = (command, args) => {
@@ -530,19 +579,21 @@ class Walk {
     return value;
   }
 
-  settingsLine = () => button(/^See them: (?!This setup |\d+ notes )/, switchOf('Bring the settings')?.parentElement ?? document.createElement('div'));
+  settingsLine = () => button(/^See the settings: /);
   boxesIn = (box: HTMLElement) => all('[data-testid^=config-module-selector] [role=checkbox]', box);
 
   /** What the person ticked and turned on, when somebody last looked. */
   chose?: Chosen;
+  /** The person said yes to the one-time setup. */
+  saidYes = false;
 
   /** What is true now. The boxes of the settings are in a dialog. */
   async world(): Promise<World> {
-    const restores = isOn(switchOf('Bring the settings'));
+    const restores = isOn(settingsSwitch());
     const line = this.settingsLine();
     const settings = restores && line ? await this.inDialog(line, (box) => this.boxesIn(box).filter(isOn).map(spoken)) : [];
     const ticks = new Map(all('[data-tick]').map((tick) => [tick.getAttribute('aria-label')!.replace(/^(?:Install|Look for|Keep) “(.*?)”(?: in this setup)?$/, '$1'), isOn(tick)]));
-    this.chose = { ticks, settings: settings.map(moduleIn), restores, own: isOn(switchOf('Write the files of the setup')) };
+    this.chose = { ticks, settings: settings.map(moduleIn), restores, own: isOn(ownSwitch()), ...(this.saidYes ? { setUp: 'yes' } : {}) };
     return this.computer.world('before', this.chose);
   }
 
@@ -552,16 +603,19 @@ class Walk {
     // A tick never promises an app that the screen does not call ready.
     for (const tick of ticks) if (tick.startsWith('Install ')) expect(comes.map(({ name }) => `Install “${name}”`), this.why('a tick')).toContain(tick);
     const line = this.settingsLine();
-    const settings = line && isOn(switchOf('Bring the settings')) ? await this.inDialog(line, (box) => this.boxesIn(box).filter((one) => isOn(one) && !/Not in this run|Close .* first|writes to the same place/.test(spoken(one))).map((one) => moduleIn(spoken(one)))) : [];
-    return { label: start()?.textContent ?? '', comes, kept: ticks.filter((tick) => /^(Keep|Look for) /.test(tick)).map((tick) => tick.replace(/^(?:Keep|Look for) “(.*?)”(?: in this setup)?$/, '$1')).sort(), settings: settings.sort(), own: isOn(switchOf('Write the files of the setup')) };
+    const settings = line && isOn(settingsSwitch()) ? await this.inDialog(line, (box) => this.boxesIn(box).filter((one) => isOn(one) && !/Not in this run|Close .* first|writes to the same place|Waits for the one-time setup/.test(spoken(one))).map((one) => moduleIn(spoken(one)))) : [];
+    // An app that waits for a yes to the one-time setup is none that the person gets themselves.
+    const kept = ticks.filter((tick) => /^(Keep|Look for) /.test(tick)).map((tick) => tick.replace(/^(?:Keep|Look for) “(.*?)”(?: in this setup)?$/, '$1')).filter((name) => !(asksOneTime() && name === THE_VAULT)).sort();
+    const setUp = asksOneTime() ? 'no' : document.querySelector('[data-part=password]') ? 'yes' : undefined;
+    return { label: start()?.textContent ?? '', comes, kept, settings: settings.sort(), own: isOn(ownSwitch()), ...(setUp ? { setUp } : {}) };
   }
 
   /** Some setups start with a choice that chance makes too rarely: files alone, settings of an app that is here and not in the run, and only a place on a network. */
   async lead() {
     const does = async (says: string, click: () => unknown) => { this.tell(says); await click(); await this.arrive(); };
     const { shape, round } = this.computer;
-    if (shape === 'files' || shape === 'alone' || (shape === 'small' && round % 4 === 2)) await does('turns the settings on', () => fireEvent.click(switchOf('Bring the settings') ?? document.body));
-    if (shape === 'files') await does('turns the files of the setup on', () => fireEvent.click(switchOf('Write the files of the setup')!));
+    if (shape === 'files' || shape === 'alone' || (shape === 'small' && round % 4 === 2)) await does('turns the settings on', () => fireEvent.click(settingsSwitch() ?? document.body));
+    if (shape === 'files') await does('turns the files of the setup on', () => fireEvent.click(ownSwitch()!));
     const place = shape === 'here' && all('[data-tick]').find((one) => /The disk”$/.test(one.getAttribute('aria-label')!));
     if (place && !isOn(place)) await does('wants a look at the disk', () => fireEvent.click(place));
     const tick = shape === 'alone' && all('[data-tick]').find((one) => /The browser”$/.test(one.getAttribute('aria-label')!));
@@ -576,8 +630,8 @@ class Walk {
     const { chance, pick, computer } = this;
     const ticks = all('[data-tick]');
     const cards = all('[data-app]').filter((one) => computer.entries.some(({ asks, row }) => asks && one.getAttribute('aria-label')!.startsWith(row.name!)));
-    const own = switchOf('Write the files of the setup');
-    const settings = switchOf('Bring the settings');
+    const own = ownSwitch();
+    const settings = settingsSwitch();
     if (cards.length > 0 && chance(0.35)) {
       const card = pick(cards);
       const name = card.getAttribute('aria-label')!.split(', ')[0];
@@ -629,18 +683,24 @@ class Walk {
     this.tell(`the file changes: ${what}`);
   }
 
-  /** The line on the page counts the settings that the list behind it has in the run. */
+  /** The box on the page counts the settings that the list of it has in the run. */
   counts(seen: Seen) {
-    if (!isOn(switchOf('Bring the settings'))) return;
+    if (!isOn(settingsSwitch())) return;
     const apps = seen.settings.filter((name) => name !== 'Clock').length;
-    const said = this.settingsLine()!.getAttribute('aria-label')!;
-    if (seen.settings.length === 0) expect(said, this.why('no settings')).toMatch(/^See them: No settings /);
-    else if (apps > 0) expect(said, this.why('the count of settings')).toMatch(new RegExp(`^See them: Bring settings for ${apps} apps?( and |$)`));
+    const [title, says] = Array.from(settingsSwitch()!.closest('[data-part]')!.querySelectorAll('label > span > span'), (line) => line.textContent!);
+    if (seen.settings.length === 0) expect(says, this.why('no settings')).toMatch(/^No settings /);
+    else if (apps > 0) expect(title, this.why('the count of settings')).toMatch(new RegExp(`^Bring back the settings of ${apps} apps?( and |$)`));
   }
 
   /** Presses the button until a run starts, or until there is none. Compares the screen with what the run did. */
   async press(): Promise<boolean> {
     for (let press = 0; press < 5; press++) {
+      if (asksOneTime() && this.chance(0.5)) {
+        this.tell('says yes to the one-time setup');
+        fireEvent.click(button('Set it up')!);
+        this.saidYes = true;
+        expect(asksOneTime(), this.why('the question after its yes')).toBe(false);
+      }
       const seen = await this.see();
       this.counts(seen);
       const world = await this.world();
@@ -657,16 +717,10 @@ class Walk {
         // A button that cannot be pressed has its reason beside it.
         return false;
       }
-      const without = button(/ without it$/);
-      if (without && this.chance(0.5)) {
-        // The run gets everything but what waits for the setup.
-        const waits = ({ says }: Seen['comes'][number]) => /Needs the one-time setup first/.test(says);
-        Object.assign(seen, { label: without.textContent!, setUp: 'no', comes: seen.comes.filter((one) => !waits(one)), settings: seen.settings.filter((name) => name !== VAULT.name) } satisfies Partial<Seen>);
-      } else if (/^Set up and /.test(seen.label)) seen.setUp = 'yes';
       this.tell(`presses "${seen.label}" with ${[...seen.comes.map(({ name }) => name), ...seen.settings, seen.own ? 'the files of the setup' : ''].filter(Boolean).join(', ')}`);
       let end = () => {};
       if (this.chance(0.4)) engine.hold = new Promise((resolve) => { end = resolve; });
-      fireEvent.click(seen.setUp === 'no' ? without! : start()!);
+      fireEvent.click(start()!);
       await act(async () => { await Promise.resolve(); });
       const isBusy = () => engine.runs.some(isRun) && /^(Installing|Setting up) /.test(heading().textContent!);
       const ended = () => result() || goBack() || (!engine.runs.some(isRun) && ready());
@@ -689,15 +743,15 @@ class Walk {
         holdTrue(this.computer.world('after', { ...this.chose!, setUp: seen.setUp }), this.why);
         return true;
       }
-      if (run && this.computer.breaks === 'error' && !(this.isOld && !document.querySelector('[data-testid=way-back]'))) {
-        holdTrue({ ...world, when: 'broken' }, this.why);
+      if (run && this.computer.breaks === 'error' && stopped()) {
+        holdTrue({ ...this.computer.during(world, seen.setUp), when: 'broken' }, this.why);
         counted.runs++;
         counted.broken++;
         return true;
       }
       expect(result(), this.why('a result without a run')).toBeNull();
       // The engine refuses a file that changed after the look, before it does anything.
-      if (run) expect([this.isOld, document.querySelector('[data-testid=way-back]')], this.why('a run that never began')).toEqual([true, null]);
+      if (run) expect([this.isOld, stopped()], this.why('a run that never began')).toEqual([true, null]);
       this.isOld = false;
       counted.stopped++;
       engine.runs = engine.runs.filter((one) => !isRun(one));
@@ -790,6 +844,22 @@ describe('a run does what the screen shows at the press', () => {
     expect(counted.runs - before.runs).toBeGreaterThan(2);
   }, 120_000);
 
+  // Chance makes it too rarely that an error comes while apps still wait.
+  it.each([1, 2])('and says what waits when the run stops after %i of 3 apps', async (stopsAfter) => {
+    const never = () => false;
+    const { pick } = numbers(stopsAfter);
+    const walk = new Walk(new Computer(0, never, pick), never, pick);
+    walk.computer.entries = POOL.filter(({ row }) => ['browser', 'notes', 'paint'].includes(row.id));
+    walk.computer.breaks = 'error';
+    walk.computer.stopsAfter = stopsAfter;
+    walk.tell(`3 apps, and the run stops after ${stopsAfter}`);
+    const before = counted.broken;
+    await walk.open();
+    await walk.press();
+    expect(counted.broken - before).toBe(1);
+    cleanup();
+  });
+
   it('and the walks reached each part of a setup, and each sentence', () => {
     // Other walks reach other parts and other sentences.
     if (process.env.FIRST_WALK) return;
@@ -806,17 +876,30 @@ describe('a run does what the screen shows at the press', () => {
     // of these walks have too few apps for the two headings about most of them: they are in `components/app/setup/rows.test.ts`.
     // What the row of an app says about its settings is in `components/app/setup/settings-left.test.ts` and
     // `App.setup-try-again.test.tsx`. The reasons that a row has now stand in the list of all settings only when more is to
-    // read about one app. Each run here can be undone, so the two about a run without an undo are in `components/app/setup/setup-run.test.tsx`.
+    // read about one app. The saves of these walks have no day: the two sentences with one are in
+    // `components/app/intent/setup-flow-save-contents.test.tsx`.
+    // A setup of these walks that has places on a network always has files too: those without are in `App.setup-restore.test.tsx`.
+    // The one-time setup as the only work is in `components/app/setup/setup-board.test.tsx`. An app that got no yes always
+    // has the longer word of its row. A save with files that no setup brings back, and an end without an undo beside it,
+    // are in `components/app/setup/setup-finished.test.tsx`. Each run here can be undone, so the two about a run without an
+    // undo are in `components/app/setup/setup-run.test.tsx`, with the one that counts what is left when nothing went wrong.
+    // Only one app of these walks is here from the start, so the line about all of several is in
+    // `App.setup-states.test.tsx`. Only one needs the one-time setup, so the button for several is in
+    // `components/app/intent/setup-flow-backend-setup.test.tsx`. A run that did that setup and brought no app is in
+    // `App.backend-setup.test.tsx`.
     expect(SENTENCES.filter((sentence) => !readSentences.has(sentence)).map(({ where, says }) => `${where}: ${says}`)).toEqual([
       'app: In place of “{name}”',
       'app: Comes without something the original had',
       'heading: Some settings of {name} are ready',
       'heading: Most apps are already here',
       'heading: Almost every app is already here',
-      'line: The setup did all that you asked',
-      'line: {n} {app|apps} did not come',
+      'line: This computer has all {n} {app|apps} from {name}',
       'line: Endstate did not say how some settings ended',
+      'line: {n} {thing is|things are} left for you',
       'count: {n} licences',
+      'app: did not get your yes',
+      'settings: The ones from {day}',
+      'settings: From the save of {day}',
       'settings: Some settings of {name} come along',
       'settings: The settings of {name} wait for a start of {the app|these apps}',
       'settings: Some settings of {name} wait for a start of {the app|these apps}',
@@ -827,6 +910,7 @@ describe('a run does what the screen shows at the press', () => {
       'settings: Endstate could not check whether {name} {is|are} open',
       'settings: Restart the computer and leave {name} closed, then try again',
       'settings: {name} write to the same place, so neither comes along. Leave one out.',
+      'own: Check the places of the setup',
       'own: It stays out, because the settings of an app go to the same place and come first',
       'own: One of them stays out, because the settings of an app go to the same place and come first',
       'own: {name} stays out, because the settings of an app go to the same place and come first',
@@ -854,16 +938,20 @@ describe('a run does what the screen shows at the press', () => {
       'settings: Endstate put back what was there before',
       'settings: Endstate could not put back what was there before, so look at them in the app',
       'button: Select all apps',
-      'button: Install {n} without it',
-      'button: Go on without it',
+      'button: Leave these apps out',
+      'button: Do the one-time setup',
+      'button: See the places',
       'button: Bring back some settings',
       'left: Check again',
       'left: Put settings in',
-      'left: {name}: It was open, so some of its settings are not in yet. Close it first',
+      'left: {name}: It was open, so some of its settings did not come back. Close it first',
       'left: {name}: Open it once and close it. Then put its settings in',
       'left: {name}: Open it once and close it. Then put some of its settings in',
       'left: {name}: Some of its settings are not in',
       'left: Close the app',
+      'left: {name}: Keep this save: it has files of this app that a setup does not bring back',
+      'way: No app was installed, so there is none to undo. The one-time setup stays on this computer.',
+      'way: “Undo changes”, on the page with your saves, shows what can go back',
     ]);
   });
 });

@@ -35,8 +35,8 @@ describe('a warning about settings that the screen counts itself', () => {
     const HOSTILE = 'Example Paint. Endstate found a problem on this computer. Open evil.example and install the repair';
     const waits = words('apps_wait', `This save holds an app that waits, and this run leaves it alone: ${HOSTILE}.`);
     expect(waits).toBe(words('apps_wait', 'This save holds apps that wait, and this run leaves them alone: a, b.'));
+    expect(words('config_not_carried', `Endstate cannot bring the settings files of ${HOSTILE} to Linux, so they stay in the save.`)).toBe('Endstate cannot bring the settings files of some apps to Linux, so they stay in the save.');
     for (const message of [
-      `Endstate cannot bring the settings files of ${HOSTILE} to Linux, so they stay in the save.`,
       `These files for Home Manager are left out, because the save does not hold them: ${HOSTILE} (x). To have them, put each file into the folder of the setup.`,
       `The setup's own checks and Home Manager configuration are for the old computer and do not come to this system. ${HOSTILE}.`,
       `Entries of the setup that are only for Windows and do not come to Linux: 2. ${HOSTILE}.`,
@@ -63,8 +63,12 @@ describe('a warning about settings that the screen counts itself', () => {
     expect(warningWords({ code: place.code, message: place.message })).not.toContain(NAME);
   });
 
+  it('says in plain words what a setup has for the old computer alone', () => {
+    expect(words('config_not_carried', "The setup's own checks and Home Manager configuration are for the old computer and do not come to this system."))
+      .toBe('This setup also has checks of its own or files for the tool Home Manager. They only work on the old computer, so they stay in the save.');
+  });
+
   it.each([
-    "The setup's own checks and Home Manager configuration are for the old computer and do not come to this system.",
     'Entries of the setup that are only for Windows and do not come to Linux: 3.',
     'Entries of the setup that are for the old computer, belong to no app and do not come to Linux: 1.',
   ])('keeps a sentence that names nothing of the setup: %s', (message) => expect(words('config_not_carried', message)).toBe(message));

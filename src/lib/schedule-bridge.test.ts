@@ -484,7 +484,7 @@ describe('driftStateFromStatus', () => {
     ).toEqual({ kind: 'drift', count: 2, checkedAt: '2026-07-10T09:00:00Z' });
   });
 
-  it('maps a hard error to failing (drift chip suppressed)', () => {
+  it('maps a hard error to failing, and not to drift', () => {
     expect(
       driftStateFromStatus({
         enabled: true,

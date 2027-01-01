@@ -111,6 +111,9 @@
  "capture_app_unreadable": [
   "= message"
  ],
+ "capture_cask_unreadable": [
+  "= message"
+ ],
  "capture_source_unavailable": [
   "= message"
  ],
@@ -310,6 +313,7 @@
   "= item.Message",
   "= message",
   "= msg",
+  "= res.Err.Error()",
   "Chocolatey reported no error, and the package is not there",
   "Home-manager configuration activation failed",
   "brew did not exit normally: %v",
@@ -433,6 +437,7 @@
   "= \"The source no longer has this version of \" + a.title() + \". Look for updates again.\" + stays"
  ],
  "not_readable": [],
+ "not_started": [],
  "not_supported": [],
  "older_save": [],
  "only_another_folder_fits": [

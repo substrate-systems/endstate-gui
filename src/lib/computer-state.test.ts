@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { computerState, fileIsSaved, whileComputerChanges, whileWorkChanges } from './computer-state';
+import { computerState, fileIsSaved, isAtWork, whileComputerChanges, whileWorkChanges } from './computer-state';
 
 describe('the state of the computer', () => {
   // A look at something new forgets how the last command ended.
@@ -73,7 +73,17 @@ describe('the state of the computer', () => {
     expect(computerState().saved).toBeNull();
   });
 
-  it.each<[string, string[]]>([['scan', []], ['updates', []], ['verify', []], ['schedule', ['status']], ['apply', ['--dry-run']], ['install-updates', ['--from', 'x', '--dry-run']],
+  it.each([['backup', ['push']], ['backup', ['pull']], ['backup', ['logout']], ['account', ['delete']]])('is at work during %s %j, and knows nothing new of this computer', async (command, args) => {
+    const before = computerState();
+    await expect(whileComputerChanges(command, args, async () => {
+      expect(isAtWork()).toBe(true);
+      throw new Error('stopped');
+    })).rejects.toThrow('stopped');
+    expect(isAtWork()).toBe(false);
+    expect(computerState()).toEqual({ ...before, begun: before.begun + 1 });
+  });
+
+  it.each<[string, string[]]>([['scan', []], ['backup', ['list']], ['backup', ['status']], ['updates', []], ['verify', []], ['schedule', ['status']], ['apply', ['--dry-run']], ['install-updates', ['--from', 'x', '--dry-run']],
     // The automatic save adds to the newest save, and the look compares with the last one that the person answered.
     ['saves', ['list']], ['saves', ['refresh']], ['saves', ['undo', '--id', 'a', '--dry-run']]])(
     'stays the same for %s %j', async (command, args) => {

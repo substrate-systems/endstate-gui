@@ -16,6 +16,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderWithProviders, screen, waitFor } from '@/test/test-utils';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '@/components/ui/toast';
+import { isPageHeld } from '@/lib/page-hold';
 import { RecoveryKeyDialog } from './recovery-key-dialog';
 
 const TWENTY_FOUR_WORDS = Array.from({ length: 24 }, (_, i) => `word${i + 1}`).join(' ');
@@ -138,8 +139,10 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
   it('names its own copy of the key when it cannot delete it', async () => {
     invokeMock.mockImplementation((cmd: string) => cmd === 'read_text_file' ? Promise.resolve(TWENTY_FOUR_WORDS)
       : cmd === 'delete_file_silent' ? Promise.reject(new Error('in use')) : Promise.resolve());
-    const onContinue = vi.fn();
+    // The page is held until now, and free when the next one comes.
+    const onContinue = vi.fn(() => expect(isPageHeld()).toBe(false));
     renderWithProviders(<ToastProvider><RecoveryKeyDialog open recoveryKeySavedTo="/cache/recovery-1.txt" email="user@example.com" onContinue={onContinue} /></ToastProvider>);
+    expect(isPageHeld()).toBe(true);
     await screen.findByTestId('recovery-key-grid');
     await userEvent.click(screen.getByTestId('save-method-copy'));
     await userEvent.click(screen.getByTestId('save-method-save-to-file'));
@@ -201,7 +204,7 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
     const pdfButton = screen.getByTestId('save-method-save-as-pdf');
     await userEvent.click(fileButton);
 
-    expect(fileButton).toHaveTextContent('Opening...');
+    expect(fileButton).toHaveAttribute('aria-busy', 'true');
     expect(fileButton).toBeDisabled();
     expect(pdfButton).toBeDisabled();
 
@@ -209,7 +212,7 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
     expect(saveDialogMock).toHaveBeenCalledTimes(1);
 
     finishDialog(null);
-    await waitFor(() => expect(fileButton).toHaveTextContent('Save to file'));
+    await waitFor(() => expect(fileButton).not.toHaveAttribute('aria-busy'));
     expect(fileButton).toBeEnabled();
     expect(pdfButton).toBeEnabled();
   });

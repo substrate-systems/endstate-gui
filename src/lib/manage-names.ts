@@ -5,7 +5,8 @@ import { shortName } from './setup-text';
 
 export const DAILY_CHECK = 'Daily check';
 export const DAILY_CHECK_SWITCH = 'Check once a day';
-export const SAVE_CHANGES_SWITCH = 'Save what changed';
+/** The switch that lets the daily check add to the save. It has one name on each screen, and `keepsWhat` says what it does. */
+export const KEEP_SAVE_SWITCH = 'Keep it up to date';
 
 export const BY_HAND = 'By hand';
 export const BY_HAND_GROUP = 'You update these by hand';

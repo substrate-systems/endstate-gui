@@ -8,6 +8,7 @@ import { NO_CHOICES, type SetupChoices } from '@/lib/setup-choices';
 import type { ApplyAction } from '@/types';
 import { appRows, setupIn } from './app-rows';
 import { asLeftOut, heldFile, isToldAsLoss, lostSettings, progressRows, resultRows, stayedOut, settingsNews, stayedOutList, stayedOutText, versionNews } from './run-rows';
+import { besideRun } from './setup-work';
 import { withFileEnds } from '@/lib/plain-files';
 import { LEFT, resultHeadingOf } from './rows';
 import { isLeftByRun, wayBack } from './way-back';
@@ -30,7 +31,7 @@ describe('the apps of a run', () => {
     const { rows } = before();
     expect(progressRows(rows, []).map(({ key, state }) => [key, state])).toEqual([['notes', 'waiting'], ['mail', 'waiting']]);
     const now = progressRows(rows, [event('notes', 'installed'), event('mail', 'installing')]);
-    expect(now).toMatchObject([{ key: 'notes', state: 'done', word: 'Installed' }, { key: 'mail', state: 'busy', word: 'Installing from Winget' }]);
+    expect(now).toMatchObject([{ key: 'notes', state: 'done', word: 'Installed' }, { key: 'mail', state: 'busy', word: 'Installing from Winget. Windows may ask for your yes' }]);
     expect(progressRows(rows, [event('mail', 'failed', { secondary: 'The download stopped' })])[1]).toMatchObject({ state: 'failed', word: 'The download stopped' });
     expect(progressRows(rows, [event('mail', 'skipped', { app: 'mail' })])[1].state).toBe('skipped');
   });
@@ -40,6 +41,37 @@ describe('the apps of a run', () => {
     const passed = event('memo', 'skipped', { app: 'memo', reason: 'duplicate_package' });
     expect(progressRows(rows, [passed]).map(({ key, state }) => [key, state])).toEqual([['notes', 'waiting']]);
     expect(progressRows(rows, [event('notes', 'installed'), passed]).map(({ key, state }) => [key, state])).toEqual([['notes', 'done']]);
+  });
+});
+
+describe('the icon of an app that comes in place of another one', () => {
+  const png = (letter: string) => `data:image/png;base64,iVBORw0KGgo${letter}`;
+  const [OLD, OWN] = [png('A'), png('B')];
+  const chosen = (id: string, own?: string) => app(id, {
+    ref: `Example.new-${id}`, name: `New ${id}`, icon: OLD,
+    mapping: { sourceId: `winget:Example.${id}`, class: 'equivalent', outcome: 'stand_in', alternative: 'other', suggestions: [{ id: 'other', name: `New ${id}`, icon: own }] },
+  } as object);
+  const setup = { apps: [app('mail', { icon: OLD } as object), chosen('paint', OWN), chosen('sound'), { ...chosen('draw', OWN), status: 'present' }] } as FakeSetup;
+  const matches = Object.fromEntries(['paint', 'sound', 'draw'].map((id) => [`winget:Example.${id}`, { alternative: 'other' }]));
+  const { answer } = fakeLook(setup);
+  const screen = setupScreen({ answer }, NO_CHOICES);
+  const rows = appRows({ screen, setup: 'none', answer, matches, system: 'Linux', restores: true });
+  const icons = (list: ReadonlyArray<{ name: string; icon?: string }>) => Object.fromEntries(list.map(({ name, icon }) => [name, icon]));
+
+  it('is the one of the saved app before a run, and its own from the start on, where Endstate knows it', () => {
+    expect(icons(rows)).toEqual({ Mail: OLD, 'New paint': OLD, 'New sound': OLD, 'New draw': OLD });
+    expect(icons(progressRows(rows, []))).toEqual({ Mail: OLD, 'New paint': OWN, 'New sound': OLD });
+    expect(besideRun(rows[3])).toMatchObject({ name: 'New draw', icon: OWN });
+  });
+
+  it('stays its own in the result, also when it failed or nobody knows how it ended', () => {
+    const after = (actions: ApplyAction[]) => resultRows(rows, answer, { actions }, 'Linux');
+    const done = { Mail: OLD, 'New paint': OWN, 'New sound': OLD, 'New draw': OWN };
+    expect(icons(after(setup.apps.map((one) => ({ ...one, status: 'installed' }))))).toEqual(done);
+    expect(icons(after(setup.apps.map((one) => ({ ...one, status: 'failed', reason: 'install_failed' }))))).toEqual(done);
+    expect(icons(after([]))).toEqual(done);
+    // The history must not learn the icon of the old app for the new one.
+    expect(after(setup.apps.map((one) => ({ ...one, status: 'installed' }))).filter(({ hasOldIcon }) => hasOldIcon).map(({ name }) => name)).toEqual(['New sound']);
   });
 });
 
@@ -84,7 +116,7 @@ describe('the apps after a run', () => {
 
   it('did not get the yes of the person, for each code of the engine, and are not called failed', () => {
     const ends = [{ status: 'failed', reason: 'cancelled_by_user', message: 'You closed the question of Windows.' }, { status: 'skipped', reason: 'user_denied' }];
-    for (const end of ends) expect(after([app('notes', { status: 'installed' }), app('mail', end)])[1]).toMatchObject({ group: 'noyes', word: undefined });
+    for (const end of ends) expect(after([app('notes', { status: 'installed' }), app('mail', end)])[1]).toMatchObject({ group: 'noyes', word: 'It did not get your yes' });
   });
 
   it('need a restart when the engine says so, and are then not installed like the others', () => {

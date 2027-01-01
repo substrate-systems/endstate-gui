@@ -84,7 +84,7 @@ export function card(name: string, press?: 'settings'): Card {
     facts: Object.fromEntries(all('dt', dialog).map((term) => [textOf(term), textOf(term.nextElementSibling)])),
     app: app && app.getAttribute('aria-checked') === 'true',
     settings: settings && (settings.dataset.some ? 'some' : settings.getAttribute('aria-checked') === 'true'),
-    amount: settings && nameOf(settings).replace(/^Save its settings/, ''),
+    amount: settings && textOf(settings.closest('label')).replace(/^Save its settings/, ''),
     shared: all('span', dialog).map(textOf).find((text) => /^(Some are s|S)hared with/.test(text)),
     text: textOf(dialog),
   };
@@ -93,11 +93,15 @@ export function card(name: string, press?: 'settings'): Card {
   return read;
 }
 
+/** "Example A, Example B and 28 more": the full line stands behind the button with the notes. */
+const isBrief = (text: string) => / and \d+ more\b/.test(text);
+
 /** What the button of each line says, by the text of the line. Without a button: empty. */
 export function lineButtons(): Record<string, string> {
   const more = button(/^\d+ notes?$/);
   if (more) fireEvent.click(more);
-  const read = Object.fromEntries(all('[role=note]').map((one) => [textOf(one.querySelector('span')), all<HTMLElement>('button', one).map(nameOf).join()]));
+  // The dialog comes last on the page, and its lines have the names and the buttons in full.
+  const read = Object.fromEntries(all('[role=note]').filter((one) => !isBrief(textOf(one.querySelector('span')))).map((one) => [textOf(one.querySelector('span')), all<HTMLElement>('button', one).map(nameOf).join()]));
   const dialog = document.querySelector('[role=dialog]');
   if (dialog) fireEvent.keyDown(dialog, { key: 'Escape' });
   return read;
@@ -112,7 +116,8 @@ export function lines(): string[] {
   const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
   const folded = [...all('[role=note]', dialog).map((one) => textOf(one.querySelector('span'))), ...all('li', dialog).map(textOf)];
   fireEvent.keyDown(dialog, { key: 'Escape' });
-  return [...shown, ...folded];
+  // The first line can stand behind the button a second time, with all of its names or with its own button.
+  return [...shown.filter((one) => !folded.includes(one) && !isBrief(one)), ...folded];
 }
 
 /** Presses the button of a line, also behind the button with the notes. The text of that line, or undefined without one. */
@@ -153,17 +158,32 @@ export interface Receipt {
 
 export function receipt(): Receipt {
   const root = document.querySelector<HTMLElement>('[data-testid=save-receipt]')!;
-  const [absent, still] = ['Not in this file', 'Left out, and still in the file'].map((label) => root.querySelector(`section[aria-label="${label}"]`));
-  const losses = (from: Element | null, isIn = (_: string) => true) => Object.fromEntries((from ? all('dt', from) : []).filter((term) => isIn(textOf(term.closest('details')?.querySelector('summary')))).map((term) => [textOf(term).replace(/: $/, ''), textOf(term.nextElementSibling)]));
-  // An app that can bring its settings the next time stands under the file, and in no list.
-  const again = Object.fromEntries(all('ul[aria-label="Apps without all of their settings"] li', root).map((one) => { const [name, why] = all('p', one).map(textOf); return [name, why]; }));
-  const isFound = (title: string) => /that Endstate found before/.test(title);
-  const under = (title: RegExp) => all('details', root).filter((one) => title.test(textOf(one.querySelector('summary')))).flatMap((one) => all('li', one).map(textOf));
+  const text = textOf(root);
+  const [lacks, still] = ['What this save may lack', 'Left out, and still in the file'].map((label) => root.querySelector(`section[aria-label="${label}"]`));
+  const isFound = (term: Element) => /that Endstate found before/.test(textOf(term.closest('details')?.querySelector('summary')));
+  const losses = (from: ParentNode | null, isIn = (_: Element) => true) => Object.fromEntries((from ? all('dt', from) : []).filter(isIn).map((term) => [textOf(term).replace(/: $/, ''), textOf(term.nextElementSibling)]));
+  // An app that can bring its settings the next time stands under the file, or behind the button for more of them, and in no list.
+  const rowsOf = (from: ParentNode) => Object.fromEntries(all('li[data-row]', from).map((one) => { const name = one.querySelector(':scope > span.min-w-0')!; return [textOf(name.firstChild as Element), textOf(name.querySelector('span'))]; }));
+  /** What the card behind a button holds. */
+  const behind = <T>(name: RegExp, read: (dialog: ParentNode) => T, without: T): T => {
+    const press = button(name, root);
+    if (!press) return without;
+    fireEvent.click(press);
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
+    const said = read(dialog);
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    return said;
+  };
+  const again = { ...rowsOf(root), ...behind(/^Show \d+ more for you$/, rowsOf, {}) };
+  const elsewhere = behind(/^What else\?$/, (dialog) => {
+    const under = (title: RegExp) => all('details', dialog).filter((one) => title.test(textOf(one.querySelector('summary')))).flatMap((one) => all('li', one).map(textOf));
+    return { leftOut: under(/^You left out/), notes: under(/notes? about this save/), text: textOf(dialog as Element) };
+  }, { leftOut: [] as string[], notes: [] as string[], text: '' });
   return {
     title: textOf(root.querySelector('h1')), contents: textOf(root.querySelector('[data-testid=save-receipt-contents]')),
     hasTick: root.querySelector('[data-testid=save-whole]') !== null,
     unknown: all('[data-testid=save-unread] > div:first-child > *', root).map(textOf),
-    gone: losses(absent, isFound), missing: { ...losses(absent, (title) => !isFound(title)), ...again }, leftOut: under(/^You left out/), stillIn: losses(still), notes: under(/notes? about this save/), text: textOf(root),
+    gone: losses(lacks, isFound), missing: { ...losses(lacks, (term) => !isFound(term)), ...again }, leftOut: elsewhere.leftOut, stillIn: losses(still), notes: elsewhere.notes, text: text + elsewhere.text,
   };
 }
 
@@ -182,11 +202,11 @@ export async function backToTiles() {
 }
 
 /** The look is over: the board is there, or the screen that says why there is none. */
-export const settled = () => until(() => button('Save') ?? button('Try again') ?? (textOf(document.querySelector('h1')) === 'Nothing to save yet' && button('Look again')));
+export const settled = () => until(() => !/^(Finding your apps|Looking at this computer)$/.test(textOf(document.querySelector('h1'))) && (button('Save') ?? button('Try again') ?? button('Look again')));
 
 /** Presses "Look again" and waits for the new look. */
 export async function lookAgain() {
-  const press = (button('Look again') ?? button('Try again'))!;
+  const press = (button('Look again') ?? button(/^Try again/))!;
   fireEvent.click(press);
   await until(() => !press.isConnected);
   await settled();

@@ -22,7 +22,7 @@ import { forceAdvancedMode } from './helpers/ui-mode';
  * Pattern for future backup specs:
  *  - per-test config on `window.__test_backupConfig` (status, subscribe
  *    response, optional delay) — the mock dispatches from it.
- *  - sidebar is hidden on intent pages (landing/save/setup); navigate via the
+ *  - no button on the first screen leads to this page; navigate via the
  *    command palette (`Ctrl+K → "Go to Backup"`), matching
  *    `reports-log-visibility.spec.ts`.
  *  - `open_external` targets are captured into `window.__test_externalOpenCalls`
@@ -232,7 +232,6 @@ async function installBackupMock(page: Page, config: BackupConfig) {
 
 /**
  * Navigate from the landing page to the Backup pane via the command palette.
- * The sidebar is hidden on intent pages.
  */
 async function navigateToBackup(page: Page) {
   await page.keyboard.press('Control+k');
@@ -337,6 +336,7 @@ test.describe('Hosted Backup — Subscribe / Renew checkout wiring', () => {
     await expect(page.getByTestId('reauth-dialog')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('backup-pane')).toBeVisible();
     await expect(page.getByTestId('backup-pane-signed-out')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /^Sign in to/ })).toHaveCount(0);
 
     const opened = await page.evaluate(() => (window as any).__test_externalOpenCalls);
     expect(opened).toHaveLength(0);

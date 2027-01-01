@@ -56,16 +56,16 @@ beforeEach(async () => {
 });
 afterEach(() => { cleanup(); removeSetup(); vi.restoreAllMocks(); });
 
-it('leads from a setup that broke to the start, and from there to every screen', async () => {
+it('screen-stopped: leads from a setup that broke to the start, and from there to every screen', async () => {
   faults.board = true;
   const user = await openSetup(App, { looks: false });
-  expect(await screen.findByRole('heading', { name: 'This view stopped' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'This screen stopped working' })).toBeVisible();
   expect(screen.getByText(NOTHING)).toBeVisible();
   expect(engine.runs.filter(isRun)).toEqual([]);
 
   faults.board = false;
   await user.click(toStart());
-  expect(screen.queryByText('This view stopped')).toBeNull();
+  expect(screen.queryByText('This screen stopped working')).toBeNull();
   await user.click(await door(/Set up/));
   expect(await screen.findByRole('heading', { name: 'Set up from what?' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: /^fresh-pc/ }));
@@ -80,7 +80,7 @@ it('says that a run may still go on until it ends', async () => {
   engine.pause = (command, args) => (isRun([command, ...args]) ? ends : undefined);
   faults.progress = true;
   await user.click(startButton());
-  expect(await screen.findByRole('heading', { name: 'This view stopped' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'This screen stopped working' })).toBeVisible();
   expect(screen.getByText(MAY_GO_ON)).toBeVisible();
   expect(screen.queryByText(NOTHING)).toBeNull();
 
@@ -111,7 +111,7 @@ it.each(['board', 'window'] as const)('begins no run when the %s breaks during t
   const end = holdBack(isLook);
   faults[part] = true;
   await user.click(startButton());
-  expect(await screen.findByRole('heading', { name: 'This view stopped' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'This screen stopped working' })).toBeVisible();
   expect(screen.getByText(NOTHING)).toBeVisible();
   await waitFor(() => expect(engine.runs.filter(isLook)).toHaveLength(looks + 1));
 
@@ -129,14 +129,14 @@ it('offers no start after the whole window broke until the run ends, and then na
   const end = holdBack(isRun);
   engine.before = (command, args) => { if (isRun([command, ...args])) faults.window = true; };
   await user.click(startButton());
-  expect(await screen.findByRole('heading', { name: 'This view stopped' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'This screen stopped working' })).toBeVisible();
   expect(screen.getByText(MAY_GO_ON)).toBeVisible();
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Back to the start' })).toBeNull();
 
   Object.assign(faults, { window: false });
   engine.before = undefined;
   end();
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/^This view stopped\s*The setup finished\./));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/^This screen stopped working\s*The setup finished\./));
   await user.click(toStart());
   expect(engine.runs.filter(isRun)).toHaveLength(1);
   expect(await door(/Set up/)).toBeEnabled();

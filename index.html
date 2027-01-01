@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- The background is `--background` before the styles are there, and the window has it too. It is an attribute, because the
+<!-- The background is `--background` before the styles are there. The window has the dark one. It is an attribute, because the
      developer server would have to process a style element, and that fails while it starts again. -->
-<html lang="en" style="background: hsl(20 3% 6%)">
+<html lang="en" style="color-scheme: light dark; background: hsl(20 3% 6%); background: light-dark(hsl(0 0% 100%), hsl(20 3% 6%))">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

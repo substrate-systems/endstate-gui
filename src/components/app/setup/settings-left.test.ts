@@ -10,7 +10,7 @@ const ownOf = (more: Partial<StayedOut>, rows = [row('reader', 'Reader')]) => se
 describe('the settings that are left after a run', () => {
   it('says what to do, and calls only a failure or an open app something to change', () => {
     expect(ownOf({ waits: 'start' })).toMatchObject({ says: 'Open it once and close it. Then put its settings in', warns: false, press: 'Put settings in' });
-    expect(ownOf({ waits: 'close' })).toMatchObject({ says: 'It was open, so its settings are not in yet. Close it first', warns: true, press: 'Try again' });
+    expect(ownOf({ waits: 'close' })).toMatchObject({ says: 'It was open, so its settings did not come back. Close it first', warns: true, press: 'Try again' });
     expect(ownOf({ waits: 'start', isPart: true }).says).toBe('Open it once and close it. Then put some of its settings in');
   });
 

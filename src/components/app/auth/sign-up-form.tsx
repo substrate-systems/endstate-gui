@@ -15,13 +15,12 @@
 
 import { FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { backupSignup, backupClaim, BackupCommandError } from '@/lib/backup-bridge';
 import type { BackupSignupData } from '@/types';
 import type { AppSettings } from '@/settings';
 import { invoke } from '@/lib/tauri-bridge';
-import { CheckCircle2, Loader2 } from 'lucide-react';
 import { friendlyAuthError, type FriendlyAuthError } from './auth-errors';
+import { Field, FORM, OtherWay, Problem, QuietWay, SubmitButton } from './form-parts';
 import type { AuthTab } from './use-auth-state';
 import { joinLocalPath } from '@/lib/local-path';
 
@@ -100,13 +99,13 @@ export function SignUpForm({
   // Inline validation messages — only shown after the user has typed
   let inlineError: string | null = null;
   if (claimMode && effectiveClaimCode.length > 0 && !claimValid)
-    inlineError = 'Enter a valid claim code.';
+    inlineError = 'This is not a whole purchase code yet';
   else if (!claimMode && email.length > 0 && !emailValid)
-    inlineError = 'Enter a valid email address.';
+    inlineError = 'This is not an email address yet';
   else if (passphrase.length > 0 && !passphraseLongEnough)
-    inlineError = `Password must be at least ${MIN_PASSPHRASE_LENGTH} characters.`;
+    inlineError = `The password needs at least ${MIN_PASSPHRASE_LENGTH} characters`;
   else if (confirm.length > 0 && !passphrasesMatch)
-    inlineError = 'Passwords do not match.';
+    inlineError = 'The two passwords are not the same';
 
   const toggleClaimMode = (next: boolean) => {
     setLocalClaimMode(next);
@@ -145,139 +144,30 @@ export function SignUpForm({
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="flex flex-col gap-4"
-      aria-label={claimMode ? 'Finish account setup' : 'Sign up'}
-    >
-      {claimMode ? (
-        <div className="flex flex-col gap-1.5">
-          {showPrefilledClaim ? (
-            <div className="flex items-start gap-2 rounded-md border border-success/30 bg-success/10 p-3">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-              <div>
-                <p className="text-sm font-medium">Your purchase link is ready.</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Choose a password to finish setting up your account.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <label className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium">Purchase code</span>
-              <Input
-                type="text"
-                autoComplete="off"
-                spellCheck={false}
-                value={effectiveClaimCode}
-                onChange={(e) => {
-                  setClaimCode(e.target.value);
-                  onClaimTokenChange?.(e.target.value);
-                }}
-                placeholder="Paste the code from your Endstate email"
-                required
-              />
-            </label>
-          )}
-          <span className="text-xs text-muted-foreground">
-            We&apos;ll use the email on file from your purchase.
-          </span>
-        </div>
+    <form onSubmit={handleSubmit} className={FORM} aria-label={claimMode ? 'Finish your account' : 'Make an account'}>
+      {!claimMode ? (
+        <Field label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+      ) : showPrefilledClaim ? (
+        <p className="text-[14px] leading-snug">Your purchase link is ready. The account gets the email address of your purchase</p>
       ) : (
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Email</span>
-          <Input
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            required
-          />
-        </label>
-      )}
-      <div className="flex flex-col gap-1.5">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Password</span>
-          <Input
-            type="password"
-            autoComplete="new-password"
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-            required
-          />
-        </label>
-        <span className="text-xs text-muted-foreground">
-          At least {MIN_PASSPHRASE_LENGTH} characters. Choose something you can remember.
-        </span>
-      </div>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Confirm password</span>
-        <Input
-          type="password"
-          autoComplete="new-password"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          required
+        <Field
+          label="Purchase code" note="From the email of Endstate. The account gets the email address of your purchase"
+          type="text" autoComplete="off" spellCheck={false} value={effectiveClaimCode} required
+          onChange={(e) => { setClaimCode(e.target.value); onClaimTokenChange?.(e.target.value); }}
         />
-      </label>
-      {(inlineError || authError) && (
-        <div
-          role="alert"
-          className="rounded-md border border-danger/30 bg-danger/10 p-3 text-sm text-danger-foreground"
-          data-testid="sign-up-error"
-        >
-          <p className="font-medium">{authError?.message ?? inlineError}</p>
-          {authError?.remediation && (
-            <p className="mt-1 text-xs text-muted-foreground">{authError.remediation}</p>
-          )}
-          {authError?.cta && (
-            <Button
-              type="button"
-              variant="link"
-              size="inline"
-              onClick={() => onSwitchTab(authError.cta!.tab)}
-              className="mt-2 text-xs font-medium"
-            >
-              {authError.cta.label} →
-            </Button>
-          )}
-        </div>
       )}
-      <Button type="submit" disabled={!canSubmit} className="w-full">
-        {busy ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            {claimMode ? 'Finishing setup' : 'Creating account'}
-          </>
-        ) : claimMode ? (
-          'Finish setup'
-        ) : (
-          'Create account'
-        )}
-      </Button>
-      <div className="flex flex-col items-center gap-2 text-xs text-muted-foreground">
-        <Button
-          type="button"
-          variant="link"
-          size="inline"
-          onClick={() => toggleClaimMode(!claimMode)}
-          className="text-xs"
-        >
-          {claimMode
-            ? 'Use regular sign-up instead'
-            : 'Use purchase code'}
-        </Button>
-        <Button
-          type="button"
-          variant="link"
-          size="inline"
-          onClick={() => onSwitchTab('sign-in')}
-          className="text-xs"
-        >
-          Already have an account? Sign in
-        </Button>
-      </div>
+      <Field label="Password" note={`At least ${MIN_PASSPHRASE_LENGTH} characters`} type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} required />
+      <Field label="Password again" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+      {(inlineError || authError) && (
+        <Problem text={(authError?.message ?? inlineError)!} more={authError?.remediation} data-testid="sign-up-error">
+          {authError?.cta && (
+            <Button type="button" variant="link" size="inline" onClick={() => onSwitchTab(authError.cta!.tab)} className="mt-1 text-foreground">{authError.cta.label}</Button>
+          )}
+        </Problem>
+      )}
+      <SubmitButton working={busy} disabled={!canSubmit}>{claimMode ? 'Finish your account' : 'Make an account'}</SubmitButton>
+      <OtherWay onClick={() => onSwitchTab('sign-in')}>I have an account</OtherWay>
+      <QuietWay onClick={() => toggleClaimMode(!claimMode)}>{claimMode ? 'I have no purchase code' : 'I have a purchase code'}</QuietWay>
     </form>
   );
 }

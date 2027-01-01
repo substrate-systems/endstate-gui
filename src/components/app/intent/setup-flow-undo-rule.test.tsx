@@ -76,6 +76,8 @@ async function setUp(runs: Run[], { windows = false, before = [] as UndoRun[], o
   /></HostOsContext.Provider>;
   const view = renderWithProviders(flow());
   await openSetup('one');
+  // The yes to the one-time setup is a press of its own. Without it, Install leaves Player out.
+  if (!start && isFirst('waits')) await press('Set it up');
   await (start ? press(start) : install());
   /** The undo of the command palette, which is there on every screen. */
   return { engine, onUndoComplete, undoFromPalette: () => view.rerender(flow({ pendingUndo: true })) };
@@ -141,7 +143,6 @@ describe('a result after an undo that started, whatever came of it', () => {
     await press(way);
     await isResult('Undo changes');
     expect(since()).toBe(UNDONE);
-    expect(document.body.textContent).not.toContain('You can undo this at any time');
   };
   const REFUSED = { code: 'INTERNAL_ERROR', message: 'Endstate did nothing, because its folder is read-only.' };
   const EDITED: Run = { apps: { Reader: 'installed', Player: 'installed' }, holds: { preferences: true, preferenceEdited: true } };
@@ -154,7 +155,6 @@ describe('a result after an undo that started, whatever came of it', () => {
   ])('says that it may no longer be true, and leads to “Undo changes”: %s', async (_, run, fails, end) => {
     const { engine } = await setUp([run]);
     await isResult('Undo');
-    expect(document.body.textContent).toContain('You can undo this at any time');
     await press('Undo');
     Object.assign(engine.fails, fails);
     await press(/^Undo (this setup|\d apps?)$/);
@@ -170,7 +170,7 @@ describe('a result after an undo that started, whatever came of it', () => {
     const { engine, onUndoComplete } = await setUp([{ ...BOTH, holds: { files: [FILE] } }], { windows: true });
     await press('Undo the settings');
     Object.assign(engine.fails, fails);
-    await press('Undo 1 setting');
+    await press('Undo the settings');
     await waitFor(() => expect(title()).toBe('Undo ran into a problem'));
     expect(onUndoComplete).not.toHaveBeenCalled();
     await isMarkedAfter('Leave it');
@@ -191,7 +191,8 @@ describe('a result after an undo that started, whatever came of it', () => {
 describe('a new run or a new look, which covers a result', () => {
   const ONE_WAITS: Run = { apps: { Reader: 'installed', Player: 'waits' } };
   const SET_UP: Run = { apps: { Player: 'installed' } };
-  const DECLINE = 'Install 1 without a password';
+  /** The question about the one-time setup stays open, so this run does not do it. */
+  const DECLINE = 'Install 1 app';
 
   it.each<[string, Run, string | undefined, string]>([
     ['“Set up and install”', ONE_WAITS, DECLINE, 'Set up and install'],
@@ -254,8 +255,7 @@ describe('a new run or a new look, which covers a result', () => {
     await setUp([ONE_WAITS, { ...SET_UP, isLost: true }, { ...SET_UP, isPreview: true }], { start: DECLINE });
     await press('Set up and install');
     await press('Back to your choices');
-    await press(/^Set up and install/);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Set up and install/ })).toBeNull());
+    await userEvent.click(await startButton());
     await isResult(null);
     expect(since()).toBeNull();
     await back();
@@ -315,7 +315,8 @@ describe('what the engine says in its field `warning`', () => {
 describe('a run with the one-time setup of a package manager', () => {
   const STAYS = 'What the one-time setup put on this computer stays';
   const ONE_WAITS: Run = { apps: { Reader: 'installed', Player: 'waits' } };
-  const DECLINE = 'Install 1 without a password';
+  /** The question about the setup stays open, so this run does not do it. */
+  const DECLINE = 'Install 1 app';
 
   it.each<[string, string | undefined, string | undefined, number]>([
     ['ran', undefined, undefined, 1],
@@ -352,7 +353,6 @@ describe('a result with more than one run', () => {
     await isResult('Undo');
     await tryPlayerAgain();
     await isResult('Undo changes');
-    expect(document.body.textContent).not.toContain('You can undo this at any time');
     await press('Undo changes');
     await screen.findByRole('button', { name: 'Undo 1 app' });
     // It goes by the history of the engine, and by no order that this app remembers.
@@ -415,7 +415,9 @@ describe('a run whose answer was lost', () => {
     await startButton();
     await install();
     await waitFor(() => expect(title()).toBe('The setup did not finish'));
-    expect(screen.getByTestId('way-back')).toHaveTextContent('“Undo changes”, on the page with your saves, shows what can go back');
+    await press('See what happened');
+    expect(screen.getByTestId('way-back')).toHaveTextContent('A part of it may be done. “Undo changes” shows what can go back');
+    await userEvent.keyboard('{Escape}');
     await press('Back to your choices');
     await startButton();
     await back();
@@ -448,7 +450,7 @@ describe('Windows, where no undo takes an app back', () => {
   it('has no undo after a setup of apps only, and the page for it says what it cannot do', async () => {
     const { engine } = await setUp([BOTH], { windows: true });
     await isResult(null);
-    expect(screen.getByTestId('way-back')).toHaveTextContent('There is no undo for this. The apps stay, and you can remove them in the Windows settings');
+    expect(screen.getByTestId('way-back')).toHaveTextContent('The apps stay, and you can remove them in the Windows settings');
     await back();
     await press('Undo changes');
     await waitFor(() => expect(title()).toBe('Nothing to undo'));
@@ -461,7 +463,7 @@ describe('Windows, where no undo takes an app back', () => {
     const { engine, onUndoComplete } = await setUp([{ ...BOTH, holds: { files: [FILE] } }], { windows: true });
     await isResult('Undo the settings');
     await press('Undo the settings');
-    await press('Undo 1 setting');
+    await press('Undo the settings');
     await waitFor(() => expect(title()).toBe('The settings are back'));
     expect(screen.getByText('This undo does not cover apps or app preferences. To remove an app, use Windows Settings.')).toBeVisible();
     expect(onUndoComplete).toHaveBeenCalledOnce();

@@ -164,7 +164,7 @@ async function runPreviewWithSynthesizedSettingsRow<T>(
 type User = ReturnType<typeof userEvent.setup>;
 const SAVE_COPY = 'C:\\test\\profiles\\.endstate-import-1-0.endstate';
 const STORED_SAVE = 'C:\\test\\profiles\\capture_1.endstate';
-const A2 = 'Endstate does not look for commands in the settings of a save. Use a save only from someone you trust.';
+const A2 = 'Endstate does not look for commands in the settings of a save. Use a save only from someone you trust';
 /** The native commands of an import that the app has called, in their order. */
 const importCommands = () => vi.mocked((window as unknown as { __TAURI__: { core: { invoke: (command: string) => unknown } } }).__TAURI__.core.invoke).mock.calls
   .map(([command]) => command).filter((command) => /^(stage_save|keep_staged|discard_staged|import_|extract_zip|create_directory$|ensure_dir$)/.test(command));
@@ -180,11 +180,9 @@ async function dropSaveFile(path = 'C:\\Downloads\\capture.endstate') {
 }
 
 const openSave = async (user: User) => user.click(within(await screen.findByTestId('profile-card-existing-profile')).getAllByRole('button')[0]);
-/** What else a person can do with a save is behind "About this save", when it is open. */
+/** What else a person can do with a save is on its card, which opens from its row. */
 async function askToDelete(user: User) {
-  await openSave(user);
-  await user.click(await screen.findByRole('button', { name: 'About this save' }));
-  // What the look asked for is not what the deletion does.
+  await user.click(within(await screen.findByTestId('profile-card-existing-profile')).getByRole('button', { name: 'About existing-profile' }));
   choiceWrites = [];
   await user.click(await screen.findByRole('button', { name: 'Delete it' }));
 }
@@ -401,8 +399,6 @@ describe('App native profile drag ownership', () => {
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
 
     expect(await screen.findByText(`Couldn't delete “existing-profile”: ${deleteRefusal}`)).toBeInTheDocument();
-    // The save is still open, and in the list.
-    await user.click(await screen.findByTestId('setup-flow-back'));
     expect(screen.getByTestId('profile-card-existing-profile')).toBeInTheDocument();
     expect(choiceWrites).toEqual([]);
   });
@@ -526,7 +522,8 @@ describe('App native profile drag ownership', () => {
     capabilitiesFeatures = features;
     await dropSaveFile();
 
-    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    // It stands in the line below the title, which has no stop at its end.
+    expect(await screen.findByText(sentence.replace(/\.$/, ''))).toBeInTheDocument();
     expect(importCommands()).toEqual([]);
     expect(saveFileQuestions()).toEqual([]);
     expect(screen.queryByText(/Endstate added/)).not.toBeInTheDocument();
@@ -540,7 +537,7 @@ describe('App native profile drag ownership', () => {
     // The words stay on the page until another file comes, and a screen reader hears them.
     const said = await screen.findByTestId('setup-file-refused');
     expect(said).toHaveAttribute('role', 'alert');
-    expect(said).toHaveTextContent("“capture.endstate” can’t be opened: The stand-in engine does not take this file. Give the stand-in engine another file.");
+    expect(said).toHaveTextContent("“capture.endstate” can’t be opened: The stand-in engine does not take this file. Give the stand-in engine another file");
     expect(importCommands().filter((command) => !/dir/.test(command))).toEqual(['stage_save_file', 'discard_staged_save']);
     expect(saveFileQuestions()).toEqual([['inspect', SAVE_COPY]]);
     expect(screen.queryByTestId('profile-card-capture_1.endstate')).not.toBeInTheDocument();

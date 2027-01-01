@@ -9,7 +9,8 @@ import { settingsKind } from '@/lib/settings-kind';
 import { plainName } from '@/lib/setup-text';
 import type { BoardItem } from '../board/item';
 import { Legend, StepButtons } from '../board/parts';
-import { needsSetup, type AppRow } from './app-rows';
+import { useRoom } from '../board/room';
+import { asComes, needsSetup, type AppRow } from './app-rows';
 import { appCount, boardItem, isInRun, trayOrder } from './rows';
 import type { BoardWork } from './setup-board';
 import { isFinished, NowCard, runItem, type RunRow } from './setup-progress';
@@ -26,7 +27,7 @@ const groupsOf = ({ data }: SaveContents): Array<{ key: string; name: string }> 
  * the engine. The engine also looks for the apps that the save has only settings of, so these stand here from the
  * start, and count as soon as it names them.
  */
-function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[]): { items: BoardItem[]; seen: number; total: number } {
+function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[]): { items: BoardItem[]; total: number } {
   const apps = events.filter(({ kind }) => !kind || kind === 'app');
   // The one that the engine told of last has the ring.
   const last = apps[apps.length - 1];
@@ -35,7 +36,7 @@ function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[
       const shown = plainName(name, app);
       return [app, { key: app, name: shown, spoken: shown, look: app === last.app ? 'busy' : 'plain', icon: iconOf({ refs: [ref, app], name: shown }) }];
     }));
-    return { items: [...items.values()], seen: items.size, total: 0 };
+    return { items: [...items.values()], total: 0 };
   }
   const said = new Set(apps.flatMap(({ app, ref, name }) => [app, ref, name]).flatMap((text) => (text ? [lower(text)] : [])));
   const newest = new Set(last ? [last.app, last.ref, last.name].flatMap((text) => (text ? [lower(text)] : [])) : []);
@@ -47,9 +48,13 @@ function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[
     .map(({ key, name }): BoardItem & { part: boolean } => ({ part: false, key, name, icon: iconOf({ refs: [], name }), spoken: name, look: lookOf([name]) }));
   return {
     items: [...items, ...groups].sort((a, b) => Number(a.part) - Number(b.part) || byName(a, b)),
-    seen: [...items, ...groups].filter(({ look }) => look !== 'wait').length,
     total: items.length + groups.filter(({ look }) => look !== 'wait').length,
   };
+}
+
+/** As high as the box of the settings, which comes in its place. */
+function SettingsPlace() {
+  return <div className={useRoom().close ? 'mt-2 h-[51px] lg:mt-2.5' : 'mt-3 h-[59px] lg:mt-4'} />;
 }
 
 interface LookingAt {
@@ -57,24 +62,21 @@ interface LookingAt {
   sub: string;
   contents: SaveContents | undefined;
   events: readonly AppEvent[];
-  /** Another program that the engine waits for. */
+  /** What the engine waits for before it looks. */
   waitsFor?: string | null;
-  /** The way to what the save is. It is there from the start, so that nobody waits for the look to delete an old save. */
-  about?: ReactNode;
 }
 
-/** The apps of the save at once, and how far the look at this computer is. */
-export function lookingWork({ sub, contents, events, waitsFor, about }: LookingAt): BoardWork {
-  const { items, seen, total } = lookedAt(contents, events);
+/** The apps of the save at once. The engine answers for most of them at the end, so no number says how far it is. */
+export function lookingWork({ sub, contents, events, waitsFor }: LookingAt): BoardWork {
+  const { items, total } = lookedAt(contents, events);
   return {
-    step: 'looking', title: 'Looking at this computer', sub, items,
-    says: <p role="status" className="break-words text-[15px] text-muted-foreground">{waitsFor ?? 'Finding out what is here already'}</p>,
+    step: 'looking', title: 'Looking at this computer', sub: waitsFor ? <span role="status">{waitsFor}</span> : sub, items, canSearch: true,
     // As high as what comes in their place, so that the apps keep their size.
     below: (
       <>
-        <Legend keep chosen={null} onChoose={() => {}} entries={seen > 0 ? [{ id: 'seen', count: seen, label: total > 0 ? `of ${appCount(total)} looked at` : 'looked at', dot: 'solid', fixed: true }] : []} />
-        {!!contents?.data.settingsApps.length && <div className="mt-2 h-11 lg:mt-3" />}
-        <StepButtons low={about && <div data-stays>{about}</div>}>
+        <Legend keep chosen={null} onChoose={() => {}} entries={[]} />
+        {!!contents?.data.settingsApps.length && <SettingsPlace />}
+        <StepButtons>
           {/* As large as the button that comes here. Its words are no text of the page. */}
           <span aria-hidden="true" data-label={`Install ${appCount(total)}`} className="invisible inline-flex h-11 px-7 text-[16px] font-semibold before:content-[attr(data-label)] lg:h-12" />
         </StepButtons>
@@ -84,7 +86,8 @@ export function lookingWork({ sub, contents, events, waitsFor, about }: LookingA
 }
 
 /** An app of the setup that this run does not install. Nothing asks about it while the run works. */
-export function besideRun(row: AppRow): BoardItem {
+export function besideRun(before: AppRow): BoardItem {
+  const row = asComes(before);
   const item = boardItem(needsSetup(row) ? { ...row, word: undefined, group: isInRun(row) ? 'setup' : row.group } : row);
   return { ...item, look: item.look === 'plain' ? 'plain' : 'out' };
 }
@@ -116,14 +119,13 @@ export function runWork({ title, sub, rows, others = [], order, now, waits, atAp
   const busy = rows.find(({ state }) => state === 'busy');
   const items = new Map([...rows.map(runItem), ...others].map((item) => [item.key, item]));
   return {
-    step: 'working', title, busy: busy?.key, readable: true,
-    progress: { done: rows.filter(isFinished).length, total: rows.length, isAtWork: !!busy },
+    step: 'working', title, busy: busy?.key, readable: true, isRun: true,
     sub: sub ?? (rows.length > 0 ? <span className="tabular-nums">{rows.filter(isFinished).length} of {appCount(rows.length)}</span> : undefined),
     items: order ? order.flatMap((key) => items.get(key) ?? []) : [...items.values()],
     steps,
     below: (
       <>
-        <NowCard busy={busy && waits ? { ...busy, word: waits } : busy} last={ended.sort((a, b) => b.at! - a.at!)[0]} text={now} />
+        <NowCard busy={busy && waits ? { ...busy, word: waits, since: undefined } : busy} last={ended.sort((a, b) => b.at! - a.at!)[0]} text={now} />
         {children}
       </>
     ),
@@ -136,31 +138,9 @@ interface Stopped {
   sub?: string;
   /** Every app of the setup. */
   rows: readonly AppRow[];
-  /** The apps of the run that stopped, as far as the engine told of them. Absent when none began. */
-  ran?: readonly RunRow[];
   children: ReactNode;
 }
 
-/** The board after a look or a run that did not go through. No app leaves its place, and what is installed keeps its tick. */
-export function stoppedWork({ title, sub, rows, ran, children }: Stopped): BoardWork {
-  const runs = new Map(ran?.map((row) => [row.key, row.state === 'busy' ? { ...row, state: 'waiting' as const } : row]));
-  const installed = [...runs.values()].filter(({ state }) => state === 'done').length;
-  return {
-    step: 'error', title, sub,
-    items: trayOrder(rows).map((row) => { const own = runs.get(row.key); return own ? runItem(own) : ran ? besideRun(row as AppRow) : boardItem(row); }),
-    below: (
-      <>
-        {installed > 0 && (
-          <Legend
-            label="What came before it stopped" chosen={null} onChoose={() => {}}
-            entries={[
-              { id: 'installed', count: installed, label: 'installed', dot: 'solid', fixed: true },
-              ...(runs.size > installed ? [{ id: 'open', count: runs.size - installed, label: 'not installed yet', dot: 'soft' as const, fixed: true }] : []),
-            ]}
-          />
-        )}
-        {children}
-      </>
-    ),
-  };
-}
+/** The board after a look that did not go through, and when a changed file stopped a run before it began. No app leaves its place. */
+export const stoppedWork = ({ title, sub, rows, children }: Stopped): BoardWork =>
+  ({ step: 'error', title, sub: sub && <span className="text-status-warning">{sub}</span>, items: trayOrder(rows).map(boardItem), below: children });

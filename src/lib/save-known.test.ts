@@ -37,7 +37,7 @@ describe('before the save', () => {
     expect(rowOf(save('Notes'), 'Notes')).toMatchObject({ state: 'out', note: 'Left out', word: 'Saved with Mail' });
     expect(rowOf(save('Notes'), 'Mail')).toMatchObject({ state: 'in', settings: 'in' });
     for (const off of [save('Settings of Notes'), save('Settings of Mail')]) {
-      expect([rowOf(off, 'Notes').note, rowOf(off, 'Mail').word, off.counts.withSettings]).toEqual(['Without its settings', 'You left them out, 2 files', 0]);
+      expect([rowOf(off, 'Notes').note, rowOf(off, 'Mail').word, off.counts.withSettings]).toEqual(['Without its settings', 'You left them out, 2 files and folders', 0]);
     }
   });
 
@@ -79,7 +79,7 @@ describe('the settings of an app', () => {
     const look = answerOf([app('Notes')], [module('Notes', { ...lost('failed'), reason: undefined })], { configsCaptureErrors: ['open a.db:\n  busy', 'open a.db: busy'] });
     const save = written(look, look);
     expect(save.missing).toEqual([expect.objectContaining({ name: 'Notes', why: 'Something went wrong with them', broke: true })]);
-    expect([save.problems, save.notes, save.whole]).toEqual([['open a.db: busy'], [], false]);
+    expect([save.problems, save.notes, save.whole]).toEqual([['open a.db: busy'], [], true]);
     // Not one row says it.
     const other = written(look, answerOf([app('Notes')], [module('Notes')], { configsCaptureErrors: ['x'] }));
     expect([other.missing, other.notes, other.whole]).toEqual([[], [{ text: 'Endstate had a problem with some settings' }], false]);
@@ -364,20 +364,20 @@ describe('a warning', () => {
     }
   });
 
-  it.each(['account_bound', 'withheld'])('about settings that stay by rule (%s) does not change the title, and no tick says that all is in the file', (reason) => {
+  it.each(['account_bound', 'withheld'])('about settings that stay by rule (%s) does not change the title, and the save has its tick', (reason) => {
     const look = answerOf([app('Notes')], [module('Notes', lost(reason))]);
     const save = written(look, look);
     expect(save.stays).toHaveLength(1);
-    expect(save).toMatchObject({ title: 'Saved', whole: false, missing: [], gone: [] });
+    expect(save).toMatchObject({ title: 'Saved', whole: true, missing: [], gone: [] });
   });
 
-  it('about settings is said at them, takes the tick away, and is no note beside that', () => {
+  it('about settings is said at them, and is no note beside that', () => {
     for (const [code, words] of [
       ['settings_not_saved', 'Not all of them could be saved'], ['setting_unreadable', 'A preference could not be read'],
       ['setting_owner_unavailable', 'Endstate could not tell which copy of the app they belong to'], ['config_secret_scope_conflict', 'A part is left out, because it can hold private data'],
     ]) {
       const look = answerOf([app('Notes')], [module('Notes')], { warnings: [{ code, message: '', moduleId: 'apps.notes' }] });
-      expect(written(look, look)).toMatchObject({ title: 'Saved, but not everything', whole: false, missing: [{ name: 'Notes', why: `Saved in part. ${words}.` }], notes: [], unsure: [], unreadWords: null });
+      expect(written(look, look)).toMatchObject({ missing: [{ name: 'Notes', why: `Saved in part. ${words}.` }], notes: [], unsure: [], unreadWords: null });
     }
     // On Linux the module can have no row of its own.
     const alone: SaveAnswer = { appsIncluded: [app('Notes', { moduleIds: ['apps.notes'] })], configModules: [], modulesWithoutApp: [{ id: 'apps.shell', displayName: 'Shell' }], warnings: [{ code: 'settings_not_saved', message: 'x', moduleId: 'apps.notes' }, { code: 'settings_not_saved', message: 'x', moduleId: 'apps.shell' }] };
@@ -412,7 +412,7 @@ describe('a word that every object has', () => {
 });
 
 describe('notes', () => {
-  const textsOf = (warnings: Array<Partial<CaptureWarning>>) => known(answerOf([app('Notes')], [module('Notes')], { warnings: warnings as CaptureWarning[] })).notes.map((note) => note.text);
+  const textsOf = (warnings: Array<Partial<CaptureWarning>>, where: 'notes' | 'logins' = 'notes') => known(answerOf([app('Notes')], [module('Notes')], { warnings: warnings as CaptureWarning[] }))[where].map((note) => note.text);
 
   it('never name an option of the command line', () => {
     expect(textsOf([
@@ -424,20 +424,24 @@ describe('notes', () => {
 
   it('say what became of the settings of an earlier save, with the cause that only the engine knows', () => {
     const files = 'token.json, cache/history.db';
-    expect(textsOf([
+    const EARLIER = [
       { code: 'earlier_settings_left_out', message: `The new save does not have ${files}.`, moduleId: 'apps.notes' },
       { code: 'earlier_settings_kept', message: `It keeps ${files}. An update without --only leaves them out.`, moduleId: 'apps.example-mail' },
       { code: 'earlier_settings_unchecked', message: `Nobody checked ${files}.`, moduleId: 'apps.example-mail' },
       { code: 'earlier_settings_unchecked', message: `Nobody checked ${files}.` },
       { code: 'earlier_settings_not_found', message: 'This run got no settings.', moduleId: 'apps.notes' },
       { code: 'pinned_version_kept', message: 'The save keeps version 4.2.' },
-    ])).toEqual([
+    ];
+    expect(textsOf(EARLIER)).toEqual([
       'The new save does not have token.json, cache/history.db',
+      'Endstate found no settings of Notes on this computer, so the save keeps the earlier ones',
+      'The save keeps version 4.2',
+    ]);
+    // These stand open on the receipt.
+    expect(textsOf(EARLIER, 'logins')).toEqual([
       'The save still has earlier settings of Example Mail that Endstate does not save any more, for example because they can hold a login. Save this computer again to leave them out.',
       'Nobody checked token.json, cache/history.db. Look at them before you give the save to anyone.',
       'Nobody checked token.json, cache/history.db. Look at them before you give the save to anyone.',
-      'Endstate found no settings of Notes on this computer, so the save keeps the earlier ones',
-      'The save keeps version 4.2',
     ]);
   });
 
@@ -500,7 +504,7 @@ describe('where it is', () => {
   const where = (to: SavedTo) => written(answerOf([app('Notes')]), answerOf([app('Notes')]), [], to).where;
 
   it('names the folder of each place, and says to copy it off only from the own disk', () => {
-    expect(where({ place: 'folder', path: 'C:\\Users\\example\\Documents\\Endstate\\a.endstate', onThisDisk: true })).toBe('In Documents › Endstate. Copy it off before you wipe this computer.');
+    expect(where({ place: 'folder', path: 'C:\\Users\\example\\Documents\\Endstate\\a.endstate', onThisDisk: true })).toBe('In Documents, in the Endstate folder. Copy it off before you wipe this computer');
     expect(where({ place: 'elsewhere', path: 'E:\\Stick\\Old laptop\\a.endstate' })).toBe('In E: › Stick › Old laptop');
     expect(where({ place: 'folder', path: '/media/example/STICK/a.endstate', onThisDisk: false })).toBe('In STICK');
     expect(where({ place: 'folder' })).toBe('Your browser chose the folder');

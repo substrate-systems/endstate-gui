@@ -1,9 +1,10 @@
 /** What a save is, beside its apps: when it was made, what it holds, and what a person can do with the file. */
 
-import { forwardRef, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { Button } from '@/components/ui/button';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { day } from '@/lib/manage-model';
 import { inventoryOf } from '@/lib/profile-packages';
@@ -28,8 +29,8 @@ interface AboutSaveProps {
   actions: readonly SaveAction[];
   open: boolean;
   onClose: () => void;
-  /** The button that the focus goes back to. */
-  button?: RefObject<HTMLButtonElement>;
+  /** The button in the row of the save. The card stands beside it and gives it the focus back. */
+  anchor: () => HTMLElement | null;
 }
 
 /**
@@ -93,15 +94,8 @@ function Technical({ data }: { data: ProfileInspectionData }) {
   );
 }
 
-/** The way to it, below the buttons of the board. */
-export const AboutButton = forwardRef<HTMLButtonElement, { disabled?: boolean; onClick: () => void }>((props, ref) => (
-  <Button ref={ref} variant="ghost" size="sm" className="h-9 rounded-full px-4 text-[14px] text-foreground/75" aria-haspopup="dialog" {...props}>About this save</Button>
-));
-AboutButton.displayName = 'AboutButton';
-
-/** It stands beside the board and not in it, so that it stays open when the look below it ends. */
-export function AboutSave({ name, path, contents, onReadPackages, online, actions, open, onClose, button }: AboutSaveProps) {
-  const heading = useRef<HTMLHeadingElement>(null);
+/** The card of one save, from its row in the list. */
+export function AboutSave({ name, path, contents, onReadPackages, online, actions, open, onClose, anchor }: AboutSaveProps) {
   const [read, setRead] = useState<{ path: string; packages: SourceInventory | null } | null>(null);
   const ask = useRef(onReadPackages);
   ask.current = onReadPackages;
@@ -126,39 +120,33 @@ export function AboutSave({ name, path, contents, onReadPackages, online, action
   ].filter(Boolean).join(', ');
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent
-        className="tone-setup max-h-[calc(100vh-48px)] max-w-[520px] overflow-y-auto [overflow-wrap:anywhere]"
-        onOpenAutoFocus={(event) => { event.preventDefault(); heading.current?.focus(); }}
-        onCloseAutoFocus={(event) => { event.preventDefault(); button?.current?.focus(); }}
-      >
-        <DialogHeader>
-          <DialogTitle ref={heading} tabIndex={-1} className="pr-8 outline-none">{name}</DialogTitle>
-          <DialogDescription className="sr-only">About this save</DialogDescription>
-        </DialogHeader>
-        <dl className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-2 text-[14px]">
-          {data && <Fact label="Saved">{contents.savedAt ? when(contents.savedAt) : 'The file does not say when'}</Fact>}
-          <Fact label="Holds">{holds ?? 'Not known'}</Fact>
-          <Fact label="File">{oneLine(path)}</Fact>
-          {online && <Fact label="Online">{[online.versionCount > 0 && `${online.versionCount} version${online.versionCount === 1 ? '' : 's'}`, `backed up ${day(online.updatedAt, new Date())}`].filter(Boolean).join(', ')}</Fact>}
-        </dl>
-        {data?.warnings.some(({ impact }) => impact === 'inventory_incomplete') && <p role="status" className="text-[14px] text-status-warning">Endstate could not read everything in this file, so something can be missing here</p>}
-        {data && (
-          <div>
-            <Group title="Settings of apps" rows={ofKind('app')} />
-            {NON_APP_SETTINGS_KINDS.map((kind) => <Group key={kind} title={SETTINGS_GROUP_COPY[kind].heading} rows={ofKind(kind)} />)}
-            {Object.entries(inventory).map(([manager, names]) => <Group key={manager} title={`${sourceName(manager)} packages`} rows={names.map((one, i) => ({ key: `${one} ${i}`, name: plainName(one) }))} />)}
-            <Technical data={data} />
-          </div>
-        )}
-        {actions.length > 0 && (
-          <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-            {actions.map(({ id, label, onPress, danger }) => (
-              <Button key={id} variant="secondary" className={cn('rounded-full', danger && 'text-status-danger hover:text-status-danger')} onClick={() => { onClose(); onPress(); }}>{label}</Button>
-            ))}
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+    <AnchoredDialog open={open} onClose={onClose} anchor={anchor} className="tone-setup grid w-[460px] gap-4 p-5 [overflow-wrap:anywhere]">
+      <div>
+        <DialogTitle className="pr-8 text-[17px] font-semibold tracking-normal">{name}</DialogTitle>
+        <DialogDescription className="sr-only">About this save</DialogDescription>
+      </div>
+      <dl className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-2 text-[14px]">
+        {data && <Fact label="Saved">{contents.savedAt ? when(contents.savedAt) : 'The file does not say when'}</Fact>}
+        <Fact label="Holds">{holds ?? 'Not known'}</Fact>
+        <Fact label="File">{oneLine(path)}</Fact>
+        {online && <Fact label="Online">{[online.versionCount > 0 && `${online.versionCount} version${online.versionCount === 1 ? '' : 's'}`, `backed up ${day(online.updatedAt, new Date())}`].filter(Boolean).join(', ')}</Fact>}
+      </dl>
+      {data?.warnings.some(({ impact }) => impact === 'inventory_incomplete') && <p role="status" className="text-[14px] text-status-warning">Endstate could not read everything in this file, so something can be missing here</p>}
+      {data && (
+        <div>
+          <Group title="Settings of apps" rows={ofKind('app')} />
+          {NON_APP_SETTINGS_KINDS.map((kind) => <Group key={kind} title={SETTINGS_GROUP_COPY[kind].heading} rows={ofKind(kind)} />)}
+          {Object.entries(inventory).map(([manager, names]) => <Group key={manager} title={`${sourceName(manager)} packages`} rows={names.map((one, i) => ({ key: `${one} ${i}`, name: plainName(one) }))} />)}
+          <Technical data={data} />
+        </div>
+      )}
+      {actions.length > 0 && (
+        <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+          {actions.map(({ id, label, onPress, danger }) => (
+            <Button key={id} variant="secondary" className={cn('rounded-full', danger && 'text-status-danger hover:text-status-danger')} onClick={() => { onClose(); onPress(); }}>{label}</Button>
+          ))}
+        </div>
+      )}
+    </AnchoredDialog>
   );
 }

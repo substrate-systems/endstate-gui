@@ -7,7 +7,7 @@ import { nextApp } from './move-between-apps';
 import { StepHeading } from './parts';
 import { lettersOf } from './face';
 import { Column } from './room';
-import { AppIcons, AppList } from './tray';
+import { AppIcons, AppList, fitNamed } from './tray';
 
 const item = (n: number): BoardItem => ({ key: `app-${n}`, name: `App ${n}`, spoken: `App ${n}, with settings`, look: 'plain' });
 const items = [item(1), item(2), item(3)];
@@ -42,6 +42,28 @@ describe('the size of the icons', () => {
   it('has a size for no app and for one', () => {
     expect(fitIcons(0, 700, 200, true).scrollHeight).toBeNull();
     expect(fitIcons(1, 700, 200, true).size).toBe(52);
+  });
+});
+
+describe('the icons of few apps, with their names', () => {
+  const room = { largest: 72, usual: 3, most: 6, text: 79 };
+  const heightOf = (count: number, { size, columns }: { size: number; columns: number }) => { const rows = Math.ceil(count / columns); return rows * (size + room.text) + (rows - 1) * 20; };
+
+  it('have their usual size and two rows where there is room', () => {
+    expect(fitNamed(6, 400, room)).toEqual({ size: 72, columns: 3 });
+    expect(fitNamed(6, Infinity, room)).toEqual({ size: 72, columns: 3 });
+  });
+
+  it('give way: one row before they get smaller, and never higher than the room', () => {
+    expect(fitNamed(6, 200, room)).toEqual({ size: 72, columns: 6 });
+    for (let count = 1; count <= 16; count += 1) for (let height = 60; height < 500; height += 10) {
+      const fit = fitNamed(count, height, room);
+      if (fit) expect(heightOf(count, fit), `${count} in ${height}`).toBeLessThanOrEqual(height);
+    }
+  });
+
+  it('go without names where the names have no room', () => {
+    expect(fitNamed(6, 100, room)).toBeNull();
   });
 });
 
@@ -115,4 +137,29 @@ it('gives a control its focus back after it was off while Endstate worked', () =
   screen.getByRole('button', { name: 'Other' }).blur();
   rerender(page(false));
   expect(document.body).toHaveFocus();
+});
+
+describe('the heading of a new step', () => {
+  /** The words before it that fade, when the browser measured the lines with this width. */
+  const fading = async (width: number) => {
+    const goes = vi.fn(() => ({}));
+    Element.prototype.animate = goes as never;
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width } as DOMRect);
+    try {
+      const { rerender, container } = renderWithProviders(<StepHeading step="one">First words</StepHeading>);
+      await new Promise((drawn) => { requestAnimationFrame(() => requestAnimationFrame(drawn)); });
+      rerender(<StepHeading step="two">Other words</StepHeading>);
+      return [...container.querySelectorAll<HTMLElement>('[data-was]')].map((line) => line.dataset.was);
+    } finally {
+      box.mockRestore();
+      vi.unstubAllGlobals();
+      delete (Element.prototype as { animate?: unknown }).animate;
+    }
+  };
+
+  it('fades the old words, but not a line without a width, which would be a column of letters', async () => {
+    expect(await fading(300)).toEqual(['First words']);
+    expect(await fading(0)).toEqual([]);
+  });
 });

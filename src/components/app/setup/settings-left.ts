@@ -15,6 +15,8 @@ export interface SettingsRowLeft {
   warns: boolean;
   /** The button that puts them in. Absent when the same again cannot help. */
   press?: string;
+  /** Something to know. The person can do nothing about it here. */
+  isFact?: boolean;
 }
 
 /** The parts of a sentence that say to run the whole setup again. The button of the row does it for these settings alone. */
@@ -23,7 +25,7 @@ const withoutRunAgain = (text: string): string => TRY_AGAIN_ENDS.reduce((rest, e
 function rowOf({ waits, isPart, why = '' }: StayedOut): Pick<SettingsRowLeft, 'says' | 'warns' | 'press'> {
   const its = isPart ? 'some of its settings' : 'its settings';
   if (waits === 'start') return { says: `Open it once and close it. Then put ${its} in`, warns: false, press: 'Put settings in' };
-  if (waits === 'close') return { says: `It was open, so ${its} are not in yet. Close it first`, warns: true, press: 'Try again' };
+  if (waits === 'close') return { says: `It was open, so ${its} did not come back. Close it first`, warns: true, press: 'Try again' };
   const reason = withoutRunAgain(why);
   return { says: asLine([`${its.charAt(0).toUpperCase()}${its.slice(1)} are not in`, reason].filter(Boolean).join('. ')), warns: true, press: reason === why.trim() ? undefined : 'Try again' };
 }

@@ -1,11 +1,13 @@
 import { useId, useRef, useState } from 'react';
-import { ArrowDownToLine, ChevronDown, Cloud, File, FolderSearch, Monitor, Plus, RotateCcw, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, ChevronDown, Cloud, FolderSearch, Monitor, type LucideIcon } from 'lucide-react';
 import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { ARRIVES, GoButton, SideButton } from '../board/parts';
+import { momentOf } from '@/lib/manage-model';
+import { ARRIVES, GoButton, LowButton, SideButton } from '../board/parts';
+import { Question } from '../board/question';
 
 export type SavePlace = 'folder' | 'elsewhere' | 'cloud';
 
@@ -35,6 +37,8 @@ interface SavePlaceProps {
   partial: boolean;
   /** A file with this name is in the folder: the person decides. */
   taken: boolean;
+  /** When that file was written last, when the system says it. */
+  takenAt?: string | null;
   /** The person closed that question. */
   onNotTaken: () => void;
   /** What goes into the file, in a few words. */
@@ -47,13 +51,13 @@ interface SavePlaceProps {
   startOpen?: boolean;
 }
 
-/** One answer of a menu, with its picture. `chosen` is absent for an answer that acts at once. */
-function Option({ Icon, title, note, chosen, lead, disabled, onPress }: { Icon: LucideIcon; title: string; note: string; chosen?: boolean; lead?: boolean; disabled?: boolean; onPress: () => void }) {
+/** One place of the menu, with its picture. `chosen` is absent for one that needs something first. */
+function Option({ Icon, title, note, chosen, disabled, onPress }: { Icon: LucideIcon; title: string; note: string; chosen?: boolean; disabled?: boolean; onPress: () => void }) {
   const id = useId();
   return (
     <Button
-      variant="ghost" aria-labelledby={`${id}-title`} aria-describedby={`${id}-note`} aria-pressed={chosen} disabled={disabled} onClick={onPress} autoFocus={lead}
-      className={cn('h-auto w-full justify-start gap-3 whitespace-normal rounded-xl border px-3 py-2.5 text-left', chosen || lead ? 'border-tone bg-tone/[0.16] hover:bg-tone/[0.22]' : 'border-foreground/15')}
+      variant="ghost" aria-labelledby={`${id}-title`} aria-describedby={`${id}-note`} aria-pressed={chosen} disabled={disabled} onClick={onPress}
+      className={cn('h-auto w-full justify-start gap-3 whitespace-normal rounded-xl border px-3 py-2.5 text-left', chosen ? 'border-tone bg-tone/[0.16] hover:bg-tone/[0.22]' : 'border-foreground/15')}
     >
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-tone/25"><Icon className="h-[18px] w-[18px]" aria-hidden="true" /></span>
       <span className="min-w-0 flex-1">
@@ -77,7 +81,7 @@ const MenuHead = ({ Icon, title, sub }: { Icon: LucideIcon; title: string; sub: 
 
 /** The name of the file, its place, and the button that saves. */
 export function SavePlaceRow({
-  name, ending, onName, problem, place, onPlace, choosesFolder, folder, cloud, partial, taken, onNotTaken, holds, onReplace, onKeepBoth, onSave, disabled, startOpen = false,
+  name, ending, onName, problem, place, onPlace, choosesFolder, folder, cloud, partial, taken, takenAt, onNotTaken, holds, onReplace, onKeepBoth, onSave, disabled, startOpen = false,
 }: SavePlaceProps) {
   const [open, setOpen] = useState(startOpen);
   const button = useRef<HTMLButtonElement>(null);
@@ -96,7 +100,7 @@ export function SavePlaceRow({
   );
 
   return (
-    <div className={`relative mt-6 lg:mt-7 ${ARRIVES}`}>
+    <div className={`relative mt-6 ${ARRIVES}`}>
       {/* It stands in the space above the row, so that nothing moves when it comes and goes. */}
       <p role="status" className="absolute inset-x-0 bottom-full mb-1 truncate text-center text-[13px] text-status-warning">
         {problem}
@@ -144,14 +148,19 @@ export function SavePlaceRow({
         </AnchoredDialog>
       )}
       {taken && (
-        <AnchoredDialog open onClose={onNotTaken} anchor={() => go.current} side="above" className="tone-save w-[372px] p-5">
-          <MenuHead Icon={File} title="This name exists" sub={`${name}${ending} is already there`} />
-          <div className="mt-4 space-y-2">
-            {/* The first answer never writes over a file. */}
-            <Option Icon={Plus} title="Keep both" note="The new one gets a number behind its name" lead onPress={onKeepBoth} />
-            <Option Icon={RotateCcw} title="Replace it" note="The one that is there now is gone then" onPress={onReplace} />
-          </div>
-        </AnchoredDialog>
+        <Question
+          open
+          title={`${name} is already there`}
+          text={`${takenAt ? `It was saved ${momentOf(takenAt, new Date())}.` : 'A file with this name is in the folder.'} If you replace it, that file is gone.`}
+          className="tone-save"
+          onClose={onNotTaken}
+          from={() => go.current}
+        >
+          {/* The first answer never writes over a file. */}
+          <GoButton onClick={onKeepBoth}>Keep both</GoButton>
+          <SideButton onClick={onReplace}>Replace it</SideButton>
+          <LowButton onClick={onNotTaken}>Cancel</LowButton>
+        </Question>
       )}
     </div>
   );

@@ -12,7 +12,7 @@ The engine gains two commands for this. `scan` lists the installed apps and comp
 - Add the screen "Manage this computer". It only looks. It scans, then looks for updates, and shows each app as an icon or in a list.
 - Show an app's name, maker, version and what changed on a card.
 - Say what was not checked, and why. "Not checked" never counts as "nothing changed" or as "no updates".
-- Offer a save to a person without one, and "Check once a day" to a person with one.
+- Offer a save to a person without one. "Check once a day" is there too, and works after the first save.
 - Leave the door out when the engine does not report `commands.scan`.
 - Keep the names "Daily check" and "By hand" in one file.
 - Add the words of the screen to `docs/ux-language.md`: "Gone", not "Missing", for an app that is in the save and no longer on the computer.

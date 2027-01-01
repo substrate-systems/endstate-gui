@@ -6,7 +6,7 @@
  */
 
 import { AnswerShapeError, appKey, fields, isFields, nameOf, rows, rowsIfAny, shown, word } from './answer-shape';
-import { oneLine } from './setup-text';
+import { inBrief, oneLine } from './setup-text';
 
 export interface RunApp {
   key: string;
@@ -65,7 +65,7 @@ export const knowsEnd = (status: string): boolean => ['updated', 'present', 'ski
 export type Outcome = 'restart' | 'updated' | 'present' | 'unknown' | 'not_started' | 'refused' | 'failed';
 
 /** Each outcome follows from the words of the engine alone. The texts of the versions are only for the screen. */
-export function outcomeOf({ status, reason, rebootRequired, newVersionPresent }: Pick<RunApp, 'status' | 'reason' | 'rebootRequired' | 'newVersionPresent'>): Outcome {
+export function outcomeOf({ status, reason, rebootRequired, newVersionPresent }: Pick<RunApp, 'status' | 'reason'> & Partial<Pick<RunApp, 'rebootRequired' | 'newVersionPresent'>>): Outcome {
   if (status === 'updated') return rebootRequired ? 'restart' : 'updated';
   if (status === 'present') return 'present';
   if (newVersionPresent) return 'unknown';
@@ -112,7 +112,8 @@ export function parseInstallUpdates(data: unknown, dryRun: boolean): RunAnswer {
   const save = isFields(answer.save) ? { status: word(answer.save, 'status'), reason: word(answer.save, 'reason') } : undefined;
 
   return {
-    apps: rows(answer.apps, 'apps').map((row): RunApp => {
+    // The row has both versions, so its name needs none.
+    apps: inBrief(rows(answer.apps, 'apps').map((row): RunApp => {
       const app = readApp(row);
       return {
         key: appKey(app), ...app,
@@ -132,12 +133,12 @@ export function parseInstallUpdates(data: unknown, dryRun: boolean): RunAnswer {
         inSave: typeof row.inSave === 'boolean' ? row.inSave : undefined,
         save,
       };
-    }),
+    })),
     asks: asks.map((ask) => ({ certain: ask.certain === true, apps: rowsIfAny(ask.apps).map((app) => appKey(readApp(app))) })),
-    alsoChanged: rowsIfAny(answer.alsoChanged).map((row) => {
+    alsoChanged: inBrief(rowsIfAny(answer.alsoChanged).map((row) => {
       const app = readApp(row);
       return { key: appKey(app), ...app, name: nameOf(row), from: shown(row, 'from'), to: shown(row, 'to') };
-    }),
+    })),
     save,
   };
 }

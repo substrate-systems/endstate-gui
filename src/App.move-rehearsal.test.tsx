@@ -12,7 +12,7 @@ import { engine, installSetup, removeSetup } from './test/setup-app';
 import { NEW_RUN, UndoEngine } from './test/undo-engine';
 import { renderWithProviders } from './test/test-utils';
 // @ts-expect-error -- A script for Node, without types.
-import { againProblems, groupProblems, linuxProblems, questionProblems, resultProblems, rowsOf, settingProblems, wordProblems } from '../scripts/move/checks.mjs';
+import { againProblems, askedAgainProblems, groupProblems, linuxProblems, oneTimeProblems, questionProblems, resultProblems, rowsOf, settingProblems, wordProblems } from '../scripts/move/checks.mjs';
 import plan from '../scripts/move/plan.json';
 // @ts-expect-error -- A script for Node, without types.
 import * as screens from '../scripts/move/screens.mjs';
@@ -101,12 +101,12 @@ it('goes through a setup, from the save to the undo', async () => {
     .toEqual(['Clock: Already here', 'Reader: Ready to install', 'Service Tool: These stay behind', 'Terminal: Get these yourself', 'Writer: Need a replacement']);
   const terminal = [{ winget: 'terminal', name: '^Terminal$', says: ['administrator password', 'sudo dnf install terminal'] }];
   expect(wordProblems(rowsOf(before.groups), terminal, 'says')).toEqual([]);
-  expect(await screens.isOn(session, 'Bring the settings')).toBe(false);
+  expect(await screens.isOn(session, /^Bring back /)).toBe(false);
 
   const writer = { winget: 'writer', name: '^Writer$', choose: '^Cog$', optionSays: ['It writes text too'] };
   expect(questionProblems(await screens.answerQuestions(session, /^Choose \d+ replacements?$/, () => /^Cog$/), [writer])).toEqual([]);
-  await screens.lookedAgain(session, () => screens.press(session, 'Bring the settings', { selector: '[role=switch]' }));
-  expect(await screens.isOn(session, 'Bring the settings')).toBe(true);
+  await screens.lookedAgain(session, () => screens.press(session, /^Bring back /, { selector: '[role=switch]' }));
+  expect(await screens.isOn(session, /^Bring back /)).toBe(true);
   expect(settingProblems(await screens.readSettings(session), [{ name: '^Reader$', linux: '~/.readerrc', says: '' }])).toEqual([]);
 
   await screens.runSetup(session);
@@ -125,6 +125,34 @@ it('goes through a setup, from the save to the undo', async () => {
   expect(await screens.undo(session, 'Undo changes')).toBe('The apps are back to how they were');
 }, TIME);
 
+it('says yes to the one-time setup once, before it answers the other questions', async () => {
+  const editor = row('editor', 'Editor', { ref: 'nixpkgs#editor', driver: 'nix', status: 'skipped', reason: 'backend_unavailable' } as Partial<ApplyAction>);
+  const writer = left('writer', 'Writer', 'unsupported_on_linux', 'stand_in', { suggestions });
+  const apps = [editor, row('reader', 'Reader'), writer];
+  installSetup({ apps, oneTime: 'works', modules: [{ id: 'apps.editor', name: 'Editor', owners: ['editor'] }] }, {
+    capabilities: fedora,
+    // What the person takes instead comes from the same package manager.
+    before: () => { if (engine.saved.length > 0) apps[2] = { ...editor, id: 'writer', name: 'Cog', ref: 'nixpkgs#cog', mapping: { sourceId: 'windows:winget:writer', class: 'lossy', outcome: 'stand_in', alternative: 'cog', suggestions } } as ApplyAction; },
+  });
+  const session = sessionOf();
+  renderWithProviders(<App />);
+  await screens.pressTestId(session, 'intent-setup');
+  await screens.openSave(session, 'profile-card-fresh-pc');
+  const { groups } = await screens.readList(session, 'In this setup');
+  expect(rowsOf(groups).find(({ name }: { name: string }) => name === 'Editor')).toMatchObject({ group: 'Need the one-time setup' });
+  const question = await screens.oneTimeQuestion(session);
+  expect(oneTimeProblems({ question, agreed: await screens.agreeToOneTime(session), rows: rowsOf(groups) })).toEqual([]);
+  expect(await screens.isOn(session, /^Bring back /)).toBe(false);
+
+  await screens.answerQuestions(session, /^Choose \d+ replacements?$/, () => /^Cog$/);
+  const chosen = await screens.readList(session, 'In this setup');
+  expect(askedAgainProblems(await screens.oneTimeQuestion(session), rowsOf(chosen.groups))).toEqual([]);
+  expect(await screens.installLabel(session)).toBe('Install 3 apps');
+  await screens.runSetup(session);
+  expect(engine.runs[engine.runs.length - 1]).toContain('--bootstrap-backends');
+  expect(rowsOf((await screens.readList(session, 'The result')).groups).map(({ group }: { group: string }) => group)).toEqual(['Installed', 'Installed', 'Installed']);
+}, TIME);
+
 it('tells the settings that come from those that stay, in what the engine said of a save from Windows', async () => {
   const { data, events } = windowsSave.look;
   installSetup({ apps: [] }, {
@@ -135,7 +163,7 @@ it('tells the settings that come from those that stay, in what the engine said o
   renderWithProviders(<App />);
   await screens.pressTestId(session, 'intent-setup');
   await screens.openSave(session, 'profile-card-fresh-pc');
-  await screens.lookedAgain(session, () => screens.press(session, 'Bring the settings', { selector: '[role=switch]' }));
+  await screens.lookedAgain(session, () => screens.press(session, /^Bring back /, { selector: '[role=switch]' }));
 
   const rows = await screens.readSettings(session);
   expect(settingProblems(rows, plan.settings)).toEqual([]);

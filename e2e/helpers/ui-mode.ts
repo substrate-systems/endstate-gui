@@ -57,21 +57,18 @@ export async function seedProfilesViaHook(page: Page, profileName = 'test-profil
 }
 
 /**
- * Force Advanced mode (sidebar navigation visible).
+ * The setting of an earlier version. It changes nothing now.
  * App starts on Overview; use goToApplyPage() to navigate.
  */
 export function forceAdvancedMode(page: Page): Promise<void> {
   return page.addInitScript(() => {
     localStorage.setItem('test:endstate-ui-mode', 'advanced');
     localStorage.setItem('endstate-ui-mode', 'advanced');
-    // Also ensure sidebar is visible
-    localStorage.setItem('test:endstate-sidebar-visible', 'true');
-    localStorage.setItem('endstate-sidebar-visible', 'true');
   });
 }
 
 /**
- * Force Default mode (Overview screen, no sidebar).
+ * The setting of an earlier version. It changes nothing now.
  */
 export function forceDefaultMode(page: Page): Promise<void> {
   return page.addInitScript(() => {
@@ -111,7 +108,7 @@ export async function goToLanding(page: Page): Promise<void> {
  * Navigate to Setup flow ("Set up this computer").
  * In the intent-based design, this clicks the intent-setup button
  * on the landing page, entering the SetupFlow component.
- * Works in both Default and Advanced modes (sidebar is hidden on intent pages).
+ * It starts from the first screen.
  */
 export async function goToApplyPage(page: Page, seedProfiles = true): Promise<void> {
   // If we're already on the setup flow, skip navigation
@@ -207,13 +204,13 @@ export async function runSetup(page: Page): Promise<void> {
 
 /** Turn the settings of the setup on. */
 export async function bringSettings(page: Page): Promise<void> {
-  await page.getByRole('switch', { name: 'Bring the settings' }).click();
+  await page.getByRole('switch', { name: /^Bring back / }).click();
   await setupIsReady(page);
 }
 
-/** Open what stands behind a line of the setup, such as its settings. */
+/** Open the list of a line or box of the setup, such as its settings. */
 export async function openSetupPart(page: Page, line: RegExp): Promise<Locator> {
-  await page.getByRole('button', { name: new RegExp(`^See them: .*${line.source}`, line.flags) }).click();
+  await page.getByRole('button', { name: new RegExp(`^See (?:them|the settings|the files|the places): .*${line.source}`, line.flags) }).click();
   return page.getByRole('dialog');
 }
 

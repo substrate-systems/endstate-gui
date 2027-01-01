@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppSettings } from '../settings';
 import { computerState } from './computer-state';
 import { stepProblem } from './save-words';
-import { noteSave, useSaveSteps } from './use-saves';
+import { noteSave, useSaveNote, useSaveSteps } from './use-saves';
 
 const globals = window as any;
 const settings = {} as AppSettings;
@@ -19,7 +19,7 @@ describe('the note after a save by hand', () => {
   it('names the file, and has nothing to say when it is kept', async () => {
     const run = engine({ success: true, data: { kept: { id: 'a', newest: true } }, error: null });
     const before = computerState().changes;
-    await expect(noteSave(settings, 'C:/saves/mine.endstate')).resolves.toEqual([]);
+    await expect(noteSave(settings, 'C:/saves/mine.endstate')).resolves.toEqual({ lines: [] });
     expect(run.mock.calls[0].slice(1, 3)).toEqual(['saves', ['keep', '--from', 'C:/saves/mine.endstate']]);
     expect(computerState().changes).toBe(before + 2);
   });
@@ -32,15 +32,41 @@ describe('the note after a save by hand', () => {
   ])('never says that the file was not saved when %s', async (_, envelope, why) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     engine(envelope);
-    await expect(noteSave(settings, 'a.endstate')).resolves.toEqual([`Your file is saved, but Endstate could not note it for “Manage this computer”.${why}`]);
+    await expect(noteSave(settings, 'a.endstate')).resolves.toMatchObject({ lines: [`Your file is saved, but Endstate could not note it for “Manage this computer”.${why}`] });
   });
+});
+
+it('keeps what the engine said of the newest save, also when its answer for an earlier one at the same place comes later', async () => {
+  const answers: Array<(envelope: unknown) => void> = [];
+  globals.__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming: () => new Promise((resolve) => { answers.push((envelope) => resolve({ exitCode: 0, envelope })); }) };
+  const kept = { success: true, data: { kept: { id: 'a', newest: true } }, error: null };
+  const lost = { success: true, data: { kept: { status: 'failed', reason: 'write_failed' } }, error: null };
+  const { result } = renderHook(() => useSaveNote());
+  act(() => result.current.begin(settings, 'a.endstate', true));
+  act(() => result.current.begin(settings, 'a.endstate', true));
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  await act(async () => answers[1](kept));
+  expect(result.current.note).toEqual({ path: 'a.endstate', lines: [] });
+  await act(async () => answers[0](lost));
+  expect(result.current.note).toEqual({ path: 'a.endstate', lines: [] });
+
+  // A save that the engine does not hear of takes the words of the earlier one away.
+  act(() => result.current.begin(settings, 'a.endstate', false));
+  expect(result.current.note).toBeNull();
 });
 
 it('says that a file cannot be used, and why, when the engine refuses it', async () => {
   const message = 'A restore would refuse the file as a whole, so it was not kept: the entry "example" has no place.';
   engine({ success: false, data: null, error: { code: 'MANIFEST_VALIDATION_ERROR', message, remediation: 'Save this computer again, and keep that file.', detail: { path: 'a.endstate' } } });
   await expect(noteSave(settings, 'a.endstate')).resolves
-    .toEqual([`This save can't be used for “Manage this computer”. The saves there stay as they are. ${message} Save this computer again, and keep that file.`]);
+    .toMatchObject({ lines: [`This save can't be used for “Manage this computer”. The saves there stay as they are. ${message} Save this computer again, and keep that file.`] });
+});
+
+it('gives the words of the system apart from the sentence for the person', async () => {
+  engine({ success: false, data: null, error: { code: 'MANIFEST_WRITE_FAILED', message: 'Endstate could not write its copies of the saves.', remediation: 'Check the free space on the disk, then try again.', detail: { reason: 'write_failed', error: 'write saves.json: no space left on device' } } });
+  const { lines, cause } = await noteSave(settings, 'a.endstate');
+  expect(lines).toEqual(['Your file is saved, but Endstate could not note it for “Manage this computer”. Endstate could not finish its copy of the save. Check the free space on the disk, then try again.']);
+  expect(cause).toBe('write saves.json: no space left on device');
 });
 
 it.each([

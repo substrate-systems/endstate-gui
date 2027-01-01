@@ -8,7 +8,7 @@ Engine ≥ 2.22 (main) provides `endstate schedule enable|disable|status|run` ba
 
 ### Dark-by-default capability gate
 
-Every surface (Settings card, launch wiring, drift chip) hangs off `engineSupportsSchedule(caps)`, which defaults FALSE when `features.schedule` is absent. The bundled 2.21 engine therefore shows nothing. This mirrors `engineSupportsIfChanged` / hosted-backup gating.
+Every surface (Settings card, launch wiring, lines of the start screen) hangs off `engineSupportsSchedule(caps)`, which defaults FALSE when `features.schedule` is absent. The bundled 2.21 engine therefore shows nothing. This mirrors `engineSupportsIfChanged` / hosted-backup gating.
 
 ### Toggle is the consent
 
@@ -24,9 +24,9 @@ An engine advertising `features.schedule.bundleManifestSupported: true` reads a 
 
 `schedule enable` is idempotent (`schtasks /F`) and re-asserts the current exe path. On boot, when the engine supports schedule and `settings.scheduleEnabled` is true, the GUI re-asserts enable (manifest preference: engine config's manifest, then `scheduleManifestPath`). `.endstate` and legacy `.zip` baselines are re-asserted only when `bundleManifestSupported` is true. Failures are logged, never block boot.
 
-### Drift chip mapping is pure and engine-driven
+### The lines of the start screen come from the engine alone
 
-`driftStateFromStatus(status)` maps `schedule status` to `never-run | clean | drift | failing`. Disabled schedules map to `never-run` even when a stale `lastRun` is retained (no future runs → stale signal). `drift` uses `verify.summary.fail`. Chip precedence on the Save card: drift (amber) > failing (muted) > "Scan complete" (session) > nothing; never-run/clean render nothing.
+`driftStateFromStatus(status)` maps `schedule status` to `never-run | clean | drift | failing`. Disabled schedules map to `never-run` even when a stale `lastRun` is retained (no future runs → stale signal). `drift` uses `verify.summary.fail`. `scheduleNotices()` makes one line for each fact, below the doors of the start screen, and none hides another; never-run/clean render nothing.
 
 ### Auto-push sub-toggle gating
 

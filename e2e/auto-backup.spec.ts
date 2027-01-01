@@ -127,7 +127,7 @@ test.describe('Automatic backup — Settings toggle', () => {
     await page.waitForLoadState('networkidle');
     await goToSettings(page);
 
-    const toggle = page.getByRole('switch', { name: /automatic cloud backup/i });
+    const toggle = page.getByRole('switch', { name: /^Copy each save to/ });
     await expect(toggle).toBeVisible({ timeout: 5000 });
     // Defaults off until the user opts in.
     await expect(toggle).not.toBeChecked();
@@ -141,7 +141,7 @@ test.describe('Automatic backup — Settings toggle', () => {
     await page.waitForLoadState('networkidle');
     await goToSettings(page);
     await expect(
-      page.getByRole('switch', { name: /automatic cloud backup/i }),
+      page.getByRole('switch', { name: /^Copy each save to/ }),
     ).toBeChecked();
   });
 });

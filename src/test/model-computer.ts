@@ -25,6 +25,8 @@ export interface ModelApp {
   /** The version in the save that the look compares with, and in the newest save. */
   base?: string;
   saved?: string;
+  /** The newest save has settings of the app. */
+  settings?: boolean;
   /** The person left the app out of the save. */
   leftOut?: boolean;
   /** Why an automatic save does not take the change of the app. */
@@ -80,6 +82,8 @@ export interface ModelRun {
   /** The other apps whose new version went into the save with the run. */
   also?: Array<{ app: ModelApp; from?: string; to: string }>;
   asks: boolean[];
+  /** The apps of the windows that ask, one for each window. */
+  askedFor?: string[];
   stopped?: boolean;
 }
 
@@ -88,7 +92,7 @@ export interface World {
   save: 'none' | 'compared' | 'older' | 'other_computer';
   /** The engine keeps the saves of this computer. */
   keeps: boolean;
-  /** "Save what changed" is on: each look puts what changed into the newest save. `fails`: it cannot write it. */
+  /** "Keep it up to date" is on: each look puts what changed into the newest save. `fails`: it cannot write it. */
   auto?: 'on' | 'fails';
   /** New entries in the uninstall list that nobody could name. */
   newEntries?: number;
@@ -102,8 +106,11 @@ export interface World {
   cutOff?: { app: ModelApp; since: string; hidden?: boolean };
   /** What the last look said to the start screen about restarts. An update that begins takes it away. */
   door?: { restarts: number; unsure: boolean };
-  /** How many apps the person picked. */
+  /** How many apps the person picked, and for how many of them there is an update to start. */
   picked?: number;
+  pickedOffers?: number;
+  /** The apps of the last update that got no yes. */
+  noYes?: ModelApp[];
   /** The number of the last look that gave one. An update that begins takes it away. */
   counted?: number;
   run?: ModelRun;
@@ -113,6 +120,9 @@ export const compared = (world: World) => world.save !== 'none';
 /** A save that a run can put new versions into. */
 export const ownSave = (world: World) => world.save === 'compared' || world.save === 'older';
 export const sameComputer = (world: World) => world.save === 'compared';
+
+/** Whether the last save is of this computer and has settings of the app. */
+export const hasSavedSettings = (world: World, app: ModelApp) => sameComputer(world) && !!app.settings;
 
 /** The versions of all rows of an app. */
 export const versionsOf = (app: ModelApp): string[] => (app.second === undefined ? [app.version] : [app.version, app.second]);
@@ -232,24 +242,48 @@ export function answerOf(world: World, command: string, args: string[], sent: Ar
       })),
       history: [],
     };
+    case 'profile inspect': {
+      const saved = world.apps.filter((app) => app.saved !== undefined);
+      const idOf = (app: ModelApp) => app.ref.toLowerCase();
+      return {
+        profile: { name: 'Example', capturedAt: SAVED_AT, manifestVersion: 1, manifestPath: args[1] },
+        summary: { appCount: saved.length, settingsRowCount: saved.filter((app) => app.settings).length, verifiedSettingsAppCount: saved.filter((app) => app.settings).length, unidentifiedSettingsRowCount: 0 },
+        apps: saved.map((app) => ({ id: idOf(app), manifestAppId: idOf(app), displayName: app.name, packageRefs: [app.ref], hasSettings: !!app.settings })),
+        settingsApps: saved.filter((app) => app.settings).map((app) => ({
+          id: idOf(app), displayName: app.name, associationStatus: 'included', ownerId: idOf(app), appId: idOf(app), appIncluded: true,
+          packageRefs: [app.ref], moduleIds: [], candidateAppIds: [idOf(app)], capturedEntryCount: 1,
+        })),
+        warnings: [],
+      };
+    }
     case 'saves refresh': return saveByItself(world);
-    case 'install-updates --dry-run': return {
-      dryRun: true,
-      permission: { asks: world.run!.asks.map((certain, i) => ({ number: i + 1, certain, apps: [sent![i % sent!.length]] })) },
-      apps: sent!.map((row, i) => {
-        const { app, plan } = world.run!.rows.find(({ app }) => app.ref === row.ref)!;
-        // The engine cannot tell of each app whether it is open.
-        const message = plan === 'to_update' && i === 0 ? `Endstate cannot tell whether ${app.name} is open. Save your work and close it first.` : undefined;
-        return {
-          ...row, status: plan, message, ...(plan === 'present' && { installedVersion: app.newest }),
-          ...(plan === 'skipped' && (isDue(world, app) ? { status: 'failed', reason: 'reboot_required', canRetry: true, message: `${app.name} waits for a restart. Choose Restart in Windows; switching off and on is not enough.` } : { reason: 'app_open', canRetry: true, message: `${app.name} is open. Close it, then try again.` })),
-        };
-      }),
-      ...(!ownSave(world) && { save: { status: 'no_save' } }),
-    };
+    case 'install-updates --dry-run': {
+      const planOf = (ref: string) => world.run!.rows.find(({ app }) => app.ref === ref)!.plan;
+      const due = sent!.filter(({ ref }) => planOf(ref) === 'to_update');
+      world.run!.askedFor = world.run!.asks.map((_, i) => due[i % due.length].ref);
+      return {
+        dryRun: true,
+        permission: { asks: world.run!.asks.map((certain, i) => ({ number: i + 1, certain, apps: [due[i % due.length]] })) },
+        apps: sent!.map((row) => {
+          const { app, plan } = world.run!.rows.find(({ app }) => app.ref === row.ref)!;
+          // The engine cannot tell of each app whether it is open.
+          const message = needsWord(world.run!) && row === due[0] ? `Endstate cannot tell whether ${app.name} is open. Save your work and close it first.` : undefined;
+          return {
+            ...row, status: plan, message, ...(plan === 'present' && { installedVersion: app.newest }),
+            ...(plan === 'skipped' && (isDue(world, app) ? { status: 'failed', reason: 'reboot_required', canRetry: true, message: `${app.name} waits for a restart. Choose Restart in Windows; switching off and on is not enough.` } : { reason: 'app_open', canRetry: true, message: `${app.name} is open. Close it, then try again.` })),
+          };
+        }),
+        ...(!ownSave(world) && { save: { status: 'no_save' } }),
+      };
+    }
     default: return undefined;
   }
 }
+
+/** The engine has a word about the first app, except in a run with one window, so that some runs have nothing to tell. */
+const needsWord = ({ asks }: ModelRun) => asks.length !== 1;
+/** Whether the person has to answer before the run: the system asks several times, an app stays, or the engine has a word. */
+export const isAsked = (run: ModelRun): boolean => needsWord(run) || run.rows.some(({ plan }) => plan === 'skipped');
 
 export interface Settled {
   row: ModelRow;

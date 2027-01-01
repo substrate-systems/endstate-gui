@@ -27,7 +27,8 @@ While the engine looks at the computer, the screen SHALL show the apps of the la
 #### Scenario: Manage has a program that the answer does not have
 - **WHEN** `scan` has answered, and it does not have a program that an `installed-app` event named
 - **THEN** the program stays on the board, after the apps, and in the list under "Also on this computer"
-- **AND** no number of apps counts it, its card says "Not checked", and no sentence says that everything is up to date
+- **AND** the number of apps on this computer counts it, so that the title and the list have the same number
+- **AND** its card says "Not checked", and no sentence says that everything is up to date
 
 #### Scenario: An app without an icon in the answer
 - **WHEN** a row of the answer has no icon, and the event of its program or the last look had one
@@ -64,15 +65,15 @@ While the file is written, the screen SHALL show the apps, the file with its nam
 
 ### Requirement: A saved file shows its apps at once
 
-A saved file SHALL open on the board of its setup with every app that it holds, before the engine has looked at the computer. Each app SHALL be dim until the engine says something about it, and the screen SHALL count those that it has looked at. When the file cannot be read ahead, the board SHALL show the apps as the engine names them. The board SHALL say from which save it is and of what day.
+A saved file SHALL open on the board of its setup with every app that it holds, before the engine has looked at the computer. Each app SHALL be dim until the engine says something about it. No number SHALL say how far the look is, because the engine answers for most apps at its end. When the file cannot be read ahead, the board SHALL show the apps as the engine names them. The board SHALL say from which save it is and of what day.
 
 #### Scenario: The look goes on
 - **WHEN** the engine names an app of the save
-- **THEN** its tile becomes bright, and the number goes up
+- **THEN** its tile becomes bright, and no other tile moves
 
 #### Scenario: Settings whose app is not in the save
 - **WHEN** a save holds the settings of an app that it does not have
-- **THEN** they have a tile from the first moment, and the number does not count it until the engine names it
+- **THEN** they have a tile from the first moment
 
 #### Scenario: The look ends
 - **WHEN** the answer comes
@@ -114,6 +115,11 @@ While a run installs apps, the board SHALL keep its size and every app its tile.
 #### Scenario: A run begins
 - **WHEN** the person starts the setup
 - **THEN** the apps stay where they are, and those of the run become dim until the engine has them
+
+#### Scenario: An app comes in place of another one
+- **WHEN** the run starts with an app that comes in place of one of the save
+- **THEN** its tile changes to its own icon with the first movement of the run, where Endstate knows that icon, and else keeps the one of the saved app
+- **AND** it has the same icon in the result and in the undo
 
 #### Scenario: The settings are turned on
 - **WHEN** the line of the settings gets longer because the person turned them on

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { showToast } from './toast';
+import { closeEarlierToasts, showToast } from './toast';
 import { toast } from 'sonner';
 
 vi.mock('sonner', () => ({
@@ -16,6 +16,19 @@ vi.mock('sonner', () => ({
 describe('Toast System', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('closes the messages of the page before, and leaves a new one and one that waits for the person', () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(toast.info).mockReturnValueOnce('old').mockReturnValueOnce('waits').mockReturnValueOnce('new');
+      showToast('About the page before', 'info');
+      showToast('Restart to update', 'info', { stays: true });
+      vi.advanceTimersByTime(1000);
+      showToast('Comes with the new page', 'info');
+      closeEarlierToasts();
+      expect(vi.mocked(toast.dismiss).mock.calls).toEqual([['old']]);
+    } finally { vi.useRealTimers(); }
   });
 
   describe('Duration behaviour', () => {

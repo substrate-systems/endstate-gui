@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders, screen, within } from '../../../test/test-utils';
-import { bringSettings, closeDialog, counts, factsOf, heading, install, openPart, openSetup, showList, startButton, tickOf } from '../../../test/setup-flow';
+import { boxOf, bringSettings, closeDialog, counts, factsOf, heading, install, openPart, openSetup, showList, startButton, tickOf } from '../../../test/setup-flow';
 import { looks } from '../../../test/fake-look';
 import { SetupFlow } from './setup-flow';
 
@@ -218,13 +218,13 @@ describe('SetupFlow — settings whose app is not in the setup', () => {
       ...preview,
       configResolutions: [{ captureId: 'capture-1', moduleId: 'apps.claude-code', configSetId: 'legacy', targetCandidates: [], resolution: 'legacy_unverified', status: 'skipped', reason: 'payload_integrity_failed', migrationPath: [], resolvedTargets: [], label: 'Label', message: 'The captured settings payload failed integrity verification.', remediation: null }],
     });
-    expect(screen.getByText('Bring settings for 2 apps')).toHaveTextContent(/The settings of 1 app can’t come along/);
+    expect(boxOf('Bring back the settings of 2 apps')).toHaveTextContent(/1 other can’t come along/);
     expect(await settingsList()).toContainEqual(expect.stringMatching(/^Claude Code.*damaged/));
   });
 
   it('are not there in a setup without settings, whatever the catalogue of the engine has', async () => {
     await navigateToPreview(makePreviewWingetOnly());
-    expect(screen.queryByRole('switch', { name: 'Bring the settings' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: /^Bring back / })).toBeNull();
     expect(screen.queryByText(/settings/i)).toBeNull();
   });
 });

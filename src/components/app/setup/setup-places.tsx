@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { ChevronRight, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Info, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { FactButton } from '../board/fact-line';
 import { Mini, type MiniItem } from '../board/mini';
 import { StepHeading } from '../board/parts';
 import { Column } from '../board/room';
@@ -25,6 +26,8 @@ export interface PlaceSave {
   detail?: ReactNode;
   /** Absent when the person cannot open it now, and `detail` says why. */
   onOpen?: () => void;
+  /** Opens what the save is, and what a person can do with the file. It gets its own button, for the card to stand beside. */
+  onAbout?: (button: HTMLElement) => void;
   /** It just came in, so it stands out. */
   isNew?: boolean;
   /** The one thing that is left to do with a save that cannot be opened. */
@@ -48,8 +51,6 @@ export interface SetupPlace {
   /** Beside `empty`, when that says what went wrong. */
   retry?: { label: string; onPress: () => void; disabled?: boolean };
   action?: { label: string; onPress: () => void; disabled?: boolean };
-  /** Why Endstate did not take the files that the person just gave it, a sentence for each. */
-  refused?: readonly string[];
 }
 
 const PICTURE = { width: 124, height: 44 };
@@ -78,6 +79,11 @@ function Save({ save }: { save: PlaceSave }) {
           <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
         </Button>
       ) : <div className="flex min-h-[58px] min-w-0 flex-1 items-center gap-4 px-4 py-2">{text}</div>}
+      {save.onAbout && (
+        <Button variant="ghost" size="icon" aria-haspopup="dialog" aria-label={`About ${save.name}`} title="About this save" onClick={(event) => save.onAbout!(event.currentTarget)} className="mr-1.5 h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:bg-tone/15 hover:text-foreground">
+          <Info className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      )}
       {action && <Button variant="ghost" size="sm" className={cn('mr-2 shrink-0 rounded-full', action.danger && 'text-status-danger hover:text-status-danger')} aria-label={`${action.label}: ${save.name}`} onClick={action.onPress}>{action.label}</Button>}
     </li>
   );
@@ -97,11 +103,6 @@ function Place({ place }: { place: SetupPlace }) {
         </div>
         {place.action && <Button variant="ghost" size="sm" className="shrink-0" onClick={place.action.onPress} disabled={place.action.disabled}>{place.action.label}</Button>}
       </div>
-      {!!place.refused?.length && (
-        <div role="alert" data-testid="setup-file-refused" className="mt-2 space-y-1 rounded-xl bg-warning/[0.16] px-3.5 py-2.5 text-[13.5px] leading-snug [overflow-wrap:anywhere]">
-          {place.refused.map((text) => <p key={text}>{text}</p>)}
-        </div>
-      )}
       {place.saves.length > 0 ? (
         // The frame keeps its height with many saves, and its buttons scroll into sight with the focus.
         <ul className="mt-2 max-h-[232px] space-y-1.5 overflow-y-auto p-0.5 lg:max-h-[322px]">{place.saves.map((save) => <Save key={save.key} save={save} />)}</ul>
@@ -115,11 +116,37 @@ function Place({ place }: { place: SetupPlace }) {
   );
 }
 
+interface SetupPlacesProps {
+  places: SetupPlace[];
+  /** Why Endstate did not take the files that the person just gave it, a sentence for each. */
+  refused?: readonly string[];
+  /** What to say of the files that were just added, a text for each. */
+  added?: readonly string[];
+  /** Opens another file, beside why the last one was not taken. */
+  again?: { onPress: () => void; disabled?: boolean };
+  children?: ReactNode;
+}
+
 /** Where a setup can come from. Only places that this version can read from are here. */
-export function SetupPlaces({ places, children }: { places: SetupPlace[]; children?: ReactNode }) {
+export function SetupPlaces({ places, refused = [], added = [], again, children }: SetupPlacesProps) {
   return (
     <Column>
-      <StepHeading step="places" sub="Endstate looks in these places by itself">Set up from what?</StepHeading>
+      <StepHeading
+        step="places"
+        sub={refused.length + added.length === 0 ? 'Endstate looks in these places by itself' : <>
+          {added.length > 0 && (
+            <span role="status" data-testid="setup-file-added" className="block [overflow-wrap:anywhere]">
+              {added.map((text) => <span key={text} className="block">{text.replace(/\.$/, '')}</span>)}
+            </span>
+          )}
+          {refused.length > 0 && <span role="alert" data-testid="setup-file-refused" className="text-status-warning [overflow-wrap:anywhere]">
+            {refused.map((text) => <span key={text} className={cn(refused.length > 1 && 'block')}>{text.replace(/\.$/, '')}</span>)}
+          </span>}
+          {refused.length > 0 && again && <>{' '}<FactButton onClick={again.onPress} disabled={again.disabled}>Open another file</FactButton></>}
+        </>}
+      >
+        Set up from what?
+      </StepHeading>
       <div className={places.length > 1 ? 'mt-5 grid grid-cols-2 gap-3 lg:mt-8' : 'mx-auto mt-5 max-w-[520px] lg:mt-8'}>{places.map((place) => <Place key={place.id} place={place} />)}</div>
       {children}
     </Column>

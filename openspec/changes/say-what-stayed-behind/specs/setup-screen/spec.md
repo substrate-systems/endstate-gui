@@ -26,7 +26,7 @@ The setup preview and result SHALL show which apps are replacements and which co
 
 ### Requirement: The result says what a person needs to move separately
 
-After every real setup of more than one app, wherever its save came from, the result SHALL say above the list of what is left that a save has no documents, photos, mail, browser bookmarks, browser passwords and app licences, that they are to be copied before the old computer is erased, and that apps need a new sign-in.
+After every real setup of more than one app, wherever its save came from, the result SHALL say above its buttons that a save has no documents, photos, mail, browser bookmarks, browser passwords and app licences, and that the person copies them before they erase the old computer. It SHALL stand together with the words of the way back, and no fade or button SHALL cover a part of it.
 
 #### Scenario: A save from another computer
 
@@ -40,13 +40,9 @@ After every real setup of more than one app, wherever its save came from, the re
 
 #### Scenario: The settings switch was available and stayed off
 
-- **WHEN** a real setup ran with the “Bring the settings” switch off and the preview offered it
-- **THEN** the result says “The settings stayed off. To bring them, set up again with “Bring the settings” on.”
-
-#### Scenario: A try leaves the settings off
-
-- **WHEN** a try runs with the offered “Bring the settings” switch off
-- **THEN** its settings line says “The settings stayed off” once
+- **WHEN** a setup or a try ran with the switch of the settings off, and the preview offered it
+- **THEN** the page does not mention the settings, because the person did not ask for them
+- **AND** after a real setup, one of the notes about this setup says that the settings stayed off and how to bring them
 
 ### Requirement: What a person must look at before they use an app is in sight
 

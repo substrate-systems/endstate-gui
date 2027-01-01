@@ -128,11 +128,8 @@ test.describe('post-capture cloud invitation', () => {
 
     const invitation = page.getByTestId(INVITATION);
     await expect(invitation).toBeVisible();
-    await expect(invitation).toContainText('Your setup is saved locally');
-    await expect(invitation).toContainText('Keep an encrypted version with Endstate Cloud');
-    await expect(invitation).toContainText(
-      'Store protected versions of this setup without managing the backup location yourself.',
-    );
+    await expect(invitation).toContainText('Keep an encrypted copy in Endstate Cloud');
+    await expect(invitation).toContainText('With an account, it is on any computer where you sign in');
     // Never a price — the GUI has no reliable price source.
     await expect(invitation).not.toContainText('€');
 
@@ -140,7 +137,7 @@ test.describe('post-capture cloud invitation', () => {
     // remain available alongside the invitation, which blocks nothing.
     await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
 
-    await page.getByTestId('save-flow-cloud-invitation-dismiss').click();
+    await page.getByRole('button', { name: 'Dismiss Endstate Cloud invitation' }).click();
     await expect(invitation).not.toBeVisible();
 
     // The decision is durable: a fresh app load and a fresh capture must not

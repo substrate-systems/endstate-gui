@@ -28,7 +28,7 @@ const inspection: ProfileInspectionData = {
   ],
   settingsApps: [], warnings: [],
 };
-const moveReminder = /Not in a save: your documents, photos, mail, browser bookmarks, browser passwords and app licences\. Copy them before you erase the old computer/;
+const moveReminder = /Not in a save: documents, photos, mail, browser bookmarks, browser passwords and app licences\. Copy them before you erase the old computer/;
 
 it('keeps the name from the save when another replacement is picked, and checks its new loss before running', async () => {
   const original = 'Copper Editor';
@@ -95,7 +95,7 @@ it.each([
   });
   const user = await openSetup(App, { looks: when === 'result' });
   if (when === 'result') await user.click(startButton());
-  expect(await screen.findByText('The engine gave an answer that this app cannot read. Update the app, then try again.')).toBeVisible();
+  expect(await screen.findByText(/^The engine gave an answer that this app cannot read\. Update the app, then try again\.?$/)).toBeVisible();
   expect(engine.runs.filter(isRun)).toHaveLength(when === 'result' ? 1 : 0);
 });
 

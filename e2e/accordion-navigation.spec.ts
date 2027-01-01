@@ -159,12 +159,12 @@ test.describe('Flow Navigation', () => {
     await expect(page.locator('h1:has-text("Settings")')).toBeVisible({ timeout: 5000 });
 
     // Navigate back using the Back button in the topbar
-    const backButton = page.locator('button[title="Back to Overview"], button:has-text("Back")').first();
+    const backButton = page.locator('button:has-text("Back")').first();
     await expect(backButton).toBeVisible({ timeout: 3000 });
     await backButton.click();
 
     // After back from settings, we should return to the save flow
-    // (previousPage was set to 'save' when navigating to settings)
+    // (the page that led to the settings)
     await expect(page.locator('[data-testid="save-flow"]')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('h2:has-text("Save this computer")')).toBeVisible();
   });

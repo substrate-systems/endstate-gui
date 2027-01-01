@@ -1,23 +1,23 @@
 /**
  * IntentLanding - the start screen (ADR-001)
  *
- * Three doors: "Save this computer", "Set up this computer" and "Manage this computer". Below them stand
- * lines about the daily check and about uploads, when there is something to say.
+ * Three doors: "Save this computer", "Set up this computer" and "Manage this computer". Below them stands one line for
+ * each fact that needs the person, and a setup that waits to be carried on.
  *
- * No sidebar. The bar at the top has only what every screen has: the settings and the history.
+ * No sidebar. The bar at the top has only what every screen has: the history and the settings.
  */
 
-import { useEffect, useRef, type ReactNode, type Ref } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useRef, type Ref } from 'react';
 import { BrandMark } from '@/components/ui/brand-mark';
-import { ChevronRight, HardDrive, Download, MonitorCheck, TriangleAlert, Info, type LucideIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { prefersReducedMotion, DURATIONS, EASING } from '@/lib/motion';
+import { ChevronRight, HardDrive, Download, MonitorCheck, type LucideIcon } from 'lucide-react';
 import { formatCount } from '@/lib/pluralize';
 import { cn } from '@/lib/utils';
 import type { LastUpdateCheck } from '@/lib/last-update-check';
 import { clock } from '@/lib/manage-model';
+import { ownUpdateLine, type OwnUpdateNow } from '@/lib/own-update';
 import type { ScheduleNotice } from '@/lib/schedule-notices';
+import { FactLine, type Fact } from '../board/fact-line';
+import { ARRIVES } from '../board/parts';
 
 interface IntentLandingProps {
   onSelectSave: () => void;
@@ -32,12 +32,16 @@ interface IntentLandingProps {
   /** What the last look at the apps knows about a restart of the computer, or null without one. */
   restartLine?: string | null;
   engineConnected?: boolean;
+  /** Starts the engine again. Absent while that goes on. */
+  onTryEngineAgain?: () => void;
   saveHasSession?: boolean;
   /** The setup that the person left open, with how far it is. */
-  openSetup?: { title: string; text: string } | null;
+  openSetup?: { title: string; text: string; isOver?: boolean } | null;
   /** What the daily check and the upload of a saved version report. */
   notices?: ScheduleNotice[];
   onNoticeAct?: (act: NonNullable<ScheduleNotice['act']>) => void;
+  /** A new version of Endstate itself. */
+  ownUpdate?: OwnUpdateNow | null;
   /** The door that the person comes back from. It gets the focus. */
   cameFrom?: 'manage' | null;
 }
@@ -49,68 +53,59 @@ const NOTICE_ACTIONS: Record<NonNullable<ScheduleNotice['act']>, string> = {
 const onDay = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' });
 
 const DOORS = {
-  save: { Icon: HardDrive, frame: 'border-blue-500/30 hover:border-blue-500 hover:shadow-blue-500/10 focus-visible:ring-blue-500/50', tile: 'bg-blue-500/10 group-hover:bg-blue-500/20', icon: 'text-blue-500' },
-  setup: { Icon: Download, frame: 'border-green-500/30 hover:border-green-500 hover:shadow-green-500/10 focus-visible:ring-green-500/50', tile: 'bg-green-500/10 group-hover:bg-green-500/20', icon: 'text-green-500' },
-  manage: { Icon: MonitorCheck, frame: 'border-manage/30 hover:border-manage hover:shadow-manage/10 focus-visible:ring-manage/50', tile: 'bg-manage/[0.13] group-hover:bg-manage/25', icon: 'text-manage' },
-} satisfies Record<string, { Icon: LucideIcon; frame: string; tile: string; icon: string }>;
+  save: { Icon: HardDrive, tone: 'tone-save', title: 'Save this computer', text: 'On your old PC: scan your apps and settings, then save everything as a portable file' },
+  setup: { Icon: Download, tone: 'tone-setup', title: 'Set up this computer', text: 'On your new PC: import the saved setup or choose an existing profile to install your apps' },
+  manage: { Icon: MonitorCheck, tone: 'tone-manage', title: 'Manage this computer', text: 'Update your apps, and keep your save up to date' },
+} satisfies Record<string, { Icon: LucideIcon; tone: string; title: string; text: string }>;
 
-function Door({ kind, place, title, text, notes = [], spokenNote, disabled, onSelect, focusRef, badge, children }: {
+function Door({ kind, work, count, spoken, disabled, onSelect, focusRef }: {
   kind: keyof typeof DOORS;
-  place: number;
-  title: string;
-  text: string;
-  /** Short lines about what is behind the door. */
-  notes?: string[];
-  /** The last of the notes, when only a screen reader needs it. */
-  spokenNote?: string;
+  /** Work that waits behind the door. It stands on the edge, in the place of the number. */
+  work?: string | false | null;
+  /** On the corner of the picture. */
+  count?: { number: number; words: string };
+  /** More about the number, for a screen reader. */
+  spoken?: string;
   disabled: boolean;
   onSelect: () => void;
   focusRef?: Ref<HTMLButtonElement>;
-  /** On the corner of the picture. */
-  badge?: ReactNode;
-  children?: ReactNode;
 }) {
-  const { Icon, frame, tile, icon } = DOORS[kind];
-  const reduced = prefersReducedMotion();
+  const { Icon, tone, title, text } = DOORS[kind];
   return (
-    <motion.button
+    // eslint-disable-next-line react/forbid-elements -- a door is a card that is one button, and the Button of the library has the height of a line
+    <button
+      type="button"
       ref={focusRef}
-      initial={{ opacity: 0, y: reduced ? 0 : 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={reduced ? { duration: 0.01 } : { duration: DURATIONS.normal, ease: EASING.easeInOut, delay: 0.1 * place }}
       onClick={onSelect}
       disabled={disabled}
-      aria-labelledby={`door-${kind}-title door-${kind}-chip`}
-      aria-describedby={`door-${kind}-text${notes.length ? ` door-${kind}-note` : ''}`}
-      className={`group relative flex flex-col items-center text-center gap-5 px-3 py-7 lg:gap-6 lg:px-5 lg:py-9 rounded-2xl border-2 transition-all duration-200 motion-reduce:transition-none outline-none ${
-        disabled
-          ? 'opacity-50 cursor-not-allowed border-border'
-          : `${frame} hover:shadow-xl hover:-translate-y-1 active:scale-[0.98] motion-reduce:hover:translate-y-0 motion-reduce:active:scale-100 focus-visible:ring-2 cursor-pointer`
-      }`}
+      aria-labelledby={`door-${kind}-title door-${kind}-more`}
+      aria-describedby={`door-${kind}-text${spoken ? ` door-${kind}-spoken` : ''}`}
+      className={cn(
+        tone,
+        'relative flex min-w-0 flex-1 flex-col items-center gap-6 rounded-2xl border-2 border-tone/30 px-2.5 py-6 text-center lg:px-4 lg:py-9',
+        'outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-tone',
+      )}
       data-testid={`intent-${kind}`}
     >
-      <div className={`relative p-5 rounded-2xl transition-colors duration-200 ${disabled ? 'bg-muted' : tile}`}>
-        <Icon className={`h-10 w-10 ${disabled ? 'text-muted-foreground' : icon}`} aria-hidden="true" />
-        {badge}
-      </div>
-      <div className="space-y-2">
-        <h2 id={`door-${kind}-title`} className="text-[17px] lg:text-xl font-semibold">{title}</h2>
-        <p id={`door-${kind}-text`} className="text-sm text-muted-foreground leading-relaxed max-w-[240px]">{text}</p>
-        {notes.length > 0 && <div id={`door-${kind}-note`} className={cn('text-balance text-[13px] tabular-nums', notes.every((note) => note === spokenNote) && 'sr-only')}>{notes.map((note) => <p key={note} className={cn(note === spokenNote && 'sr-only')}>{note}</p>)}</div>}
-      </div>
-      {children}
-    </motion.button>
-  );
-}
-
-const isToday = (at: string) => new Date(at).toDateString() === new Date().toDateString();
-
-/** Says on a door that work waits behind it. It stands on the edge, as the number of Manage does, so it never meets the icon. */
-function WorkChip({ kind, className, children }: { kind: 'save'; className: string; children: string }) {
-  return (
-    <span id={`door-${kind}-chip`} className={`absolute -top-2.5 right-3 inline-flex h-5 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-medium text-white ${className}`}>
-      {children}
-    </span>
+      <span className="relative rounded-2xl bg-tone/10 p-5 text-tone">
+        <Icon className="h-10 w-10" aria-hidden="true" />
+        {count && !work && (
+          <span className="absolute -right-[9px] -top-[9px] flex h-7 min-w-7 items-center justify-center rounded-full bg-tone-solid px-2 text-[15px] font-bold tabular-nums text-white" data-testid="manage-update-count">
+            <span aria-hidden="true">{count.number}</span>
+            <span id={`door-${kind}-more`} className="sr-only">{count.words}</span>
+          </span>
+        )}
+      </span>
+      <span className="flex flex-col items-center gap-2">
+        <span role="heading" aria-level={2} id={`door-${kind}-title`} className="text-[17px] font-semibold leading-[1.4] lg:text-[20px]">{title}</span>
+        <span id={`door-${kind}-text`} className="max-w-[240px] text-[14px] leading-[1.6] text-muted-foreground">{text}</span>
+        {spoken && <span id={`door-${kind}-spoken`} className="sr-only">{spoken}</span>}
+      </span>
+      {work && (
+        <span id={`door-${kind}-more`} className={cn('absolute inset-x-0 -top-[15px] mx-auto w-fit whitespace-nowrap rounded-full bg-tone-solid px-3.5 text-[13.5px] font-semibold leading-[30px] text-white', ARRIVES)}>{work}</span>
+      )}
+    </button>
   );
 }
 
@@ -123,126 +118,78 @@ export function IntentLanding({
   updatingApps = 0,
   restartLine = null,
   engineConnected = true,
+  onTryEngineAgain,
   saveHasSession,
   openSetup,
   notices = [],
   onNoticeAct,
+  ownUpdate,
   cameFrom,
 }: IntentLandingProps) {
-  const reduced = prefersReducedMotion();
   const disabled = !engineConnected;
   const manageDoor = useRef<HTMLButtonElement>(null);
-  const checked = lastUpdateCheck?.count ? `Checked at ${clock(lastUpdateCheck.checkedAt, new Date())}` : undefined;
 
   useEffect(() => {
     if (cameFrom === 'manage') manageDoor.current?.focus({ preventScroll: true });
   }, [cameFrom]);
 
+  const update = ownUpdate && ownUpdateLine(ownUpdate.update);
+  const lines: Array<Fact & { id: string; title?: string }> = [
+    ...(disabled ? [{ id: 'engine', warns: true, text: 'Endstate cannot use its engine. The settings say why', act: onTryEngineAgain && { label: 'Try again', onPress: onTryEngineAgain } }] : []),
+    ...notices.map(({ id, tone, text, at, act }) => ({
+      id, text, warns: tone === 'warn',
+      title: at && !Number.isNaN(Date.parse(at)) ? `Checked on ${onDay(at)}` : undefined,
+      act: act && onNoticeAct && { label: NOTICE_ACTIONS[act], onPress: () => onNoticeAct(act) },
+    })),
+    ...(update ? [{ id: 'own-update', text: update.text, title: update.title, warns: update.warns, act: update.press ? { label: update.press, onPress: ownUpdate.onPress } : undefined }] : []),
+  ];
+
   return (
-    <div className="flex flex-col items-center justify-center min-h-[calc(100vh-7rem)]">
-      {/* Title */}
-      <motion.div
-        initial={{ opacity: 0, y: reduced ? 0 : -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={reduced ? { duration: 0.01 } : { duration: DURATIONS.normal, ease: EASING.easeInOut }}
-        className="text-center mb-8 lg:mb-12"
-      >
-        <div className="hidden lg:flex justify-center mb-4">
-          <BrandMark className="h-14 w-14" />
-        </div>
-        <h1 className="text-4xl font-bold tracking-tight mb-3">Endstate</h1>
-        <p className="text-base text-muted-foreground">
-          What would you like to do?
-        </p>
-      </motion.div>
+    <div className="tone-history flex min-h-full flex-col items-center justify-center px-6 py-3.5 lg:py-6">
+      <BrandMark className="mb-4 h-14 w-14 max-lg:!hidden" />
+      <h1 className="mb-1.5 text-[28px] font-bold leading-[1.1] tracking-[-0.025em] lg:mb-3 lg:text-[36px]">Endstate</h1>
+      <p className="mb-[18px] text-[16px] leading-[19px] text-muted-foreground lg:mb-10">What would you like to do?</p>
 
-      <div className={`grid grid-cols-1 gap-4 lg:gap-6 w-full ${canManage ? 'sm:grid-cols-3 max-w-[980px]' : 'sm:grid-cols-2 max-w-2xl'}`}>
-        <Door
-          kind="save"
-          place={1}
-          title="Save this computer"
-          text="Put your apps and their settings in one file. You can set up another computer from it."
-          disabled={disabled}
-          onSelect={onSelectSave}
-        >
-          {saveHasSession && <WorkChip kind="save" className="bg-blue-600">Ready to look at</WorkChip>}
-        </Door>
-
-        <Door
-          kind="setup"
-          place={2}
-          title="Set up this computer"
-          text="Choose a save, from this computer or another one, to get its apps and settings here."
-          disabled={disabled}
-          onSelect={onSelectSetup}
-        />
-
+      <div className={cn('flex w-full gap-6', canManage ? 'max-w-[980px]' : 'max-w-[672px] lg:gap-8')}>
+        <Door kind="save" work={saveHasSession && 'Ready to look at'} disabled={disabled} onSelect={onSelectSave} />
+        <Door kind="setup" work={openSetup?.isOver && 'Results ready'} disabled={disabled} onSelect={onSelectSetup} />
         {canManage && (
           <Door
             kind="manage"
-            place={3}
-            title="Manage this computer"
-            text="See all your apps, which ones have an update, and what changed since your last save."
             // Nobody should restart the computer while apps are updated.
-            notes={updatingApps ? [`Updating ${formatCount(updatingApps, 'app')}`] : [
-              ...(restartLine ? [restartLine] : []),
-              ...(checked ? [checked] : []),
-            ]}
-            // The number is of today, so the door has no word about it. An older one says from when it is.
-            spokenNote={lastUpdateCheck && isToday(lastUpdateCheck.checkedAt) ? checked : undefined}
+            work={updatingApps ? `Updating ${formatCount(updatingApps, 'app')}` : restartLine}
+            count={lastUpdateCheck?.count ? { number: lastUpdateCheck.count, words: `${formatCount(lastUpdateCheck.count, 'app')} can be updated` } : undefined}
+            spoken={lastUpdateCheck?.count ? `Checked at ${clock(lastUpdateCheck.checkedAt, new Date())}` : undefined}
             disabled={disabled}
             onSelect={onSelectManage}
             focusRef={manageDoor}
-            badge={!!lastUpdateCheck?.count && (
-              <span
-                className="absolute -right-2.5 -top-2.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-manage-solid px-2 text-[15px] font-bold tabular-nums text-white"
-                data-testid="manage-update-count"
-              >
-                <span aria-hidden="true">{lastUpdateCheck.count}</span>
-                <span id="door-manage-chip" className="sr-only">{formatCount(lastUpdateCheck.count, 'app')} can be updated</span>
-              </span>
-            )}
           />
         )}
       </div>
 
-      {openSetup && (
-        <motion.button
-          initial={{ opacity: 0, y: reduced ? 0 : 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={reduced ? { duration: 0.01 } : { duration: DURATIONS.normal, ease: EASING.easeInOut, delay: 0.3 }}
+      {lines.length > 0 && (
+        <ul className="mt-6 flex max-w-[720px] flex-col items-center gap-2 text-center text-[15px] leading-snug text-foreground/80" data-testid="start-lines">
+          {lines.map(({ id, title, ...fact }) => (
+            <li key={id} role="listitem" className={cn('min-h-[27px] text-balance', ARRIVES)} title={title} data-testid={`start-line-${id}`}><FactLine {...fact} /></li>
+          ))}
+        </ul>
+      )}
+
+      {openSetup && !openSetup.isOver && (
+        // eslint-disable-next-line react/forbid-elements -- a bar of two lines that is one button, as the doors above
+        <button
+          type="button"
           onClick={onSelectSetup}
           disabled={disabled}
           data-testid="carry-on"
-          className="mt-5 flex w-full max-w-[672px] cursor-pointer items-center gap-4 rounded-2xl border-2 border-green-500/50 bg-green-500/[0.07] px-5 py-4 text-left outline-none transition-colors hover:bg-green-500/[0.13] focus-visible:ring-2 focus-visible:ring-green-500/50 disabled:cursor-not-allowed disabled:opacity-50"
+          className={cn('tone-setup mt-5 flex w-full max-w-[672px] cursor-pointer items-center gap-[18px] rounded-2xl border-2 border-tone/[0.55] bg-tone/[0.08] px-5 py-4 text-left outline-none hover:border-tone focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50', ARRIVES)}
         >
           <span className="min-w-0 flex-1 break-words">
-            <span className="block text-[15px] font-semibold leading-snug">{openSetup.title}</span>
-            {openSetup.text && <span className="block text-[13px] tabular-nums text-muted-foreground">{openSetup.text}</span>}
+            <span className="block text-[16px] font-semibold leading-snug">{openSetup.title}</span>
+            {openSetup.text && <span className="block text-[13.5px] leading-snug tabular-nums text-muted-foreground">{openSetup.text}</span>}
           </span>
-          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-        </motion.button>
-      )}
-
-      {notices.length > 0 && (
-        <ul className="mt-6 lg:mt-8 flex max-w-[720px] flex-col gap-2 text-sm" data-testid="schedule-notices">
-          {notices.map(({ id, tone, text, at, act }) => (
-            <li key={id} className="flex items-start gap-2.5" data-testid={`schedule-notice-${id}`} title={at && !Number.isNaN(Date.parse(at)) ? `Checked on ${onDay(at)}` : undefined}>
-              {tone === 'warn'
-                ? <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-                : <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-              <span className={tone === 'warn' ? undefined : 'text-muted-foreground'}>
-                {text}
-                {act && onNoticeAct && (
-                  <>
-                    {'. '}
-                    <Button variant="link" size="inline" className="font-medium text-foreground underline" onClick={() => onNoticeAct(act)}>{NOTICE_ACTIONS[act]}</Button>
-                  </>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
+          <ChevronRight className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+        </button>
       )}
     </div>
   );

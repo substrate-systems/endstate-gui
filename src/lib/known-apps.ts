@@ -31,10 +31,13 @@ const LARGEST = 48_000;
 const BASE = 'endstate-known-apps';
 const PLACE = 'looks';
 const KEY = 'last-look';
+const SETUPS = 'setups';
 
 const NOTHING: KnownApps = { apps: [], at: null };
 let known: KnownApps = NOTHING;
 let icons: ReadonlyMap<string, string> = new Map();
+/** The icons that a save had of the apps of the setups here, by their package. The newest stand last. */
+let ofSetups: ReadonlyMap<string, string> = new Map();
 const listeners = new Set<() => void>();
 
 const byRef = (ref: string) => `ref:${ref.toLowerCase()}`;
@@ -134,7 +137,28 @@ export function iconOf({ refs = [], name }: { refs?: ReadonlyArray<string | null
     const icon = ref && icons.get(byRef(ref));
     if (icon) return icon;
   }
-  return name ? icons.get(byName(name)) : undefined;
+  const named = name ? icons.get(byName(name)) : undefined;
+  if (named) return named;
+  for (const ref of refs) {
+    const icon = ref && ofSetups.get(byRef(ref));
+    if (icon) return icon;
+  }
+  return undefined;
+}
+
+/** Keeps the icons that a save had of the apps that a setup installed, for the history. */
+export function rememberIcons(apps: ReadonlyArray<{ ref?: string | null; icon?: string }>): void {
+  const next = new Map(ofSetups);
+  for (const { ref, icon } of apps) {
+    const picture = pngOnly(icon);
+    if (!ref || !picture || picture.length > LARGEST) continue;
+    next.delete(byRef(ref));
+    next.set(byRef(ref), picture);
+  }
+  const kept = [...next].slice(-MOST);
+  if (kept.length === ofSetups.size && kept.every(([ref, icon]) => ofSetups.get(ref) === icon)) return;
+  ofSetups = new Map(kept);
+  askStore('readwrite', (looks) => looks.put(kept, SETUPS)).catch(() => {});
 }
 
 let isRead = false;
@@ -149,11 +173,21 @@ export async function loadKnownApps(): Promise<void> {
   } catch {
     // It is only for the eye.
   }
+  try {
+    const kept: unknown = await askStore('readonly', (looks) => looks.get(SETUPS));
+    if (!Array.isArray(kept)) return;
+    const read = kept.flatMap((pair): Array<[string, string]> => { const icon = Array.isArray(pair) ? pngOnly(pair[1]) : undefined; return icon && typeof pair[0] === 'string' ? [[pair[0], icon]] : []; });
+    // What came while this was read is newer.
+    ofSetups = new Map([...read.slice(-MOST), ...ofSetups]);
+  } catch {
+    // The same.
+  }
 }
 
 /** For the tests, which share one page. */
 export function forgetKnownApps(): void {
   isRead = false;
+  ofSetups = new Map();
   programs = new Map();
   coming = null;
   become(NOTHING);

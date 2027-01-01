@@ -3,7 +3,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, userEvent, waitFor, within } from '../../../test/test-utils';
 import { answerOf, app, lost, module } from '../../../test/save-answer';
-import { capture, captureOfMany, closeCard, openApp, openSave, renderSave, rested, saveButton, saveNow } from '../../../test/save-flow';
+import { capture, captureOfMany, closeCard, looked, openApp, openSave, renderSave, rested, saveButton, saveNow } from '../../../test/save-flow';
+import { BackupCommandError } from '@/lib/backup-bridge';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
 import { loadSettings, saveSettings } from '@/settings';
 import { SaveFlow } from './save-flow';
@@ -18,13 +19,18 @@ const switchOff = (app: string, name: string | RegExp = 'Save this app') => { fi
 /** The same app, from a manager whose list can fail. */
 const flatpakMail = app('Mail', { source: 'flatpak', id: 'org.example.Mail', moduleIds: ['apps.mail'] });
 const receipt = () => screen.getByTestId('save-receipt');
+/** The card on the receipt with what the person did not ask about. */
+const whatElse = () => { fireEvent.click(screen.getByRole('button', { name: 'What else?' })); return within(screen.getByRole('dialog', { name: 'Not in this file' })); };
+/** The page asks what to do with a name that is taken. */
+const taken = () => screen.findByRole('dialog', { name: 'laptop is already there' });
 describe('what the look could not read', () => {
   const discovery = { sources: [{ id: 'flatpak-applications', state: 'failed' }], warnings: [{ code: 'source_failed', source: 'flatpak-applications' }, { code: 'settings_linux_variant_missing', itemId: 'shell' }] };
   const modulesWithoutApp = [...base.modulesWithoutApp!, { id: 'apps.shell', displayName: 'Shell' }];
 
-  it('is named before the save and on the receipt', async () => {
+  it('save-not-read: is named before the save and on the receipt, with a way to look again', async () => {
     await openSave(looks({ discovery, modulesWithoutApp }));
     expect(screen.getByTestId('save-unread')).toHaveTextContent("Endstate couldn't read Flatpak");
+    expect(screen.getByRole('button', { name: 'Look again' })).toBeVisible();
     expect(openApp('Settings of Shell').getByText("Endstate can't save them on Linux yet")).toBeVisible();
     closeCard();
     await saveNow();
@@ -35,8 +41,8 @@ describe('what the look could not read', () => {
 
   it('is said also on a computer without an app', async () => {
     renderSave(looks({ ...answerOf([]), discovery: { sources: discovery.sources } }));
-    expect(await screen.findByRole('heading', { name: 'Nothing to save yet' })).toBeVisible();
-    expect(screen.getByText("Endstate couldn't read Flatpak")).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'No apps found' })).toBeVisible();
+    expect(screen.getByText("Endstate couldn't read Flatpak. Nothing on this computer has changed")).toBeVisible();
   });
 });
 
@@ -61,9 +67,10 @@ describe('more lines than the screen has room for', () => {
       discovery: { sources: [{ id: 'flatpak-applications', state: 'failed' }] },
       warnings: [{ code: 'one_of_tomorrow', message: 'One.' }, { code: 'two_of_tomorrow', message: 'Two.' }, { code: 'optional_driver_unavailable', message: 'x', driver: 'chocolatey' }, { code: 'two_copies_installed', message: 'A clock was skipped.' }],
     }));
-    expect(screen.getAllByRole('note').map((line) => line.dataset.testid)).toEqual(['save-unread', 'save-unsure', 'save-unsure']);
-    fireEvent.click(screen.getByRole('button', { name: '2 notes' }));
-    const dialog = within(screen.getByRole('dialog', { name: '2 notes about this save' }));
+    expect(screen.getAllByRole('note').map((line) => line.dataset.testid)).toEqual(['save-unread']);
+    fireEvent.click(screen.getByRole('button', { name: '4 notes' }));
+    const dialog = within(screen.getByRole('dialog', { name: '4 notes about this save' }));
+    expect(dialog.getAllByRole('note').map((line) => line.dataset.testid)).toEqual(['save-unsure', 'save-unsure']);
     expect(dialog.getByText('Chocolatey is not on this computer')).toBeVisible();
     expect(dialog.getByText('A clock was skipped')).toBeVisible();
   });
@@ -79,7 +86,8 @@ describe('a folded line that takes back a choice', () => {
     switchOff('Mail');
     rested();
     fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
-    fireEvent.click(await screen.findByRole('button', { name: '3 notes' }));
+    await looked();
+    fireEvent.click(screen.getByRole('button', { name: /^\d notes$/ }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save it if it comes back' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByRole('button', { name: /^\d notes$/ })).toHaveFocus();
@@ -90,17 +98,46 @@ describe('a folded line that takes back a choice', () => {
 
 describe('the receipt', () => {
   const paint = (reason?: string) => looks({ configModules: base.configModules!.map((module) => (module.id === 'apps.paint' ? { ...module, reason } : module)) });
-  const again = () => screen.queryByRole('list', { name: 'Apps without all of their settings' });
+  const again = () => screen.queryByRole('region', { name: 'Apps without all of their settings' });
 
-  it.each([['not_readable', true], ['failed', true], ['unsafe_location', false]])('has no tick when settings are missing, and offers another save when it can work next time (%s)', async (reason, canWork) => {
+  it.each([['not_readable', true], ['failed', true], ['unsafe_location', false]])('saved-notes: names the app whose settings are missing, once, and offers another save when it can work next time (%s)', async (reason, canWork) => {
     await openSave(paint(reason));
+    await saveNow();
+    // The row of the app says it, so the title does not say it again.
+    expect(screen.getByRole('heading', { level: 1, name: canWork ? 'Saved' : 'Saved, but 1 app without settings' })).toBeVisible();
+    expect(!!screen.queryByTestId('save-whole')).toBe(canWork);
+    // Each loss stands in one place.
+    expect(!!again()).toBe(canWork);
+    expect(!!screen.queryByRole('button', { name: 'Try again: Paint' })).toBe(canWork);
+    expect(!!screen.queryByText('Settings of 1 app are missing')).toBe(!canWork);
+  });
+
+  it('saved-notes: counts in the title only the app that another try cannot help', async () => {
+    const reasons: Record<string, string> = { 'apps.paint': 'not_readable', 'apps.notes': 'unsafe_location' };
+    await openSave(looks({ configModules: base.configModules!.map((module) => (module.id in reasons ? { ...module, status: 'error', filesCaptured: 0, reason: reasons[module.id] } : module)) }));
     await saveNow();
     expect(screen.getByRole('heading', { level: 1, name: 'Saved, but 1 app without settings' })).toBeVisible();
     expect(screen.queryByTestId('save-whole')).toBeNull();
-    // Each loss stands in one place.
-    expect(!!again()).toBe(canWork);
-    expect(!!screen.queryByRole('button', { name: 'Save again' })).toBe(canWork);
-    expect(!!screen.queryByText('Settings of 1 app are missing')).toBe(!canWork);
+    expect(screen.getByRole('button', { name: 'Try again: Paint' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again: Notes' })).toBeNull();
+  });
+
+  it('saved-notes: has one app in sight in a small window, and the others behind a button', async () => {
+    const [width, height] = [window.innerWidth, window.innerHeight];
+    Object.assign(window, { innerWidth: 800, innerHeight: 600 });
+    // The page has a size only where it is laid out.
+    const page = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(520);
+    try {
+      await openSave(looks({ configModules: base.configModules!.map((module) => ({ ...module, reason: 'not_readable', status: 'error', filesCaptured: 0 })) }));
+      await saveNow();
+      expect(within(again()!).getAllByRole('button', { name: /^Try again/ })).toHaveLength(1);
+      const more = screen.getByRole('button', { name: /^Show \d+ more for you$/ });
+      fireEvent.click(more);
+      expect(more).toHaveTextContent(`Show ${within(screen.getByRole('dialog')).getAllByRole('button', { name: /^Try again/ }).length} more for you`);
+    } finally {
+      page.mockRestore();
+      Object.assign(window, { innerWidth: width, innerHeight: height });
+    }
   });
 
   it('names the app of settings that failed, and has the words of the engine behind the details alone', async () => {
@@ -111,7 +148,6 @@ describe('the receipt', () => {
       await openSave(failed(base.configModules!.map((module) => (module.id === 'apps.paint' ? { ...module, status: 'error', filesCaptured: 0, reason } : module))));
       await saveNow();
       expect(again()).toHaveTextContent('PaintSomething went wrong with them');
-      expect(screen.queryByTestId('save-whole')).toBeNull();
       expect(screen.queryByText(RAW)).toBeNull();
       cleanup();
     }
@@ -119,10 +155,12 @@ describe('the receipt', () => {
     saveSettings({ ...loadSettings(), showDetails: true });
     await openSave(failed(base.configModules!.filter((module) => module.id !== 'apps.paint')));
     await saveNow();
-    expect(screen.queryByTestId('save-whole')).toBeNull();
-    expect(within(receipt()).getByRole('list', { name: 'Notes about this save' })).toHaveTextContent('Endstate had a problem with some settings');
+    // The title says that something is missing, so the reason stands on the page.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Saved, but not everything');
+    expect(within(receipt()).getByTestId('save-unread')).toHaveTextContent('Endstate had a problem with some settings');
+    const card = whatElse();
     expect(screen.queryByText(RAW)).toBeNull();
-    await userEvent.click(within(receipt()).getByRole('button', { name: 'Details' }));
+    await userEvent.click(card.getByRole('button', { name: 'Details' }));
     expect(screen.getAllByText(RAW)).toHaveLength(1);
   });
 
@@ -132,18 +170,11 @@ describe('the receipt', () => {
     expect(screen.getByTestId('save-whole')).toBeInTheDocument();
   });
 
-  it('says in one line under "Saved" what failed after the file was saved', async () => {
-    await openSave({ ...looks(complete), onSaveToFile: vi.fn().mockResolvedValue({ saved: true, path: '/saves/one.endstate', problem: "Endstate can't compare with this save later" }) });
-    await saveNow();
-    expect(screen.getByRole('heading', { level: 1, name: 'Saved' })).toBeVisible();
-    expect(screen.getByTestId('save-problem')).toHaveTextContent("Endstate can't compare with this save later");
-  });
-
-  it('has no tick while settings stay on this computer by a rule', async () => {
+  it('says behind a button that settings stay on this computer by a rule', async () => {
     await openSave(paint('account_bound'));
     await saveNow();
-    expect(screen.getByText('Settings of 1 app stay on this computer')).toBeVisible();
-    expect(screen.queryByTestId('save-whole')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Saved' })).toBeVisible();
+    expect(whatElse().getByText('Settings of 1 app stay on this computer')).toBeVisible();
   });
 
   it('says in a box of its own what was left out and is in the file', async () => {
@@ -165,7 +196,7 @@ describe('what the engine says about settings of the system', () => {
     expect(openApp('Taskbar').getByText('One value was skipped.')).toBeVisible();
     closeCard();
     await saveNow();
-    expect(receipt()).toHaveTextContent('Taskbar: One value was skipped.');
+    expect(whatElse().getByText('Taskbar: One value was skipped.')).toBeVisible();
   });
 });
 
@@ -221,10 +252,13 @@ describe('"Look again"', () => {
     await screen.findByText(/The apps on this computer have changed/);
     rested();
     fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
-    await screen.findByRole('button', { name: 'Save' });
+    await looked();
     expect(onStartCapture).toHaveBeenCalledTimes(2);
     expect(nameField()).toHaveValue('my own name');
+    // The line about the settings is the first one, and the other one is behind the button.
+    fireEvent.click(screen.getByRole('button', { name: '1 note' }));
     expect(screen.getByTestId('save-no-longer')).toHaveTextContent('You left out Notes. It is no longer on this computer.');
+    closeCard();
     // Its settings are still here, and nobody left them out.
     expect(legend(/1\s*turned off/)).toBeVisible();
     expect(screen.getByTestId('save-turned')).toHaveTextContent('Settings of Notes are in the save now. Before, they were left out with Notes.');
@@ -239,8 +273,8 @@ describe('"Look again"', () => {
   const from = (state: string, appsIncluded = [notes, paint, flatpakMail]) => capture({ appsIncluded, discovery: { sources: [{ id: 'flatpak-applications', state }] } });
   const lookNow = async () => {
     rested();
-    fireEvent.click(within(screen.getByTestId('save-unread')).getByRole('button', { name: 'Look again' }));
-    await screen.findByRole('button', { name: 'Save' });
+    fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
+    await looked();
   };
   /** The person left out Mail, and Flatpak does not answer in the second look. */
   const waits = async (onCaptureWithout = vi.fn()) => {
@@ -251,8 +285,10 @@ describe('"Look again"', () => {
     await openSave({ onStartCapture, onCaptureWithout });
     switchOff('Mail');
     await lookNow();
+    fireEvent.click(screen.getByRole('button', { name: '2 notes' }));
     expect(screen.getByTestId('save-waiting')).toHaveTextContent('You left out Mail. Endstate can’t say if it is still on this computer. If it comes back, it stays left out.');
     expect(screen.queryByTestId('save-no-longer')).toBeNull();
+    closeCard();
     return onCaptureWithout;
   };
 
@@ -280,8 +316,12 @@ describe('"Look again"', () => {
 
   it('forgets that choice on request', async () => {
     await waits();
+    fireEvent.click(screen.getByRole('button', { name: '2 notes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save it if it comes back' }));
+    expect(screen.getByTestId('save-lost')).toHaveTextContent('Endstate found Mail before, and does not find it now');
+    fireEvent.click(screen.getByRole('button', { name: '3 notes' }));
     expect(screen.queryByTestId('save-waiting')).toBeNull();
+    closeCard();
     await lookNow();
     expect(screen.getByRole('button', { name: 'Mail, with settings' })).toBeVisible();
   });
@@ -296,13 +336,13 @@ describe('"Look again"', () => {
     rested();
     fireEvent.click(lookAgain);
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    await screen.findByRole('button', { name: 'Save' });
+    await looked();
     expect(legend(/1\s*turned off/)).toBeVisible();
     rerender(<SaveFlow {...props} open={false} />);
     fireEvent.click(screen.getByTestId('save-flow-back'));
     rested();
     rerender(<SaveFlow {...props} open />);
-    await screen.findByRole('button', { name: 'Save' });
+    await looked();
     expect(screen.queryByRole('button', { name: /left out/ })).toBeNull();
   });
 });
@@ -318,7 +358,7 @@ describe('where the copy went', () => {
     expect(screen.getByText('In E: › Stick › Old laptop')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
     await saveNow();
-    expect(screen.getByText('In Desktop. Copy it off before you wipe this computer.')).toBeVisible();
+    expect(screen.getByText('In Desktop. Copy it off before you wipe this computer')).toBeVisible();
   });
 
   it('is the folder that was written to, also when the folder changed in between', async () => {
@@ -340,6 +380,33 @@ describe('where the copy went', () => {
   });
 });
 
+describe('the copy online', () => {
+  const online = (more: Parameters<typeof openSave>[0]): Parameters<typeof openSave>[0] => ({ hostedBackupSupported: true, hostedBackupSignedIn: true, hostedBackupSubscriptionStatus: 'active', onOpenHostedBackup: vi.fn(), ...more });
+  const FULL = 'Endstate Cloud is full, so the file is only on this computer';
+  const copy = () => fireEvent.click(screen.getByRole('button', { name: 'Copy to Endstate Cloud' }));
+
+  it('cloud-full: says that the file is only here, leads to the saves, and does not offer the copy again that was refused', async () => {
+    const { props } = await openSave(online({ autoBackupState: 'full', onPushToHostedBackup: vi.fn() }));
+    await saveNow();
+    expect(screen.getByText(FULL)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Show the file' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'See your saves' }));
+    expect(props.onOpenHostedBackup).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Copy to Endstate Cloud' })).toBeNull();
+  });
+
+  it('is said to be full also when the person asked for the copy, and another failure has its own words', async () => {
+    const full = new BackupCommandError({ code: 'STORAGE_QUOTA_EXCEEDED', message: 'no room' });
+    await openSave(online({ onPushToHostedBackup: vi.fn().mockRejectedValueOnce(new Error('The connection was lost')).mockRejectedValueOnce(full) }));
+    await saveNow();
+    expect(screen.queryByText(FULL)).toBeNull();
+    copy();
+    expect(await screen.findByText('The copy to Endstate Cloud failed. The connection was lost')).toBeVisible();
+    copy();
+    expect(await screen.findByText(FULL)).toBeVisible();
+  });
+});
+
 describe('a name that is taken', () => {
   const folder = (...names: string[]) => {
     const disk = new Set(names);
@@ -358,7 +425,7 @@ describe('a name that is taken', () => {
     switchOff('Notes');
     fireEvent.change(nameField(), { target: { value: 'laptop' } });
     fireEvent.click(saveButton());
-    expect(await screen.findByText('laptop.endstate is already there')).toBeVisible();
+    expect(await taken()).toBeVisible();
     expect(onCaptureWithout).not.toHaveBeenCalled();
   });
 
@@ -403,7 +470,7 @@ describe('a name that is taken', () => {
     const { onIsTaken } = folder('laptop.endstate');
     const { props, keepBoth } = await ask({ onIsTaken });
     const replace = screen.getByRole('button', { name: 'Replace it' });
-    [keepBoth, keepBoth, replace].forEach((button) => fireEvent.click(button));
+    act(() => [keepBoth, keepBoth, replace].forEach((button) => button.click()));
     await screen.findByRole('heading', { name: /^Saved/ });
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(vi.mocked(props.onSaveToFile).mock.calls.map(([, target]) => target.fileName)).toEqual(['laptop-2.endstate']);
@@ -463,7 +530,8 @@ describe('a choice for many', () => {
     rested();
     await saveNow();
     expect(onCaptureWithout).toHaveBeenCalledWith(['apps.suite'], []);
-    expect(receipt()).toHaveTextContent('You left out 2');
-    expect(screen.getByText('Settings of Notes')).toBeInTheDocument();
+    const card = whatElse();
+    expect(card.getByText('You left out 2')).toBeVisible();
+    expect(card.getByText('Settings of Notes')).toBeInTheDocument();
   });
 });

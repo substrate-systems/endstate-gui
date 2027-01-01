@@ -345,7 +345,7 @@ describe('SetupFlow: what Undo brings back', () => {
   const POETRY = app('poetry', 'Poetry', { mapping: { moduleId: 'apps.poetry' } } as never);
   const available = [{ id: 'apps.poetry', displayName: 'Poetry settings', entryCount: 1 }];
   const FULL = /Undo brings them back/;
-  const NOT_FULL = /Settings are backed up first. Undo does not bring back everything. “See them” says what$/;
+  const NOT_FULL = /Settings are backed up first. Undo does not bring back everything. “See the settings” says what$/;
 
   it('promises no full undo while Home Manager places the settings of an app', async () => {
     const look = answer([BROWSER, POETRY], {
@@ -398,7 +398,7 @@ describe('SetupFlow: a plain save', () => {
     areTicked(2);
     await inSettings(() => areTicked(1));
     for (const words of [CHANGED, /on a network/, /another computer/, /outside this setup/, /Source:/, /Undo does not/]) expect(screen.queryByText(words)).toBeNull();
-    expect(screen.getByText('Yours are kept, so you can undo it')).toBeInTheDocument();
+    expect(screen.getByText('Yours are kept for undo')).toBeInTheDocument();
     expect(await apply()).toMatchObject({ selectedModules: ['apps.browser'], onlyAppIds: ['browser', 'tool', 'apps.browser'] });
   });
 });

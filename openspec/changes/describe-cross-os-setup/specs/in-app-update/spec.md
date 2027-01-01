@@ -13,24 +13,24 @@ On Linux, the app SHALL check for or offer an update only when the runtime's bun
 
 ### Requirement: Only an AppImage in the person's own folder updates itself
 
-On Linux, the app SHALL offer "Install and restart" only for an AppImage whose folder is writable, belongs to the person who runs the app, and is not writable by other accounts. Any other installed build SHALL be offered the release page. The app SHALL never start the system's package installer or ask for the administrator password for an update.
+On Linux, the app SHALL offer "Restart to update" only for an AppImage whose folder is writable, belongs to the person who runs the app, and is not writable by other accounts. Any other installed build SHALL be offered the release page. The app SHALL never start the system's package installer or ask for the administrator password for an update.
 
 #### Scenario: An AppImage in a folder of the person's own offers the in-place update
 
 - **WHEN** an app that the runtime reports as an AppImage finds an update, and its folder is writable and belongs to the person alone
-- **THEN** the prompt SHALL offer "Install and restart"
+- **THEN** the line SHALL offer "Restart to update"
 
 #### Scenario: An installed Linux deb or rpm offers the release page, never the in-place update
 
 - **WHEN** an app that the runtime reports as a deb or an rpm finds an update
-- **THEN** the prompt SHALL offer "Download", which opens the release page in the system browser
+- **THEN** the line SHALL offer "Download", which opens the release page in the system browser
 - **AND** the app SHALL NOT download or install the update itself
 - **AND** "Check for updates" in Settings SHALL stay enabled
 
 #### Scenario: An AppImage that cannot be replaced where it lies offers the release page
 
 - **WHEN** an app that the runtime reports as an AppImage finds an update, and its folder is not writable, belongs to another account, or is writable by other accounts
-- **THEN** the prompt SHALL offer "Download", which opens the release page in the system browser
+- **THEN** the line SHALL offer "Download", which opens the release page in the system browser
 - **AND** the app SHALL NOT download or install the update itself
 
 ## MODIFIED Requirements
@@ -41,23 +41,24 @@ When the user accepts an update, the app SHALL download the signed bundle, verif
 
 #### Scenario: Successful install
 
-- **WHEN** the user clicks "Install and restart" on an update prompt
-- **THEN** a persistent progress toast SHALL be shown during download
-- **AND** the toast SHALL update to show the number of bytes downloaded and, when known, the total bundle size
+- **WHEN** the person presses "Restart to update"
+- **THEN** the line on the start screen SHALL say how much is downloaded and, when known, of how much
 - **AND** once the download completes and the bundle passes signature verification, the app SHALL be relaunched on the new version
-- **AND** the progress toast SHALL be dismissed before the relaunch
+
+#### Scenario: The app cannot start itself again
+
+- **WHEN** the install succeeds and the relaunch fails
+- **THEN** the line SHALL say that the new version is installed and that the person closes Endstate and opens it again
 
 #### Scenario: Download or verification failure
 
-- **WHEN** the user clicks "Install and restart" and the download or the signature verification fails
-- **THEN** the progress toast SHALL be dismissed
-- **AND** an error toast SHALL be shown including a human-readable failure description
+- **WHEN** the person presses "Restart to update" and the download or the signature verification fails
+- **THEN** the line SHALL say in amber that the new version could not be downloaded, with the button "Try again"
 - **AND** the app SHALL continue running on the currently installed version
 
 #### Scenario: Install failure
 
 - **WHEN** the download succeeds and the install step fails, for example because the disk is full
-- **THEN** the progress toast SHALL be dismissed
-- **AND** one plain error line SHALL be shown, with a "Download" action that opens the release page in the system browser
+- **THEN** the line SHALL say in amber that the new version could not be installed, with the button "Download", which opens the release page in the system browser
 - **AND** the app SHALL NOT retry the install
 - **AND** the app SHALL continue running on the currently installed version

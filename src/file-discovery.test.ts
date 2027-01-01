@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { askAboutSaves, describeSkippedProfiles, describeUnreadableProfilesFolder, discoverProfiles, discoverProfileDescriptors, forgetSaveFileAnswers, getMetaPath, validateProfile, type SaveFileList } from './file-discovery';
+import { askAboutSaves, describeSkippedProfiles, describeUnreadableProfilesFolder, discoverProfiles, discoverProfileDescriptors, forgetSaveFileAnswers, getMetaPath, validateProfile, writtenAt, type SaveFileList } from './file-discovery';
 import { AnswerShapeError } from './lib/answer-shape';
 import { invoke } from './lib/tauri-bridge';
 
@@ -524,6 +524,17 @@ describe('sync folder availability', () => {
     expect(profiles[0].label).toBe('My setup (setup.jsonc)');
     expect(profiles[1].label).toBe('My setup (setup (conflicted copy).jsonc)');
   });
+});
+
+it('says when a file of the folder was written, and nothing when the system does not know', async () => {
+  const at = Date.UTC(2026, 1, 14, 14, 2);
+  vi.mocked(invoke).mockResolvedValue({ entries: [
+    { path: 'C:\\saves\\laptop.endstate', availability: 'local', metadataAvailable: true, modified: at },
+    { path: 'C:\\saves\\desk.endstate', availability: 'local', metadataAvailable: false },
+  ] });
+  expect(await writtenAt('C:\\saves', 'C:/saves/Laptop.endstate')).toBe(new Date(at).toISOString());
+  expect(await writtenAt('C:\\saves', 'C:\\saves\\desk.endstate')).toBeNull();
+  expect(await writtenAt('C:\\saves', 'C:\\saves\\other.endstate')).toBeNull();
 });
 
 describe('save files in the list', () => {

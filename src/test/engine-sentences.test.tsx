@@ -17,7 +17,7 @@ import { NO_CHOICES } from '@/lib/setup-choices';
 import { setupScreen } from '@/lib/setup-look';
 import { settingsRows } from '@/lib/setup-settings';
 import { parseInstallUpdates } from '@/lib/update-answer';
-import { planGroups, resultGroups } from '@/lib/update-words';
+import { planQuestion, resultGroups } from '@/lib/update-words';
 import type { ApplyAction, ConfigResolution } from '@/types';
 import { fakeLook } from './fake-look';
 import LIST from './engine-codes.json';
@@ -56,10 +56,11 @@ const settingsRow = (answer: object) => {
 const left = (run: object) => stayedOut({ settings: [{ id: 'apps.notes', displayName: 'Notes', owners: ['notes'], entries: 0, captures: [] }], boxes: [] } as never, run as never, ['apps.notes']).flatMap((one) => [stayedOutText(one, false), JSON.stringify(stayedOutList(one) ?? '')]).join(' | ');
 const update = (status: string, reason: string, message: string | undefined, dryRun: boolean) => {
   const answer = parseInstallUpdates({ dryRun, permission: { asks: [] }, apps: [{ source: 'winget', ref: 'Example.Notes', name: 'Notes', status, reason, message, canRetry: false }] }, dryRun);
-  const groups = dryRun ? planGroups(answer, true) : resultGroups({ results: answer.apps, alsoChanged: [] } as never);
+  if (dryRun) return planQuestion(answer, true).rows.map(({ says }) => says).join(' | ');
+  const groups = resultGroups({ results: answer.apps, alsoChanged: [] } as never);
   return groups.map(({ title, apps }) => [title, ...apps.map(({ note }) => note)].join(' | ')).join(' | ');
 };
-const saveText = (save: ReturnType<typeof known>) => JSON.stringify([save.rows.map(({ word }) => word), save.missing.map(({ why }) => why), save.stays, save.notes, save.unsure, save.unreadWords, save.gone]);
+const saveText = (save: ReturnType<typeof known>) => JSON.stringify([save.rows.map(({ word }) => word), save.missing.map(({ why }) => why), save.stays, save.notes, save.logins, save.unsure, save.unreadWords, save.gone]);
 
 type Place = (code: string, message: string | undefined) => string;
 const PLACES: Record<string, Place> = {

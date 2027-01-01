@@ -1,7 +1,7 @@
 /**
  * One run of `install-updates`: the preview, the run with the questions of the system, and the results.
  *
- * What the person saw goes to the engine as a file, so nothing else is updated. The events say where the
+ * What the person chose goes to the engine as a file, so nothing else is updated. The events say where the
  * run is, and the answer gives the results. Leaving the screen does not stop the run.
  */
 
@@ -214,10 +214,10 @@ export function useUpdateRun(settings: AppSettings) {
     }
   }, []);
 
-  /** Updates the apps of the preview that the engine can update, and no other one. */
-  const start = useCallback(async () => {
+  /** Updates the apps of the preview that the engine can update, and no other one. `only`: the ones of them that the person wants now. */
+  const start = useCallback(async (only?: readonly string[]) => {
     const { run } = now.current;
-    if (run?.phase === 'listed') return launch(run.chosen, run.plan.apps.filter((app) => app.status === 'to_update'));
+    if (run?.phase === 'listed') return launch(run.chosen, run.plan.apps.filter((app) => app.status === 'to_update' && (!only || only.includes(app.key))));
   }, [launch]);
 
   /** Looks again at a preview, or repeats those of these results that a press can repeat. */

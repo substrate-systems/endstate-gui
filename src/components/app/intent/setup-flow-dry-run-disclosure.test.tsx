@@ -10,9 +10,10 @@
  * See docs/contracts/gui-integration-contract.md, "Dry-Run Disclosure".
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderWithProviders, screen } from '../../../test/test-utils';
+import userEvent from '@testing-library/user-event';
+import { renderWithProviders, screen, within } from '../../../test/test-utils';
 import { looks } from '../../../test/fake-look';
-import { bringSettings, counts, install, openSetup, settingsSwitch } from '../../../test/setup-flow';
+import { counts, install, openSetup, settingsSwitch } from '../../../test/setup-flow';
 import { SetupFlow } from './setup-flow';
 
 const mockProfile = {
@@ -99,36 +100,40 @@ describe('SetupFlow dry-run disclosure', () => {
 
     expect(await screen.findByText('2 apps are ready to use')).toBeInTheDocument();
     expect(screen.queryByText(/nothing was installed/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/The settings stayed off/)).toBeNull();
   });
 
-  it.each([false, true])('names the settings switch after a real setup only when it was offered and left off (on: %s)', async (on) => {
+  it('setup-done: says of settings that the person left off only a note, with the way to bring them', async () => {
     const result = applyResult({ dryRun: false });
     const preview = { ...previewResult, restoreEntries: [{ type: 'copy', module: 'apps.vlc', target: 'C:\\Example\\vlc.ini' }] };
     renderWithProviders(<SetupFlow {...baseProps} onPreview={looks(() => preview)} onApply={vi.fn().mockResolvedValue(result)} />);
 
     await openSetup(mockProfile.name);
     expect(await settingsSwitch()).not.toBeChecked();
-    if (on) await bringSettings();
     await install();
     await screen.findByRole('heading', { name: '2 apps are ready to use' });
-    const prompt = screen.queryByText('The settings stayed off');
-    if (on) expect(prompt).toBeNull();
-    else expect(prompt).toHaveTextContent('To bring them, set up again with “Bring the settings” on');
+    expect(screen.getByText('The setup did all that you asked')).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/settings/i);
+    await userEvent.click(screen.getByRole('button', { name: /1 note about this setup$/ }));
+    expect(within(screen.getByRole('dialog', { name: 'Notes about this setup' })).getByText('The settings stayed off. To bring them back, set up again and turn on their switch.')).toBeVisible();
   });
 
-  it.each([true, false])('says once that the settings stayed off after a try (details: %s)', async (hasDetails) => {
+  it('says nothing of settings when none of them could come', async () => {
+    await runApply(applyResult({ dryRun: false }));
+    await screen.findByText('2 apps are ready to use');
+    expect(screen.queryByRole('button', { name: /notes? about this setup/ })).toBeNull();
+  });
+
+  it('says nothing of them after a try, whatever the engine says of each', async () => {
     const settings = [{ id: 'volume', appId: 'vlc', moduleId: 'apps.vlc', status: 'skipped', reason: 'restore_disabled' }];
     const preview = { ...previewResult, restoreEntries: [{ type: 'copy', module: 'apps.vlc', target: 'C:\\Example\\vlc.ini' }] };
-    const result = applyResult({ dryRun: true, ...(hasDetails ? { settings } : {}) });
+    const result = applyResult({ dryRun: true, settings });
     renderWithProviders(<SetupFlow {...baseProps} onPreview={looks(() => preview)} onApply={vi.fn().mockResolvedValue(result)} />);
 
     await openSetup(mockProfile.name);
     expect(await settingsSwitch()).not.toBeChecked();
     await install();
-    expect(await screen.findAllByText('The settings stayed off')).toHaveLength(1);
-    expect(screen.queryAllByRole('button', { name: 'See them: The settings stayed off' })).toHaveLength(hasDetails ? 1 : 0);
-    expect(screen.queryByText(/To bring them, set up again/)).toBeNull();
+    await screen.findByTestId('setup-result');
+    expect(document.body).not.toHaveTextContent(/settings/i);
   });
 
   it('treats a missing dryRun flag as a real apply', async () => {

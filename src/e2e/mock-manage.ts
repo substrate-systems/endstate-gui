@@ -306,7 +306,11 @@ export async function manageCommand(command: string, args: string[], onEvent?: (
         } : { pendingUpload: { pending: false, count: 0 } }),
       });
     case 'scan':
-      if (scene === 'scanning') await untilReleased();
+      if (scene === 'scanning') {
+        // Windows names the programs of its uninstall list before the package managers answer.
+        for (const { name, icon } of (scanned(scene, compared).apps as Row[]).slice(0, 64)) onEvent?.({ version: 1, runId: 'scan-1', timestamp: '2025-01-02T09:00:00Z', event: 'installed-app', name, icon });
+        await untilReleased();
+      }
       if (scene === 'installer_in_the_way') return envelope(command, null, INSTALLER_RUNNING);
       if (scene === 'scan_fails') return envelope(command, null, { code: 'INTERNAL_ERROR', message: 'The list of installed apps could not be read.' });
       if (scene === 'save_unreadable' && compared) return envelope(command, null, { code: 'MANIFEST_NOT_FOUND', message: 'The saved setup was not found.' });

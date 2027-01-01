@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { LowButton } from '../board/parts';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ApplyAction, EndstateEnvelope, EndstateVerifyData, PortableSettingResult } from '@/types';
@@ -51,6 +51,17 @@ export function useSetupCheck({ onVerify, actions, settings, disabled }: SetupCh
   const [checked, setChecked] = useState<Answer | null>(null);
   const [error, setError] = useState('');
   const oneRun = useOneRun();
+  // The answer has the focus, so that a screen reader reads it. The page scrolls to it by itself. Somebody who went on to
+  // another part of the page in the meantime keeps their place, and the answer is then only announced.
+  const answer = useRef<HTMLElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [isElsewhere, setIsElsewhere] = useState(false);
+  useLayoutEffect(() => {
+    const at = document.activeElement;
+    const wentOn = !!at && at !== document.body && at !== button.current;
+    setIsElsewhere(!!checked && wentOn);
+    if (checked && !wentOn) answer.current?.focus({ preventScroll: true });
+  }, [checked]);
   const verification = checked?.envelope;
   // One check per app, as the run's list has one row per app.
   const joined = verification?.data && joinVerifyData(verification.data, actions);
@@ -110,13 +121,14 @@ export function useSetupCheck({ onVerify, actions, settings, disabled }: SetupCh
   });
 
   return {
-    button: <LowButton disabled={disabled || working} onClick={() => void verify()}>Check it</LowButton>,
+    button: <LowButton ref={button} disabled={disabled || working} onClick={() => void verify()}>Check it</LowButton>,
     result: (
       <>
-        {working && <p role="status" className="mt-2 text-center text-[14px] text-muted-foreground">Looking whether everything is here</p>}
-        {error && <p role="alert" className="mt-2 text-center text-[14px] text-status-danger">{error}</p>}
+        <p role="status" className="sr-only">{isElsewhere ? title : ''}</p>
+        {working && <p data-answer role="status" className="mt-2 text-center text-[14px] text-muted-foreground">Looking whether everything is here</p>}
+        {error && <p data-answer role="alert" className="mt-2 text-center text-[14px] text-status-danger">{error}</p>}
         {checked && (
-          <section aria-label="Check of this setup" className="mx-auto mt-3 max-h-48 max-w-[640px] space-y-1 overflow-y-auto break-words rounded-2xl border border-border px-4 py-3 text-[13.5px]" tabIndex={0}>
+          <section ref={answer} data-answer aria-label="Check of this setup" className="mx-auto mt-3 max-h-48 max-w-[640px] space-y-1 overflow-y-auto break-words rounded-2xl border border-border px-4 py-3 text-[13.5px]" tabIndex={0}>
             <p className="text-[14px] font-semibold">{title}</p>
             {why && <p>{why}</p>}
             {summary && toDo > 0 && <p>{summary.pass} of {toDo} checks passed</p>}

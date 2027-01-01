@@ -30,7 +30,7 @@ test('saves what changed, takes it back, and turns the automatic save on, with t
   await expect(page.getByText('8 changes since 1 Jan 2025, 7 not in your save yet')).toBeVisible();
 
   await page.getByRole('button', { name: 'Daily check' }).press('Enter');
-  const theSwitch = page.getByRole('switch', { name: 'Save what changed' });
+  const theSwitch = page.getByRole('switch', { name: 'Keep it up to date' });
   // A second press of Enter must not turn anything on, so the close button comes first.
   await expect(page.locator(':focus')).toHaveAccessibleName('Close');
   await page.keyboard.press('Tab');
@@ -112,7 +112,9 @@ test('a file that the engine cannot note is still saved', async ({ page }) => {
   await start(page, 'write_failed');
   await saveByHand(page);
   await expect(saved(page)).toBeVisible();
-  await expect(page.getByText(/^Your file is saved, but Endstate could not note it for “Manage this computer”\. Endstate could not finish its copy of the save\. Nothing has changed\./)).toBeVisible();
+  await expect(page.getByText(/^Your file is saved, but Endstate could not note it for “Manage this computer”\. Endstate could not finish its copy of the save\. Nothing has changed\./)).toBeInViewport({ ratio: 1 });
+  // It stands on the page, so it covers no button and goes when the person leaves.
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
 });
 
 test('a file that the engine refuses is no save for Manage, and the earlier ones stay', async ({ page }) => {
@@ -131,7 +133,7 @@ test('a file that the engine refuses is no save for Manage, and the earlier ones
 test('the engine hears nothing of a file that was not written', async ({ page }) => {
   await start(page, 'off');
   await saveByHand(page, { copies: false });
-  await expect(page.getByRole('heading', { name: 'Not saved' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your file was not saved' })).toBeVisible();
   expect(await notes(page)).toEqual([]);
 });
 

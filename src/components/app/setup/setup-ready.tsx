@@ -1,7 +1,7 @@
 import { memo, useDeferredValue, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ApplyAction, CommandWarning, DestinationChoice, DestinationChoices, EndstateError, RestoreEntryRow, SaveUnread, StayingItem } from '@/types';
-import { BackendSetupNotice, passwordPart } from '@/components/app/backend-setup-notice';
+import { BackendSetupNotice, oneTimePart } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import { ConfigModuleSelector } from '@/components/app/overview/components/config-module-selector';
 import { administratorNews } from '@/lib/administrator-step';
@@ -11,23 +11,27 @@ import { entriesOf } from '@/lib/join-apps';
 import { claimedPhrase, ownEntries, staysAfterUndo } from '@/lib/restore-entries';
 import type { SettingsRow } from '@/lib/setup-settings';
 import { isPlainSet } from '@/lib/plain-files';
+import { day } from '@/lib/manage-model';
 import { besidesTheRow, type AskedVersion } from '@/lib/saved-versions';
 import { NOT_IN_THE_SAVE, SAVE_AGAIN, unreadInSave } from '@/lib/save-unread';
 import { ownStaying, staysList } from '@/lib/settings-staying';
 import { disposition } from '@/lib/config-resolution-fold';
 import { cannotSeeWhether, fitAdvice, fitText, unknownReason } from '@/lib/setup-reasons';
 import { NOT_FOR_HERE } from '@/lib/engine-sentence';
-import { asLine } from '@/lib/setup-text';
+import { asLine, withoutCounts } from '@/lib/setup-text';
 import { NON_APP_SETTINGS_KINDS, SETTINGS_GROUP_COPY, appModuleKey, countSettingsPhrase, joinPhrases, settingIdsOfModules, settingsKind } from '@/lib/settings-kind';
 import { ConfigResolutionList } from '../intent/config-resolution-list';
 import { SetupSettingResults } from '../intent/destination-setup-details';
 import { EntryRows, SettingsUndoLeaves, SetupOwnFiles } from '../intent/setup-own-files';
 import { CLASHES_WITH_SETUP, comesAlong, comesInPart, isUnseen, needsSetup, waitsForClose, type AppRow } from './app-rows';
 import { lookFirst, needsALook } from './look-first';
+import { saysWhatStays } from '@/lib/engine-warnings';
 import { heldFile, isBesideAnApp } from './run-rows';
 import { appCount, isInRun, isLookedFor, type OtherWork, type SetupRow } from './rows';
 import { SetupBoard, type BoardWork, type SetupBoardProps } from './setup-board';
-import { BRING_SETTINGS_LABEL, type SetupPartInfo } from './setup-part';
+import { SetupStopped, type SetupStoppedProps } from './setup-stopped';
+import { OneTimeRow } from './one-time-row';
+import { noteButton, type SetupPartInfo } from './setup-part';
 import { VersionQuestions } from './version-questions';
 import { WithCommands } from './with-commands';
 
@@ -56,10 +60,10 @@ interface ReadyAnswer {
 interface SetupReadyProps extends SettingsActions, Pick<SetupBoardProps, 'busy' | 'system' | 'onTick' | 'onChoose' | 'onOpenLink' | 'onWalk' | 'onChoices' | 'onDone' | 'onSelectAll' | 'onRestart' | 'onTopic'> {
   /** The name of the save, and its day. */
   from: string;
+  /** The name alone. */
+  saveName: string;
   /** When the save was made. Null or absent when nobody knows it. */
   savedAt?: string | null;
-  /** The way to what the save is, and to what a person can do with the file. */
-  about?: ReactNode;
   rows: AppRow[];
   screen: SetupScreen;
   answer: ReadyAnswer;
@@ -69,6 +73,9 @@ interface SetupReadyProps extends SettingsActions, Pick<SetupBoardProps, 'busy' 
   news?: string;
   /** This run can ask for the one-time setup. */
   asksForSetup: boolean;
+  /** The one-time setup that the person said yes to, by what the engine says of it. Another one is another question. */
+  setsUp: string | null;
+  onSetUp: (what: string) => void;
   /** What the engine waits for before it looks again. */
   waitsFor?: string | null;
   /** No run can start now. */
@@ -77,9 +84,12 @@ interface SetupReadyProps extends SettingsActions, Pick<SetupBoardProps, 'busy' 
   onLookAgain: () => void;
 }
 
+/** One for each setting, and not for the module that holds some of them. */
+const settingIdsOf = (rows: readonly SettingsRow[]): string[] => settingIdsOfModules(rows.map(({ id }) => id), new Map(rows.flatMap(({ id, preferences }) => (preferences.length && settingsKind(id) !== 'app' ? [[id, preferences.length] as const] : []))));
+
 /** "The settings of 5 apps and 7 Windows settings". It counts settings, and not the modules that hold them. */
 function settingsPhrase(rows: readonly SettingsRow[]): string {
-  const ids = settingIdsOfModules(rows.map(({ id }) => id), new Map(rows.flatMap(({ id, preferences }) => (preferences.length && settingsKind(id) !== 'app' ? [[id, preferences.length] as const] : []))));
+  const ids = settingIdsOf(rows);
   const count = (kind: ReturnType<typeof settingsKind>) => ids.filter((id) => settingsKind(id) === kind).length;
   return joinPhrases([
     ...(count('app') > 0 ? [`the settings of ${appCount(count('app'))}`] : []),
@@ -87,16 +97,15 @@ function settingsPhrase(rows: readonly SettingsRow[]): string {
   ]);
 }
 
-/** "settings for 5 apps and 7 Windows settings": what the switch is about, in one breath. */
-function settingsBrief(rows: readonly SettingsRow[]): string {
-  return settingsPhrase(rows).replace(/^the settings of /, 'settings for ');
-}
+/** How many apps have settings here. What belongs to the computer itself is no app. */
+const appsWith = (rows: readonly SettingsRow[]): number => rows.filter(({ id }) => settingsKind(id) === 'app').length;
 
 /** So many facts about the settings stand beside the switch. More of them stand in the list alone. */
 const MANY = 2;
 
-/** Beside the list that has such a row, and only there. */
-const SAYS_WHAT = '“See them” says what.';
+/** The buttons for what stands in a box. */
+const SEE_SETTINGS = 'See the settings';
+const seeOwn = ({ rows }: OwnPart): string => (rows.length > 0 ? 'See the files' : 'See the places');
 
 const ONLY_SETTINGS = 'This save has only its settings, not the app';
 
@@ -110,11 +119,11 @@ function engineWords({ captures }: SetupScreen['settings'][number]): string {
 }
 
 /** The settings with what the person has to know of each. The engine makes a row of its own for settings whose app is not in the setup. */
-function settingsWithNotes({ settings }: SetupScreen, { actions = [] }: ReadyAnswer): SetupScreen['settings'] {
+function settingsWithNotes({ settings }: SetupScreen, { actions = [] }: ReadyAnswer, held: readonly SettingsRow[]): SetupScreen['settings'] {
   const alone = new Set(actions.flatMap(({ standsFor }) => (standsFor ? [appModuleKey(standsFor)] : [])));
   const clashing = clashingIn({ settings });
   return [...settings].sort((a, b) => a.displayName.localeCompare(b.displayName)).map((row) => {
-    const note = [alone.has(appModuleKey(row.id)) && ONLY_SETTINGS, row.note ?? row.partly, waitsForClose(row) && (isUnseen(row) ? asLine(cannotSeeWhether('the app')) : `Close ${row.displayName} first, or they stay as they are`),
+    const note = [alone.has(appModuleKey(row.id)) && ONLY_SETTINGS, held.includes(row) && row.ticked && 'Waits for the one-time setup', row.note ?? row.partly, waitsForClose(row) && (isUnseen(row) ? asLine(cannotSeeWhether('the app')) : `Close ${row.displayName} first, or they stay as they are`),
       row.ticked && row.needsVersion && !row.needsStart && !row.versionNote && 'Choose a version, or they stay as they are',
       row.versionNote, row.clashes && clashWord(clashing.filter((other) => other !== row))].filter(Boolean).join('. ') || engineWords(row);
     const notes = [note.replace(/\.$/, ''), row.stays && `A part of them stays in the save. ${row.stays}`].filter(Boolean).join('. ');
@@ -155,8 +164,8 @@ const DESCRIPTIONS: Partial<Record<ReturnType<typeof settingsKind>, string>> = {
   desktop: 'Changes this computer’s GNOME or KDE preferences to match your saved setup.',
 };
 
-function SettingsDetails({ screen, answer, choices, moduleNames, busy, onTickSettings, onDevice, onVersion }: SetupReadyProps) {
-  const settings = settingsWithNotes(screen, answer);
+function SettingsDetails({ screen, answer, choices, moduleNames, busy, onTickSettings, onDevice, onVersion, held }: SetupReadyProps & { held: readonly SettingsRow[] }) {
+  const settings = settingsWithNotes(screen, answer, held);
   return (
     <div className="space-y-3">
       {!choices.restores && (
@@ -205,15 +214,23 @@ function inTwo(text: string): { text: string; note?: string } {
   return end < 0 ? { text } : { text: text.slice(0, end), note: asLine(text.slice(end + 2)) };
 }
 
-/** The parts of a setup that are no apps: its settings, what it writes itself, and what the engine notes. */
-function partsOf(props: SetupReadyProps): SetupPartInfo[] {
+/**
+ * The parts of a setup that are no apps: its settings, what it writes itself, and what the engine notes. `held`: the
+ * settings that wait for the one-time setup with their apps.
+ */
+function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPartInfo[] {
   const { screen, answer, choices, onSettings, onOwn } = props;
-  const { settings, own, undo } = screen;
+  const { own, undo } = screen;
+  const others = screen.settings.filter((row) => !held.includes(row));
+  // Without any others, the box is about these.
+  const settings = others.length > 0 ? others : screen.settings;
+  const savedOn = props.savedAt ? day(props.savedAt, new Date()) : null;
   // What stands above the buttons is no note as well.
   const above = blockedBy(props.rows).map(asLine);
   const warnings = screen.warnings.filter((warning) => !needsALook(warning) && !above.includes(warningTexts({ warnings: [warning], actions: answer.actions, moduleNames: answer.moduleNames })[0]));
   const available = settings.filter(({ works }) => works);
-  const chosen = choices.restores ? settings.filter(comesAlong) : [];
+  const chosen = choices.restores ? settings.filter((row) => comesAlong(row) && !held.includes(row)) : [];
+  const waitsForSetup = choices.restores ? held.filter(comesAlong) : [];
   const whole = chosen.filter((row) => !comesInPart(row));
   const inPart = chosen.filter(comesInPart);
   const idle = choices.restores ? settings.filter(({ ticked, note }) => ticked && note) : [];
@@ -241,10 +258,12 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
     const verb = whole.length > 0 ? (isOne(whole) ? 'comes along' : 'come along') : available.length > 0 ? 'can come along' : asking.length === settings.length ? 'wait for a choice from you' : 'can’t come along';
     // The line is about what waits when nothing else is ticked.
     const isStart = whole.length === 0 && starts.length === 1 && settings.every((row) => !row.ticked || starting.includes(row));
-    const text = isStart ? waitsForStart(starting, inPart.length > 0)
+    // The title of the box says what a press does. What is otherwise so is the first sentence below it.
+    const text = available.length > 0 ? `Bring back ${settingsPhrase(shown)}` : say(shown, verb);
+    const lead = isStart ? waitsForStart(starting, inPart.length > 0)
       : inPart.length > 0 && whole.length === 0 ? `Some settings of ${namesIn(inPart)} come along`
-        : choices.restores && available.length > 0 && whole.length === 0 ? (idle.length + open.length + clashing.length + starting.length + waiting.length > 0 ? 'No settings come along' : 'No settings are chosen')
-          : available.length > 0 ? `Bring ${settingsBrief(shown)}` : say(shown, verb);
+        : choices.restores && available.length > 0 && whole.length === 0 && (idle.length + open.length + clashing.length + starting.length + waiting.length + waitsForSetup.length > 0 ? 'No settings come along' : 'No settings are chosen');
+    const see = available.length > 0 ? `“${SEE_SETTINGS}”` : '“See them”';
     const stay = (rows: typeof settings) => `or ${rows.some((row) => inPart.includes(row)) ? 'some of ' : ''}${rows.length === 1 ? 'its' : 'their'} settings stay as they are.`;
     const facts = ([
       [seen, () => `Close ${namesIn(seen)} first, ${stay(seen)}`],
@@ -253,28 +272,33 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
       [waiting, () => `Choose a version for ${namesIn(waiting)}, ${stay(waiting)}`],
       [clashing, () => clashNote(clashing)],
       [partly, () => (partly.length === 1 ? `${partly[0].displayName}: ${partly[0].partly!.charAt(0).toLowerCase()}${partly[0].partly!.slice(1)}.`
-        : `Of ${appCount(partly.length)} only a part comes along. “See them” says which.`)],
-      [staying, () => `A part of the settings of ${namesIn(staying)} stays in the save. “See them” says why.`],
+        : `Of ${appCount(partly.length)} only a part comes along. ${see} says which.`)],
+      [staying, () => `A part of the settings of ${namesIn(staying)} stays in the save. ${see} says why.`],
       [idle, () => `${say(idle, isOne(idle) ? 'is' : 'are')} ticked, but not in this run.`],
       [off, () => `${say(off, isOne(off) ? 'stays' : 'stay')} off until you choose ${isOne(off) ? 'it' : 'them'}.`],
-      [asking.length < settings.length ? asking : [], () => `${say(asking, 'wait for a choice from you')}. “See them” has it.`],
-      [lost, () => `${say(lost, 'can’t come along')}. “See them” says why.`],
+      [asking.length < settings.length ? asking : [], () => `${say(asking, 'wait for a choice from you')}. ${see} has it.`],
+      // The list behind the button below says which ones, and why.
+      [lost, () => { const many = settingIdsOf(lost).length; return `${many === 1 ? '1 other' : `${many} others`} can’t come along.`; }],
+      [waitsForSetup, () => `${say(waitsForSetup, isOne(waitsForSetup) ? 'waits' : 'wait')} for the one-time setup.`],
     ] as Array<[typeof settings, () => string]>).filter(([rows]) => rows.length > 0);
     const about = new Set(facts.flatMap(([rows]) => rows));
     // Nothing waits for this choice, so it gives way to what does.
-    if (facts.length < MANY && decided.some((row) => !about.has(row))) facts.push([decided, () => `You can choose the version of the settings of ${namesIn(decided)}. “See them” has the choice.`]);
+    if (facts.length < MANY && decided.some((row) => !about.has(row))) facts.push([decided, () => `You can choose the version of the settings of ${namesIn(decided)}. ${see} has the choice.`]);
     const isOff = !choices.restores && available.length > 0;
     const note = [...new Set([
-      isOff && (props.rows.some(({ group }) => group === 'here') ? 'Off. Your settings stay as they are.' : 'Off. The apps start fresh.'),
-      ...(facts.length > MANY ? [`Something to know about ${settingsPhrase(settings.filter((row) => about.has(row)))}.`, SAYS_WHAT] : facts.map(([, says]) => says())),
+      isOff && (savedOn ? `The ones from ${savedOn}. Off until you turn it on.` : 'Off until you turn it on.'),
+      lead && `${lead}.`,
+      ...(facts.length > MANY ? [`Something to know about ${settingsPhrase(screen.settings.filter((row) => about.has(row)))}.`, `${see} says what.`] : facts.map(([, says]) => says())),
+      // Beside something that waits for the person, the day is no news.
+      chosen.length > 0 && facts.length === 0 && !lead && savedOn && `From the save of ${savedOn}.`,
       chosen.length > 0 && undo.sentence,
-      chosen.length > 0 && undo.rows.length > 0 && SAYS_WHAT,
+      chosen.length > 0 && undo.rows.length > 0 && `${see} says what.`,
     ])].filter(Boolean).join(' ');
     parts.push({
-      id: 'settings', text, label: BRING_SETTINGS_LABEL, on: choices.restores && available.length > 0,
+      id: 'settings', text, label: text, on: choices.restores && available.length > 0,
       note: asLine(note) || undefined,
       onChange: available.length > 0 ? onSettings : undefined,
-      details: { title: 'Settings', content: <SettingsDetails {...props} /> },
+      details: { title: 'Settings', see: SEE_SETTINGS, content: <SettingsDetails {...props} held={held} /> },
     });
   }
   if (own) {
@@ -291,14 +315,14 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
     const heldNote = held.length > 0 && `${own.rows.length === 1 ? 'It stays' : held.length === 1 ? `${heldFile(held[0]) || 'One of them'} stays` : `${held.length} of them stay`} out, because the settings of an app go to the same place and come first.`;
     const [waits, start] = own.waitFor.length > 0 ? [ownWaitsForStart(own), startOnce(own.waitFor)] : [];
     const isStart = !!waits && !writes && places === 0;
-    const undoNote = [heldNote, isStart ? start : waits && `${waits}. ${start}`, isAlone ? undo.sentence : stays && 'Undo does not bring back everything here.', stays && SAYS_WHAT].filter(Boolean).join(' ');
+    const undoNote = [heldNote, isStart ? start : waits && `${waits}. ${start}`, isAlone ? undo.sentence : stays && 'Undo does not bring back everything here.', stays && `${canChoose ? `“${seeOwn(own)}”` : '“See them”'} says what.`].filter(Boolean).join(' ');
     parts.push({
       id: 'own', label: own.rows.length > 0 ? 'Write the files of the setup' : 'Check the places of the setup',
       text: isStart ? waits : writes ? `This setup writes ${own.count} itself${places > 0 ? `, and checks ${placeText}` : ''}` : `This setup checks ${placeText}`,
       note: !canChoose ? 'You can choose this once the settings are on' : asLine(undoNote) || undefined,
       on: choices.restores && own.ticked,
       onChange: canChoose ? onOwn : undefined,
-      details: { title: own.rows.length > 0 ? 'Files this setup writes itself' : 'Places this setup checks', content: <SetupOwnFiles {...own} /> },
+      details: { title: own.rows.length > 0 ? 'Files this setup writes itself' : 'Places this setup checks', see: seeOwn(own), content: <SetupOwnFiles {...own} /> },
     });
   }
   const ownStays = ownStaying(answer.staying);
@@ -311,11 +335,13 @@ function partsOf(props: SetupReadyProps): SetupPartInfo[] {
   }
   const missing = unreadInSave(answer.unread);
   if (missing) parts.push({ id: 'unread', label: NOT_IN_THE_SAVE, text: missing.text, details: { title: NOT_IN_THE_SAVE, content: <div className="space-y-3 text-[13.5px]"><p>{SAVE_AGAIN}</p><EntryRows rows={missing.list.map(({ name, says }) => ({ place: name, notes: [says] }))} /></div> } });
-  if (warnings.length > 0) {
-    const [first, ...more] = warningTexts({ warnings, actions: answer.actions, moduleNames: answer.moduleNames });
+  // The box of the settings says how many stay behind, and its list has the reason for each.
+  const notes = settings.some(({ works }) => !works) ? warnings.filter((warning) => !saysWhatStays(warning)) : warnings;
+  if (notes.length > 0) {
+    const [first, ...more] = warningTexts({ warnings: notes, actions: answer.actions, moduleNames: answer.moduleNames });
     parts.push({
-      id: 'notes', label: 'Notes', isLow: more.length > 0, text: more.length > 0 ? `${warnings.length} notes about this setup` : first,
-      details: { title: more.length > 0 ? 'Notes about this setup' : 'Note about this setup', content: <CommandWarningList warnings={warnings} actions={answer.actions} moduleNames={answer.moduleNames} /> },
+      id: 'notes', label: 'Notes', ...noteButton(notes, first),
+      details: { title: more.length > 0 ? 'Notes about this setup' : 'Note about this setup', content: <CommandWarningList warnings={notes} actions={answer.actions} moduleNames={answer.moduleNames} /> },
     });
   }
   return parts;
@@ -337,32 +363,52 @@ const Said = ({ children }: { children: ReactNode }) => <div className="mx-auto 
 
 /**
  * The setup before it does anything, from what the engine says and what the person chose. While Endstate looks and
- * installs, the same board shows how far it is, so that no app leaves its place.
+ * installs, the same board shows how far it is, so that no app leaves its place. A run that stopped is still a part of it.
  */
-export function SetupReady(props: SetupReadyProps | { work: BoardWork }) {
+export function SetupReady(props: SetupReadyProps | { work: BoardWork } | { stopped: SetupStoppedProps }) {
   // The page after the look is built in small parts, and the look stays on the screen until all of it is there.
   const last = useDeferredValue(props);
   const isBuilt = 'work' in props || !('work' in last) || last.work.step !== 'looking';
   return <ReadyBoard {...(isBuilt ? props : last)} />;
 }
 
-const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: BoardWork }) {
+const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: BoardWork } | { stopped: SetupStoppedProps }) {
+  if ('stopped' in props) return <SetupStopped {...props.stopped} />;
   if ('work' in props) return <SetupBoard work={props.work} rows={[]} sub={null} system="" parts={[]} onWalk={() => {}} onChoices={() => {}} />;
-  const { from, system, rows, screen, answer, choices, news, blocked, busy, waitsFor, onStart, onLookAgain } = props;
+  const { from, saveName, system, screen, answer, choices, news, blocked, busy, waitsFor, onStart, onLookAgain } = props;
   const { backendSetup } = screen;
-  const chosen = choices.restores ? screen.settings.filter(comesAlong) : [];
+  const doesOwn = choices.restores && !!screen.own?.ticked && (!!screen.own.count || screen.own.networkPaths.length > 0);
+  // No ticked app waits for the one-time setup, so this run does not ask for it. A setup that no app waits for is for the settings.
+  const waiting = props.rows.filter(needsSetup);
+  // The files can come without their app only when they are ready to write.
+  const waitingIds = new Set(waiting.flatMap(({ action }) => entriesOf(action).map(({ id }) => id)));
+  const hasOther = props.rows.some((row) => (isInRun(row) && !needsSetup(row)) || isLookedFor(row)) || doesOwn
+    || (choices.restores ? screen.settings.filter(comesAlong) : []).some(({ entries, owners, captures, preferences }) => {
+      const independent = !owners || owners.some((id) => !waitingIds.has(id));
+      // `selected` is of the last look, and a tick starts no new one. So it only speaks of files whose app waits.
+      return [...captures, ...preferences].some((row) => row.status === 'planned' && (independent || (row.selected !== false && isPlainSet(row))))
+        || (entries > 0 && !captures.some(isPlainSet));
+    });
+  const wantsSetup = waiting.length === 0 || waiting.some(({ ticked }) => ticked);
+  const asksForSetup = props.asksForSetup && wantsSetup;
+  const what = backendSetup.state === 'none' ? '' : `${backendSetup.warning.driver} ${withoutCounts(backendSetup.warning.message, '')}`;
+  // With something else to do the apps that need it wait for a yes. Without, the one-time setup is all that Install is about.
+  const isUndecided = props.asksForSetup && hasOther && props.setsUp !== what;
+  const isOpenQuestion = isUndecided && wantsSetup;
+  // They have a place of their own then, also without their tick, so that nothing moves under a tick.
+  const rows = isUndecided ? props.rows.map((row) => (!needsSetup(row) ? row
+    : isInRun(row) ? { ...row, group: 'setup' as const, word: undefined } : row.home === 'ready' ? { ...row, home: 'setup' as const } : row)) : props.rows;
+  const held = isOpenQuestion ? screen.settings.filter(({ owners }) => !!owners?.length && owners.every((id) => waitingIds.has(id))) : [];
+  const chosen = choices.restores ? screen.settings.filter((row) => comesAlong(row) && !held.includes(row)) : [];
   const whole = chosen.filter((row) => !comesInPart(row));
   const writes = !!screen.own?.count;
   // Files that all wait for a start of their app are no work for this run.
-  const doesOwn = choices.restores && !!screen.own?.ticked && (writes || screen.own.networkPaths.length > 0);
   const other: OtherWork | undefined = whole.length > 0 ? { text: settingsPhrase(whole), label: 'Bring back the settings', one: isOne(whole) }
     : chosen.length > 0 ? { text: someOf(chosen), label: 'Bring back some settings' }
     : doesOwn ? { text: writes ? 'the files of this setup' : 'the places of this setup', label: writes ? 'Write the files' : 'Check the places' } : undefined;
   const failed = answer.success === false;
   // About settings that stay in the save there is nothing to look at.
   const looks = choices.restores ? lookFirst(screen.warnings, { rows, moduleNames: props.moduleNames, settings: screen.settings }).filter(({ module }) => !screen.settings.some(({ id, ticked, works }) => appModuleKey(id) === appModuleKey(module) && !(ticked && works))) : [];
-  // No ticked app waits for the one-time setup, so this run does not ask for it. A setup that no app waits for is for the settings.
-  const waiting = rows.filter(needsSetup);
   // What the look could not find out, or found in the way, the next one can answer.
   const wayOn = blockedBy(rows);
   const canAnswerMore = failed || rows.some(({ group }) => group === 'unchecked') || wayOn.length > 0 || (choices.restores && screen.settings.some(waitsForClose));
@@ -374,28 +420,27 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
     return theirs.length === 0 ? undefined : { on: theirs.some(({ ticked }) => ticked), onChange: (on: boolean) => props.onTickSettings(theirs, on ? theirs.map(({ id }) => id) : []) };
   };
   const canCheck = canAnswerMore || rows.some(({ checksAgain }) => checksAgain);
-  // The files can come without their app only when they are ready to write.
-  const waitingIds = new Set(waiting.flatMap(({ action }) => entriesOf(action).map(({ id }) => id)));
-  const hasOther = rows.some((row) => (isInRun(row) && !needsSetup(row)) || isLookedFor(row)) || doesOwn
-    || chosen.some(({ entries, owners, captures, preferences }) => {
-      const independent = !owners || owners.some((id) => !waitingIds.has(id));
-      // `selected` is of the last look, and a tick starts no new one. So it only speaks of files whose app waits.
-      return [...captures, ...preferences].some((row) => row.status === 'planned' && (independent || (row.selected !== false && isPlainSet(row))))
-        || (entries > 0 && !captures.some(isPlainSet));
-    });
-  const wantsSetup = waiting.length === 0 || waiting.some(({ ticked }) => ticked);
-  const asksForSetup = props.asksForSetup && wantsSetup;
-  const shownWaiting = waiting.filter(({ ticked }) => ticked !== false).map(({ action, name }) => ({ id: action.id, name }));
-  const password = asksForSetup && !blocked && !failed ? passwordPart(backendSetup, shownWaiting) : null;
-  const asksAboutSetup = backendSetup.state !== 'none' && wantsSetup && !password;
+  const wanted = waiting.filter(({ ticked }) => ticked !== false);
+  const shownWaiting = wanted.map(({ action, name }) => ({ id: action.id, name }));
+  const canSetUp = asksForSetup && !blocked && !failed;
+  const oneTime = canSetUp && !isOpenQuestion ? oneTimePart(backendSetup, shownWaiting) : null;
+  const asksAboutSetup = backendSetup.state !== 'none' && wantsSetup && !canSetUp;
+  const isAllHere = !failed && !other && rows.length > 0 && rows.every(({ group }) => group === 'here');
+  // The line says how many bring their settings, or could. Settings of the computer itself are no app.
+  // It is about the same settings as their box, so those that wait for the one-time setup are not in it.
+  const others = screen.settings.filter((row) => !held.includes(row));
+  const [come, can] = [appsWith(chosen), choices.restores ? 0 : appsWith((others.length > 0 ? others : screen.settings).filter(({ works }) => works))];
   return (
     <SetupBoard
       rows={rows}
-      sub={busy ? waitsFor ?? 'Endstate looks at this computer again' : `From ${from}`}
+      sub={busy ? waitsFor ?? 'Endstate looks at this computer again'
+        : isAllHere ? `This computer has ${rows.length === 1 ? 'the app' : `all ${appCount(rows.length)}`} from ${saveName}`
+          : `From ${from}${come > 0 ? `. ${come} ${come === 1 ? 'brings its' : 'bring their'} settings` : can > 0 && rows.some(({ action }) => action.mapping) ? `. ${can} can bring ${can === 1 ? 'its' : 'their'} settings` : ''}`}
       system={system}
       other={other}
       looks={looks}
-      parts={[...partsOf(props), ...(password ? [password] : []), ...(forAdministrator ? [{ id: 'administrator', label: 'The administrator password', isLock: true, ...inTwo(forAdministrator) }] : [])]}
+      // First what the run asks of the person: a small window can hide a later line.
+      parts={[...(oneTime ? [oneTime] : []), ...partsOf(props, held), ...(forAdministrator ? [{ id: 'administrator', label: 'The administrator password', isLock: true, ...inTwo(forAdministrator) }] : [])]}
       bringOf={bringOf}
       onRestart={props.onRestart}
       onTopic={props.onTopic}
@@ -408,16 +453,20 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
       onChoices={props.onChoices}
       onDone={props.onDone}
       onSelectAll={props.onSelectAll}
-      about={props.about}
-      crowded={asksAboutSetup || !!news}
+      crowded={asksAboutSetup || isOpenQuestion || !!oneTime || !!news}
       again={canCheck ? { onPress: onLookAgain, instead: failed, isExtra: !canAnswerMore } : undefined}
-      onStart={blocked || failed ? undefined : () => onStart(asksForSetup ? 'consent' : undefined)}
-      oneTime={asksForSetup ? {
-        waiting: waiting.filter(isInRun).length,
-        isPassword: !!password,
-        onWithout: hasOther && !blocked && !failed ? () => onStart('decline') : undefined,
-      } : undefined}
+      onStart={blocked || failed ? undefined : () => onStart(!asksForSetup ? undefined : isOpenQuestion ? 'decline' : 'consent')}
+      setsUp={asksForSetup && !isOpenQuestion}
     >
+      {canSetUp && isOpenQuestion && backendSetup.state !== 'none' && (
+        <OneTimeRow
+          driver={backendSetup.warning.driver}
+          count={wanted.length}
+          disabled={busy}
+          onLeaveOut={props.onTick && wanted.some(({ ticked }) => ticked) ? () => props.onTick!(wanted.filter(({ ticked }) => ticked), false) : undefined}
+          onSetUp={() => props.onSetUp(what)}
+        />
+      )}
       {news && <Said><p role="status" className="font-medium text-status-warning">{news}</p></Said>}
       {wayOn.map((text) => (
         <Said key={text}>
@@ -427,7 +476,6 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
       {answer.error && <Said><p role="alert" className="text-status-danger">{answer.error.message}</p>{answer.error.remediation && <p className="text-muted-foreground">{answer.error.remediation}</p>}</Said>}
       {asksAboutSetup && (
         <BackendSetupNotice setup={backendSetup} shown={shownWaiting}>
-          {asksForSetup && !hasOther && !blocked && !failed && <p>Choose “Set up and install” to continue.</p>}
           {/* The button below does the same. */}
           {(backendSetup.state === 'needs-terminal' || backendSetup.state === 'blocked') && !canCheck && <Button variant="secondary" size="sm" className="rounded-full" disabled={busy || blocked} onClick={onLookAgain}>Check again</Button>}
         </BackendSetupNotice>

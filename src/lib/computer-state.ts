@@ -14,6 +14,10 @@ export interface ComputerState {
   underWay: number;
   /** How many of them change apps or settings of this computer, and not only its save. */
   changing: number;
+  /** How many commands write to the online backup or to its account now. A page of this computer does not wait for them. */
+  online: number;
+  /** How many of all these began since the app started. */
+  begun: number;
   /** When a change last began or ended, or null since the app started. */
   at: string | null;
   /** How the last of them ended, for a page that has nothing else to say it. Null as soon as the app looks at what the next one would do. */
@@ -32,6 +36,10 @@ export interface EndedCommand {
 const CHANGING_APPS = new Set(['apply', 'restore', 'revert', 'rollback', 'bootstrap', 'install-updates']);
 const AT_WORK = new Set(['capture', ...CHANGING_APPS]);
 
+// nosemgrep: ep-word-set-hint-js -- commands of the engine, not free text
+const ONLINE_LOOKS = new Set(['status', 'list', 'versions', 'estimate', 'subscribe', 'browser-session']);
+const isOnlineWork = (command: string, [what]: string[]): boolean => command === 'account' || (command === 'backup' && !ONLINE_LOOKS.has(what));
+
 /** `capture` writes to a folder of the app. The save of the person changes when its file is there. */
 const isLookAlone = (command: string) => command === 'capture';
 
@@ -42,7 +50,7 @@ function isWork(command: string, args: string[]): boolean {
   return AT_WORK.has(command);
 }
 
-let state: ComputerState = { changes: 0, underWay: 0, changing: 0, at: null, ended: null, saved: null };
+let state: ComputerState = { changes: 0, underWay: 0, changing: 0, online: 0, begun: 0, at: null, ended: null, saved: null };
 const listeners = new Set<() => void>();
 
 function become(next: Partial<ComputerState>) {
@@ -51,7 +59,7 @@ function become(next: Partial<ComputerState>) {
 }
 
 const step = (command: string, by: 1 | -1) => ({ underWay: state.underWay + by, changing: state.changing + (CHANGING_APPS.has(command) ? by : 0) });
-const begins = (command: string, isAboutFile = false): Partial<ComputerState> => ({ ...step(command, 1), ended: null, ...(isAboutFile ? {} : { saved: null }) });
+const begins = (command: string, isAboutFile = false): Partial<ComputerState> => ({ ...step(command, 1), begun: state.begun + 1, ended: null, ...(isAboutFile ? {} : { saved: null }) });
 const ends = (command: string, ended: EndedCommand): Partial<ComputerState> => ({ ...step(command, -1), ended });
 const isOther = (): Partial<ComputerState> => ({ changes: state.changes + 1, at: new Date().toISOString() });
 
@@ -87,6 +95,10 @@ export async function whileWorkChanges<T>(command: string, work: () => Promise<T
 
 /** Runs an engine command. It is under way when others have to wait for it, and it makes what is known old when it can change the computer. */
 export async function whileComputerChanges<T>(command: string, args: string[], run: () => Promise<T>): Promise<T> {
+  if (isOnlineWork(command, args)) {
+    become({ online: state.online + 1, begun: state.begun + 1 });
+    try { return await run(); } finally { become({ online: state.online - 1 }); }
+  }
   if (!isWork(command, args)) {
     if ((state.ended || state.saved) && args.includes('--dry-run')) become({ ended: null, saved: null });
     return run();
@@ -113,5 +125,8 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
+
+/** Whether something is at work that an end of Endstate would cut off. */
+export const isAtWork = ({ underWay, online }: ComputerState = state): boolean => underWay > 0 || online > 0;
 
 export const useComputerState = (): ComputerState => useSyncExternalStore(subscribe, computerState);

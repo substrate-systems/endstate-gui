@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { looks } from '../../../test/fake-look';
-import { openSetup, pageStands, startButton } from '../../../test/setup-flow';
-import { renderWithProviders, screen, userEvent } from '../../../test/test-utils';
+import { openAbout } from '../../../test/setup-flow';
+import { renderWithProviders, screen } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 import type { BackupListItem } from '../../../types';
 import type { DiscoveredProfile } from '../../../file-discovery';
@@ -120,15 +120,11 @@ describe('SetupFlow — cloud-backed badge', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('says on the row when it was backed up, and behind "About this save" how many versions there are', async () => {
+  it('says on the row when it was backed up, and on its card how many versions there are', async () => {
     renderWithProviders(
       <SetupFlow {...baseProps} onPreview={looks(() => ({ dryRun: true, appEvents: [], actions: [{ id: 'notes', ref: 'Example.Notes', name: 'Notes', driver: 'winget', status: 'to_install' }] }))} cloudBackupIndex={makeIndex(['work-laptop'])} />,
     );
     expect(screen.getByTestId('profile-card-work-laptop-cloud-badge')).toHaveTextContent(/^Backed up 10 May/);
-    await openSetup('work-laptop');
-    await startButton();
-    await pageStands();
-    await userEvent.click(await screen.findByRole('button', { name: 'About this save' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('Online2 versions, backed up 10 May');
+    expect(await openAbout('work-laptop')).toHaveTextContent('Online2 versions, backed up 10 May');
   });
 });

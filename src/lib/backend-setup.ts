@@ -52,6 +52,9 @@ export function withoutBackendSetup(warnings: readonly CommandWarning[] | undefi
 /** An app that waits for the setup, as the screen counts it. */
 type Waiting = { id?: string; name?: string };
 
+/** The engine says "programs", and everything else on the screen says "apps". A command in backticks stays as it is. */
+const inOurWords = (message: string): string => message.split('`').map((part, at) => (at % 2 === 1 ? part : part.replace(/\b(\d+|the|these|this|some) program(s?)\b/gi, '$1 app$2'))).join('`');
+
 /** What needs the setup, for `shown` apps and without a number. Windows asks for a yes, and Linux for a password. */
 function whatNeedsIt({ driver }: CommandWarning, shown: number): string {
   if (driver === 'chocolatey') return `${['Something here comes', 'An app here comes'][shown] ?? 'Some apps here come'} from Chocolatey, a free service that installs apps on Windows.`;
@@ -63,7 +66,9 @@ function whatNeedsIt({ driver }: CommandWarning, shown: number): string {
  * apps that the screen counts. With another tick since that look, or with two packages for one app, those are two numbers
  * for one thing, so the sentence with the number then has words of this app without one. The rest stays, with each command.
  */
-export function setupMessage({ state, warning }: Exclude<BackendSetup, { state: 'none' }>, shown: readonly Waiting[]): string {
+export const setupMessage = (setup: Exclude<BackendSetup, { state: 'none' }>, shown: readonly Waiting[]): string => inOurWords(messageOf(setup, shown));
+
+function messageOf({ state, warning }: Exclude<BackendSetup, { state: 'none' }>, shown: readonly Waiting[]): string {
   if (countsIn(warning.message).every((count) => count === shown.length)) return warning.message;
   const isToCome = state === 'can-set-up' || state === 'needs-terminal';
   // The engine says why the setup ended so in the sentence with the number, and only the number goes.

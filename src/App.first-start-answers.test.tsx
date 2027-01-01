@@ -35,11 +35,12 @@ async function openRecorded(name: keyof typeof answers) {
   installSetup(setup, { recorded: reply });
   return openSetup(App);
 }
-const turnOn = async (user: Awaited<ReturnType<typeof openRecorded>>, name: string) => {
+const turnOn = async (user: Awaited<ReturnType<typeof openRecorded>>, name: string | RegExp) => {
   await user.click(screen.getByRole('switch', { name }));
   await looked();
 };
-const START_ONCE = 'Start it once, then set up again';
+/** The box says it in one text, after what waits. */
+const START_ONCE = '. Start it once, then set up again';
 
 it.each([
   { of: 'its plain files', app: 'Example Writer', check: 'Everything that was checked is here' },
@@ -47,9 +48,8 @@ it.each([
   { of: 'its preferences', app: 'LibreOffice', check: 'Checked, but 2 could not be looked at' },
 ] as const)('says one time that an app was never started, and counts nothing that waits for it: $of', async ({ of, app, check }) => {
   const user = await openRecorded(of);
-  await turnOn(user, 'Bring the settings');
-  expect(screen.getByText(`The settings of ${app} wait for a start of the app`)).toBeVisible();
-  expect(screen.getByText(START_ONCE)).toBeVisible();
+  await turnOn(user, /^Bring back /);
+  expect(screen.getByText(`The settings of ${app} wait for a start of the app${START_ONCE}`)).toBeVisible();
   expect(document.body).not.toHaveTextContent(/come along now|stay as they are|notes? about this setup/i);
   // The button and the title are about the app alone.
   await user.click(screen.getByRole('button', { name: 'Install 1 app' }));
@@ -66,8 +66,7 @@ it.each([
 it('does not say that the setup writes files that wait for the first start of an app which only the save names', async () => {
   const user = await openRecorded('files of an app that only the save names');
   await turnOn(user, 'Write the files of the setup');
-  expect(screen.getByText('Files for the app that the setup calls “example-writer” wait for a start of the app')).toBeVisible();
-  expect(screen.getByText(START_ONCE)).toBeVisible();
+  expect(screen.getByText(`Files for the app that the setup calls “example-writer” wait for a start of the app${START_ONCE}`)).toBeVisible();
   expect(document.body).not.toHaveTextContent(/This setup writes/);
   await user.click(screen.getByRole('button', { name: 'Install 1 app' }));
   await finished();

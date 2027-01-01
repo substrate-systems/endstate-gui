@@ -23,6 +23,7 @@ import type {
   ProfileInspectionData,
   SubscriptionStatus,
 } from '@/types';
+import { whileWorkChanges } from '@/lib/computer-state';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ConfigProgressEvent } from '@/lib/streaming-events';
 import { type AppEvent, isUnknownApplyOutcome } from '@/lib/apply-utils';
@@ -32,13 +33,16 @@ import { ownEntry, plainList } from '@/lib/own-entry';
 import { saidSettings } from '@/lib/setup-reasons';
 import { profileKeyFor } from '@/lib/profile-key';
 import { findIn, savedOn, saveNames, useSaveContents } from '@/lib/save-contents';
+import type { SetupDone } from '@/lib/setups-done';
+import { when } from '@/lib/save-words';
+import { saveOf } from '@/lib/setup-history-words';
 import { asLine, plainName, quotedName, saveNameIn } from '@/lib/setup-text';
 import type { SourceInventory } from '@/lib/source-inventory';
 import { SYSTEM_NAMES, useHostOs } from '@/lib/host-os';
 import { openExternal } from '@/lib/tauri-bridge';
 import { readBackendSetup, type BackendSetupAnswer } from '@/lib/backend-setup';
-import { asked, finishRestore, passRestore, revertChanges, undoRunFiles, type RevertResult, type RollbackResult } from '@/lib/run-undo';
-import { lookAtOwnUndo, lookAtUndo, offerWaits, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
+import { areSettingsPlaces, asked, finishRestore, passRestore, revertChanges, undoRunFiles, type RevertResult, type RollbackResult } from '@/lib/run-undo';
+import { lookAtOwnUndo, lookAtUndo, offerWaits, ranHomeManager, type GenerationsResult, type SavedSetup, type UndoOffer, type UndoOutlook, type UndoSources } from '@/lib/undo-outlook';
 import { administratorNews } from '@/lib/administrator-step';
 import { mergeDestinationChoice } from '@/lib/destination-choices';
 import { NO_CHOICES, forgetApps, tickBoxes, tickOwn, waitsForSetup, type SetupChoices } from '@/lib/setup-choices';
@@ -48,34 +52,39 @@ import { ownEntries } from '@/lib/restore-entries';
 import { isEmptyScope, restoresAny } from '@/lib/setup-scope';
 import { pickVersion, tickSettings, withoutRestore } from '@/lib/setup-settings';
 import { allEntries, appOfSource, entriesOf, entriesOfApp } from '@/lib/join-apps';
-import { GOES_ON, type UndoRefusal } from '@/lib/undo-refusal';
-import { HOME_MANAGER_NOT_BACK, problem, settingFacts, undoResult, type UndoResult } from '@/lib/undo-result';
+import { GOES_ON, plainPaths, type UndoRefusal } from '@/lib/undo-refusal';
+import { HOME_MANAGER_NOT_BACK, problem, settingFacts, undoNoteOf, undoResult, type SetupUndo, type UndoResult } from '@/lib/undo-result';
 import { useOneRun } from '@/lib/use-one-run';
 import { computerState } from '@/lib/computer-state';
 import { FlowBar } from '../board/flow-bar';
 import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
-import { appRows, matchOf, needsSetup, setupIn, withPicks } from '../setup/app-rows';
-import { appCount, askingRows, countRows, isOpen, trayOrder, withAlso, type SetupRow } from '../setup/rows';
+import { appRows, asComes, matchOf, needsSetup, setupIn, withPicks } from '../setup/app-rows';
+import { appCount, askingRows, countRows, isInRun, isOpen, missedText, trayOrder, withAlso, type SetupGroup, type SetupRow } from '../setup/rows';
 import { asLeftOut, progressRows, resultRows, stayedOut, versionNews, wasPassed } from '../setup/run-rows';
 import { SetupChoiceList } from '../setup/setup-choice-list';
 import { SetupFinished } from '../setup/setup-finished';
 import { useSecondTry } from '../setup/use-second-try';
 import { isLeftByRun, noAnswer, REMOVE_APPS } from '../setup/way-back';
-import { AboutButton, AboutSave } from '../setup/about-save';
-import { isFinished, SetupProgress } from '../setup/setup-progress';
+import { iconOf, rememberIcons } from '@/lib/known-apps';
+import { UNDO_LABEL } from '@/lib/undo-copy';
+import { AboutSave } from '../setup/about-save';
+import { isFinished, SetupProgress, type RunState } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
 import { SetupStart, type CloudSaves } from '../setup/setup-start';
-import { ReplacesFiles, UndoButton, UndoPage } from '../setup/setup-undo';
+import { isLongName, SettingsGoBack, UndoButton, UndoLine, UndoPage, UndoQuestion } from '../setup/setup-undo';
 import { SetupWalk } from '../setup/setup-walk';
 import { besideRun, lookingWork, runWork, stoppedWork } from '../setup/setup-work';
 import { ConfigMigrationProgress } from './config-migration-progress';
 import { SetupSteps } from '../setup/setup-steps';
 import { UndoFacts } from './undo-facts';
 
+/** What an app of a run is after an error stopped that run. Nobody knows how the one at work ended. */
+const STOPPED_AT: Record<RunState, SetupGroup> = { waiting: 'ready', busy: 'unclear', done: 'installed', failed: 'failed', skipped: 'failed' };
+
 /** A setup that the person left: where it comes from, and how far it is. */
-export interface OpenWork { title: string; text: string }
+export interface OpenWork { title: string; text: string; /** It ran, and nothing of it waits for a choice. The door says so, and no bar offers to carry on. */ isOver?: boolean }
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
   | 'undo-checking' | 'undo-passing' | 'undo-confirm' | 'undo-rollback' | 'undo-empty' | 'undo-running' | 'undo-done' | 'undo-error';
@@ -121,10 +130,10 @@ function moduleDisplayNameMap(
 }
 
 export interface ApplyResult {
+  /** This real run brought no settings, because their switch was off, and some of them could have come. */
+  settingsStayedOff?: boolean;
   /** What this run was about. "Verify setup" checks the same. */
   scope?: RunScope;
-  /** The preview offered to bring settings and the switch was off when the run started. */
-  settingsStayedOff?: boolean;
   /** This real run was about more than one app. */
   showMoveReminder?: boolean;
   success?: boolean;
@@ -174,14 +183,15 @@ export interface SetupFlowProps {
   /** Names of dropped or picked files the import does not accept. */
   onUnsupportedFiles: (fileNames: string[]) => void;
   refusedFiles?: readonly string[];
+  /** What to say of the files that were just added. */
+  addedFiles?: readonly string[];
   onSaysRefused?: (says: boolean) => void;
   /** Import is staging/validating and must remain on the visible profile list. */
   profileImportActive?: boolean;
   /** Native Tauri drag acceptance owned by App. */
   /** Native file browse (Tauri mode only) */
   onBrowse?: () => void;
-  /** `onGoes`: the person said yes, and the file goes now. */
-  onDeleteProfile: (path: string, displayName: string, onGoes?: () => void) => void;
+  onDeleteProfile: (path: string, displayName: string) => void;
   // Apply flow props
   isRunning: boolean;
   setupProgress: { message: string; detail?: string } | null;
@@ -210,6 +220,10 @@ export interface SetupFlowProps {
   tools?: ReactNode;
   /** Opens what changed on this computer. Absent when the engine keeps no history. */
   onHistory?: () => void;
+  /** Back to the history that asked for the undo. */
+  onLeaveToHistory?: () => void;
+  /** The engine has no more to do for this part of a setup. */
+  onSetupUndone?: (runId: string, undo: SetupUndo) => void;
   /** Leaves for the first screen, and what stands here stays open. */
   onPark?: () => void;
   /** What stands open here, for the first screen. Null when nothing does. */
@@ -222,7 +236,8 @@ export interface SetupFlowProps {
   cloudSaves?: CloudSaves;
   /** The setups that this app saved, to name the one that an undo is about. */
   onListSavedSetups?: () => Promise<SavedSetup[]>;
-  pendingUndo?: boolean;
+  /** The undo to open at once: of everything that can go back, or of this one setup, which the history asked for. */
+  pendingUndo?: boolean | SetupDone;
   onPendingUndoConsumed?: () => void;
   /** Increment to reset internal state (used when parent keeps component mounted) */
   resetKey?: number;
@@ -299,6 +314,8 @@ function settingsPhrase(count: number, setup: string): string {
 export function SetupFlow({
   tools,
   onHistory,
+  onLeaveToHistory,
+  onSetupUndone,
   onPark,
   onOpenWork,
   banner,
@@ -315,6 +332,7 @@ export function SetupFlow({
   onFileDrop,
   onUnsupportedFiles,
   refusedFiles,
+  addedFiles,
   onSaysRefused,
   profileImportActive = false,
   onBrowse,
@@ -363,8 +381,8 @@ export function SetupFlow({
   // The person left a look, and the engine still answers it. Another look can only start after it.
   const [isEndingLook, setIsEndingLook] = useState(false);
   // The dialog about the save. It stays open when the look ends.
-  const [isAboutOpen, setIsAboutOpen] = useState(false);
-  const aboutButton = useRef<HTMLButtonElement>(null);
+  /** The save whose card is open, and the button that opened it. */
+  const [aboutOf, setAboutOf] = useState<{ profile: DiscoveredProfile; button: HTMLElement } | null>(null);
   const [arrived, setArrived] = useState<DiscoveredProfile | null>(null);
   // The last look: what is on screen, and the lists that the engine had for it.
   const [look, setLook] = useState<Look<PreviewResult> | null>(null);
@@ -400,6 +418,10 @@ export function SetupFlow({
   // The step of the choices before a run, and what the person picked there. One look covers all of them.
   const [step, setStep] = useState<'board' | 'replace' | 'licence' | 'list' | 'leaving'>('board');
   const [picks, setPicks] = useState<ReadonlyMap<string, string>>(new Map());
+  /** The one-time setup that the person said yes to. It holds also while they answer other questions, until a run ends or they leave this setup. */
+  const [setsUp, setSetsUp] = useState<string | null>(null);
+  const isBeforeResult = phase === 'previewing' || phase === 'preview-done' || phase === 'applying' || phase === 'error';
+  useEffect(() => { if (!isBeforeResult) setSetsUp(null); }, [isBeforeResult]);
   // The list of one count that stands in the place of the board, and how to leave it.
   const [leaveTopic, setLeaveTopic] = useState<(() => void) | null>(null);
   const onTopic = useCallback((leave: (() => void) | null) => setLeaveTopic(() => leave), []);
@@ -416,8 +438,10 @@ export function SetupFlow({
   const [since, setSince] = useState<'undone' | 'lost' | null>(null);
   // The result that a new look at the setup covers, so that Back leads to it again.
   const [behind, setBehind] = useState<{ look: typeof look; choices: SetupChoices; result: ApplyResult; setupAnswer: typeof setupAnswer; since?: typeof since } | null>(null);
-  // The state of the computer when the person left a review for an undo. The review still holds when nothing changed since.
+  // The state of the computer when the person left a review, or a run that stopped, for an undo. That page still holds when nothing changed since.
   const leftReviewAt = useRef<number | null>(null);
+  /** The setup whose undo the history asked for. */
+  const [fromHistory, setFromHistory] = useState<SetupDone | null>(null);
   // Counts the looks, so that the answer of an earlier one changes nothing.
   const lookRef = useRef(0);
   // How many looks are on, at the setup or at what can be undone. The engine has one of them, and the others wait.
@@ -435,9 +459,13 @@ export function SetupFlow({
     screen: shown, setup: setupIn(shown.backendSetup, !dryRun), answer: look.answer, matches: look.answer.destinationChoices, looks, system, restores: choices.restores,
   }) : []), [look, shown, dryRun, looks, system, choices.restores]);
   const pickedRows = useMemo(() => withPicks(rows, picks), [rows, picks]);
-  const savedIcons = useMemo(() => new Map(rows.flatMap(({ icon, action }) => (icon ? entriesOf(action).map(({ id }) => [id, icon] as const) : []))), [rows]);
   const ranRows = useMemo(() => (look && applyResult ? resultRows(rows, look.answer, applyResult, system) : []), [look, applyResult, rows, system]);
-  const from = [saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save', savedOn(contents, new Date())].filter(Boolean).join(', ');
+  const icons = useMemo(() => new Map((applyResult ? ranRows : rows.map(asComes)).flatMap(({ icon, action }) => (icon ? entriesOf(action).map(({ id }) => [id, icon] as const) : []))), [applyResult, ranRows, rows]);
+  useEffect(() => {
+    if (applyResult && !applyResult.dryRun) rememberIcons(ranRows.flatMap(({ icon, hasOldIcon, action }) => (icon && !hasOldIcon ? entriesOf(action).map(({ ref }) => ({ ref, icon })) : [])));
+  }, [applyResult, ranRows]);
+  const saveName = saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'a save';
+  const from = [saveName, savedOn(contents, new Date())].filter(Boolean).join(', ');
   // The settings that this run was about.
   const runSettings = [...applyResult?.settings ?? [], ...applyResult?.configResolutions ?? []];
   const selectedModules = applyResult?.scope?.selectedModules ?? [];
@@ -484,7 +512,7 @@ export function SetupFlow({
     setBehind(null);
     setStep('board');
     setPicks(new Map());
-    setIsAboutOpen(false);
+    setSetsUp(null);
     setPhase('browse');
   }, [leaveLook]);
 
@@ -748,14 +776,13 @@ export function SetupFlow({
       ...(backendSetup ? { backendSetup } : {}),
     };
     setSetupAnswer(backendSetup);
-    setIsAboutOpen(false);
     setPhase('applying');
     setApplyResult(null);
     setStop(null);
     try {
       const result = await runSetup(options);
       if (backendSetup === 'consent' && result.stateRunId && ['none', 'failed'].includes(readBackendSetup(result.warnings).state)) oneTimeSetups.current.add(result.stateRunId);
-      setApplyResult({ ...result, scope, settingsStayedOff: !choices.restores && settings.some(({ works }) => works) });
+      setApplyResult({ ...result, scope, settingsStayedOff: !result.dryRun && !choices.restores && settings.some(({ works }) => works) });
       // What came after the covered result came before this one.
       setBehind((before) => (result.dryRun && before ? { ...before, since: since ?? before.since } : null));
       setSince(null);
@@ -826,6 +853,9 @@ export function SetupFlow({
     ({ main, obstacle }) => goesOn && !obstacle && (!main || isOfOther(main)),
   );
 
+  /** The mark of a review that an undo leaves, or null when none is on screen. */
+  const reviewNow = () => (phase === 'preview-done' || (phase === 'error' && stop?.isRun) ? computerState().changes : null);
+
   /**
    * Look at what can be undone and show it.
    * `ownRunId` is set by a setup's own card, which may undo that setup's settings and no other.
@@ -833,23 +863,28 @@ export function SetupFlow({
   const handleStartUndo = (ownRunId?: string, goesOn?: boolean) => oneRun(async () => {
     // A second undo beside a running one could revert a restore that the first one is about to reach.
     if (!onUndoDryRun || isRunning || cardUndoing) return;
-    leftReviewAt.current = phase === 'preview-done' ? computerState().changes : null;
+    leftReviewAt.current = reviewNow();
     await lookForUndo(ownRunId, goesOn);
   });
 
   /** The undo of the one run on screen: its apps, and what it put back. */
-  const handleUndoRun = (runId: string) => {
+  const handleUndoRun = (runId: string, setup = 'this setup') => {
     if (!onRollbackRun) return handleStartUndo(runId);
     return oneRun(async () => {
       if (isRunning) return;
+      leftReviewAt.current = reviewNow();
       await lookAtUndoWith(async (ask) => {
         const rollback = await asked(() => ask.rollback!(runId, true));
         const revert = onUndoDryRun && onUndoExecute ? await asked(() => ask.revert(true)) : undefined;
-        return { main: { runId, setup: 'this setup', rollback, revert }, obstacle: null, others: [], nameOf: () => 'this setup' };
+        // The result on screen knows this of its own run. For any other run only the engine's history does.
+        const homeManager = !ownResult(runId) && await ranHomeManager(ask, runId);
+        return { main: { runId, setup, rollback, revert, homeManager }, obstacle: null, others: [], nameOf: () => 'this setup' };
       }, runId);
     });
   };
 
+  /** The apps whose settings came with the setup that the history asked for. No other undo knows them. */
+  const settingsApps = useMemo(() => fromHistory?.settingsOf.map((name) => ({ key: name, name, icon: iconOf({ name }) })), [fromHistory]);
   /** The result on screen, when it is the answer of this run alone. */
   const ownResult = (runId?: string | null) => (runs.length === 1 && applyResult?.stateRunId === runId ? applyResult : null);
   /** The run on screen knows from its own result that it activated Home Manager, an older one from the engine's history. */
@@ -873,8 +908,8 @@ export function SetupFlow({
     const passes = !finishes && !!main.passes;
     setPhase(passes ? 'undo-passing' : 'undo-running');
     const revert = (dryRun: boolean) => undoSources.revert(dryRun, main?.skipPending);
-    const settings = finishes ? await finishRestore(undoSources.revert)
-      : await (passes ? passRestore : undoRunFiles)(revert, main.runId);
+    const settings = await whileWorkChanges('revert', () => (finishes ? finishRestore(undoSources.revert)
+      : (passes ? passRestore : undoRunFiles)(revert, main.runId)));
     const runId = finishes ? null : main.runId;
     const result = settings && undoResult({
       settings, runId, nameOf, onWindows: hostOs === 'windows', homeManager: !finishes && activatedHome(main), oneTimeSetup: !finishes && oneTimeSetups.current.has(main.runId ?? ''),
@@ -883,24 +918,24 @@ export function SetupFlow({
     setUnfinishedRestore(result.unfinished ?? null);
     setUndo({ ...undo, result });
     setPhase('undo-done');
+    const note = undoNoteOf(result);
+    if (runId && note) onSetupUndone?.(runId, note);
     if (!result.changed) return;
     noteChanged();
     onUndoComplete?.(result);
   });
 
-  // The person deleted the save that is open, so there is nothing left to set up from.
-  const deleting = useRef<string | null>(null);
-  useEffect(() => {
-    if (!selectedProfile || deleting.current !== selectedProfile.path || profiles.some(({ path }) => path === selectedProfile.path)) return;
-    deleting.current = null;
-    if (phase === 'preview-done' || phase === 'previewing' || phase === 'error') handleBackToProfiles();
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each list
-  }, [profiles]);
-
   // Auto-start undo when triggered from Command Palette
   useEffect(() => {
     if (pendingUndo && onUndoDryRun) {
-      handleStartUndo();
+      // Beside another run this undo does not open, and then nothing leads back to the history.
+      if (pendingUndo === true || isRunning || cardUndoing) {
+        setFromHistory(null);
+        if (pendingUndo === true) handleStartUndo();
+      } else {
+        setFromHistory(pendingUndo);
+        handleUndoRun(pendingUndo.runId!, 'the setup');
+      }
       onPendingUndoConsumed?.();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -926,11 +961,17 @@ export function SetupFlow({
   const leaveUndo = () => {
     leaveLook();
     setUndo(null);
-    if (look && leftReviewAt.current === computerState().changes) setPhase('preview-done');
+    if (fromHistory) {
+      setFromHistory(null);
+      onLeaveToHistory?.();
+    }
+    if (look && leftReviewAt.current === computerState().changes) setPhase(stop?.isRun ? 'error' : 'preview-done');
     else if (applyResult) setPhase('apply-done');
     else if (behind) showResultAgain();
     else handleBackToProfiles();
   };
+  /** From the page after an undo. The history has the setups that this app ran. An undo that began there ends there. */
+  const seeInHistory = onLeaveToHistory && !fromHistory ? () => { leaveUndo(); onLeaveToHistory(); } : undefined;
   /** A new look or a new choice after a run covers the result, and Back leads to it again. */
   const showResultAgain = () => {
     if (!behind) return;
@@ -957,12 +998,8 @@ export function SetupFlow({
         : isUndo ? () => void goOn() : onPark && ((phase === 'apply-done' && !covers) || (phase === 'error' && stop?.isRun)) ? onPark
           : covers ? showResultAgain : handleBackToProfiles;
 
-  // A look only reads, so it stands in the way of nothing that a person does with the file.
-  const about = selectedProfile && <AboutButton ref={aboutButton} disabled={profileImportActive || (isRunning && phase !== 'previewing')} onClick={() => setIsAboutOpen(true)} />;
-  /** The person said yes. The look at a file that goes now is for nobody. */
-  const leaveDeleted = () => { if (looksOn.current > 0) handleBackToProfiles(); };
-  /** What a person can do with the file itself. */
-  const aboutSave = (profile: DiscoveredProfile) => {
+  /** What a save is, and what a person can do with the file itself. */
+  const aboutSave = ({ profile, button }: NonNullable<typeof aboutOf>) => {
     const { path, displayName, name } = profile;
     const online = cloudStorageKnown ? cloudBackupIndex?.get(profileKeyFor(profile)) : undefined;
     const canCopy = hostedBackupSignedIn && cloudStorageKnown && !online && !!onPushProfileToCloud && (hostedBackupProviderKind === 'self-hosted' || hostedBackupSubscriptionStatus === 'active');
@@ -970,15 +1007,15 @@ export function SetupFlow({
       <AboutSave
         name={names.get(path) ?? plainName(displayName, name)}
         path={path}
-        contents={contents}
+        contents={contentsOf(profile) || undefined}
         onReadPackages={onReadProfilePackages}
         online={online}
-        button={aboutButton}
-        open={isAboutOpen}
-        onClose={() => setIsAboutOpen(false)}
+        anchor={() => button}
+        open
+        onClose={() => setAboutOf(null)}
         actions={[
           ...(canCopy ? [{ id: 'push', label: hostedBackupProviderKind === 'endstate-cloud' ? 'Copy it to Endstate Cloud' : hostedBackupProviderKind === 'self-hosted' ? 'Copy it to your own service' : 'Copy it online', onPress: () => onPushProfileToCloud!(path, displayName || name) }] : []),
-          { id: 'delete', label: 'Delete it', danger: true, onPress: () => { deleting.current = path; onDeleteProfile(path, displayName || name, leaveDeleted); } },
+          { id: 'delete', label: 'Delete it', danger: true, onPress: () => onDeleteProfile(path, displayName || name) },
         ]}
       />
     );
@@ -1007,9 +1044,29 @@ export function SetupFlow({
         />
       );
     }
-    if (phase === 'error' && stop) return <SetupReady work={stoppedWork({ title: stop.title, sub: stop.message, rows, ran: stop.isRun ? running : undefined, children: stopped })} />;
+    if (phase === 'error' && stop?.isRun) {
+      const canUndo = !dryRun && !!onUndoDryRun && (!!onRollbackRun || runs.some(({ restores }) => restores));
+      return (
+        <SetupReady
+          stopped={{
+            title: stop.title, rows, ran: running, system, message: stop.message, remediation: stop.remediation,
+            wayBack: asLine(`A part of it may be done. ${noAnswer(hostOs === 'windows', canUndo)}`),
+            steps: liveAppEvents.length > 0 && <SetupSteps newestFirst events={liveAppEvents} />,
+            blocked: interactionBlocked,
+            onCarryOn: () => void handleApply(setupAnswer),
+            onChoices: () => void checkAgain(),
+            onWithoutSettings: selectedProfile && choices.restores ? () => chooseSettings(selectedProfile, false) : undefined,
+            onOther: handleBackToProfiles,
+            onUndo: canUndo ? { label: UNDO_LABEL, onPress: () => void handleStartUndo() } : undefined,
+            onOpenLink: (link) => void openExternal(link),
+            onTopic,
+          }}
+        />
+      );
+    }
+    if (phase === 'error' && stop) return <SetupReady work={stoppedWork({ title: stop.title, sub: stop.message, rows, children: stopped })} />;
     if (!isBoard) return <SetupReady work={lookingWork({
-      sub: `From ${from}`, contents, about,
+      sub: `From ${from}`, contents,
       // Until the last look ends, what the engine says is about that one.
       ...(isEndingLook ? { events: [], waitsFor: 'Endstate still ends the last look' } : { events: liveAppEvents, waitsFor }),
     })} />;
@@ -1035,8 +1092,8 @@ export function SetupFlow({
     return (
       <SetupReady
         from={from}
+        saveName={saveName}
         savedAt={contents?.savedAt}
-        about={about}
         system={system}
         rows={pickedRows}
         screen={shown}
@@ -1048,6 +1105,8 @@ export function SetupFlow({
         busy={phase === 'previewing'}
         waitsFor={waitsFor}
         asksForSetup={shown.backendSetup.state === 'can-set-up' && !dryRun}
+        setsUp={setsUp}
+        onSetUp={setSetsUp}
         blocked={isBlocked}
         onStart={(answer) => void handleApply(answer)}
         onLookAgain={() => void checkAgain()}
@@ -1077,26 +1136,23 @@ export function SetupFlow({
   const forAdministrator = administratorNews(rows, true);
   const lastEvent = liveAppEvents[liveAppEvents.length - 1];
   // The first screen leads back to a setup that stands open.
-  const openCounts = countRows(applyResult ? ranRows : pickedRows);
-  if (stop?.isRun) {
-    openCounts.installed = running.filter(({ state }) => state === 'done').length;
-    openCounts.ready = running.length - openCounts.installed;
-  }
+  const openRows = stop?.isRun ? [...pickedRows.filter((row) => !isInRun(row)), ...running.map(({ state, wasHere }) => ({ group: wasHere ? 'here' as const : STOPPED_AT[state] }))]
+    : applyResult ? ranRows : pickedRows;
+  const openCounts = countRows(openRows);
   const isLeftOpen = !!shown && ['preview-done', 'apply-done', 'error'].includes(phase);
   const openText = [
-    openCounts.installed > 0 && `${openCounts.installed} installed`, openCounts.ready > 0 && `${openCounts.ready} ${stop?.isRun ? 'not installed yet' : 'ready to install'}`,
+    openCounts.installed > 0 && `${openCounts.installed} installed`, missedText(openRows), openCounts.ready > 0 && `${openCounts.ready} ready to install`,
     openCounts.replace > 0 && `${openCounts.replace} to replace`, openCounts.licence > 0 && `${openCounts.licence} ${openCounts.licence === 1 ? 'licence' : 'licences'} to accept`,
   ].filter(Boolean).join(', ');
   const openTitle = isLeftOpen ? `Carry on with ${saveNameIn(selectedProfile && names.get(selectedProfile.path), selectedProfile?.displayName, selectedProfile?.name) || 'your setup'}` : '';
-  useEffect(() => { onOpenWork?.(openTitle ? { title: openTitle, text: openText } : null); }, [onOpenWork, openTitle, openText]);
+  const isOver = phase === 'apply-done' && openCounts.ready + openCounts.replace + openCounts.licence === 0;
+  useEffect(() => { onOpenWork?.(openTitle ? { title: openTitle, text: openText, isOver } : null); }, [onOpenWork, openTitle, openText, isOver]);
   // After a first look that failed there are no apps to show.
   const stopKeepsBoard = !!stop && !!shown && rows.length > 0;
   const stopped = stop && (
     <>
       {stop.remediation && <p className="mx-auto mt-2 max-w-[600px] break-words text-center text-[14px] text-muted-foreground">{stop.remediation}</p>}
-      {stop.isRun && <p data-testid="way-back" className="mx-auto mt-3 max-w-[600px] break-words text-center text-[14px]">{asLine(`A part of it may be done. ${noAnswer(hostOs === 'windows')}`)}</p>}
-      <StepButtons low={<><LowButton onClick={handleBackToProfiles}>Choose another save</LowButton>{about}</>}>
-        {/* The ticks stay. The next look at the computer shows what a run changed, if anything. */}
+      <StepButtons low={<LowButton onClick={handleBackToProfiles}>Choose another save</LowButton>}>
         <GoButton onClick={() => void checkAgain()}>{stop.again}</GoButton>
         {selectedProfile && choices.restores && !stop.isFileChanged && <SideButton onClick={() => chooseSettings(selectedProfile, false)}>Go on without the settings</SideButton>}
       </StepButtons>
@@ -1105,7 +1161,7 @@ export function SetupFlow({
 
   return (
     <div className={cn('flex h-full flex-col', isUndo ? 'tone-history' : 'tone-setup')} data-testid="setup-flow">
-      <FlowBar title={isUndo ? 'History' : 'Set up this computer'} icon={isUndo ? History : Download} onBack={back} backTestId="setup-flow-back" tools={tools} onHistory={isUndo ? undefined : onHistory} />
+      <FlowBar title={isUndo ? 'History' : 'Set up this computer'} icon={isUndo ? History : Download} onBack={back} backTestId="setup-flow-back" tools={isUndo ? undefined : tools} onHistory={isUndo ? undefined : onHistory} />
       {banner && <div className="px-6 pt-4">{banner}</div>}
       {/* With `aria-live` said, an open card does not hide it from a screen reader. */}
       <p role="status" aria-live="polite" className="sr-only">{phase === 'previewing' ? 'Endstate looks at this computer' : phase === 'preview-done' && step === 'board' ? 'The setup is ready to look at' : ''}</p>
@@ -1127,9 +1183,11 @@ export function SetupFlow({
           contentsOf={contentsOf}
           onSelect={handleSelectProfile}
           onDelete={onDeleteProfile}
+          onAbout={(profile, button) => setAboutOf({ profile, button })}
           onFileDrop={onFileDrop}
           onUnsupportedFiles={onUnsupportedFiles}
           refusedFiles={refusedFiles}
+          addedFiles={addedFiles}
           onSaysRefused={onSaysRefused}
           onBrowse={onBrowse}
           onOpenFolder={onOpenProfilesFolder}
@@ -1145,9 +1203,9 @@ export function SetupFlow({
           onOpenCloudSave={onGetCloudSave && ((id) => void openCloudSave(id))}
         />
       )}
+      {phase === 'browse' && aboutOf && aboutSave(aboutOf)}
 
       {(isBoard || phase === 'previewing' || phase === 'applying' || (phase === 'error' && stopKeepsBoard)) && board()}
-      {selectedProfile && aboutSave(selectedProfile)}
 
       {phase === 'apply-done' && applyResult && look && (
         <SetupFinished
@@ -1200,21 +1258,25 @@ export function SetupFlow({
             // Keyed by the run, so a different run's undo starts from its own preview.
             key={runId}
             setup={setup}
+            save={fromHistory ? saveOf(fromHistory) : undefined}
+            ranAt={fromHistory ? when(fromHistory.at, new Date()) : undefined}
             initialRollback={rollback}
             initialRevert={revert}
             onRollback={dryRun => undoSources.rollback!(runId!, dryRun)}
             onRevert={revert && (dryRun => undoSources.revert(dryRun, skipPending))}
             runId={runId!}
-            restored={own ? runRestored : !!revert}
+            restored={own ? runRestored : fromHistory ? !!fromHistory.restored : !!revert}
             onUndone={noteChanged}
+            onAnswer={(undo) => onSetupUndone?.(runId!, undo)}
             onUndoing={setCardUndoing}
             actions={own?.actions}
-            earlierActions={appliedActions}
-            icons={savedIcons}
+            earlierActions={fromHistory?.apps ?? appliedActions}
+            icons={icons}
             settings={own?.settings}
             homeManager={activatedHome(main!)}
             oneTimeSetup={oneTimeSetups.current.has(runId!)}
             onLeave={() => void goOn()}
+            onHistory={own ? seeInHistory : undefined}
           >
             {others.length > 0 && <OtherUndos others={others} disabled={cardUndoing} onShow={showOtherUndo} />}
           </SetupRunUndo>
@@ -1254,25 +1316,27 @@ export function SetupFlow({
         const { main, others, nameOf } = undo.outlook;
         const { runId, setup, revert } = main!;
         const preview = (revert as Extract<RevertResult, { success: true }>).envelope.data;
-        const items = revertChanges(preview);
+        const paths = revertChanges(preview).map(({ targetPath }) => targetPath);
+        const from = fromHistory && saveOf(fromHistory);
         return (
           <UndoPage
             step="undo-confirm"
-            heading="Undo the settings?"
-            sub={settingsPhrase(items.length, setup)}
-            buttons={<><UndoButton onClick={handleExecuteUndo}>{items.length === 1 ? 'Undo 1 setting' : `Undo ${items.length} settings`}</UndoButton><SideButton onClick={leaveUndo}>Cancel</SideButton></>}
+            heading={<UndoQuestion what="the settings" save={from} />}
+            isLong={isLongName(from)}
+            sub={!fromHistory ? settingsPhrase(paths.length, setup) : hostOs === 'windows' ? `The apps stay, and ${REMOVE_APPS}` : undefined}
+            apps={settingsApps}
+            buttons={<><UndoButton onClick={handleExecuteUndo}>Undo the settings</UndoButton><SideButton onClick={leaveUndo}>Cancel</SideButton></>}
           >
-            <ul aria-label="Settings that go back" className="max-h-48 space-y-1 overflow-y-auto">
-              {items.map((item, index) => <li key={`${item.id}-${index}`} className="[overflow-wrap:anywhere]">{item.targetPath}</li>)}
-            </ul>
+            <SettingsGoBack paths={paths} />
+            <UndoLine text="Your apps" note="Stay on this computer" />
+            {areSettingsPlaces(paths) && <UndoLine text="Your documents and photos" note="Not touched" />}
             <UndoFacts facts={[...settingFacts(preview, runId, nameOf), ...(activatedHome(main!) ? [HOME_MANAGER_NOT_BACK] : [])]} />
-            <ReplacesFiles />
             <OtherUndos others={others} onShow={showOtherUndo} />
             {(preview.revertedRestoreRunId || preview.backupLocation) && (
               <DetailsDisclosure title="Details">
                 <div className="space-y-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
                   {preview.revertedRestoreRunId && <p>Restore run: <span className="font-mono">{preview.revertedRestoreRunId}</span></p>}
-                  {preview.backupLocation && <p>Backup to: <span className="font-mono">{preview.backupLocation}</span></p>}
+                  {preview.backupLocation && <p>Backup to: <span className="font-mono">{plainPaths(preview.backupLocation)}</span></p>}
                 </div>
               </DetailsDisclosure>
             )}
@@ -1280,7 +1344,7 @@ export function SetupFlow({
         );
       })()}
 
-      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="Your settings go back to how they were" now="Putting your settings back" busy />}
+      {phase === 'undo-running' && <UndoPage step="undo-running" heading="Going back" sub="Your settings go back to how they were" apps={undo?.outlook.main ? settingsApps : []} now="Putting your settings back" busy />}
 
       {/* The result, or why the engine refuses the undo before it starts. */}
       {(phase === 'undo-done' || phase === 'undo-error') && undo && (() => {
@@ -1298,6 +1362,7 @@ export function SetupFlow({
               {offered ? <UndoButton onClick={handleExecuteUndo}>{refusal.tried ? 'Try again' : 'Undo'}</UndoButton>
                 : left && <SideButton onClick={() => handleStartUndo(ownRunId)}>Check again</SideButton>}
               {left ? <SideButton onClick={leaveUndo}>Leave it</SideButton> : <UndoButton onClick={() => void goOn()}>Done</UndoButton>}
+              {!left && ownRunId && seeInHistory && <SideButton onClick={seeInHistory}>See it in History</SideButton>}
             </>}
           >
             <UndoFacts facts={facts} />

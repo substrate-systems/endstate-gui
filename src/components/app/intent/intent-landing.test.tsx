@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import { renderWithProviders, screen, userEvent, within } from '@/test/test-utils';
 import type { ScheduleNotice } from '@/lib/schedule-notices';
-import { HostOsContext, type HostOs } from '@/lib/host-os';
+import type { OwnUpdate } from '@/lib/own-update';
 import { IntentLanding } from './intent-landing';
 
 function renderLanding(overrides: Partial<React.ComponentProps<typeof IntentLanding>> = {}) {
@@ -11,10 +11,11 @@ function renderLanding(overrides: Partial<React.ComponentProps<typeof IntentLand
   return props;
 }
 
+const line = (id: string) => screen.getByTestId(`start-line-${id}`);
 const doors = () => screen.getAllByRole('button').map((door) => within(door).getByRole('heading').textContent);
 
 describe('the doors of the start screen', () => {
-  it('has three doors in a fixed order, and each opens its screen', async () => {
+  it('home-first: has three doors in a fixed order, and each opens its screen', async () => {
     const props = renderLanding();
     expect(doors()).toEqual(['Save this computer', 'Set up this computer', 'Manage this computer']);
     await userEvent.click(screen.getByTestId('intent-save'));
@@ -30,26 +31,38 @@ describe('the doors of the start screen', () => {
     expect(doors()).toEqual(['Save this computer', 'Set up this computer']);
   });
 
-  it('has no door that can be used while the engine does not answer', () => {
-    renderLanding({ engineConnected: false });
-    for (const door of screen.getAllByRole('button')) expect(door).toBeDisabled();
+  it('has no door that can be used while the engine does not answer, and offers to start it again', async () => {
+    const onTryEngineAgain = vi.fn();
+    renderLanding({ engineConnected: false, onTryEngineAgain });
+    for (const kind of ['save', 'setup', 'manage']) expect(screen.getByTestId(`intent-${kind}`)).toBeDisabled();
+    expect(line('engine')).toHaveTextContent('Endstate cannot use its engine. The settings say why');
+    await userEvent.click(within(line('engine')).getByRole('button', { name: 'Try again' }));
+    expect(onTryEngineAgain).toHaveBeenCalledTimes(1);
   });
 
   it('tells a screen reader the name and the text of a door', () => {
     renderLanding();
     expect(screen.getByRole('button', { name: 'Manage this computer' }))
-      .toHaveAccessibleDescription('See all your apps, which ones have an update, and what changed since your last save.');
+      .toHaveAccessibleDescription('Update your apps, and keep your save up to date');
   });
 
-  it('says that work waits behind a door', () => {
-    renderLanding({ saveHasSession: true });
+  it('home-waiting: says on each door what waits behind it, in the place of the number', () => {
+    renderLanding({
+      saveHasSession: true, openSetup: { title: 'Carry on with desk', text: '5 installed', isOver: true },
+      restartLine: 'Restart to finish 1 update', lastUpdateCheck: { checkedAt: '2031-05-04T09:10:00Z', count: 3 },
+    });
+    expect(screen.getAllByRole('button').map((door) => door.getAttribute('data-testid'))).toEqual(['intent-save', 'intent-setup', 'intent-manage']);
     expect(screen.getByRole('button', { name: 'Save this computer Ready to look at' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set up this computer Results ready' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Manage this computer Restart to finish 1 update' })).toBeInTheDocument();
+    expect(screen.queryByTestId('manage-update-count')).not.toBeInTheDocument();
   });
 
-  it('leads back to a setup that the person left open, and says how far it is', async () => {
+  it('home-resume: leads back to a setup that the person left open, and says how far it is', async () => {
     const onSelectSetup = vi.fn();
     renderLanding({ onSelectSetup, openSetup: { title: 'Carry on with desk', text: '3 installed, 2 ready to install' } });
-    await userEvent.click(screen.getByRole('button', { name: /^Carry on with desk/ }));
+    expect(screen.queryByText('Results ready')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Carry on with desk.*3 installed, 2 ready to install$/ }));
     expect(onSelectSetup).toHaveBeenCalledTimes(1);
   });
 
@@ -60,18 +73,11 @@ describe('the doors of the start screen', () => {
 });
 
 describe('the number of updates on the door of Manage', () => {
-  it('shows the number of the last look, with its time', () => {
+  it('home: shows the number of the last look, and tells its time to a screen reader', () => {
     renderLanding({ lastUpdateCheck: { checkedAt: '2031-05-04T09:10:00Z', count: 3 } });
     expect(screen.getByRole('button', { name: 'Manage this computer 3 apps can be updated' })).toBeInTheDocument();
-    // The time is a text and no tooltip, so nobody needs a mouse for it.
-    expect(screen.getByText(/^Checked at \d\d:\d\d on 4 May 2031$/)).toBeVisible();
-    expect(screen.getByTestId('intent-manage')).toHaveAccessibleDescription(/Checked at .+ on 4 May 2031/);
-  });
-
-  it('has no line for the time of a look of today, and still tells it to a screen reader', () => {
-    renderLanding({ lastUpdateCheck: { checkedAt: new Date().toISOString(), count: 3 } });
-    expect(screen.getByText(/^Checked at \d\d:\d\d$/)).toHaveClass('sr-only');
-    expect(screen.getByTestId('intent-manage')).toHaveAccessibleDescription(/Checked at \d\d:\d\d$/);
+    expect(screen.getByTestId('manage-update-count')).toHaveTextContent('3');
+    expect(screen.getByTestId('intent-manage')).toHaveAccessibleDescription(/Checked at \d\d:\d\d on 4 May 2031$/);
   });
 
   it.each([null, { checkedAt: '2031-05-04T09:10:00Z', count: 0 }])('shows no number and no zero for %j', (lastUpdateCheck) => {
@@ -84,21 +90,8 @@ describe('the number of updates on the door of Manage', () => {
 describe('a restart that is due', () => {
   const door = () => screen.getByTestId('intent-manage');
 
-  it('stands in one line on the door of Manage, with and without a number of updates', () => {
-    renderLanding({ restartLine: 'Restart the computer to finish 1 update' });
-    expect(screen.getByText('Restart the computer to finish 1 update')).toBeVisible();
-    expect(door()).toHaveAccessibleDescription(/Restart the computer to finish 1 update$/);
-    expect(screen.queryByTestId('manage-update-count')).not.toBeInTheDocument();
-  });
-
-  it('leaves the time of the check beside the number', () => {
-    renderLanding({ restartLine: 'Restart the computer to finish 2 updates', lastUpdateCheck: { checkedAt: '2031-05-04T09:10:00Z', count: 3 } });
-    expect(door()).toHaveAccessibleDescription(/Restart the computer to finish 2 updates Checked at .+ on 4 May 2031$/);
-    expect(screen.getByTestId('manage-update-count')).toHaveTextContent('3');
-  });
-
   it('asks for no restart while apps are updated', () => {
-    renderLanding({ restartLine: 'Restart the computer to finish 1 update', updatingApps: 2 });
+    renderLanding({ restartLine: 'Restart to finish 1 update', updatingApps: 2 });
     expect(door()).toHaveTextContent('Updating 2 apps');
     expect(door()).not.toHaveTextContent('Restart');
   });
@@ -109,20 +102,20 @@ describe('a restart that is due', () => {
   });
 });
 
-describe('the lines about the daily check and uploads', () => {
+describe('the lines below the doors', () => {
   const notices: ScheduleNotice[] = [
     { id: 'check', tone: 'warn', text: 'The daily check did not finish', at: '2031-05-04T09:00:00Z', act: 'settings' },
-    { id: 'upload', tone: 'warn', text: 'Sign in required to upload', act: 'sign-in' },
+    { id: 'upload', tone: 'warn', text: 'Sign in to upload your save', act: 'sign-in' },
   ];
 
   it('has none without anything to say', () => {
     renderLanding();
-    expect(screen.queryByTestId('schedule-notices')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('start-lines')).not.toBeInTheDocument();
   });
 
-  it('shows both, and each leads to the place where a person can act', async () => {
+  it('home-notices: shows both, and each leads to the place where a person can act', async () => {
     const props = renderLanding({ notices });
-    expect(within(screen.getByTestId('schedule-notices')).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(screen.getByTestId('start-lines')).getAllByRole('listitem')).toHaveLength(2);
     await userEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(props.onNoticeAct).toHaveBeenNthCalledWith(1, 'settings');
@@ -131,22 +124,48 @@ describe('the lines about the daily check and uploads', () => {
 
   it.each([['manage', 'See them'], ['save', 'Save this computer']] as const)('leads from the changes to %s', async (act, name) => {
     const props = renderLanding({ notices: [{ id: 'changes', tone: 'warn', text: 'The daily check found 3 changes', act }] });
-    await userEvent.click(within(screen.getByTestId('schedule-notices')).getByRole('button', { name }));
+    await userEvent.click(within(screen.getByTestId('start-lines')).getByRole('button', { name }));
     expect(props.onNoticeAct).toHaveBeenCalledWith(act);
   });
 
   it('has no button where a person can only wait', () => {
     renderLanding({ notices: [{ id: 'upload', tone: 'muted', text: 'Upload pending' }] });
-    expect(within(screen.getByTestId('schedule-notices')).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('start-lines')).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('home-update: says that a new version of Endstate is there, after the lines about the save, and its button starts the update', async () => {
+    const onPress = vi.fn();
+    renderLanding({ notices, ownUpdate: { update: { at: 'found', version: '9.9.9', installs: true }, onPress } });
+    expect(within(screen.getByTestId('start-lines')).getAllByRole('listitem')[2]).toBe(line('own-update'));
+    expect(line('own-update')).toHaveTextContent('A new version of Endstate is ready');
+    expect(line('own-update')).toHaveAttribute('title', 'Version 9.9.9');
+    await userEvent.click(screen.getByRole('button', { name: 'Restart to update' }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [{ at: 'found', version: '9.9.9', installs: false }, 'A new version of Endstate is ready', 'Download'],
+    [{ at: 'downloading', done: 0, of: 0 }, 'Downloading the new version of Endstate: 0.0 MB', null],
+    [{ at: 'downloading', done: 19_922_944, of: 62_914_560 }, 'Downloading the new version of Endstate: 19.0 of 60.0 MB', null],
+    [{ at: 'here' }, 'The new version of Endstate is here', 'Restart to update'],
+    [{ at: 'waits' }, 'The new version of Endstate is here. It waits until the work of Endstate is done', null],
+    [{ at: 'installing' }, 'Installing the new version of Endstate', null],
+    [{ at: 'installed' }, 'The new version of Endstate is installed. Close Endstate and open it again', null],
+    [{ at: 'not-downloaded' }, 'The new version of Endstate could not be downloaded', 'Try again'],
+    [{ at: 'not-installed' }, 'The new version of Endstate could not be installed. Download it instead', 'Download'],
+  ] as Array<[OwnUpdate, string, string | null]>)('home-update: says how far the new version is: %j', (update, words, press) => {
+    renderLanding({ ownUpdate: { update, onPress: vi.fn() } });
+    expect(line('own-update')).toHaveTextContent(press ? `${words} ${press}` : words);
+    expect(within(line('own-update')).queryAllByRole('button').map((button) => button.textContent)).toEqual(press ? [press] : []);
   });
 });
 
 describe('the start screen', () => {
-  it.each<HostOs | null>(['windows', 'linux', null])('says in plain words what Save and Set up do (%s)', (os) => {
-    renderWithProviders(<HostOsContext.Provider value={os}><IntentLanding onSelectSave={vi.fn()} onSelectSetup={vi.fn()} onSelectManage={vi.fn()} canManage saveHasSession /></HostOsContext.Provider>);
-    expect(screen.getByTestId('intent-save')).toHaveTextContent('Save this computer' + 'Put your apps and their settings in one file. You can set up another computer from it.' + 'Ready to look at');
-    expect(screen.getByTestId('intent-setup')).toHaveTextContent('Set up this computer' + 'Choose a save, from this computer or another one, to get its apps and settings here.');
-    expect(document.body).not.toHaveTextContent(/\b(import|profile|scan|capture|PC|Windows)\b/i);
+  it('home: says what is behind each door, in the words of the design', () => {
+    renderLanding();
+    expect(screen.getByTestId('intent-save')).toHaveTextContent('Save this computer' + 'On your old PC: scan your apps and settings, then save everything as a portable file');
+    expect(screen.getByTestId('intent-setup')).toHaveTextContent('Set up this computer' + 'On your new PC: import the saved setup or choose an existing profile to install your apps');
+    expect(screen.getByTestId('intent-manage')).toHaveTextContent('Manage this computer' + 'Update your apps, and keep your save up to date');
   });
 
   it('has a mark for dark and one for light colours, with the same shape', () => {
@@ -157,6 +176,6 @@ describe('the start screen', () => {
     expect(shape(dark)).toBe(shape(light));
     renderLanding();
     const marks = document.querySelectorAll('img');
-    expect([...marks].map((mark) => mark.className.includes('[.light_&]:hidden'))).toEqual([true, false]);
+    expect([...marks].map((mark) => mark.classList.contains('light:hidden'))).toEqual([true, false]);
   });
 });

@@ -149,7 +149,7 @@ it('leaves the settings page open while the save comes, and has it ready afterwa
   await user.click(save);
   await getting();
   await user.click(screen.getByRole('button', { name: 'Settings' }));
-  expect(await screen.findByText('Configure endstate engine and preferences')).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
   expect(document.querySelector('[data-sonner-toast]')).toBeNull();
   await user.click(screen.getByRole('button', { name: /^Back/ }));
   // The person did not leave the save, so it opens when it is here.
