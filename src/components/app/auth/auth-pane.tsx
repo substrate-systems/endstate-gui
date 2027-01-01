@@ -33,6 +33,8 @@ export interface AuthPaneProps {
   /** True from the press that makes an account until its recovery key is kept, or until it is known that there is no
    *  account. Nothing may take this page away in that time, also no purchase link: only this page gets to see the key. */
   onRecoveryPendingChange?: (pending: boolean) => void;
+  /** A file with a recovery key that nobody kept yet stays on the computer, after a sign-up that failed too. */
+  onKeyLeft?: (file: string) => void;
   /** Called when the user has been authenticated (sign-in, signed-up + saved
    *  recovery key, or recovered via mnemonic). The handler should fetch
    *  `backupStatus` and route to the backup pane. */
@@ -53,6 +55,7 @@ export function AuthPane({
   initialClaimMode = false,
   initialClaimToken = '',
   onRecoveryPendingChange,
+  onKeyLeft,
   onAuthenticated,
   children,
 }: AuthPaneProps) {
@@ -94,10 +97,11 @@ export function AuthPane({
     (data: BackupLoginData) => onAuthenticated({ kind: 'signed-in', data }),
     [onAuthenticated],
   );
-  const handleMaking = useCallback((isMaking: boolean, tellsOfKey = false) => {
+  const handleMaking = useCallback((isMaking: boolean, keyFile?: string) => {
     setMaking(isMaking);
-    onRecoveryPendingChange?.(isMaking || tellsOfKey);
-  }, [onRecoveryPendingChange]);
+    onRecoveryPendingChange?.(isMaking || !!keyFile);
+    if (keyFile) onKeyLeft?.(keyFile);
+  }, [onRecoveryPendingChange, onKeyLeft]);
   // With the page goes what it waited for, so that a purchase link opens again.
   const pendingChange = useRef(onRecoveryPendingChange);
   pendingChange.current = onRecoveryPendingChange;
@@ -111,13 +115,14 @@ export function AuthPane({
     (data: BackupRecoverData) => onAuthenticated({ kind: 'recovered', data }),
     [onAuthenticated],
   );
-  const handleRecoveryDialogContinue = useCallback(async () => {
+  const handleRecoveryDialogContinue = useCallback(async (isFileLeft: boolean) => {
     if (!pendingSignup) return;
     const data = pendingSignup;
+    if (isFileLeft) onKeyLeft?.(data.recoveryKeySavedTo);
     await onAuthenticated({ kind: 'signed-up', data });
     setPendingSignup(null);
     onRecoveryPendingChange?.(false);
-  }, [pendingSignup, onAuthenticated, onRecoveryPendingChange]);
+  }, [pendingSignup, onAuthenticated, onRecoveryPendingChange, onKeyLeft]);
 
   const [title, sub] = activeTab === 'sign-in' ? [SIGN_IN[providerKind], 'Your saves are there on any computer where you sign in']
     : activeTab === 'recover' ? ['Choose a new password', 'For this you need the 24 words of your recovery key']
@@ -146,7 +151,7 @@ export function AuthPane({
         {children}
       </FormPage>
       {pendingSignup && (
-        <RecoveryKeyDialog open recoveryKeySavedTo={pendingSignup.recoveryKeySavedTo} email={pendingSignup.email} onContinue={handleRecoveryDialogContinue} />
+        <RecoveryKeyDialog open accountMade recoveryKeySavedTo={pendingSignup.recoveryKeySavedTo} email={pendingSignup.email} onContinue={handleRecoveryDialogContinue} />
       )}
     </>
   );

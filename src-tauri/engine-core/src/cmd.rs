@@ -740,12 +740,14 @@ pub fn list_manifest_files(directory: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// Only a file that is not there gets "File does not exist". The page of the recovery key calls the key
+/// lost then, so a file or folder that Endstate may not open must keep its own error.
 pub fn read_text_file(path: &str) -> Result<String, String> {
-    let p = Path::new(path);
-    if !p.exists() || !p.is_file() {
-        return Err("File does not exist".to_string());
-    }
-    fs::read_to_string(p).map_err(|e| format!("Failed to read file: {}", e))
+    fs::read_to_string(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => "File does not exist".to_string(),
+        std::io::ErrorKind::InvalidData => "File is not text".to_string(),
+        _ => format!("Failed to read file: {}", e),
+    })
 }
 
 pub fn write_text_file(path: &str, content: &str) -> Result<(), String> {

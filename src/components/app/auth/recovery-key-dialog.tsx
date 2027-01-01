@@ -21,19 +21,22 @@
  * If you ever feel tempted to add an escape hatch to "be nicer" — don't.
  * The trust model is structural: there is no Endstate-side recovery if both
  * passphrase and key are lost. See contract §1 and §6.
+ *
+ * The one exception is a file that gives no key (`key-not-read`). There is nothing to keep then, so the page says what
+ * the person still has, and leads on. It never deletes that file.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { GoButton, SideButton } from '@/components/app/board/parts';
+import { GoButton, LowButton, SideButton, WorkingButton } from '@/components/app/board/parts';
+import { LeftRows } from '@/components/app/board/left-for-you';
 import { WorkRing } from '@/components/app/board/work-ring';
-import { invoke, isTauriRuntime } from '@/lib/tauri-bridge';
+import { invoke, isTauriRuntime, openFolder } from '@/lib/tauri-bridge';
 import jsPDF from 'jspdf';
-import { Check } from 'lucide-react';
+import { Check, FileText } from 'lucide-react';
 import { holdPage } from '@/lib/page-hold';
 import { stayOpen } from '@/components/leave-guard';
 import { useToast } from '@/components/ui/toast';
-import { Problem } from './form-parts';
 
 /**
  * Trigger a browser-side download with the given Blob + filename. Used in
@@ -52,9 +55,27 @@ export interface RecoveryKeyDialogProps {
   open: boolean;
   /** Engine-written temp file containing the 24-word mnemonic. */
   recoveryKeySavedTo: string;
-  email: string;
-  /** Called once the user has used 2+ save methods and clicked Continue. */
-  onContinue: () => void;
+  /** Unknown when the file is from an earlier start. */
+  email?: string;
+  /** The account was made just now. A file from an earlier start can be of an account that nobody finished. */
+  accountMade?: boolean;
+  /** Called when the page is over. `isFileLeft`: the file with the key is still there, so the start page leads back to it. */
+  onContinue: (isFileLeft: boolean) => void;
+}
+
+/** Why there is no key: Endstate may not open the file now, the file holds something else, or it is not there. */
+type NoKey = 'shut' | 'damaged' | 'gone';
+
+/** The file begins with lines of remarks. Any other number of words is no key. */
+function wordsIn(content: string): string[] | null {
+  const words = content.split(/\r?\n/).filter((line) => !line.trim().startsWith('#')).join(' ').split(/\s+/).filter(Boolean);
+  return words.length === TOTAL_WORDS ? words : null;
+}
+
+/** The two texts are those of `read_text_file` in `cmd.rs`. */
+function whyNoKey(err: unknown): NoKey {
+  const text = err instanceof Error ? err.message : String(err);
+  return text.includes('File does not exist') ? 'gone' : text.includes('File is not text') ? 'damaged' : 'shut';
 }
 
 const REQUIRED_SAVES = 2;
@@ -64,11 +85,13 @@ export function RecoveryKeyDialog({
   open,
   recoveryKeySavedTo,
   email,
+  accountMade = false,
   onContinue,
 }: RecoveryKeyDialogProps) {
   const { showToast } = useToast();
   const [words, setWords] = useState<string[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [noKey, setNoKey] = useState<NoKey | null>(null);
+  const [isReading, setIsReading] = useState(false);
   const [savedFile, setSavedFile] = useState(false);
   const [savedPdf, setSavedPdf] = useState(false);
   const [savedClipboard, setSavedClipboard] = useState(false);
@@ -77,7 +100,7 @@ export function RecoveryKeyDialog({
   const [continuing, setContinuing] = useState(false);
   const letGo = useRef<(() => void) | null>(null);
   // Without a key there is nothing to keep, and this page has no other way out.
-  const hasNoKey = loadError !== null;
+  const hasNoKey = noKey !== null;
   useLayoutEffect(() => {
     if (!open || hasNoKey) return;
     const release = holdPage();
@@ -87,49 +110,33 @@ export function RecoveryKeyDialog({
 
   useLayoutEffect(() => { if (open) stayOpen(); }, [open]);
 
-  // Load mnemonic from engine's temp file
+  const wanted = useRef('');
+  const read = useCallback(async () => {
+    wanted.current = recoveryKeySavedTo;
+    setIsReading(true);
+    let found: string[] | null = null;
+    let why: NoKey = 'damaged';
+    try {
+      found = wordsIn(await invoke<string>('read_text_file', { path: recoveryKeySavedTo }));
+    } catch (err) {
+      console.error('[recovery key]', err);
+      why = whyNoKey(err);
+    }
+    if (wanted.current !== recoveryKeySavedTo) return;
+    setWords(found ?? []);
+    setNoKey(found ? null : why);
+    setIsReading(false);
+  }, [recoveryKeySavedTo]);
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const content = await invoke<string>('read_text_file', {
-          path: recoveryKeySavedTo,
-        });
-        if (cancelled) return;
-        // Engine v2.0.0 writes a header of `#`-prefixed comment lines
-        // before the mnemonic. Skip those and blank lines, then collect
-        // whitespace-separated tokens from the remaining body.
-        const parsed = content
-          .split(/\r?\n/)
-          .filter((line) => {
-            const trimmed = line.trim();
-            return trimmed.length > 0 && !trimmed.startsWith('#');
-          })
-          .join(' ')
-          .split(/\s+/)
-          .filter((w) => w.length > 0);
-        if (parsed.length !== TOTAL_WORDS) {
-          setLoadError(
-            `Expected ${TOTAL_WORDS} words, got ${parsed.length}. Contact support before retrying.`,
-          );
-          return;
-        }
-        setLoadError(null);
-        setWords(parsed);
-      } catch (err) {
-        if (cancelled) return;
-        setLoadError(
-          err instanceof Error
-            ? `Could not read recovery key: ${err.message}`
-            : 'Could not read recovery key file.',
-        );
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, recoveryKeySavedTo]);
+    void read();
+    return () => { wanted.current = ''; };
+  }, [open, read]);
+
+  // Another page stands here now, and the button that the person pressed can be gone.
+  const title = useRef<HTMLHeadingElement>(null);
+  const isLost = noKey === 'damaged' || noKey === 'gone';
+  useEffect(() => { if (hasNoKey) title.current?.focus({ preventScroll: true }); }, [hasNoKey, isLost]);
 
   const savesUsed = useMemo(
     () => Number(savedFile) + Number(savedPdf) + Number(savedClipboard),
@@ -195,7 +202,7 @@ export function RecoveryKeyDialog({
       doc.text('Endstate recovery key', pageWidth / 2, 60, { align: 'center' });
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(11);
-      doc.text(`Account: ${email}`, pageWidth / 2, 84, { align: 'center' });
+      if (email) doc.text(`Account: ${email}`, pageWidth / 2, 84, { align: 'center' });
       doc.text(`Generated: ${new Date().toISOString().slice(0, 10)}`, pageWidth / 2, 102, {
         align: 'center',
       });
@@ -265,15 +272,27 @@ export function RecoveryKeyDialog({
   const handleContinue = useCallback(async () => {
     if (!canContinue) return;
     setContinuing(true);
+    let isFileLeft = false;
     try {
       await invoke('delete_file_silent', { path: recoveryKeySavedTo });
     } catch {
+      isFileLeft = true;
       // The start of the app leaves this file alone, so the person has to know that it is there.
       showToast(`Endstate could not delete its own copy of your recovery key. Delete this file: ${recoveryKeySavedTo}`, 'warning', { stays: true });
     }
     letGo.current?.();
-    onContinue();
+    onContinue(isFileLeft);
   }, [canContinue, recoveryKeySavedTo, onContinue, showToast]);
+
+  // Without the account that was just made, nobody knows whether one works.
+  const unsure = 'An account can need this key if its password is lost';
+  const [heading, sub] = isLost ? ['Your recovery key is lost', accountMade ? 'Your account works. Your password is now the only way to your saves' : unsure]
+    : noKey ? ['Endstate could not open your recovery key', accountMade ? 'Your account works, and your password opens your saves' : unsure]
+      : ['Keep your recovery key', accountMade ? 'Without your password, only these 24 words open your online saves' : unsure];
+  const showFile = () => {
+    const folder = recoveryKeySavedTo.replace(/[\\/][^\\/]*$/, '');
+    openFolder(folder).catch(() => showToast(`Endstate could not open this folder: ${folder}`, 'error'));
+  };
 
   const isIncomplete = words.length !== TOTAL_WORDS || savingMethod !== null;
   return (
@@ -288,12 +307,30 @@ export function RecoveryKeyDialog({
           onInteractOutside={(e) => e.preventDefault()}
         >
           <div className="mx-auto flex min-h-full max-w-[668px] flex-col items-center justify-center px-6 py-6 text-center">
-            <DialogPrimitive.Title className="text-[34px] font-semibold leading-[1.12] tracking-[-0.032em] lg:text-[46px] lg:leading-[1.12]">Keep your recovery key</DialogPrimitive.Title>
-            <DialogPrimitive.Description className="mt-1.5 text-balance text-[15px] leading-snug text-muted-foreground lg:mt-3 lg:text-[17px]">
-              Without your password, these 24 words are the only way back to your saves. Endstate cannot get them back for you
-            </DialogPrimitive.Description>
+            <DialogPrimitive.Title ref={title} tabIndex={-1} className="text-[34px] font-semibold leading-[1.12] tracking-[-0.032em] outline-none lg:text-[46px] lg:leading-[1.12]">{heading}</DialogPrimitive.Title>
+            <DialogPrimitive.Description className="mt-1.5 text-balance text-[15px] leading-snug text-muted-foreground lg:mt-3 lg:text-[17px]">{sub}</DialogPrimitive.Description>
 
-            {loadError && <div className="mt-[22px]"><Problem text={loadError} /></div>}
+            {noKey && (
+              <>
+                <LeftRows
+                  className="mt-7 w-full max-w-[600px] border-t border-border text-left"
+                  things={[{
+                    key: 'file', name: recoveryKeySavedTo.replace(/^.*[\\/]/, ''),
+                    picture: <span className="tone-save flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-tone/25"><FileText className="h-[18px] w-[18px]" aria-hidden="true" /></span>,
+                    says: noKey === 'damaged' ? 'Damaged' : noKey === 'gone' ? 'Not there any more' : 'In Endstate’s own folder on this computer. Keep this file until you have your key',
+                    warns: isLost,
+                    act: noKey !== 'gone' && <WorkingButton working={false} onClick={showFile}>Show the file</WorkingButton>,
+                  }]}
+                />
+                {isLost ? <GoButton type="button" onClick={() => onContinue(noKey !== 'gone')} className="mt-6 bg-foreground text-background hover:bg-foreground/90">Go on</GoButton> : (
+                  <>
+                    <WorkingButton big working={isReading} onClick={() => void read()} className="mt-6 h-11 border-transparent bg-foreground px-[26px] text-[16px] text-background hover:bg-foreground/90 hover:text-background lg:h-12">Try again</WorkingButton>
+                    <LowButton type="button" onClick={() => onContinue(true)} className="mt-2">Go on for now</LowButton>
+                  </>
+                )}
+                {!isLost && <p className="mt-5 text-[13.5px] text-muted-foreground">You need the key only if you forget your password. Endstate cannot make a new one</p>}
+              </>
+            )}
 
             {words.length === TOTAL_WORDS && (
               <dl
@@ -310,16 +347,18 @@ export function RecoveryKeyDialog({
               </dl>
             )}
 
-            <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-              <SaveMethodButton label="Save to file" saved={savedFile} busy={savingMethod === 'file'} onClick={handleSaveFile} disabled={isIncomplete} />
-              <SaveMethodButton label="Save as PDF" saved={savedPdf} busy={savingMethod === 'pdf'} onClick={handleSavePdf} disabled={isIncomplete} />
-              <SaveMethodButton label="Copy" saved={savedClipboard} onClick={handleCopy} disabled={isIncomplete} />
-            </div>
-            <p className="mt-3 text-[13.5px] text-muted-foreground" data-testid="saves-progress">{savesUsed} of {REQUIRED_SAVES} ways used. Keep it in two places</p>
+            {!noKey && <>
+              <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                <SaveMethodButton label="Save to file" saved={savedFile} busy={savingMethod === 'file'} onClick={handleSaveFile} disabled={isIncomplete} />
+                <SaveMethodButton label="Save as PDF" saved={savedPdf} busy={savingMethod === 'pdf'} onClick={handleSavePdf} disabled={isIncomplete} />
+                <SaveMethodButton label="Copy" saved={savedClipboard} onClick={handleCopy} disabled={isIncomplete} />
+              </div>
 
-            <GoButton type="button" onClick={handleContinue} disabled={!canContinue} aria-busy={continuing || undefined} className="mt-5 h-12 w-full max-w-[340px] bg-foreground text-background hover:bg-foreground/90" data-testid="recovery-key-continue">
-              I have kept my recovery key
-            </GoButton>
+              <GoButton type="button" onClick={handleContinue} disabled={!canContinue} aria-busy={continuing || undefined} className="mt-4 bg-foreground text-background hover:bg-foreground/90" data-testid="recovery-key-continue">
+                I have kept my recovery key
+              </GoButton>
+              <p className="mt-3 text-[13.5px] text-muted-foreground" data-testid="saves-progress">{savesUsed} of {REQUIRED_SAVES} ways used. Keep it in two places. Endstate cannot get the words back for you</p>
+            </>}
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

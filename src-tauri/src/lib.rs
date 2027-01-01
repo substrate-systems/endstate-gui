@@ -378,14 +378,7 @@ fn setup_destination_choices(
 /// * `Err(String)` - Failed to read file
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
-    use std::path::Path;
-
-    let file_path = Path::new(&path);
-    if !file_path.exists() || !file_path.is_file() {
-        return Err("File does not exist".to_string());
-    }
-
-    fs::read_to_string(file_path).map_err(|e| format!("Failed to read file: {}", e))
+    endstate_engine_core::cmd::read_text_file(&path)
 }
 
 /// Write base64-encoded bytes to a file (binary).

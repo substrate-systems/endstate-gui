@@ -74,15 +74,19 @@ describe('App: the list of saves', () => {
     expect(order.indexOf('cleanup_capture_cache')).toBeLessThan(order.indexOf('list_manifest_files'));
   });
 
-  it('names at the start the file of a recovery key that nobody saved', async () => {
-    const { order } = start([], undefined, ['/cache/recovery-1.txt']);
+  it('leads back to a recovery key that is still in a file, and never says that its account works (home, key-not-read)', async () => {
+    start([], undefined, ['/cache/recovery-1.txt']);
     renderWithProviders(<App />);
-    expect(await screen.findByText(/^A sign-up ended before its recovery key was saved\..*\/cache\/recovery-1\.txt/)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Close toast' })).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: 'Open the folder' }));
-    await waitFor(() => expect(order).toContain('open_folder'));
-    await new Promise((resolve) => setTimeout(resolve, 400)); // a toast that closes is gone by then
-    expect(screen.getByRole('button', { name: 'Open the folder' })).toBeVisible();
+    expect(await screen.findByText('Your recovery key is still in a file on this computer')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'See it' }));
+    // The file of the pretend computer is empty.
+    expect(await screen.findByText('Your recovery key is lost')).toBeVisible();
+    expect(screen.getByText('An account can need this key if its password is lost')).toBeVisible();
+    expect(screen.queryByText(/account works/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Go on' }));
+    // The file is still there, and so is the line.
+    await waitFor(() => expect(screen.queryByText('Your recovery key is lost')).toBeNull());
+    expect(screen.getByText('Your recovery key is still in a file on this computer')).toBeVisible();
   });
 
   it('has the new save after a save', async () => {

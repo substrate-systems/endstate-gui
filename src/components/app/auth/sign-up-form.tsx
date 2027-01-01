@@ -33,7 +33,7 @@ export interface SignUpFormProps {
   settings: AppSettings;
   onSignedUp: (data: BackupSignupData) => void;
   /** True at the press that makes the account, and false when none was made. After a success `onSignedUp` says so. */
-  onMaking?: (making: boolean, tellsOfKey?: boolean) => void;
+  onMaking?: (making: boolean, /** The file with a key that the error names. */ keyFile?: string) => void;
   onSwitchTab: (tab: AuthTab) => void;
   initialClaimMode?: boolean;
   initialClaimToken?: string;
@@ -138,7 +138,8 @@ export function SignUpForm({
       onSignedUp(data);
     } catch (err) {
       // The error can name the file with the only key of an account. A purchase link must not take that message away.
-      onMaking?.(false, err instanceof BackupCommandError && !!err.detail?.recoveryKeySavedTo);
+      const keyFile = err instanceof BackupCommandError && err.detail?.recoveryKeySavedTo;
+      onMaking?.(false, typeof keyFile === 'string' && keyFile ? keyFile : undefined);
       if (err instanceof BackupCommandError) {
         setAuthError(friendlyAuthError(err));
       } else {

@@ -1439,7 +1439,18 @@ below it the other ways. "Sign in" can always be pressed, and says which field i
 the fields are right, and a line says what is not right yet. A person who is not signed in gets the form in the place of
 the saves online.
 
-The recovery key takes the whole window until it is kept in two ways. Nothing on that page leads away before.
+The recovery key takes the whole window until it is kept in two ways. Nothing on that page leads away before (`key`).
+
+When the file with the key gives none, the page says what the person still has, and leads on (`key-not-read`):
+
+| The file | Title | Line after the account was made | Row | Buttons |
+|----------|-------|---------------------------------|-----|---------|
+| Cannot be opened now | "Endstate could not open your recovery key" | "Your account works, and your password opens your saves" | "In Endstate’s own folder on this computer. Keep this file until you have your key" | "Show the file", "Try again", "Go on for now" |
+| Is damaged, or is gone | "Your recovery key is lost" | "Your account works. Your password is now the only way to your saves" | "Damaged" or "Not there any more" | "Show the file" when it is there, "Go on" |
+
+While such a file is there, the start page says "Your recovery key is still in a file on this computer", with "See it".
+It leads to the same pages. Their line is then "An account can need this key if its password is lost": a sign-up that
+failed can leave a file too, so nothing says that the account works.
 
 ### A question
 

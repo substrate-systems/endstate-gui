@@ -24,13 +24,6 @@ export interface FriendlyAuthError {
   cta?: AuthErrorCta;
 }
 
-/** A sign-up can end before the person saved the key, and then the file stays. The app says so at each start until it is gone. */
-export function unsavedRecoveryKeys(files: readonly string[]): string {
-  return files.length === 1
-    ? `A sign-up ended before its recovery key was saved. The key can be the only one of that account, and it is in this file: ${files[0]}. Copy the file to a safe place, then delete the original.`
-    : `${files.length} sign-ups ended before their recovery keys were saved. A key can be the only one of its account, and they are in these files: ${files.join(', ')}. Copy the files to a safe place, then delete the originals.`;
-}
-
 type AuthError = BackupCommandError | { code?: string; message: string; remediation?: string; detail?: Record<string, unknown> };
 
 /**

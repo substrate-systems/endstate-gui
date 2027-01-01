@@ -105,7 +105,7 @@ import { UpdatePrompt } from './components/UpdatePrompt';
 import { useOwnUpdate } from './lib/own-update';
 import { LeaveGuard } from './components/leave-guard';
 import { isPageHeld } from './lib/page-hold';
-import { unsavedRecoveryKeys } from './components/app/auth/auth-errors';
+import { RecoveryKeyDialog } from './components/app/auth/recovery-key-dialog';
 import { AuthPane } from './components/app/auth/auth-pane';
 import {
   INITIAL_AUTH_SESSION_TRUTH,
@@ -420,6 +420,10 @@ function AppContent() {
   // 'sign-up' just before routing.
   const [authInitialTab, setAuthInitialTab] = useState<'sign-in' | 'sign-up' | 'recover'>('sign-in');
   const [authRecoveryPending, setAuthRecoveryPending] = useState(false);
+  /** Files with a recovery key that nobody kept in two ways yet. The start page has a line for them. */
+  const [keyFiles, setKeyFiles] = useState<readonly string[]>([]);
+  const noteKeyFile = useCallback((file: string) => setKeyFiles((files) => [...files.filter((one) => one !== file), file]), []);
+  const [shownKeyFile, setShownKeyFile] = useState<string | null>(null);
   const retryClaimSessionCheck = async () => {
     setClaimSessionCheckBusy(true);
     try {
@@ -439,7 +443,7 @@ function AppContent() {
   };
   const claimOnboarding = useClaimOnboarding({
     signedIn: claimSessionSignedIn(authSessionTruth),
-    recoveryPending: authRecoveryPending,
+    recoveryPending: authRecoveryPending || shownKeyFile !== null,
     onOpenClaim: () => {
       setAuthInitialTab('sign-up');
       turnTo('auth');
@@ -1438,13 +1442,7 @@ function AppContent() {
     const initializeApp = async () => {
       // Clean up any leftover transient capture files from previous sessions. This goes before everything that waits:
       // later, the file of a capture that the person has just made could be among them.
-      invoke<string[] | null>('cleanup_capture_cache').then((keys) => {
-        if (!keys?.length) return;
-        // All of them are in the one folder of captures.
-        const folder = keys[0].replace(/[\\/][^\\/]*$/, '');
-        const open = () => { openFolder(folder).catch(() => showToast(`Endstate could not open this folder: ${folder}`, 'error')); };
-        showToast(unsavedRecoveryKeys(keys), 'warning', { id: 'unsaved-recovery-key', stays: true, action: { label: 'Open the folder', onClick: open } });
-      }).catch(() => {
+      invoke<string[] | null>('cleanup_capture_cache').then((keys) => keys?.forEach(noteKeyFile)).catch(() => {
         // Ignore cleanup errors - best effort only
       });
 
@@ -3579,6 +3577,7 @@ function AppContent() {
       initialClaimMode={claimOnboarding.claimSetup !== null}
       initialClaimToken={claimOnboarding.claimSetup?.token ?? ''}
       onRecoveryPendingChange={setAuthRecoveryPending}
+      onKeyLeft={noteKeyFile}
       onAuthenticated={async (result) => {
         // Refresh hosted-backup status; on success, route to the
         // backup pane. The signed-up flow has already passed through
@@ -3691,9 +3690,14 @@ function AppContent() {
             cameFrom={cameFromManage ? 'manage' : null}
             notices={[
               ...(cutOffSetup && !isAtWork ? [cutOffNotice(cutOffSetup, !!openHistory)] : []),
+              ...(keyFiles.length > 0 ? [{
+                id: 'key' as const, tone: 'warn' as const, act: 'key' as const,
+                text: keyFiles.length === 1 ? 'Your recovery key is still in a file on this computer' : `${keyFiles.length} recovery keys are still in files on this computer`,
+              }] : []),
               ...scheduleNotices(scheduleStatusData, { managed: backupProviderKind === 'endstate-cloud', providerKind: backupProviderKind, canManage }),
             ]}
             onNoticeAct={(act) => {
+              if (act === 'key') return setShownKeyFile(keyFiles[0]);
               if (act !== 'history') return void handleNavigate(act === 'sign-in' ? 'auth' : act);
               if (cutOffSetup) noteSetupSeen(cutOffSetup.id);
               showHistory(true);
@@ -4533,6 +4537,17 @@ function AppContent() {
           }
         }}
       />
+      {shownKeyFile !== null && (
+        <RecoveryKeyDialog
+          key={shownKeyFile} open recoveryKeySavedTo={shownKeyFile}
+          onContinue={(isFileLeft) => {
+            // To the end, so that a file without a key does not hide the next one.
+            if (isFileLeft) noteKeyFile(shownKeyFile);
+            else setKeyFiles((files) => files.filter((file) => file !== shownKeyFile));
+            setShownKeyFile(null);
+          }}
+        />
+      )}
       <LeaveGuard tone={currentPage === 'setup' ? 'tone-setup' : currentPage === 'manage' ? 'tone-manage' : 'tone-history'} />
     </HostOsContext.Provider>
   );

@@ -23,6 +23,7 @@ const TWENTY_FOUR_WORDS = Array.from({ length: 24 }, (_, i) => `word${i + 1}`).j
 
 const invokeMock = vi.fn();
 const saveDialogMock = vi.hoisted(() => vi.fn());
+const openFolderMock = vi.hoisted(() => vi.fn().mockResolvedValue({ ok: true }));
 
 vi.mock('@/lib/tauri-bridge', () => ({
   invoke: (cmd: string, args?: Record<string, unknown>) => invokeMock(cmd, args),
@@ -30,6 +31,7 @@ vi.mock('@/lib/tauri-bridge', () => ({
   // dialog has a separate browser-bridge fallback that uses Blob downloads;
   // not asserted here.
   isTauriRuntime: () => true,
+  openFolder: openFolderMock,
 }));
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({
@@ -152,12 +154,41 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
     expect(await screen.findByText('Endstate could not delete its own copy of your recovery key. Delete this file: /cache/recovery-1.txt')).toBeVisible();
   });
 
-  it('lets the person leave when there is no key to keep', async () => {
-    invokeMock.mockImplementation((cmd: string) => cmd === 'read_text_file' ? Promise.reject(new Error('gone')) : Promise.resolve());
-    renderWithProviders(<ToastProvider><RecoveryKeyDialog open recoveryKeySavedTo="/cache/recovery-1.txt" email="user@example.com" onContinue={vi.fn()} /></ToastProvider>);
+  const noKey = (error: string, accountMade = true) => {
+    invokeMock.mockImplementation((cmd: string) => cmd === 'read_text_file' ? Promise.reject(error) : Promise.resolve());
+    const onContinue = vi.fn();
+    renderWithProviders(<ToastProvider><RecoveryKeyDialog open accountMade={accountMade} recoveryKeySavedTo="/cache/recovery-1.txt" email="user@example.com" onContinue={onContinue} /></ToastProvider>);
+    return onContinue;
+  };
+
+  it('leads on from a key that cannot be opened now, and reads it again (key-not-read)', async () => {
+    const onContinue = noKey('Failed to read file: in use');
     expect(isPageHeld()).toBe(true);
-    expect(await screen.findByText('Could not read recovery key: gone')).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Endstate could not open your recovery key' })).toBeVisible();
+    expect(screen.getByText('Your account works, and your password opens your saves')).toBeVisible();
+    expect(screen.getByText('recovery-1.txt')).toBeVisible();
     expect(isPageHeld()).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Show the file' }));
+    expect(openFolderMock).toHaveBeenCalledWith('/cache');
+    await userEvent.click(screen.getByRole('button', { name: 'Go on for now' }));
+    expect(onContinue).toHaveBeenCalledWith(true);
+    expect(invokeMock).not.toHaveBeenCalledWith('delete_file_silent', expect.anything());
+
+    invokeMock.mockImplementation(() => Promise.resolve(TWENTY_FOUR_WORDS));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('recovery-key-grid')).toBeVisible();
+    expect(isPageHeld()).toBe(true);
+  });
+
+  it.each([['File does not exist', 'Not there any more', false], ['File is not text', 'Damaged', true]])('says that the key is lost: %s (key-not-read)', async (error, says, isFileLeft) => {
+    const onContinue = noKey(error);
+    expect(await screen.findByRole('heading', { name: 'Your recovery key is lost' })).toBeVisible();
+    expect(screen.getByText('Your account works. Your password is now the only way to your saves')).toBeVisible();
+    expect(screen.getByText(says)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(!!screen.queryByRole('button', { name: 'Show the file' })).toBe(isFileLeft);
+    await userEvent.click(screen.getByRole('button', { name: 'Go on' }));
+    expect(onContinue).toHaveBeenCalledWith(isFileLeft);
   });
 
   it('counts the PDF save method', async () => {
