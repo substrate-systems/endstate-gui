@@ -564,7 +564,7 @@ function Chips({ filter, counts, unchecked, onChoose }: { filter: Filter; counts
     ...(counts.unchecked > 0 ? [['unchecked', startsBig(unchecked)] as [Filter, string]] : []),
   ];
   return (
-    <div role="group" aria-label="Show" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-1 lg:gap-1.5">
+    <div role="group" aria-label="Show" className="flex min-w-0 flex-1 flex-wrap items-center gap-1 p-1 lg:gap-1.5">
       {chips.map(([id, name]) => {
         const on = filter === id;
         return (

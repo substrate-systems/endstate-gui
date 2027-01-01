@@ -45,6 +45,8 @@ export interface SetupStartProps {
   onUnsupportedFiles: (fileNames: string[]) => void;
   /** Why the files that the person just gave were not taken. */
   refusedFiles?: readonly string[];
+  /** What to say of the files that were just added. */
+  addedFiles?: readonly string[];
   /** This page is there to say why, and after it another way has to. */
   onSaysRefused?: (says: boolean) => void;
   onBrowse?: () => void;
@@ -148,7 +150,7 @@ export function SetupStart(props: SetupStartProps) {
   return (
     <DropArea onFileDrop={props.onFileDrop} onUnsupportedFiles={props.onUnsupportedFiles} onBrowse={props.onBrowse} disabled={blocked}>
       {(choose) => (
-        <SetupPlaces places={props.cloudSupported && onOpenCloud ? [cloud, hereWith(choose)] : [hereWith(choose)]} refused={props.refusedFiles} again={{ onPress: choose, disabled: blocked }}>
+        <SetupPlaces places={props.cloudSupported && onOpenCloud ? [cloud, hereWith(choose)] : [hereWith(choose)]} refused={props.refusedFiles} added={props.addedFiles} again={{ onPress: choose, disabled: blocked }}>
           {importing && <p role="status" data-testid="profile-import-progress" className="mt-4 text-center text-[14px] font-medium">Opening the file</p>}
           {!importing && (props.fetching || props.finishing || props.landed) && (
             <p role="status" className="mt-4 break-words text-center text-[14px] font-medium">

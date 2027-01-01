@@ -356,7 +356,7 @@ describe('the files that the setup writes itself', () => {
   it('have a line in the list of what came back, also when they name an app that has no box', async () => {
     const event = { kind: 'restore', app: 'easel.conf', file: 'easel.conf', name: 'easel · easel.conf', module: 'apps.easel', configSet: 'legacy', restoreStatus: 'restored' };
     finished({ configResolutions: [{ ...set('apps.easel', 'restored'), configSetId: 'legacy', resolution: 'legacy_unverified' }], appEvents: [event] as never }, undefined, [app('installed')], [], { ownModules: ['apps.easel'] });
-    await userEvent.click(screen.getByRole('button', { name: /^See them: Settings: / }));
+    await userEvent.click(screen.getByRole('button', { name: /^See them: What happened to the settings$/ }));
     const list = within(screen.getByRole('dialog'));
     expect(list.getAllByRole('listitem')[0]).toHaveTextContent('Files for the app that the setup calls “easel”“easel.conf” came back');
   });

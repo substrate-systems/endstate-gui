@@ -3,7 +3,7 @@ import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { CommandWarning, ConfigResolution, EndstateEnvelope, EndstateVerifyData, RestoreEntryRow, StayingItem } from '@/types';
-import { type AppEvent, formatRestoreCounts, isUnknownApplyOutcome } from '@/lib/apply-utils';
+import { type AppEvent, isUnknownApplyOutcome } from '@/lib/apply-utils';
 import { isAppEvent } from '@/lib/app-event-kind';
 import { readBackendSetup, withoutBackendSetup, type BackendSetupState } from '@/lib/backend-setup';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
@@ -114,7 +114,6 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   /** What did not work as asked, and what there is to know besides. */
   const [troubles, facts, counted]: SetupPartInfo[][] = [[], [], []];
   const events = appEvents.filter((event) => !isAppEvent(event) && event.kind === 'restore');
-  const counts = countRestoreOutcomes(appEvents);
   // What the lists of the run left out is no result of it.
   const wasAsked = ({ reason }: { reason?: string | null }) => reason !== 'restore_filtered';
   const resolutions = ranModules.length + ownModules.length > 0 ? configResolutions.filter(wasAsked) : [];
@@ -130,11 +129,10 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   if (hasSettingsDetails && ranModules.length + ownModules.length + events.length > 0) {
     // The names of apps say more than a count, as long as the list has nothing but these.
     const isAll = ownModules.length === 0 && settings.length === 0 && events.every(({ module }) => module) && resolutions.every(isTold);
-    const words = isLossTold ? '' : formatRestoreCounts(counts, { preview: dryRun });
     counted.push({
       id: 'settings', label: 'Settings',
       text: isLossTold ? 'What happened to the other settings'
-        : (isAll && cameBackText(list, !!dryRun)) || (words ? `Settings: ${words}` : 'What happened to the settings'),
+        : (isAll && cameBackText(list, !!dryRun)) || 'What happened to the settings',
       details: {
         title: 'Settings after this setup',
         content: (

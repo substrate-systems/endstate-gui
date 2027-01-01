@@ -1,5 +1,5 @@
 {
- "engine": "2.44.0",
+ "engine": "2.45.0",
  "codes": {
   "account_bound": [],
   "account_unknown": [],
@@ -146,6 +146,9 @@
    "= system + \" did not get your yes.\" + stays"
   ],
   "capture_app_unreadable": [
+   "= message"
+  ],
+  "capture_cask_unreadable": [
    "= message"
   ],
   "capture_not_declared": [
@@ -429,6 +432,8 @@
    "This entry of the setup can run only on Windows. Change it for %s, or take it out."
   ],
   "found_broken": [],
+  "full_name": [],
+  "full_token": [],
   "generation_history_accepted_fingerprint_duplicate": [],
   "generation_history_accepted_fingerprint_invalid": [],
   "generation_history_accepted_fingerprint_not_recorded": [],
@@ -529,6 +534,7 @@
    "= item.Message",
    "= message",
    "= msg",
+   "= res.Err.Error()",
    "Chocolatey reported no error, and the package is not there",
    "Home-manager configuration activation failed",
    "brew did not exit normally: %v",
@@ -872,7 +878,8 @@
    "Linux package mapping catalogue unavailable; installed apps cannot be made portable. Run endstate bootstrap to install it."
   ],
   "package_left": [
-   "= message"
+   "= message",
+   "Endstate leaves %s. %s So it can be one that you installed yourself. If you do not need it, remove it yourself."
   ],
   "package_manager_itself": [],
   "package_path": [],

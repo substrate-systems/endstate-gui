@@ -33,6 +33,9 @@ These parts are in `src/components/app/board/`. Each flow uses the same one, so 
   something went wrong or could not be read, and the words say so too, because colour alone tells nobody.
 - **"Left for you"** has a row for each thing that only the person can do: its picture, its name, one sentence, and one
   button. Two rows are in sight. "Show 3 more for you" opens the others.
+- **The buttons at the foot cover no question and no answer.** With few apps their icons get smaller, and the names go
+  when they have no room. When that is not enough, the page scrolls to the line by itself, once. An answer that comes
+  after a press also gets the focus.
 - **The counts** below the apps have a mark in front of the number, in the colour of the flow. A full circle is here
   already or can be updated, an outline needs an answer or has changed, a dashed one is for the person to get, and amber
   went wrong. "–" stands for a number that is not known, never 0.
@@ -322,11 +325,12 @@ RESTORED:
 **Counts.** Every settings count (settings chip, progress line, result modal)
 comes from one source: the reconciled restore rows, one per
 target. The apply envelope carries no restore summary, so the GUI never reads
-or invents one. When everything came, the result has the names instead:
+or invents one. When everything came, the result has the names and no count:
 “Settings came back: Notes and 4 others”, or “The settings were already here”.
-When the save lacks a file that nothing needs, or files of the setup itself
-came, a summary lists the non-zero outcomes in table order, e.g. “Settings:
-1 restored, 1 already up to date, 1 not in saved setup”.
+A file that nothing needs and that the save does not have changes none of these
+lines. It stands behind “See them”, which has each app and its files. When
+something else came too, such as files of the setup itself, the line is “What
+happened to the settings”.
 After a failed restore the line below the heading of the result reads “Some
 settings did not come back”; a try reads “This was only a try, and it found
 problems”, so it never claims a completed setup.
@@ -578,7 +582,8 @@ has every group with its words.
 - **“Tools, parts and drivers”** are what a computer has beside the apps that a person opens, such as a runtime, a
   graphics driver or a Windows update. They stand after the apps, and each says its state.
 - **“Also on this computer”** are the programs that Windows names and that the answer of the engine does not have. They
-  stand after everything else in Manage, are in no number, and their card says “Not checked”. When there are only these,
+  stand after everything else in Manage, and their card says “Not checked”. They count as apps on this computer, so a
+  title has as many apps as the screen shows, and in no other number. When there are only these,
   the title is “No apps from a package manager”.
 
 #### The Save screen (what is in the file)
@@ -908,10 +913,9 @@ table.
 | {n} {file\|files} of this setup {was\|were} left out | Files of the setup, in their box or line | The run brought settings, and the person left the box of these files empty |
 | Some are for the app that the setup calls “{name}” | Files of the setup, in their box or line | After this, when the setup names an app for a part of them |
 | To get {it\|them}, set up again and choose {it\|them} | Files of the setup, in their box or line | Last |
-| Settings: {counts} | Settings, in their box or line | The run was about plain files, and so many of them ended in each way. Every ticked setting came |
 | Settings came back: {names} | Settings, in their box or line | Every ticked setting is here now, and these are new. The list has each of them, with its files |
 | The settings were already here | Settings, in their box or line | The same, and all of them were here before |
-| What happened to the settings | Settings, in their box or line | The run was about settings and no plain file, every ticked one came, and some are no files, so the list has more to say |
+| What happened to the settings | Settings, in their box or line | Every ticked setting came, and some are no files, files that the setup writes itself, or files that the save does not have, so the list says more |
 | What happened to the other settings | Settings, in their box or line | A setting that the person ticked did not come back, and a line has it with its reason. The list has the others |
 | {n} {note\|notes} about this setup | Buttons | A quiet button of the result. Its list has what the engine has to say, and the sentence below |
 | The settings stayed off. To bring them back, set up again and turn on their switch. | Settings, in their box or line | In that list: some settings could have come, and their switch was off |
@@ -1220,7 +1224,8 @@ Artifact visibility is required (the produced artifact is always surfaced).
 - `undoResult` in `src/lib/undo-result.ts` writes the whole result of an undo: the title and one sentence for each fact. No screen derives a title or a result sentence of its own.
 - The result states what the undo did, as the live answers say it. No title is "Undone". Only below “Back to how it was” stands the time, after an undo from the history: “As it was before today, 21:41”.
 - Each fact copies one field of the engine's live answer. A preview, the setup's own result or the path of a copy never proves that something went back. Only the note on the files of Home Manager comes from the setup's own result, or from the engine's history (`generations`) for an older setup.
-- A file or setting that the engine skipped reads "Left as it is", with its name. The engine gives one reason for all of them, so the result gives none.
+- What the engine skipped is a line with the name of its app and “Left as it is” below it, once for all its files. When other settings of that app went back, the line says “Its other settings stay as they are”. The name comes from what Endstate wrote down about the setup. Without it, the line has the name of the file or setting. The engine gives one reason for all of them, so the result gives none.
+- No path begins with the prefix of Windows for long paths (`\\?\`).
 - An undo that has no part for apps says so. On Windows it names Windows Settings as the way to remove an app. On Linux and macOS it names Undo changes on the page with the saves.
 - What went back is a line with what happened below it: “71 apps”, “Removed” and “5 settings”, “Put back”. Neither says “Checked”, because nothing looks again.
 - An app that is still here has a line with its icon and the reason that the engine gave, or “It could not be removed”. Below the title stands “1 app is still here”.
@@ -1650,7 +1655,10 @@ The words are in `src/lib/save-words.ts`, and the line about the changes is in `
 The history has the saves that the engine keeps and the setups that Endstate ran, in one list with the newest first. The
 words about a save are above, and those about a setup are in `src/lib/setup-history-words.ts`. A square says what an
 entry is: green for a setup, blue for a save, the colour of Manage for updates. What was undone has an empty square, a
-struck title and "undone" beside the time.
+struck title and "undone" beside the time. Only what went back is struck: when the apps of a setup stay, its title is
+plain, and its list strikes "with its settings". These words are not struck for an app with a setting that the undo left
+as it is. Another try that changed nothing says "nothing new". The history does not open on it, but on the newest entry
+before it that changed something, which has the undo.
 
 | Situation | Words |
 |-----------|-------|

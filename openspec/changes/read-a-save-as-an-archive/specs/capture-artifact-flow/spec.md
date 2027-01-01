@@ -8,6 +8,7 @@ The GUI SHALL report a ZIP import as successful only after a copy of the file, t
 - **WHEN** the user imports a ZIP and the engine's `profile inspect` reads the copy without refusing it
 - **THEN** the copy gets the name of the file by a rename that replaces nothing
 - **AND** the message is "Endstate added “NAME”. Endstate does not look for commands in the settings of a save. Use a save only from someone you trust.", with the stored name
+- **AND** on the page "Set up from what?" it stands below the title, and covers no title and no control
 - **AND** nothing that the list of saves then shows takes that message back
 - **AND** when the list can be read, the save file has a row there under its stored name
 

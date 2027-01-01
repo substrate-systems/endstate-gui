@@ -15,7 +15,7 @@ vi.mock('./tauri-bridge', () => ({
 import type { ApplyAction } from '../types';
 import type { AppEvent } from './apply-utils';
 import { setupNote, setupStays, setupSteps, setupTitle } from './setup-history-words';
-import { noteUndone, readSetups, setupRecord, takesBack, undoneNote, type SetupDone } from './setups-done';
+import { changedNothing, noteUndone, readSetups, setupRecord, takesBack, undoneNote, withApps, type SetupDone } from './setups-done';
 import type { SetupUndo } from './undo-result';
 import { undoNoteOf, undoneOf, type UndoResult } from './undo-result';
 
@@ -39,6 +39,24 @@ describe('the file of a run', () => {
     });
     expect(record).toEqual({ apps: [{ name: 'Maple Chat', ref: 'org.example.Maple', source: 'flatpak' }, { name: 'fern' }], restored: true, settingsOf: ['Cedar'] });
     expect(setupRecord({ rows: [], events: [] })).toEqual({ apps: [], restored: false, settingsOf: [] });
+  });
+
+  it('keeps where the settings of each app went, so that an undo can name the app', async () => {
+    const restore = (module: string, target: string) => ({ kind: 'restore', restoreStatus: 'restored', module, target });
+    const { settingPlaces } = setupRecord({
+      rows: [], events: [restore('apps.cedar', 'C:\\Example\\a.xml'), restore('apps.cedar', 'C:\\Example\\a.xml'), restore('apps.unknown', 'C:\\Example\\b.xml')] as AppEvent[],
+      modules: [{ id: 'apps.cedar', displayName: 'Cedar' }],
+    });
+    expect(settingPlaces).toEqual([{ app: 'Cedar', paths: ['C:\\Example\\a.xml'] }]);
+
+    save('a', { settingPlaces });
+    const item = (targetPath: string) => ({ id: targetPath, targetPath, type: 'revert', status: 'skip', reason: null });
+    const answer = { success: true, envelope: { data: { dryRun: false, results: [item('\\\\?\\C:\\example\\A.xml'), item('C:\\Example\\b.xml')] } } } as never;
+    const named = (said: Awaited<ReturnType<typeof withApps>>) => (said.success ? said.envelope.data.results?.map(({ app }) => app) : null);
+    expect(named(await withApps(async () => '/profiles', answer))).toEqual(['Cedar', undefined]);
+    // Without the files of the setups, the undo says what it says.
+    host.fails = 'list_saved_runs';
+    expect(await withApps(async () => '/profiles', answer)).toBe(answer);
   });
 
   it('leads to a list of the setups, without looks and saves', async () => {
@@ -77,6 +95,13 @@ describe('the file of a run', () => {
     for (const undo of undos) await noteUndone('/profiles', 'run-a', undo);
     const [setup] = await readSetups('/profiles');
     expect([undoneNote(setup), !!takesBack(setup, true)]).toEqual([note, canGoBack]);
+  });
+
+  it('keeps which apps have a setting that stayed, also after the apps went back', async () => {
+    save('a');
+    await noteUndone('/profiles', 'run-a', { undone: 'settings', left: ['Maple Chat'] });
+    await noteUndone('/profiles', 'run-a', { undone: 'apps' });
+    expect((await readSetups('/profiles'))[0]).toMatchObject({ undone: 'all', undoneLeft: ['Maple Chat'] });
   });
 
   it('does not make an undo fail when the note cannot be written', async () => {
@@ -146,6 +171,25 @@ describe('the words', () => {
 
   it('have one line for each app', () => {
     expect(setupSteps(setup({ settingsOf: ['Maple Chat', 'Fern'] }))).toEqual([{ name: 'Fern', note: 'Settings put in place' }, { name: 'Maple Chat', ref: undefined, note: 'Installed, with its settings' }]);
+  });
+
+  it('mark only what went back', () => {
+    const gone = (more: Partial<SetupDone>) => setupSteps(setup({ settingsOf: ['Maple Chat', 'Fern'], ...more })).map((step) => step.gone);
+    expect(gone({})).toEqual([undefined, undefined]);
+    expect(gone({ undone: 'settings' })).toEqual(['Settings put in place', 'with its settings']);
+    expect(gone({ undone: 'apps' })).toEqual([undefined, 'Installed']);
+    expect(gone({ undone: 'all' })).toEqual(['Settings put in place', 'Installed, with its settings']);
+    // Nobody wrote down which part went back.
+    expect(gone({ undone: 'all', undoneAs: 'partly' })).toEqual([undefined, undefined]);
+    // The settings of one app stayed, and then those of a file that no app is known for.
+    expect(gone({ undone: 'settings', undoneLeft: ['Fern'] })).toEqual([undefined, 'with its settings']);
+    expect(gone({ undone: 'all', undoneLeft: ['Maple Chat'] })).toEqual(['Settings put in place', 'Installed']);
+    expect(gone({ undone: 'all', undoneLeft: ['b.conf'] })).toEqual([undefined, 'Installed']);
+  });
+
+  it('know a setup that changed nothing', () => {
+    expect(changedNothing(setup({ installed: 0, apps: [], restored: false }))).toBe(true);
+    expect([setup(), setup({ installed: 0, apps: [] }), setup({ installed: 0, apps: undefined, restored: undefined })].map(changedNothing)).toEqual([false, false, false]);
   });
 
   it('have the short name of an app, also where the old computer had its version in the name', () => {

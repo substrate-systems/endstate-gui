@@ -27,7 +27,8 @@ While the engine looks at the computer, the screen SHALL show the apps of the la
 #### Scenario: Manage has a program that the answer does not have
 - **WHEN** `scan` has answered, and it does not have a program that an `installed-app` event named
 - **THEN** the program stays on the board, after the apps, and in the list under "Also on this computer"
-- **AND** no number of apps counts it, its card says "Not checked", and no sentence says that everything is up to date
+- **AND** the number of apps on this computer counts it, so that the title and the list have the same number
+- **AND** its card says "Not checked", and no sentence says that everything is up to date
 
 #### Scenario: An app without an icon in the answer
 - **WHEN** a row of the answer has no icon, and the event of its program or the last look had one

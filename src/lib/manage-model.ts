@@ -209,7 +209,7 @@ function titleOf(known: Known, list: Shown['list']): string {
   if (known.updates === 'looking') return 'Checking for updates';
   const waiting = waitingUpdates(known);
   if (waiting) return waiting;
-  if (known.updates !== 'answered' || known.nobodyAnswered) return counts.here > 0 && programs.length === 0 ? `${formatCount(counts.here, 'app')} on this computer` : 'Your apps';
+  if (known.updates !== 'answered' || known.nobodyAnswered) return counts.here > 0 ? `${formatCount(counts.here, 'app')} on this computer` : 'Your apps';
   if (known.everythingUpToDate) return 'Everything is up to date';
   return known.nothingToUpdate ? 'Nothing to update' : 'No updates found';
 }
@@ -288,7 +288,7 @@ function groupLine(filter: Exclude<Filter, 'all'>, known: Known, title: string, 
     case 'same': return counts.same > 0 ? both(`${formatCount(counts.same, 'app')} as you saved ${counts.same === 1 ? 'it' : 'them'}`) : nothing('No app is as you saved it');
     case 'here': return both(`${formatCount(counts.here, 'app')} on this computer`, 'Click any app to manage it');
     case 'none': return both(`${formatCount(counts.none, 'app')} without an update`, 'Endstate looked, and found no new version');
-    case 'apps': return both(formatCount(counts.all - counts.byHand, 'app'), 'Click an app to manage it');
+    case 'apps': return both(formatCount(counts.all - counts.byHand - known.programs.length, 'app'), 'Click an app to manage it');
     case 'by_hand': return nothing('No app that you update by hand');
     case 'unchecked': return counts.unchecked > 0 ? both(`${formatCount(counts.unchecked, 'app')} ${uncheckedWords(known.rows)}`, known.notLookedAt.length > 0 ? leavesOut(known.notLookedAt) : 'Click an app to see why') : nothing('No app without an answer');
   }

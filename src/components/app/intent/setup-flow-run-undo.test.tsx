@@ -300,7 +300,7 @@ describe('SetupFlow — the same undo from three places', () => {
     ['an app and a file', 'its own results', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting', PARTS_STAY]],
     ['an app and a file', 'the profile list', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting', PARTS_STAY]],
     ['an app and a file', 'after a restart', { files: [FILE] }, 'The apps are back to how they were', ['1 app', '1 setting', PARTS_STAY]],
-    ['an app, and a file that the engine left', 'its own results', { inPlace: [FILE] }, 'The apps are back to how they were', ['1 app', 'Left as it is · .gitconfig', PARTS_STAY]],
+    ['an app, and a file that the engine left', 'its own results', { inPlace: [FILE] }, 'The apps are back to how they were', ['1 app', '.gitconfig', 'Left as it is', PARTS_STAY]],
     ['an app, and a file edited since', 'its own results', { editedFiles: [FILE] }, 'Partly undone', ['1 app', 'Restored settings and files were not undone']],
     // The screen before this one said why the settings stay, and offered the apps alone.
     ['an app, and a file edited since', 'the profile list', { editedFiles: [FILE] }, 'The apps are back to how they were', ['1 app', 'If the setup also put back settings or files, they are not part of this undo']],

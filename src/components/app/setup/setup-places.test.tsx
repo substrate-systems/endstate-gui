@@ -33,6 +33,14 @@ it('setup-from-wrong-file: says in the place of the line why a file was not take
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
+it('says in the place of the line that a file was added, and covers nothing with it', () => {
+  render(<SetupPlaces places={[place()]} added={['Endstate added “desk.endstate”. Use a save only from someone you trust.']} />);
+  expect(screen.getByRole('status')).toHaveTextContent(/^Endstate added “desk\.endstate”\. Use a save only from someone you trust$/);
+  expect(screen.getByRole('heading', { name: 'Set up from what?' })).toBeVisible();
+  expect(screen.queryByText('Endstate looks in these places by itself')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open another file' })).toBeNull();
+});
+
 it('opens what a save is from its own button, and hands over the button for the card to stand beside', async () => {
   const onAbout = vi.fn();
   const onOpen = vi.fn();

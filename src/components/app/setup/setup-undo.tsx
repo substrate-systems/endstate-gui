@@ -1,6 +1,7 @@
 import { forwardRef, useMemo, type ReactNode } from 'react';
 import type { ButtonProps } from '@/components/ui/button';
 import { formatCount } from '@/lib/pluralize';
+import { plainPaths } from '@/lib/undo-refusal';
 import { cn } from '@/lib/utils';
 import { ARRIVES, GoButton, StepButtons, StepHeading } from '../board/parts';
 import type { BoardItem } from '../board/item';
@@ -32,12 +33,13 @@ export const UndoQuestion = ({ what, save }: { what: string; save?: string | nul
 
 /** The apps of an undo. Their names stand below them, or come up at the pointer and with the arrow keys. */
 function Apps({ apps, areGone, busy }: { apps: readonly UndoApp[]; areGone: boolean; busy?: boolean }) {
-  const { page, small } = useRoom();
+  const { page, small, height: left } = useRoom();
   const items = useMemo(() => apps.map(({ key, name, icon, stays }): BoardItem => ({
     key, name, icon, note: '',
     look: stays ? 'bad' : areGone ? 'out' : 'plain', spoken: stays ? `${name}, still here` : areGone ? `${name}, removed` : name,
   })), [apps, areGone]);
-  const height = busy ? Math.round(page * (small ? 0.42 : 0.46)) : Math.max(small ? 116 : 150, Math.min(260, Math.round(page * (small ? 0.24 : 0.27))));
+  // What the undo does stands below them, so they take no more than the page has left.
+  const height = Math.min(left, busy ? Math.round(page * (small ? 0.42 : 0.46)) : Math.max(small ? 116 : 150, Math.min(260, Math.round(page * (small ? 0.24 : 0.27)))));
   const icons = <AppIcons items={items} shown={null} openKey={null} height={height} />;
   return <div data-tray data-testid="undo-apps" className="mt-4 lg:mt-6">{busy ? icons : <NarrowTray width={700}>{icons}</NarrowTray>}</div>;
 }
@@ -53,7 +55,7 @@ export const SettingsGoBack = ({ paths, children }: { paths: readonly string[]; 
     <details className="mt-0.5 text-[13px] text-muted-foreground">
       <summary className="w-fit cursor-pointer rounded-md font-medium text-foreground/85 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Show the files</summary>
       <ul aria-label="Settings that go back" className="mt-1 max-h-48 space-y-1 overflow-y-auto">
-        {paths.map((path, index) => <li key={`${path}-${index}`} className="[overflow-wrap:anywhere]">{path}</li>)}
+        {paths.map((path, index) => <li key={`${path}-${index}`} className="[overflow-wrap:anywhere]">{plainPaths(path)}</li>)}
       </ul>
       <p className="mt-1.5">Undo backs up the current files first, then replaces them. What you changed in them after the setup, such as a profile that you saved in an app, is then only in that backup.</p>
       {children}
@@ -83,7 +85,7 @@ interface UndoPageProps {
 /** One step of an undo: before it, while it runs and after it. */
 export function UndoPage({ step, heading, isLong, sub, apps = [], areGone = false, busy, now, children, buttons }: UndoPageProps) {
   return (
-    <Column aria-busy={busy}>
+    <Column apps={apps.length} aria-busy={busy}>
       <StepHeading step={step} sub={sub} question={isLong}>{heading}</StepHeading>
       {apps.length > 0 && <Apps apps={apps} areGone={areGone} busy={busy} />}
       {now && <NowCard text={now} />}

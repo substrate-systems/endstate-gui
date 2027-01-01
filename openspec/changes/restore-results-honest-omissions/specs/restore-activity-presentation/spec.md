@@ -48,11 +48,17 @@ The GUI SHALL take the dry-run state of a restore row from the run's dry-run fla
 
 ### Requirement: Settings counts equal the restore rows
 
-The GUI SHALL derive every settings count it shows (results header, settings chip, progress line and result modal) from one source: the reconciled restore rows, one per restore target. Counts SHALL list restored (or would be restored), already up to date, not in saved setup and failed separately, omitting zero counts. The GUI SHALL NOT read or synthesise a restore summary from the apply envelope, and SHALL NOT count restore rows as apps.
+The GUI SHALL take what it says of the settings of a run from one source: the reconciled restore rows, one per restore target. The line of the result SHALL name the apps whose settings came back (or would), or say what did not come, and SHALL have no count of files by their outcome. What the save does not have SHALL stand only in the list behind the line. The GUI SHALL NOT read or synthesise a restore summary from the apply envelope, and SHALL NOT count restore rows as apps.
 
 #### Scenario: Mixed restore run
 
 - **WHEN** a run ends with one row each of restored, skipped_up_to_date, skipped_missing_source and failed
-- **THEN** the header reads "4 settings: 1 restored, 1 already up to date, 1 not in saved setup, 1 failed"
-- **AND** the results list shows exactly those four restore rows
+- **THEN** the first line says which settings did not come back
+- **AND** the list behind "What happened to the other settings" says of each of the three other files what became of it
 - **AND** the "without settings" app count does not include any restore row
+
+#### Scenario: The save does not have some files
+
+- **GIVEN** every file of the save came back, and the save lacks others that nothing needs
+- **WHEN** the run ends
+- **THEN** the line reads "Settings came back: Notes", and the list behind it names the files that are not in the save

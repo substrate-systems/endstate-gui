@@ -188,6 +188,19 @@ A failed automatic save SHALL show on Manage when it happened there, and on the 
 - **WHEN** a person opens the history
 - **THEN** the line of the setup says the same
 
+#### Scenario: Only the settings went back
+
+- **GIVEN** an undo on Windows, which leaves the apps
+- **WHEN** a person opens the history
+- **THEN** the setup says "settings undone", and only the settings that went back are struck
+
+#### Scenario: Another try that changed nothing
+
+- **GIVEN** a setup, and a later try of it that installed nothing and brought no settings
+- **WHEN** a person opens the history
+- **THEN** the history opens on the setup that changed something, with its button to undo
+- **AND** the later try stands in the list with "nothing new"
+
 ### Requirement: The history leads to the undo of one setup
 
 The newest setup that can still go back SHALL have the button "Undo". On Windows the button SHALL be "Undo the settings", and only when settings came. It SHALL open the page that says what goes back, and SHALL change nothing itself. The end of that undo, "Cancel" and Back SHALL lead to the history again. While Endstate changes the computer, the button SHALL NOT work, and the view SHALL say why.

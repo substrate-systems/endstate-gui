@@ -1,7 +1,7 @@
 /**
  * The programs that Windows names while the engine still looks. The answer can lack one, for example when no package
- * manager knows it. A person has seen it by then, so it stays on the screen. It is in no number and in no sentence
- * about the apps, because the engine says nothing else about it.
+ * manager knows it. A person has seen it by then, so it stays on the screen. It counts as an app on
+ * this computer, and in nothing else, because the engine says nothing else about it.
  */
 
 import type { ScanAnswer, ScannedApp } from './manage-answer';

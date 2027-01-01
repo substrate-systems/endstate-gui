@@ -351,6 +351,10 @@ const WIDE_LABEL = 156;
 /** Two lines of a name, and two lines of a note, each with its space above. */
 const NAME_HEIGHT = 45;
 const NOTE_HEIGHT = 34;
+/** Between two rows of names. */
+const ROW_GAP = 20;
+/** With smaller icons than this the names go too, and the icons can be larger again. */
+const LEAST_NAMED = 36;
 
 /** What the icons get of the height of the page, in a large and in a small window, while a person looks at them and while they go into a file. */
 const SHARES = { board: [0.411, 0.379], packing: [0.296, 0.272] } as const;
@@ -358,6 +362,20 @@ export type Share = keyof typeof SHARES;
 
 /** So few apps that each one has its name in sight, and nobody has to search. */
 export const isFew = (count: number, small: boolean): boolean => count <= (small ? NAMED_SMALL : NAMED);
+
+/**
+ * The icons with their names, as large as the height allows. They stand in the usual number of columns, or in as many as
+ * the width has when that leaves larger icons. Null when the names have no room.
+ */
+export function fitNamed(count: number, height: number, { largest, usual, most, text }: { largest: number; usual: number; /** As many columns as fit. */ most: number; /** The height of what stands below an icon. */ text: number }): { size: number; columns: number } | null {
+  const sizeIn = (columns: number) => {
+    const rows = Math.ceil(count / columns);
+    return Math.min(largest, Math.floor((height - (rows - 1) * ROW_GAP) / rows) - text);
+  };
+  const columns = sizeIn(usual) >= Math.min(largest, sizeIn(most)) ? usual : most;
+  const size = sizeIn(columns);
+  return size < LEAST_NAMED ? null : { size, columns };
+}
 
 interface TrayInput {
   /** What each app is called through all steps. */
@@ -390,18 +408,22 @@ export function useTray({ names, looks, turns, slots, dense, room, share, wide =
   const { width: all, height: free, small, close, page } = useRoom();
   const width = Math.min(all, widest ?? all);
   const isOld = useIsOldRoom();
-  const named = slots === undefined && isFew(names.length, small);
   // The frame and the space inside it.
   const edge = edgeOf(small, close);
   const above = edge / 2 - 2;
   const height = room ?? (share && page > 0 ? Math.min(free, Math.round(page * SHARES[share][small ? 1 : 0]) + edge) : free);
-  const fit = named ? null : fitIcons(Math.max(names.length, slots ?? 0), width - (share && page > 0 ? (small ? 120 : 60) : 24), height - edge, small, dense);
-  const size = fit?.size ?? (small ? 56 : 72);
   const label = wide && !small ? WIDE_LABEL : LABEL;
   const most = Math.max(1, Math.floor(width / (label + 8)));
-  const shape: TileShape = fit
-    ? { size, columns: fit.columns, width: size, height: size, gapX: fit.gap, gapY: fit.gap }
-    : { size, columns: small || names.length <= ONE_ROW ? most : Math.min(most, Math.ceil(names.length / 2)), width: label, height: size + NAME_HEIGHT + (hasNotes ? NOTE_HEIGHT : 0), gapX: 8, gapY: 20 };
+  const text = NAME_HEIGHT + (hasNotes ? NOTE_HEIGHT : 0);
+  const usual = small || names.length <= ONE_ROW ? most : Math.min(most, Math.ceil(names.length / 2));
+  // Before anybody measured the page, the icons have their usual size.
+  const named = slots !== undefined || names.length === 0 || !isFew(names.length, small) ? null
+    : fitNamed(names.length, page > 0 ? (room ?? free) - 2 * above : Infinity, { largest: small ? 56 : 72, usual, most, text });
+  const fit = named ? null : fitIcons(Math.max(names.length, slots ?? 0), width - (share && page > 0 ? (small ? 120 : 60) : 24), height - edge, small, dense);
+  const size = (named ?? fit!).size;
+  const shape: TileShape = named
+    ? { size, columns: named.columns, width: label, height: size + text, gapX: 8, gapY: ROW_GAP }
+    : { size, columns: fit!.columns, width: size, height: size, gapX: fit!.gap, gapY: fit!.gap };
   const tray = placesOf(names.length, shape, slots);
   const keys = useMemo(() => tileKeys(names), [names]);
   const area = useRef<HTMLDivElement>(null);

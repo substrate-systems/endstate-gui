@@ -7,7 +7,7 @@ import { nextApp } from './move-between-apps';
 import { StepHeading } from './parts';
 import { lettersOf } from './face';
 import { Column } from './room';
-import { AppIcons, AppList } from './tray';
+import { AppIcons, AppList, fitNamed } from './tray';
 
 const item = (n: number): BoardItem => ({ key: `app-${n}`, name: `App ${n}`, spoken: `App ${n}, with settings`, look: 'plain' });
 const items = [item(1), item(2), item(3)];
@@ -42,6 +42,28 @@ describe('the size of the icons', () => {
   it('has a size for no app and for one', () => {
     expect(fitIcons(0, 700, 200, true).scrollHeight).toBeNull();
     expect(fitIcons(1, 700, 200, true).size).toBe(52);
+  });
+});
+
+describe('the icons of few apps, with their names', () => {
+  const room = { largest: 72, usual: 3, most: 6, text: 79 };
+  const heightOf = (count: number, { size, columns }: { size: number; columns: number }) => { const rows = Math.ceil(count / columns); return rows * (size + room.text) + (rows - 1) * 20; };
+
+  it('have their usual size and two rows where there is room', () => {
+    expect(fitNamed(6, 400, room)).toEqual({ size: 72, columns: 3 });
+    expect(fitNamed(6, Infinity, room)).toEqual({ size: 72, columns: 3 });
+  });
+
+  it('give way: one row before they get smaller, and never higher than the room', () => {
+    expect(fitNamed(6, 200, room)).toEqual({ size: 72, columns: 6 });
+    for (let count = 1; count <= 16; count += 1) for (let height = 60; height < 500; height += 10) {
+      const fit = fitNamed(count, height, room);
+      if (fit) expect(heightOf(count, fit), `${count} in ${height}`).toBeLessThanOrEqual(height);
+    }
+  });
+
+  it('go without names where the names have no room', () => {
+    expect(fitNamed(6, 100, room)).toBeNull();
   });
 });
 

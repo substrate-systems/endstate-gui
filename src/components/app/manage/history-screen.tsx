@@ -15,7 +15,7 @@ import { appKey } from '@/lib/answer-shape';
 import { problemText } from '@/lib/ask-engine';
 import { changeNote, entryNote, entryTitle, goingBack, notReadLines, onlyHereLine, stepProblem, when, workingTitle } from '@/lib/save-words';
 import type { SaveChange, SaveEntry } from '@/lib/saves-answer';
-import { SetupHistoryContext, takesBack, useSetups, type SetupDone } from '@/lib/setups-done';
+import { changedNothing, SetupHistoryContext, takesBack, undoneNote, useSetups, type SetupDone } from '@/lib/setups-done';
 import { setupNote, setupStays, setupSteps, setupTitle } from '@/lib/setup-history-words';
 import { useSavesList, useSaveSteps } from '@/lib/use-saves';
 import { cn } from '@/lib/utils';
@@ -46,7 +46,7 @@ function entriesOf(saves: readonly SaveEntry[], setups: readonly SetupDone[], no
     id: save.id, at: save.madeAt, title: entryTitle(save), note: entryNote(save, now), isUndone: !!save.undoneAt, tone: save.kind === 'update' ? 'tone-manage' : 'tone-save', save,
   }));
   const ran = setups.map((setup): Entry => ({
-    id: `setup:${setup.id}`, at: setup.at, title: setupTitle(setup), note: setupNote(setup, now), isUndone: !!setup.undone && !setup.undoneAs, tone: 'tone-setup', setup,
+    id: `setup:${setup.id}`, at: setup.at, title: setupTitle(setup), note: setupNote(setup, now), isUndone: undoneNote(setup) === 'undone', tone: 'tone-setup', setup,
   }));
   // The engine has its saves in order, also one without a time. A setup goes before the first save that is older.
   const all: Entry[] = [];
@@ -76,7 +76,9 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
   const isReading = saved.phase === 'reading' || ran.phase === 'reading';
   const entries = isReading ? [] : entriesOf(history, setups, now);
   const from = entries.find(({ setup }) => setup?.runId && setup.runId === around?.runId);
-  const entry = entries.find(({ id }) => id === chosen) ?? from ?? entries[0];
+  // Another try of a setup can change nothing. It stands in the list, and does not hide the one before it, which has the undo.
+  const start = from ?? entries[0];
+  const entry = entries.find(({ id }) => id === chosen) ?? entries.slice(entries.indexOf(start)).find(({ setup }) => !setup || !changedNothing(setup)) ?? start;
   const newest = history.find((save) => save.current);
   const onlyHere = saved.phase === 'read' ? onlyHereLine(saved.list, now) : null;
   const working = step?.phase === 'working' ? step.what : null;
@@ -262,7 +264,8 @@ const Below = ({ children }: { children: ReactNode }) => (children ? <p classNam
 const plainRow = (key: string, name: string, icon?: string): AppRow => ({ key, source: '', ref: '', name, icon, manual: false, update: { kind: 'none' } });
 
 interface StepsShown {
-  steps: Array<{ row: AppRow; note: string }>;
+  /** `gone` is the part of the note that went back. */
+  steps: Array<{ row: AppRow; note: string; gone?: string }>;
   /** What a save by hand could not read. */
   notRead?: string[];
 }
@@ -281,9 +284,15 @@ function saveSteps(save: SaveEntry, rowOf: HistoryScreenProps['rowOf']): StepsSh
 }
 
 /** The apps that a setup brought. One that is still here has its icon from the last look. */
-const stepsOf = (setup: SetupDone, rowOf: HistoryScreenProps['rowOf']): StepsShown['steps'] => setupSteps(setup).map(({ name, ref, source, note }) => ({
-  row: plainRow(ref ?? name, name, (ref && source && rowOf(appKey({ source, ref }))?.icon) || iconOf({ refs: [ref], name })), note,
+const stepsOf = (setup: SetupDone, rowOf: HistoryScreenProps['rowOf']): StepsShown['steps'] => setupSteps(setup).map(({ name, ref, source, note, gone }) => ({
+  row: plainRow(ref ?? name, name, (ref && source && rowOf(appKey({ source, ref }))?.icon) || iconOf({ refs: [ref], name })), note, gone,
 }));
+
+function Note({ note, gone }: { note: string; gone?: string }) {
+  if (!gone) return note;
+  const at = note.indexOf(gone);
+  return <>{note.slice(0, at)}<s className="text-muted-foreground">{gone}</s><span className="sr-only"> (undone)</span>{note.slice(at + gone.length)}</>;
+}
 
 /** The apps of one change as icons, and what happened to each. */
 function Steps({ title, steps, notRead = [] }: StepsShown & { title: string }) {
@@ -311,10 +320,10 @@ function Steps({ title, steps, notRead = [] }: StepsShown & { title: string }) {
             </Button>
           </div>
           <ul className="mt-1">
-            {steps.map(({ row, note }, index) => (
+            {steps.map(({ row, note, gone }, index) => (
               <li key={`${row.key}#${index}`} className="flex min-h-8 items-baseline gap-3.5 border-b border-border px-2 py-1.5 text-[13.5px]">
                 <span className="w-[150px] min-w-0 shrink-0 break-words font-semibold text-foreground/85 lg:w-[210px]">{row.name}</span>
-                <span className="min-w-0 flex-1 break-words text-foreground/75">{note}</span>
+                <span className="min-w-0 flex-1 break-words text-foreground/75"><Note note={note} gone={gone} /></span>
               </li>
             ))}
           </ul>

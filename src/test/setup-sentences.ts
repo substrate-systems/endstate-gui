@@ -223,8 +223,6 @@ const quoted = (files: readonly PlainFile[]): string => {
   const [first, second] = files.map(({ name }) => `“${name}”`);
   return files.length > 2 ? `${first} and ${files.length - 1} more` : [first, second].filter(Boolean).join(' and ');
 };
-const COUNTED = [['restored', 'restored'], ['skipped_up_to_date', 'already up to date'], ['skipped_missing_source', 'not in saved setup'], ['failed', 'failed']] as const;
-const countsOf = (world: World): string => COUNTED.map(([end, words]) => [filesOf(world).filter((file) => file.end === end).length, words] as const).filter(([sum]) => sum > 0).map((one) => one.join(' ')).join(', ');
 const failedIn = (files: readonly PlainFile[] = []): PlainFile[] => files.filter(({ end }) => end === 'failed');
 const isAbsent = ({ end }: PlainFile): boolean => end === 'skipped_missing_source';
 /**
@@ -239,8 +237,8 @@ const isThere = ({ end }: PlainFile): boolean => end === 'restored' || end === '
 /** The run brought these, or a part of them, and nothing is missing. `all`: also those that were here before. */
 const backIn = (world: World, all = false): ModelSet[] => (isAfter(world) && world.restores && !notAllBack(world)
   ? world.sets.filter(({ ticked, comes, files }) => ticked && comes !== 'none' && (!files || files.some((file) => (all ? isThere(file) : file.end === 'restored')))) : []);
-/** One line has the names, unless the save lacks a file, or something came that no such list has. */
-const hasNames = (world: World): boolean => backIn(world, true).length > 0 && !ownComes(world) && !filesOf(world).some(isAbsent) && !world.sets.some(({ ticked, hasRows }) => ticked && hasRows);
+/** One line has the names, unless something came that no such list has. */
+const hasNames = (world: World): boolean => backIn(world, true).length > 0 && !ownComes(world) && !world.sets.some(({ ticked, hasRows }) => ticked && hasRows);
 const forApp = (isPart: boolean) => (world: World): PlainFile[] => ownLost(world, true).filter(({ calls }) => world.own.some((file) => file.calls === calls && isThere(file)) === isPart);
 /** Those that failed, app by app. */
 const forAppGroups = (world: World): PlainFile[][] => [...new Set(ownLost(world, true).map(({ calls }) => calls))].map((calls) => ownLost(world, true).filter((file) => file.calls === calls));
@@ -454,10 +452,9 @@ export const SENTENCES: Sentence[] = [
   { says: '{n} {file|files} of this setup {was|were} left out', where: 'own', when: 'The run brought settings, and the person left the box of these files empty', holds: (w, { n }) => ownLeft(w) && n === w.own.length, must: ownLeft },
   { says: 'Some are for the app that the setup calls “{name}”', where: 'own', when: 'After this, when the setup names an app for a part of them', holds: (w, { name }) => ownLeft(w) && w.own.some(({ calls }) => !calls) && w.own.some(({ calls }) => calls === name) },
   { says: 'To get {it|them}, set up again and choose {it|them}', where: 'own', when: 'Last', holds: ownLeft },
-  { says: 'Settings: {counts}', where: 'settings', when: 'The run was about plain files, and so many of them ended in each way. Every ticked setting came', holds: (w, { counts }) => counts !== '' && counts === countsOf(w), must: (w) => isAfter(w) && !w.unclear && !notAllBack(w) && countsOf(w) !== '' && !hasNames(w) },
   { says: 'Settings came back: {names}', where: 'settings', when: 'Every ticked setting is here now, and these are new. The list has each of them, with its files', holds: (w, { names }) => hasNames(w) && countNamed(names) === backIn(w).length && names.every((name) => /^\d+ others$/.test(name) || backIn(w).some((set) => set.name.replace(/ settings$/, '') === name)), must: (w) => hasNames(w) && !w.unclear && backIn(w).length > 0 },
   { says: 'The settings were already here', where: 'settings', when: 'The same, and all of them were here before', holds: (w) => hasNames(w) && backIn(w).length === 0 },
-  { says: 'What happened to the settings', where: 'settings', when: 'The run was about settings and no plain file, every ticked one came, and some are no files, so the list has more to say', holds: (w) => isAfter(w) && wantsSettings(w) && !notAllBack(w) },
+  { says: 'What happened to the settings', where: 'settings', when: 'Every ticked setting came, and some are no files, files that the setup writes itself, or files that the save does not have, so the list says more', holds: (w) => isAfter(w) && (wantsSettings(w) || ownComes(w)) && !notAllBack(w), must: (w) => isAfter(w) && !w.unclear && !notAllBack(w) && filesOf(w).length > 0 && !hasNames(w) },
   { says: 'What happened to the other settings', where: 'settings', when: 'A setting that the person ticked did not come back, and a line has it with its reason. The list has the others', holds: notAllBack },
   { says: '{n} {note|notes} about this setup', where: 'button', when: 'A quiet button of the result. Its list has what the engine has to say, and the sentence below', holds: (w) => isAfter(w) && !w.restores && usable(w).length > 0, must: (w) => isAfter(w) && !w.restores && usable(w).length > 0 },
   { says: 'The settings stayed off. To bring them back, set up again and turn on their switch.', where: 'settings', when: 'In that list: some settings could have come, and their switch was off', holds: (w) => isAfter(w) && !w.restores && usable(w).length > 0, must: (w) => isAfter(w) && !w.restores && usable(w).length > 0 },

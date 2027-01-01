@@ -430,6 +430,12 @@ The rules of the Save screen for the keyboard, the names of the tiles, Escape, r
 - **AND** nothing scrolls there, also after Endstate chose the replacements
 - **AND** in a window of 800 by 600 at least four rows are in sight, and no line lies half under the buttons
 
+#### Scenario: The question and the answers with any number of apps
+- **GIVEN** a save with 1, 6, 30 or 160 apps
+- **WHEN** the setup, its run, its result, the answer of "Check it" or its undo shows, at 1152 by 752 or 800 by 600
+- **THEN** the switch of the settings, "Left for you" and each answer are in sight, and not behind the buttons
+- **AND** with few apps their icons get smaller first, and then the page scrolls to the line by itself
+
 #### Scenario: The computer needs a one-time setup
 - **WHEN** the engine reports it before or after a run, in a window of 800 by 600
 - **THEN** its message and what the person can do about it stand beside the buttons of the step, all in sight

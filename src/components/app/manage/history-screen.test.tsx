@@ -246,6 +246,28 @@ describe('the setups in the history', () => {
     expect(around.onUndo).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-2' }));
   });
 
+  it('history: opens the setup with the undo, and not a later try that changed nothing', async () => {
+    const around = ran([setup({ id: 'folder-3', runId: 'run-3', installed: 0, apps: [], restored: false, settingsOf: [] }), setup(), older]);
+    open('first', around);
+    await heading(2, 'Set up from desk');
+    expect(entries()[0]).toHaveTextContent(/, nothing new$/);
+    expect(entries()[1]).toHaveAttribute('aria-pressed', 'true');
+    await press('Undo');
+    expect(around.onUndo).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-2' }));
+    await userEvent.click(entries()[0]);
+    expect(screen.getByText('Nothing was installed, so there is nothing to undo')).toBeVisible();
+  });
+
+  it('history: strikes only the settings when the apps of an undone setup stay', async () => {
+    open('first', ran([setup({ undone: 'settings' })], { canRemoveApps: false }));
+    await heading(2, 'Set up from desk');
+    expect(entries()[0]).toHaveTextContent(/, settings undone$/);
+    const struck = Array.from(screen.getByRole('region', { name: /^Set up/ }).querySelectorAll('s'), (part) => part.textContent);
+    expect(struck).toEqual(['with its settings', 'Settings put in place']);
+    expect(steps()).toContainEqual(['Cedar Notes', 'Installed from Nix, with its settings (undone)']);
+    expect(steps()).toContainEqual(['Maple Chat', 'Installed from Flatpak']);
+  });
+
   it('history: takes setups back from the newest one, past those that went back already', async () => {
     open('first', ran([setup({ undone: 'all' }), setup({ id: 'b', runId: 'b', name: 'middle' }), older]));
     await heading(2, 'Set up from desk');

@@ -48,10 +48,10 @@ describe('the apps while the engine looks', () => {
   });
 
   it('never get fewer or larger while a long list becomes named', () => {
-    const names = Array.from({ length: 168 }, (_, i) => `App ${i}`);
+    const names = Array.from({ length: 165 }, (_, i) => `App ${i}`);
     const seen = programs(...names);
-    const sizes = [0, 1, 40, 109, 168].map((count) => { const { items, slots } = appsSoFar(NONE, seen, found(...names.slice(0, count)), { all: count === 168 }); return [items.length, slots]; });
-    expect(new Set(sizes.map(String))).toEqual(new Set(['168,180']));
+    const sizes = [0, 1, 40, 109, 165].map((count) => { const { items, slots } = appsSoFar(NONE, seen, found(...names.slice(0, count)), { all: count === 165 }); return [items.length, slots]; });
+    expect(new Set(sizes.map(String))).toEqual(new Set(['165,180']));
   });
 
   it('are bright by the list of programs alone where the look says nothing else before its end', () => {

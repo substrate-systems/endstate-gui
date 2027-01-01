@@ -161,7 +161,7 @@ import { friendlyBackupError } from './lib/backup-errors';
 import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
-import { noteUndone, readSetups, setupRecord, SetupHistoryContext, type SetupDone, type SetupHistory } from './lib/setups-done';
+import { noteUndone, readSetups, setupRecord, SetupHistoryContext, withApps, type SetupDone, type SetupHistory } from './lib/setups-done';
 import type { SetupUndo } from './lib/undo-result';
 import { joinAppActions, joinAppEvents, rowFinder, warningsApart } from './lib/join-apps';
 import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
@@ -220,8 +220,13 @@ function AppContent() {
   const [isProfileImporting, setIsProfileImportingState] = useState(false);
   /** Why the files that the person just gave were not taken, a sentence for each. */
   const [refusedFiles, setRefusedFiles] = useState<readonly string[]>([]);
+  /** What Endstate says of the files that it just added, a text for each. */
+  const [addedFiles, setAddedFiles] = useState<readonly string[]>([]);
   const saysRefused = useRef(false);
-  useEffect(() => { if (currentPage !== 'setup') setRefusedFiles((all) => (all.length > 0 ? [] : all)); }, [currentPage]);
+  const forgetFiles = useCallback(() => {
+    for (const set of [setRefusedFiles, setAddedFiles]) set((all) => (all.length > 0 ? [] : all));
+  }, []);
+  useEffect(() => { if (currentPage !== 'setup') forgetFiles(); }, [currentPage, forgetFiles]);
   const isProfileImportingRef = useRef(isProfileImporting);
   isProfileImportingRef.current = isProfileImporting;
   const setIsProfileImporting = (importing: boolean) => {
@@ -867,7 +872,7 @@ function AppContent() {
     const added = `Endstate added ${quotedName(importedFileName({ path: importedPath }))}`;
     if (isBundlePath(importedPath)) {
       // The engine took the save file before it got its name. So it is added, whatever the list then shows.
-      showToast(`${added}. Endstate does not look for commands in the settings of a save. Use a save only from someone you trust.`, 'success', { duration: 12_000 });
+      sayAdded(`${added}. Endstate does not look for commands in the settings of a save. Use a save only from someone you trust.`, 12_000);
       try {
         const discovered = await loadDiscoveredProfiles(directory);
         const importedProfile = findImportedProfile(discovered, importedPath);
@@ -895,7 +900,7 @@ function AppContent() {
     }
 
     setRecentlyImportedProfile(importedProfile);
-    showToast(added, 'success');
+    sayAdded(added);
   };
 
   /** Gets the newest state of an online save into the folder of the saves, unless it is there already. */
@@ -953,22 +958,27 @@ function AppContent() {
     }
   };
 
-  /** Says why a file was not taken: on the page where the person opens files, else beside whatever page is there. */
-  const refuseFile = (why: string) => {
-    if (saysRefused.current && currentPageRef.current === 'setup') setRefusedFiles((others) => [...others.filter((other) => other !== why), why]);
-    else showToast(why, 'error');
+  /** Says it on the page where the person opens files. False when another page is there. */
+  const sayOnPage = (set: typeof setRefusedFiles, text: string) => {
+    if (!saysRefused.current || currentPageRef.current !== 'setup') return false;
+    set((others) => [...others.filter((other) => other !== text), text]);
+    return true;
   };
+  /** Says why a file was not taken: on the page where the person opens files, else beside whatever page is there. */
+  const refuseFile = (why: string) => { if (!sayOnPage(setRefusedFiles, why)) showToast(why, 'error'); };
+  /** Says that a file was added, in the same place. */
+  const sayAdded = (text: string, duration?: number) => { if (!sayOnPage(setAddedFiles, text)) showToast(text, 'success', { duration }); };
   const onSaysRefused = useCallback((says: boolean) => {
     saysRefused.current = says;
-    if (!says) setRefusedFiles([]);
-  }, []);
+    if (!says) forgetFiles();
+  }, [forgetFiles]);
 
   /**
    * Browse, drop and double-click bring a file in the same way. A file comes as a path in the desktop app, and as a
    * DOM File without one in a browser or over the dev bridge.
    */
   const importSources = async (sources: ImportSource[]) => {
-    setRefusedFiles([]);
+    forgetFiles();
     // Resolve profiles directory on-demand if startup init hasn't completed yet
     const dir = (await loadProfilesDirectory()) || '';
     if (dir) setProfilesDirectory(dir);
@@ -1110,7 +1120,7 @@ function AppContent() {
     onBlocked: () => showToast(PROFILE_IMPORT_BUSY_MESSAGE, 'error'),
   };
   const showUnsupportedProfileFiles = (fileNames: string[]) => {
-    setRefusedFiles([]);
+    forgetFiles();
     refuseFile(unsupportedProfileFilesMessage(fileNames));
   };
   const nativeProfileDropHandler = createNativeProfileDropHandler({
@@ -3363,6 +3373,7 @@ function AppContent() {
               onFileDrop={handleFileDrop}
               onUnsupportedFiles={showUnsupportedProfileFiles}
               refusedFiles={refusedFiles}
+              addedFiles={addedFiles}
               onSaysRefused={onSaysRefused}
               profileImportActive={isProfileImporting}
               onBrowse={isTauriRuntime() ? handleBrowseFiles : undefined}
@@ -3428,7 +3439,7 @@ function AppContent() {
                 if (blocked) throw new Error(blocked);
                 setIsRunning(true);
                 try {
-                  return await runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run', ...(skipPending ? ['--skip-pending'] : [])]);
+                  return await withApps(runsFolder, await runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', ['--dry-run', ...(skipPending ? ['--skip-pending'] : [])]));
                 } finally {
                   setIsRunning(false);
                 }
@@ -3436,7 +3447,7 @@ function AppContent() {
               onUndoExecute={async (skipPending) => {
                 setIsRunning(true);
                 try {
-                  return await runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', skipPending ? ['--skip-pending'] : []);
+                  return await withApps(runsFolder, await runEndstateOnce<EndstateEnvelope<EndstateRevertData>>(settings, 'revert', skipPending ? ['--skip-pending'] : []));
                 } finally {
                   setIsRunning(false);
                 }

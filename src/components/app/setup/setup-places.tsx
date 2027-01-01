@@ -120,22 +120,29 @@ interface SetupPlacesProps {
   places: SetupPlace[];
   /** Why Endstate did not take the files that the person just gave it, a sentence for each. */
   refused?: readonly string[];
+  /** What to say of the files that were just added, a text for each. */
+  added?: readonly string[];
   /** Opens another file, beside why the last one was not taken. */
   again?: { onPress: () => void; disabled?: boolean };
   children?: ReactNode;
 }
 
 /** Where a setup can come from. Only places that this version can read from are here. */
-export function SetupPlaces({ places, refused = [], again, children }: SetupPlacesProps) {
+export function SetupPlaces({ places, refused = [], added = [], again, children }: SetupPlacesProps) {
   return (
     <Column>
       <StepHeading
         step="places"
-        sub={refused.length === 0 ? 'Endstate looks in these places by itself' : <>
-          <span role="alert" data-testid="setup-file-refused" className="text-status-warning [overflow-wrap:anywhere]">
+        sub={refused.length + added.length === 0 ? 'Endstate looks in these places by itself' : <>
+          {added.length > 0 && (
+            <span role="status" data-testid="setup-file-added" className="block [overflow-wrap:anywhere]">
+              {added.map((text) => <span key={text} className="block">{text.replace(/\.$/, '')}</span>)}
+            </span>
+          )}
+          {refused.length > 0 && <span role="alert" data-testid="setup-file-refused" className="text-status-warning [overflow-wrap:anywhere]">
             {refused.map((text) => <span key={text} className={cn(refused.length > 1 && 'block')}>{text.replace(/\.$/, '')}</span>)}
-          </span>
-          {again && <>{' '}<FactButton onClick={again.onPress} disabled={again.disabled}>Open another file</FactButton></>}
+          </span>}
+          {refused.length > 0 && again && <>{' '}<FactButton onClick={again.onPress} disabled={again.disabled}>Open another file</FactButton></>}
         </>}
       >
         Set up from what?

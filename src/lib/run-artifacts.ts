@@ -52,10 +52,14 @@ export const RunSummarySchema = z.object({
   /** It brought settings, and the apps that they belong to. */
   restored: z.boolean().optional().catch(undefined),
   settingsOf: z.array(z.string()).optional().catch(undefined),
+  /** The places of the settings that it looked at, by the name of their app. */
+  settingPlaces: z.array(z.object({ app: z.string(), paths: z.array(z.string()) })).optional().catch(undefined),
   /** What of it went back since. */
   undone: z.enum(['all', 'apps', 'settings']).optional().catch(undefined),
   /** It did not go back whole: a part of it stayed, or all of it. */
   undoneAs: z.enum(['partly', 'nothing']).optional().catch(undefined),
+  /** The apps with a setting that the undo left as it is. */
+  undoneLeft: z.array(z.string()).optional().catch(undefined),
 });
 
 export type RunSummary = z.infer<typeof RunSummarySchema>;

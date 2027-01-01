@@ -164,7 +164,7 @@ async function runPreviewWithSynthesizedSettingsRow<T>(
 type User = ReturnType<typeof userEvent.setup>;
 const SAVE_COPY = 'C:\\test\\profiles\\.endstate-import-1-0.endstate';
 const STORED_SAVE = 'C:\\test\\profiles\\capture_1.endstate';
-const A2 = 'Endstate does not look for commands in the settings of a save. Use a save only from someone you trust.';
+const A2 = 'Endstate does not look for commands in the settings of a save. Use a save only from someone you trust';
 /** The native commands of an import that the app has called, in their order. */
 const importCommands = () => vi.mocked((window as unknown as { __TAURI__: { core: { invoke: (command: string) => unknown } } }).__TAURI__.core.invoke).mock.calls
   .map(([command]) => command).filter((command) => /^(stage_save|keep_staged|discard_staged|import_|extract_zip|create_directory$|ensure_dir$)/.test(command));

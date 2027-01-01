@@ -1130,6 +1130,8 @@ export interface RevertResultItem {
   remediation?: string;
   /** Pending items only: the restore run that still holds this one. */
   restoreRunId?: string;
+  /** The app that the setting belongs to. The engine does not say it: this app adds it from its own file of the setup. */
+  app?: string;
 }
 
 /** Revert command data from CLI envelope */

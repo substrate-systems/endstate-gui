@@ -8,6 +8,8 @@ import type { ApplyAction, ConfigResolution, PortableSettingResult } from '../ty
 import type { AppEvent } from './apply-utils';
 import { countRestoreOutcomes } from './restore-activity';
 import { loadRunSummaries, writeSummary, type RunSummary } from './run-artifacts';
+import type { RevertResult } from './run-undo';
+import { plainPaths } from './undo-refusal';
 import type { SetupUndo } from './undo-result';
 
 /** The history lists more than the page with the last runs, because previews and saves are runs too. */
@@ -32,6 +34,7 @@ export interface SetupDone {
   settingsOf: string[];
   undone?: SetupUndo['undone'];
   undoneAs?: SetupUndo['as'];
+  undoneLeft?: SetupUndo['left'];
 }
 
 interface RunSaid {
@@ -43,7 +46,7 @@ interface RunSaid {
 }
 
 /** What the history needs of a run, in the words of its file. */
-export function setupRecord({ rows, events, resolutions = [], settings = [], modules = [] }: RunSaid): Pick<RunSummary, 'apps' | 'restored' | 'settingsOf'> {
+export function setupRecord({ rows, events, resolutions = [], settings = [], modules = [] }: RunSaid): Pick<RunSummary, 'apps' | 'restored' | 'settingsOf' | 'settingPlaces'> {
   const came = [
     ...events.flatMap(({ kind, restoreStatus, module }) => (kind === 'restore' && restoreStatus === 'restored' ? [module] : [])),
     // A restore that could not take back a part has written something too.
@@ -51,19 +54,24 @@ export function setupRecord({ rows, events, resolutions = [], settings = [], mod
     ...settings.flatMap(({ status, moduleId }) => (status === 'applied' ? [moduleId] : [])),
   ];
   const names = modules.flatMap(({ id, displayName }) => (displayName && came.includes(id) ? [displayName] : []));
+  const settingPlaces = modules.flatMap(({ id, displayName }) => {
+    const paths = [...new Set(events.flatMap(({ kind, module, target }) => (kind === 'restore' && module === id && target ? [target] : [])))];
+    return displayName && paths.length > 0 ? [{ app: displayName, paths }] : [];
+  });
   return {
     apps: rows.filter(({ status, addedOnFailure, standsFor }) => !standsFor && (status === 'installed' || addedOnFailure))
       .map(({ name, id, ref, driver, source }) => ({ name: name || id, ...(ref ? { ref } : {}), ...(source || driver ? { source: source || driver } : {}) })),
     restored: came.length > 0 || countRestoreOutcomes(events).restored > 0,
     settingsOf: [...new Set(names)],
+    ...(settingPlaces.length > 0 ? { settingPlaces } : {}),
   };
 }
 
 /** A try changed nothing. A file of an older Endstate does not say so, but then the engine gave the run no name. */
 const wasReal = ({ mode, dryRun, stateRunId }: RunSummary) => mode === 'apply' && !(dryRun ?? !stateRunId);
 
-const setupOf = (id: string, { stateRunId, profileName, timestamp, counts, apps, restored, settingsOf = [], undone, undoneAs }: RunSummary): SetupDone =>
-  ({ id, runId: stateRunId, name: profileName, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, undone, undoneAs });
+const setupOf = (id: string, { stateRunId, profileName, timestamp, counts, apps, restored, settingsOf = [], undone, undoneAs, undoneLeft }: RunSummary): SetupDone =>
+  ({ id, runId: stateRunId, name: profileName, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, undone, undoneAs, undoneLeft });
 
 /** The newest first. It throws when the folder with the runs cannot be read. */
 export async function readSetups(profilesDirectory: string): Promise<SetupDone[]> {
@@ -72,11 +80,12 @@ export async function readSetups(profilesDirectory: string): Promise<SetupDone[]
 }
 
 /** One undo after another. What stayed in a part that is closed stays, and a part that went back is not nothing. */
-function together(before: RunSummary, { undone, as }: SetupUndo): Pick<RunSummary, 'undone' | 'undoneAs'> {
+function together(before: RunSummary, { undone, as, left }: SetupUndo): Pick<RunSummary, 'undone' | 'undoneAs' | 'undoneLeft'> {
   const had = before.undone || before.undoneAs;
   return {
     undone: undone && before.undone && before.undone !== undone ? 'all' : undone ?? before.undone,
     undoneAs: (before.undone || (had && as === 'nothing')) && before.undoneAs !== as ? 'partly' : as,
+    undoneLeft: left ?? before.undoneLeft,
   };
 }
 
@@ -88,6 +97,24 @@ export async function noteUndone(profilesDirectory: string, runId: string, undo:
     if (run) await writeSummary(run.bundle, { ...run.summary, ...together(run.summary, undo) });
   } catch (err) {
     console.error('[setups] Could not note an undo:', err);
+  }
+}
+
+const placeKey = (path: string) => plainPaths(path).replace(/\\/g, '/').toLowerCase();
+
+/** The answer of `revert` with the app of each setting, as far as the files of the setups have it. Without them it stays as it is. */
+export async function withApps(profilesDirectory: () => Promise<string>, answer: RevertResult): Promise<RevertResult> {
+  const results = answer.success ? answer.envelope.data.results : undefined;
+  if (!answer.success || !results?.length) return answer;
+  try {
+    const { runs } = await loadRunSummaries(await profilesDirectory(), MOST);
+    // The newest one has the last word.
+    const apps = new Map([...runs].reverse().flatMap(({ summary }) => (summary.settingPlaces ?? []).flatMap(({ app, paths }) => paths.map((path) => [placeKey(path), app] as const))));
+    const named = results.map((item) => ({ ...item, app: apps.get(placeKey(item.targetPath)) }));
+    return { ...answer, envelope: { ...answer.envelope, data: { ...answer.envelope.data, results: named } } };
+  } catch (err) {
+    console.error('[setups] Could not name the apps of an undo:', err);
+    return answer;
   }
 }
 
@@ -105,6 +132,9 @@ export function takesBack(setup: SetupDone, canRemoveApps: boolean): TakesBack {
   // Nobody offers an undo of settings that may not have come.
   return left.settings && setup.restored ? (canRemoveApps ? 'run' : 'settings') : null;
 }
+
+/** It left the computer as it was, such as another try of a setup that was done already. */
+export const changedNothing = ({ apps, installed, restored, undone }: SetupDone) => !!apps && installed === 0 && !restored && !undone;
 
 /** What went back of it, for the line below its title. */
 export function undoneNote(setup: SetupDone): string | null {

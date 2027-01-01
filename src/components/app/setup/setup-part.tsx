@@ -133,7 +133,7 @@ function PartLines({ lines }: { lines: readonly SetupPartInfo[] }) {
   const { close } = useRoom();
   const inOneRow = lines.length === 2 && lines.every(({ isLock }) => isLock);
   return lines.length === 0 ? null : (
-    <div className={cn('mt-2 flex items-center justify-center gap-y-1.5', inOneRow ? 'gap-x-5 lg:gap-x-8 [&>*]:max-w-[460px]' : 'flex-wrap gap-x-8', close ? 'lg:mt-1.5' : 'lg:mt-3')}>{lines.map((part) => <PartLine key={part.id} part={part} />)}</div>
+    <div data-answer className={cn('mt-2 flex items-center justify-center gap-y-1.5', inOneRow ? 'gap-x-5 lg:gap-x-8 [&>*]:max-w-[460px]' : 'flex-wrap gap-x-8', close ? 'lg:mt-1.5' : 'lg:mt-3')}>{lines.map((part) => <PartLine key={part.id} part={part} />)}</div>
   );
 }
 
@@ -152,7 +152,7 @@ export function SetupParts({ parts: all }: { parts: readonly SetupPartInfo[] }) 
   const boxes = all.filter(isBox);
   return (
     <>
-      {boxes.length > 0 && <div className={cn('flex flex-wrap items-stretch justify-center gap-2.5', close ? 'mt-2 lg:mt-2.5' : 'mt-3 lg:mt-4')}>{boxes.map((part) => <PartBox key={part.id} part={part} isAlone={boxes.length === 1} />)}</div>}
+      {boxes.length > 0 && <div data-answer className={cn('flex flex-wrap items-stretch justify-center gap-2.5', close ? 'mt-2 lg:mt-2.5' : 'mt-3 lg:mt-4')}>{boxes.map((part) => <PartBox key={part.id} part={part} isAlone={boxes.length === 1} />)}</div>}
       <PartLines lines={all.filter((part) => !part.isLow && !isBox(part) && !(atButtons && isAsked(part)))} />
     </>
   );

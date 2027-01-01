@@ -494,7 +494,8 @@ The GUI SHALL turn the live answers of `rollback` and `revert` into the result o
 #### Scenario: The engine has nothing to put back for a file
 
 - **WHEN** the engine skips an entry of a settings undo, for which it gives one reason whatever the cause
-- **THEN** the GUI says "Left as it is" with the name of the file or setting, and gives no cause
+- **THEN** the GUI says "Left as it is" with the name of its app, once for all its files, and gives no cause
+- **AND** it has the name of the file or setting when nothing says which app it belongs to
 - **AND** it does not say this of a path that the same answer put back
 
 #### Scenario: The files that a setup placed

@@ -23,6 +23,8 @@ const UNKNOWN: Room = { ...USUAL, isUnknown: true };
 const LEAST = 166;
 /** Two rows of icons, and the edge of a third. */
 const LEAST_TIGHT = 116;
+/** An icon of one row stays this large before the page scrolls. */
+const LEAST_ALONE = 40;
 /** With more apps than this, a page that is not higher than this gives them the room of what is around them. */
 const MANY = 120;
 const LOW_PAGE = 860;
@@ -35,6 +37,10 @@ function heightsOf(apps: number, width: number, small: boolean, close: boolean):
   const all = Math.ceil(apps / Math.max(1, Math.floor((width - 24) / pitch)));
   return { whole: all * pitch + edgeOf(small, close), rows: Math.ceil(Math.min(all, 4.5) * pitch) + edgeOf(small, close) };
 }
+
+/** Few apps need less than the usual least height, so that what asks or answers below them stays in sight. */
+const leastFor = (usual: number, apps: number, asList: boolean, whole: number, edge: number): number =>
+  (apps === 0 || asList ? usual : Math.min(usual, Math.max(whole, LEAST_ALONE + edge)));
 
 /**
  * The height of the frame of the apps. `free`: what the page leaves over. The page scrolls when that is not enough, and then the
@@ -116,7 +122,8 @@ const heightWithMargins = (element: Element) => {
 
 /**
  * A page of one column that fits its window. The child marked `data-tray` gets what the others leave
- * over, so that the heading, the apps and the button are in sight together at each size.
+ * over, so that the heading, the apps and the button are in sight together at each size. What has `data-answer` asks the
+ * person something or answers a press: when even the lowest frame leaves no room for it, the page scrolls to it once.
  */
 export function Column({ children, className, tight = false, top = false, page, apps = 0, asList = false, ...props }: HTMLAttributes<HTMLDivElement> & { /** How many apps the page is about. Their icons get their room before what is around them. */ apps?: number; /** They stand in a list, which scrolls by itself. */ asList?: boolean; /** A name for what stands in the column. With another one, it is measured before the apps are drawn. */ page?: string; /** In a small window the tray gives up room, because what stands below it needs an answer. */ tight?: boolean; /** The heading keeps its place while what stands below it changes. */ top?: boolean }) {
   const outer = useRef<HTMLDivElement>(null);
@@ -126,6 +133,7 @@ export function Column({ children, className, tight = false, top = false, page, 
   const [push, setPush] = useState(0);
   const pushed = useRef(push);
   pushed.current = push;
+  const brought = useRef(new WeakSet<Element>());
 
   const shown = useRef({ room, page });
   shown.current = { room, page };
@@ -145,14 +153,22 @@ export function Column({ children, className, tight = false, top = false, page, 
     // A control that gets the focus stops above the buttons, which lie over the lower part of a long page.
     outer.current.style.scrollPaddingBottom = `${(inner.querySelector<HTMLElement>('[data-steps]')?.offsetHeight ?? 0) + 16}px`;
     const small = window.innerWidth < 1024;
-    const least = tight && small ? LEAST_TIGHT : LEAST;
     const [width, height] = [inner.clientWidth, outer.current.clientHeight];
     const close = apps > MANY && height < LOW_PAGE;
-    const next = { width, height: apps === 0 || asList ? Math.max(least, Math.floor(free)) : roomFor(Math.floor(free), least, height, heightsOf(apps, width, small, close), small), page: height, small, close, of: shown.current.page };
+    const heights = heightsOf(apps, width, small, close);
+    const least = leastFor(tight && small ? LEAST_TIGHT : LEAST, apps, asList, heights.whole, edgeOf(small, close));
+    const next = { width, height: apps === 0 || asList ? Math.max(least, Math.floor(free)) : roomFor(Math.floor(free), least, height, heights, small), page: height, small, close, of: shown.current.page };
     const is = shown.current.room;
     isOld.current = !!is.isUnknown || is.of !== next.of || is.width !== next.width || is.height !== next.height || is.page !== next.page || is.small !== next.small || !!is.close !== next.close;
-    if (isOld.current) setRoom(next);
-    else setPush(pushFor(outer.current, inner, tray, pushed.current, (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)));
+    if (isOld.current) return setRoom(next);
+    const down = pushFor(outer.current, inner, tray, pushed.current, (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0));
+    setPush(down);
+    // Only when the page has its last size. A line that a person has seen is not brought back after they scrolled.
+    if (down !== pushed.current) return;
+    for (const line of inner.querySelectorAll<HTMLElement>('[data-answer]')) {
+      if (!brought.current.has(line)) line.scrollIntoView?.({ block: 'nearest' });
+      brought.current.add(line);
+    }
   }, [tight, apps, asList]);
 
   // On the first pass the elements are not there yet when `Before` runs.

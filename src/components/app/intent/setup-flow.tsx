@@ -52,7 +52,7 @@ import { ownEntries } from '@/lib/restore-entries';
 import { isEmptyScope, restoresAny } from '@/lib/setup-scope';
 import { pickVersion, tickSettings, withoutRestore } from '@/lib/setup-settings';
 import { allEntries, appOfSource, entriesOf, entriesOfApp } from '@/lib/join-apps';
-import { GOES_ON, type UndoRefusal } from '@/lib/undo-refusal';
+import { GOES_ON, plainPaths, type UndoRefusal } from '@/lib/undo-refusal';
 import { HOME_MANAGER_NOT_BACK, problem, settingFacts, undoNoteOf, undoResult, type SetupUndo, type UndoResult } from '@/lib/undo-result';
 import { useOneRun } from '@/lib/use-one-run';
 import { computerState } from '@/lib/computer-state';
@@ -183,6 +183,8 @@ export interface SetupFlowProps {
   /** Names of dropped or picked files the import does not accept. */
   onUnsupportedFiles: (fileNames: string[]) => void;
   refusedFiles?: readonly string[];
+  /** What to say of the files that were just added. */
+  addedFiles?: readonly string[];
   onSaysRefused?: (says: boolean) => void;
   /** Import is staging/validating and must remain on the visible profile list. */
   profileImportActive?: boolean;
@@ -330,6 +332,7 @@ export function SetupFlow({
   onFileDrop,
   onUnsupportedFiles,
   refusedFiles,
+  addedFiles,
   onSaysRefused,
   profileImportActive = false,
   onBrowse,
@@ -1184,6 +1187,7 @@ export function SetupFlow({
           onFileDrop={onFileDrop}
           onUnsupportedFiles={onUnsupportedFiles}
           refusedFiles={refusedFiles}
+          addedFiles={addedFiles}
           onSaysRefused={onSaysRefused}
           onBrowse={onBrowse}
           onOpenFolder={onOpenProfilesFolder}
@@ -1332,7 +1336,7 @@ export function SetupFlow({
               <DetailsDisclosure title="Details">
                 <div className="space-y-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
                   {preview.revertedRestoreRunId && <p>Restore run: <span className="font-mono">{preview.revertedRestoreRunId}</span></p>}
-                  {preview.backupLocation && <p>Backup to: <span className="font-mono">{preview.backupLocation}</span></p>}
+                  {preview.backupLocation && <p>Backup to: <span className="font-mono">{plainPaths(preview.backupLocation)}</span></p>}
                 </div>
               </DetailsDisclosure>
             )}

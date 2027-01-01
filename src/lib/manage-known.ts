@@ -126,7 +126,7 @@ export interface Known {
   /** Absent when the engine keeps no save of this computer. */
   keeping?: Keeping;
   rows: AppRow[];
-  /** The programs that a person saw during the look and that the answer does not have. They are in no number. */
+  /** The programs that a person saw during the look and that the answer does not have. They count as apps on this computer, and in no other number. */
   programs: AppRow[];
   counts: Counts;
   /** Nobody can say whether the restarts are over. */
@@ -306,11 +306,12 @@ const programsOf = ({ apps, programs = [] }: ScanAnswer, rows: AppRow[]): AppRow
 /** How many apps these rows are. */
 export const appsIn = (rows: AppRow[]): number => new Set(rows.map(appKey)).size;
 
-function countsOf(rows: AppRow[]): Counts {
+function countsOf(rows: AppRow[], programs: AppRow[]): Counts {
   const count = (test: (row: AppRow) => boolean) => appsIn(rows.filter(test));
   return {
-    all: appsIn(rows),
-    here: count((row) => row.installed === true),
+    // A person counts what the screen shows.
+    all: appsIn(rows) + programs.length,
+    here: count((row) => row.installed === true) + programs.length,
     updates: count((row) => row.update.kind === 'available'),
     restart: count((row) => row.restart !== undefined),
     cannotStart: count((row) => row.update.kind === 'cannot_start'),
@@ -375,7 +376,7 @@ export function whatIsKnown(looked: Looked): Known {
   const { scan, updates, saveError } = looked;
   const rows = rowsOf(looked);
   const programs = programsOf(scan, rows);
-  const counts = countsOf(rows);
+  const counts = countsOf(rows, programs);
   const save = saveStateOf(looked);
   const asked = updates.phase === 'answered' ? updates.answer.sources : [];
 
