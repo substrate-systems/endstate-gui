@@ -383,7 +383,7 @@ jobs:
 
       # The pin is the one the engine repository's own Nix jobs use. No GitHub token and no diagnostics.
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@9383ce2bf08796b65508822f5982f49151badc4e
+        uses: DeterminateSystems/nix-installer-action@c8249a3f7a40404c74628cf4686960563414c544
         with:
           github-token: ''
           diagnostic-endpoint: ''
