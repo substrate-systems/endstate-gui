@@ -204,6 +204,38 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
     ]);
   });
 
+  it('takes the day of a key that was made just now from the clock of the person (key)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // One of these two is another day in UTC, unless the clock of the computer is UTC.
+      for (const hour of [0, 23]) {
+        vi.setSystemTime(new Date(2031, 2, 9, hour, 30));
+        const { unmount } = renderWithProviders(<RecoveryKeyDialog open accountMade recoveryKeySavedTo="/cache/recovery-1.txt" email="user@example.com" onContinue={vi.fn()} />);
+        expect(await screen.findByText('For user@example.com, made on 9 March 2031')).toBeVisible();
+        unmount();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads the account and the day behind a byte-order mark', async () => {
+    invokeMock.mockResolvedValue(`\uFEFF# Made on 2026-03-09 14:05 for first@example.com\n\n${TWENTY_FOUR_WORDS}\n`);
+    renderWithProviders(<RecoveryKeyDialog open recoveryKeySavedTo="/cache/recovery-1.txt" onContinue={vi.fn()} />);
+    expect(await screen.findByText('For first@example.com, made on 9 March 2026')).toBeVisible();
+  });
+
+  it.each(['save-method-save-to-file', 'save-method-save-as-pdf'])('says why a copy cannot go into the folder that each start empties: %s', async (method) => {
+    invokeMock.mockImplementation((cmd: string) => cmd === 'read_text_file' ? Promise.resolve(TWENTY_FOUR_WORDS)
+      : Promise.reject(new Error(`Tauri invoke failed for '${cmd}': Endstate empties this folder when it starts. Choose another folder for your copy`)));
+    renderWithProviders(<ToastProvider><RecoveryKeyDialog open recoveryKeySavedTo="/cache/recovery-1.txt" onContinue={vi.fn()} /></ToastProvider>);
+    await screen.findByTestId('recovery-key-grid');
+    await userEvent.click(screen.getByTestId(method));
+    expect(await screen.findByText('Save failed: Endstate empties this folder when it starts. Choose another folder for your copy')).toBeVisible();
+    expect(screen.getByTestId('saves-progress')).toHaveTextContent('0 of 2');
+    if (method === 'save-method-save-to-file') expect(invokeMock).toHaveBeenCalledWith('write_text_file', expect.objectContaining({ isCopy: true }));
+  });
+
   it('gives no day to a key of which nobody knows the day', async () => {
     renderWithProviders(<RecoveryKeyDialog open recoveryKeySavedTo="/cache/recovery-1730000000000-a1b2c3.txt" onContinue={vi.fn()} />);
     await screen.findByTestId('recovery-key-grid');

@@ -168,3 +168,28 @@ it('leaves the message that names the file with the only key until the person go
   await press(user, 'Back');
   expect(await screen.findByText('Your purchase link is ready. The account gets the email address of your purchase')).toBeVisible();
 });
+
+it.each([
+  ['a line', 'a key', Array.from({ length: 24 }, (_, at) => `word${at + 1}`).join(' '), 1],
+  ['no line', 'something else', 'word1 word2', 0],
+])('has %s on the start page after a sign-up that failed, when its file holds %s', async (_, __, text, lines) => {
+  const user = userEvent.setup();
+  const { refuse } = await makeAccount(user);
+  const { core } = (window as unknown as { __TAURI__: { core: { invoke: (command: string, args?: { path?: string }) => Promise<unknown> } } }).__TAURI__;
+  const before = core.invoke;
+  const read = vi.fn();
+  core.invoke = async (command, args) => {
+    if (command !== 'read_text_file' || args?.path !== '/cache/recovery-1.txt') return before(command, args);
+    read();
+    return text;
+  };
+  refuse(new BackupCommandError({ code: 'INTERNAL_ERROR', message: 'The keys could not be kept.', detail: { recoveryKeySavedTo: '/cache/recovery-1.txt' } }));
+  await screen.findByRole('button', { name: 'Show the file' });
+  await press(user, 'Back');
+  await title('Settings');
+  await press(user, 'Back');
+  await screen.findByTestId('intent-setup');
+  await waitFor(() => expect(read).toHaveBeenCalled());
+  await act(async () => {});
+  expect(screen.queryAllByText('Your recovery key is still in a file on this computer')).toHaveLength(lines);
+});

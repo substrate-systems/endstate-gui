@@ -407,13 +407,22 @@ fn read_file_base64(path: String) -> Result<String, String> {
 /// # Arguments
 /// * `path` - Path to the file to write
 /// * `content` - Content to write
+/// * `is_copy` - A person chose the place, so it cannot be the folder that each start empties
 ///
 /// # Returns
 /// * `Ok(())` - File written successfully
 /// * `Err(String)` - Failed to write file
 // To wait for the disk must not hold the window.
 #[tauri::command(async)]
-fn write_text_file(path: String, content: String, in_one_step: Option<bool>) -> Result<(), String> {
+fn write_text_file(
+    path: String,
+    content: String,
+    in_one_step: Option<bool>,
+    is_copy: Option<bool>,
+) -> Result<(), String> {
+    if is_copy == Some(true) {
+        endstate_engine_core::cmd::refuse_own_cache(&path)?;
+    }
     if in_one_step == Some(true) {
         return endstate_engine_core::cmd::replace_text_file(&path, &content);
     }

@@ -1,6 +1,6 @@
 /** The file in which the engine writes a new recovery key, and the copies of it that a person saves. */
 
-import { openFolder } from '@/lib/tauri-bridge';
+import { invoke, openFolder } from '@/lib/tauri-bridge';
 import { showToast } from '@/components/ui/toast';
 
 export const TOTAL_WORDS = 24;
@@ -19,13 +19,39 @@ const MADE = /^#\s*Made on (\d{4}-\d{2}-\d{2})(?: \d{2}:\d{2})?(?: for (\S+))?\s
 
 /** `null` when the file holds no key: any other number of words is none. */
 export function readKeyFile(content: string): KeyFile | null {
-  const words = wordsOf(content);
+  // An editor can put a byte-order mark before the first line.
+  const text = content.replace(/^\uFEFF/, '');
+  const words = wordsOf(text);
   if (words.length !== TOTAL_WORDS) return null;
-  const [, madeOn, email] = MADE.exec(content) ?? [];
+  const [, madeOn, email] = MADE.exec(text) ?? [];
   return { words, madeOn, email };
 }
 
+/** Why there is no key: Endstate may not open the file now, the file holds something else, or it is not there. */
+export type NoKey = 'shut' | 'damaged' | 'gone';
+
+/** The key in the file, or why there is none. The two texts are those of `read_text_file` in `cmd.rs`. */
+export async function lookForKey(path: string): Promise<KeyFile | NoKey> {
+  try {
+    return readKeyFile(await invoke<string>('read_text_file', { path })) ?? 'damaged';
+  } catch (err) {
+    console.error('[recovery key]', err);
+    const text = err instanceof Error ? err.message : String(err);
+    return text.includes('File does not exist') ? 'gone' : text.includes('File is not text') ? 'damaged' : 'shut';
+  }
+}
+
+/** Those of the files that hold a key now. One that cannot be opened now can hold one. */
+export async function filesWithKey(paths: readonly string[]): Promise<string[]> {
+  const found = await Promise.all(paths.map(lookForKey));
+  return paths.filter((_, at) => found[at] !== 'gone' && found[at] !== 'damaged');
+}
+
 export const keyFileName = (path: string): string => path.replace(/^.*[\\/]/, '');
+
+/** The day where the person is, as YYYY-MM-DD. */
+export const today = (now = new Date()): string =>
+  [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
 
 /** "31 January 2027" */
 export const dayInWords = (day: string): string =>

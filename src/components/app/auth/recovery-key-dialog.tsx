@@ -4,7 +4,8 @@
  * **Load-bearing per Hosted Backup contract §1**: this dialog is the only
  * thing standing between a user who skips saving the recovery key and
  * permanent data loss when they forget their passphrase. The contract
- * mandate is:
+ * asks for at least two save formats and for an explicit confirmation that
+ * the key is saved. The rules of this app go further:
  *
  *   - At least two save methods must be used before the user can continue
  *   - The user CANNOT dismiss the dialog without completing two saves
@@ -22,7 +23,7 @@
  * The trust model is structural: there is no Endstate-side recovery if both
  * passphrase and key are lost. See contract §1 and §6.
  *
- * The one exception is a file that gives no key (`key-not-read`). There is nothing to keep then, so the page says what
+ * The one exception, also to the confirmation, is a file that gives no key (`key-not-read`). There is nothing to keep then, so the page says what
  * the person still has, and leads on. It never deletes that file, and nothing says that the key is kept.
  */
 
@@ -37,7 +38,8 @@ import { Check, File } from 'lucide-react';
 import { holdPage } from '@/lib/page-hold';
 import { stayOpen } from '@/components/leave-guard';
 import { useToast } from '@/components/ui/toast';
-import { copyName, dayInWords, keyFileName, keyText, readKeyFile, showKeyFile, TOTAL_WORDS, type KeyFile } from './key-file';
+import { backendErrorMessage } from '@/lib/import-errors';
+import { copyName, dayInWords, keyFileName, keyText, lookForKey, showKeyFile, today, TOTAL_WORDS, type KeyFile, type NoKey } from './key-file';
 
 /**
  * Trigger a browser-side download with the given Blob + filename. Used in
@@ -64,14 +66,8 @@ export interface RecoveryKeyDialogProps {
   onContinue: (isFileLeft: boolean) => void;
 }
 
-/** Why there is no key: Endstate may not open the file now, the file holds something else, or it is not there. */
-type NoKey = 'shut' | 'damaged' | 'gone';
-
-/** The two texts are those of `read_text_file` in `cmd.rs`. */
-function whyNoKey(err: unknown): NoKey {
-  const text = err instanceof Error ? err.message : String(err);
-  return text.includes('File does not exist') ? 'gone' : text.includes('File is not text') ? 'damaged' : 'shut';
-}
+/** The words of the computer, without those of the way that they came. */
+const withReason = (what: string, err: unknown) => [what, backendErrorMessage(err)].filter(Boolean).join(': ');
 
 const REQUIRED_SAVES = 2;
 
@@ -108,17 +104,10 @@ export function RecoveryKeyDialog({
   const read = useCallback(async () => {
     wanted.current = recoveryKeySavedTo;
     setIsReading(true);
-    let found: KeyFile | null = null;
-    let why: NoKey = 'damaged';
-    try {
-      found = readKeyFile(await invoke<string>('read_text_file', { path: recoveryKeySavedTo }));
-    } catch (err) {
-      console.error('[recovery key]', err);
-      why = whyNoKey(err);
-    }
+    const found = await lookForKey(recoveryKeySavedTo);
     if (wanted.current !== recoveryKeySavedTo) return;
-    setKey(found);
-    setNoKey(found ? null : why);
+    setKey(typeof found === 'string' ? null : found);
+    setNoKey(typeof found === 'string' ? found : null);
     setIsReading(false);
   }, [recoveryKeySavedTo]);
   useEffect(() => {
@@ -143,7 +132,7 @@ export function RecoveryKeyDialog({
   // What stands in the file comes first. Today is the day of a key only when the account was made just now.
   const owner = useMemo(() => ({
     email: key?.email ?? email,
-    madeOn: key?.madeOn ?? (accountMade ? new Date().toISOString().slice(0, 10) : undefined),
+    madeOn: key?.madeOn ?? (accountMade ? today() : undefined),
   }), [key, email, accountMade]);
   const name = copyName(recoveryKeySavedTo, owner);
 
@@ -160,7 +149,7 @@ export function RecoveryKeyDialog({
           filters: [{ name: 'Text', extensions: ['txt'] }],
         });
         if (!target) return; // user cancelled
-        await invoke('write_text_file', { path: target, content: keyText(words, owner) });
+        await invoke('write_text_file', { path: target, content: keyText(words, owner), isCopy: true });
       } else {
         // Browser-bridge mode: trigger a browser download instead.
         browserDownload(
@@ -171,7 +160,7 @@ export function RecoveryKeyDialog({
       setSavedFile(true);
     } catch (err) {
       showToast(
-        err instanceof Error ? `Save failed: ${err.message}` : 'Save failed',
+        withReason('Save failed', err),
         'error',
       );
     } finally {
@@ -243,7 +232,7 @@ export function RecoveryKeyDialog({
       setSavedPdf(true);
     } catch (err) {
       showToast(
-        err instanceof Error ? `Save failed: ${err.message}` : 'Save failed',
+        withReason('Save failed', err),
         'error',
       );
     } finally {
