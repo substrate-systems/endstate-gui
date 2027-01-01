@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { whileComputerChanges } from '@/lib/computer-state';
+import { holdPage } from '@/lib/page-hold';
 import { LeaveGuard, mayLeave } from './leave-guard';
 
 type Close = (event: { preventDefault: () => void }) => Promise<void>;
@@ -55,6 +56,20 @@ describe('closing the window', () => {
 
     await end();
     await waitFor(() => expect(app.close, 'nothing is at work, so the window closes by itself').toBeNull());
+  });
+
+  it('asks on a page with a recovery key that nobody kept yet, and no longer when it is kept', async () => {
+    render(<LeaveGuard />);
+    let kept!: () => void;
+    act(() => { kept = holdPage(); });
+    await waitFor(() => expect(app.close).not.toBeNull());
+    await closeWindow();
+    expect(await screen.findByRole('dialog', { name: 'Your recovery key is not kept yet' })).toHaveTextContent('When you lose your password, only this key opens your online saves. Keep it in two ways before you close Endstate.');
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(app.exit).not.toHaveBeenCalled();
+    act(() => kept());
+    await waitFor(() => expect(app.close).toBeNull());
   });
 
   it('takes the question away when the run ends, and the app stays with what became of it', async () => {

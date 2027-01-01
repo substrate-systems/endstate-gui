@@ -2,6 +2,7 @@
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
+import { BackupCommandError } from './lib/backup-bridge';
 import { holdPage } from './lib/page-hold';
 import { capabilitiesOf } from './test/fake-setup-engine';
 import { installSetup, removeSetup } from './test/setup-app';
@@ -155,4 +156,15 @@ it('leads back as before when no account was made', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'I have an account' })).toBeEnabled());
   await press(user, 'Back');
   await title('Settings');
+});
+
+it('leaves the message that names the file with the only key until the person goes, and opens the purchase link then', async () => {
+  const user = userEvent.setup();
+  const { refuse } = await makeAccount(user);
+  act(() => link.open({ token: 'A'.repeat(43) }));
+  refuse(new BackupCommandError({ code: 'INTERNAL_ERROR', message: 'The keys could not be kept.', detail: { recoveryKeySavedTo: '/cache/recovery-1.txt', accountMade: true } }));
+  expect(await screen.findByText(/Its only recovery key is in \/cache\/recovery-1\.txt/)).toBeVisible();
+  expect(await title('Make an account')).toBeVisible();
+  await press(user, 'Back');
+  expect(await screen.findByText('Your purchase link is ready. The account gets the email address of your purchase')).toBeVisible();
 });

@@ -65,6 +65,16 @@ The form for making an account SHALL collect email + passphrase + passphrase con
 - **AND** the recovery-key dialog opens when the account is made
 - **AND** the page can be left again when no account was made
 
+#### Scenario: The account was made, and then an error came
+- **GIVEN** the engine reports an error that names the file with the recovery key, and a purchase link waits
+- **WHEN** the form shows that message
+- **THEN** the purchase link waits until the person leaves the page
+
+#### Scenario: The person closes the window before the key is kept
+- **GIVEN** a page holds a recovery key that the person has not kept yet
+- **WHEN** they close the window
+- **THEN** a dialog says "Your recovery key is not kept yet", with "Keep it open" as the usual choice and "Close anyway"
+
 #### Scenario: Passphrase confirmation mismatch
 - **GIVEN** the passphrase and confirmation differ
 - **WHEN** the user attempts to submit
