@@ -1,0 +1,83 @@
+name: windows-proof
+
+# A trial: the installed app sets up a hosted Windows from a save, undoes it from the history and updates one app.
+# It builds nothing. INSTALLER_RUN is a green run of bundle-check, whose installer this one takes.
+on:
+  push:
+    branches: [test/windows-setup]
+
+env:
+  INSTALLER_RUN: '53060527784'
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prove:
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: endstate-windows-nsis
+          path: packages
+          run-id: ${{ env.INSTALLER_RUN }}
+          github-token: ${{ github.token }}
+
+      # The screen of the runner is smaller than the window of the app.
+      - name: Give the screen a usual size
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Sleep 3
+          Get-DisplayResolution
+
+      # As in move-save-windows of bundle-check.yml.
+      - name: Install the app and the WebDriver server
+        shell: pwsh
+        run: |
+          $installer = @(Get-ChildItem packages -Filter '*.exe')[0].FullName
+          "$installer $((Get-FileHash $installer).Hash)"
+          $setup = Start-Process $installer -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)." }
+          $app = Join-Path $env:LOCALAPPDATA 'Endstate\endstate-gui.exe'
+          if (-not (Test-Path $app)) { throw "The installer put no app at $app." }
+          $version = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile driver.zip
+          Expand-Archive driver.zip -DestinationPath driver
+          $signature = Get-AuthenticodeSignature driver/msedgedriver.exe
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') {
+            throw "msedgedriver has no valid signature of Microsoft: $($signature.Status), $($signature.SignerCertificate.Subject)"
+          }
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Force $policy | Out-Null
+          New-ItemProperty -Force $policy -Name 'endstate-gui.exe' -Value '--remote-debugging-port=0' | Out-Null
+          "APP=$app" >> $env:GITHUB_ENV
+
+      - name: Set up, undo and update through the installed app
+        shell: pwsh
+        run: node scripts/move/prove-on-windows.mjs --app $env:APP --driver (Resolve-Path driver/msedgedriver.exe) --out proof
+
+      - name: Keep the pages and the answers
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-proof
+          path: proof
+          retention-days: 14
+          if-no-files-found: warn
