@@ -4,7 +4,7 @@
  * the real engine in `engine-answers/capture.json` keep it honest: for the same request it says the same.
  */
 
-import type { CaptureConfigModule, CapturedApp, CaptureWarning, EndstateCaptureData } from '@/types';
+import type { CaptureConfigModule, CapturedApp, CaptureWarning, EndstateCaptureData, SavedAddition } from '@/types';
 
 /** `preferences`: the files are gone, and the preferences are still there. `unread`: the files are gone, and the preferences cannot be read. */
 export type Settings = 'there' | 'none' | 'unreadable' | 'preferences' | 'unread';
@@ -28,9 +28,11 @@ export interface Computer {
   settings: Readonly<Record<string, Settings>>;
   /** The programs with an address with a login in their settings. */
   logins?: readonly string[];
+  /** The extensions and tools. One with an `app` leaves the save with the app that has these settings. */
+  additions?: readonly SavedAddition[];
 }
 
-export type Answer = Pick<EndstateCaptureData, 'configModules' | 'sourceInventoryCounts' | 'warnings' | 'discovery'> & Required<Pick<EndstateCaptureData, 'appsIncluded' | 'modulesWithoutApp'>>;
+export type Answer = Pick<EndstateCaptureData, 'configModules' | 'sourceInventoryCounts' | 'warnings' | 'discovery' | 'additions'> & Required<Pick<EndstateCaptureData, 'appsIncluded' | 'modulesWithoutApp'>>;
 
 interface Program {
   title: string;
@@ -184,6 +186,7 @@ export function standIn(computer: Computer, exclude: readonly string[] = []): An
       ...({ there: { status: 'captured', filesCaptured: PROGRAMS[id].files }, none: NOT_FOUND, preferences: NOT_FOUND, unread: NOT_FOUND, unreadable: { status: 'error', reason: 'not_readable', filesCaptured: 0 } } as const)[settings[id] ?? 'none'],
       ...(logins.includes(id) && { warnings: [`The saved settings of ${PROGRAMS[id].title} have an address with a login in one file, at ${id}/feeds.ini. Keep the save private, or take the login out there and save again.`] }),
     })),
+    ...(computer.additions && { additions: computer.additions.filter(({ app }) => !app || apps.some((thing) => thing.uses.some((id) => `apps.${id}` === app))) }),
     ...(counted > 0 && { sourceInventoryCounts: { apt: counted } }),
     ...(warnings.length > 0 && { warnings }),
     ...(system === 'linux' && { discovery: {
