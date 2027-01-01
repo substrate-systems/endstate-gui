@@ -14,6 +14,8 @@ The board works out the place of each icon and moves the tile there with the ani
 
 ### What the app knows is dim, and has a time
 
+`show-the-wait` changes this for a look of Save and of Manage: these apps are bright and still, and nothing is counted or marked before the engine reads the settings.
+
 The last look is not what is here now. So its apps are dim, one line says when Endstate found them, and no number counts them. An app that is gone since then goes with the answer. The last look is kept in the database of the web view, which stays when the app closes. A look that could not read a place with apps does not replace it, in Save as in Manage. A place that has only settings does not count here. When it cannot be read or written, a look begins with nothing.
 
 An `installed-app` event says that a program is here, and not that a save holds it. Such a tile has no number. In Save it is dim and stays until the look has ended, because only the answer says what counts: a board that lost its programs at the first `item` event became small and then grew again. Those that do not count go together, once. In Manage it is bright, and a person can look at it for longer, so it stays after the answer too (`src/lib/seen-programs.ts`). A program is the same as an app of the answer when their names are equal without the version, the processor and what stands in brackets, or when their versions are equal and one name has the words of the other. Everything else stays apart: two tiles for one app are better than an app that vanishes.

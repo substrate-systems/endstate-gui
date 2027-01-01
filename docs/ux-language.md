@@ -133,25 +133,30 @@ Emitted in `phase` events:
 
 ### Capture Progress
 
-Capture is indeterminate: the GUI never invents a percentage or estimates completion from time or item counts. Before the first supported engine stage, the Save flow displays **“Starting…”**. Supported capture progress stages use GUI-owned copy:
+A look is indeterminate: no screen says how many apps there will be, how far it is, how long it takes, or which app it looks at now. Below the apps stands one card with a ring that turns, the step, and the time since the look began. It is there from the first moment, before the engine says anything.
 
-| Engine stage | GUI copy |
-|--------------|----------|
-| `inventory` | “Checking installed apps…” |
-| `settings` | “Collecting settings…” (app settings and Windows settings) |
-| `packaging` | “Packing your save…” |
+| What the engine says | Title without an earlier look | Card |
+|----------------------|-------------------------------|------|
+| Nothing yet, or the stage `inventory` | “Finding your apps” | “Looking for your apps”, “14 s” |
+| `settings` (app settings and Windows settings) | “Looking at this computer” | “Reading their settings”, “48 s” |
+| `packaging` during the look | As before it | As before it: the engine only packs its answer |
+| The event `waiting`, or another run of this app | “Waiting for another run of Endstate” | “Waiting”, “6 s”. The time of the look begins when the wait ends |
+| The look is over | “Save 64 apps” | It fades, and the name of the file and “Save” come in its place |
+
+- After a minute the card says “Still looking for your apps” or “Still reading their settings”, and “1 min 40 s. It goes on when you go back”.
+- The line below the title is “Nothing on this computer changes”. While another run goes first it is “This screen goes on by itself when it is finished”, or the app that is waited for.
+- A screen reader hears each step once, and never the seconds.
+- An engine without stages keeps “Looking for your apps” until its answer. An unknown stage changes nothing.
 
 The apps stand on the board while the engine looks, and stay there when the answer comes:
 
-- With an earlier look, the title is **“Looking at this computer”**. Its apps stand there at once, dim, and the line below the title says **“You see what Endstate found at 15:04”**, with the day when it is not today. An app is bright as soon as the engine names it. The count says **“64 found again”**, and an app that the earlier look did not have counts as “new”. The person can search, and can type the name of the file. Save waits for the end of the look.
-- Without one, the title is **“Finding your apps”**, and there is no frame until there is an app to put into it.
-- The programs that the engine names from the uninstall list, before the package managers answer, show with their icons and have no number.
-- The number is the one of the apps that the engine has named: **“64 found”** without an earlier look. What the engine has not said has no number, and no dash.
-- The name of the app that came last stands above the board while they come, in the place of the stage. A screen reader still gets the stage.
+- With an earlier look, the title is **“Looking at this computer”**, and the line below it says **“You see your apps from 15:04”**, or “from 30 Dec” on another day. Its apps stand there at once, bright, and none moves. New ones come with the answer.
+- Without one, the box for the apps stands there empty. On Windows the engine names all installed programs at once, and then reads their icons. The names come together with their letters, and each icon takes the place of its letters. A name that comes later stands behind the others.
+- **Nothing is counted or marked before the stage `settings`.** Then the apps that the engine named have their number: **“64 found”**. What the engine has not said has no number, and no dash.
+- The search and the views are there as soon as the tiles are apps, and not only names of programs. Save waits for the end of the look.
+- Closing the window during a look asks nothing, because a look changes nothing.
 
-At eight seconds the GUI adds **“Still looking. With many apps this takes longer.”** with the elapsed time. That time is visual-only. Only stage changes use a polite live region; elapsed seconds are not announced.
-
-Older engines without progress events remain on **“Starting…”** until their terminal envelope arrives. Unknown future stage keys are ignored without replacing the last recognized stage.
+While the file is packed, the page says what goes into it, and no stage and no time.
 
 ### Capture Compatibility and Package Sources
 
@@ -550,6 +555,7 @@ has every group with its words.
   save, so nothing was opened”, with “Open another file” beside it. The places stay as they are.
 - **The apps of a save show before Endstate has looked.** The title is “Looking at this computer”, and each app
   becomes bright when the engine has looked at it. No number says how far the look is.
+  Settings whose app is not in the save stand after all apps and are no app in any number. The engine says which those are.
 - **Nobody waits for a look that they left.** The engine ends it, and the first page says “Endstate still ends the last
   look. You can already choose the next save.” The save opens with its apps at once, and its own look starts after the
   other one.
@@ -613,6 +619,8 @@ What a person reads around the board:
 | The name is in the folder already | A question in the middle of the page: “my-computer is already there”, and below it “It was saved today at 14:02.”, or “A file with this name is in the folder.” when nobody knows the time. Then comes “If you replace it, that file is gone.” The answers are “Keep both”, which has the focus and writes over nothing, “Replace it”, and “Cancel” |
 | The file could not be written | Title “Your file was not saved”. The line below it says why, and what helps. The file is there with an amber dashed edge. The buttons are “Try again” and “Save to another place”, each only when it can help |
 | The disk is full | “The disk is full. Make room on it, or choose another place. Nothing is lost” |
+
+**One tile for an app and its settings.** The engine says which settings belong to which app (`appsIncluded[].moduleIds`), and the screen matches nothing itself, also not by a name. Settings have a tile of their own only when no app on the list owns them (`modulesWithoutApp`). It stands after all apps, has the name of their program, and is no app in any number: the title is “Save 108 apps”, and the last number below is “1 settings only”. Its picture is the icon of that program when Endstate has one, and else its letters, never the sign of the system settings. Its card says “Settings without their app”, with the switch “Save these settings” and how much there is. A fact stands below only when something is not as usual.
 
 On the card of an app the switches are “Save this app”, “Save its settings” and, when the engine names such files, “Keep a
 copy of files that a setup does not bring back”. Files are counted as “3 files and folders”, because the engine counts
@@ -1533,7 +1541,7 @@ A press on a number below the apps shows only these apps, and the line then says
 
 While another run of Endstate has the package managers, the title is "Waiting for another run of Endstate". When nobody answered about updates, there are no numbers, and no app has a "?".
 
-On the first look the title is "Finding your apps", with the search and the frame below it. On Windows the engine names the programs of the uninstall list while it looks. Each one fills a place, the line has the last name, and "3 found" counts them. Until the first name, and on a system without such names, the line says "Asking the package managers" and there is no number.
+The first look has the title "Finding your apps" and the line "Nothing on this computer changes", and a look with the apps of an earlier one has "Looking at this computer" and "You see your apps from 15:04". Below the apps stands the card of a look in Save, with the same words and the same time. `scan` has no stages, so its only steps here are "Looking for your apps" and "Waiting". On Windows the engine names all programs of the uninstall list at once. They have no number and no mark before the answer. The numbers of an earlier look are not there while a new one runs.
 
 "History" stands at the top when the engine keeps saves, also during an update, which goes on. The way back leads to what the person had: the picked apps, the view, the update or its results.
 
