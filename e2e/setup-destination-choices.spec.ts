@@ -201,7 +201,7 @@ test('reviews a saved destination choice and confirms undo against the same run'
   await page.getByRole('button', { name: 'Check it' }).click();
   await expect(page.getByText('Alternate Editor · Check failed')).toBeVisible();
 
-  const question = page.getByRole('heading', { name: /^Undo the setup/ });
+  const question = page.getByRole('heading', { name: /^Undo .*\?$/ });
   await page.getByRole('button', { name: 'Undo this setup' }).click();
   await expect(question).toBeVisible();
   await expect(page.getByText('alternate-editor')).toBeVisible();
