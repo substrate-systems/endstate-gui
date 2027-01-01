@@ -33,7 +33,7 @@ import { LeftRows } from '@/components/app/board/left-for-you';
 import { WorkRing } from '@/components/app/board/work-ring';
 import { invoke, isTauriRuntime, openFolder } from '@/lib/tauri-bridge';
 import jsPDF from 'jspdf';
-import { Check, FileText } from 'lucide-react';
+import { Check, File } from 'lucide-react';
 import { holdPage } from '@/lib/page-hold';
 import { stayOpen } from '@/components/leave-guard';
 import { useToast } from '@/components/ui/toast';
@@ -168,7 +168,6 @@ export function RecoveryKeyDialog({
         );
       }
       setSavedFile(true);
-      showToast('Recovery key saved to file', 'info');
     } catch (err) {
       showToast(
         err instanceof Error ? `Save failed: ${err.message}` : 'Save failed',
@@ -243,7 +242,6 @@ export function RecoveryKeyDialog({
         browserDownload(blob, 'endstate-recovery-key.pdf');
       }
       setSavedPdf(true);
-      showToast('Recovery key saved as PDF', 'info');
     } catch (err) {
       showToast(
         err instanceof Error ? `Save failed: ${err.message}` : 'Save failed',
@@ -260,7 +258,6 @@ export function RecoveryKeyDialog({
     try {
       await navigator.clipboard.writeText(wordsJoined);
       setSavedClipboard(true);
-      showToast('Recovery key copied to clipboard', 'info');
     } catch (err) {
       showToast(
         err instanceof Error ? `Copy failed: ${err.message}` : 'Copy failed',
@@ -300,13 +297,16 @@ export function RecoveryKeyDialog({
       <DialogPrimitive.Portal>
         {/* The whole window, as the form before it. Nothing beside it leads away before the key is safe. */}
         <DialogPrimitive.Content
-          className="tone-history fixed inset-0 z-50 overflow-y-auto bg-background text-foreground outline-none"
+          className="tone-history fixed inset-0 z-50 flex flex-col bg-background text-foreground outline-none"
           onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}
           onEscapeKeyDown={(e) => e.preventDefault()}
           onPointerDownOutside={(e) => e.preventDefault()}
           onInteractOutside={(e) => e.preventDefault()}
         >
-          <div className="mx-auto flex min-h-full max-w-[668px] flex-col items-center justify-center px-6 py-6 text-center">
+          {/* The bar of every page, without a way out. */}
+          <div aria-hidden="true" className="h-14 shrink-0 border-b border-border bg-panel" />
+          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex min-h-full max-w-[988px] flex-col items-center justify-center px-6 py-4 text-center lg:py-6">
             <DialogPrimitive.Title ref={title} tabIndex={-1} className="text-[34px] font-semibold leading-[1.12] tracking-[-0.032em] outline-none lg:text-[46px] lg:leading-[1.12]">{heading}</DialogPrimitive.Title>
             <DialogPrimitive.Description className="mt-1.5 text-balance text-[15px] leading-snug text-muted-foreground lg:mt-3 lg:text-[17px]">{sub}</DialogPrimitive.Description>
 
@@ -316,7 +316,7 @@ export function RecoveryKeyDialog({
                   className="mt-7 w-full max-w-[600px] border-t border-border text-left"
                   things={[{
                     key: 'file', name: recoveryKeySavedTo.replace(/^.*[\\/]/, ''),
-                    picture: <span className="tone-save flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-tone/25"><FileText className="h-[18px] w-[18px]" aria-hidden="true" /></span>,
+                    picture: <span className="tone-save flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-tone/25"><File className="h-[18px] w-[18px]" aria-hidden="true" /></span>,
                     says: noKey === 'damaged' ? 'Damaged' : noKey === 'gone' ? 'Not there any more' : 'In Endstate’s own folder on this computer. Keep this file until you have your key',
                     warns: isLost,
                     act: noKey !== 'gone' && <WorkingButton working={false} onClick={showFile}>Show the file</WorkingButton>,
@@ -335,13 +335,13 @@ export function RecoveryKeyDialog({
             {words.length === TOTAL_WORDS && (
               <dl
                 data-testid="recovery-key-grid"
-                className="mt-[22px] grid w-full select-text grid-cols-4 gap-x-3 gap-y-2 rounded-2xl border border-foreground/[0.14] bg-panel px-[18px] py-4 text-left text-[15px]"
+                className="mt-4 grid w-full max-w-[720px] select-text grid-cols-4 gap-x-4 rounded-[18px] border border-foreground/[0.18] bg-panel px-4 py-3 text-left text-[14px] lg:mt-[26px] lg:gap-x-[30px] lg:gap-y-0.5 lg:px-[26px] lg:py-5 lg:text-[16px] lg:leading-[18px]"
                 aria-label="Your 24-word recovery key"
               >
                 {words.map((word, idx) => (
-                  <div key={idx} className="flex items-baseline gap-2">
-                    <dt className="w-5 text-right text-[13px] tabular-nums text-muted-foreground">{idx + 1}</dt>
-                    <dd className="font-medium">{word}</dd>
+                  <div key={idx} className="flex items-baseline gap-3 py-[7px]">
+                    <dt className="w-[22px] text-right tabular-nums text-muted-foreground">{idx + 1}</dt>
+                    <dd className="font-semibold">{word}</dd>
                   </div>
                 ))}
               </dl>
@@ -357,8 +357,9 @@ export function RecoveryKeyDialog({
               <GoButton type="button" onClick={handleContinue} disabled={!canContinue} aria-busy={continuing || undefined} className="mt-4 bg-foreground text-background hover:bg-foreground/90" data-testid="recovery-key-continue">
                 I have kept my recovery key
               </GoButton>
-              <p className="mt-3 text-[13.5px] text-muted-foreground" data-testid="saves-progress">{savesUsed} of {REQUIRED_SAVES} ways used. Keep it in two places. Endstate cannot get the words back for you</p>
+              <p role="status" className="mt-3 text-[13.5px] text-muted-foreground" data-testid="saves-progress">{savesUsed} of {REQUIRED_SAVES} ways used. Keep it in two places. Endstate cannot get the words back for you</p>
             </>}
+          </div>
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
@@ -372,7 +373,7 @@ function SaveMethodButton({ label, saved, busy = false, onClick, disabled }: { l
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="h-11 gap-2 px-5 text-[15px] lg:h-11"
+      className="gap-2 px-5 text-[15px] lg:px-[26px] lg:text-[16px]"
       data-testid={`save-method-${label.replace(/\s+/g, '-').toLowerCase()}`}
       data-saved={saved ? 'true' : 'false'}
       aria-busy={busy || undefined}
