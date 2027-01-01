@@ -134,7 +134,7 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
   /** The undo removed apps, will remove some, or can do more to them than it names. */
   const touchesApps = appsTried || leaves.length > 0 || !!data?.toNative || !!data?.failedRefs?.length || appsHeld;
   /** Homebrew does not say before which apps need it. */
-  const asksPassword = isMac && canConfirm && leaves.some(({ key }) => [undefined, 'brew'].includes(runEntries?.find(({ ref }) => ref === key)?.driver ?? undefined));
+  const homebrewMayAsk = isMac && canConfirm && leaves.some(({ key }) => [undefined, 'brew'].includes(runEntries?.find(({ ref }) => ref === key)?.driver ?? undefined));
   const why = new Map(result.facts.flatMap(({ app, notes }) => (app ? [[app, notes?.join('. ')]] : [])));
   const stay = shown([...why.keys()].map((ref) => ({ ref }))).map((app): UndoApp => ({ ...app, stays: true }));
   // Each app keeps its place from the page before.
@@ -251,7 +251,7 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
           {canConfirm && !touchesApps && <UndoLine text="Your apps" note="Stay on this computer" />}
           {canConfirm && leaves.length > 0 && <UndoLine text="Your other apps" note="Stay on this computer" />}
           {leavesDocuments && <UndoLine text="Your documents and photos" note="Not touched" />}
-          {asksPassword && <MacPassword isBare says="Endstate does not see it. Without it, parts of an app can stay, and the app may not open any more" />}
+          {homebrewMayAsk && <MacPassword isBare says="Endstate does not see it. Without it, parts of an app can stay, and the app may not open any more" />}
           <UndoFacts facts={result.facts} />
           <LeftRows
             className="!py-0 empty:hidden [&>li:last-child]:border-b-0"
