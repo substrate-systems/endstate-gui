@@ -13,7 +13,7 @@
  * (load-bearing per contract §1).
  */
 
-import { FormEvent, useLayoutEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { backupSignup, backupClaim, BackupCommandError } from '@/lib/backup-bridge';
 import type { BackupSignupData } from '@/types';
@@ -23,7 +23,6 @@ import { friendlyAuthError, type FriendlyAuthError } from './auth-errors';
 import { Field, FORM, OtherWay, Problem, QuietWay, SubmitButton } from './form-parts';
 import type { AuthTab } from './use-auth-state';
 import { joinLocalPath } from '@/lib/local-path';
-import { holdPage } from '@/lib/page-hold';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CLAIM_CODE_REGEX = /^[A-Za-z0-9_-]{43}$/;
@@ -33,6 +32,8 @@ const MIN_PASSPHRASE_LENGTH = 12;
 export interface SignUpFormProps {
   settings: AppSettings;
   onSignedUp: (data: BackupSignupData) => void;
+  /** True at the press that makes the account, and false when none was made. After a success `onSignedUp` says so. */
+  onMaking?: (making: boolean) => void;
   onSwitchTab: (tab: AuthTab) => void;
   initialClaimMode?: boolean;
   initialClaimToken?: string;
@@ -69,6 +70,7 @@ async function buildRecoveryTempPath(): Promise<string> {
 export function SignUpForm({
   settings,
   onSignedUp,
+  onMaking,
   onSwitchTab,
   initialClaimMode = false,
   initialClaimToken = '',
@@ -85,8 +87,6 @@ export function SignUpForm({
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<FriendlyAuthError | null>(null);
-  // The account comes with a recovery key, and only the page after this one shows it.
-  useLayoutEffect(() => (busy ? holdPage() : undefined), [busy]);
 
   const claimMode = controlledClaimMode ?? localClaimMode;
   const effectiveClaimCode = controlledClaimToken ?? claimCode;
@@ -121,6 +121,7 @@ export function SignUpForm({
     if (!canSubmit) return;
     setBusy(true);
     setAuthError(null);
+    onMaking?.(true);
     try {
       const saveRecoveryTo = await buildRecoveryTempPath();
       const data = claimMode
@@ -136,6 +137,7 @@ export function SignUpForm({
           });
       onSignedUp(data);
     } catch (err) {
+      onMaking?.(false);
       if (err instanceof BackupCommandError) {
         setAuthError(friendlyAuthError(err));
       } else {
@@ -169,8 +171,8 @@ export function SignUpForm({
         </Problem>
       )}
       <SubmitButton working={busy} disabled={!canSubmit}>{claimMode ? 'Finish your account' : 'Make an account'}</SubmitButton>
-      <OtherWay onClick={() => onSwitchTab('sign-in')}>I have an account</OtherWay>
-      <QuietWay onClick={() => toggleClaimMode(!claimMode)}>{claimMode ? 'I have no purchase code' : 'I have a purchase code'}</QuietWay>
+      <OtherWay disabled={busy} onClick={() => onSwitchTab('sign-in')}>I have an account</OtherWay>
+      <QuietWay disabled={busy} onClick={() => toggleClaimMode(!claimMode)}>{claimMode ? 'I have no purchase code' : 'I have a purchase code'}</QuietWay>
     </form>
   );
 }

@@ -755,6 +755,7 @@ function AppContent() {
   const historyFrom = useRef<PageType>('manage');
   const keepsHistory = engineHasCommand(state.capabilities?.data, 'saves');
   const showHistory = (open: boolean) => {
+    if (isPageHeld()) return;
     if (open) historyFrom.current = currentPage;
     setHistoryOpen(open);
     setCurrentPage(open ? 'manage' : historyFrom.current);
@@ -794,7 +795,7 @@ function AppContent() {
   };
   const [openSetup, setOpenSetup] = useState<OpenWork | null>(null);
   const handleBack = () => {
-    if (blockProfileImportNavigation()) return;
+    if (isPageHeld() || blockProfileImportNavigation()) return;
     setCurrentPage(wayBack[wayBack.length - 1] ?? 'landing');
     setWayBack((way) => way.slice(0, -1));
   };
@@ -3685,7 +3686,7 @@ function AppContent() {
             </div>
           );
         }
-        return backupSessionView === 'checking' ? sessionCheckPage() : signInPage();
+        return backupSessionView === 'checking' && !authRecoveryPending ? sessionCheckPage() : signInPage();
 
       case 'backup':
         if (!hostedBackupSupported) {
