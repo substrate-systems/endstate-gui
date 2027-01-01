@@ -68,11 +68,14 @@ import { useSecondTry } from '../setup/use-second-try';
 import { isLeftByRun, noAnswer, REMOVE_APPS } from '../setup/way-back';
 import { iconOf, rememberIcons } from '@/lib/known-apps';
 import { UNDO_LABEL } from '@/lib/undo-copy';
+import type { useLockedOpening } from '@/lib/use-locked-save';
 import { AboutSave } from '../setup/about-save';
+import { CopyLeft, type CopyActions } from '../setup/copy-left';
 import { isFinished, SetupProgress, type RunState } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
-import { SetupStart, type CloudSaves } from '../setup/setup-start';
+import { SetupStart, type CloudSaves, type SetupStartProps } from '../setup/setup-start';
+import { SetupUnlock } from '../setup/setup-unlock';
 import { isLongName, SettingsGoBack, UndoButton, UndoLine, UndoPage, UndoQuestion } from '../setup/setup-undo';
 import { SetupWalk } from '../setup/setup-walk';
 import { besideRun, lookingWork, runWork, stoppedWork } from '../setup/setup-work';
@@ -245,6 +248,15 @@ export interface SetupFlowProps {
   /** The save to open at once, which the history asked for. */
   saveToOpen?: DiscoveredProfile | null;
   onSaveOpened?: () => void;
+  /** The file with a password that the person opens now. */
+  unlocking?: Omit<ReturnType<typeof useLockedOpening>, 'ask'>;
+  /** Asks for the password of this file, or leaves the question. */
+  onUnlock?: (path: string | null) => void;
+  tooOld?: SetupStartProps['tooOld'];
+  /** For the readable copy of a save with a password. */
+  copies?: CopyActions & { /** The copy that this save is in. */ folderOf: (path: string) => string | undefined };
+  /** The person removed this opened save. True when the app asks for its password once more. */
+  onSaveGone?: (path: string) => boolean;
   /** The person goes on without this save. */
   onSaveLeft?: (path: string) => void;
   onPendingUndoConsumed?: () => void;
@@ -368,6 +380,11 @@ export function SetupFlow({
   saveToOpen,
   onSaveOpened,
   onSaveLeft,
+  unlocking,
+  onUnlock,
+  tooOld,
+  copies,
+  onSaveGone,
   onPendingUndoConsumed,
   resetKey,
   onFlowReset,
@@ -576,6 +593,7 @@ export function SetupFlow({
   const lookWith = async <R,>(
     profile: DiscoveredProfile, again: string, task: (ask: Ask<PreviewResult>) => Promise<R>, matches?: DestinationChoices,
   ): Promise<R | null> => {
+    if (onSaveGone?.(profile.path)) return null;
     const { isActive, turn, ends } = startLook();
     if (finished && !finished.dryRun) setBehind({ look, choices, result: finished, setupAnswer });
     try {
@@ -619,6 +637,7 @@ export function SetupFlow({
   };
 
   const handleSelectProfile = (profile: DiscoveredProfile) => {
+    if (profile.locked && onUnlock) return onUnlock(profile.path);
     if (profile.path === recentlyImportedProfile?.path) onRecentlyImportedConsumed?.();
     forget();
     setLanded(null);
@@ -1026,7 +1045,7 @@ export function SetupFlow({
   // After an undo, "Done" is the way on.
   const back = isWorking || (isUndo && (isCardOver || (phase === 'undo-done' && !!undo?.result?.changed && undo.result.settings !== 'open'))) ? undefined
     : leaveTopic ? leaveTopic
-    : phase === 'browse' && !coming ? onBack
+    : phase === 'browse' && !coming ? (unlocking?.file ? () => onUnlock?.(null) : onBack)
       : isBoard && step !== 'board' ? () => takePicks(picks)
         // What a run did stays open, and the first screen leads back to it.
         : isUndo ? () => void goOn() : onPark && ((phase === 'apply-done' && !covers) || (phase === 'error' && stop?.isRun)) ? onPark
@@ -1051,6 +1070,19 @@ export function SetupFlow({
     }
     const profile = of;
     const { path, displayName, name } = profile;
+    if (profile.locked) {
+      return (
+        <AboutSave
+          name={names.get(path) ?? plainName(displayName, name)}
+          path={path}
+          lockedFrom={profile.modified === undefined ? null : new Date(profile.modified).toISOString()}
+          anchor={() => button}
+          open
+          onClose={() => setAboutOf(null)}
+          actions={[{ id: 'delete', label: 'Delete it', onPress: () => onDeleteProfile(path, displayName || name) }]}
+        />
+      );
+    }
     const online = cloudStorageKnown ? cloudBackupIndex?.get(profileKeyFor(profile)) : undefined;
     const canCopy = hostedBackupSignedIn && cloudStorageKnown && !online && !!onPushProfileToCloud && (hostedBackupProviderKind === 'self-hosted' || hostedBackupSubscriptionStatus === 'active');
     return (
@@ -1071,6 +1103,12 @@ export function SetupFlow({
       />
     );
   };
+
+  // It opens in the next moment, so the list of saves does not flash up before it.
+  const isOpeningCopy = !interactionBlocked && !!copies?.folderOf((saveToOpen ?? arrived)?.path ?? '');
+  // A page that ran nothing for real has no copy that stays, and then this shows nothing.
+  const copyFolder = selectedProfile && copies?.folderOf(selectedProfile.path);
+  const copy = copies && copyFolder && <CopyLeft key={copyFolder} folder={copyFolder} {...copies} />;
 
   const board = () => {
     if (phase === 'applying') {
@@ -1111,6 +1149,7 @@ export function SetupFlow({
             onUndo: canUndo ? { label: UNDO_LABEL, onPress: () => void handleStartUndo() } : undefined,
             onOpenLink: (link) => void openExternal(link),
             onTopic,
+            copy,
           }}
         />
       );
@@ -1218,8 +1257,21 @@ export function SetupFlow({
       <p role="status" aria-live="polite" className="sr-only">{phase === 'previewing' ? 'Endstate looks at this computer' : phase === 'preview-done' && step === 'board' ? 'The setup is ready to look at' : ''}</p>
 
       {coming && <SetupProgress title={`Getting ${quotedName(coming)}`} text="It comes to this computer first. This can take a few minutes." />}
-      {phase === 'browse' && !coming && (
+      {phase === 'browse' && !coming && unlocking?.file && (
+        <SetupUnlock
+          key={unlocking.file.path}
+          file={unlocking.file}
+          work={unlocking.work}
+          onOpen={(password) => void unlocking.open(password)}
+          onLeave={() => onUnlock?.(null)}
+          onBrowse={onBrowse}
+          onShowFile={onShowFile}
+          hasCloud={hostedBackupSupported && hostedBackupProviderKind === 'endstate-cloud'}
+        />
+      )}
+      {phase === 'browse' && !coming && !unlocking?.file && !isOpeningCopy && (
         <SetupStart
+          tooOld={tooOld}
           profiles={profiles}
           recentlyImportedProfile={recentlyImportedProfile}
           folder={folder}
@@ -1293,6 +1345,7 @@ export function SetupFlow({
           canRemoveApps={!!onRollbackRun}
           onDone={() => { handleBackToProfiles(); onBack(); }}
           onLater={onPark}
+          copy={copy}
         />
       )}
 

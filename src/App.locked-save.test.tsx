@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react';
 import type { SaveFlow as RealSaveFlow, SetupFlow as RealSetupFlow } from './components/app/intent';
 import { capabilitiesOf } from './test/fake-setup-engine';
 import { engine, installSetup, removeSetup } from './test/setup-app';
-import { renderWithProviders, screen, waitFor } from './test/test-utils';
+import { renderWithProviders, waitFor } from './test/test-utils';
 
 const pages = vi.hoisted(() => ({ save: null as unknown, setup: null as unknown, drop: null as null | ((event: unknown) => void) }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
@@ -13,7 +13,7 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({ onDragDropEvent: vi.fn(async (listener: (event: unknown) => void) => { pages.drop = listener; return vi.fn(); }) }),
 }));
 vi.mock('./lib/engine-exec', async () => (await import('./test/setup-app')).mockEngineExec());
-// The screens for a password come later, so the tests call what such a screen calls.
+// The tests call what the screens call.
 vi.mock('./components/app/intent', async (load) => ({
   ...(await load<object>()),
   SaveFlow: (props: unknown) => { pages.save = props; return null; },
@@ -108,7 +108,7 @@ describe('App: a file with a password that comes in', () => {
   it('stays where it is, whatever its name, and is not refused as another kind of file', async () => {
     await openApp({}, ['/mail/photo.jpg']);
     await drop('/mail/photo.jpg', '/mail/letter.txt');
-    expect(await screen.findByText(/photo\.jpg.* has a password/)).toBeVisible();
+    expect(setupPage().unlocking!.file).toEqual({ path: '/mail/photo.jpg', name: 'photo.jpg' });
     expect(sentTo('stage_save_file')).toEqual([]);
     expect(sentTo('import_profile')).toEqual([]);
   });
@@ -116,8 +116,63 @@ describe('App: a file with a password that comes in', () => {
   it('asks for an update when the engine cannot open it', async () => {
     await openApp({ capabilities: capabilitiesOf() }, ['/mail/work.endstate']);
     await drop('/mail/work.endstate');
-    expect(await screen.findByText(/work\.endstate.*Update Endstate\./)).toBeVisible();
+    expect(setupPage().tooOld).toMatchObject({ text: 'This save is locked, and this Endstate is too old to open it', act: { label: 'Update Endstate' } });
+    expect(setupPage().unlocking!.file).toBeNull();
     expect(sentTo('stage_save_file')).toEqual([]);
+  });
+
+  const unlocking = () => setupPage().unlocking!;
+  const openWith = (password: string) => act(async () => { await unlocking().open(password); });
+  const WRONG = { code: 'SAVE_PASSWORD_WRONG', message: 'Said.' };
+
+  it('tells a wrong password from a damaged file, and writes the password nowhere', async () => {
+    const said = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level));
+    let error: unknown = WRONG;
+    await openApp({ fail: (command) => (command === 'unlock' ? error as never : null) }, ['/mail/work.endstate']);
+    await drop('/mail/work.endstate');
+    await openWith(PASSWORD);
+    expect(unlocking().work).toMatchObject({ phase: 'failed', failure: { kind: 'wrong-password' } });
+    error = { code: 'MANIFEST_PARSE_ERROR', message: 'Said.', detail: { reason: 'damaged' } };
+    await openWith(PASSWORD);
+    expect(unlocking().work).toMatchObject({ phase: 'failed', failure: { kind: 'damaged' } });
+    expect(JSON.stringify([unlocking().work, { ...localStorage }, host().mock.calls, asked(), window.location.href, said.map((spy) => spy.mock.calls.map((call) => call.map(String)))])).not.toContain('quiet lamps');
+  });
+
+  it('forgets the question when the person leaves the setup', async () => {
+    await openApp({ fail: (command) => (command === 'unlock' ? WRONG : null) }, ['/mail/work.endstate']);
+    await drop('/mail/work.endstate');
+    await openWith(PASSWORD);
+    act(() => setupPage().onBack());
+    await waitFor(() => expect(unlocking()).toMatchObject({ file: null, work: { phase: 'asks' } }));
+  });
+
+  it('removes an opened save without a word when the person goes to the first screen before a setup', async () => {
+    await openApp({}, ['/mail/work.endstate']);
+    await drop('/mail/work.endstate');
+    await openWith(PASSWORD);
+    expect(unlocking().file).toBeNull();
+    act(() => setupPage().onPark!());
+    await waitFor(() => expect(sentTo('remove_opened_save_folder')).toEqual([{ folder: OPENED, afterSetup: false }]));
+  });
+
+  it('is marked in the list before the list is there, and asks for its password', async () => {
+    const PATH = '/test/profiles/work (locked).endstate';
+    await openApp({ files: [PATH] }, [PATH]);
+    await waitFor(() => expect(setupPage().profiles).toEqual([expect.objectContaining({ path: PATH, locked: true })]));
+    await act(async () => { setupPage().onUnlock!(PATH); await Promise.resolve(); });
+    await waitFor(() => expect(unlocking().file?.path).toBe(PATH));
+  });
+
+  it('asks for the password once more when the person removed the copy and goes on', async () => {
+    await openApp();
+    const profile = await openLockedSave(loadSettings(), '/mail/work (locked).endstate', PASSWORD);
+    expect(setupPage().onSaveGone!(profile.path)).toBe(false);
+    await act(async () => { await setupPage().onApply!(profile, { manifestHash: 'hash', everyApp: true } as never).catch(() => undefined); });
+    await act(async () => { await setupPage().copies!.onRemove(OPENED); });
+    expect(sentTo('remove_opened_save_folder')).toEqual([{ folder: OPENED, afterSetup: true }]);
+    expect(setupPage().copies!.folderOf(profile.path)).toBe(OPENED);
+    act(() => { expect(setupPage().onSaveGone!(profile.path)).toBe(true); });
+    await waitFor(() => expect(unlocking().file?.path).toBe('/mail/work (locked).endstate'));
   });
 
   it('writes the logs of an opened save into its folder, and marks that before a setup', async () => {

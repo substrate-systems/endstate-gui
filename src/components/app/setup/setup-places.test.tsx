@@ -56,3 +56,11 @@ it('says that it still looks, and not that a place is empty', () => {
   expect(screen.queryByText('Nothing here yet')).toBeNull();
   expect(screen.getByText('Looking')).toBeVisible();
 });
+
+it('says that this Endstate is too old for a save with a password, and leads to the update', async () => {
+  const onPress = vi.fn();
+  render(<SetupPlaces places={[place()]} tooOld={{ text: 'This save is locked, and this Endstate is too old to open it', act: { label: 'Update Endstate', onPress } }} />);
+  expect(screen.getByRole('alert')).toHaveTextContent(/^This save is locked, and this Endstate is too old to open it/);
+  await userEvent.click(screen.getByRole('button', { name: 'Update Endstate' }));
+  expect(onPress).toHaveBeenCalledTimes(1);
+});

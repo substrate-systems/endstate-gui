@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { ChevronRight, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Lock, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { FactButton } from '../board/fact-line';
+import { FactButton, FactLine } from '../board/fact-line';
 import { Mini, type MiniItem } from '../board/mini';
 import { StepHeading } from '../board/parts';
 import { Column } from '../board/room';
@@ -24,6 +24,8 @@ export interface PlaceSave {
   apps?: readonly MiniItem[] | null;
   /** What it holds and when it was saved. */
   detail?: ReactNode;
+  /** It has a password, so nobody knows its apps before it is open. */
+  isLocked?: boolean;
   /** Absent when the person cannot open it now, and `detail` says why. */
   onOpen?: () => void;
   /** Opens what the save is, and what a person can do with the file. It gets its own button, for the card to stand beside. */
@@ -59,8 +61,9 @@ function Save({ save }: { save: PlaceSave }) {
   const { apps, action } = save;
   const text = (
     <>
-      {(apps === null || !!apps?.length) && (
+      {(save.isLocked || apps === null || !!apps?.length) && (
         <span className="hidden shrink-0 items-center justify-center lg:flex" style={PICTURE}>
+          {save.isLocked && <Lock className="h-[22px] w-[22px] text-foreground/75" aria-hidden="true" />}
           {apps && <Mini items={apps} {...PICTURE} largest={13} className="motion-safe:animate-fade-in" />}
         </span>
       )}
@@ -115,10 +118,12 @@ function Place({ place }: { place: SetupPlace }) {
   );
 }
 
-interface SetupPlacesProps {
+export interface SetupPlacesProps {
   places: SetupPlace[];
   /** Why Endstate did not take the files that the person just gave it, a sentence for each. */
   refused?: readonly string[];
+  /** Why this Endstate cannot open a save with a password, and what helps. */
+  tooOld?: { text: string; act?: { label: string; onPress: () => void } } | null;
   /** What to say of the files that were just added, a text for each. */
   added?: readonly string[];
   /** Opens another file, beside why the last one was not taken. */
@@ -127,12 +132,12 @@ interface SetupPlacesProps {
 }
 
 /** Where a setup can come from. Only places that this version can read from are here. */
-export function SetupPlaces({ places, refused = [], added = [], again, children }: SetupPlacesProps) {
+export function SetupPlaces({ places, refused = [], tooOld, added = [], again, children }: SetupPlacesProps) {
   return (
     <Column>
       <StepHeading
         step="places"
-        sub={refused.length + added.length === 0 ? 'Endstate looks in these places by itself' : <>
+        sub={tooOld ? <span role="alert"><FactLine warns text={tooOld.text.replace(/\.$/, '')} act={tooOld.act} /></span> : refused.length + added.length === 0 ? 'Endstate looks in these places by itself' : <>
           {added.length > 0 && (
             <span role="status" data-testid="setup-file-added" className="block [overflow-wrap:anywhere]">
               {added.map((text) => <span key={text} className="block">{text.replace(/\.$/, '')}</span>)}

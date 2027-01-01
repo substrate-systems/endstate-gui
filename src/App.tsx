@@ -39,7 +39,7 @@ import { HOME_MANAGER_CONFIGURATION, settleHomeManager } from './lib/home-manage
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsCommandFlag, manifestEntriesWord, saveBlock, undoPreviewBlock } from './lib/apply-capabilities';
 import { canLock, failureOf, isLockedFile, lockedAmong, LockedSaveFailed, lockSave } from './lib/locked-save';
-import { cleanOpenedSaves, keepForSetup, leaveOpenedSave, openedFolderOf, whileOpenedSaveRuns } from './lib/opened-saves';
+import { cleanOpenedSaves, folderOfCopy, keepForSetup, leaveOpenedSave, leaveUnstarted, lockedFileOf, lockedFileOfRemoved, openedFolderOf, removeReadableCopy, useReadableCopies, whileOpenedSaveRuns } from './lib/opened-saves';
 import { useLockedOpening } from './lib/use-locked-save';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
 import { joinLocalPath } from './lib/local-path';
@@ -168,7 +168,7 @@ import { useBackupNameIndex } from './components/app/backup/use-backup-name-inde
 import { profileKeyFor } from './lib/profile-key';
 import { cutOffNotice } from './lib/setup-history-words';
 import { isSetupSeen, noteSetupSeen } from './lib/cut-off';
-import { canOpenAgain, noteUndone, readCutOff, readSetups, setupRecord, SetupHistoryContext, withApps, type SetupDone, type SetupHistory } from './lib/setups-done';
+import { canOpenAgain, keepSetupsOf, loadSetupRuns, noteUndone, readCutOff, readSetups, setupRecord, mayUseHomeManager, SetupHistoryContext, withApps, type SetupDone, type SetupHistory } from './lib/setups-done';
 import type { SetupUndo } from './lib/undo-result';
 import { joinAppActions, joinAppEvents, rowFinder, warningsApart } from './lib/join-apps';
 import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
@@ -789,10 +789,12 @@ function AppContent() {
   runsFolderNow.current = runsFolder;
   const readDoneSetups = useCallback(async () => {
     await noting.current;
+    const isThere = async (path?: string) => !!path && await invoke<boolean>('check_file_exists', { path }).catch(() => false);
     const setups = await readSetups(await runsFolderNow.current());
     return Promise.all(setups.map(async (setup) => (canOpenAgain(setup)
-      ? { ...setup, saveIsThere: !!setup.profilePath && await invoke<boolean>('check_file_exists', { path: setup.profilePath }).catch(() => false) } : setup)));
+      ? { ...setup, saveIsThere: await isThere(setup.profilePath) || await isThere(setup.lockedPath) } : setup)));
   }, []);
+  const readableCopiesNow = useReadableCopies();
   /** A setup whose end nobody saw, for the start page. */
   const [cutOffSetup, setCutOffSetup] = useState<SetupDone | null>(null);
   useEffect(() => {
@@ -803,7 +805,7 @@ function AppContent() {
       (err) => console.error('[setups]', err),
     );
     return () => { wanted = false; };
-  }, [currentPage, isAtWork]);
+  }, [currentPage, isAtWork, readableCopiesNow]);
   const setupHistory: SetupHistory = {
     read: readDoneSetups,
     canRemoveApps: isUnixHost(hostOs),
@@ -821,7 +823,7 @@ function AppContent() {
       if (blockProfileImportNavigation()) return;
       setHistoryOpen(false);
       profileImportDependencies.openSetup();
-      if (setup.saveIsThere) void openSaveAt(setup.profilePath!);
+      if (setup.saveIsThere) void openSaveAt(setup.profilePath!).then((isOpen) => { if (!isOpen && setup.lockedPath) void askForPassword(setup.lockedPath); });
     },
   };
   /** The save that the history asked for. The setup opens it once. */
@@ -856,6 +858,9 @@ function AppContent() {
   const reportedDiscoveryIssueRef = useRef('');
   const loadDiscoveredProfiles = async (directory: string, isCurrent: () => boolean = startProfileLoad()) => {
     const discovery = await discoverProfiles(directory);
+    // Only the first line of each file, so that a row with a password never looks like another one.
+    const locked = new Set(await lockedAmong(discovery.saves.map(({ path }) => path)));
+    if (locked.size > 0) discovery.profiles = discovery.profiles.map((row) => (locked.has(row.path) ? { ...row, locked: true, problem: undefined } : row));
     if (!isCurrent()) return discovery.profiles;
     // The rows are there at once. What the engine says about a save file comes to its row later.
     setProfiles(discovery.profiles);
@@ -881,6 +886,7 @@ function AppContent() {
     const found = profiles.find((profile) => profilePathKey(profile.path) === profilePathKey(path))
       ?? findImportedProfile((await discoverProfiles(path.replace(/[\\/][^\\/]*$/, '')).catch(() => ({ profiles: [] }))).profiles, path);
     if (found) setSaveToOpen(found);
+    return !!found;
   };
 
   const refreshProfiles = async (): Promise<DiscoveredProfile[]> => {
@@ -1002,6 +1008,9 @@ function AppContent() {
     }
   };
 
+  /** Set when this Endstate cannot open a file with a password. */
+  const [tooOld, setTooOld] = useState<string | null>(null);
+  const passwordTurn = useRef(0);
   /** Says it on the page where the person opens files. False when another page is there. */
   const sayOnPage = (set: typeof setRefusedFiles, text: string) => {
     if (!saysRefused.current || currentPageRef.current !== 'setup') return false;
@@ -1014,21 +1023,41 @@ function AppContent() {
   const sayAdded = (text: string, duration?: number) => { if (!sayOnPage(setAddedFiles, text)) showToast(text, 'success', { duration }); };
   const onSaysRefused = useCallback((says: boolean) => {
     saysRefused.current = says;
-    if (!says) forgetFiles();
+    if (!says) { forgetFiles(); setTooOld(null); }
   }, [forgetFiles]);
 
-  // Its screen reads `file` and `work`, and calls `open` and `ask(null)`.
   const lockedOpening = useLockedOpening(settings, setSaveToOpen);
 
+  /** The question for the password of a file, or why this engine cannot open it. Null leaves the question. */
+  const askForPassword = async (path: string | null) => {
+    const turn = ++passwordTurn.current;
+    setTooOld(null);
+    const block = path === null ? null : (await saveFiles()).lockBlock;
+    if (turn !== passwordTurn.current) return;
+    if (block) setTooOld(block);
+    lockedOpening.ask(block ? null : path);
+  };
+  const { ask: askForLocked } = lockedOpening;
+  // The password is forgotten when the person leaves, and an opened save that no setup used goes.
+  useEffect(() => {
+    if (currentPage !== 'setup') { passwordTurn.current += 1; askForLocked(null); setTooOld(null); }
+    if (currentPage === 'landing' && leaveUnstarted()) setSetupFlowResetKey((key) => key + 1);
+  }, [currentPage, askForLocked]);
+  /** The readable copies of saves with a password, for the result of a setup and for the settings. */
+  const copyActions = {
+    onRemove: async (folder: string) => {
+      await runsFolder().then((own) => keepSetupsOf(folder, own)).catch((err) => console.error('[setups] The setups of a removed save are not kept:', err));
+      await removeReadableCopy(folder);
+    },
+    isNeeded: async (folder: string) => isUnixHost(hostOs) && mayUseHomeManager(folder),
+    onShowFile: isTauriRuntime() ? (folder: string) => void openFolder(folder) : undefined,
+  };
+
   /** A file with a password is opened where it lies. Nothing of it comes into the folder of the saves. */
-  const takeLockedFile = (source: ImportSource, block: string | null) => {
-    const name = quotedName(importedFileName(source));
-    if (block) return refuseFile(`${name}: ${block}`);
+  const takeLockedFile = async (source: ImportSource) => {
     // A browser gives no path, and the engine needs one.
-    if (!('path' in source)) return refuseFile(`${name} has a password. Open it in the Endstate desktop app.`);
-    lockedOpening.ask(source.path);
-    // No screen asks for the password yet. This line goes when one does.
-    refuseFile(`${name} has a password. This version of Endstate cannot ask for it yet.`);
+    if (!('path' in source)) return refuseFile(`${quotedName(importedFileName(source))} has a password. Open it in the Endstate desktop app.`);
+    await askForPassword(source.path);
   };
 
   /**
@@ -1037,6 +1066,7 @@ function AppContent() {
    */
   const importSources = async (sources: ImportSource[]) => {
     forgetFiles();
+    void askForPassword(null);
     // Resolve profiles directory on-demand if startup init hasn't completed yet
     const dir = (await loadProfilesDirectory()) || '';
     if (dir) setProfilesDirectory(dir);
@@ -1050,7 +1080,7 @@ function AppContent() {
     for (const source of sources) {
       try {
         if ('path' in source ? withPassword.has(source.path) : await isLockedFile(source.file)) {
-          takeLockedFile(source, (await saveFiles()).lockBlock);
+          await takeLockedFile(source);
           continue;
         }
         // A save that lies in the folder already is in the list. It is shown there, and not added once more.
@@ -2585,7 +2615,7 @@ function AppContent() {
       runId, stateRunId: toldRunId, command: 'apply', mode: 'apply', timestamp: new Date().toISOString(), profileName, profilePath,
       outcome: 'unknown', dryRun: false, unfinished: true,
       // The engine takes settings back that it could not finish, so nothing here says that they came. Without the switch for them, none did.
-      ...setupRecord({ rows: [...installedSoFar.values()], events: appEventList, modules: restoreOptions.restoreModulesAvailable }), restored: applyArgs.includes('--enable-restore') ? undefined : false, settingsOf: [],
+      ...setupRecord({ rows: [...installedSoFar.values()], events: appEventList, modules: restoreOptions.restoreModulesAvailable }), restored: applyArgs.includes('--enable-restore') ? undefined : false, settingsOf: [], lockedPath: lockedFileOf(profilePath),
     }));
 
     // Build apply command args with optional restore flags
@@ -2899,6 +2929,7 @@ function AppContent() {
         stateRunId: envelopeData?.stateRunId ?? (onlyEvents ? toldRunId : undefined),
         dryRun,
         unfinished: hasStopped || outcomeUnknown || undefined,
+        lockedPath: lockedFileOf(profilePath),
         ...record,
       });
     }
@@ -3587,13 +3618,24 @@ function AppContent() {
                   setIsRunning(false);
                 }
               } : undefined}
-              onListSavedSetups={async () => (profilesDirectory ? await loadRunSummaries(profilesDirectory) : { runs: [] }).runs
+              onListSavedSetups={async () => (profilesDirectory ? await loadSetupRuns(profilesDirectory) : [])
                 .filter(({ summary }) => summary.mode === 'apply')
                 .map(({ summary: { stateRunId, profileName, timestamp } }) => ({ runId: stateRunId, profileName, timestamp }))}
               onUndoComplete={(result) => showToast(result.title, ['Back to how it was', 'The settings are back'].includes(result.title) ? 'success' : 'info')}
               saveToOpen={saveToOpen}
               onSaveOpened={() => setSaveToOpen(null)}
               onSaveLeft={(path) => void leaveOpenedSave(path)}
+              unlocking={lockedOpening}
+              onUnlock={(path) => void askForPassword(path)}
+              tooOld={tooOld === null ? null : { text: tooOld, act: state.capabilities?.data && settings.engineMode !== 'path' ? { label: 'Update Endstate', onPress: () => void handleNavigate('settings') } : undefined }}
+              copies={{ ...copyActions, folderOf: folderOfCopy }}
+              onSaveGone={(path) => {
+                const locked = lockedFileOfRemoved(path);
+                if (!locked) return false;
+                profileImportDependencies.openSetup();
+                void askForPassword(locked);
+                return true;
+              }}
               pendingUndo={setupPendingUndo}
               onPendingUndoConsumed={() => setSetupPendingUndo(false)}
               onSetupUndone={noteSetupUndone}
@@ -4260,6 +4302,7 @@ function AppContent() {
               onAutoPushToggle: (on) => void handleScheduleAutoPushToggle(on),
             } : null}
             folder={profilesDirectory}
+            copies={copyActions}
             cloud={hostedBackupSupported ? {
               providerKind: backupProviderKind,
               session: backupSessionView,
