@@ -50,7 +50,10 @@ export interface AdditionChoices {
 /** Only these have a tick. */
 export const canInstall = ({ status }: Pick<AdditionRow, 'status'>): boolean => status === 'can_install';
 
-const isTicked = (row: AdditionRow, choices: AdditionChoices | undefined): boolean => ownEntry(choices?.ticks, additionId(row)) ?? true;
+/** Its name goes to a public shop once a run names it, and it can be a private one. So only the person sets this tick. */
+export const asksShop = ({ reason }: Pick<AdditionRow, 'reason'>): boolean => reason === 'shop_not_asked';
+
+const isTicked = (row: AdditionRow, choices: AdditionChoices | undefined): boolean => ownEntry(choices?.ticks, additionId(row)) ?? !asksShop(row);
 
 /** One that has a tick, as the page shows it. */
 export interface OfferedAddition extends AdditionRow {
@@ -65,6 +68,8 @@ export interface AdditionsView {
   chosen: OfferedAddition[];
   /** The switch for all of them. */
   on: boolean;
+  /** Whether the switch has something to turn on. What nobody took yet is not in its reach. */
+  canSwitch: boolean;
   /** What no run installs now, by its reason. */
   rest: AdditionGroup[];
   /** Here already. */
@@ -81,10 +86,11 @@ export function additionsView(rows: readonly AdditionRow[], choices: AdditionCho
   const ticked = offered.filter((row) => row.ticked);
   // With no tick left, the switch has nothing to turn on.
   const on = !choices?.off && ticked.length > 0;
-  return { offered, chosen: on ? ticked : [], on, rest: groupsOf(rows.filter((row) => !canInstall(row))), present: rows.filter(({ status }) => status === 'present') };
+  const canSwitch = offered.some((row) => row.ticked || !asksShop(row));
+  return { offered, chosen: on ? ticked : [], on, canSwitch, rest: groupsOf(rows.filter((row) => !canInstall(row))), present: rows.filter(({ status }) => status === 'present') };
 }
 
-/** The switch for all of them. Turned on with no tick left, it sets every tick again. */
+/** The switch for all of them. Turned on with no tick left, it sets every tick of the start again. */
 export const switchAdditions = (view: AdditionsView, choices: AdditionChoices | undefined, on: boolean): AdditionChoices =>
   ({ off: !on, ticks: on && !view.offered.some(({ ticked }) => ticked) ? {} : choices?.ticks ?? {} });
 
@@ -120,11 +126,11 @@ const BY_REASON: Record<string, Words> = {
   other_source: elsewhere,
   unknown_source: elsewhere,
   no_version: elsewhere,
-  not_confirmed: elsewhere,
+  not_confirmed: { key: 'not-confirmed', says: (rows) => `The public shop does not have ${them(rows)} in the saved version, so ${rows.length === 1 ? 'it' : 'they'} can be something else there. Install ${them(rows)} from where you had ${them(rows)}.` },
   unknown_kind: { key: NOT_KNOWN, says: (rows) => `This version of Endstate does not know ${them(rows)}, so it does not install ${them(rows)}.` },
   not_installed_by_endstate: { key: 'yourself', says: (rows) => `Endstate does not install ${them(rows)}. You install ${them(rows)} yourself.` },
   no_desktop_session: { key: 'desktop', says: () => 'Nobody is signed in to the desktop. Set up again from there.' },
-  shop_no_answer: { key: 'no-answer', says: () => 'The public shop did not answer. Set up again later.' },
+  shop_no_answer: { key: 'no-answer', says: (rows) => `The public shop did not answer, so Endstate did not install ${them(rows)}. Set up again later.` },
   list_unreadable: unreadable,
   not_recorded: { key: 'not-recorded', says: (rows) => `Not installed, because Endstate could not write ${them(rows)} into its history. An undo would have missed ${them(rows)}.`, warns: true },
 };

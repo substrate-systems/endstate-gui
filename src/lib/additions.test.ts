@@ -56,6 +56,41 @@ describe('additionsView', () => {
   });
 });
 
+describe('a tool whose name goes to a public shop', () => {
+  const asks = { reason: 'shop_not_asked' };
+  const rows = [row('vscode:example.one'), row('npm:example-a', asks), row('uv:example-b', asks)];
+
+  it('has no tick at first, and the switch never sets it', () => {
+    const start = additionsView(rows, undefined, everyApp);
+    expect(ids(start.chosen)).toEqual(['vscode:example.one']);
+    expect(start.offered).toHaveLength(3);
+    const none = tickAdditions(start, undefined, ['vscode:example.one'], false);
+    const again = switchAdditions(additionsView(rows, none, everyApp), none, true);
+    expect(ids(additionsView(rows, again, everyApp).chosen)).toEqual(['vscode:example.one']);
+  });
+
+  it('comes once the person takes it, alone or with all others', () => {
+    const only = rows.slice(1);
+    const start = additionsView(only, undefined, everyApp);
+    expect(start).toMatchObject({ on: false, canSwitch: false, chosen: [] });
+    const one = tickAdditions(start, undefined, ['uv:example-b'], true);
+    expect(ids(additionsView(only, one, everyApp).chosen)).toEqual(['uv:example-b']);
+    const all = tickAdditions(start, undefined, ['npm:example-a', 'uv:example-b'], true);
+    expect(additionsView(only, all, everyApp)).toMatchObject({ on: true, canSwitch: true });
+    expect(additionsView(only, all, everyApp).chosen).toHaveLength(2);
+    // Turned off and on again, the person's own ticks are there.
+    const off = switchAdditions(additionsView(only, all, everyApp), all, false);
+    expect(additionsView(only, switchAdditions(additionsView(only, off, everyApp), off, true), everyApp).chosen).toHaveLength(2);
+  });
+
+  it('says after the run why it did not come', () => {
+    const groups = groupsOf([row('npm:example-a', { status: 'by_hand', reason: 'not_confirmed' }), row('uv:example-b', { status: 'by_hand', reason: 'shop_no_answer' })]);
+    expect(groups.map(({ key }) => key)).toEqual(['not-confirmed', 'no-answer']);
+    expect(groups[0].says).toContain('does not have it in the saved version');
+    expect(groups[1].says).toContain('did not answer');
+  });
+});
+
 describe('groupsOf', () => {
   it('has one group for each thing that a person has to know, and a failure first', () => {
     const groups = groupsOf([
@@ -121,6 +156,16 @@ describe('the arguments of a run', () => {
     const choices = choose(look(), { untick: ['editor'] });
     expect(runScope(look().answer, choices).additions).toEqual(['npm:example-a']);
     expect(runScope(look().answer, { ...choices, additions: { ticks: { 'npm:example-a': false } } }).additions).toBeUndefined();
+  });
+
+  it('has no name of a tool that the person did not take, in the run and in a look', () => {
+    const made = look();
+    const asking = { ...made, answer: { ...made.answer, additions: [row('vscode:example.one', { afterApp: 'editor' }), row('npm:example-a', { reason: 'shop_not_asked' }), row('uv:example-c', { reason: 'shop_not_asked' })] } };
+    const choices = choose(asking, {});
+    expect(additionArgs(runScope(asking.answer, choices))).toEqual(['--install-added', 'vscode:example.one']);
+    const taken = runScope(asking.answer, { ...choices, additions: { ticks: { 'uv:example-c': true } } });
+    expect(additionArgs(taken)).toEqual(['--install-added', 'vscode:example.one,uv:example-c']);
+    for (const command of ['apply', 'verify'] as const) expect(scopeArgs(taken, command).join(' ')).not.toContain('example-');
   });
 
   it('asks for an app or settings beside them, because the engine takes no empty list', () => {

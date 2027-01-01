@@ -14,11 +14,13 @@ A look with `--only` says `waiting_for_app` for an editor that the lists leave o
 
 ### Ticks
 
-Only `can_install` has a tick, and it is set. A file that was made for others has no additions, and no answer of the engine says that a save came from somebody else. When the engine says so one day, the start of the ticks is one function.
+Only `can_install` has a tick. It is set at first, but not for a tool with the reason `shop_not_asked`: its name goes to a public shop once a run names it, and it can be a private one. These tools stand in one group of the list, with the “Tick all” that other lists of the app have and one sentence on where the names go. The switch of the page never sets their ticks, because that sentence is not beside it. A file that was made for others has no additions, and no answer of the engine says that a save came from somebody else. When the engine says so one day, the start of the ticks is one function.
 
 ### What the run is asked for
 
-The app names each addition and never says `all`. The option goes to the run alone. A preview with the option would say `not_asked` for every other addition.
+The app names each addition and never says `all`. The option goes to the run alone. A preview with the option would say `not_asked` for every other addition, and would give the names of tools to a public shop.
+
+So only the run finds out that a shop does not have a tool, or does not answer. That tool stays, the setup goes on, and the result says why.
 
 A run that gets the option says `not_asked` also for additions that Endstate never installs. The result takes the reason for those from the look.
 

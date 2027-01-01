@@ -392,7 +392,7 @@ export function answerOf(setup: FakeSetup, command: string, args: readonly strin
   const additions = setup.additions?.map(({ afterApp, ...row }): AdditionRow => {
     if (dryRun) return { ...row, ...(afterApp ? { afterApp } : {}) };
     if (row.status === 'present') return row;
-    return !added?.includes(idOf(row)) ? { kind: row.kind, name: row.name, version: row.version, source: row.source, status: 'not_asked' } : { ...row, status: 'installed', ...setup.additionEnds?.[idOf(row)] };
+    return !added?.includes(idOf(row)) ? { kind: row.kind, name: row.name, version: row.version, source: row.source, status: 'not_asked' } : { ...row, reason: undefined, message: undefined, status: 'installed', ...setup.additionEnds?.[idOf(row)] };
   });
 
   const setsUp = !dryRun && args.includes('--bootstrap-backends');

@@ -4,7 +4,7 @@ A save can name the extensions of an editor and the command-line tools that a pe
 
 ## What Changes
 
-- The set-up page offers them in one line with a switch, and each can be left out. An editor has its own extensions on its card.
+- The set-up page offers them in one line with a switch, and each can be left out. A tool whose name would go to a public shop comes only when the person ticks it. An editor has its own extensions on its card.
 - A run installs what has a tick. The result says what came, and names the rest under “Left for you”, grouped by the reason.
 - The save page counts extensions with their editor, and the receipt says how many extensions and tools are in the file.
 - Undo and the history name them.

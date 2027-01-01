@@ -57,7 +57,6 @@ interface ReadyAnswer {
   restoreEntries?: RestoreEntryRow[];
   moduleNames?: Readonly<Record<string, string>>;
   destinationChoices?: DestinationChoices;
-  asksShops?: boolean;
   staying?: readonly StayingItem[];
   unread?: SaveUnread;
   error?: EndstateError | null;
@@ -332,7 +331,7 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
       details: { title: own.rows.length > 0 ? 'Files this setup writes itself' : 'Places this setup checks', see: seeOwn(own), content: <SetupOwnFiles {...own} /> },
     });
   }
-  const additions = additionsPart({ view: screen.additions, asksShops: answer.asksShops, busy: props.busy, onSwitch: props.onAdditions, onTick: props.onTickAdditions });
+  const additions = additionsPart({ view: screen.additions, busy: props.busy, onSwitch: props.onAdditions, onTick: props.onTickAdditions });
   if (additions) parts.push(additions);
   const ownStays = ownStaying(answer.staying);
   if (ownStays.length > 0) {

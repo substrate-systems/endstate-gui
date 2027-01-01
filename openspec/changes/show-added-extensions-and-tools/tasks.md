@@ -3,6 +3,8 @@
 - [x] 1.1 The fields of the engine's answers, and the rules for ticks, groups, counts and words in one module.
 - [x] 1.2 Unit tests for the groups, the ticks and the arguments of a run.
 
+- [x] 1.3 A tool whose name goes to a public shop has no tick at first, and no look names it.
+
 ## 2. Set up
 
 - [x] 2.1 The line with the switch, the list behind it and the switch on the card of an editor.
