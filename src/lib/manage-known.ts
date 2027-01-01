@@ -183,6 +183,7 @@ const FAILED: Record<string, string> = {
 export const whyFailed = (reason: string | undefined) => wordFor(FAILED, reason);
 
 const NO_ANSWER: Record<string, string> = {
+  list_not_refreshed: 'its list in Homebrew can be old',
   no_version: 'the installed version is not known',
   updates_itself: 'the app updates itself',
 };

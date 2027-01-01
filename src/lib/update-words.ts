@@ -67,6 +67,7 @@ const WHY: Record<string, string> = {
   not_offered: 'Its source did not have this version any more. Look again first.',
   unreachable: 'Its source did not answer. Check the connection to the internet.',
   needs_administrator: 'Your account was not allowed to update it',
+  needs_app_permission: 'macOS did not let Endstate change it. Allow Endstate in System Settings, Privacy & Security, App Management, then try again.',
   blocked_by_policy: 'A rule of your organisation did not allow it',
   disk_full: 'The disk had too little space',
   installer_busy: 'Another installation was running',
@@ -78,10 +79,17 @@ const WHY: Record<string, string> = {
   update_by_hand: 'It had to be updated by hand',
   update_failed: 'The update did not work',
 };
+const PASSWORD: Record<string, string> = {
+  cancelled_by_user: 'It needed the password of this Mac and did not get it',
+  needs_administrator: 'It needed the password of an administrator of this Mac, and the right one did not come',
+};
 const FROM_SOURCE: Record<string, string> = { not_supported: 'Endstate cannot update apps from', not_available: 'Endstate did not find' };
 
 /** Our own words for the reason of the engine, or undefined for a reason that is not here. `windows`: Windows asked. */
 function wordsFor({ reason, source, installedVersion }: RunApp, windows = true): string | undefined {
+  // Homebrew updates apps on a Mac alone, where the window asks for a password.
+  const password = source === 'brew' && wordFor(PASSWORD, reason);
+  if (password) return password;
   // A no, a window that was closed, and one that nobody answered in time are the same to the engine.
   if (reason === 'cancelled_by_user') return `It did not get your yes${windows ? ' in Windows' : ''}`;
   // The engine gives this reason also when it could not read the version after the update, and then it names none.

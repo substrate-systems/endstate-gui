@@ -253,11 +253,18 @@ describe('the results', () => {
   });
 
   it('speaks of the run in the past, so no later look can make it wrong', () => {
-    const reasons = ['held_in_save', 'held_by_package_manager', 'app_open', 'version_changed', 'not_installed', 'not_offered', 'unreachable', 'needs_administrator', 'blocked_by_policy', 'disk_full', 'installer_busy', 'installer_closed', 'closed_or_not_allowed', 'reboot_required', 'version_unchanged', 'version_not_read', 'update_by_hand', 'update_failed'];
+    const reasons = ['held_in_save', 'held_by_package_manager', 'app_open', 'version_changed', 'not_installed', 'not_offered', 'unreachable', 'needs_administrator', 'needs_app_permission', 'blocked_by_policy', 'disk_full', 'installer_busy', 'installer_closed', 'closed_or_not_allowed', 'reboot_required', 'version_unchanged', 'version_not_read', 'update_by_hand', 'update_failed'];
     const results = [...reasons.map((reason) => app(reason, { status: 'failed', reason, installedVersion: '3.1' })), app('ended', { status: 'updated' }), app('new', { status: 'updated', newest: true, available: undefined })];
     const said = notes(groupsOf(results)).flatMap(([, , lines]) => lines as string[]).map((line) => line.replace(/^\w+: /, ''));
     expect(new Set(said).size).toBe(results.length);
     expect(said.filter((line) => /\b(is|has|keeps|forbids|may|must|now|(?<!was )still on)\b/i.test(line))).toEqual([]);
+  });
+
+  it('speaks of a password for an app of Homebrew', () => {
+    const note = (source: string, reason: string) => notes(groupsOf([{ ...app('Paint', { status: 'failed', reason }), source }]))[0][2]![0];
+    expect(note('brew', 'cancelled_by_user')).toBe('Paint: It needed the password of this Mac and did not get it');
+    expect(note('brew', 'needs_administrator')).toBe('Paint: It needed the password of an administrator of this Mac, and the right one did not come');
+    expect(note('winget', 'needs_administrator')).toBe('Paint: Your account was not allowed to update it');
   });
 
   it('says that an update brought no new version only when somebody read the version', () => {
