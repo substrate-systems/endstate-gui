@@ -175,7 +175,8 @@ pub fn delete_file_silent(path: &str) -> Result<(), String> {
     fs::remove_file(p).map_err(|e| format!("Failed to delete file: {}", e))
 }
 
-/// Removes what earlier runs left, and answers with the files that hold a recovery key: those stay.
+/// Removes what earlier runs left, and answers with the files in which a recovery key can be. A damaged file of a
+/// sign-up stays too, but the answer leaves it out: nobody can read a key in it, so nothing may say that one is there.
 pub fn cleanup_capture_cache() -> Vec<String> {
     capture_cache_dir().map_or_else(Vec::new, |folder| clean_cache(&folder))
 }
@@ -187,8 +188,10 @@ fn clean_cache(folder: &Path) -> Vec<String> {
         if !path.is_file() {
             continue;
         }
-        if holds_recovery_key(&path) {
-            kept.push(path.to_string_lossy().into_owned());
+        if is_of_sign_up(&path) {
+            if !is_damaged(&path) {
+                kept.push(path.to_string_lossy().into_owned());
+            }
         } else {
             let _ = fs::remove_file(&path);
         }
@@ -210,10 +213,25 @@ pub fn real_paths(paths: Vec<String>) -> Vec<String> {
 
 /// A sign-up that ended before the person saved the key leaves its file here (sign-up-form.tsx), and it
 /// can be the only key of the account. The dialog that shows the key removes the file.
-fn holds_recovery_key(path: &Path) -> bool {
+fn is_of_sign_up(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.starts_with("recovery-") && name.ends_with(".txt"))
+}
+
+/// The file can be read and holds no key. Lines with # are remarks, and a key has 24 words: the same rule as
+/// `readKeyFile` in key-file.ts. A file that cannot be read now can still hold a key.
+fn is_damaged(path: &Path) -> bool {
+    match fs::read_to_string(path) {
+        Ok(text) => {
+            let words = text
+                .lines()
+                .filter(|line| !line.trim_start().starts_with('#'))
+                .flat_map(str::split_whitespace);
+            words.count() != 24
+        }
+        Err(error) => error.kind() == std::io::ErrorKind::InvalidData,
+    }
 }
 
 /// A folder that a person chose for their setups must be a full path on this
@@ -740,8 +758,8 @@ pub fn list_manifest_files(directory: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// Only a file that is not there gets "File does not exist". The page of the recovery key calls the key
-/// lost then, so a file or folder that Endstate may not open must keep its own error.
+/// The page of the recovery key tells its states apart by the first two texts (`whyNoKey` in
+/// recovery-key-dialog.tsx), so a file or folder that Endstate may not open must keep its own error.
 pub fn read_text_file(path: &str) -> Result<String, String> {
     fs::read_to_string(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => "File does not exist".to_string(),
@@ -3628,13 +3646,29 @@ mod capture_cache_tests {
             "work.endstate",
             "recovery-1.jsonc",
         ] {
-            fs::write(path(name), "x").unwrap();
+            fs::write(path(name), format!("# Remark of the engine\n\n{}\n", "word ".repeat(24))).unwrap();
         }
+        fs::write(path("recovery-2.txt"), "# Remark of the engine\n\nword word\n").unwrap();
+        fs::write(path("recovery-3.txt"), [0xff, 0xfe, 0x00]).unwrap();
         let key = path("recovery-1730000000000-a1b2c3.txt");
         assert_eq!(clean_cache(folder.path()), [key.to_string_lossy()]);
         assert!(key.exists());
+        assert!(path("recovery-2.txt").exists() && path("recovery-3.txt").exists());
         assert!(!path("work.endstate").exists() && !path("recovery-1.jsonc").exists());
         assert!(clean_cache(&path("missing")).is_empty());
+    }
+
+    /// The page of the recovery key chooses what it says by these texts (`whyNoKey` in recovery-key-dialog.tsx).
+    #[test]
+    fn a_file_that_is_gone_damaged_or_shut_has_its_own_error() {
+        let folder = tempfile::tempdir().unwrap();
+        let read = |name: &str| super::read_text_file(&folder.path().join(name).to_string_lossy());
+        assert_eq!(read("gone.txt").unwrap_err(), "File does not exist");
+        fs::write(folder.path().join("damaged.txt"), [0xff, 0xfe, 0x00]).unwrap();
+        assert_eq!(read("damaged.txt").unwrap_err(), "File is not text");
+        // No system reads a folder as a file, so it stands for each file that cannot be opened.
+        fs::create_dir(folder.path().join("shut.txt")).unwrap();
+        assert!(read("shut.txt").unwrap_err().starts_with("Failed to read file: "));
     }
 
     #[cfg(unix)]

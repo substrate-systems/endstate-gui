@@ -12,6 +12,7 @@
  */
 import type { BackupCommandError } from '@/lib/backup-bridge';
 import { adviceText } from '@/lib/setup-text';
+import { keyFileName } from './key-file';
 
 export type AuthErrorCta = {
   label: string;
@@ -22,6 +23,8 @@ export interface FriendlyAuthError {
   message: string;
   remediation?: string;
   cta?: AuthErrorCta;
+  /** The file with the key that the text names. A button shows it. */
+  keyFile?: string;
 }
 
 type AuthError = BackupCommandError | { code?: string; message: string; remediation?: string; detail?: Record<string, unknown> };
@@ -34,11 +37,13 @@ export function friendlyAuthError(err: AuthError): FriendlyAuthError {
   const friendly = messageFor(err);
   const file = err.detail?.recoveryKeySavedTo;
   if (typeof file !== 'string' || !file) return friendly;
+  const where = `in the file ${keyFileName(file)}, in Endstate’s own folder on this computer`;
   return {
     message: friendly.message,
+    keyFile: file,
     remediation: err.detail?.accountMade === true
-      ? `Your account was created. Its only recovery key is in ${file}. Copy that file to a safe place, then sign in.`
-      : `Your account may have been created. Then its only recovery key is in ${file}. Copy that file to a safe place. Delete it only when no account was created.`,
+      ? `Your account was created. Its only recovery key is ${where}. Copy that file to a safe place, then sign in.`
+      : `Your account may have been created. Then its only recovery key is ${where}. Copy that file to a safe place. Delete it only when no account was created.`,
     cta: { label: 'Sign in', tab: 'sign-in' },
   };
 }

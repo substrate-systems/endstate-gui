@@ -23,7 +23,7 @@
  * passphrase and key are lost. See contract §1 and §6.
  *
  * The one exception is a file that gives no key (`key-not-read`). There is nothing to keep then, so the page says what
- * the person still has, and leads on. It never deletes that file.
+ * the person still has, and leads on. It never deletes that file, and nothing says that the key is kept.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -31,12 +31,13 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { GoButton, LowButton, SideButton, WorkingButton } from '@/components/app/board/parts';
 import { LeftRows } from '@/components/app/board/left-for-you';
 import { WorkRing } from '@/components/app/board/work-ring';
-import { invoke, isTauriRuntime, openFolder } from '@/lib/tauri-bridge';
+import { invoke, isTauriRuntime } from '@/lib/tauri-bridge';
 import jsPDF from 'jspdf';
 import { Check, File } from 'lucide-react';
 import { holdPage } from '@/lib/page-hold';
 import { stayOpen } from '@/components/leave-guard';
 import { useToast } from '@/components/ui/toast';
+import { copyName, dayInWords, keyFileName, keyText, readKeyFile, showKeyFile, TOTAL_WORDS, type KeyFile } from './key-file';
 
 /**
  * Trigger a browser-side download with the given Blob + filename. Used in
@@ -59,18 +60,12 @@ export interface RecoveryKeyDialogProps {
   email?: string;
   /** The account was made just now. A file from an earlier start can be of an account that nobody finished. */
   accountMade?: boolean;
-  /** Called when the page is over. `isFileLeft`: the file with the key is still there, so the start page leads back to it. */
+  /** Called when the page is over. `isFileLeft`: a file that can still hold the key is there, so the start page leads back to it. */
   onContinue: (isFileLeft: boolean) => void;
 }
 
 /** Why there is no key: Endstate may not open the file now, the file holds something else, or it is not there. */
 type NoKey = 'shut' | 'damaged' | 'gone';
-
-/** The file begins with lines of remarks. Any other number of words is no key. */
-function wordsIn(content: string): string[] | null {
-  const words = content.split(/\r?\n/).filter((line) => !line.trim().startsWith('#')).join(' ').split(/\s+/).filter(Boolean);
-  return words.length === TOTAL_WORDS ? words : null;
-}
 
 /** The two texts are those of `read_text_file` in `cmd.rs`. */
 function whyNoKey(err: unknown): NoKey {
@@ -79,7 +74,6 @@ function whyNoKey(err: unknown): NoKey {
 }
 
 const REQUIRED_SAVES = 2;
-const TOTAL_WORDS = 24;
 
 export function RecoveryKeyDialog({
   open,
@@ -89,7 +83,7 @@ export function RecoveryKeyDialog({
   onContinue,
 }: RecoveryKeyDialogProps) {
   const { showToast } = useToast();
-  const [words, setWords] = useState<string[]>([]);
+  const [key, setKey] = useState<KeyFile | null>(null);
   const [noKey, setNoKey] = useState<NoKey | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [savedFile, setSavedFile] = useState(false);
@@ -114,16 +108,16 @@ export function RecoveryKeyDialog({
   const read = useCallback(async () => {
     wanted.current = recoveryKeySavedTo;
     setIsReading(true);
-    let found: string[] | null = null;
+    let found: KeyFile | null = null;
     let why: NoKey = 'damaged';
     try {
-      found = wordsIn(await invoke<string>('read_text_file', { path: recoveryKeySavedTo }));
+      found = readKeyFile(await invoke<string>('read_text_file', { path: recoveryKeySavedTo }));
     } catch (err) {
       console.error('[recovery key]', err);
       why = whyNoKey(err);
     }
     if (wanted.current !== recoveryKeySavedTo) return;
-    setWords(found ?? []);
+    setKey(found);
     setNoKey(found ? null : why);
     setIsReading(false);
   }, [recoveryKeySavedTo]);
@@ -144,7 +138,14 @@ export function RecoveryKeyDialog({
   );
   const canContinue = savesUsed >= REQUIRED_SAVES && !continuing;
 
+  const words = useMemo(() => key?.words ?? [], [key]);
   const wordsJoined = useMemo(() => words.join(' '), [words]);
+  // What stands in the file comes first. Today is the day of a key only when the account was made just now.
+  const owner = useMemo(() => ({
+    email: key?.email ?? email,
+    madeOn: key?.madeOn ?? (accountMade ? new Date().toISOString().slice(0, 10) : undefined),
+  }), [key, email, accountMade]);
+  const name = copyName(recoveryKeySavedTo, owner);
 
   const handleSaveFile = useCallback(async () => {
     if (words.length !== TOTAL_WORDS || savingMethodRef.current) return;
@@ -155,16 +156,16 @@ export function RecoveryKeyDialog({
         const { save: saveDialog } = await import('@tauri-apps/plugin-dialog');
         const target = await saveDialog({
           title: 'Save recovery key',
-          defaultPath: 'endstate-recovery-key.txt',
+          defaultPath: `${name}.txt`,
           filters: [{ name: 'Text', extensions: ['txt'] }],
         });
         if (!target) return; // user cancelled
-        await invoke('write_text_file', { path: target, content: wordsJoined + '\n' });
+        await invoke('write_text_file', { path: target, content: keyText(words, owner) });
       } else {
         // Browser-bridge mode: trigger a browser download instead.
         browserDownload(
-          new Blob([wordsJoined + '\n'], { type: 'text/plain' }),
-          'endstate-recovery-key.txt',
+          new Blob([keyText(words, owner)], { type: 'text/plain' }),
+          `${name}.txt`,
         );
       }
       setSavedFile(true);
@@ -177,7 +178,7 @@ export function RecoveryKeyDialog({
       savingMethodRef.current = null;
       setSavingMethod(null);
     }
-  }, [words, wordsJoined, showToast]);
+  }, [words, owner, name, showToast]);
 
   const handleSavePdf = useCallback(async () => {
     if (words.length !== TOTAL_WORDS || savingMethodRef.current) return;
@@ -189,7 +190,7 @@ export function RecoveryKeyDialog({
         const { save: saveDialog } = await import('@tauri-apps/plugin-dialog');
         target = await saveDialog({
           title: 'Save recovery key as PDF',
-          defaultPath: 'endstate-recovery-key.pdf',
+          defaultPath: `${name}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }],
         });
         if (!target) return;
@@ -201,10 +202,8 @@ export function RecoveryKeyDialog({
       doc.text('Endstate recovery key', pageWidth / 2, 60, { align: 'center' });
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(11);
-      if (email) doc.text(`Account: ${email}`, pageWidth / 2, 84, { align: 'center' });
-      doc.text(`Generated: ${new Date().toISOString().slice(0, 10)}`, pageWidth / 2, 102, {
-        align: 'center',
-      });
+      if (owner.email) doc.text(`Account: ${owner.email}`, pageWidth / 2, 84, { align: 'center' });
+      if (owner.madeOn) doc.text(`Made on: ${dayInWords(owner.madeOn)}`, pageWidth / 2, 102, { align: 'center' });
 
       // 4 columns x 6 rows numbered grid
       const startY = 160;
@@ -239,7 +238,7 @@ export function RecoveryKeyDialog({
       } else {
         // Browser-bridge mode: blob download.
         const blob = doc.output('blob');
-        browserDownload(blob, 'endstate-recovery-key.pdf');
+        browserDownload(blob, `${name}.pdf`);
       }
       setSavedPdf(true);
     } catch (err) {
@@ -251,7 +250,7 @@ export function RecoveryKeyDialog({
       savingMethodRef.current = null;
       setSavingMethod(null);
     }
-  }, [words, email, showToast]);
+  }, [words, owner, name, showToast]);
 
   const handleCopy = useCallback(async () => {
     if (words.length !== TOTAL_WORDS) return;
@@ -275,7 +274,9 @@ export function RecoveryKeyDialog({
     } catch {
       isFileLeft = true;
       // The start of the app leaves this file alone, so the person has to know that it is there.
-      showToast(`Endstate could not delete its own copy of your recovery key. Delete this file: ${recoveryKeySavedTo}`, 'warning', { stays: true });
+      showToast(`Endstate could not delete its own copy of your recovery key. Delete the file ${keyFileName(recoveryKeySavedTo)} in Endstate’s own folder`, 'warning', {
+        stays: true, action: { label: 'Show the file', onClick: () => showKeyFile(recoveryKeySavedTo) },
+      });
     }
     letGo.current?.();
     onContinue(isFileLeft);
@@ -283,13 +284,14 @@ export function RecoveryKeyDialog({
 
   // Without the account that was just made, nobody knows whether one works.
   const unsure = 'An account can need this key if its password is lost';
-  const [heading, sub] = isLost ? ['Your recovery key is lost', accountMade ? 'Your account works. Your password is now the only way to your saves' : unsure]
+  // The person can have moved the file. Only they know whether the key is lost.
+  const [heading, sub] = noKey === 'gone' ? ['The file with your recovery key is not there any more', accountMade
+    ? 'Your account works. If you moved the file, the key in it still works. If not, your password is the only way to your saves'
+    : `If you moved the file, the key in it still works. ${unsure}`]
+    : isLost ? ['Your recovery key is lost', accountMade ? 'Your account works. Your password is now the only way to your saves' : unsure]
     : noKey ? ['Endstate could not open your recovery key', accountMade ? 'Your account works, and your password opens your saves' : unsure]
       : ['Keep your recovery key', accountMade ? 'Without your password, only these 24 words open your online saves' : unsure];
-  const showFile = () => {
-    const folder = recoveryKeySavedTo.replace(/[\\/][^\\/]*$/, '');
-    openFolder(folder).catch(() => showToast(`Endstate could not open this folder: ${folder}`, 'error'));
-  };
+  const ofWhom = [owner.email && `For ${owner.email}`, owner.madeOn && `${owner.email ? 'made' : 'Made'} on ${dayInWords(owner.madeOn)}`].filter(Boolean).join(', ');
 
   const isIncomplete = words.length !== TOTAL_WORDS || savingMethod !== null;
   return (
@@ -315,14 +317,14 @@ export function RecoveryKeyDialog({
                 <LeftRows
                   className="mt-7 w-full max-w-[600px] border-t border-border text-left"
                   things={[{
-                    key: 'file', name: recoveryKeySavedTo.replace(/^.*[\\/]/, ''),
+                    key: 'file', name: keyFileName(recoveryKeySavedTo),
                     picture: <span className="tone-save flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-tone/25"><File className="h-[18px] w-[18px]" aria-hidden="true" /></span>,
                     says: noKey === 'damaged' ? 'Damaged' : noKey === 'gone' ? 'Not there any more' : 'In Endstate’s own folder on this computer. Keep this file until you have your key',
                     warns: isLost,
-                    act: noKey !== 'gone' && <WorkingButton working={false} onClick={showFile}>Show the file</WorkingButton>,
+                    act: noKey !== 'gone' && <WorkingButton working={false} onClick={() => showKeyFile(recoveryKeySavedTo)}>Show the file</WorkingButton>,
                   }]}
                 />
-                {isLost ? <GoButton type="button" onClick={() => onContinue(noKey !== 'gone')} className="mt-6 bg-foreground text-background hover:bg-foreground/90">Go on</GoButton> : (
+                {isLost ? <GoButton type="button" onClick={() => onContinue(false)} className="mt-6 bg-foreground text-background hover:bg-foreground/90">Go on</GoButton> : (
                   <>
                     <WorkingButton big working={isReading} onClick={() => void read()} className="mt-6 h-11 border-transparent bg-foreground px-[26px] text-[16px] text-background hover:bg-foreground/90 hover:text-background lg:h-12">Try again</WorkingButton>
                     <LowButton type="button" onClick={() => onContinue(true)} className="mt-2">Go on for now</LowButton>
@@ -332,6 +334,7 @@ export function RecoveryKeyDialog({
               </>
             )}
 
+            {key && ofWhom && <p className="mt-1.5 select-text break-words text-[13.5px] text-muted-foreground">{ofWhom}</p>}
             {words.length === TOTAL_WORDS && (
               <dl
                 data-testid="recovery-key-grid"

@@ -84,9 +84,48 @@ describe('App: the list of saves', () => {
     expect(screen.getByText('An account can need this key if its password is lost')).toBeVisible();
     expect(screen.queryByText(/account works/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Go on' }));
-    // The file is still there, and so is the line.
+    // Nothing can be read in that file, so no line says that a key is in it.
     await waitFor(() => expect(screen.queryByText('Your recovery key is lost')).toBeNull());
-    expect(screen.getByText('Your recovery key is still in a file on this computer')).toBeVisible();
+    expect(screen.queryByText('Your recovery key is still in a file on this computer')).toBeNull();
+  });
+
+  it('names the account of each leftover key, and deletes only the file whose key was kept (home, key)', async () => {
+    const { order } = start([], undefined, ['/cache/recovery-1-aaa.txt', '/cache/recovery-2-bbb.txt']);
+    const words = Array.from({ length: 24 }, (_, at) => `word${at + 1}`).join(' ');
+    const { core } = (window as unknown as { __TAURI__: { core: { invoke: (command: string, args?: never) => Promise<unknown> } } }).__TAURI__;
+    const before = core.invoke;
+    const deleted: string[] = [];
+    core.invoke = (async (command: string, args?: { path?: string }) => {
+      const path = String(args?.path);
+      if (command === 'read_text_file' && path.startsWith('/cache/')) {
+        return `# Made on 2026-03-0${path.includes('aaa') ? '1' : '2'} 10:00 for ${path.includes('aaa') ? 'first' : 'second'}@example.com\n\n${words}\n`;
+      }
+      if (command === 'delete_file_silent') { deleted.push(path); return undefined; }
+      if (command === 'write_text_file') return undefined;
+      return before(command, args as never);
+    }) as never;
+    const asked = vi.mocked((await import('@tauri-apps/plugin-dialog')).save).mockResolvedValue('/keys/copy.txt');
+    const user = userEvent.setup();
+
+    renderWithProviders(<App />);
+    expect(await screen.findByText('2 recovery keys are still in files on this computer')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'See it' }));
+    expect(await screen.findByText('For first@example.com, made on 1 March 2026')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save to file' }));
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'I have kept my recovery key' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'I have kept my recovery key' }));
+
+    expect(await screen.findByText('Your recovery key is still in a file on this computer')).toBeVisible();
+    expect(deleted).toEqual(['/cache/recovery-1-aaa.txt']);
+    await user.click(screen.getByRole('button', { name: 'See it' }));
+    expect(await screen.findByText('For second@example.com, made on 2 March 2026')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'I have kept my recovery key' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Save to file' }));
+    await waitFor(() => expect(asked.mock.calls.map(([options]) => options?.defaultPath)).toEqual([
+      'endstate-recovery-key-first@example.com-2026-03-01-aaa.txt', 'endstate-recovery-key-second@example.com-2026-03-02-bbb.txt',
+    ]));
+    expect(order).not.toContain('delete_file_silent');
   });
 
   it('has the new save after a save', async () => {
