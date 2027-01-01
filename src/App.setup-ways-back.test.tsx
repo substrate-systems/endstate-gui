@@ -153,7 +153,6 @@ it('closes the buttons that start the engine afresh while a setup runs', async (
   await user.click(await screen.findByRole('button', { name: 'Show' }));
   const buttons = () => ['Start it again', 'Reset them'].map((name) => screen.getByRole('button', { name }).getAttribute('aria-disabled') === 'true');
   await waitFor(() => expect(buttons()).toEqual([true, true]));
-  // Save has the same line, on a page that is not in view.
   const lines = screen.getAllByText('Another run has to finish first');
   expect(lines[lines.length - 1]).toBeVisible();
   start();
