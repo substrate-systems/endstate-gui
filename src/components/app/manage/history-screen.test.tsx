@@ -57,7 +57,7 @@ describe('the history', () => {
     expect(await heading(1, 'What changed')).toHaveFocus();
     await heading(2, 'Updated 2 apps');
     expect(titles()).toEqual(['Updated 2 apps', 'Saved 1 change', 'Saved 1 change', 'Saved this computer', 'Saved this computer']);
-    expect(entries()[1]).toHaveTextContent(/by itself, undone$/);
+    expect(entries()[1]).toHaveTextContent(/by itself\. Undone$/);
     expect(screen.getByText('Your save now')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(expect.arrayContaining([expect.stringMatching(/Cedar Notes4\.1 to 4\.2$/)]));
     await userEvent.click(entries()[3]);
@@ -83,7 +83,7 @@ describe('the history', () => {
     expect(asked).toContain('saves undo --id update-1');
     expect(await screen.findByText('Undone. Your save is as it was before.')).toBeInTheDocument();
     expect(await heading(1, 'What changed')).toHaveFocus();
-    await waitFor(() => expect(entries()[0]).toHaveTextContent(/, undone$/));
+    await waitFor(() => expect(entries()[0]).toHaveTextContent(/\. Undone$/));
     expect(screen.queryByText('Your save now')).toBeNull();
   });
 
@@ -105,7 +105,7 @@ describe('the history', () => {
     expect(asked).toContain('saves undo --id update-1 --to by-hand-2');
     await waitFor(() => expect(screen.getByText('Your save now')).toBeInTheDocument());
     await heading(2, 'Saved this computer');
-    expect(entries().slice(0, 3).every((entry) => entry.textContent!.endsWith(', undone'))).toBe(true);
+    expect(entries().slice(0, 3).every((entry) => entry.textContent!.endsWith('. Undone'))).toBe(true);
     expect(await heading(1, 'What changed')).toHaveFocus();
   });
 
@@ -132,7 +132,7 @@ describe('the history', () => {
     const lost = vi.fn();
     title.addEventListener('blur', lost);
     await act(async () => { release(); });
-    await waitFor(() => expect(entries()[0]).toHaveTextContent(/, undone$/));
+    await waitFor(() => expect(entries()[0]).toHaveTextContent(/\. Undone$/));
     expect(title).toHaveFocus();
     expect(lost).not.toHaveBeenCalled();
   });
@@ -261,7 +261,7 @@ describe('the setups in the history', () => {
   it('history: strikes only the settings when the apps of an undone setup stay', async () => {
     open('first', ran([setup({ undone: 'settings' })], { canRemoveApps: false }));
     await heading(2, 'Set up from desk');
-    expect(entries()[0]).toHaveTextContent(/, settings undone$/);
+    expect(entries()[0]).toHaveTextContent(/\. Settings undone$/);
     const struck = Array.from(screen.getByRole('region', { name: /^Set up/ }).querySelectorAll('s'), (part) => part.textContent);
     expect(struck).toEqual(['with its settings', 'Settings put in place']);
     expect(steps()).toContainEqual(['Cedar Notes', 'Installed from Nix, with its settings (undone)']);
@@ -271,7 +271,7 @@ describe('the setups in the history', () => {
   it('history: takes setups back from the newest one, past those that went back already', async () => {
     open('first', ran([setup({ undone: 'all' }), setup({ id: 'b', runId: 'b', name: 'middle' }), older]));
     await heading(2, 'Set up from desk');
-    expect(entries()[0]).toHaveTextContent(/, 2 apps, undone$/);
+    expect(entries()[0]).toHaveTextContent(/, 2 apps\. Undone$/);
     expect(screen.queryByRole('button', { name: 'Undo this setup' })).toBeNull();
     await userEvent.click(entries()[1]);
     expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeEnabled();

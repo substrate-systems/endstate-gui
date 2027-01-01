@@ -25,7 +25,7 @@ export function setupNote(setup: SetupDone, now: Date): string {
   const { at, installed, settingsOf, restored } = setup;
   const much = installed > 0 ? formatCount(installed, 'app') : settingsOf.length > 0 ? `settings of ${formatCount(settingsOf.length, 'app')}` : restored ? 'settings' : 'nothing new';
   const gone = undoneNote(setup);
-  return [when(at, now), much, gone ?? (setup.unfinished && 'not finished')].filter(Boolean).join(', ');
+  return [when(at, now), much, !gone && setup.unfinished && 'not finished'].filter(Boolean).join(', ') + (gone ? `. ${gone[0].toUpperCase()}${gone.slice(1)}` : '');
 }
 
 /** The line of the start page for a setup whose end nobody saw. */

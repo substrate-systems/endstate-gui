@@ -183,7 +183,7 @@ it('undo: takes a setup back from the history, comes back to it, and says there 
   await screen.findByRole('heading', { name: 'The apps are back to how they were' });
   expect(host.calls.filter((call) => call.includes('--confirm') || call.join() === 'revert')).toEqual([['rollback', '--run-id', NEW_RUN, '--enable-restore', '--confirm'], ['revert']]);
   await user.click(screen.getByRole('button', { name: 'Done' }));
-  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, undone$/ })).toBeVisible();
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app\. Undone$/ })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Undo this setup' })).toBeNull();
 });
 
@@ -217,7 +217,7 @@ it('undo-windows: takes back the settings alone from the history', async () => {
   await screen.findByRole('heading', { name: 'The settings are back' });
   expect(screen.queryByRole('button', { name: 'See it in History' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Done' }));
-  expect(await screen.findByRole('region', { name: /^Set up from desk, .*settings undone$/ })).toBeVisible();
+  expect(await screen.findByRole('region', { name: /^Set up from desk, .*\. Settings undone$/ })).toBeVisible();
   expect(host.calls.some(([command]) => command !== 'revert')).toBe(false);
 });
 
@@ -308,7 +308,7 @@ it.each([['linux', 'Undo this setup'], ['windows', null]])('undo: has a setup in
   await user.click(await screen.findByRole('button', { name: button }));
   await screen.findByRole('heading', { name: 'The apps are back to how they were' });
   await user.click(screen.getByRole('button', { name: 'Done' }));
-  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, undone$/ })).toBeVisible();
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app\. Undone$/ })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Back' }));
   await screen.findByTestId('intent-setup');
   expect(screen.queryByText(/did not finish/)).toBeNull();

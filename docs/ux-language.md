@@ -1676,8 +1676,8 @@ The words are in `src/lib/save-words.ts`, and the line about the changes is in `
 
 The history has the saves that the engine keeps and the setups that Endstate ran, in one list with the newest first. The
 words about a save are above, and those about a setup are in `src/lib/setup-history-words.ts`. A square says what an
-entry is: green for a setup, blue for a save, the colour of Manage for updates. What was undone has an empty square, a
-struck title and "undone" beside the time. Only what went back is struck: when the apps of a setup stay, its title is
+entry is: green for a setup, blue for a save, the colour of Manage for updates. What was undone has a
+struck title in grey and "Undone" after the time. Only what went back is struck: when the apps of a setup stay, its title is
 plain, and its list strikes "with its settings". These words are not struck for an app with a setting that the undo left
 as it is. Another try that changed nothing says "nothing new". The history does not open on it, but on the newest entry
 before it that changed something, which has the undo.
@@ -1688,8 +1688,8 @@ before it that changed something, which has the undo.
 | What it did, one line for each app | "Installed from Flatpak, with its settings", "Installed from Nix", or "Settings put in place" for an app that was here |
 | It can go back | "Undo this setup". On Windows "Undo the settings", with "The apps stay, and you can remove them in the Windows settings" |
 | A later setup can go back too | "The setups after this one go back first", and no button |
-| Only its settings or only its apps went back | "settings undone" or "apps undone" |
-| The page of the undo said "Partly undone" or "Nothing was undone" | "partly undone" or "nothing was undone", with a full square and a plain title |
+| Only its settings or only its apps went back | "Settings undone" or "Apps undone" |
+| The page of the undo said "Partly undone" or "Nothing was undone" | "Partly undone" or "Nothing was undone", with a plain title |
 | An error, or the end of the computer, stopped a setup after it did something (`history-cut-off`) | It is in the list with "not finished" and with what it did. "Open this save again", or "Choose the save" when the file is not there. The line: "Open the save again to bring the rest. What is here is left alone. Some settings may have come back already". On Windows it begins with "There is no undo for this". The last sentence is there only when the setup was to bring settings |
 | Endstate changes the computer now | "You can undo this when Endstate is done with your apps" |
 | An older Endstate ran it, or the engine gave it no name | "“Undo changes”, on the page with your saves, shows what can go back", where there is no button |
