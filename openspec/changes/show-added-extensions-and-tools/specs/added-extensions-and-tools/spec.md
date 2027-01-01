@@ -12,7 +12,7 @@ The app SHALL show extensions and tools, and give `--install-added`, only when t
 
 ### Requirement: A setup offers extensions and tools in one place
 
-The set-up page SHALL offer everything with the status `can_install` in one line with a switch, which is on at first. With the switch on, the run SHALL name each of them that has a tick, and no other addition.
+The set-up page SHALL offer everything with the status `can_install` in one line with a switch, which is on at first when something has a tick. With the switch on, the run SHALL name each of them that has a tick, and no other addition.
 
 #### Scenario: A person leaves one out
 
@@ -42,12 +42,36 @@ The set-up page SHALL offer everything with the status `can_install` in one line
 
 ### Requirement: The list has a tick for each of them
 
-The list behind the line SHALL have a tick for each addition that can be installed, set at first. It SHALL put extensions below the name of their editor, and all other tools together. It SHALL say once that they are programs of their makers and run with the rights of the person. Additions that Endstate does not install SHALL have no tick.
+The list behind the line SHALL have a tick for each addition that can be installed. It SHALL put extensions below the name of their editor, and all other tools together. It SHALL say once that they are programs of their makers and run with the rights of the person. Additions that Endstate does not install SHALL have no tick.
 
-#### Scenario: A public shop was asked
+#### Scenario: An extension from the shop
 
-- **WHEN** the look reports `additions_shop_asked`
-- **THEN** the list says so in one sentence, and no dialog opens
+- **WHEN** an extension can be installed, and the person changed nothing
+- **THEN** it has its tick
+
+### Requirement: No name of a tool goes out before the person takes it
+
+A tool with the reason `shop_not_asked` SHALL have no tick at first. The list SHALL put these tools in one group, with one choice that takes all of them and a sentence that their names go to a public shop and that one can be private. The switch of the page SHALL NOT set their ticks. No preview SHALL have `--install-added`.
+
+#### Scenario: The person changes nothing
+
+- **WHEN** the person starts a setup with such tools and sets no tick
+- **THEN** no command of the app has the name of one of them
+
+#### Scenario: All of them
+
+- **WHEN** the person uses the choice for all of these tools and starts the setup
+- **THEN** the run names each of them in `--install-added`
+
+#### Scenario: Only such tools
+
+- **WHEN** nothing else can be installed, and none of them has a tick
+- **THEN** the line has no switch and says that they stay off until the person chooses them
+
+#### Scenario: The shop does not have a tool, or does not answer
+
+- **WHEN** the run ends a tool as `by_hand` with `not_confirmed` or `shop_no_answer`
+- **THEN** the setup goes on, and the result says why the tool did not come
 
 ### Requirement: An editor has its extensions on its card
 

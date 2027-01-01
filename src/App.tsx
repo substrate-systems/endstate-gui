@@ -2544,7 +2544,7 @@ function AppContent() {
       savedApps: inspection?.apps,
       configModuleMap: envelopeData?.configModuleMap,
       packageModuleMap: envelopeData?.packageModuleMap,
-      ...(knowsAdditions ? { additions: envelopeData?.additions, asksShops: envelopeData?.warnings?.some(({ code }) => code === 'additions_shop_asked') } : {}),
+      ...(knowsAdditions ? { additions: envelopeData?.additions } : {}),
       runningOnUnix: isUnixHost(hostOs),
     }) : undefined;
     const previewRows = answer?.actions ?? [];

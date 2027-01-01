@@ -1377,10 +1377,11 @@ a count of one kind says “extensions” or “tools”. They are never counted
 |-------|--------------|
 | The card of an editor | “Extensions: 3 in this save” |
 | The receipt | “12 apps, 9 with settings and 24 extensions and tools” |
-| The line on the set-up page | “Install 24 extensions and tools”, with a switch. Below it “2 are left out” or “3 more are left for you” |
+| The line on the set-up page | “Install 24 extensions and tools”, with a switch. Below it “2 are left out”, “5 tools stay off until you choose them” or “3 more are left for you” |
+| The line when only tools can come, and none has a tick | “5 tools stay off until you choose them”, without a switch |
 | The button for the list | “See the extensions and tools” |
 | The top of the list | “They come from their makers, not from Endstate, and can do whatever you can do on this computer. Each comes in its newest version.” |
-| The end of the list, when a public shop was asked | “To find out what it can install, Endstate asked the public shops of npm and Python for some of these names.” |
+| The tools of npm, pipx and uv in the list (`shop_not_asked`) | A group of their own with no tick at first, and “Tick all” for all of them. Beside it “Their names go to the public shop (npm or PyPI), and one of them can be private.” |
 | The card of an editor on the set-up page | “Install its 3 extensions”, with a switch |
 | The run | “Extensions and tools: {name}” |
 | The result | “24 extensions and tools installed” |
@@ -1391,7 +1392,9 @@ a count of one kind says “extensions” or “tools”. They are never counted
 
 | Reason | What the row says |
 |--------|-------------------|
-| `other_source`, `unknown_source`, `no_version`, `not_confirmed` | “Endstate can’t tell that they came from the public shop. Install them from where you had them.” |
+| `other_source`, `unknown_source`, `no_version` | “Endstate can’t tell that they came from the public shop. Install them from where you had them.” |
+| `not_confirmed` | “The public shop does not have them in the saved version, so they can be something else there. Install them from where you had them.” |
+| `shop_no_answer` | “The public shop did not answer, so Endstate did not install them. Set up again later.” |
 | `not_installed_by_endstate` | “Endstate does not install them. You install them yourself.” |
 | `waiting_for_app` | “Cargo is not here yet. Once it is, set up again and they come too.” |
 | `no_tool` | “Cargo is not on this computer, and this setup does not bring it.” |

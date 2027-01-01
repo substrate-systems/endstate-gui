@@ -33,8 +33,6 @@ export interface SetupFile {
   unread?: SaveUnread;
   /** The extensions and tools of the save, as the look at the whole setup found them. Absent from an engine without `features.additions`. */
   additions?: readonly AdditionRow[];
-  /** What the engine said of them beside the rows. */
-  asksShops?: boolean;
   /** The names of the settings in the file, by module key. */
   moduleNames?: Readonly<Record<string, string>>;
   /** Names in the save, before the engine substitutes another app. */
@@ -49,8 +47,8 @@ export interface SetupFile {
   runningOnUnix: boolean;
 }
 
-export const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, unread, additions, asksShops, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
-  ({ manifestHash, networkPaths, cannotCome, staying, unread, additions, asksShops, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix });
+export const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, unread, additions, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
+  ({ manifestHash, networkPaths, cannotCome, staying, unread, additions, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix });
 
 /** The engine's answer to a look, with one row in `actions` for each app. */
 export type SetupAnswer = SetupFile
@@ -254,8 +252,8 @@ function makeScreen(look: Look, choices: SetupChoices): SetupScreen {
 
   /** What the person left out stands there with an empty box, so the engine's sentence about it is no news. */
   const isNews = ({ code, moduleId }: CommandWarning): boolean => {
-    // The list of the extensions and tools says both.
-    if (code === 'additions_shop_asked' || code === 'additions_are_programs') return false;
+    // The list of the extensions and tools says it.
+    if (code === 'additions_are_programs') return false;
     if (code === 'restore_entries_unattributed') return own.length === 0;
     // The row of these settings says it.
     if (code === START_PENDING) return !settings.some((row) => row.preferences.some(({ reason }) => reason === START_PENDING));
