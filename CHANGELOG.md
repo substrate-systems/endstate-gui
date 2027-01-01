@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.25.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.24.0...gui-v3.25.0) (2027-01-01)
+
+
+### Features
+
+* **setup:** keep a setup in the history that the computer cut off ([#315](https://github.com/substrate-systems/endstate-gui/issues/315)) ([e7b6d15](https://github.com/substrate-systems/endstate-gui/commit/e7b6d157c291a2f32b808cd4be2402804c2b5cde))
+
 ## [3.24.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.23.0...gui-v3.24.0) (2027-01-01)
 
 
