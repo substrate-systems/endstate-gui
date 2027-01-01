@@ -223,7 +223,7 @@ describe('the result', () => {
     render(<SetupResult system="Linux" rows={[rows[0], rows[1], ...SETUP_ROWS.filter(({ group }) => group === 'licence')]} onTryAgain={vi.fn()} onChooseMore={vi.fn()} onUndo={vi.fn()} onDone={vi.fn()} />);
     expect(screen.getByText(/^The other (one waits|\d+ wait) here until you choose$/)).toBeVisible();
     expect(screen.getByRole('button', { name: /^Go through \d+ licences?$/ })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Later' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
@@ -252,7 +252,7 @@ describe('the result', () => {
   it('offers the undo of the whole setup, and has no such button without one', async () => {
     const onUndo = vi.fn();
     const { unmount } = render(<SetupResult system="Linux" rows={rows} onUndo={onUndo} onDone={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo this setup' }));
     expect(onUndo).toHaveBeenCalled();
     unmount();
     render(<SetupResult system="Linux" rows={rows} onDone={vi.fn()} />);
