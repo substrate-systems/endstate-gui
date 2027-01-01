@@ -632,9 +632,8 @@ computer” when it is on the disk of this computer.
 - “Keep it up to date” is the switch of Manage and the settings too. On the receipt it says “Once a day, in the copy on
   this computer. This file stays as it is”. A person can erase the computer after a save, so the words never let the file
   look as if it follows. While the engine did not say whether the switch is on, the receipt has no switch.
-- The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. “Done” stands beside
-  “Show the file”, and below the buttons when there are two of them or an app lacks its settings. “Save another copy” is
-  below them. With a login in the file, all of them share one row, so that the last lines stay in sight.
+- The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. “Save another copy”
+  and “Done” stand below them. With a login in the file, all of them share one row, so that the last lines stay in sight.
 - When the online backup has no room, the line below the title is amber: “Endstate Cloud is full, so the file is only on this
   computer”, with the button “See your saves”. “Copy to Endstate Cloud” is not there then, because it was just refused.
 - **Two small lines stand at the end of every receipt that they are true for:** “Not in this file: documents, photos, mail,

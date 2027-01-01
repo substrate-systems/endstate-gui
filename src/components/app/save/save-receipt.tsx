@@ -192,7 +192,6 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
   const inSight = useRoom().small ? 1 : ROWS_IN_SIGHT;
   // With the logins on the page all buttons share one row, so that the last lines stay in sight.
   const isFull = logins.length > 0;
-  const isDoneLow = !!onShowFile && !isFull && (again.length > 0 || !!copyTo);
   const another = <LowButton onClick={onSaveAnother}>Save another copy</LowButton>;
 
   return (
@@ -236,12 +235,12 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
         low={<>
           <MoreForYou things={again.slice(inSight)} title="Apps without all of their settings" tone="tone-save" />
           {!isFull && another}
-          {isDoneLow && <LowButton onClick={onDone}>Done</LowButton>}
+          {!isFull && onShowFile && <LowButton onClick={onDone}>Done</LowButton>}
         </>}
       >
         {onShowFile ? <GoButton onClick={onShowFile}>Show the file</GoButton> : <GoButton onClick={onDone}>Done</GoButton>}
         {copyTo && <SideButton onClick={copyTo.onCopy}>Copy to {copyTo.name}</SideButton>}
-        {onShowFile && !isDoneLow && <SideButton onClick={onDone}>Done</SideButton>}
+        {isFull && onShowFile && <SideButton onClick={onDone}>Done</SideButton>}
         {isFull && another}
       </StepButtons>
       {/* Above the empty edge of the buttons, which covers what goes under them. */}
