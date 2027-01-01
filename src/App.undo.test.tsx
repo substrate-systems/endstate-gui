@@ -38,6 +38,7 @@ vi.mock('./lib/engine-exec', async () => {
 
 import App from './App';
 
+const COG = `data:image/png;base64,${btoa('the picture of Cog')}`;
 const PROFILE = '/test/profiles/fresh-pc.jsonc';
 let files: Map<string, string>;
 
@@ -228,6 +229,7 @@ async function applyUntilError(told: 'installed' | 'failed', hasAnswer: boolean,
     runEndstateStreaming: (async (settings: never, command: string, args: string[], onEvent: never, options: any) => {
       if (command !== 'apply' || args.includes('--dry-run')) {
         const answer: any = await usual(settings, command as never, args, onEvent, options);
+        if (endsWith && command === 'apply') answer.envelope.data.actions[0].icon = COG;
         if (second && command === 'apply') {
           const row = { ...answer.envelope.data.actions[0], ref: 'Cog.Cog', driver: 'winget', source: 'winget' };
           Object.assign(answer.envelope.data, {
@@ -287,6 +289,7 @@ it.each([['linux', 'Undo 1 app'], ['windows', null]])('undo: has a setup in the 
   await user.click(screen.getByRole('button', { name: 'See it' }));
   expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, not finished$/ })).toBeVisible();
   expect(screen.getByText('Installed from Nix')).toBeVisible();
+  expect(document.querySelector(`[data-testid=history-screen] img[src="${COG}"]`)).not.toBeNull();
   if (!button) {
     // Whether settings came, nobody saw.
     expect(screen.getByText('“Undo changes”, on the page with your saves, shows what can go back')).toBeVisible();
