@@ -1,6 +1,7 @@
 import { EngineEnvelopeError } from './engine-envelope-error';
 import { backendErrorMessage } from './import-errors';
-import { oneLine } from './setup-text';
+import { LockedSaveFailed, type LockFailure } from './locked-save';
+import { oneLine, withoutStop } from './setup-text';
 
 /** Why a save was not written, in words for a person, and what helps. */
 export interface SaveFailure {
@@ -12,6 +13,8 @@ export interface SaveFailure {
   changed?: boolean;
   /** The same name is refused again, so the person takes another one first. */
   renames?: boolean;
+  /** Only the lock failed for want of memory. The same save goes without a password. */
+  locks?: boolean;
 }
 
 export const NOT_WRITTEN = 'Your file was not saved';
@@ -31,13 +34,26 @@ const CAUSES: ReadonlyArray<readonly [numbers: readonly number[], failure: SaveF
 /** The save that the scheduled checks use holds the whole computer. One with less in it never takes its place. */
 export const NAME_IN_USE = 'Scheduled checks use this file. Choose another name for this save.';
 
+const SOURCE_GONE: SaveFailure = { title: NOT_WRITTEN, message: 'What Endstate had ready for the file is gone. Look again, then save', elsewhere: false, changed: true };
 const NOT_SAVED: SaveFailure = { title: NOT_WRITTEN, message: 'The file could not be saved. Nothing on this computer changed', elsewhere: false };
 
+/** The chosen place has nothing of the save after any of these. */
+function lockFailure({ kind, text }: LockFailure): SaveFailure {
+  switch (kind) {
+    case 'no-memory': return { title: NOT_WRITTEN, message: 'There is not enough free memory to lock it. Close other programs and try again', elsewhere: false, locks: true };
+    case 'no-space': return CAUSES[0][1];
+    case 'no-permission': return CAUSES[1][1];
+    case 'not-found': return SOURCE_GONE;
+    default: return { ...NOT_SAVED, message: withoutStop(text) || NOT_SAVED.message };
+  }
+}
+
 export function saveFailure(error: unknown): SaveFailure {
+  if (error instanceof LockedSaveFailed) return lockFailure(error.failure);
   // The engine writes its messages for a person.
   if (error instanceof EngineEnvelopeError) return { ...NOT_SAVED, message: oneLine(error.message) || NOT_SAVED.message };
   const said = backendErrorMessage(error);
-  if (/^Source file does not exist/i.test(said)) return { ...NOT_SAVED, message: 'What Endstate had ready for the file is gone. Look again, then save', changed: true };
+  if (/^Source file does not exist/i.test(said)) return SOURCE_GONE;
   if (said === NAME_IN_USE) return { ...NOT_SAVED, message: said, renames: true };
   const number = Number(/\(os error (\d+)\)/.exec(said)?.[1]);
   const known = CAUSES.find(([numbers]) => numbers.includes(number))?.[1];

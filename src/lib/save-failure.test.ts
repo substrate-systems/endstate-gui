@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EngineEnvelopeError } from './engine-envelope-error';
+import { failureOf, LockedSaveFailed } from './locked-save';
 import { NAME_IN_USE, saveFailure } from './save-failure';
 
 const ofSystem = (words: string) => new Error(`Tauri invoke failed for 'copy_file': ${words}`);
@@ -33,5 +34,19 @@ describe('why a save was not written', () => {
   it('keeps the message of the engine and of this app', () => {
     expect(saveFailure(new EngineEnvelopeError({ code: 'CAPTURE_FAILED', message: 'Winget did not answer.' } as never)).message).toBe('Winget did not answer.');
     expect(saveFailure(new Error(NAME_IN_USE))).toMatchObject({ message: 'Scheduled checks use this file. Choose another name for this save.', renames: true });
+  });
+});
+
+describe('why a file was not locked', () => {
+  const lock = (...of: Parameters<typeof failureOf>) => saveFailure(new LockedSaveFailed(failureOf(...of)));
+  it('offers the file without a password only when memory is what is missing', () => {
+    expect(lock('no-memory', '')).toMatchObject({ title: 'Your file was not saved', message: 'There is not enough free memory to lock it. Close other programs and try again', locks: true });
+    for (const kind of ['no-space', 'no-permission', 'not-found', 'other'] as const) expect(lock(kind, 'x').locks).toBeUndefined();
+  });
+  it('says the other reasons in the words of each save', () => {
+    expect(lock('no-space', 'x')).toMatchObject({ message: expect.stringMatching(/^The disk is full/), elsewhere: true });
+    expect(lock('no-permission', 'x')).toMatchObject({ message: expect.stringMatching(/can’t write to this folder/), elsewhere: true });
+    expect(lock('not-found', 'x')).toMatchObject({ changed: true });
+    expect(lock('other', 'The engine says so.').message).toBe('The engine says so');
   });
 });
