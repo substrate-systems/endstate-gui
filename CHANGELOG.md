@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.24.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.23.0...gui-v3.24.0) (2027-01-01)
+
+
+### Features
+
+* **design:** give every flow one design, with the apps in sight ([#312](https://github.com/substrate-systems/endstate-gui/issues/312)) ([95ad863](https://github.com/substrate-systems/endstate-gui/commit/95ad863a16b0ddcba22cfcdfa84ec1bcc86fa0f1))
+
+
+### Bug Fixes
+
+* **design:** name a login before the save too, and hold the page while an account is made ([#314](https://github.com/substrate-systems/endstate-gui/issues/314)) ([b86a27b](https://github.com/substrate-systems/endstate-gui/commit/b86a27b3693ee832b3d6668cba8179c66aa4f729))
+
 ## [3.23.0](https://github.com/substrate-systems/endstate-gui/compare/gui-v3.22.0...gui-v3.23.0) (2026-12-29)
 
 
