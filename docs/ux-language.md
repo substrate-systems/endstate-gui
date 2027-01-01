@@ -1571,6 +1571,7 @@ The words are in `src/lib/update-words.ts`. They follow the status of each app i
 | `closed_or_not_allowed` | | "Not updated", with "Its installer was closed, or permission was not given. The app was still on version 3.1." and the button "Try again" |
 | `skipped`, `failed` | A row with the reason | "Not updated", with the reason and the button "Try again" |
 | Any row with `newVersionPresent` | | "Not known", with "Version 3.2 was there", and for a `failed` row "Its update reported an error, and version 3.2 was there. Check that the app works.". It can be another version than the offered one. When only an event told it: "a new version was there" |
+| Any row with `checkApp` | | The sentence of its reason, and "Check that Example Paint opens". The update had begun to change the app, so a late no stands under "Not updated" and not under "Did not get your yes". A row that says "Check that the app works" already has no second sentence |
 | `not_started` | | "Not started", with the button "Update them now" |
 | `updated`, and the update needed a restart | | "Needed a restart", with "Updated to 3.2. The restart of the computer was still to come." |
 | `updated`, and the new version was there | | "Updated", with "Updated to 3.2" |

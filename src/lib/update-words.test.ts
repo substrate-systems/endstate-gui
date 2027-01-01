@@ -259,6 +259,25 @@ describe('the results', () => {
     expect(said.filter((line) => /\b(is|has|keeps|forbids|may|must|now|(?<!was )still on)\b/i.test(line))).toEqual([]);
   });
 
+  it('asks to check an app that its update had begun to change, and never calls that a missing yes', () => {
+    const late = (name: string, more: Partial<RunApp>) => ({ ...app(name, { status: 'failed', checkApp: true, canRetry: true, ...more }), source: 'brew' });
+    expect(notes(groupsOf([
+      late('Paint', { status: 'skipped', reason: 'cancelled_by_user' }), late('Notes', { reason: 'needs_administrator' }),
+      late('Chat', { reason: 'a_later_word', message: 'Homebrew stopped.' }),
+      late('Radar', { reason: 'update_failed', installedVersion: '3.2', newVersionPresent: true, canRetry: false }),
+      late('Mail', { status: 'skipped', reason: 'cancelled_by_user', installedVersion: '3.2', newVersionPresent: true, canRetry: false }),
+      { ...app('Draw', { status: 'skipped', reason: 'cancelled_by_user', canRetry: true }), source: 'brew' },
+    ]))).toEqual([
+      ['Did not get your yes', 'Ask again', ['Draw: It needed the password of this Mac and did not get it']],
+      ['Not updated', 'Try all 3 again', [
+        'Paint: It needed the password of this Mac and did not get it. Check that Paint opens.',
+        'Notes: It needed the password of an administrator of this Mac, and did not get the right one. Check that Notes opens.',
+        'Chat: Homebrew stopped. Check that Chat opens.',
+      ]],
+      ['Not known', undefined, ['Radar: Its update reported an error, and version 3.2 was there. Check that the app works.', 'Mail: Version 3.2 was there. Check that Mail opens.']],
+    ]);
+  });
+
   it('speaks of a password for an app of Homebrew', () => {
     const note = (source: string, reason: string, canRetry = false) => notes(groupsOf([{ ...app('Paint', { status: 'failed', reason, canRetry }), source }]))[0][2]![0];
     expect(note('brew', 'cancelled_by_user')).toBe('Paint: It needed the password of this Mac and did not get it');

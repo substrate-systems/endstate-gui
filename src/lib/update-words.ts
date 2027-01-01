@@ -158,6 +158,9 @@ function unknownNote({ status, newVersionPresent, installedVersion }: RunApp): s
   return `${version[0].toUpperCase()}${version.slice(1)} was there`;
 }
 
+/** Whatever the reason was. A new version with an error has such a sentence already. */
+const checkNote = ({ name, status, newVersionPresent, checkApp }: RunApp) => checkApp && !(newVersionPresent && status === 'failed') && `Check that ${name} opens`;
+
 const RESULTS: Array<Pick<RunGroup, 'title' | 'repeat' | 'trouble'> & { id: Outcome; note: (app: RunApp, windows?: boolean) => string }> = [
   { id: 'refused', title: 'Did not get your yes', repeat: 'Ask again', note: whyItStayed },
   { id: 'failed', title: 'Not updated', repeat: TRY_AGAIN, trouble: true, note: whyItStayed },
@@ -183,7 +186,7 @@ export function resultGroups({ results, alsoChanged }: Pick<EndedRun, 'results' 
   const inPart = saveOf(results) === 'in_part';
   const groups = RESULTS.map(({ note, repeat, ...group }): RunGroup => {
     const apps = results.filter((app) => outcomeOf(app) === group.id);
-    return { ...group, repeat: repeat && repeatLabel(repeat, apps), apps: apps.map((app) => ({ app, note: joined(note(app, windows), savedNote(app, inPart)), again: mayRepeat(app), openAgain: group.id === 'updated' && !!app.open })) };
+    return { ...group, repeat: repeat && repeatLabel(repeat, apps), apps: apps.map((app) => ({ app, note: joined(note(app, windows), checkNote(app), savedNote(app, inPart)), again: mayRepeat(app), openAgain: group.id === 'updated' && !!app.open })) };
   });
   return [...groups, {
     id: 'also_changed' as const, title: 'Also saved', folded: alsoChanged.length > SHORT,
