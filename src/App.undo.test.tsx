@@ -293,6 +293,13 @@ it.each([['linux', 'Undo 1 app'], ['windows', null]])('undo: has a setup in the 
   if (!button) {
     // The person had left the settings off, so nothing waits on another page either.
     expect(screen.getByText('There is no undo for this. The apps stay, and you can remove them in the Windows settings.')).toBeVisible();
+    // Who looked at it is not told again, also not after another start. The history keeps it.
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByTestId('intent-setup');
+    expect(screen.queryByText(/did not finish/)).toBeNull();
+    cleanup();
+    await openHistory();
+    expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, not finished$/ })).toBeVisible();
     return;
   }
   await user.click(screen.getByRole('button', { name: 'Undo' }));

@@ -190,7 +190,7 @@ A failed automatic save SHALL show on Manage when it happened there, and on the 
 - **THEN** the start page says that the setup did not finish, and leads to the history
 - **AND** the history shows the setup with each app whose installation the engine had reported, and it can go back
 - **AND** it names no settings of that setup, because nobody saw whether they stayed
-- **AND** the line of the start page is gone once the setup went back or a later setup ran
+- **AND** the line of the start page is gone once the person followed it, the setup went back or a later setup ran
 
 #### Scenario: An undo that brought back a part
 

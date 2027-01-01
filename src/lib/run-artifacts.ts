@@ -141,10 +141,15 @@ export async function writeSummary(
     return false;
   }
 
+  const content = JSON.stringify(validation.data, null, 2);
+  // The power can fail while a setup runs, and a half file would hide its run.
+  const write = () => invoke('write_text_file', { path: bundle.summaryPath, content, inOneStep: true });
   try {
-    const content = JSON.stringify(validation.data, null, 2);
-    // The power can fail while a setup runs, and a half file would hide its run.
-    await invoke('write_text_file', { path: bundle.summaryPath, content, inOneStep: true });
+    await write().catch(async () => {
+      // Another program can have the file open for a moment. Without this write, a good setup would stand as one without an end.
+      await new Promise((resolve) => { setTimeout(resolve, 500); });
+      await write();
+    });
     return true;
   } catch (err) {
     console.error('[run-artifacts] Failed to write summary:', err);

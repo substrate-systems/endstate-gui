@@ -74,6 +74,8 @@ The form for making an account SHALL collect email + passphrase + passphrase con
 - **GIVEN** a page holds a recovery key that the person has not kept yet
 - **WHEN** they close the window
 - **THEN** a dialog says "Your recovery key is not kept yet", with "Keep it open" as the usual choice and "Close anyway"
+- **AND** while the account is still being made, it says "Your account is being made"
+- **AND** when the key comes while the dialog stands, the person stays, and the next close asks on top of the key
 
 #### Scenario: Passphrase confirmation mismatch
 - **GIVEN** the passphrase and confirmation differ

@@ -52,6 +52,7 @@ export const KNOWN_KEYS = [
   'endstate-ui-mode',
   'endstate-last-update-check',
   'endstate-hidden-interrupted-update',
+  'endstate-seen-cut-off-setup',
 ] as const;
 
 /**

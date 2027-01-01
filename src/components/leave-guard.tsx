@@ -33,6 +33,9 @@ export function mayLeave(): Promise<boolean> {
   return question!.promise;
 }
 
+/** A page with a recovery key comes over everything, also over a question that stands. The person stays, and the next close asks on top of it. */
+export const stayOpen = (): void => question?.answer(false);
+
 async function onClose(event: { preventDefault: () => void }) {
   // Without this the window goes at once. The app ends below, when the person wants it.
   event.preventDefault();
@@ -45,8 +48,8 @@ async function onClose(event: { preventDefault: () => void }) {
 export function LeaveGuard({ tone }: { tone?: string }) {
   const asked = useSyncExternalStore((listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => question);
   const isAtWork = useComputerState().changing > 0;
-  const isHeld = usePageHeld();
-  const mustAsk = isAtWork || isHeld;
+  const held = usePageHeld();
+  const mustAsk = isAtWork || held !== null;
 
   // Only then does the window ask the app before it closes. So a page that hangs at another time still closes.
   useEffect(() => {
@@ -61,6 +64,7 @@ export function LeaveGuard({ tone }: { tone?: string }) {
 
   if (!asked) return null;
   const [title, text] = isAtWork ? ['Endstate is still at work', 'If you close it now, an app or a setting can stay half done.']
+    : held === 'account' ? ['Your account is being made', 'You get a recovery key next. Keep Endstate open until you have it.']
     : ['Your recovery key is not kept yet', 'When you lose your password, only this key opens your online saves. Keep it in two ways before you close Endstate.'];
   return (
     <Question open onClose={() => asked.answer(false)} title={title} text={text} className={tone}>

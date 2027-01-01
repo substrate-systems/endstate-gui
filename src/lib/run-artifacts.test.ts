@@ -150,12 +150,19 @@ describe('the file of a run that goes on', () => {
 
   it('goes on after a write that failed', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockInvoke.mockReset().mockRejectedValueOnce(new Error('The disk is full')).mockResolvedValue(null);
+    mockInvoke.mockReset().mockRejectedValueOnce(new Error('The disk is full')).mockRejectedValueOnce(new Error('The disk is full')).mockResolvedValue(null);
     const keeper = new RunSummaryKeeper({ summaryPath: '/profiles/Runs/a/summary.json' } as RunBundle);
     keeper.note(() => summary(1) as RunSummary);
     await keeper.end();
     keeper.note(() => summary(2) as RunSummary);
     await keeper.end();
+    expect(mockInvoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('writes once more when another program has the file open for a moment', async () => {
+    mockInvoke.mockReset().mockRejectedValueOnce(new Error('The file is in use')).mockResolvedValue(null);
+    expect(await writeSummary({ summaryPath: '/profiles/Runs/a/summary.json' } as RunBundle, summary(1) as RunSummary)).toBe(true);
     expect(mockInvoke).toHaveBeenCalledTimes(2);
+    expect(mockInvoke.mock.calls[1]).toEqual(mockInvoke.mock.calls[0]);
   });
 });

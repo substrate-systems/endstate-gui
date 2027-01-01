@@ -31,6 +31,7 @@ import { invoke, isTauriRuntime } from '@/lib/tauri-bridge';
 import jsPDF from 'jspdf';
 import { Check } from 'lucide-react';
 import { holdPage } from '@/lib/page-hold';
+import { stayOpen } from '@/components/leave-guard';
 import { useToast } from '@/components/ui/toast';
 import { Problem } from './form-parts';
 
@@ -83,6 +84,8 @@ export function RecoveryKeyDialog({
     letGo.current = release;
     return release;
   }, [open, hasNoKey]);
+
+  useLayoutEffect(() => { if (open) stayOpen(); }, [open]);
 
   // Load mnemonic from engine's temp file
   useEffect(() => {

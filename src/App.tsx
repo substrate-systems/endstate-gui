@@ -163,6 +163,7 @@ import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
 import { cutOffNotice } from './lib/setup-history-words';
+import { isSetupSeen, noteSetupSeen } from './lib/cut-off';
 import { noteUndone, readCutOff, readSetups, setupRecord, SetupHistoryContext, withApps, type SetupDone, type SetupHistory } from './lib/setups-done';
 import type { SetupUndo } from './lib/undo-result';
 import { joinAppActions, joinAppEvents, rowFinder, warningsApart } from './lib/join-apps';
@@ -786,7 +787,7 @@ function AppContent() {
     if (currentPage !== 'landing' || isAtWork) return;
     let wanted = true;
     noting.current.then(async () => readCutOff(await runsFolderNow.current())).then(
-      (setup) => { if (wanted) setCutOffSetup(setup); },
+      (setup) => { if (wanted) setCutOffSetup(setup && !isSetupSeen(setup.id) ? setup : null); },
       (err) => console.error('[setups]', err),
     );
     return () => { wanted = false; };
@@ -3692,7 +3693,11 @@ function AppContent() {
               ...(cutOffSetup && !isAtWork ? [cutOffNotice(cutOffSetup, !!openHistory)] : []),
               ...scheduleNotices(scheduleStatusData, { managed: backupProviderKind === 'endstate-cloud', providerKind: backupProviderKind, canManage }),
             ]}
-            onNoticeAct={(act) => (act === 'history' ? showHistory(true) : void handleNavigate(act === 'sign-in' ? 'auth' : act))}
+            onNoticeAct={(act) => {
+              if (act !== 'history') return void handleNavigate(act === 'sign-in' ? 'auth' : act);
+              if (cutOffSetup) noteSetupSeen(cutOffSetup.id);
+              showHistory(true);
+            }}
           />
         );
 

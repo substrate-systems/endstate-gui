@@ -68,7 +68,7 @@ export function AuthPane({
   });
   const [pendingSignup, setPendingSignup] = useState<BackupSignupData | null>(null);
   const [making, setMaking] = useState(false);
-  useLayoutEffect(() => (making ? holdPage() : undefined), [making]);
+  useLayoutEffect(() => (making ? holdPage('account') : undefined), [making]);
 
   const handleSwitchTab = useCallback((tab: AuthTab) => {
     if (!allowAccountCreation && tab === 'sign-up') return;
