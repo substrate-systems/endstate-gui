@@ -7,7 +7,8 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import type { ApplyAction, ConfigResolution, PortableSettingResult } from '../types';
 import type { AppEvent } from './apply-utils';
 import { countRestoreOutcomes } from './restore-activity';
-import { loadRunSummaries, writeSummary, type RunSummary } from './run-artifacts';
+import { noteLockedFile, readableCopies } from './opened-saves';
+import { createRunBundle, loadRunSummaries, writeSummary, type RunSummary, type SavedRuns } from './run-artifacts';
 import type { RevertResult } from './run-undo';
 import { plainPaths } from './undo-refusal';
 import type { SetupUndo } from './undo-result';
@@ -36,6 +37,8 @@ export interface SetupDone {
   unfinished?: boolean;
   /** The save that it was from. */
   profilePath?: string;
+  /** The file with the password that the save came from. */
+  lockedPath?: string;
   /** Whether that file is still there. The app looks only for a setup whose end nobody saw. */
   saveIsThere?: boolean;
   undone?: SetupUndo['undone'];
@@ -54,7 +57,7 @@ interface RunSaid {
 const WROTE_NOTHING: ReadonlySet<AppEvent['restoreStatus']> = new Set(['skipped_missing_source', 'skipped_up_to_date']);
 
 /** What the history needs of a run, in the words of its file. */
-export function setupRecord({ rows, events, resolutions = [], settings = [], modules = [] }: RunSaid): Pick<RunSummary, 'apps' | 'restored' | 'settingsOf' | 'settingPlaces' | 'unwritten'> {
+export function setupRecord({ rows, events, resolutions = [], settings = [], modules = [] }: RunSaid): Pick<RunSummary, 'apps' | 'restored' | 'settingsOf' | 'settingPlaces' | 'unwritten' | 'homeManager'> {
   const came = [
     ...events.flatMap(({ kind, restoreStatus, module }) => (kind === 'restore' && restoreStatus === 'restored' ? [module] : [])),
     // A restore that could not take back a part has written something too.
@@ -75,24 +78,58 @@ export function setupRecord({ rows, events, resolutions = [], settings = [], mod
     settingsOf: [...new Set(names)],
     ...(settingPlaces.length > 0 ? { settingPlaces } : {}),
     ...(unwritten.length > 0 ? { unwritten } : {}),
+    ...(events.some(({ kind }) => kind === 'home-manager') ? { homeManager: true } : {}),
   };
 }
 
 /** A try changed nothing. A file of an older Endstate does not say so, but then the engine gave the run no name. */
 const wasReal = ({ mode, dryRun, stateRunId }: RunSummary) => mode === 'apply' && !(dryRun ?? !stateRunId);
 
-const setupOf = (id: string, { stateRunId, profileName, profilePath, timestamp, counts, apps, restored, settingsOf = [], unfinished, undone, undoneAs, undoneLeft }: RunSummary): SetupDone =>
-  ({ id, runId: stateRunId, name: profileName, profilePath, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, unfinished, undone, undoneAs, undoneLeft });
+const setupOf = (id: string, { stateRunId, profileName, profilePath, lockedPath, timestamp, counts, apps, restored, settingsOf = [], unfinished, undone, undoneAs, undoneLeft }: RunSummary): SetupDone =>
+  ({ id, runId: stateRunId, name: profileName, profilePath, lockedPath, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, unfinished, undone, undoneAs, undoneLeft });
+
+/**
+ * The runs of the ordinary folder, and of each readable save that a setup used: its runs lie beside it. A folder of a
+ * save that cannot be read hides none of the others.
+ */
+export async function loadSetupRuns(profilesDirectory: string, limit?: number): Promise<SavedRuns['runs']> {
+  const own = (await loadRunSummaries(profilesDirectory, limit)).runs;
+  const beside = await Promise.all(readableCopies().map((folder) => loadRunSummaries(folder, limit).then(({ runs }) => runs, (err) => {
+    console.warn('[setups] The runs beside a readable save could not be read:', err);
+    return [];
+  })));
+  const all = new Map([...beside.flat(), ...own].map((run) => [run.bundle.runId, run]));
+  for (const { summary: { profilePath, lockedPath } } of all.values()) if (profilePath && lockedPath) noteLockedFile(profilePath, lockedPath);
+  return [...all.values()].sort((a, b) => new Date(b.summary.timestamp).getTime() - new Date(a.summary.timestamp).getTime());
+}
+
+/** Before a readable save goes: what the history says of its setups stays. The logs go with the save. */
+export async function keepSetupsOf(folder: string, profilesDirectory: string): Promise<void> {
+  for (const { bundle, summary } of (await loadRunSummaries(folder, MOST)).runs) {
+    if (!wasReal(summary)) continue;
+    const kept = await createRunBundle(profilesDirectory, bundle.runId);
+    if (kept) await writeSummary(kept, { ...summary, artifactPaths: undefined });
+  }
+}
+
+/**
+ * Whether a setup from this readable save had settings of Home Manager, or can have had them because nobody saw its end.
+ * A later save of this computer can need the copy then.
+ */
+export async function mayUseHomeManager(folder: string): Promise<boolean> {
+  const real = (await loadRunSummaries(folder, MOST)).runs.filter(({ summary }) => wasReal(summary));
+  return real.length === 0 || real.some(({ summary }) => summary.homeManager || summary.unfinished);
+}
 
 /** The newest first. It throws when the folder with the runs cannot be read. */
 export async function readSetups(profilesDirectory: string): Promise<SetupDone[]> {
-  const { runs } = await loadRunSummaries(profilesDirectory, MOST);
+  const runs = await loadSetupRuns(profilesDirectory, MOST);
   return runs.filter(({ summary }) => wasReal(summary)).map(({ bundle, summary }) => setupOf(bundle.runId, summary));
 }
 
 /** The last setup, when nobody saw its end and nothing of it went back. */
 export async function readCutOff(profilesDirectory: string): Promise<SetupDone | null> {
-  const { runs } = await loadRunSummaries(profilesDirectory);
+  const runs = await loadSetupRuns(profilesDirectory);
   const last = runs.find(({ summary }) => wasReal(summary));
   return last?.summary.unfinished && !last.summary.undone && !last.summary.undoneAs ? setupOf(last.bundle.runId, last.summary) : null;
 }
@@ -110,7 +147,7 @@ function together(before: RunSummary, { undone, as, left }: SetupUndo): Pick<Run
 /** Writes down that a setup went back, so that the history can say it. The undo itself is done, whatever comes of this. */
 export async function noteUndone(profilesDirectory: string, runId: string, undo: SetupUndo): Promise<void> {
   try {
-    const { runs } = await loadRunSummaries(profilesDirectory, MOST);
+    const runs = await loadSetupRuns(profilesDirectory, MOST);
     const run = runs.find(({ summary }) => summary.stateRunId === runId);
     if (run) await writeSummary(run.bundle, { ...run.summary, ...together(run.summary, undo) });
   } catch (err) {
@@ -129,7 +166,7 @@ export async function withApps(profilesDirectory: () => Promise<string>, answer:
   const results = answer.success ? answer.envelope.data.results : undefined;
   if (!answer.success || !results?.length) return answer;
   try {
-    const { runs } = await loadRunSummaries(await profilesDirectory(), MOST);
+    const runs = await loadSetupRuns(await profilesDirectory(), MOST);
     // The newest one has the last word.
     const apps = new Map([...runs].reverse().flatMap(({ summary }) => (summary.settingPlaces ?? []).flatMap(({ app, paths }) => paths.map((path) => [placeKey(path), app] as const))));
     // Another setup can have written what this one did not.

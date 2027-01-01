@@ -10,7 +10,7 @@ import { plainName, quotedName } from '@/lib/setup-text';
 import { UNDO_LABEL } from '@/lib/undo-copy';
 import { DropArea } from '../intent/drop-zone';
 import { appCount } from './rows';
-import { SetupPlaces, type PlaceSave, type SetupPlace } from './setup-places';
+import { SetupPlaces, type PlaceSave, type SetupPlace, type SetupPlacesProps } from './setup-places';
 
 /** What is known of the saves online. */
 export interface CloudSaves {
@@ -45,6 +45,7 @@ export interface SetupStartProps {
   onUnsupportedFiles: (fileNames: string[]) => void;
   /** Why the files that the person just gave were not taken. */
   refusedFiles?: readonly string[];
+  tooOld?: SetupPlacesProps['tooOld'];
   /** What to say of the files that were just added. */
   addedFiles?: readonly string[];
   /** This page is there to say why, and after it another way has to. */
@@ -101,10 +102,11 @@ export function SetupStart(props: SetupStartProps) {
     const { problem } = profile;
     const contents = contentsOf(profile);
     const isOpen = !isAway && !problem && !importing && (!blocked || !!props.finishing);
-    const facts = contents ? [appCount(contents.apps.length), savedOn(contents, now)].filter(Boolean).join(', ') : '';
+    const facts = profile.locked ? ['Locked', profile.modified !== undefined && `from ${day(new Date(profile.modified).toISOString(), now)}`].filter(Boolean).join(', ') : contents ? [appCount(contents.apps.length), savedOn(contents, now)].filter(Boolean).join(', ') : '';
     return {
       key: profile.path, testId: profile.name, name: props.names.get(profile.path) ?? profile.name, isNew: recentlyImportedProfile?.path === profile.path,
-      apps: contents === undefined ? null : contents?.apps,
+      isLocked: profile.locked,
+      apps: profile.locked ? undefined : contents === undefined ? null : contents?.apps,
       detail: (
         <>
           {isAway && <span className="block">Only online. Make it available on this computer in your sync app first.</span>}
@@ -152,7 +154,7 @@ export function SetupStart(props: SetupStartProps) {
   return (
     <DropArea onFileDrop={props.onFileDrop} onUnsupportedFiles={props.onUnsupportedFiles} onBrowse={props.onBrowse} disabled={blocked}>
       {(choose) => (
-        <SetupPlaces places={props.cloudSupported && onOpenCloud ? [cloud, hereWith(choose)] : [hereWith(choose)]} refused={props.refusedFiles} added={props.addedFiles} again={{ onPress: choose, disabled: blocked }}>
+        <SetupPlaces places={props.cloudSupported && onOpenCloud ? [cloud, hereWith(choose)] : [hereWith(choose)]} refused={props.refusedFiles} tooOld={props.tooOld} added={props.addedFiles} again={{ onPress: choose, disabled: blocked }}>
           {importing && <p role="status" data-testid="profile-import-progress" className="mt-4 text-center text-[14px] font-medium">Opening the file</p>}
           {!importing && (props.fetching || props.finishing || props.landed) && (
             <p role="status" className="mt-4 break-words text-center text-[14px] font-medium">

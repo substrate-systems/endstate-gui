@@ -21,6 +21,8 @@ interface AboutSaveProps {
   name: string;
   /** Absent for a save that is only online. */
   path?: string;
+  /** It has a password, so only the time of the file is known. Null when that is not known either. */
+  lockedFrom?: string | null;
   /** What the list of the online saves says of it. */
   cloud?: { where: string; savedAt: string; holds?: string };
   /** Absent while the engine did not read the file, or cannot. */
@@ -99,7 +101,7 @@ function Technical({ data }: { data: ProfileInspectionData }) {
 }
 
 /** The card of one save, from its row in the list. */
-export function AboutSave({ name, path, cloud, contents, onReadPackages, online, actions, open, onClose, anchor }: AboutSaveProps) {
+export function AboutSave({ name, path, lockedFrom, cloud, contents, onReadPackages, online, actions, open, onClose, anchor }: AboutSaveProps) {
   const [read, setRead] = useState<{ path: string; packages: SourceInventory | null } | null>(null);
   const ask = useRef(onReadPackages);
   ask.current = onReadPackages;
@@ -131,7 +133,7 @@ export function AboutSave({ name, path, cloud, contents, onReadPackages, online,
         <span className="tone-save flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-[16px] bg-tone/25"><Place className="h-8 w-8" aria-hidden="true" /></span>
         <div className="min-w-0">
           <DialogTitle className="text-[19px] font-semibold leading-tight tracking-normal">{name}</DialogTitle>
-          <DialogDescription className="text-[13.5px] text-muted-foreground">{savedAt ? `Saved ${when(savedAt)}` : data ? 'The file does not say when' : 'Not known when it was saved'}</DialogDescription>
+          <DialogDescription className="text-[13.5px] text-muted-foreground">{lockedFrom !== undefined ? ['Locked', lockedFrom && `from ${when(lockedFrom)}`].filter(Boolean).join(', ') : savedAt ? `Saved ${when(savedAt)}` : data ? 'The file does not say when' : 'Not known when it was saved'}</DialogDescription>
         </div>
       </div>
       {actions.length > 0 && (
@@ -140,7 +142,7 @@ export function AboutSave({ name, path, cloud, contents, onReadPackages, online,
         </div>
       )}
       <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-2.5 text-[14px]">
-        <Fact label="In it">{(cloud ? cloud.holds : holds) ?? 'Not known'}</Fact>
+        {lockedFrom === undefined && <Fact label="In it">{(cloud ? cloud.holds : holds) ?? 'Not known'}</Fact>}
         <Fact label="Where">{cloud?.where ?? oneLine(path ?? '')}</Fact>
         {online && <Fact label="Online">{[online.versionCount > 0 && `${online.versionCount} version${online.versionCount === 1 ? '' : 's'}`, `backed up ${day(online.updatedAt, new Date())}`].filter(Boolean).join(', ')}</Fact>}
       </dl>

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
@@ -257,6 +258,8 @@ interface SetupFinishedProps {
   canRemoveApps: boolean;
   onDone: () => void;
   onLater?: () => void;
+  /** The readable copy of a save with a password, which stays. */
+  copy?: ReactNode;
 }
 
 /** The save of one app has files that no setup brings back, so the save is still of use. That is one row, and for more apps a line with their list. */
@@ -312,6 +315,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       extra={<><LowParts parts={parts} />{onVerify && check.button}</>}
       checked={check.result}
       crowded={(setup.state !== 'none' && !CAN_RETRY.has(setup.state)) || declinedSetup}
+      copy={props.copy}
       lead={CAN_RETRY.has(setup.state) && notice}
       reminder={result.showMoveReminder && NOT_IN_ANY_SAVE}
       above={<>

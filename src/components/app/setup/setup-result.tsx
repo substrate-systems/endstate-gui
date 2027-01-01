@@ -48,6 +48,8 @@ interface SetupResultProps {
   checked?: ReactNode;
   /** The one-time setup that somebody can try again. It is the first thing that is left. */
   lead?: ReactNode;
+  /** The readable copy of a save with a password. It stands below the apps in every result. */
+  copy?: ReactNode;
   /** What is left before all of it can come, right above the buttons. */
   above?: ReactNode;
   /** What no setup brings, in a few words. It stands in one line with the way back. */
@@ -60,7 +62,7 @@ interface SetupResultProps {
 const InRoom = ({ children }: { children: (room: ReturnType<typeof useRoom>) => ReactNode }) => <>{children(useRoom())}</>;
 
 /** One state for each app after a run, what is left for the person, and the undo of the whole setup. */
-export function SetupResult({ rows: before, settings = [], looks = [], system, heading, trouble, children, tries = NOTHING_TRIED, onTryAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, onLater = onDone, onTopic, blocked, extra, checked, lead, above, reminder, crowded }: SetupResultProps) {
+export function SetupResult({ rows: before, settings = [], looks = [], system, heading, trouble, children, tries = NOTHING_TRIED, onTryAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, onLater = onDone, onTopic, blocked, extra, checked, lead, copy, above, reminder, crowded }: SetupResultProps) {
   const rows = useMemo(() => asResult(before), [before]);
   const apps = useAppsView(rows, onTopic);
   const first = lookRows(looks);
@@ -119,6 +121,7 @@ export function SetupResult({ rows: before, settings = [], looks = [], system, h
       <SetupApps rows={rows} apps={apps} atWork={atWork} marked={marked} label="The result" onOpenLink={onOpenLink} />
       {apps.view === 'icons' ? (left.length > 0 || lead) && <InRoom>{(room) => list(false, left.slice(0, inSight(room)), !isAtButtons(room))}</InRoom>
         : (first.length > 0 || lead) && <InRoom>{(room) => list(false, first, !isAtButtons(room))}</InRoom>}
+      {copy}
       {apps.view === 'icons' && children}
       {checked}
       <StepButtons

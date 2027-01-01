@@ -59,6 +59,8 @@ export interface SetupStoppedProps {
   onUndo?: { label: string; onPress: () => void };
   onOpenLink?: (link: string) => void;
   onTopic?: (leave: (() => void) | null) => void;
+  /** The readable copy of a save with a password, which stays. */
+  copy?: ReactNode;
 }
 
 /** The reason stands in a card, because the page has the apps, and the way on is the same for each reason. */
@@ -79,7 +81,7 @@ function WhatHappened({ message, remediation, wayBack, steps }: Pick<SetupStoppe
   );
 }
 
-export function SetupStopped({ title, rows: before, ran, system, message, remediation, wayBack, steps, blocked, onCarryOn, onChoices, onWithoutSettings, onOther, onUndo, onOpenLink, onTopic }: SetupStoppedProps) {
+export function SetupStopped({ title, rows: before, ran, system, message, remediation, wayBack, steps, blocked, onCarryOn, onChoices, onWithoutSettings, onOther, onUndo, onOpenLink, onTopic, copy }: SetupStoppedProps) {
   const rows = useMemo(() => stoppedRows(before, ran), [before, ran]);
   const apps = useAppsView(rows, onTopic);
   const rest = ran.filter(({ state }) => state !== 'done').length;
@@ -92,6 +94,7 @@ export function SetupStopped({ title, rows: before, ran, system, message, remedi
     <Column tight apps={rows.length} asList={apps.view === 'list'} onKeyDown={apps.onKeyDown} data-testid="setup-stopped">
       <AppsHeading apps={apps} rows={rows} sub={<span className="text-status-warning">{says.map((text, at) => <Fragment key={text}>{at > 0 && '. '}<span>{text}</span></Fragment>)}</span>} system={system} step="stopped">{title}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="What came before it stopped" onOpenLink={onOpenLink} />
+      {copy}
       <StepButtons low={<>
         {onUndo && <LowButton onClick={onUndo.onPress} disabled={blocked}>{onUndo.label}</LowButton>}
         <LowButton onClick={onChoices} disabled={blocked}>Back to your choices</LowButton>

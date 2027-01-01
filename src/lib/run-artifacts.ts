@@ -27,6 +27,8 @@ export const RunSummarySchema = z.object({
   timestamp: z.string(),
   profileName: z.string().optional(),
   profilePath: z.string().optional(),
+  /** The file with the password that the save came from. */
+  lockedPath: z.string().optional().catch(undefined),
   outcome: z.enum(['success', 'partial', 'failed', 'unknown']),
   counts: z.object({
     captured: z.number().optional(),
@@ -58,6 +60,8 @@ export const RunSummarySchema = z.object({
   settingPlaces: z.array(z.object({ app: z.string(), paths: z.array(z.string()) })).optional().catch(undefined),
   /** The places where it wrote nothing, because the save has nothing for them or they held it already. */
   unwritten: z.array(z.string()).optional().catch(undefined),
+  /** It had settings of Home Manager. */
+  homeManager: z.boolean().optional().catch(undefined),
   /** What of it went back since. */
   undone: z.enum(['all', 'apps', 'settings']).optional().catch(undefined),
   /** It did not go back whole: a part of it stayed, or all of it. */

@@ -12,8 +12,8 @@ A save holds app settings, and a person carries it on a stick or sends it by mai
 
 - A page asks for a password after Save and before anything is written. One press goes on without one. The app remembers a no for this computer as the place, and asks again for another place and for a login that the engine found.
 - The page after a save says how the file opens, what is not in it, and that it is locked when it is. The two quiet lines at its end, "What else?" and "Save another copy" are gone.
-
-**Not in this change yet:** the screen that asks for the password of a file that comes in. Until it is there, a file with one shows a line that says so.
+- A file with a password opens the page that asks for it. That page says whether the password, the file, the memory or the disk is the reason when the save does not open.
+- Each result of a setup from such a save names the readable copy, and so do the settings, until the person removes it.
 
 The requirements for `save-screen` and `capture-artifact-flow` change what `save-apps-on-one-screen` adds, so that change is archived first.
 
@@ -22,6 +22,7 @@ The requirements for `save-screen` and `capture-artifact-flow` change what `save
 ### New Capabilities
 
 - `locked-save`: a save with a password, from the capture to the setup.
+- `open-a-locked-save`: the question for the password, and the readable copy after a setup.
 
 ### Modified Capabilities
 

@@ -18,16 +18,13 @@ import { invoke } from './tauri-bridge';
 /** Whether this engine makes and opens a save with a password. Without that, no screen offers one. */
 export const canLock = (caps: EndstateCapabilitiesData | null | undefined): boolean => engineHasCommand(caps, 'lock') && engineHasCommand(caps, 'unlock');
 
-/**
- * Why this engine cannot open a save with a password, and what to update, or null when it can. `isOwn`: the person
- * chose an engine of their own. Draft text.
- */
+/** Why this engine cannot open a save with a password, or null when it can. `isOwn`: the person chose an engine of their own. */
 export function lockBlock(caps: EndstateCapabilitiesData | null | undefined, isOwn: boolean): string | null {
   if (!caps) return 'Endstate could not read what its engine can do. Restart Endstate and try again.';
   if (canLock(caps)) return null;
   return isOwn
-    ? 'This save has a password, and the engine that you chose in Settings is too old for it. Update it, or choose the bundled one in Settings.'
-    : 'This save has a password, and this Endstate is too old for it. Update Endstate.';
+    ? 'This save is locked, and the engine that you chose in Settings is too old to open it'
+    : 'This save is locked, and this Endstate is too old to open it';
 }
 
 const LOCKED_LINE = 'age-encryption.org/v1\n';
@@ -99,7 +96,7 @@ export function passwordChecks(first: string, second: string): PasswordChecks {
 
 export type LockFailureKind =
   | 'wrong-password' | 'no-password' | 'password-too-short' | 'password-not-text'
-  | 'no-memory' | 'no-space' | 'not-written' | 'no-permission' | 'name-taken' | 'damaged' | 'not-found'
+  | 'no-memory' | 'no-space' | 'not-written' | 'no-permission' | 'name-taken' | 'damaged' | 'locked-with-key' | 'not-a-save' | 'not-found'
   | 'needs-update' | 'readable-copy-left' | 'already-locked' | 'not-locked' | 'too-costly' | 'stopped'
   | 'no-engine' | 'other';
 
@@ -112,6 +109,8 @@ export interface LockFailure {
   places?: string[];
   /** What ended the work, when a readable copy stayed. */
   because?: LockFailure;
+  /** What the engine said without its advice, which can be about a command. */
+  said?: string;
   /** The technical reason, for the details. */
   cause?: string;
 }
@@ -128,6 +127,7 @@ const DESIGNED: Partial<Record<LockFailureKind, string>> = {
   'wrong-password': 'This password does not open the save. Check capital letters and the keyboard language. If you are sure, copy the file again: it may be damaged.',
   'no-password': 'No password came in.',
   'no-memory': 'There is not enough free memory. Close other programs and try again.',
+  damaged: 'This file is damaged or incomplete. Copy it again from where it came.',
   'readable-copy-left': 'Connect the disk again and delete this file.',
 };
 
@@ -142,10 +142,16 @@ const KINDS: ReadonlyMap<string, LockFailureKind> = new Map([
   ['SAVE_COST_TOO_HIGH', 'too-costly'],
   ['SAVE_STOPPED', 'stopped'],
   ['SAVE_READABLE_COPY_LEFT', 'readable-copy-left'],
-  ['MANIFEST_PARSE_ERROR', 'damaged'],
   ['MANIFEST_NOT_FOUND', 'not-found'],
   ['MANIFEST_WRITE_FAILED', 'not-written'],
   ['PERMISSION_DENIED', 'no-permission'],
+]);
+
+/** The engine has one code for a file that it cannot use, and a reason beside it. Without a reason nobody says that the file is damaged. */
+const FILE_REASONS: ReadonlyMap<string, LockFailureKind> = new Map([
+  ['damaged', 'damaged'],
+  ['locked_with_key', 'locked-with-key'],
+  ['not_a_save', 'not-a-save'],
 ]);
 
 /** The engine has one code for each file that it cannot write. Only its reason says that the disk is full. */
@@ -161,10 +167,13 @@ function failureIn(error: unknown): LockFailure {
   const from = isFields(error) ? error : {};
   const detail = isFields(from.detail) ? from.detail : {};
   const cause = word(detail, 'error');
-  const code = KINDS.get(word(from, 'code') ?? '') ?? 'other';
+  const name = word(from, 'code') ?? '';
+  const code = (name === 'MANIFEST_PARSE_ERROR' ? FILE_REASONS.get(word(detail, 'reason') ?? '') : KINDS.get(name)) ?? 'other';
   const kind = code === 'not-written' && DISK_FULL.test(cause ?? '') ? 'no-space' : code;
+  const message = plainSentences(word(from, 'message'));
   const said = [word(from, 'message'), word(from, 'remediation')].map(plainSentences).filter(Boolean).join(' ') || 'The engine gave no reason.';
   return failureOf(kind, said, {
+    ...(message && { said: message }),
     ...(cause && { cause: oneLine(cause) }),
     ...(kind === 'readable-copy-left' && {
       places: Array.isArray(detail.paths) ? detail.paths.filter((path): path is string => typeof path === 'string' && path !== '') : [],

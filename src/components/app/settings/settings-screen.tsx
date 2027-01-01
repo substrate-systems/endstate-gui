@@ -10,6 +10,7 @@ import type { SaveSwitch } from '@/components/app/manage/daily-panel';
 import { folderInWords } from '@/lib/save-name';
 import { cn } from '@/lib/utils';
 import type { AppSettings } from '@/settings';
+import { CopySettings, type CopyActions } from '@/components/app/setup/copy-left';
 import { CloudRows, type CloudRowsProps } from './cloud-rows';
 import { CompareRows, SaveChangesRow, type CompareRowsProps } from './daily-check-rows';
 import { LicencesRow } from './licences-row';
@@ -27,6 +28,8 @@ export interface SettingsScreenProps {
   compare: CompareRowsProps | null;
   /** The folder of the saves, as the app uses it now. Empty while nobody knows it. */
   folder: string;
+  /** For the readable copies of saves with a password. */
+  copies?: CopyActions;
   /** Null for an engine without it. */
   cloud: Omit<CloudRowsProps, 'settings' | 'copies' | 'onCopies'> | null;
   engine: {
@@ -44,7 +47,7 @@ export interface SettingsScreenProps {
   report: () => string;
 }
 
-export function SettingsScreen({ settings, onChange, saveSwitch, compare, folder, cloud, engine, onReset, onRuns, report }: SettingsScreenProps) {
+export function SettingsScreen({ settings, onChange, saveSwitch, compare, folder, copies, cloud, engine, onReset, onRuns, report }: SettingsScreenProps) {
   // Not taken away with the button: a folder that the person just typed is still on its way, and can be refused.
   const [where, setWhere] = useState<'never' | 'open' | 'shut'>('never');
   const isChoosing = where === 'open';
@@ -81,6 +84,7 @@ export function SettingsScreen({ settings, onChange, saveSwitch, compare, folder
             <StorageLocation destination={settings.storageDestination} onChange={(storageDestination) => onChange({ storageDestination })} onRefused={() => setWhere('open')} />
           </div>
         )}
+        {copies && <CopySettings {...copies} />}
         {cloud && <CloudRows {...cloud} settings={settings} copies={settings.autoBackupEnabled} onCopies={(autoBackupEnabled) => onChange({ autoBackupEnabled })} />}
       </SettingBox>
 
