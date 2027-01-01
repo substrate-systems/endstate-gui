@@ -56,7 +56,7 @@ function lookedAt(contents: SaveContents | undefined, events: readonly AppEvent[
 
 /** As high as the box of the settings, which comes in its place. */
 function SettingsPlace() {
-  return <div className={useRoom().close ? 'mt-2 h-[51px] lg:mt-2.5' : 'mt-3 h-[59px] lg:mt-4'} />;
+  return <div className={useRoom().close ? 'mt-2 h-[50px] lg:mt-2.5' : 'mt-3 h-[58px] lg:mt-4'} />;
 }
 
 /** What the look is about, while the apps are dim. It lies over the places of what comes next, so that the apps keep their size. */
@@ -91,7 +91,8 @@ export function lookingWork({ sub, contents, events, waitsFor }: LookingAt): Boa
           <WhichAreHere count={contents?.data.apps.length || undefined} />
           {!!contents?.data.settingsApps.length && <SettingsPlace />}
         </div>
-        <StepButtons>
+        {/* The place of "See the settings" too. */}
+        <StepButtons low={!!contents?.data.settingsApps.length && <span aria-hidden="true" className="h-9" />}>
           {/* As large as the button that comes here. Its words are no text of the page. */}
           <span aria-hidden="true" data-label={`Install ${appCount(total)}`} className="invisible inline-flex h-11 px-7 text-[16px] font-semibold before:content-[attr(data-label)] lg:h-12" />
         </StepButtons>

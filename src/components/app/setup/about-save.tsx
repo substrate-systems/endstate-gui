@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Cloud, Monitor } from 'lucide-react';
 import { AnchoredDialog } from '@/components/ui/anchored-dialog';
-import { Button } from '@/components/ui/button';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { day } from '@/lib/manage-model';
@@ -15,6 +14,7 @@ import { packageCountPhrases, type SourceInventory } from '@/lib/source-inventor
 import { sourceName } from '@/lib/source-names';
 import type { BackupListItem, ProfileInspectionData, ProfileInspectionSettingsApp } from '@/types';
 import type { SaveAction } from './setup-places';
+import { SideButton } from '../board/parts';
 import { appCount } from './rows';
 
 interface AboutSaveProps {
@@ -126,7 +126,7 @@ export function AboutSave({ name, path, cloud, contents, onReadPackages, online,
   const Place = cloud ? Cloud : Monitor;
 
   return (
-    <AnchoredDialog open={open} onClose={onClose} anchor={anchor} className="tone-setup grid w-[460px] gap-4 p-5 [overflow-wrap:anywhere]">
+    <AnchoredDialog open={open} onClose={onClose} anchor={anchor} className="tone-setup grid w-[372px] gap-4 p-5 [overflow-wrap:anywhere]">
       <div className="flex items-center gap-3.5 pr-8">
         <span className="tone-save flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-[16px] bg-tone/25"><Place className="h-8 w-8" aria-hidden="true" /></span>
         <div className="min-w-0">
@@ -136,7 +136,7 @@ export function AboutSave({ name, path, cloud, contents, onReadPackages, online,
       </div>
       {actions.length > 0 && (
         <div className="flex flex-col gap-2">
-          {actions.map(({ id, label, onPress }) => <Button key={id} variant="secondary" className="h-[38px] w-full rounded-full font-semibold" onClick={() => { onClose(); onPress(); }}>{label}</Button>)}
+          {actions.map(({ id, label, onPress }) => <SideButton key={id} className="h-[38px] w-full text-[14px] lg:h-[38px]" onClick={() => { onClose(); onPress(); }}>{label}</SideButton>)}
         </div>
       )}
       <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-2.5 text-[14px]">

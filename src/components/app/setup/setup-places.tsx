@@ -91,7 +91,7 @@ function Save({ save }: { save: PlaceSave }) {
 function Place({ place }: { place: SetupPlace }) {
   const { icon: Icon, retry } = place;
   return (
-    <section aria-label={place.title} className="flex min-w-0 flex-col rounded-[20px] border border-border bg-card p-3.5">
+    <section aria-label={place.title} data-beside className="flex min-w-0 flex-col rounded-[18px] border border-foreground/[0.14] bg-panel p-3.5">
       <div className="flex min-h-11 items-center gap-3">
         <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-[hsl(217_32%_24%)] text-[hsl(217_80%_86%)]"><Icon className="h-[19px] w-[19px]" aria-hidden="true" /></span>
         <div className="min-w-0 flex-1 leading-snug">
