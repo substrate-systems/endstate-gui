@@ -24,6 +24,7 @@ import { isConfigOnlyApp } from './lib/app-event-kind';
 import { NAME_IN_USE } from './lib/save-failure';
 import { askAboutSaves, discoverProfiles, describeSkippedProfiles, describeUnreadableProfilesFolder, forgetSaveFileAnswers, validateProfile, writtenAt, DiscoveredProfile } from './file-discovery';
 import { findImportedProfile, profilePathKey } from './lib/profile-import';
+import { isOneOf } from './lib/same-file';
 import { createNativeProfileDropHandler, createProfileImportCoordinator } from './lib/native-profile-drop';
 import { createOpenedFilesHandler, OPENED_FILES_EVENT } from './lib/opened-profile-files';
 import { backendErrorMessage, friendlyImportError, savesElsewhereMessage, unsupportedProfileFilesMessage } from './lib/import-errors';
@@ -718,6 +719,8 @@ function AppContent() {
   const [deleteProfileName, setDeleteProfileName] = useState('');
   /** The save to delete is this one online, and not a file. */
   const [deleteCloudId, setDeleteCloudId] = useState<string | null>(null);
+  /** The online saves that go now, until the list is read again. */
+  const [deletingCloudIds, setDeletingCloudIds] = useState<readonly string[]>([]);
   
   
   // Saved runs for the Reports page; 'unreadable' when the Runs folder could not be read.
@@ -1487,6 +1490,7 @@ function AppContent() {
   const forgetCloudSave = (backupId: string) => updateSettings((current) => ({ profileBackupIds: pruneProfileBackupIds(current.profileBackupIds, backupId) }));
   const handleDeleteCloudSave = async (backupId: string) => {
     setShowDeleteProfileModal(false);
+    setDeletingCloudIds((ids) => [...ids, backupId]);
     try {
       await backupDelete(settings, { backupId });
       forgetCloudSave(backupId);
@@ -1496,6 +1500,7 @@ function AppContent() {
     }
     // Also after a failure: the save can be gone all the same.
     void cloudBackupIndex.refresh();
+    setDeletingCloudIds((ids) => ids.filter((id) => id !== backupId));
   };
 
   const handleDeleteProfile = async () => {
@@ -2908,13 +2913,17 @@ function AppContent() {
     const hasStopped = !isSuccess && !isPartialFailure && !hasConfigTerminalData && !hasMachineStateResult;
     // Without rows from the engine, its events say what the run did before it ended.
     const onlyEvents = rows.length === 0 && !isSuccess;
+    // The engine ended while it wrote settings, or does not say how that ended. Then nobody knows whether some came.
+    const settingsUnsaid = applyArgs.includes('--enable-restore') && (onlyEvents || outcomeUnknown) && !hasConfigTerminalData && !envelopeData?.settings?.length;
+    const hasBegunSettings = appEventList.some(({ kind, restoreStatus }) => kind === 'restore' && restoreStatus === 'restoring');
     const record = setupRecord({
+      settingsUnsaid,
       rows: onlyEvents ? [...installedSoFar.values()] : rows, events: onlyEvents ? appEventList : reconciledEvents,
       resolutions: envelopeData?.configResolutions, settings: envelopeData?.settings, modules: restoreOptions.restoreModulesAvailable,
     });
 
     // Persist run artifacts (logs, diagnostics, summary). A run that stopped before it did anything is no setup.
-    if (runBundle && (!hasStopped || !!record.apps?.length || record.restored)) {
+    if (runBundle && (!hasStopped || !!record.apps?.length || record.restored || (settingsUnsaid && hasBegunSettings))) {
       const durationMs = Date.now() - runStartTime;
       const logContent = applyResult.stdout + '\n\n=== STDERR ===\n\n' + applyResult.stderr;
       await writeLog(runBundle, logContent);
@@ -3341,7 +3350,7 @@ function AppContent() {
                     mayReplace = false;
                   }
                   const baselines = [scheduleStatusData?.manifest, settingsRef.current.scheduleManifestPath];
-                  if ((captureResult.partial || locks) && baselines.some(path => path && profilePathKey(path) === profilePathKey(savePath))) {
+                  if ((captureResult.partial || locks) && await isOneOf(savePath, baselines, hostOs)) {
                     throw new Error(NAME_IN_USE);
                   }
                   savedPath = savePath;
@@ -3537,6 +3546,7 @@ function AppContent() {
               profileImportActive={isProfileImporting}
               onBrowse={isTauriRuntime() ? handleBrowseFiles : undefined}
               onDeleteCloudSave={(backupId, name) => { setDeleteCloudId(backupId); setDeleteProfileName(name); setShowDeleteProfileModal(true); }}
+              deletingCloudSaves={deletingCloudIds}
               onShowFile={isTauriRuntime() ? (path) => void openFolder(path.replace(/[\\/][^\\/]+$/, '')) : undefined}
               onDeleteProfile={(path: string, displayName: string) => {
                 setDeleteCloudId(null);

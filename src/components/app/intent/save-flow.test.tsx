@@ -89,8 +89,9 @@ describe('opening Save', () => {
     looks[0](capture());
     rested();
     await waitFor(() => expect(onStartCapture).toHaveBeenCalledTimes(2), { timeout: 8000 });
-    // The apps of the last look stand there, and Save waits for the new one.
-    expect(saveButton()).toBeDisabled();
+    // Nothing of the look that was let go can be saved. The step of the new one stands in the place of Save.
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(document.querySelector('[data-look-card]')).toHaveAttribute('data-look-card', 'apps');
     looks[1](capture());
     await waitFor(() => expect(saveButton()).toBeEnabled());
   }, 12_000);

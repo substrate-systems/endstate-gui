@@ -85,6 +85,26 @@ it('says which file of the save this computer cannot have', async () => {
   expect(screen.getByRole('button', { name: 'Close toast' })).toBeVisible();
 });
 
+it('says that a save goes from the yes to the end, and not to open it meanwhile', async () => {
+  const { user } = await openPlaces();
+  let goes = () => {};
+  const end = new Promise<void>((resolve) => { goes = resolve; });
+  engine.pause = (command, args) => (command === 'backup' && args[0] === 'delete' ? end : undefined);
+  const place = () => within(screen.getByRole('region', { name: 'Endstate Cloud' }));
+  await user.click(place().getByRole('button', { name: 'About studio' }));
+  await user.click(await screen.findByRole('button', { name: 'Delete it' }));
+  await screen.findByText('Delete studio?');
+  expect(screen.queryByText('Deleting')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Delete it' }));
+  expect(await screen.findByText('Deleting')).toBeVisible();
+  await waitFor(() => expect(place().getByRole('button', { name: 'About studio' })).toBeVisible());
+  expect(place().queryByRole('button', { name: /^studio/ })).toBeNull();
+  goes();
+  await waitFor(() => expect(place().queryByText('Deleting')).toBeNull());
+  // The list is read again, and this service still has the save.
+  expect(await place().findByRole('button', { name: /^studio/ })).toBeEnabled();
+});
+
 it('does not get it again while the same state is here', async () => {
   engine.files = [PROFILE, `${FOLDER}/manifest.jsonc`];
   const { user, save } = await openPlaces();

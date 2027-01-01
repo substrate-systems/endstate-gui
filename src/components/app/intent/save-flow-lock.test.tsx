@@ -175,6 +175,8 @@ describe('the name', () => {
   it('has its end only after the choice, and the folder is asked for that name alone', async () => {
     const onIsTaken = vi.fn().mockResolvedValue(false);
     const { target } = await open({ onIsTaken });
+    // Endstate asked for the name that it suggests. The person typed another one since.
+    onIsTaken.mockClear();
     await toPage();
     expect(onIsTaken).not.toHaveBeenCalled();
     lock();

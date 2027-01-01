@@ -1,4 +1,5 @@
 /** A save with a password, from the page to the engine: what is written where, and what is never written. */
+import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { ComponentProps } from 'react';
@@ -39,14 +40,16 @@ const asked = () => vi.mocked(runEndstateOnce).mock.calls.map(([, command, args]
 const host = () => (window as unknown as { __TAURI__: { core: { invoke: Mock<(command: string, args?: { paths?: string[] }) => Promise<unknown>> } } }).__TAURI__.core.invoke;
 const sentTo = (command: string) => host().mock.calls.filter(([name]) => name === command).map(([, args]) => args as Record<string, unknown>);
 
-const withLock = () => {
-  const capabilities = capabilitiesOf();
+const withLock = (os?: string) => {
+  const capabilities = capabilitiesOf({ os });
   Object.assign(capabilities.commands as object, { lock: { supported: true }, unlock: { supported: true }, saves: { supported: true, flags: ['--from'] } });
   return capabilities;
 };
 
-async function openApp(rest: Parameters<typeof installSetup>[1] = {}, locked: string[] = []) {
+async function openApp(rest: Parameters<typeof installSetup>[1] = {}, locked: string[] = [], kept?: Partial<ReturnType<typeof loadSettings>>) {
   installSetup({ apps: [] }, { capabilities: withLock(), ...rest });
+  // The desktop app keeps its settings under a name of their own, so they are written once it is the desktop app.
+  if (kept) saveSettings({ ...loadSettings(), ...kept });
   const before = host().getMockImplementation()!;
   host().mockImplementation(async (command, args) => (
     command === 'make_opened_save_folder' ? OPENED : command === 'remove_opened_save_folder' ? true :
@@ -126,11 +129,27 @@ describe('App: a save with a password', () => {
     expect(order).toEqual([PLACE]);
   });
 
-  it('never takes the place of the file that the scheduled checks use', async () => {
-    saveSettings({ ...loadSettings(), scheduleManifestPath: ORDINARY });
-    await openApp();
-    await expect(saveLocked({ fileName: 'my-computer.endstate', replaces: true })).rejects.toThrow(NAME_IN_USE);
+  // `installSetup` makes the folder of the saves a link to `/disk/setups`.
+  it.each<[way: string, os: string, ask: object, picked?: string]>([
+    ['a typed name', 'linux', { fileName: 'my-computer.endstate' }],
+    ['"Replace"', 'linux', { fileName: 'my-computer.endstate', replaces: true }],
+    ['a picked file', 'linux', { place: 'elsewhere' }, ORDINARY],
+    ['a picked file without its ending', 'linux', { place: 'elsewhere' }, '/test/profiles/my-computer'],
+    ['the folder behind the link', 'linux', { place: 'elsewhere' }, '/disk/setups/my-computer.endstate'],
+    ['other letters on Windows', 'windows', { fileName: 'My-Computer.endstate', replaces: true }],
+    ['other letters on a Mac', 'darwin', { fileName: 'My-Computer.endstate', replaces: true }],
+    ['a picked folder in other letters on a Mac', 'darwin', { place: 'elsewhere' }, '/Disk/Setups/my-computer.endstate'],
+  ])('never takes the place of the file that the scheduled checks use, by %s', async (_, os, ask, picked) => {
+    await openApp({ capabilities: withLock(os) }, [], { scheduleManifestPath: ORDINARY });
+    vi.mocked(saveDialog).mockResolvedValue(picked ?? null);
+    await expect(saveLocked(ask)).rejects.toThrow(NAME_IN_USE);
     expect(asked().some(([command]) => command === 'lock')).toBe(false);
+    expect(sentTo('replace_with_locked')).toEqual([]);
+  });
+
+  it('takes a name in other letters on Linux, where it is another file', async () => {
+    await openApp({ capabilities: withLock('linux') }, [], { scheduleManifestPath: ORDINARY });
+    expect(await saveLocked({ fileName: 'My-Computer.endstate' })).toMatchObject({ saved: true, path: '/test/profiles/My-Computer.endstate', locked: true });
   });
 
   it('keeps the answer to the question for a password as a yes or a no, and nothing else', async () => {

@@ -61,6 +61,8 @@ export interface SetupStartProps {
   cloudProvider?: 'endstate-cloud' | 'self-hosted' | 'unknown';
   signedIn: boolean;
   cloudSaves?: CloudSaves;
+  /** Those that the person deleted, until the list is read again. */
+  deletingCloudSaves?: readonly string[];
   onOpenCloud?: () => void;
   onOpenCloudSave?: (backupId: string) => void;
   onAboutCloud?: (save: BackupListItem, button: HTMLElement) => void;
@@ -142,8 +144,8 @@ export function SetupStart(props: SetupStartProps) {
     id: 'cloud', icon: Cloud, title: service,
     note: signedIn ? 'Signed in as you' : 'Not signed in',
     saves: signedIn && onOpenCloudSave ? items.map((item) => ({
-      key: item.id, name: plainName(item.name) || item.id, detail: isCount(item.profile?.appCount) ? `${appCount(item.profile.appCount)}, saved ${day(item.updatedAt, now)}` : `Saved ${day(item.updatedAt, now)}`,
-      onOpen: blocked || props.fetching ? undefined : () => onOpenCloudSave(item.id),
+      key: item.id, name: plainName(item.name) || item.id, detail: props.deletingCloudSaves?.includes(item.id) ? <span role="status">Deleting</span> : isCount(item.profile?.appCount) ? `${appCount(item.profile.appCount)}, saved ${day(item.updatedAt, now)}` : `Saved ${day(item.updatedAt, now)}`,
+      onOpen: blocked || props.fetching || props.deletingCloudSaves?.includes(item.id) ? undefined : () => onOpenCloudSave(item.id),
       onAbout: props.onAboutCloud && ((button) => props.onAboutCloud!(item, button)),
     })) : [],
     looking: signedIn && cloudSaves?.state === 'looking',

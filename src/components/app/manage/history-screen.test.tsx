@@ -309,6 +309,17 @@ describe('the setups in the history', () => {
     expect(around.onOpenAgain).toHaveBeenCalledWith(cutOff);
   });
 
+  it('history-cut-off: says of one with a later setup why it has no undo, beside the way back to its save', async () => {
+    const around = ran([setup(), { ...older, unfinished: true, saveIsThere: true }]);
+    open('first', around);
+    await heading(2, 'Set up from desk');
+    await userEvent.click(entries()[1]);
+    expect(screen.queryByRole('button', { name: 'Undo this setup' })).toBeNull();
+    expect(screen.getByText('The setups after this one go back first. Open the save again to bring the rest. What is here is left alone. Some settings may have come back already')).toBeVisible();
+    await press('Open this save again');
+    expect(around.onOpenAgain).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-1' }));
+  });
+
   it('history: opens the setup that a person came back to', async () => {
     open('history', ran([setup(), older], { runId: 'run-1' }));
     await heading(2, 'Set up from “old save”');

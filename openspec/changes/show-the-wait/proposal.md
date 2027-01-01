@@ -13,6 +13,8 @@ grey line named the stage. The settings of an app could stand beside it as a sec
 - An app and its settings are one tile, as the engine says. Settings that no app on the list owns stand after all apps and
   count as none, with the icon of their program or its letters.
 - Save and Manage have the same look.
+- The row of an online save says "Deleting" from the yes until the list is read again.
+- The history says of a setup that did not finish why it has no undo, and denies an undo only when it knows that no settings came.
 
 ## Decisions
 
@@ -23,7 +25,7 @@ grey line named the stage. The settings of an app could stand beside it as a sec
 ## Impact
 
 - Affected specs: `apps-in-sight`, `capture-progress-feedback`, `gui-thin-layer`, `save-screen`, `manage-this-computer`,
-  `profile-contents-inspection`
+  `profile-contents-inspection`, `kept-saves`, `setup-screen`
 - Archive after `save-apps-on-one-screen`, `keep-the-apps-in-sight`, `add-manage-this-computer` and
   `match-the-corrected-design`.
 - Code: `src/components/app/`, `src/lib/`

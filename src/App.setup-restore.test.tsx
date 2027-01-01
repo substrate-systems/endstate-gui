@@ -1,10 +1,13 @@
 /** The arguments that the app gives the engine for a restore, from the setup screen. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { capabilitiesOf, hashOf, type FakeSetup } from './test/fake-setup-engine';
 import {
   PROFILE, engine, finished, inOwn, installSetup, isRun, openSetup, ownSwitch, removeSetup, startButton, switchSettingsOn, tick, type User,
 } from './test/setup-app';
 import { cleanup, screen, within, userEvent } from './test/test-utils';
+import { setupStays } from './lib/setup-history-words';
+import { changedNothing, readSetups, takesBack } from './lib/setups-done';
+import type { StreamingOptions } from './streaming-runner';
 import type { RestoreEntryRow } from './types';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
@@ -56,6 +59,36 @@ describe('App restore arguments', () => {
     await apply(user);
     const parts = ['--enable-restore', '--restore-filter', 'apps.demo,_manifest', '--only', 'browser,apps.demo'];
     expect(engine.runs.slice(3)).toEqual([[...look(), ...parts], [...run(), ...parts]]);
+  });
+
+  it('does not say that there is no undo when the engine ended while it wrote settings', async () => {
+    const files = new Map<string, string>();
+    const { invoke } = (window as unknown as { __TAURI__: { core: { invoke: Mock<(command: string, args?: Record<string, string>) => Promise<unknown>> } } }).__TAURI__.core;
+    const before = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, args) => {
+      if (command === 'write_text_file') files.set(args!.path, args!.content);
+      if (command !== 'list_saved_runs') return before(command, args);
+      const runs = [...files].filter(([path]) => path.endsWith(args!.summaryFile)).map(([path, content]) => ({ runId: path.split('/').slice(-2)[0], summary: JSON.parse(content) }));
+      return { runs, total: runs.length };
+    });
+    const user = await openSetup(App);
+    await switchSettingsOn(user);
+    window.__ENDSTATE_MOCK_ENGINE__ = {
+      runEndstateStreaming: (async (_settings: unknown, _command: string, _args: string[], _onEvent: unknown, options?: StreamingOptions) => {
+        // The last thing that it says. Its end has no answer.
+        options?.onNdjsonEvent?.({ version: 1, runId: 'setup-run', timestamp: '2026-07-19T00:00:00Z', event: 'restore-item', id: 'a', module: 'apps.demo', restorer: 'copy', source: OF_AN_APP.source!, target: OF_AN_APP.target!, status: 'restoring', reason: null, backupPath: null, targetExisted: true });
+        return { success: false, exitCode: 1, stdout: '', stderr: '', ndjsonEvents: [] };
+      }) as never,
+    };
+    await user.click(screen.getByRole('button', { name: startsWith }));
+    await vi.waitFor(async () => expect(await readSetups('/test/profiles')).toHaveLength(1));
+    const [setup] = await readSetups('/test/profiles');
+    expect(setup).toMatchObject({ restored: undefined, unfinished: true, apps: [] });
+    expect(changedNothing(setup)).toBe(false);
+    for (const canRemoveApps of [true, false]) {
+      const line = setupStays({ ...setup, saveIsThere: true }, takesBack(setup, canRemoveApps), !canRemoveApps);
+      expect(line).toBe('Open the save again to bring the rest. What is here is left alone. Some settings may have come back already. “Undo changes”, on the page with your saves, shows what can go back');
+    }
   });
 
   it('takes the word for the files of the setup from the engine', async () => {

@@ -120,6 +120,17 @@ describe('SetupFlow: a save comes from online', () => {
     expect(onPreview).not.toHaveBeenCalled();
   });
 
+  it('says of a save that it goes, and does not open or delete it once more', async () => {
+    renderWithProviders(flow({ onDeleteCloudSave: vi.fn(), deletingCloudSaves: ['b-1'] }));
+    const [goes, stays] = place().getAllByRole('listitem');
+    expect(within(goes).getByRole('status')).toHaveTextContent('Deleting');
+    expect(within(goes).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['About studio']);
+    expect(within(stays).getByRole('button', { name: /^tablet/ })).toBeEnabled();
+    await userEvent.click(within(goes).getByRole('button', { name: 'About studio' }));
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Delete it' })).toBeNull();
+  });
+
   it('opens and deletes no save while another run works, and still says what one is', async () => {
     const onDeleteCloudSave = vi.fn();
     const { rerender } = renderWithProviders(flow({ isRunning: true, onDeleteCloudSave }));

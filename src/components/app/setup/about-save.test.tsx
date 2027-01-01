@@ -59,7 +59,8 @@ describe('what a save is', () => {
   it('has one row for an app with settings, by the name of the app, also when the engine keeps them in parts under other names', async () => {
     const its = { ownerId: 'app:Sketch', appId: 'app:Sketch' };
     const dialog = await about(dataOf({ settingsApps: [setting('Sketchbook Files', its), setting('Brushes', its), setting('Notes Files', { associationStatus: 'not_in_profile', appIncluded: false })] }));
-    expect(await inGroup(dialog, /^Settings of apps, 2$/)).toEqual(['Sketch', 'Notes FilesIts app is not in this save']);
+    expect(await inGroup(dialog, /^Settings of apps/)).toEqual(['Sketch', 'Notes FilesIts app is not in this save']);
+    expect(within(dialog).getByText(/^Settings of apps/)).toHaveTextContent(/^Settings of apps, 2$/);
   });
 
   it.each([

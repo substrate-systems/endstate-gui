@@ -103,6 +103,10 @@ The name of a file SHALL get the end " (locked)" only for a file with a password
 - **THEN** the page says that the checks do not use this file
 - **AND** a locked file never takes the place of the file that they use
 
+#### Scenario: Another way to the file of the checks
+- **WHEN** a person chooses the file that the scheduled checks use by a typed name, in the window of the system, with "Replace it", in large letters where the system takes them for the same, or through a link
+- **THEN** nothing is written, and the page says that the scheduled checks use this file and asks for another name
+
 ### Requirement: The old file stays until the new one is locked
 
 When a person replaces a file by one with a password, the GUI SHALL let the engine lock the save under a new name in the same folder. Only then SHALL it put the new file in the place of the old one, in one rename. The GUI SHALL NOT rename a file that is not locked.

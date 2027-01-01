@@ -6,7 +6,7 @@ import { engine, installSetup, removeSetup } from './test/setup-app';
 import { card, flip, lines, offers, receipt, settled, tiles } from './test/save-page';
 import { openOn } from './test/save-engine/walk';
 import { standIn, type Answer, type Computer } from './test/save-engine/stand-in';
-import { cleanup, renderWithProviders, screen, waitFor } from './test/test-utils';
+import { cleanup, renderWithProviders, screen, waitFor, within } from './test/test-utils';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
@@ -77,9 +77,15 @@ describe('App: Save', () => {
     renderWithProviders(<App />);
     await userEvent.click(await screen.findByTestId('intent-save'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Waiting for another run of Endstate' })).toBeVisible();
-    expect(screen.getByText('This screen goes on by itself when it is finished')).toBeVisible();
-    expect(document.querySelector('[data-look-card]')).toHaveAttribute('data-look-card', 'waits');
-    end();
+    try {
+      // Manage waits for the same run, and is not on the screen.
+      expect(within(screen.getByTestId('save-flow')).getByText('This screen goes on by itself when it is finished')).toBeVisible();
+      for (const line of screen.getAllByText('This screen goes on by itself when it is finished')) if (!screen.getByTestId('save-flow').contains(line)) expect(line).not.toBeVisible();
+      expect(document.querySelector('[data-look-card]')).toHaveAttribute('data-look-card', 'waits');
+    } finally {
+      // Otherwise the look stays at work for the tests after this one.
+      end();
+    }
     await settled();
   });
 

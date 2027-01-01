@@ -1,6 +1,6 @@
 /** Save while the engine looks: what stands there is what the engine said, and nothing else. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen } from '../../../test/test-utils';
+import { act, fireEvent, screen, within } from '../../../test/test-utils';
 import { answerOf, app, module } from '../../../test/save-answer';
 import { capture, captureOfMany, looked, openSave, renderSave } from '../../../test/save-flow';
 import { forgetKnownApps, noteProgram, rememberApps } from '@/lib/known-apps';
@@ -205,7 +205,9 @@ describe('an app and its settings', () => {
     expect(Array.from(screen.getByRole('group', { name: 'In this save' }).querySelectorAll('button')).slice(-1)[0]).toHaveTextContent(/^1\s*settings only$/);
     fireEvent.click(tiles().slice(-1)[0]);
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent(/^Amber/);
+    expect(dialog).toHaveAccessibleName('Amber');
+    // The letters in place of an icon are only for the eye.
+    expect(within(dialog).getByText('AM').closest('[aria-hidden=true]')).not.toBeNull();
     expect(dialog).toHaveTextContent('Settings without their app');
     expect(dialog).not.toHaveTextContent('Settings of Amber');
   });

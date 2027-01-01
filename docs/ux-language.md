@@ -572,7 +572,7 @@ has every group with its words.
   and the steps. When no app waits, or the engine named none before it stopped, its reason and what helps stand in the
   line below the title too.
 - **The button “About” in the row of a save** opens a card beside it: when the file was made, what it holds, its place,
-  and what a person can do with it: “Show the file”, “Copy to Endstate Cloud”, “Delete it”. A save that is only online has the card too, with “Delete it”. “Delete it” asks first: “Delete example-save?”, “You cannot get it back.”, with “Keep it” and “Delete it”. The page of the setup has no such button,
+  and what a person can do with it: “Show the file”, “Copy to Endstate Cloud”, “Delete it”. A save that is only online has the card too, with “Delete it”. “Delete it” asks first: “Delete example-save?”, “You cannot get it back.”, with “Keep it” and “Delete it”. After “Delete it”, the row of an online save says “Deleting” and cannot be opened until the list is read again. The page of the setup has no such button,
   because it is about the computer and not about the file.
 - **What a person can turn on stands in a box below the counts:** “Bring back the settings of 39 apps”, “Off until you
   turn it on”. When it is on, the box says that yours are kept for undo and from what day the settings are, and the line
@@ -1726,7 +1726,7 @@ before it that changed something, which has the undo.
 | A setup | "Set up from desktop", with the time and "71 apps" below it. A name that is not one word has quotation marks |
 | What it did, one line for each app | "Installed from Flatpak, with its settings", "Installed from Nix", or "Settings put in place" for an app that was here |
 | It can go back | "Undo this setup". On Windows "Undo the settings", with "The apps stay, and you can remove them in the Windows settings" |
-| A later setup can go back too | "The setups after this one go back first", and no button |
+| A later setup can go back too | "The setups after this one go back first", and no button to undo. When the setup did not finish too, the way back to its save and its line stay, and this stands before that line |
 | Only its settings or only its apps went back | "Settings undone" or "Apps undone" |
 | The page of the undo said "Partly undone" or "Nothing was undone" | "Partly undone" or "Nothing was undone", with a plain title |
 | An error, or the end of the computer, stopped a setup after it did something (`history-cut-off`) | It is in the list with "not finished" and with what it did. "Open this save again", or "Choose the save" when the file is not there. The line: "Open the save again to bring the rest. What is here is left alone. Some settings may have come back already". The last sentence is there only when the setup was to bring settings. Where this page has no undo for it, the line then ends with "“Undo changes”, on the page with your saves, shows what can go back". On Windows, a setup without settings begins with "There is no undo for this" |

@@ -197,6 +197,8 @@ export interface SetupFlowProps {
   onDeleteProfile: (path: string, displayName: string) => void;
   /** Asks first, as for a save on this computer. */
   onDeleteCloudSave?: (backupId: string, name: string) => void;
+  /** The online saves that go now. */
+  deletingCloudSaves?: readonly string[];
   /** Opens the folder with the file. */
   onShowFile?: (path: string) => void;
   // Apply flow props
@@ -359,6 +361,7 @@ export function SetupFlow({
   onBrowse,
   onDeleteProfile,
   onDeleteCloudSave,
+  deletingCloudSaves,
   onShowFile,
   isRunning,
   setupProgress,
@@ -1064,7 +1067,7 @@ export function SetupFlow({
           anchor={() => button}
           open
           onClose={() => setAboutOf(null)}
-          actions={onDeleteCloudSave && !interactionBlocked ? [{ id: 'delete', label: 'Delete it', onPress: () => onDeleteCloudSave(of.id, title) }] : []}
+          actions={onDeleteCloudSave && !interactionBlocked && !deletingCloudSaves?.includes(of.id) ? [{ id: 'delete', label: 'Delete it', onPress: () => onDeleteCloudSave(of.id, title) }] : []}
         />
       );
     }
@@ -1303,6 +1306,7 @@ export function SetupFlow({
           cloudProvider={hostedBackupProviderKind}
           signedIn={hostedBackupSignedIn}
           cloudSaves={cloudSaves}
+          deletingCloudSaves={deletingCloudSaves}
           onOpenCloud={onOpenHostedBackup}
           onOpenCloudSave={onGetCloudSave && ((id) => void openCloudSave(id))}
         />

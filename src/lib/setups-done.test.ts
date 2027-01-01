@@ -101,6 +101,9 @@ describe('the file of a run', () => {
     });
     expect(record).toEqual({ apps: [{ name: 'Maple Chat', ref: 'org.example.Maple', source: 'flatpak' }, { name: 'fern' }], restored: true, settingsOf: ['Cedar'] });
     expect(setupRecord({ rows: [], events: [] })).toEqual({ apps: [], restored: false, settingsOf: [] });
+    const begun = [{ kind: 'restore', restoreStatus: 'restoring', module: 'apps.cedar' }] as AppEvent[];
+    expect(setupRecord({ rows: [], events: begun, settingsUnsaid: true }).restored).toBeUndefined();
+    expect(setupRecord({ rows: [], events: [...begun, { kind: 'restore', restoreStatus: 'restored', module: 'apps.oak' } as AppEvent], settingsUnsaid: true }).restored).toBe(true);
   });
 
   it('keeps where the settings of each app went, so that an undo can name the app', async () => {
@@ -244,6 +247,7 @@ describe('the words', () => {
     const now = new Date('2031-06-04T09:00:00Z');
     expect(setupNote(setup({ installed: 0, apps: [], settingsOf: ['Oak'] }), now)).toMatch(/, settings of 1 app$/);
     expect(setupNote(setup({ installed: 0, apps: [], restored: false }), now)).toMatch(/, nothing new$/);
+    expect(setupNote(setup({ installed: 0, apps: [], settingsOf: [], restored: undefined, unfinished: true }), now)).toMatch(/\d, not finished$/);
   });
 
   it('leave out the ending of the file', () => {
@@ -290,7 +294,7 @@ describe('the words', () => {
 
   it('know a setup that changed nothing', () => {
     expect(changedNothing(setup({ installed: 0, apps: [], restored: false }))).toBe(true);
-    expect([setup(), setup({ installed: 0, apps: [] }), setup({ installed: 0, apps: undefined, restored: undefined })].map(changedNothing)).toEqual([false, false, false]);
+    expect([setup(), setup({ installed: 0, apps: [] }), setup({ installed: 0, apps: undefined, restored: undefined }), setup({ installed: 0, apps: [], restored: undefined })].map(changedNothing)).toEqual([false, false, false, false]);
   });
 
   it('have the short name of an app, also where the old computer had its version in the name', () => {

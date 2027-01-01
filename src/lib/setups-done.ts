@@ -29,7 +29,7 @@ export interface SetupDone {
   /** The apps that it installed. Absent when an older Endstate wrote the file, which kept only their number. */
   apps?: Array<{ name: string; ref?: string; source?: string }>;
   installed: number;
-  /** Whether it brought settings. Absent when an older Endstate wrote the file. */
+  /** Whether it brought settings. Absent when nobody knows, and when an older Endstate wrote the file. */
   restored?: boolean;
   /** The apps whose settings came. */
   settingsOf: string[];
@@ -52,12 +52,14 @@ interface RunSaid {
   resolutions?: readonly ConfigResolution[];
   settings?: readonly PortableSettingResult[];
   modules?: ReadonlyArray<{ id: string; displayName?: string }>;
+  /** The settings were on, and the run ended without an answer about them. */
+  settingsUnsaid?: boolean;
 }
 
 const WROTE_NOTHING: ReadonlySet<AppEvent['restoreStatus']> = new Set(['skipped_missing_source', 'skipped_up_to_date']);
 
 /** What the history needs of a run, in the words of its file. */
-export function setupRecord({ rows, events, resolutions = [], settings = [], modules = [] }: RunSaid): Pick<RunSummary, 'apps' | 'restored' | 'settingsOf' | 'settingPlaces' | 'unwritten' | 'homeManager'> {
+export function setupRecord({ rows, events, resolutions = [], settings = [], modules = [], settingsUnsaid = false }: RunSaid): Pick<RunSummary, 'apps' | 'restored' | 'settingsOf' | 'settingPlaces' | 'unwritten' | 'homeManager'> {
   const came = [
     ...events.flatMap(({ kind, restoreStatus, module }) => (kind === 'restore' && restoreStatus === 'restored' ? [module] : [])),
     // A restore that could not take back a part has written something too.
@@ -74,7 +76,7 @@ export function setupRecord({ rows, events, resolutions = [], settings = [], mod
   return {
     apps: rows.filter(({ status, addedOnFailure, standsFor }) => !standsFor && (status === 'installed' || addedOnFailure))
       .map(({ name, id, ref, driver, source }) => ({ name: name || id, ...(ref ? { ref } : {}), ...(source || driver ? { source: source || driver } : {}) })),
-    restored: came.length > 0 || countRestoreOutcomes(events).restored > 0,
+    restored: came.length > 0 || countRestoreOutcomes(events).restored > 0 || (settingsUnsaid ? undefined : false),
     settingsOf: [...new Set(names)],
     ...(settingPlaces.length > 0 ? { settingPlaces } : {}),
     ...(unwritten.length > 0 ? { unwritten } : {}),
@@ -196,7 +198,7 @@ export function takesBack(setup: SetupDone, canRemoveApps: boolean): TakesBack {
 }
 
 /** It left the computer as it was, such as another try of a setup that was done already. */
-export const changedNothing = ({ apps, installed, restored, undone }: SetupDone) => !!apps && installed === 0 && !restored && !undone;
+export const changedNothing = ({ apps, installed, restored, undone }: SetupDone) => !!apps && installed === 0 && restored === false && !undone;
 
 /** The save can bring the rest of it. */
 export const canOpenAgain = ({ unfinished, undone, undoneAs }: SetupDone) => !!unfinished && !undone && !undoneAs;

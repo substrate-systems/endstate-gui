@@ -92,6 +92,8 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
   // Another command changes the computer or the save now, for example an update.
   const isBusy = underWay > 0 && !working;
   const waits = isBusy && !!(entry?.save?.canUndo || entry?.save?.canGoBack);
+  /** A later setup can go back too. */
+  const isBehind = !!back && entry?.setup !== nextBack;
   const setupWaits = !!back && (isBusy || !!around?.isBusy);
 
   const failed = saved.phase === 'failed' || ran.phase === 'failed';
@@ -203,12 +205,12 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
                 <UndoButton data-go-back disabled={waits || !!working} onClick={() => void askToGoBack(newest.id, entry.save)}>Go back to this save</UndoButton>
               )}
               {opens && <UndoButton disabled={isBusy || around!.isBusy} onClick={() => around!.onOpenAgain(opens)}>{opens.saveIsThere ? 'Open this save again' : 'Choose the save'}</UndoButton>}
-              {back && entry.setup === nextBack && <BackButton disabled={setupWaits} onClick={() => around!.onUndo(entry.setup!)}>{back === 'run' ? 'Undo this setup' : 'Undo the settings'}</BackButton>}
+              {back && !isBehind && <BackButton disabled={setupWaits} onClick={() => around!.onUndo(entry.setup!)}>{back === 'run' ? 'Undo this setup' : 'Undo the settings'}</BackButton>}
             </div>
           </div>
 
           {entry.save ? <Below>{waits ? 'You can change your save when Endstate is done with your apps' : entry.save.canUndo ? onlyTheSave('Undo') : entry.save.canGoBack && 'Only your save goes back. Your apps stay as they are'}</Below>
-            : <Below>{setupWaits ? 'You can undo this when Endstate is done with your apps' : back && entry.setup !== nextBack && !opens ? 'The setups after this one go back first' : setupStays(entry.setup, back, onWindows)}</Below>}
+            : <Below>{setupWaits ? 'You can undo this when Endstate is done with your apps' : [isBehind && 'The setups after this one go back first', (!isBehind || opens) && setupStays(entry.setup, back, onWindows)].filter(Boolean).join('. ')}</Below>}
 
           <div aria-live="polite">
             {working && working !== 'look' && <p className="sr-only">{workingTitle(working)}</p>}
