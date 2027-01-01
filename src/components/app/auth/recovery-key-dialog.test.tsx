@@ -152,6 +152,14 @@ describe('RecoveryKeyDialog (load-bearing)', () => {
     expect(await screen.findByText('Endstate could not delete its own copy of your recovery key. Delete this file: /cache/recovery-1.txt')).toBeVisible();
   });
 
+  it('lets the person leave when there is no key to keep', async () => {
+    invokeMock.mockImplementation((cmd: string) => cmd === 'read_text_file' ? Promise.reject(new Error('gone')) : Promise.resolve());
+    renderWithProviders(<ToastProvider><RecoveryKeyDialog open recoveryKeySavedTo="/cache/recovery-1.txt" email="user@example.com" onContinue={vi.fn()} /></ToastProvider>);
+    expect(isPageHeld()).toBe(true);
+    expect(await screen.findByText('Could not read recovery key: gone')).toBeVisible();
+    expect(isPageHeld()).toBe(false);
+  });
+
   it('counts the PDF save method', async () => {
     const onContinue = vi.fn();
     renderWithProviders(

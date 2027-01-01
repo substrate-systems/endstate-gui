@@ -48,6 +48,12 @@ describe('SaveFlow Store capture results', () => {
     expect(notes()).toHaveTextContent(text);
   });
 
+  it('names a login before the save, where the person can still leave the app out', async () => {
+    await scan({ warnings: [{ code: 'earlier_settings_unchecked', message: 'Nobody checked token.json.' }] });
+    fireEvent.click(screen.getByRole('button', { name: '1 note' }));
+    expect(notes()).toHaveTextContent('Nobody checked token.json. Look at them before you give the save to anyone.');
+  });
+
   it('says at the app that a part can hold private data, and keeps registry wording out of the default view', async () => {
     await scan({
       warnings: [{

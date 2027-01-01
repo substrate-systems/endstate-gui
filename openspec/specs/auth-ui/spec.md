@@ -58,6 +58,13 @@ The form for making an account SHALL collect email + passphrase + passphrase con
 - **THEN** the GUI calls `backupSignup({ email, passphrase, saveRecoveryTo })` where `saveRecoveryTo` is a temp path
 - **AND** on success opens the recovery-key dialog with the words read from `saveRecoveryTo`
 
+#### Scenario: Nothing takes the page away while the account is made
+- **GIVEN** the user submitted the form, and the engine has not answered
+- **WHEN** they press Back, use a shortcut or a link of the form, or open a purchase link
+- **THEN** the form stays, and the purchase link waits
+- **AND** the recovery-key dialog opens when the account is made
+- **AND** the page can be left again when no account was made
+
 #### Scenario: Passphrase confirmation mismatch
 - **GIVEN** the passphrase and confirmation differ
 - **WHEN** the user attempts to submit

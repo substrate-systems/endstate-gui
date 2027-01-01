@@ -5,7 +5,7 @@ import App from './App';
 import { holdPage } from './lib/page-hold';
 import { capabilitiesOf } from './test/fake-setup-engine';
 import { installSetup, removeSetup } from './test/setup-app';
-import { cleanup, renderWithProviders, screen, waitFor, within } from './test/test-utils';
+import { act, cleanup, renderWithProviders, screen, waitFor, within } from './test/test-utils';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
@@ -16,9 +16,11 @@ vi.mock('./streaming-runner', async () => ({
 }));
 // The choice of the folder asks the shell, and there is no shell here.
 vi.mock('./components/app/settings/storage-location', () => ({ StorageLocation: () => null }));
+const link = vi.hoisted(() => ({ open: (_: { token: string }) => {} }));
+vi.mock('./lib/claim-intent-source', () => ({ subscribeToClaimIntents: async (open: typeof link.open) => { link.open = open; return () => {}; } }));
 vi.mock('./lib/engine-exec', async () => (await import('./test/setup-app')).mockEngineExec());
 
-const session = { signedIn: true, slow: 0 };
+const session = { signedIn: true, slow: 0, signup: null as Promise<object> | null };
 beforeEach(() => {
   vi.stubGlobal('__APP_VERSION__', '1.0.0');
   session.signedIn = true;
@@ -28,6 +30,7 @@ beforeEach(() => {
     alter: (command, args, data) => {
       if (command !== 'backup') return data;
       if (args[0] === 'logout') { session.signedIn = false; return {}; }
+      if (args[0] === 'signup') return session.signup;
       if (args[0] === 'login') { session.signedIn = true; return { userId: 'person', email: 'person@example.com', subscriptionStatus: 'active' }; }
       if (args[0] === 'status' && session.slow) return new Promise((done) => { setTimeout(() => done({ signedIn: false }), session.slow); });
       if (args[0] === 'status') return session.signedIn ? { signedIn: true, userId: 'person', email: 'person@example.com', issuerUrl: 'https://backup.example', subscriptionStatus: 'active' } : { signedIn: false, issuerUrl: 'https://backup.example' };
@@ -105,11 +108,51 @@ it('stays on a page that holds a recovery key which nobody has kept yet', async 
   await screen.findByTestId('intent-setup');
   const letGo = holdPage();
   await user.keyboard('{Control>},{/Control}');
+  expect(screen.getByTestId('intent-setup')).toBeInTheDocument();
   await user.keyboard('{Control>}k{/Control}');
   await user.click(await screen.findByText('Go to Backup'));
-  expect(screen.queryByText('Sign in to Endstate Cloud')).toBeNull();
-  expect(screen.queryByRole('heading', { name: 'Settings' })).toBeNull();
+  expect(screen.getByTestId('intent-setup')).toBeInTheDocument();
   letGo();
   await user.keyboard('{Control>},{/Control}');
+  await title('Settings');
+});
+
+/** The form of a new account, pressed, with an answer that is still to come. */
+const makeAccount = async (user: ReturnType<typeof userEvent.setup>) => {
+  session.signedIn = false;
+  let answer = (_: object) => {};
+  let refuse = (_: Error) => {};
+  session.signup = new Promise((done, fail) => { answer = done; refuse = fail; });
+  renderWithProviders(<App />);
+  await press(user, 'Settings');
+  await press(user, 'Use it');
+  await title('Finish your account');
+  await press(user, 'I have no purchase code');
+  await user.type(screen.getByLabelText('Email'), 'person@example.com');
+  await user.type(screen.getByLabelText('Password'), 'an invented password');
+  await user.type(screen.getByLabelText('Password again'), 'an invented password');
+  await press(user, 'Make an account');
+  return { answer, refuse };
+};
+
+it('shows the recovery key of a new account, whatever the person presses while it is made', async () => {
+  const user = userEvent.setup();
+  const { answer } = await makeAccount(user);
+  for (const way of ['I have an account', 'I have a purchase code']) expect(screen.getByRole('button', { name: way })).toBeDisabled();
+  await press(user, 'Back');
+  await user.keyboard('{Control>},{/Control}');
+  act(() => link.open({ token: 'A'.repeat(43) }));
+  expect(await title('Make an account')).toBeVisible();
+  answer({ userId: 'person', email: 'person@example.com', subscriptionStatus: 'none', recoveryKeySavedTo: '/cache/recovery-1.txt' });
+  expect(await screen.findByText('Keep your recovery key')).toBeVisible();
+});
+
+it('leads back as before when no account was made', async () => {
+  const user = userEvent.setup();
+  const { refuse } = await makeAccount(user);
+  await press(user, 'Back');
+  refuse(new Error('no connection'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'I have an account' })).toBeEnabled());
+  await press(user, 'Back');
   await title('Settings');
 });

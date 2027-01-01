@@ -77,6 +77,12 @@ describe('the file of a run', () => {
     };
     expect(await marked('run-a')).toEqual([true, false]);
     expect(await marked(null)).toEqual([false, false]);
+
+    // On Linux, large and small letters are two files.
+    save('linux', { unwritten: ['/example/Theme.ini'] });
+    const undone = { success: true, envelope: { data: { dryRun: false, revertedRestoreRunId: 'run-linux', results: [item('/example/Theme.ini'), item('/example/theme.ini')] } } } as never;
+    const said = await withApps(async () => '/profiles', undone);
+    expect(said.success && said.envelope.data.results?.map((one) => !!one.unwritten)).toEqual([true, false]);
   });
 
   it('leads to a list of the setups, without looks and saves', async () => {

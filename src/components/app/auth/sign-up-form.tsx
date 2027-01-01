@@ -32,6 +32,8 @@ const MIN_PASSPHRASE_LENGTH = 12;
 export interface SignUpFormProps {
   settings: AppSettings;
   onSignedUp: (data: BackupSignupData) => void;
+  /** True at the press that makes the account, and false when none was made. After a success `onSignedUp` says so. */
+  onMaking?: (making: boolean) => void;
   onSwitchTab: (tab: AuthTab) => void;
   initialClaimMode?: boolean;
   initialClaimToken?: string;
@@ -68,6 +70,7 @@ async function buildRecoveryTempPath(): Promise<string> {
 export function SignUpForm({
   settings,
   onSignedUp,
+  onMaking,
   onSwitchTab,
   initialClaimMode = false,
   initialClaimToken = '',
@@ -118,6 +121,7 @@ export function SignUpForm({
     if (!canSubmit) return;
     setBusy(true);
     setAuthError(null);
+    onMaking?.(true);
     try {
       const saveRecoveryTo = await buildRecoveryTempPath();
       const data = claimMode
@@ -133,6 +137,7 @@ export function SignUpForm({
           });
       onSignedUp(data);
     } catch (err) {
+      onMaking?.(false);
       if (err instanceof BackupCommandError) {
         setAuthError(friendlyAuthError(err));
       } else {
@@ -166,8 +171,8 @@ export function SignUpForm({
         </Problem>
       )}
       <SubmitButton working={busy} disabled={!canSubmit}>{claimMode ? 'Finish your account' : 'Make an account'}</SubmitButton>
-      <OtherWay onClick={() => onSwitchTab('sign-in')}>I have an account</OtherWay>
-      <QuietWay onClick={() => toggleClaimMode(!claimMode)}>{claimMode ? 'I have no purchase code' : 'I have a purchase code'}</QuietWay>
+      <OtherWay disabled={busy} onClick={() => onSwitchTab('sign-in')}>I have an account</OtherWay>
+      <QuietWay disabled={busy} onClick={() => toggleClaimMode(!claimMode)}>{claimMode ? 'I have no purchase code' : 'I have a purchase code'}</QuietWay>
     </form>
   );
 }

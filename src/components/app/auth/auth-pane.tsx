@@ -6,7 +6,7 @@
  * leads back.
  */
 
-import { useState, useCallback, type ReactNode } from 'react';
+import { useState, useCallback, useLayoutEffect, type ReactNode } from 'react';
 import { useAuthState, AuthTab } from './use-auth-state';
 import { SignInForm } from './sign-in-form';
 import { SignUpForm } from './sign-up-form';
@@ -15,6 +15,7 @@ import { FormPage, SIGN_IN } from './form-parts';
 import { RecoveryKeyDialog } from './recovery-key-dialog';
 import type { BackupLoginData, BackupSignupData, BackupRecoverData } from '@/types';
 import type { AppSettings } from '@/settings';
+import { holdPage } from '@/lib/page-hold';
 
 export interface AuthPaneProps {
   settings: AppSettings;
@@ -29,8 +30,8 @@ export interface AuthPaneProps {
   initialClaimMode?: boolean;
   /** Valid claim token held in React memory for a native deep-link launch. */
   initialClaimToken?: string;
-  /** Locks claim-intent routing while the mandatory recovery dialog owns the
-   * just-created account credentials. */
+  /** True from the press that makes an account until its recovery key is kept, or until it is known that there is no
+   *  account. Nothing may take this page away in that time, also no purchase link: only this page gets to see the key. */
   onRecoveryPendingChange?: (pending: boolean) => void;
   /** Called when the user has been authenticated (sign-in, signed-up + saved
    *  recovery key, or recovered via mnemonic). The handler should fetch
@@ -66,6 +67,8 @@ export function AuthPane({
     prefilled: allowAccountCreation && initialClaimMode && initialClaimToken.length > 0,
   });
   const [pendingSignup, setPendingSignup] = useState<BackupSignupData | null>(null);
+  const [making, setMaking] = useState(false);
+  useLayoutEffect(() => (making ? holdPage() : undefined), [making]);
 
   const handleSwitchTab = useCallback((tab: AuthTab) => {
     if (!allowAccountCreation && tab === 'sign-up') return;
@@ -91,7 +94,12 @@ export function AuthPane({
     (data: BackupLoginData) => onAuthenticated({ kind: 'signed-in', data }),
     [onAuthenticated],
   );
+  const handleMaking = useCallback((isMaking: boolean) => {
+    setMaking(isMaking);
+    onRecoveryPendingChange?.(isMaking);
+  }, [onRecoveryPendingChange]);
   const handleSignedUp = useCallback((data: BackupSignupData) => {
+    setMaking(false);
     setPendingSignup(data);
     onRecoveryPendingChange?.(true);
   }, [onRecoveryPendingChange]);
@@ -118,6 +126,7 @@ export function AuthPane({
         {activeTab === 'sign-up' && (
           <SignUpForm
             settings={settings}
+            onMaking={handleMaking}
             onSignedUp={handleSignedUp}
             onSwitchTab={handleSwitchTab}
             initialClaimMode={initialClaimMode}
