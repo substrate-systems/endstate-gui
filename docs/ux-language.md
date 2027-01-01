@@ -180,12 +180,10 @@ Successful capture may include distinct non-fatal warnings:
 
 Warnings do not hide captured apps, the produced artifact, or the successful result.
 
-The engine saves some settings files as they are. When the save has files of
-settings, the last of the two small lines on the page of the finished save is: “Keep the file
-private: a password or key in your settings can be in it. Which apps?” The link opens the engine’s own list. Without such files, and with
-only Windows settings, the line is absent. The app has no page that makes a file
-for someone else. A page that does so needs the same line, and says there to look
-through the file first.
+The engine saves some settings files as they are, and a login that a person typed into one of them goes along. So the
+page that asks for a password says what anyone can read without one, and the page of a finished save says “No password.
+Anyone who has it can read it”. Both stand there for every file, whatever is in it. A page that makes a file for someone
+else needs the same words.
 
 ---
 
@@ -620,6 +618,23 @@ On the card of an app the switches are “Save this app”, “Save its settings
 copy of files that a setup does not bring back”. Files are counted as “3 files and folders”, because the engine counts
 entries, and one of them can be a folder.
 
+**The password.** When the engine can lock, a page stands between “Save” and the file: “Lock the file with a password”. It
+comes for every file that a person saves, and never for the daily save or an online copy.
+
+- The line below the title says what anyone can read: “the settings of 39 apps”, or “the list of your apps”. Its button “Is a
+  login in it?” opens a card with what Endstate found, what it cannot tell, and where it found none. “Endstate looked, but
+  cannot find every kind” stands with the last one. No words say that there is none.
+- The two buttons are “Lock and save” and “Save without a password”. Both are always on. “Lock and save” with something
+  missing leads to that field, and the reason stands below it: “Type at least 12 characters”, “3 more characters needed”,
+  “A tab or a line break cannot be in it”, or “Not the same as the first one”.
+- “**Write it down.** Nobody can open this file without the password. Endstate cannot reset it or look it up.”
+- A no holds for this computer as the place. The next time the line “No password, as last time” stands below the title of
+  the board, with “Add a password”. A file for another place, and a login that Endstate found, bring the page back.
+- The file gets its name after the choice: “desk (locked)” with a password. A file without one never has that end.
+- While the engine locks the file, the title is “Locking the file”, and below it “This takes a few seconds”.
+- Without enough memory: “There is not enough free memory to lock it. Close other programs and try again”, with “Try again”
+  and “Save without a password”. Every other reason is the one of a save that was not written.
+
 **The receipt.** The title is “Saved”. The line below it says where the file is, for example “In Documents, in the Endstate folder”, and “Copy it off before you wipe this
 computer” when it is on the disk of this computer.
 
@@ -632,22 +647,24 @@ computer” when it is on the disk of this computer.
 - “Keep it up to date” is the switch of Manage and the settings too. On the receipt it says “Once a day, in the copy on
   this computer. This file stays as it is”. A person can erase the computer after a save, so the words never let the file
   look as if it follows. While the engine did not say whether the switch is on, the receipt has no switch.
-- The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. “Save another copy”
-  and “Done” stand below them. With a login in the file, all of them share one row, so that the last lines stay in sight.
+- The buttons are “Show the file”, with an online backup “Copy to Endstate Cloud”, and “Done”. They share one row. “Back”
+  leads to the apps, for another file.
 - When the online backup has no room, the line below the title is amber: “Endstate Cloud is full, so the file is only on this
   computer”, with the button “See your saves”. “Copy to Endstate Cloud” is not there then, because it was just refused.
-- **Two small lines stand at the end of every receipt that they are true for:** “Not in this file: documents, photos, mail,
-  browser bookmarks, browser passwords and app licences”, and “Keep the file private: a password or key in your settings
-  can be in it”, with the button “Which apps?”. No receipt says that a file has no password in it.
-- What the engine found of a login in the file, or could not look through, stands open on the page below “Look at this before
-  you give the file to anyone”, in a box with an amber edge. It is never behind a button. Each app has a row: “Its settings
-  have an address with a login in it. You can leave them out and save again”, with “Leave them out”. That button leaves the
-  settings out on the page of the save, and the person saves again. Settings of an earlier save say “It still has earlier
-  settings of Example Notes, and they can hold a login”, with “Save again”. Settings that nobody could check say “Endstate
-  could not check its settings for logins. Look at them first”, with “Show them”. “Not in this file” also counts the apps whose settings stay on
-  this computer by a rule: “…, and settings of 2 apps that stay on this computer”.
-- The button “What else?” opens a card with what stays on this computer by a rule, what the person left out, and the notes
-  of the engine. It is there only when it has something to say.
+- **The file says what it lacks and how it opens**, in rows below its apps. “Not in it: Photos, documents, mail, settings of 3
+  apps, and more” has the button “Full list”. The card behind it is “Not in the file. Copy these yourself”. It also has what
+  stays on this computer by a rule with the reason, what the person left out, and the notes of the engine. “To open it” is
+  “No password. Anyone who has it can read it”, or “The password, and Endstate 3.27 or newer”. No receipt says that there is
+  no login in a file.
+- A login in a file without a password stands open above the file, in a box with an amber edge: “A login is in this file”,
+  the app, “A web address with a login in it”, and “Leave its settings out”. That button leads to the page of the save, and
+  the person saves again. The first app stands there, and “Show 2 more” has the others. “Endstate could not look for logins”
+  has “Show them”. “Earlier settings are still in this file” says “Endstate cannot tell whether a login is in them”, with
+  “Save again”. A locked file has none of these, because nobody reads it without the password.
+- **A locked file says so in three places:** the title “Saved and locked”, a lock in place of the tick, and the end
+  “(locked)” of its name. The line below the title asks to open it once on the other computer before this one is wiped.
+  “Scheduled checks: They do not use this file” stands there when the checks are on. “Still there: desk, without a
+  password” names a save in the same folder that anyone can read, with “Show it”. Endstate deletes none.
 - The offer to keep an encrypted copy online is one quiet row, once in the life of an installation. It goes away with its
   own button alone, because the buttons of the page stand below it and would move under the pointer.
 

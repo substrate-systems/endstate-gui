@@ -8,9 +8,14 @@ A save holds app settings, and a person carries it on a stick or sends it by mai
 - The app knows a file with a password by its first line, at each way in: the file dialog, a drop, a double-click and the list of saves.
 - A save with a password is captured into the cache of the app as before, and the engine writes the locked file straight to the chosen place. The kept save and the daily save use the ordinary capture.
 - A file with a password opens into a folder of its own in the local data of the app. That folder goes when the person leaves the save, and at the next start at the latest. After a setup began it stays until the person removes it, because apps can link to files in it.
-- The checks of a new password, the reason to suggest one, and each way in which the work can fail are one model for the screens.
+- The checks of a new password and each way in which the work can fail are one model for the screens.
 
-**Not in this change:** the screens, which follow from a design. Until the screen that asks for a password is there, a file with one shows a line that says so.
+- A page asks for a password after Save and before anything is written. One press goes on without one. The app remembers a no for this computer as the place, and asks again for another place and for a login that the engine found.
+- The page after a save says how the file opens, what is not in it, and that it is locked when it is. The two quiet lines at its end, "What else?" and "Save another copy" are gone.
+
+**Not in this change yet:** the screen that asks for the password of a file that comes in. Until it is there, a file with one shows a line that says so.
+
+The requirements for `save-screen` and `capture-artifact-flow` change what `save-apps-on-one-screen` adds, so that change is archived first.
 
 ## Capabilities
 
@@ -18,8 +23,13 @@ A save holds app settings, and a person carries it on a stick or sends it by mai
 
 - `locked-save`: a save with a password, from the capture to the setup.
 
+### Modified Capabilities
+
+- `save-screen`: what the page after a save says.
+- `capture-artifact-flow`: the buttons of that page.
+
 ## Impact
 
-- New: `src/lib/locked-save.ts`, `src/lib/opened-saves.ts`, `src/lib/use-locked-save.ts`, `src-tauri/engine-core/src/opened_saves.rs`.
-- Changed: `src/App.tsx`, the ways in to a save, `src-tauri/src/lib.rs`, `src-tauri/engine-core/src/bridge.rs` and `cmd.rs`.
+- New: `src/components/app/save/save-lock.tsx`, `src/components/app/save/save-logins.tsx`, `src/lib/save-logins.ts`, `src/lib/saves-beside.ts`, `src/lib/locked-save.ts`, `src/lib/opened-saves.ts`, `src/lib/use-locked-save.ts`, `src-tauri/engine-core/src/opened_saves.rs`.
+- Changed: `src/components/app/intent/save-flow.tsx`, the page after a save, `src/App.tsx`, the ways in to a save, `src-tauri/src/lib.rs`, `src-tauri/engine-core/src/bridge.rs` and `cmd.rs`.
 - Engine: this needs a release with `lock` and `unlock`. The engine repository holds their contract, in the change of the same name.

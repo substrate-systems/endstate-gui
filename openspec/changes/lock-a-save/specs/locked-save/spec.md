@@ -57,3 +57,65 @@ The GUI SHALL give a password to the engine on standard input only. The GUI SHAL
 #### Scenario: The engine fails
 - **WHEN** `lock` or `unlock` fails
 - **THEN** what the GUI shows and logs does not hold the password
+
+#### Scenario: The person leaves the page
+- **WHEN** a person goes back, goes to another part of the app, or the save is there
+- **THEN** the password is gone, and the fields are empty the next time
+- **AND** "Try again" after that asks for the password
+
+### Requirement: The app asks for a password before it writes a file
+
+With an engine that can lock, the GUI SHALL show a page that suggests a password after a person presses Save and before anything is written. It SHALL say what anyone who gets the file can read without one. One press SHALL go on without a password. The page SHALL NOT come for the kept save, the daily save or an online backup. Without an engine that can lock, no screen of the save SHALL offer a password.
+
+#### Scenario: A person goes on without a password
+- **WHEN** a person presses "Save without a password" for a file on this computer
+- **THEN** the GUI writes the file, and remembers only that the answer was no
+- **AND** the next save to this computer skips the page, says "No password, as last time", and has a button that leads to the page
+
+#### Scenario: The file goes to another place
+- **WHEN** the person chose another folder
+- **THEN** the page comes each time, and the answer is not remembered
+
+#### Scenario: The engine found a login
+- **WHEN** the settings that go into the file have a login that the engine found
+- **THEN** the page comes, also after an earlier no, and names the app above the file
+- **AND** the person can leave the settings of that app out, and nothing is written before the engine looked again
+
+#### Scenario: A press too early
+- **WHEN** the person presses "Lock and save" and a field needs something
+- **THEN** nothing is written, the focus is in that field, and the reason stands below it and is announced
+
+#### Scenario: Nobody knows of every login
+- **WHEN** a person asks whether a login is in the file
+- **THEN** the GUI names where the engine found one and where it cannot tell
+- **AND** it does not say that there is none
+
+### Requirement: A file is called locked only when it is
+
+The name of a file SHALL get the end " (locked)" only for a file with a password, and only after the person chose one. The GUI SHALL ask about a name that is taken after that choice. The page after a save SHALL say that the file is locked only after the engine locked and checked it. That page SHALL name the first release of Endstate that opens such a file, and a save without a password that it knows of in the same folder.
+
+#### Scenario: The name has the end already
+- **WHEN** a person types a name with the end " (locked)" and saves to this computer without a password
+- **THEN** the name of the file does not have the end
+
+#### Scenario: The checks are on
+- **WHEN** the scheduled checks are on and a file is locked
+- **THEN** the page says that the checks do not use this file
+- **AND** a locked file never takes the place of the file that they use
+
+### Requirement: The old file stays until the new one is locked
+
+When a person replaces a file by one with a password, the GUI SHALL let the engine lock the save under a new name in the same folder. Only then SHALL it put the new file in the place of the old one, in one rename. The GUI SHALL NOT rename a file that is not locked.
+
+#### Scenario: A step fails
+- **WHEN** the lock, the check or the rename fails
+- **THEN** the old file is there as it was, and the page says that the file was not saved
+
+### Requirement: A lock that needs more memory has a way on
+
+When the system has too little memory to lock a file, the GUI SHALL say so, and SHALL offer to try again with the same password and to save without one. That answer SHALL NOT count as a no for the next save.
+
+#### Scenario: There is not enough memory
+- **WHEN** `lock` fails for want of memory
+- **THEN** nothing is at the chosen place
+- **AND** a file that the person then saves without a password has a name without " (locked)"
