@@ -1,7 +1,7 @@
 /** Undo after the app was closed: the run that a setup saved gives the undo its name and its run id. */
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, renderWithProviders, screen, waitFor } from './test/test-utils';
+import { act, cleanup, renderWithProviders, screen, waitFor } from './test/test-utils';
 import { capabilitiesOf } from './test/fake-setup-engine';
 import { NEW_RUN, UndoEngine } from './test/undo-engine';
 import { leaving } from './test/undo-page';
@@ -221,8 +221,9 @@ it('undo-windows: takes back the settings alone from the history', async () => {
 });
 
 /** Runs the setup until an error stops it. `told`: what the engine said of the app before. `second`: the setup has the app from a second source too. */
-async function applyUntilError(told: 'installed' | 'failed', hasAnswer: boolean, second = false) {
+async function applyUntilError(told: 'installed' | 'failed', hasAnswer: boolean, second = false, endsWith?: 'the computer') {
   const usual = window.__ENDSTATE_MOCK_ENGINE__!.runEndstateStreaming!;
+  let goesOff = () => {};
   window.__ENDSTATE_MOCK_ENGINE__ = {
     runEndstateStreaming: (async (settings: never, command: string, args: string[], onEvent: never, options: any) => {
       if (command !== 'apply' || args.includes('--dry-run')) {
@@ -241,6 +242,7 @@ async function applyUntilError(told: 'installed' | 'failed', hasAnswer: boolean,
       options.onNdjsonEvent({ ...event, event: 'phase', phase: 'apply' });
       options.onNdjsonEvent({ ...item, status: 'installing' });
       for (const more of second ? [{ id: 'Cog.Cog', driver: 'winget' }, { id: '9ZZCOG01', driver: 'winget', name: 'Cog (Preview)' }] : [{}]) options.onNdjsonEvent({ ...item, ...more, status: told });
+      if (endsWith) await new Promise<void>((resolve) => { goesOff = resolve; });
       options.onNdjsonEvent({ ...event, event: 'phase', phase: 'verify' });
       if (told === 'installed') options.onNdjsonEvent({ ...item, status: 'present' });
       const error = { code: 'INTERNAL_ERROR', message: 'The disk is full.' };
@@ -252,25 +254,66 @@ async function applyUntilError(told: 'installed' | 'failed', hasAnswer: boolean,
   await user.click(await screen.findByTestId('intent-setup'));
   await user.click(await screen.findByRole('button', { name: /^fresh-pc/ }));
   await user.click(await screen.findByRole('button', { name: 'Install 1 app' }));
-  await (hasAnswer ? screen.findByText(/The disk is full/) : waitFor(() => expect([...files.keys()].join()).toContain('summary.json')));
+  await (hasAnswer ? screen.findByText(/The disk is full/) : waitFor(() => expect([...files.values()].join()).toContain('"mode": "apply"')));
+  // The disk keeps what stood there when the computer went off.
+  const onDisk = new Map(files);
   cleanup();
+  if (!endsWith) return;
+  expect(onDisk.size).toBeGreaterThan(0);
+  goesOff();
+  await waitFor(() => expect(isAtWork()).toBe(false));
+  await act(async () => {});
+  files = onDisk;
 }
 
 it.each([true, false])('undo: has a setup in the history that an error stopped after it installed an app, with an answer: %s', async (hasAnswer) => {
   host.os = 'linux';
   await applyUntilError('installed', hasAnswer);
   const user = await openHistory();
-  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app$/ })).toBeVisible();
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, not finished$/ })).toBeVisible();
   expect(screen.getByText('Installed from Nix')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Undo' }));
   expect(await screen.findByRole('button', { name: 'Undo 1 app' })).toBeVisible();
+});
+
+it.each([['linux', 'Undo 1 app'], ['windows', null]])('undo: has a setup in the history that ended with the computer, after the app that it installed, on %s', async (os, button) => {
+  host.os = os;
+  await applyUntilError('installed', false, false, 'the computer');
+  const user = userEvent.setup();
+  host.keepsHistory = true;
+  renderWithProviders(<App />);
+  // The start page says it, and leads to it.
+  expect(await screen.findByText('The setup from fresh-pc did not finish')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'See it' }));
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, not finished$/ })).toBeVisible();
+  expect(screen.getByText('Installed from Nix')).toBeVisible();
+  if (!button) {
+    // Whether settings came, nobody saw.
+    expect(screen.getByText('“Undo changes”, on the page with your saves, shows what can go back')).toBeVisible();
+    return;
+  }
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  await user.click(await screen.findByRole('button', { name: button }));
+  await screen.findByRole('heading', { name: 'The apps are back to how they were' });
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, undone$/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  await screen.findByTestId('intent-setup');
+  expect(screen.queryByText(/did not finish/)).toBeNull();
+});
+
+it('undo: does not say of a setup that came to its end that it did not finish', async () => {
+  host.os = 'linux';
+  await applySetup();
+  await openHistory();
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app$/ })).toBeVisible();
 });
 
 it('undo: counts an app with two packages once in a setup that an error stopped', async () => {
   host.os = 'windows';
   await applyUntilError('installed', true, true);
   await openHistory();
-  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app$/ })).toBeVisible();
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app, not finished$/ })).toBeVisible();
   expect(screen.getAllByText(/^Installed from /)).toHaveLength(1);
 });
 

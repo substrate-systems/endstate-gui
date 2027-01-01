@@ -752,6 +752,19 @@ pub fn write_text_file(path: &str, content: &str) -> Result<(), String> {
     fs::write(path, content).map_err(|e| format!("Failed to write file: {}", e))
 }
 
+/// Gives a file new content in one step, and only when that content is on the disk. When the
+/// power fails, the file is the old one or the new one, never half of one.
+pub fn replace_text_file(path: &str, content: &str) -> Result<(), String> {
+    use std::io::Write as _;
+    let failed = |error: std::io::Error| format!("Failed to write file: {error}");
+    let folder = Path::new(path).parent().ok_or("The file has no folder.")?;
+    let mut file = tempfile::NamedTempFile::new_in(folder).map_err(failed)?;
+    file.write_all(content.as_bytes()).map_err(failed)?;
+    file.as_file().sync_all().map_err(failed)?;
+    file.persist(path).map_err(|error| failed(error.error))?;
+    Ok(())
+}
+
 /// Writes base64-encoded bytes to a file, creating its parent folders. The recovery-key dialog
 /// uses it to save a generated PDF without a filesystem plugin in the webview.
 pub fn write_file_base64(path: &str, data_base64: &str) -> Result<(), String> {
@@ -3570,6 +3583,32 @@ mod external_target_tests {
             web_link("HTTPS://Example.COM").as_deref(),
             Some("https://example.com/")
         );
+    }
+}
+
+#[cfg(test)]
+mod replace_text_file_tests {
+    use super::replace_text_file;
+
+    #[test]
+    fn replaces_a_file_and_leaves_no_other_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("summary.json");
+        for content in ["one", "two"] {
+            replace_text_file(path.to_str().unwrap(), content).unwrap();
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+        }
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn leaves_nothing_behind_when_it_cannot_write() {
+        let folder = tempfile::tempdir().unwrap();
+        // A folder stands at the name of the file.
+        let path = folder.path().join("summary.json");
+        std::fs::create_dir_all(path.join("inside")).unwrap();
+        assert!(replace_text_file(path.to_str().unwrap(), "one").is_err());
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
     }
 }
 

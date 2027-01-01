@@ -32,6 +32,8 @@ export interface SetupDone {
   restored?: boolean;
   /** The apps whose settings came. */
   settingsOf: string[];
+  /** Nobody saw its end. */
+  unfinished?: boolean;
   undone?: SetupUndo['undone'];
   undoneAs?: SetupUndo['as'];
   undoneLeft?: SetupUndo['left'];
@@ -75,13 +77,20 @@ export function setupRecord({ rows, events, resolutions = [], settings = [], mod
 /** A try changed nothing. A file of an older Endstate does not say so, but then the engine gave the run no name. */
 const wasReal = ({ mode, dryRun, stateRunId }: RunSummary) => mode === 'apply' && !(dryRun ?? !stateRunId);
 
-const setupOf = (id: string, { stateRunId, profileName, timestamp, counts, apps, restored, settingsOf = [], undone, undoneAs, undoneLeft }: RunSummary): SetupDone =>
-  ({ id, runId: stateRunId, name: profileName, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, undone, undoneAs, undoneLeft });
+const setupOf = (id: string, { stateRunId, profileName, timestamp, counts, apps, restored, settingsOf = [], unfinished, undone, undoneAs, undoneLeft }: RunSummary): SetupDone =>
+  ({ id, runId: stateRunId, name: profileName, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, unfinished, undone, undoneAs, undoneLeft });
 
 /** The newest first. It throws when the folder with the runs cannot be read. */
 export async function readSetups(profilesDirectory: string): Promise<SetupDone[]> {
   const { runs } = await loadRunSummaries(profilesDirectory, MOST);
   return runs.filter(({ summary }) => wasReal(summary)).map(({ bundle, summary }) => setupOf(bundle.runId, summary));
+}
+
+/** The last setup, when nobody saw its end and nothing of it went back. */
+export async function readCutOff(profilesDirectory: string): Promise<SetupDone | null> {
+  const { runs } = await loadRunSummaries(profilesDirectory);
+  const last = runs.find(({ summary }) => wasReal(summary));
+  return last?.summary.unfinished && !last.summary.undone && !last.summary.undoneAs ? setupOf(last.bundle.runId, last.summary) : null;
 }
 
 /** One undo after another. What stayed in a part that is closed stays, and a part that went back is not nothing. */

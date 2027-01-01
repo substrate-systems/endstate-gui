@@ -419,7 +419,14 @@ fn read_file_base64(path: String) -> Result<String, String> {
 /// * `Ok(())` - File written successfully
 /// * `Err(String)` - Failed to write file
 #[tauri::command]
-fn write_text_file(path: String, content: String) -> Result<(), String> {
+fn write_text_file(
+    path: String,
+    content: String,
+    in_one_step: Option<bool>,
+) -> Result<(), String> {
+    if in_one_step == Some(true) {
+        return endstate_engine_core::cmd::replace_text_file(&path, &content);
+    }
     fs::write(&path, content).map_err(|e| format!("Failed to write file: {}", e))
 }
 

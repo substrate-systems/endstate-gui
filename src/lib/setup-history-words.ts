@@ -3,6 +3,7 @@
 import { UNDO_LABEL } from './undo-copy';
 import { formatCount } from './pluralize';
 import { when } from './save-words';
+import type { ScheduleNotice } from './schedule-notices';
 import { changedNothing, undoneNote, type SetupDone, type TakesBack } from './setups-done';
 import { isBundlePath } from './profile-extensions';
 import { briefName, inBrief, plainName, saveNameIn } from './setup-text';
@@ -23,7 +24,14 @@ export const setupTitle = (setup: Pick<SetupDone, 'name'>): string => {
 export function setupNote(setup: SetupDone, now: Date): string {
   const { at, installed, settingsOf, restored } = setup;
   const much = installed > 0 ? formatCount(installed, 'app') : settingsOf.length > 0 ? `settings of ${formatCount(settingsOf.length, 'app')}` : restored ? 'settings' : 'nothing new';
-  return [when(at, now), much, undoneNote(setup)].filter(Boolean).join(', ');
+  const gone = undoneNote(setup);
+  return [when(at, now), much, gone ?? (setup.unfinished && 'not finished')].filter(Boolean).join(', ');
+}
+
+/** The line of the start page for a setup whose end nobody saw. */
+export function cutOffNotice(setup: SetupDone, canSee: boolean): ScheduleNotice {
+  const save = saveOf(setup);
+  return { id: 'setup', tone: 'warn', text: `The setup${save ? ` from ${save}` : ''} did not finish`, at: setup.at, act: canSee ? 'history' : undefined };
 }
 
 /** What the undo of this setup leaves, or why there is none. */

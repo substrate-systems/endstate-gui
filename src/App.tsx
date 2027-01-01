@@ -82,7 +82,7 @@ import { checkApplyActions, checkPreview, readSetupPlan, setupPlanOf } from './l
 import { readProfilePackages } from './lib/profile-packages';
 import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
-import { loadRunSummaries, runCountLabel, runKindLabel, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, type SavedRuns } from './lib/run-artifacts';
+import { loadRunSummaries, runCountLabel, runKindLabel, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, RunSummaryKeeper, type SavedRuns } from './lib/run-artifacts';
 import { FactLine } from './components/app/board/fact-line';
 import { SideButton } from './components/app/board/parts';
 import { AppShell } from './components/layout/app-shell';
@@ -162,7 +162,8 @@ import { friendlyBackupError } from './lib/backup-errors';
 import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
-import { noteUndone, readSetups, setupRecord, SetupHistoryContext, withApps, type SetupDone, type SetupHistory } from './lib/setups-done';
+import { cutOffNotice } from './lib/setup-history-words';
+import { noteUndone, readCutOff, readSetups, setupRecord, SetupHistoryContext, withApps, type SetupDone, type SetupHistory } from './lib/setups-done';
 import type { SetupUndo } from './lib/undo-result';
 import { joinAppActions, joinAppEvents, rowFinder, warningsApart } from './lib/join-apps';
 import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
@@ -779,6 +780,17 @@ function AppContent() {
     await noting.current;
     return readSetups(await runsFolderNow.current());
   }, []);
+  /** A setup whose end nobody saw, for the start page. */
+  const [cutOffSetup, setCutOffSetup] = useState<SetupDone | null>(null);
+  useEffect(() => {
+    if (currentPage !== 'landing' || isAtWork) return;
+    let wanted = true;
+    noting.current.then(async () => readCutOff(await runsFolderNow.current())).then(
+      (setup) => { if (wanted) setCutOffSetup(setup); },
+      (err) => console.error('[setups]', err),
+    );
+    return () => { wanted = false; };
+  }, [currentPage, isAtWork]);
   const setupHistory: SetupHistory = {
     read: readDoneSetups,
     canRemoveApps: isUnixHost(hostOs),
@@ -2507,6 +2519,14 @@ function AppContent() {
     const installedSoFar = new Map<ApplyAction | string, ApplyAction>();
     let toldRunId: string | undefined;
     let currentPhase: EnginePhase = 'apply';
+    const keeper = runBundle && !settings.dryRunEnabled ? new RunSummaryKeeper(runBundle) : null;
+    /** What came so far, for the history of a person whose computer goes off before the end. */
+    const keepWhatCame = () => keeper?.note(() => ({
+      runId, stateRunId: toldRunId, command: 'apply', mode: 'apply', timestamp: new Date().toISOString(), profileName, profilePath,
+      outcome: 'unknown', dryRun: false, unfinished: true,
+      // The engine takes settings back that it could not finish, so nothing here says that they came.
+      ...setupRecord({ rows: [...installedSoFar.values()], events: appEventList, modules: restoreOptions.restoreModulesAvailable }), restored: undefined, settingsOf: [],
+    }));
 
     // Build apply command args with optional restore flags
     const applyArgs = ['--profile', profilePath, '--expect-manifest-hash', restoreOptions.manifestHash];
@@ -2587,6 +2607,7 @@ function AppContent() {
               const { id, driver } = ndjsonEvent;
               const name = joinedRow?.name ?? ndjsonEvent.name ?? found?.name;
               installedSoFar.set(joinedRow ?? id, { ...(found ?? { id, ref: id, driver }), name: name || id, status: 'installed' } as ApplyAction);
+              keepWhatCame();
             }
             // Another source of the app, or this running app, has it here: this entry's skip is not news.
             // A skip that the person or the run caused is, so only the two that another source covers count.
@@ -2714,6 +2735,8 @@ function AppContent() {
     applyLineBufferRef.current?.clear();
     setIsRunning(false);
 
+    await keeper?.end();
+
     // Process result - envelope is source of truth
     const envelopeData = applyResult.envelope?.data;
     // actions[] is the apply envelope's per-app result array and its
@@ -2814,6 +2837,7 @@ function AppContent() {
         },
         stateRunId: envelopeData?.stateRunId ?? (onlyEvents ? toldRunId : undefined),
         dryRun,
+        unfinished: hasStopped || outcomeUnknown || undefined,
         ...record,
       });
     }
@@ -3664,8 +3688,11 @@ function AppContent() {
             updatingApps={updatingApps}
             restartLine={restartLine}
             cameFrom={cameFromManage ? 'manage' : null}
-            notices={scheduleNotices(scheduleStatusData, { managed: backupProviderKind === 'endstate-cloud', providerKind: backupProviderKind, canManage })}
-            onNoticeAct={(act) => void handleNavigate(act === 'sign-in' ? 'auth' : act)}
+            notices={[
+              ...(cutOffSetup && !isAtWork ? [cutOffNotice(cutOffSetup, !!openHistory)] : []),
+              ...scheduleNotices(scheduleStatusData, { managed: backupProviderKind === 'endstate-cloud', providerKind: backupProviderKind, canManage }),
+            ]}
+            onNoticeAct={(act) => (act === 'history' ? showHistory(true) : void handleNavigate(act === 'sign-in' ? 'auth' : act))}
           />
         );
 
