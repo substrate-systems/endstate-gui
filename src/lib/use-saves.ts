@@ -21,10 +21,11 @@ const undoSave = (settings: AppSettings, id: string, { to, preview }: { to?: str
  * Tells the engine that this file is the save of this computer now, and gives the lines that the person has to know.
  * `cause`: what stopped it, in the words of the system. It is for the details.
  * It never throws, because the file is there whatever the engine says.
+ * `readable` is the same save without its password. The engine keeps that one, and its list names `file`.
  */
-export async function noteSave(settings: AppSettings, file: string): Promise<{ lines: string[]; cause?: string }> {
+export async function noteSave(settings: AppSettings, file: string, readable = file): Promise<{ lines: string[]; cause?: string }> {
   try {
-    return { lines: keptLines(await askEngine(settings, 'saves', ['keep', '--from', file], parseKept)) };
+    return { lines: keptLines(await askEngine(settings, 'saves', ['keep', '--from', readable, ...(readable === file ? [] : ['--locked', file])], parseKept)) };
   } catch (err) {
     const problem = problemOf(err);
     return { lines: [(err instanceof EngineSaidNo && err.code === 'MANIFEST_VALIDATION_ERROR' ? cannotUseLine : notNotedLine)(problem)], cause: problem.cause };
@@ -36,8 +37,7 @@ export interface SaveNote { path: string; lines: string[]; cause?: string }
 
 /**
  * `begin` is for each file that a save wrote. What was said of an earlier save is not about this one, also at the same
- * place and also when it comes late. `tells` is false for a file that the engine does not take. `readable` is the same
- * save without its password, for a file that has one: the engine cannot read that file.
+ * place and also when it comes late. `tells` is false for a file that the engine does not take. `readable` as above.
  */
 export function useSaveNote() {
   const [note, setNote] = useState<SaveNote | null>(null);
@@ -46,7 +46,7 @@ export function useSaveNote() {
     const turn = ++newest.current;
     setNote(null);
     // The file is good whatever comes of this, so nobody waits for it.
-    if (tells) void noteSave(settings, readable).then((said) => { if (turn === newest.current) setNote({ path, ...said }); });
+    if (tells) void noteSave(settings, path, readable).then((said) => { if (turn === newest.current) setNote({ path, ...said }); });
   }, []);
   return { note, begin };
 }

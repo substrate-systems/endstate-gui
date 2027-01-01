@@ -71,7 +71,7 @@ describe('App: a save with a password', () => {
     expect(asked()).toContainEqual(['lock', '--from', CAPTURE, '--out', PLACE]);
     expect(vi.mocked(runEndstateOnce).mock.calls.find(([, command]) => command === 'lock')![3]).toBe(`${PASSWORD}\n`);
     expect(sentTo('copy_file')).toEqual([]);
-    expect(kept).toEqual([['keep', '--from', CAPTURE]]);
+    expect(kept).toEqual([['keep', '--from', CAPTURE, '--locked', PLACE]]);
     expect(JSON.stringify({ ...localStorage })).not.toMatch(/quiet lamps|\(locked\)/);
     expect(JSON.stringify(host().mock.calls)).not.toContain('quiet lamps');
   });
