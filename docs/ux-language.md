@@ -1363,8 +1363,9 @@ nothing. The version in the settings then says "There is a newer one".
 | "Endstate cannot use its engine. The settings say why" | The engine did not answer at the start, or not as this version needs it. No door can be used. It is the first line | warn (amber) | Try again |
 | "A new version of Endstate is ready" | The check at the start found one. The tooltip names it: "Version 3.24.0" | muted (gray) | "Restart to update", or "Download" where the person installs it |
 | "Downloading the new version of Endstate: 19.0 of 60.0 MB" | After the press. Without "of 60.0" when the size is not known | muted (gray) | |
-| "The new version of Endstate is here. Endstate restarts when its work is done" | A save, a setup, an undo or an update of apps runs. Endstate never restarts during it, and asks nothing | muted (gray) | |
-| "Installing the new version of Endstate" | The download is there. Endstate starts again after it | muted (gray) | |
+| "The new version of Endstate is here. It waits until the work of Endstate is done" | A save, a setup, an undo, an update of apps or a change to the online backup runs. Endstate never restarts during it | muted (gray) | |
+| "The new version of Endstate is here" | Such work began or ran since the press, and it is over. The line stays until the person presses, because a restart would take the result away | muted (gray) | Restart to update |
+| "Installing the new version of Endstate" | The download is there, and no work ran or began since the press. Endstate starts again after it | muted (gray) | |
 | "The new version of Endstate is installed. Close Endstate and open it again" | Endstate could not start itself again | muted (gray) | |
 | "The new version of Endstate could not be downloaded" | The download or its signature failed | warn (amber) | Try again |
 | "The new version of Endstate could not be installed. Download it instead" | The download was good, and the install failed | warn (amber) | Download |
@@ -1716,7 +1717,7 @@ each sentence to it. Change both together.
 | Everything is up to date | Title and the line below it | Every app was looked at, and none has a new version |
 | Nothing to update | Title and the line below it | Every app was looked at, and only apps that stay on their version have a new one |
 | No updates found | Title and the line below it | No app has a known update. An app without an answer can have one |
-| {n} {app\|apps} did not get your yes | Title and the line below it | In the last update, a window asked about so many apps and got no yes, and each still has its update |
+| {n} {app\|apps} did not get your yes | Title and the line below it | In the last update, a window asked about so many apps and got no yes, and each still has its update. A failed save comes first |
 | No apps found | Title and the line below it | The engine found no app, and the save has none |
 | Your {n} {app\|apps} | Title and the line below it | The person looks at the list of all apps, and so many are on this computer |
 | Click an app to manage it | Title and the line below it | Below that title, and for a group of apps |
@@ -1782,7 +1783,7 @@ each sentence to it. Change both together.
 | It can be an app that you left out | Card of an app | The app is new, and the engine cannot tell whether the person left it out |
 | Save this computer again to decide | Card of an app | After this, because neither the daily save nor “Save them” takes such an app |
 | Keeps it on {version} | Card of an app | The person keeps the app on this version, which the save has |
-| Your changes were not saved: {text} | Title and the line below it | "Keep it up to date" is on, the engine could not finish the save, and no update was cut off. It says why, what to do and the cause |
+| Your changes were not saved: {text} | Title and the line below it | "Keep it up to date" is on, the engine could not finish the save, and no update was cut off. It says why, what to do and the cause. It comes before the apps that got no yes |
 | Endstate could not check {n} {new entry\|new entries} in the list of installed apps | What nobody could read or save | The engine cannot tell what so many new entries are, and it saved none of them |
 | Save this computer, and you also see what changes | Title and the line below it | There is no save of this computer |
 | Your save is from an older Endstate | Title and the line below it | The save has too little to compare with |

@@ -23,6 +23,7 @@ import type {
   ProfileInspectionData,
   SubscriptionStatus,
 } from '@/types';
+import { whileWorkChanges } from '@/lib/computer-state';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { ConfigProgressEvent } from '@/lib/streaming-events';
 import { type AppEvent, isUnknownApplyOutcome } from '@/lib/apply-utils';
@@ -79,10 +80,10 @@ import { ConfigMigrationProgress } from './config-migration-progress';
 import { SetupSteps } from '../setup/setup-steps';
 import { UndoFacts } from './undo-facts';
 
-/** A setup that the person left: where it comes from, and how far it is. */
 /** What an app of a run is after an error stopped that run. Nobody knows how the one at work ended. */
 const STOPPED_AT: Record<RunState, SetupGroup> = { waiting: 'ready', busy: 'unclear', done: 'installed', failed: 'failed', skipped: 'failed' };
 
+/** A setup that the person left: where it comes from, and how far it is. */
 export interface OpenWork { title: string; text: string; /** It ran, and nothing of it waits for a choice. The door says so, and no bar offers to carry on. */ isOver?: boolean }
 
 type SetupPhase = 'browse' | 'previewing' | 'preview-done' | 'applying' | 'apply-done' | 'error'
@@ -904,8 +905,8 @@ export function SetupFlow({
     const passes = !finishes && !!main.passes;
     setPhase(passes ? 'undo-passing' : 'undo-running');
     const revert = (dryRun: boolean) => undoSources.revert(dryRun, main?.skipPending);
-    const settings = finishes ? await finishRestore(undoSources.revert)
-      : await (passes ? passRestore : undoRunFiles)(revert, main.runId);
+    const settings = await whileWorkChanges('revert', () => (finishes ? finishRestore(undoSources.revert)
+      : (passes ? passRestore : undoRunFiles)(revert, main.runId)));
     const runId = finishes ? null : main.runId;
     const result = settings && undoResult({
       settings, runId, nameOf, onWindows: hostOs === 'windows', homeManager: !finishes && activatedHome(main), oneTimeSetup: !finishes && oneTimeSetups.current.has(main.runId ?? ''),

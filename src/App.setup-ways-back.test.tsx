@@ -1,6 +1,6 @@
 /** The person can leave a look, which changes nothing. Its answer comes all the same, and nobody waits for it. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { engine, installSetup, isLook, looked, openSetup, PROFILE, removeSetup, isRun, startButton, switchSettingsOn, tick, ticks } from './test/setup-app';
+import { engine, finished, installSetup, isLook, looked, openSetup, PROFILE, removeSetup, isRun, startButton, switchSettingsOn, tick, ticks } from './test/setup-app';
 import { UNDO_LABEL } from './lib/undo-copy';
 import { isTickOf } from './test/setup-flow';
 import { act, cleanup, screen, waitFor, within } from './test/test-utils';
@@ -64,6 +64,8 @@ it('lets the person delete a save while its last look still ends', async () => {
   await user.click(screen.getByRole('button', { name: 'About fresh-pc' }));
   await user.click(await screen.findByRole('button', { name: 'Delete it' }));
   await user.click(within(await screen.findByTestId('delete-profile-modal')).getByRole('button', { name: 'Delete' }));
+  // The question covers the saves until the delete has ended.
+  await waitFor(() => expect(screen.queryByTestId('delete-profile-modal')).toBeNull());
   await user.click(save(/^studio/)!);
   end();
   await looked();
@@ -203,10 +205,10 @@ it('home-waiting: counts an app that failed before an error stopped the setup as
 });
 
 it('own-update-foot: says how far the new version of Endstate is once on each screen, wherever the person goes', async () => {
-  const words = 'The new version of Endstate is here. Endstate restarts when its work is done';
+  const words = 'The new version of Endstate is here';
   try {
     const user = await openSetup(App);
-    act(() => setOwnUpdate({ update: { at: 'waits' }, onPress: () => {} }));
+    act(() => setOwnUpdate({ update: { at: 'here' }, onPress: () => {} }));
     expect(screen.getByText(words)).toBeVisible();
     await user.click(back());
     await user.click(await screen.findByTestId('setup-flow-back'));
@@ -216,6 +218,29 @@ it('own-update-foot: says how far the new version of Endstate is once on each sc
     await user.click(screen.getByRole('button', { name: 'Settings' }));
     await screen.findByTestId('settings-page');
     expect(screen.getByText(words)).toBeVisible();
+  } finally {
+    act(() => setOwnUpdate(null));
+  }
+});
+
+it('own-update-foot: leaves the result of a setup on the screen, and offers the restart only when the setup is over', async () => {
+  const onPress = vi.fn();
+  const foot = () => screen.getByTestId('own-update-foot');
+  try {
+    const user = await openSetup(App);
+    let release = () => {};
+    engine.hold = new Promise((resolve) => { release = resolve; });
+    await user.click(startButton());
+    await screen.findByRole('heading', { name: 'Setting up this computer' });
+    act(() => setOwnUpdate({ update: { at: 'here' }, onPress }));
+    expect(foot()).toHaveTextContent(/^The new version of Endstate is here\. It waits until the work of Endstate is done$/);
+    expect(within(foot()).queryByRole('button')).toBeNull();
+
+    await act(async () => release());
+    await finished();
+    expect(screen.getByRole('group', { name: 'The result' })).toBeVisible();
+    await user.click(within(foot()).getByRole('button', { name: 'Restart to update' }));
+    expect(onPress).toHaveBeenCalledOnce();
   } finally {
     act(() => setOwnUpdate(null));
   }

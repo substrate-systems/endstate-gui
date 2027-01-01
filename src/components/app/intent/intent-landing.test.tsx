@@ -147,6 +147,8 @@ describe('the lines below the doors', () => {
     [{ at: 'found', version: '9.9.9', installs: false }, 'A new version of Endstate is ready', 'Download'],
     [{ at: 'downloading', done: 0, of: 0 }, 'Downloading the new version of Endstate: 0.0 MB', null],
     [{ at: 'downloading', done: 19_922_944, of: 62_914_560 }, 'Downloading the new version of Endstate: 19.0 of 60.0 MB', null],
+    [{ at: 'here' }, 'The new version of Endstate is here', 'Restart to update'],
+    [{ at: 'waits' }, 'The new version of Endstate is here. It waits until the work of Endstate is done', null],
     [{ at: 'installing' }, 'Installing the new version of Endstate', null],
     [{ at: 'installed' }, 'The new version of Endstate is installed. Close Endstate and open it again', null],
     [{ at: 'not-downloaded' }, 'The new version of Endstate could not be downloaded', 'Try again'],

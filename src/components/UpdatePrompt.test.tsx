@@ -1,6 +1,6 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { UpdatePrompt, runUpdateCheck } from './UpdatePrompt';
 import { RELEASES_URL } from '@/lib/update-support';
 import { ownUpdateLine, setOwnUpdate, useOwnUpdate } from '@/lib/own-update';
@@ -67,14 +67,38 @@ async function acceptUpdate(update: ReturnType<typeof anUpdate>) {
   await press('Restart to update');
 }
 
-const WAITS = 'The new version of Endstate is here. Endstate restarts when its work is done';
+const WAITS = { text: 'The new version of Endstate is here. It waits until the work of Endstate is done', onPress: expect.any(Function) };
+const HERE = { text: 'The new version of Endstate is here', press: 'Restart to update', onPress: expect.any(Function) };
+const WORK = [
+  ['a save', 'capture', []], ['a setup', 'apply', []], ['an undo of settings', 'revert', []], ['an undo of apps', 'rollback', []],
+  ['an update of apps', 'install-updates', []], ['an undo of a save', 'saves', ['undo']],
+  ['a transfer to the online backup', 'backup', ['push']], ['a transfer from the online backup', 'backup', ['pull']],
+] as const;
 
-/** Work of the app that ends when the test says so. */
+/** Nothing restarts, however long the person leaves the line alone. */
+async function staysHere(update: ReturnType<typeof anUpdate>, installs = 0) {
+  await vi.waitFor(() => expect(line()).toEqual(HERE));
+  await new Promise((resolve) => setTimeout(resolve, 1300)); // it once restarted a second after the work
+  expect(line()).toEqual(HERE);
+  expect(update.install).toHaveBeenCalledTimes(installs);
+  expect(mocks.relaunch).not.toHaveBeenCalled();
+}
+
+/** Work of the app that ends when the test says so, and after the test at the latest. */
+const open = new Set<() => Promise<void>>();
 function aRun(command: string, args: readonly string[] = []) {
   let end!: () => void;
-  const run = whileComputerChanges(command, [...args], () => new Promise<void>((resolve) => { end = resolve; }));
-  return { end: async () => { end(); await run; } };
+  let fail!: (why: Error) => void;
+  const run = whileComputerChanges(command, [...args], () => new Promise<void>((resolve, reject) => { end = resolve; fail = reject; })).catch(() => {});
+  const stop = async () => { end(); await run; };
+  open.add(stop);
+  return { end: stop, fail: async () => { fail(new Error('stopped')); await run; } };
 }
+
+afterEach(async () => {
+  for (const stop of open) await stop();
+  open.clear();
+});
 
 /** An AppImage in a folder of the person's own, unless a test says otherwise. */
 beforeEach(() => {
@@ -185,29 +209,105 @@ describe('Installing an update', () => {
     expect(line()!.warns).toBeFalsy();
   });
 
-  // The installer of Windows ends the app at once, so the wait comes before the install.
-  it.each([['a save', 'capture', []], ['a setup', 'apply', []], ['an undo', 'revert', []], ['an update of apps', 'install-updates', []], ['an undo of a save', 'saves', ['undo']]] as const)(
-    'waits for the end of %s before the install, and says so', async (_what, command, args) => {
-      const work = aRun(command, args);
-      const update = anUpdate();
-      await acceptUpdate(update);
-      await vi.waitFor(() => expect(line()).toEqual({ text: WAITS, onPress: expect.any(Function) }));
-      expect(update.install).not.toHaveBeenCalled();
+  // A restart over the result would hide what did not install. The installer of Windows ends the app at once.
+  it.each(WORK)('waits for the end of %s and then for a press, and never restarts by itself', async (_what, command, args) => {
+    const work = aRun(command, args);
+    const update = anUpdate();
+    await acceptUpdate(update);
+    await vi.waitFor(() => expect(line()).toEqual(WAITS));
+    // A press on a line that is a moment old counts for nothing.
+    const { onPress } = line()!;
+    await act(async () => onPress());
+    expect(line()).toEqual(WAITS);
 
-      await work.end();
-      await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledTimes(1), 3000);
-      expect(update.install).toHaveBeenCalledTimes(1);
-      expect(update.download).toHaveBeenCalledTimes(1);
-    },
-  );
-
-  it('waits with the restart for work that began while the new version went in', async () => {
-    let work!: ReturnType<typeof aRun>;
-    await acceptUpdate(anUpdate({ install: vi.fn(async () => { work = aRun('capture'); }) }));
-    await vi.waitFor(() => expect(line()!.text).toBe(WAITS));
-    expect(mocks.relaunch).not.toHaveBeenCalled();
     await work.end();
-    await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledTimes(1), 3000);
+    await staysHere(update);
+    await press('Restart to update');
+    await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledTimes(1));
+    expect(update.install).toHaveBeenCalledTimes(1);
+    expect(update.download).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for two kinds of work, one after the other', async () => {
+    const save = aRun('capture');
+    const update = anUpdate();
+    await acceptUpdate(update);
+    const transfer = aRun('backup', ['push']);
+    await save.end();
+    expect(line()).toEqual(WAITS);
+    await transfer.end();
+    await vi.waitFor(() => expect(line()).toEqual(HERE));
+    const undo = aRun('revert');
+    expect(line()).toEqual(WAITS);
+    await undo.end();
+    await staysHere(update);
+  });
+
+  it.each(WORK)('waits for a press also after %s failed', async (_what, command, args) => {
+    const work = aRun(command, args);
+    const update = anUpdate();
+    await acceptUpdate(update);
+    await work.fail();
+    await staysHere(update);
+  });
+
+  it.each(WORK)('does not restart when %s began between the press and the end of the download', async (_what, command, args) => {
+    let arrives!: (value: undefined) => void;
+    const update = anUpdate({ download: vi.fn(() => new Promise<undefined>((resolve) => { arrives = resolve; })) });
+    await acceptUpdate(update);
+    const work = aRun(command, args);
+    await act(async () => arrives(undefined));
+    await vi.waitFor(() => expect(line()).toEqual(WAITS));
+    await work.end();
+    await staysHere(update);
+  });
+
+  it('does not restart over the result of work that began and ended during the download', async () => {
+    let arrives!: (value: undefined) => void;
+    const update = anUpdate({ download: vi.fn(() => new Promise<undefined>((resolve) => { arrives = resolve; })) });
+    await acceptUpdate(update);
+    await aRun('apply').end();
+    await act(async () => arrives(undefined));
+    await staysHere(update);
+  });
+
+  // The install and the restart are the next step of the press, so only work of the same moment fits between them.
+  it('does not install when work began between the end of the download and the install', async () => {
+    let work!: ReturnType<typeof aRun>;
+    const update = anUpdate({ download: vi.fn(() => Promise.resolve(undefined).finally(() => { work = aRun('apply'); })) });
+    await acceptUpdate(update);
+    await vi.waitFor(() => expect(line()).toEqual(WAITS));
+    await work.end();
+    await staysHere(update);
+  });
+
+  it('does not restart over work that began while the new version went in, and does not install it twice', async () => {
+    let work!: ReturnType<typeof aRun>;
+    const update = anUpdate({ install: vi.fn(async () => { work = aRun('capture'); }) });
+    await acceptUpdate(update);
+    await vi.waitFor(() => expect(line()).toEqual(WAITS));
+    await work.end();
+    await staysHere(update, 1);
+    await press('Restart to update');
+    await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledTimes(1));
+    expect(update.install).toHaveBeenCalledTimes(1);
+  });
+
+  it('restarts also while Endstate only looks at the online backup', async () => {
+    const look = aRun('backup', ['list']);
+    await acceptUpdate(anUpdate());
+    await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledTimes(1));
+    await look.end();
+  });
+
+  it('says nothing new for a check by hand while the new version is here', async () => {
+    const work = aRun('capture');
+    await acceptUpdate(anUpdate());
+    await work.end();
+    await vi.waitFor(() => expect(line()).toEqual(HERE));
+    await runUpdateCheck({ manual: true });
+    expect(mocks.check).toHaveBeenCalledTimes(1);
+    expect(line()).toEqual(HERE);
   });
 
   it('own-update-foot: is said below every other screen from the press on, with the failure and its button', async () => {

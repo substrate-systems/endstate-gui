@@ -891,6 +891,8 @@ const PLAYS: Play[] = [
   { world: { apps: appsWith({ here: false }), save: 'none' } },
   // Every app has an update, and one of them gets no yes.
   { world: { apps: appsWith({}, {}, {}) }, steps: ['some', 'all'], runs: [{ ends: [REFUSED] }, { asks: [true, false], stops: true }] },
+  // An app got no yes, and the next look could not save.
+  { world: { apps: appsWith({}, {}), auto: 'fails' }, steps: ['all'], runs: [{ ends: [UPDATED, REFUSED] }] },
   // Back on the start screen, with updates and no restart: the door has the number.
   { world: { apps: appsWith({}, {}) }, steps: ['away'] },
 ];

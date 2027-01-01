@@ -4,13 +4,16 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import { isAtWork, useComputerState } from './computer-state';
 
 export type OwnUpdate =
   /** `installs`: Endstate can put it in and start again. Else the person gets it from the page of the releases. */
   | { at: 'found'; version: string; installs: boolean }
   /** In bytes. `of` is 0 while the server has not said it. */
   | { at: 'downloading'; done: number; of: number }
-  /** It is here, and something is at work that a restart would cut off. */
+  /** It is here or in its place already, and Endstate starts again only when the person presses once more. */
+  | { at: 'here' }
+  /** What a screen shows instead of `here` while something is at work that a restart would cut off. */
   | { at: 'waits' }
   | { at: 'installing' }
   /** It is in its place, and Endstate could not start itself again. */
@@ -33,7 +36,8 @@ export function ownUpdateLine(update: OwnUpdate): OwnUpdateLine {
   switch (update.at) {
     case 'found': return { text: 'A new version of Endstate is ready', title: `Version ${update.version}`, press: update.installs ? 'Restart to update' : 'Download' };
     case 'downloading': return { text: `Downloading the new version of Endstate: ${megabytes(update.done)}${update.of > 0 ? ` of ${megabytes(update.of)}` : ''} MB` };
-    case 'waits': return { text: 'The new version of Endstate is here. Endstate restarts when its work is done' };
+    case 'here': return { text: 'The new version of Endstate is here', press: 'Restart to update' };
+    case 'waits': return { text: 'The new version of Endstate is here. It waits until the work of Endstate is done' };
     case 'installing': return { text: 'Installing the new version of Endstate' };
     case 'installed': return { text: 'The new version of Endstate is installed. Close Endstate and open it again' };
     case 'not-downloaded': return { text: 'The new version of Endstate could not be downloaded', warns: true, press: 'Try again' };
@@ -60,7 +64,12 @@ export const ownUpdateNow = (): OwnUpdateNow | null => now;
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
-export const useOwnUpdate = (): OwnUpdateNow | null => useSyncExternalStore(subscribe, ownUpdateNow);
+/** The same for a screen, which offers no restart while something is at work. */
+export function useOwnUpdate(): OwnUpdateNow | null {
+  const own = useSyncExternalStore(subscribe, ownUpdateNow);
+  const waits = isAtWork(useComputerState());
+  return own?.update.at === 'here' && waits ? { ...own, update: { at: 'waits' } } : own;
+}
 
 /** What the last check said when it found no new version. Null before the first check, and as soon as there is one. */
 export type OwnCheck = 'newest' | 'failed' | null;

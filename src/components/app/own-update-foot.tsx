@@ -3,7 +3,7 @@ import { FactLine } from './board/fact-line';
 
 /**
  * How far the new version of Endstate is, after the person said yes to it on the start screen or in the settings. It is a
- * line at the foot of every other screen, because Endstate restarts at the end of it, wherever the person is by then.
+ * line at the foot of every other screen, because the download goes on wherever the person is by then.
  */
 export function OwnUpdateFoot() {
   const own = useOwnUpdate();

@@ -844,6 +844,18 @@ describe('the run', () => {
     expect(line()).not.toHaveTextContent('did not get your yes');
   });
 
+  it('manage-said-no: says first that the changes were not saved', async () => {
+    globals.__ENDSTATE_E2E_SAVES__ = 'write_failed';
+    open('questions', { keepsSaves: true });
+    await heading('7 apps can be updated');
+    await updateAll('7 apps');
+    await heading('6 apps were updated');
+    await press('Done');
+    await heading('1 app can be updated');
+    expect(line()).toHaveTextContent(/^Your changes were not saved: /);
+    expect(line()).not.toHaveTextContent('did not get your yes');
+  });
+
   it('offers a save by hand when the new versions are not in the save', async () => {
     const { onSave } = open('save_failed', { scene: 'few' });
     await heading('1 app can be updated');

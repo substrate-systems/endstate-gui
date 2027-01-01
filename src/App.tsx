@@ -2490,7 +2490,7 @@ function AppContent() {
     const countedRows = new Set<ApplyAction>();
     const verifiedRows = new Set<ApplyAction>();
     /** What the events said it installed, and the engine's name of the run. The check afterwards calls these apps present. */
-    const installedSoFar = new Map<string, ApplyAction>();
+    const installedSoFar = new Map<ApplyAction | string, ApplyAction>();
     let toldRunId: string | undefined;
     let currentPhase: EnginePhase = 'apply';
 
@@ -2568,9 +2568,11 @@ function AppContent() {
             }
             const found = findRow(appEvent);
             const joinedRow = found?.entries || found?.thisApp ? found : undefined;
-            if (appEvent.statusKey === 'installed' && !isConfigOnlyApp(appEvent)) {
-              const { id, driver, name = found?.name } = ndjsonEvent;
-              installedSoFar.set(id, { ...(found ?? { id, ref: id, driver }), name: name || id, status: 'installed' } as ApplyAction);
+            // An app with two packages is one app here too, as in the counts below.
+            if (appEvent.statusKey === 'installed' && !isConfigOnlyApp(appEvent) && !joinedRow?.thisApp) {
+              const { id, driver } = ndjsonEvent;
+              const name = joinedRow?.name ?? ndjsonEvent.name ?? found?.name;
+              installedSoFar.set(joinedRow ?? id, { ...(found ?? { id, ref: id, driver }), name: name || id, status: 'installed' } as ApplyAction);
             }
             // Another source of the app, or this running app, has it here: this entry's skip is not news.
             // A skip that the person or the run caused is, so only the two that another source covers count.

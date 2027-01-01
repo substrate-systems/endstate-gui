@@ -11,16 +11,23 @@ While a run changes the apps or the settings of this computer, closing the windo
 - **THEN** a dialog says "Endstate is still at work", with "Keep it open" as the usual choice and "Close anyway"
 - **AND** the window stays until the person presses "Close anyway"
 
-### Requirement: Endstate restarts for its own update only when no work runs
+### Requirement: Endstate restarts for its own update only as the answer to a press
 
-While a save, a setup, an undo or an update of apps runs, the app SHALL NOT install its own new version or restart. It SHALL wait for the end of the work without a question, and SHALL say so. After the press on "Restart to update", every screen SHALL say how far the new version is and whether it failed, in a line that covers no control.
+The app SHALL install its own new version and restart only after a press on "Restart to update" while no save, setup, undo, update of apps or write to the online backup ran, and none began since. Else it SHALL say that the new version waits. After the work it SHALL offer the button again and SHALL stay until the person presses. On every screen a line that covers no control SHALL say how far the new version is and whether it failed.
 
 #### Scenario: An update of Endstate during a save
 
 - **GIVEN** a save that is being written
 - **WHEN** the person pressed "Restart to update" and the new version is downloaded
-- **THEN** the line says that Endstate restarts when its work is done
-- **AND** Endstate installs the new version and restarts only after the save is written
+- **THEN** the line says that the new version is here and waits until the work is done
+- **AND** after the save its result stays on the screen, and the line offers "Restart to update"
+- **AND** Endstate installs the new version and restarts only after that press
+
+#### Scenario: Work begins after the press
+
+- **GIVEN** the person pressed "Restart to update" while nothing ran
+- **WHEN** a setup begins before the restart, whether it then ends well or fails
+- **THEN** Endstate does not restart, and offers "Restart to update" again after the setup
 
 #### Scenario: The person is on another screen
 

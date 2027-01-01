@@ -381,13 +381,15 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   const askAgain = mayUpdate ? gotNoYes.filter((key) => offers.has(key)) : [];
   /** The update that was cut off, until the person hides the line. */
   const cutOff = known?.cutOff && known.cutOff !== hidden && !isHidden(known.cutOff) ? known.cutOff : null;
+  /** The line says it below. It comes before the apps that got no yes, because nothing has the changes of this computer. */
+  const saveFailed = known?.keeping?.notSaved && !known.installer && !known.waiting;
   // One line has the most important fact: what the person just did, then what went wrong.
   const wentWrong = stepProblem(step, now);
   if (!run && !picking) {
     if (wentWrong) line = { text: asLine(wentWrong), warns: true, act: step?.phase === 'failed' && step.what === 'save' ? then('Try again', () => void saveChanges()) : then('Hide', clear) };
     else if (done && looksAtAll && !failed) line = { text: done.text, act: done.undo && then('Undo', () => void undo(done.undo!)) };
     else if (cutOff && looksAtAll && !again) line = { text: cutOffLine(cutOff), warns: true, act: { label: 'Hide', onPress: () => { hide(cutOff); setHidden(cutOff); focusTitle(); } } };
-    else if (known && looksAtAll && !again && askAgain.length > 0) line = { text: `${formatCount(askAgain.length, 'app')} did not get your yes`, warns: true, act: { label: 'Ask again', onPress: () => update(askAgain) } };
+    else if (known && looksAtAll && !again && askAgain.length > 0 && !saveFailed) line = { text: `${formatCount(askAgain.length, 'app')} did not get your yes`, warns: true, act: { label: 'Ask again', onPress: () => update(askAgain) } };
     else if (known && looksAtAll && !again && !known.waiting) {
       const problem = notReadLine(known, now);
       if (problem) line = factOf(busy ? { ...problem, action: undefined } : problem);

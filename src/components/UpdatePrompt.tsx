@@ -12,7 +12,7 @@ import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { isTauriRuntime, openExternal } from '../lib/tauri-bridge';
 import { ownUpdateLine, ownUpdateNow, setOwnCheck, setOwnUpdate, type OwnUpdate, type OwnUpdateNow } from '../lib/own-update';
-import { computerState, whenIdle } from '../lib/computer-state';
+import { computerState, isAtWork } from '../lib/computer-state';
 import { RELEASES_URL, updateSupport, type UpdateSupport } from '../lib/update-support';
 
 type UpdaterModule = typeof import('@tauri-apps/plugin-updater');
@@ -61,7 +61,17 @@ function answer({ update, onPress }: OwnUpdateNow): void {
   toast(text, { id: TOAST, duration: Infinity, action: { label: press, onClick: onPress }, cancel: { label: 'Later', onClick: () => {} } });
 }
 
+/**
+ * A press of the person, as the number of the work that had begun by then. Endstate starts again only as the answer to
+ * it: a press counts for nothing when something was at work, and no more as soon as something began after it. The
+ * result of that work is then on the screen, and no wait ends in a restart over it.
+ */
+type Press = number | null;
+const pressNow = (): Press => (isAtWork() ? null : computerState().begun);
+const isSpent = (press: Press): boolean => press !== computerState().begun;
+
 async function downloadAndInstall(update: AvailableUpdate): Promise<void> {
+  const press = pressNow();
   let of = 0;
   let done = 0;
   say({ at: 'downloading', done, of });
@@ -80,21 +90,15 @@ async function downloadAndInstall(update: AvailableUpdate): Promise<void> {
     return;
   }
 
-  await installAndRestart(update);
+  await installAndRestart(update, press);
 }
 
-/** Comes when a restart cuts nothing off. What ends may still write a note about itself, so it gets a moment. */
-async function untilWorkIsDone(): Promise<void> {
-  while (computerState().underWay > 0) {
-    say({ at: 'waits' });
-    await whenIdle();
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+/** Installs what is downloaded. On Windows the installer ends the app at once, so the press has to count here already. */
+async function installAndRestart(update: AvailableUpdate, press: Press): Promise<void> {
+  if (isSpent(press)) {
+    say({ at: 'here' }, () => void installAndRestart(update, pressNow()));
+    return;
   }
-}
-
-/** Installs what is downloaded. On Windows the installer ends the app at once, so the wait comes before it. */
-async function installAndRestart(update: AvailableUpdate): Promise<void> {
-  await untilWorkIsDone();
   say({ at: 'installing' });
   try {
     await update.install();
@@ -106,10 +110,18 @@ async function installAndRestart(update: AvailableUpdate): Promise<void> {
     return;
   }
 
-  // Something may have begun while the new version went in.
-  await untilWorkIsDone();
+  await restart(press);
+}
+
+/** Starts the new version, which is in its place. Something may have begun while it went in. */
+async function restart(press: Press): Promise<void> {
+  const ownProcess = await loadProcess();
+  if (isSpent(press)) {
+    say({ at: 'here' }, () => void restart(pressNow()));
+    return;
+  }
   try {
-    await (await loadProcess())?.relaunch();
+    await ownProcess?.relaunch();
   } catch (err) {
     console.error('[updater] relaunch failed:', err);
     say({ at: 'installed' });
@@ -136,7 +148,7 @@ export async function runUpdateCheck(options: UpdateCheckOptions = {}): Promise<
   }
 
   // The screen says how far it is already.
-  if (['downloading', 'waits', 'installing'].includes(ownUpdateNow()?.update.at ?? '')) return;
+  if (['downloading', 'here', 'installing'].includes(ownUpdateNow()?.update.at ?? '')) return;
 
   const loaded = await loadUpdater();
   if (!loaded) {

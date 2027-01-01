@@ -11,6 +11,7 @@ import { engineRefusal, refusalText } from '@/lib/undo-refusal';
 import { HOME_MANAGER_NOT_BACK, problem, removedPackages, settingFacts, undoNoteOf, undoResult, warningLine, type SetupUndo, type UndoResult } from '@/lib/undo-result';
 import { saidSettings } from '@/lib/setup-reasons';
 import { asLine, plainName } from '@/lib/setup-text';
+import { whileWorkChanges } from '@/lib/computer-state';
 import { useOneRun } from '@/lib/use-one-run';
 import { allEntries } from '@/lib/join-apps';
 import { LeftRows } from '../board/left-for-you';
@@ -129,8 +130,12 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
   const after = [...shown(result.removed).filter(({ key }) => !why.has(key)), ...stay].sort((a, b) => placeOf(a) - placeOf(b));
   // Packages and preferences first, so that no app being removed writes over what `revert` puts back.
   // A part that is already undone is not asked for again, and one part failing does not stop the other.
+  // The engine only looks between the two, and a restart of Endstate then would leave half of the undo.
   const undo = (dryRun: boolean) => oneRun(async () => {
     if (working || (!dryRun && !canConfirm)) return;
+    await (dryRun ? runUndo(true) : whileWorkChanges('rollback', () => runUndo(false)));
+  });
+  const runUndo = async (dryRun: boolean) => {
     setPending(dryRun ? 'Looking at what can be undone' : 'Going back');
     beforePreview.current = dryRun && (appsDone || filesDone) ? { rollback, appsTried, files, previewed } : null;
     setRollback(null);
@@ -167,7 +172,7 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
       setPending('');
       if (!dryRun) onUndoing?.(false);
     }
-  });
+  };
 
   const cancel = () => {
     const before = beforePreview.current;

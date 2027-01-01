@@ -67,11 +67,11 @@ The Settings page SHALL expose a "Check for updates" action that triggers the sa
 
 ### Requirement: Install and restart flow
 
-When the user accepts an update, the app SHALL download the signed bundle, verify its signature, install it, and restart in a single user gesture. Progress SHALL be visible throughout.
+When the user accepts an update, the app SHALL download the signed bundle, verify its signature, install it, and restart in a single user gesture, unless a save, a setup or other work ran or began since that gesture. Progress SHALL be visible throughout.
 
 #### Scenario: Successful install
 
-- **WHEN** the person presses "Restart to update"
+- **WHEN** the person presses "Restart to update", and no work runs or begins until the restart
 - **THEN** the line on the start screen SHALL say how much is downloaded and, when known, of how much
 - **AND** once the download completes and the bundle passes signature verification, the app SHALL be relaunched on the new version
 

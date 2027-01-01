@@ -5,6 +5,7 @@ import { cleanup, renderWithProviders, screen, waitFor } from './test/test-utils
 import { capabilitiesOf } from './test/fake-setup-engine';
 import { NEW_RUN, UndoEngine } from './test/undo-engine';
 import { leaving } from './test/undo-page';
+import { isAtWork } from './lib/computer-state';
 
 const host = vi.hoisted(() => ({ os: 'linux', keepsHistory: false, calls: [] as string[][], undo: undefined as unknown }));
 
@@ -126,6 +127,22 @@ it('names the last setup after a restart and undoes both of its parts by its run
   ]);
 });
 
+it.each([['linux', 'Undo 1 app'], ['windows', 'Undo the settings']])('undo: is at work from its first part to its last on %s, so that no restart of Endstate fits between them', async (os, button) => {
+  host.os = os;
+  await applySetup();
+  const user = await undoChanges();
+  expect(isAtWork()).toBe(false);
+  const undo = host.undo as UndoEngine;
+  const revert = undo.revert.bind(undo);
+  const atWork: [boolean, boolean][] = [];
+  undo.revert = (dryRun) => { atWork.push([dryRun, isAtWork()]); return revert(dryRun); };
+  await user.click(await screen.findByRole('button', { name: button }));
+  await waitFor(() => expect(atWork).toHaveLength(2));
+  // The engine looks once more before it takes the settings back.
+  expect(atWork).toEqual([[true, true], [false, true]]);
+  await waitFor(() => expect(isAtWork()).toBe(false));
+});
+
 it('undoes only settings on Windows, and names the setup there too', async () => {
   host.os = 'windows';
   await applySetup();
@@ -203,17 +220,27 @@ it('undo-windows: takes back the settings alone from the history', async () => {
   expect(host.calls.some(([command]) => command !== 'revert')).toBe(false);
 });
 
-/** Runs the setup until an error stops it. `told`: what the engine said of the app before. */
-async function applyUntilError(told: 'installed' | 'failed', hasAnswer: boolean) {
+/** Runs the setup until an error stops it. `told`: what the engine said of the app before. `second`: the setup has the app from a second source too. */
+async function applyUntilError(told: 'installed' | 'failed', hasAnswer: boolean, second = false) {
   const usual = window.__ENDSTATE_MOCK_ENGINE__!.runEndstateStreaming!;
   window.__ENDSTATE_MOCK_ENGINE__ = {
     runEndstateStreaming: (async (settings: never, command: string, args: string[], onEvent: never, options: any) => {
-      if (command !== 'apply' || args.includes('--dry-run')) return usual(settings, command as never, args, onEvent, options);
+      if (command !== 'apply' || args.includes('--dry-run')) {
+        const answer: any = await usual(settings, command as never, args, onEvent, options);
+        if (second && command === 'apply') {
+          const row = { ...answer.envelope.data.actions[0], ref: 'Cog.Cog', driver: 'winget', source: 'winget' };
+          Object.assign(answer.envelope.data, {
+            actions: [row, { ...row, id: 'cog-store', ref: '9ZZCOG01', source: 'msstore', name: 'Cog (Preview)' }],
+            summary: { total: 2, success: 2, skipped: 0, failed: 0 }, configModuleMap: { 'Cog.Cog': 'apps.cog', '9ZZCOG01': 'apps.cog' },
+          });
+        }
+        return answer;
+      }
       const event = { version: 1, runId: NEW_RUN, timestamp: '2026-12-21T08:00:00Z' };
       const item = { ...event, event: 'item', id: 'org.example.Cog', driver: 'nix', name: 'Cog', reason: null };
       options.onNdjsonEvent({ ...event, event: 'phase', phase: 'apply' });
       options.onNdjsonEvent({ ...item, status: 'installing' });
-      options.onNdjsonEvent({ ...item, status: told });
+      for (const more of second ? [{ id: 'Cog.Cog', driver: 'winget' }, { id: '9ZZCOG01', driver: 'winget', name: 'Cog (Preview)' }] : [{}]) options.onNdjsonEvent({ ...item, ...more, status: told });
       options.onNdjsonEvent({ ...event, event: 'phase', phase: 'verify' });
       if (told === 'installed') options.onNdjsonEvent({ ...item, status: 'present' });
       const error = { code: 'INTERNAL_ERROR', message: 'The disk is full.' };
@@ -237,6 +264,14 @@ it.each([true, false])('undo: has a setup in the history that an error stopped a
   expect(screen.getByText('Installed from Nix')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Undo' }));
   expect(await screen.findByRole('button', { name: 'Undo 1 app' })).toBeVisible();
+});
+
+it('undo: counts an app with two packages once in a setup that an error stopped', async () => {
+  host.os = 'windows';
+  await applyUntilError('installed', true, true);
+  await openHistory();
+  expect(await screen.findByRole('region', { name: /^Set up from fresh-pc, .*, 1 app$/ })).toBeVisible();
+  expect(screen.getAllByText(/^Installed from /)).toHaveLength(1);
 });
 
 it('undo: does not list a setup that an error stopped before it did anything, and does not say that nothing changed', async () => {
