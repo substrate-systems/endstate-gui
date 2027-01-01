@@ -77,6 +77,16 @@ The one exception is a file that gives no key: the dialog leads on without saves
 - **AND** the start page says in a line that the key is still in a file on this computer, and "See it" opens the dialog for that file
 - **AND** the dialog does not say that the account works, because that sign-up may not have finished
 
+#### Scenario: The file of a key changes while Endstate is open
+- **GIVEN** the start page has the line about a key that is still in a file, also after Endstate could not delete that file
+- **WHEN** the person deletes, empties or damages the file, and the window of Endstate gets the focus again or the start page opens again
+- **THEN** the line does not count that file any more, and it is gone when no other file holds a key
+- **AND** a file that only cannot be opened now keeps its line
+
+#### Scenario: A sign-up fails while Endstate is open
+- **WHEN** the error of a sign-up names a file, and the person goes to the start page
+- **THEN** the line is there when that file holds 24 words or cannot be opened now, and not when it is damaged or gone
+
 ## ADDED Requirements
 
 ### Requirement: A recovery key says whose it is
@@ -107,3 +117,16 @@ A text about the engine's file with a recovery key SHALL give the name of the fi
 #### Scenario: Endstate cannot delete its own copy
 - **WHEN** the person has kept the key in two ways and the file cannot be deleted
 - **THEN** a message stays on the screen that names the file and its folder, and has the button "Show the file"
+
+### Requirement: No copy goes into the folder that each start empties
+
+Endstate SHALL refuse its own folder of captures as the place of a copy of a recovery key or of a save, because the next start deletes what is there. It SHALL say why. A copy that was refused SHALL NOT count as a way in which the key was kept.
+
+#### Scenario: A copy of the key in the folder of captures
+- **WHEN** the person presses "Save to file" or "Save as PDF" and chooses that folder, also through a link to it
+- **THEN** nothing is written, and a message says that Endstate empties this folder when it starts and that the copy needs another folder
+- **AND** the saves-used count stays as it was
+
+#### Scenario: A save in the folder of captures
+- **WHEN** the person chooses that folder for the file of a save
+- **THEN** nothing is written, and the page gives the same reason and offers another place

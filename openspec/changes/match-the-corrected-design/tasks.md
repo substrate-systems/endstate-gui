@@ -9,3 +9,6 @@
 - [x] 7. Name the account and the day on the page and in each copy, and give each copy its own name
 - [x] 8. Show which file holds a login on the receipt without a click
 - [x] 9. Name each requirement that the corrected design changes
+- [x] 10. Look at the files with a key again when the start page opens and when the window gets the focus
+- [x] 11. Refuse the folder that each start empties as the place of a copy
+- [x] 12. Amend the requirements about the undo in the history, the packing of a save and the words of an update
