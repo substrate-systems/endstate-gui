@@ -110,7 +110,11 @@ pub fn clean(app_data: &Path) -> Result<Left, String> {
     let entries = match fs::read_dir(&root) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Left::default()),
-        Err(e) => return Err(format!("Failed to read the folder of the opened saves: {e}")),
+        Err(e) => {
+            return Err(format!(
+                "Failed to read the folder of the opened saves: {e}"
+            ))
+        }
     };
     let mut left = Left::default();
     for entry in entries.flatten() {
@@ -316,7 +320,10 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
 
         let app_data = tempfile::tempdir().unwrap();
-        let (stuck, other) = (make(app_data.path()).unwrap(), make(app_data.path()).unwrap());
+        let (stuck, other) = (
+            make(app_data.path()).unwrap(),
+            make(app_data.path()).unwrap(),
+        );
         fs::write(stuck.join("work.endstate"), "readable").unwrap();
         fs::set_permissions(&stuck, fs::Permissions::from_mode(0o500)).unwrap();
         // The superuser can delete it all the same.

@@ -111,6 +111,7 @@ import { useOwnUpdate } from './lib/own-update';
 import { LeaveGuard } from './components/leave-guard';
 import { isPageHeld } from './lib/page-hold';
 import { RecoveryKeyDialog } from './components/app/auth/recovery-key-dialog';
+import { filesWithKey } from './components/app/auth/key-file';
 import { AuthPane } from './components/app/auth/auth-pane';
 import {
   INITIAL_AUTH_SESSION_TRUTH,
@@ -425,9 +426,24 @@ function AppContent() {
   // 'sign-up' just before routing.
   const [authInitialTab, setAuthInitialTab] = useState<'sign-in' | 'sign-up' | 'recover'>('sign-in');
   const [authRecoveryPending, setAuthRecoveryPending] = useState(false);
-  /** Files with a recovery key that nobody kept in two ways yet. The start page has a line for them. */
+  /** Files that can hold a recovery key that nobody kept in two ways yet. */
   const [keyFiles, setKeyFiles] = useState<readonly string[]>([]);
   const noteKeyFile = useCallback((file: string) => setKeyFiles((files) => [...files.filter((one) => one !== file), file]), []);
+  /** Those that hold one now. The start page has a line for them, and the person can delete or change a file at any time. */
+  const [heldKeys, setHeldKeys] = useState<readonly string[]>([]);
+  const isAtStart = currentPage === 'landing';
+  useEffect(() => {
+    if (!isAtStart || keyFiles.length === 0) return setHeldKeys([]);
+    let latest = 0;
+    const look = async () => {
+      const mine = ++latest;
+      const held = await filesWithKey(keyFiles);
+      if (mine === latest) setHeldKeys(held);
+    };
+    void look();
+    window.addEventListener('focus', look);
+    return () => { latest = -1; window.removeEventListener('focus', look); };
+  }, [isAtStart, keyFiles]);
   const [shownKeyFile, setShownKeyFile] = useState<string | null>(null);
   const retryClaimSessionCheck = async () => {
     setClaimSessionCheckBusy(true);
@@ -3823,14 +3839,14 @@ function AppContent() {
             cameFrom={cameFromManage ? 'manage' : null}
             notices={[
               ...(cutOffSetup && !isAtWork ? [cutOffNotice(cutOffSetup, !!openHistory)] : []),
-              ...(keyFiles.length > 0 ? [{
+              ...(heldKeys.length > 0 ? [{
                 id: 'key' as const, tone: 'warn' as const, act: 'key' as const,
-                text: keyFiles.length === 1 ? 'Your recovery key is still in a file on this computer' : `${keyFiles.length} recovery keys are still in files on this computer`,
+                text: heldKeys.length === 1 ? 'Your recovery key is still in a file on this computer' : `${heldKeys.length} recovery keys are still in files on this computer`,
               }] : []),
               ...scheduleNotices(scheduleStatusData, { managed: backupProviderKind === 'endstate-cloud', providerKind: backupProviderKind, canManage }),
             ]}
             onNoticeAct={(act) => {
-              if (act === 'key') return setShownKeyFile(keyFiles[0]);
+              if (act === 'key') return setShownKeyFile(heldKeys[0]);
               if (act !== 'history') return void handleNavigate(act === 'sign-in' ? 'auth' : act);
               if (cutOffSetup) noteSetupSeen(cutOffSetup.id);
               showHistory(true);
@@ -4652,9 +4668,9 @@ function AppContent() {
         <RecoveryKeyDialog
           key={shownKeyFile} open recoveryKeySavedTo={shownKeyFile}
           onContinue={(isFileLeft) => {
-            // To the end, so that a file without a key does not hide the next one.
-            if (isFileLeft) noteKeyFile(shownKeyFile);
-            else setKeyFiles((files) => files.filter((file) => file !== shownKeyFile));
+            // To the end, so that a file without a key does not hide the next one. This also looks at the files again.
+            noteKeyFile(shownKeyFile);
+            if (!isFileLeft) setHeldKeys((files) => files.filter((file) => file !== shownKeyFile));
             setShownKeyFile(null);
           }}
         />

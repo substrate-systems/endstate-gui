@@ -1468,11 +1468,25 @@ When the file with the key gives none, the page says what the person still has, 
 | The file | Title | Line after the account was made | Row | Buttons |
 |----------|-------|---------------------------------|-----|---------|
 | Cannot be opened now | "Endstate could not open your recovery key" | "Your account works, and your password opens your saves" | "In Endstate’s own folder on this computer. Keep this file until you have your key" | "Show the file", "Try again", "Go on for now" |
-| Is damaged, or is gone | "Your recovery key is lost" | "Your account works. Your password is now the only way to your saves" | "Damaged" or "Not there any more" | "Show the file" when it is there, "Go on" |
+| Is damaged | "Your recovery key is lost" | "Your account works. Your password is now the only way to your saves" | "Damaged" | "Show the file", "Go on" |
+| Is gone | "The file with your recovery key is not there any more" | "Your account works. If you moved the file, the key in it still works. If not, your password is the only way to your saves" | "Not there any more" | "Go on" |
 
-While such a file is there, the start page says "Your recovery key is still in a file on this computer", with "See it".
-It leads to the same pages. Their line is then "An account can need this key if its password is lost": a sign-up that
-failed can leave a file too, so nothing says that the account works.
+While a file is there that holds a key, or that cannot be opened now, the start page says "Your recovery key is still in a
+file on this computer", with "See it". A damaged file has no line, because no key can be read there. Endstate looks at the
+files when the start page opens and when the window gets the focus, so a file that the person deleted has no line either.
+"See it" leads to the
+same pages. Their line is then "An account can need this key if its password is lost": a sign-up that failed can leave a
+file too, so nothing says that the account works. For a file that is gone, "If you moved the file, the key in it still
+works" comes before that line.
+
+The page names the account and the day of the key when they are known: "For user@example.com, made on 9 March 2026". The
+text file and the PDF that the person saves name them too.
+
+Endstate empties its folder of captures at each start, so it takes no copy there, of a key or of a save: "Endstate empties
+this folder when it starts. Choose another folder for your copy".
+
+A text about this file gives its name and says "in Endstate’s own folder on this computer", with "Show the file". A whole
+path is on the screen only when the folder cannot be opened.
 
 ### A question
 

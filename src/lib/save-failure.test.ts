@@ -31,6 +31,11 @@ describe('why a save was not written', () => {
     expect(saveFailure(ofSystem('Source file does not exist: C:\\cache\\one.endstate'))).toMatchObject({ changed: true, message: expect.not.stringContaining('cache') });
   });
 
+  it('says why a copy cannot go into the folder that each start empties, and that another place helps', () => {
+    expect(saveFailure(ofSystem('Endstate empties this folder when it starts. Choose another folder for your copy')))
+      .toMatchObject({ message: 'Endstate empties this folder when it starts. Choose another folder for your copy', elsewhere: true });
+  });
+
   it('keeps the message of the engine and of this app', () => {
     expect(saveFailure(new EngineEnvelopeError({ code: 'CAPTURE_FAILED', message: 'Winget did not answer.' } as never)).message).toBe('Winget did not answer.');
     expect(saveFailure(new Error(NAME_IN_USE))).toMatchObject({ message: 'Scheduled checks use this file. Choose another name for this save.', renames: true });
