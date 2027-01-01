@@ -179,6 +179,7 @@ describe('App: the list of saves', () => {
       return before(command, args as never);
     }) as never;
     const asked = vi.mocked((await import('@tauri-apps/plugin-dialog')).save).mockResolvedValue('/keys/copy.txt');
+    asked.mockClear();
     const user = userEvent.setup();
 
     renderWithProviders(<App />);

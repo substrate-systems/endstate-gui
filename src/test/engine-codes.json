@@ -1,5 +1,5 @@
 {
- "engine": "2.45.1",
+ "engine": "2.46.0",
  "codes": {
   "account_bound": [],
   "account_unknown": [],
@@ -46,6 +46,7 @@
    "No package manager brought %q. On this system Endstate reads the preferences of an app only from a package that it knows, so the preferences of %s were not read.%s%s",
    "Windows lists %q, but Endstate found no package of %s that it knows, so the preferences of %[2]s were not read.%s %s"
   ],
+  "app_image": [],
   "app_migration_pending": [
    "= firstStartMessage(m, hostOSFn(), by, again)",
    "= olderFileMessage(m, \"are not written.\", again)",
@@ -68,6 +69,7 @@
   "apps_wait": [
    "= strings.Join(append([]string{message}, pairs...), \" \")"
   ],
+  "audio_unit_plugin": [],
   "auth_login_endpoint": [],
   "auth_logout_endpoint": [],
   "auth_recover_endpoint": [],
@@ -114,6 +116,7 @@
   "backup_failed": [
    "Required target backups could not be created."
   ],
+  "bash_completion": [],
   "before_aborted_marker": [],
   "before_action": [],
   "before_commit_action": [],
@@ -128,7 +131,7 @@
   "before_transaction_root_sync": [],
   "before_validation": [],
   "blocked_by_policy": [
-   "= \"A rule of your organisation does not allow the update of \" + a.title() + \".\" + stays"
+   "= \"A rule of your organisation does not allow the update of \" + a.title() + \". Ask the person who manages this computer.\" + stays"
   ],
   "broken": [],
   "build": [],
@@ -161,6 +164,7 @@
   "catalog_module_missing": [
    "The current module catalog does not contain this application module."
   ],
+  "change_dylib_id": [],
   "check_failed": [
    "= err.Error()"
   ],
@@ -168,6 +172,7 @@
   "choose_playback_device": [],
   "closed_or_not_allowed": [],
   "command_failed": [],
+  "command_wrapper": [],
   "commit_failed": [
    "The settings transaction failed while writing the target configuration."
   ],
@@ -233,6 +238,7 @@
    "= \"Endstate could not ask the distribution which packages are installed: \" + note.Copy.Name + \". It does not know which copy of \" + name + \" is in use, so its preferences were not read.\" + kept + \" Check the package manager, then capture again.\""
   ],
   "current_version": [],
+  "delete_keychain_certificate": [],
   "deprecation_reason": [],
   "desktop_change_refused": [
    "Endstate did not change this desktop setting, because it cannot make or undo the change safely, or the desktop would ignore it."
@@ -376,6 +382,7 @@
    "The save keeps its earlier settings of %s, and this Endstate has no rules for them, so nobody checked them for passwords and logins.",
    "The save still has files or values under entries that name no app, and they can hold a login: %s."
   ],
+  "early_script": [],
   "edge_operation": [],
   "edge_validation": [],
   "empty_capture_id": [],
@@ -426,6 +433,7 @@
    "= set.CauseDetail",
    "This application makes its settings folder at the first start, and the folder is not there yet."
   ],
+  "fish_completion": [],
   "fish_variables": [],
   "flatpak_profile_unsupported": [],
   "flatpak_two_copies": [],
@@ -435,6 +443,8 @@
   "found_broken": [],
   "full_name": [],
   "full_token": [],
+  "generate_completions_from_executable": [],
+  "generated_script": [],
   "generation_history_accepted_fingerprint_duplicate": [],
   "generation_history_accepted_fingerprint_invalid": [],
   "generation_history_accepted_fingerprint_not_recorded": [],
@@ -504,6 +514,7 @@
   "id_ed25519": [],
   "id_rsa": [],
   "id_token_signing_alg_values_supported": [],
+  "if_needed": [],
   "import_generated_module": [],
   "in_earlier_save": [
    "This setting of %s is from Windows, and this save was last made on %s. The earlier save from Windows has it. Open that save here to bring it back."
@@ -517,6 +528,7 @@
    "INI key %q in section %q does not exist"
   ],
   "ini_source_missing": [],
+  "input_method": [],
   "input_provenance_unavailable": [
    "= \"Package \" + id + \" has no portable immutable source; its native runtime reference was omitted.\"",
    "= \"Package \" + name + \" was left out, because its address can hold a password or a token. Add it again with an address without one.\"",
@@ -551,6 +563,7 @@
   "installer_closed": [],
   "installer_running": [],
   "instance_discovery_failed": [],
+  "internet_plugin": [],
   "interrupted_restore_undone": [
    "= message"
   ],
@@ -684,6 +697,7 @@
   "kept_only_replaced": [
    "The new save has different files kept for reference for %s. The new save does not have the earlier values. An earlier save that you kept still has them."
   ],
+  "keyboard_layout": [],
   "left_out": [],
   "left_out_joined": [
    "Endstate found that these two are one app: %s, which the save has, and %s, which the save left out. The app stays in the save."
@@ -693,8 +707,12 @@
    "Compatibility unknown",
    "The compatibility of these settings could not be verified."
   ],
+  "link_children": [],
+  "link_dir": [],
   "link_unsupported": [],
+  "list_not_refreshed": [],
   "lock_unavailable": [],
+  "login_item": [],
   "malformed_ini": [
    "line %d"
   ],
@@ -759,6 +777,7 @@
   "mixed_platform_declarations": [
    "schema-v3 module cannot mix platforms with top-level matches, capture, restore, verify, secrets, or config"
   ],
+  "mkdir_p": [],
   "module_catalog_unavailable": [
    "No config module catalog resolved; this capture records installed apps but none of their settings. Re-run 'endstate bootstrap' to install the catalog, or set ENDSTATE_ROOT to a checkout.",
    "the module catalog could not be loaded, so apps without a %s ref were not placed"
@@ -766,6 +785,8 @@
   "module_schema_version_required": [
    "config generations require moduleSchemaVersion 2"
   ],
+  "move_children": [],
+  "move_contents": [],
   "name_not_on_windows": [],
   "name_too_long": [],
   "native_ambiguous": [
@@ -788,9 +809,11 @@
    "Endstate could not find out whether the package exists. Trying again in a few minutes can help, because the package lists may still be loading"
   ],
   "needs_administrator": [
-   "= \"Your account may not update \" + a.title() + \".\" + stays"
+   "= \"The update of \" + a.title() + \" needs the password of an administrator, and Endstate could not ask for it. Update it in the app itself or with Homebrew.\" + stays",
+   "= \"Your account may not update \" + a.title() + \". Ask an administrator of this computer to update it.\" + stays"
   ],
   "needs_answer": [],
+  "needs_app_permission": [],
   "needs_full_look": [],
   "network": [],
   "network_path_not_checked": [
@@ -849,6 +872,7 @@
   "nothing_to_save": [],
   "old_tokens": [],
   "older_save": [],
+  "on_upgrade": [],
   "only_another_folder_fits": [
    "= set.CauseDetail",
    "These settings fit only a folder that they do not go into by themselves."
@@ -919,6 +943,8 @@
    "%s is listed twice in the manifest: once for %s and once for %s. Endstate kept both entries and handles each one with its own package manager. If they are the same app, remove one entry so it is managed only once.",
    "%s was found twice: once through %s and once through %s. Endstate kept both entries in the capture. If they are the same app, remove one entry from the manifest so only one package manager installs it."
   ],
+  "postflight_steps": [],
+  "preflight_steps": [],
   "present": [],
   "process_observation_failed": [
    "= \"Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences are not written. Restart the computer, leave %[1]s closed, then \"+again+\" from a terminal that is not in a sandbox or container.\"",
@@ -939,6 +965,7 @@
   "provenance_write_failed": [
    "Endstate could not write the history of this run into %s, so it cannot undo its installs. Check that the disk has space and that you can write there."
   ],
+  "pwsh_completion": [],
   "raw_msg": [],
   "reboot_required": [],
   "recovery_failed": [
@@ -998,6 +1025,9 @@
   ],
   "saves_damaged": [],
   "saves_newer": [],
+  "screen_saver": [],
+  "set_ownership": [],
+  "set_permissions": [],
   "setting_conflict": [
    "= set.CauseDetail",
    "= target + \" \" + keptSettingReason + \".\"",
@@ -1124,6 +1154,7 @@
   "spawn": [],
   "stage_copy": [],
   "stage_create": [],
+  "stage_only": [],
   "staged_integrity": [],
   "staging_validation_failed": [
    "= err.Error()",
@@ -1142,6 +1173,7 @@
   "supported_envelope_versions": [],
   "supported_kdf_algorithms": [],
   "switched_off": [],
+  "symlink_target_contains": [],
   "target_changed_since_restore": [],
   "target_collision": [
    "This config set overlaps another selected restore target."
@@ -1160,6 +1192,7 @@
   "target_validation_failed": [
    "The restored target configuration failed validation."
   ],
+  "terminate_process": [],
   "this_computer": [],
   "timed_out": [],
   "to_install": [],
@@ -1185,10 +1218,13 @@
    "This package needs separate nonfree software consent"
   ],
   "unfree_scope": [],
+  "uninstall_artifacts": [],
   "uninstall_list": [
    "document root cannot be moved",
    "source does not exist"
   ],
+  "uninstall_postflight_steps": [],
+  "uninstall_preflight_steps": [],
   "unknown_capture_id": [],
   "unknown_generation": [
    "= set.CauseDetail",
@@ -1272,6 +1308,8 @@
   "version_unknown": [
    "Installed version is unknown"
   ],
+  "vst3_plugin": [],
+  "vst_plugin": [],
   "winget_details_unavailable": [
    "Winget gave its list of apps, and not the details of each one. Without them, nobody can say which entries of the installed-software list belong to its packages."
   ],
@@ -1284,6 +1322,7 @@
   "would_export": [],
   "would_revert": [],
   "write_failed": [],
-  "x86_64": []
+  "x86_64": [],
+  "zsh_completion": []
  }
 }
