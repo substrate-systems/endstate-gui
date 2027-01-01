@@ -111,7 +111,7 @@ describe('the arguments of a run', () => {
   };
 
   it('names each ticked one, and a look names none', () => {
-    const scope = runScope(look().answer, choose(look()));
+    const scope = runScope(look().answer, choose(look(), {}));
     expect(additionArgs(scope)).toEqual(['--install-added', 'vscode:example.one,npm:example-a']);
     expect(scopeArgs(scope, 'apply').join(' ')).not.toContain('--install-added');
     expect(additionArgs({ ...scope, additions: undefined })).toEqual([]);

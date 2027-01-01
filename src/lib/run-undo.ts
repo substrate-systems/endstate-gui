@@ -5,7 +5,8 @@
  */
 import { formatCount } from './pluralize';
 import type { EngineExecResult } from './engine-exec';
-import type { ApplyAction, CommandWarning, EndstateEnvelope, EndstateRevertData, EndstateRollbackData, PortableSettingResult, RevertResultItem } from '../types';
+import type { AdditionRow, ApplyAction, CommandWarning, EndstateEnvelope, EndstateRevertData, EndstateRollbackData, PortableSettingResult, RevertResultItem } from '../types';
+import { cameIn } from './additions';
 import { warningWords } from './engine-warnings';
 import { allEntries } from './join-apps';
 import { quotedName } from './setup-text';
@@ -168,7 +169,8 @@ export async function passRestore(revert: (dryRun: boolean) => Promise<RevertRes
 export function rollbackHasChanges(result: RollbackResult): boolean {
   const data = result.envelope?.data;
   return result.envelope?.success === true && !!data
-    && (!!data.removedRefs?.length || !!data.removedPackages?.length || !!data.toNative || !!data.settings?.some((item) => item.status === 'planned'));
+    && (!!data.removedRefs?.length || !!data.removedPackages?.length || !!data.toNative || !!data.settings?.some((item) => item.status === 'planned')
+      || !!data.additions?.some(({ status }) => status === 'planned' || status === 'removed'));
 }
 
 /**
@@ -239,8 +241,8 @@ export function recordsRefusal(result: RollbackResult | null | undefined): UndoR
  * Whether the run's own data shows that `rollback` has something of this run to undo. Without the
  * run's apps nothing proves that it does not.
  */
-export function runChangedApps(actions: ApplyAction[] | undefined, settings: PortableSettingResult[] | undefined): boolean {
+export function runChangedApps(actions: ApplyAction[] | undefined, settings: PortableSettingResult[] | undefined, additions?: readonly AdditionRow[]): boolean {
   if (!actions) return true;
-  return !!allEntries(actions)?.some((action) => action.status === 'installed' || action.addedOnFailure)
+  return cameIn(additions).length > 0 || !!allEntries(actions)?.some((action) => action.status === 'installed' || action.addedOnFailure)
     || !!settings?.some((setting) => setting.status === 'applied');
 }

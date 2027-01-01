@@ -5,6 +5,8 @@
  * only the engine can know that.
  */
 import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
+import { additionName, additionsUndone, countAdditions } from './additions';
+import { oneLine } from './setup-text';
 import { formatCount } from './pluralize';
 import { PACKAGE_LEFT, packagesLeft, revertChanges, revertNotes, rollbackNotes, rollbackWarnings, settingsCount, type FilesUndo, type RollbackResult } from './run-undo';
 import { EDITED, engineRefusal, entriesOf, needsRecovery, pendingUndoItems, plainPaths, settingName, undoNotes, type UndoRefusal } from './undo-refusal';
@@ -198,7 +200,8 @@ export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, o
     // saving that record is what failed.
     const switched = !!data?.toNative && (answer.success || !!data.newGeneration || error?.code === 'PROVENANCE_WRITE_FAILED');
     const preferences = (status: string) => data?.settings?.filter((item) => item.status === status).length ?? 0;
-    const wentBack = switched || removed.length > 0 || preferences('reverted') > 0;
+    const added = additionsUndone(data?.additions);
+    const wentBack = switched || removed.length > 0 || added.removed.length > 0 || preferences('reverted') > 0;
     const closed = answer.success && !!data && !data.partial;
     failed = !answer.success;
     const warnings = rollbackWarnings(data);
@@ -206,10 +209,12 @@ export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, o
     const packagesStay = stayed.length > 0 || warns(PACKAGE_LEFT);
     changed = wentBack || warns('interrupted_restore_undone');
     isWhole = !data?.warning;
-    partly = !closed || stayed.length > 0 || !!data.settings?.some(({ status }) => status !== 'reverted') || warnings.some(({ code }) => !LEAVES_NOTHING.has(code))
+    partly = !closed || stayed.length > 0 || added.others.some(({ row }) => row.status !== 'put_back') || !!data.settings?.some(({ status }) => status !== 'reverted') || warnings.some(({ code }) => !LEAVES_NOTHING.has(code))
       || (!!data.warning && data.warning !== CAME_ALONG);
     appsPart = closed ? 'closed' : 'open';
     if (removed.length > 0) facts.push({ text: removed.length === 1 ? '1 app' : `${removed.length} apps`, notes: ['Removed'] });
+    if (added.removed.length > 0) facts.push({ text: countAdditions(added.removed), notes: ['Removed'] });
+    facts.push(...added.others.map(({ row, says }) => ({ text: additionName(row), notes: [says, ...(row.command ? [`In a terminal: ${oneLine(row.command)}`] : [])] })));
     const left = packagesLeft(data, nameApp);
     facts.push(...[...new Set([...stayed, ...left.map(({ ref }) => ref)])].map((ref) =>
       ({ text: nameApp(ref), notes: [left.find((one) => one.ref === ref)?.why ?? 'It could not be removed'], app: ref })));
