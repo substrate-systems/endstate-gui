@@ -109,7 +109,7 @@ test.describe('Capture Golden Replay Fixture', () => {
     await page.getByTestId('intent-save').click();
     // Progress is visible before the deliberately delayed first item.
     await expect(page.getByRole('heading', { level: 1, name: 'Finding your apps' })).toBeVisible();
-    await expect(page.getByRole('progressbar', { name: 'At work' })).toBeAttached();
+    await expect(page.locator('[data-look-card=apps]')).toContainText(/Looking for your apps\s*\d+ s/);
 
     await expect(page.getByRole('heading', { name: 'Save 5 apps' })).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-app="Mozilla.Firefox"], [data-app][aria-label^="Mozilla.Firefox"]')).toHaveCount(1);

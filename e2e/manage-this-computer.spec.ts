@@ -134,7 +134,8 @@ test('knows the apps of the last look after the app started again', async ({ pag
 
   await page.reload();
   await page.getByTestId('intent-manage').click();
-  await expect(title(page)).toHaveText('Finding your apps');
-  await expect(page.getByTestId('manage-screen')).toContainText('You see what Endstate found at');
+  await expect(title(page)).toHaveText('Looking at this computer');
+  await expect(page.getByTestId('manage-screen')).toContainText('You see your apps from');
+  await expect(page.locator('[data-look-card=apps]')).toContainText('Looking for your apps');
   await expect(page.locator('[data-app]').first()).toBeVisible();
 });

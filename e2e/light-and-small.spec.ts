@@ -53,6 +53,30 @@ async function start(page: Page, scene: string) {
   await expect(page.getByTestId('intent-manage')).toBeEnabled();
 }
 
+/** A look for a new save that stays where it is: 108 names, and with `settings` also the apps that the engine named. */
+async function openLook(page: Page, { settings = false, count = 108 }: { settings?: boolean; count?: number } = {}) {
+  await installStandInEngine(page, () => ({ computer: { system: 'linux', settings: {}, flatpak: [] }, capabilities: capabilitiesOf() }));
+  await page.addInitScript(({ settings, count }) => {
+    const engine = (window as any).__ENDSTATE_MOCK_ENGINE__;
+    const run = engine.runEndstateStreaming;
+    engine.runEndstateStreaming = (chosen: unknown, command: string, args: string[], onEvent: unknown, options: any) => {
+      if (command !== 'capture') return run(chosen, command, args, onEvent, options);
+      const say = (event: object) => options.onNdjsonEvent({ version: 1, runId: 'r', timestamp: '2026-01-01T00:00:00Z', ...event });
+      const names = Array.from({ length: count }, (_, n) => `Example App ${n + 1}`);
+      say({ event: 'progress', phase: 'capture', stage: 'inventory' });
+      for (const name of names) say({ event: 'installed-app', name });
+      if (settings) {
+        for (const name of names) say({ event: 'item', id: `Example.${name.replace(/ /g, '')}`, name, driver: 'winget', status: 'present', reason: 'detected' });
+        say({ event: 'progress', phase: 'capture', stage: 'settings' });
+      }
+      return new Promise(() => {});
+    };
+  }, { settings, count });
+  await openApp(page);
+  await page.getByTestId('intent-save').click();
+  await expect(page.locator('[data-app]')).toHaveCount(count);
+}
+
 test.describe('the light colours', () => {
   test.use({ colorScheme: 'light' });
 
@@ -73,6 +97,12 @@ test.describe('the light colours', () => {
     await installStandInEngine(page, () => ({ computer: { system: 'linux', settings, flatpak }, capabilities: capabilitiesOf() }));
     await openApp(page);
     await openSaveScreen(page);
+    expect(await background(page)).toBe(WHITE);
+    await expect.poll(() => hardToRead(page)).toEqual([]);
+  });
+
+  for (const settings of [false, true]) test(`light-save: every word of a look can be read, ${settings ? 'while it reads the settings' : 'while it finds the apps'}`, async ({ page }) => {
+    await openLook(page, { settings });
     expect(await background(page)).toBe(WHITE);
     await expect.poll(() => hardToRead(page)).toEqual([]);
   });
@@ -122,4 +152,23 @@ test('small-save: shows every app, the counts and the button Save together in th
   await expect(page.locator('[data-app]').last()).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('group', { name: 'In this save' })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeInViewport({ ratio: 1 });
+});
+
+for (const settings of [false, true]) test(`small-looking: shows the apps and the step of a look together in the smallest window, ${settings ? 'with their number' : 'without a number'}`, async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await openLook(page, { settings });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(settings ? 'Looking at this computer' : 'Finding your apps');
+  await expect(page.getByText('108 found')).toHaveCount(settings ? 1 : 0);
+  for (const part of [page.getByRole('heading', { level: 1 }), page.locator('[data-app]').first(), page.locator('[data-app]').last(), page.locator('[data-look-card]')]) await expect(part).toBeInViewport({ ratio: 1 });
+  const [tray, card] = [(await page.locator('[data-tray]').boundingBox())!, (await page.locator('[data-look-card]').boundingBox())!];
+  expect(card.y).toBeGreaterThan(tray.y + tray.height);
+});
+
+// The ring that says that Endstate works turns on, at a third of its speed.
+test('a look moves nothing with less motion, and none of its apps has a mark', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openLook(page);
+  const moves = () => page.evaluate(() => document.getAnimations().filter((one) => one.playState === 'running').map((one) => (one as CSSAnimation).animationName ?? 'script').filter((name) => name !== 'spin'));
+  await expect.poll(moves).toEqual([]);
+  await expect(page.locator('[data-look=busy], [data-look=wait]')).toHaveCount(0);
 });
