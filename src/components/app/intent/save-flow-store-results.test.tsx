@@ -11,7 +11,7 @@ const warnings: CaptureWarning[] = [
 ];
 const scan = (more: object) => openSave({ onStartCapture: vi.fn().mockResolvedValue(capture(more)) });
 const notes = () => screen.getByRole('list', { name: 'Notes about this save' });
-const whatElse = () => fireEvent.click(screen.getByRole('button', { name: 'What else?' }));
+const whatElse = () => fireEvent.click(screen.getByRole('button', { name: 'Full list' }));
 
 describe('SaveFlow Store capture results', () => {
   it('preserves engine-supplied msstore identity without inferring it from IDs', async () => {

@@ -120,7 +120,7 @@ test('a save without an app comes from its own capture', async ({ page }) => {
   await leaveOut(page, 'Example App 2');
   await saveCapture(page);
   await expect(page.getByTestId('save-receipt-contents')).toHaveText('2 apps');
-  await page.getByRole('button', { name: 'What else?' }).click();
+  await page.getByRole('button', { name: 'Full list' }).click();
   await expect(page.getByText('You left out 1')).toBeVisible();
   expect(walk.captures()).toHaveLength(2);
   expect(listOf(walk.captures()[1], '--exclude')).toEqual(['winget:Example.App2']);
@@ -135,7 +135,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     // Settings without an app are missing too, and no row says that.
     await saveCapture(page, 'Saved, but not everything');
     await expect(page.getByTestId('save-receipt-name')).toBeVisible();
-    const last = page.getByRole('button', { name: 'What else?' });
+    const last = page.getByRole('button', { name: 'Done' });
     await page.getByRole('heading', { level: 1 }).focus();
     for (let i = 0; i < 20 && !await last.evaluate((element) => element === document.activeElement); i++) {
       await page.keyboard.press('Tab');
@@ -153,7 +153,7 @@ for (const size of [{ width: 800, height: 600 }, { width: 1152, height: 752 }]) 
     await page.setViewportSize(size);
     await openSave(page, windowsWith([...LOCKED, ...numbered(25)], { settings: { ...NOTHING_THERE, 'example-suite': 'there' }, logins: ['example-suite'] }), { native: true });
     await saveCapture(page);
-    const says = page.getByRole('region', { name: 'Logins in this file' }).getByText('Its settings have an address with a login in it');
+    const says = page.getByRole('region', { name: 'A login is in this file' }).getByText('A web address with a login in it');
     await expect(says).toBeInViewport({ ratio: 1 });
     // Nothing lies over it either, such as the buttons.
     expect(await says.evaluate((element) => {

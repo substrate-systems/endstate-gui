@@ -175,7 +175,7 @@ export function receipt(): Receipt {
     return said;
   };
   const again = { ...rowsOf(root), ...behind(/^Show \d+ more for you$/, rowsOf, {}) };
-  const elsewhere = behind(/^What else\?$/, (dialog) => {
+  const elsewhere = behind(/^Full list$/, (dialog) => {
     const under = (title: RegExp) => all('details', dialog).filter((one) => title.test(textOf(one.querySelector('summary')))).flatMap((one) => all('li', one).map(textOf));
     return { leftOut: under(/^You left out/), notes: under(/notes? about this save/), text: textOf(dialog as Element) };
   }, { leftOut: [] as string[], notes: [] as string[], text: '' });
@@ -197,7 +197,7 @@ export async function save(): Promise<boolean> {
 
 /** Back from the receipt to the tiles. */
 export async function backToTiles() {
-  fireEvent.click(button('Save another copy')!);
+  fireEvent.click(document.querySelector('[data-testid=save-flow-back]')!);
   await until(() => button('Save'));
 }
 

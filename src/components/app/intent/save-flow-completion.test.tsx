@@ -37,13 +37,13 @@ describe('SaveFlow completion', () => {
     expect(props.onBack).toHaveBeenCalledTimes(1);
   });
 
-  it('can reveal the saved file location and save another copy', async () => {
+  it('can reveal the saved file location and save once more from the apps', async () => {
     const { props } = await openSave();
     await saveNow();
     fireEvent.click(screen.getByRole('button', { name: 'Show the file' }));
     expect(props.onOpenSavedFolder).toHaveBeenCalledWith('C:\\Users\\example\\Documents\\Endstate\\Profiles\\my-computer.endstate');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
+    fireEvent.click(screen.getByTestId('save-flow-back'));
     await saveNow();
     expect(props.onSaveToFile).toHaveBeenCalledTimes(2);
     expect(vi.mocked(props.onSaveToFile).mock.calls[1][0]).toBe(vi.mocked(props.onSaveToFile).mock.calls[0][0]);
@@ -54,7 +54,7 @@ describe('SaveFlow completion', () => {
     const held = answerOf([app('Notes'), app('Mail')], [module('Notes', { warnings: ['The saved settings of Notes have an address with a login in one file, at Notes/feeds.ini.'] })]);
     const { props } = await openSave({ onStartCapture: vi.fn().mockResolvedValue(capture(held)) });
     await saveNow();
-    fireEvent.click(screen.getByRole('button', { name: 'Leave them out: Notes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave its settings out: Notes' }));
     // Nothing is written yet, and the card of the app says what goes.
     expect(props.onSaveToFile).toHaveBeenCalledTimes(1);
     expect(openApp('Notes').getByRole('switch', { name: 'Save its settings' })).not.toBeChecked();
@@ -73,7 +73,7 @@ describe('SaveFlow completion', () => {
     const onSaveToFile = vi.fn().mockResolvedValueOnce({ saved: true, path: 'C:\\saves\\first.endstate' }).mockResolvedValueOnce({ saved: false });
     await openSave({ onSaveToFile });
     await saveNow();
-    fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
+    fireEvent.click(screen.getByTestId('save-flow-back'));
     await saveNow();
     expect(onSaveToFile).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('first.endstate');
@@ -86,19 +86,20 @@ describe('SaveFlow completion', () => {
       .mockResolvedValueOnce({ saved: false });
     await openSave({ onSaveToFile });
     await saveNow();
-    fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
+    fireEvent.click(screen.getByTestId('save-flow-back'));
     fireEvent.click(saveButton());
     expect(await screen.findByText('disk full', { exact: false })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('first.endstate'));
   });
 
-  it('goes back to the receipt from another copy', async () => {
+  it('goes back from the page after a save to the apps, and from there home', async () => {
     const { props } = await openSave();
     await saveNow();
-    fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
     fireEvent.click(screen.getByTestId('save-flow-back'));
-    await waitFor(() => expect(screen.getByRole('heading', { name: /^Saved/ })).toBeVisible());
+    expect(saveButton()).toBeEnabled();
     expect(props.onBack).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('save-flow-back'));
+    expect(props.onBack).toHaveBeenCalledOnce();
   });
 });

@@ -44,6 +44,8 @@ export interface AppSettings {
    * has been saved ("Save this computer first").
    */
   scheduleManifestPath: string | null;
+  /** The person went on without a password at the last save to this computer. Absent: nobody answered yet. */
+  savesWithoutPassword?: boolean;
   /**
    * Marks that the one-time dry-run default correction has been applied.
    *

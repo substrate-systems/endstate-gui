@@ -379,7 +379,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
     });
 
     // Does not lean on the parent having persisted and propagated the decision:
-    // "Save another copy" re-enters the save path immediately, so the component
+    // Back leads to the same apps, which can be saved at once, so the component
     // itself must treat the invitation as spent.
     it('does not return when another copy is saved in the same session', async () => {
       const onSaveToFile = vi
@@ -389,7 +389,7 @@ describe('SaveFlow — post-capture cloud invitation', () => {
       await scanAndSave();
       dismiss();
 
-      fireEvent.click(screen.getByRole('button', { name: /save another copy/i }));
+      fireEvent.click(screen.getByTestId('save-flow-back'));
       await scanAndSave();
 
       expect(onSaveToFile).toHaveBeenCalledTimes(2);

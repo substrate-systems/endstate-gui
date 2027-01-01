@@ -20,7 +20,7 @@ const switchOff = (app: string, name: string | RegExp = 'Save this app') => { fi
 const flatpakMail = app('Mail', { source: 'flatpak', id: 'org.example.Mail', moduleIds: ['apps.mail'] });
 const receipt = () => screen.getByTestId('save-receipt');
 /** The card on the receipt with what the person did not ask about. */
-const whatElse = () => { fireEvent.click(screen.getByRole('button', { name: 'What else?' })); return within(screen.getByRole('dialog', { name: 'Not in this file' })); };
+const fullList = () => { fireEvent.click(screen.getByRole('button', { name: 'Full list' })); return within(screen.getByRole('dialog', { name: 'Not in the file' })); };
 /** The page asks what to do with a name that is taken. */
 const taken = () => screen.findByRole('dialog', { name: 'laptop is already there' });
 describe('what the look could not read', () => {
@@ -158,7 +158,7 @@ describe('the receipt', () => {
     // The title says that something is missing, so the reason stands on the page.
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Saved, but not everything');
     expect(within(receipt()).getByTestId('save-unread')).toHaveTextContent('Endstate had a problem with some settings');
-    const card = whatElse();
+    const card = fullList();
     expect(screen.queryByText(RAW)).toBeNull();
     await userEvent.click(card.getByRole('button', { name: 'Details' }));
     expect(screen.getAllByText(RAW)).toHaveLength(1);
@@ -174,7 +174,7 @@ describe('the receipt', () => {
     await openSave(paint('account_bound'));
     await saveNow();
     expect(screen.getByRole('heading', { level: 1, name: 'Saved' })).toBeVisible();
-    expect(whatElse().getByText('Settings of 1 app stay on this computer')).toBeVisible();
+    expect(fullList().getByText('Settings of 1 app')).toBeVisible();
   });
 
   it('says in a box of its own what was left out and is in the file', async () => {
@@ -196,7 +196,7 @@ describe('what the engine says about settings of the system', () => {
     expect(openApp('Taskbar').getByText('One value was skipped.')).toBeVisible();
     closeCard();
     await saveNow();
-    expect(whatElse().getByText('Taskbar: One value was skipped.')).toBeVisible();
+    expect(fullList().getByText('Taskbar: One value was skipped.')).toBeVisible();
   });
 });
 
@@ -356,7 +356,7 @@ describe('where the copy went', () => {
     choose(/^Another folder/);
     await saveNow();
     expect(screen.getByText('In E: › Stick › Old laptop')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Save another copy' }));
+    fireEvent.click(screen.getByTestId('save-flow-back'));
     await saveNow();
     expect(screen.getByText('In Desktop. Copy it off before you wipe this computer')).toBeVisible();
   });
@@ -530,7 +530,7 @@ describe('a choice for many', () => {
     rested();
     await saveNow();
     expect(onCaptureWithout).toHaveBeenCalledWith(['apps.suite'], []);
-    const card = whatElse();
+    const card = fullList();
     expect(card.getByText('You left out 2')).toBeVisible();
     expect(card.getByText('Settings of Notes')).toBeInTheDocument();
   });

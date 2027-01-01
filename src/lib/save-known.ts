@@ -11,14 +11,14 @@ import { knowsWarning, warningWords } from './engine-warnings';
 import { folderOfSaves } from './save-name';
 import { moduleName } from './module-names';
 import { isAbout, labelsOf, unreadBy, type Look, type Reason, type SaveRowKind } from './save-model';
-import { countSettingsPhrase, joinPhrases, NON_APP_SETTINGS_KINDS, SETTINGS_GROUP_COPY, settingsKind } from './settings-kind';
+import { countSettingsPhrase, joinPhrases, NON_APP_SETTINGS_KINDS, SETTINGS_GROUP_COPY } from './settings-kind';
 import { asLine, withoutCommands } from './setup-text';
 import { packageCountPhrases, type SourceInventoryCounts } from './source-inventory';
 import { sourceName } from './source-names';
 import { ownEntry } from './own-entry';
 
-/** What no save brings. The receipt says it before a person erases a computer. */
-export const NOT_IN_A_SAVE = 'documents, photos, mail, browser bookmarks, browser passwords and app licences';
+/** What no save brings. */
+const NOT_IN_A_SAVE = 'documents, photos, mail, browser bookmarks, browser passwords and app licences';
 /** The end of a setup says it once more, because the old computer is often erased next. */
 export const NOT_IN_ANY_SAVE = `Not in a save: ${NOT_IN_A_SAVE}. Copy them before you erase the old computer`;
 
@@ -28,6 +28,8 @@ export interface SavedTo {
   path?: string;
   /** The app knows that this path is on the own disk of this computer. */
   onThisDisk?: boolean;
+  /** Nobody reads the file without the password. */
+  locked?: boolean;
 }
 
 /** A thing that is not in the file, or not all of it, with the reason in words. */
@@ -123,8 +125,6 @@ export interface KnownSave {
   logins: Note[];
   /** The engine's own words about settings that it failed to save. */
   problems: readonly string[];
-  /** Files of settings are in it, and the engine saves some of these as they are, with a login that the person typed into one. */
-  holdsFiles: boolean;
   title: string;
   /** The file has a tick. Settings that another try can bring have a row of their own below it. */
   whole: boolean;
@@ -443,8 +443,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     missing, missingWords: wordsFor(missing, rows), stays, gone, lost, leftOut: leftOutNames, stillIn,
     unreadWords: answer.unread.length > 0 ? `Endstate couldn't read ${joinPhrases([...answer.unread])}` : null,
     unsure, notes: notes.filter((note) => !isOfLogin(note)), logins: notes.filter(isOfLogin), problems: answer.problems,
-    holdsFiles: [...answer.modules.values()].some(({ id, held, files }) => held === 'yes' && files > 0 && settingsKind(id) !== 'windows'),
-    title,
+    title: to?.locked ? title.replace('Saved', 'Saved and locked') : title,
     whole: title === 'Saved' && stillIn.length === 0,
     where: to ? whereIs(to) : null,
   };
@@ -499,8 +498,8 @@ function wordsFor(missing: readonly Loss[], rows: readonly KnownRow[]): string {
   return `without ${them.length === 1 ? 'its' : 'their'} settings`;
 }
 
-function whereIs({ place, path, onThisDisk }: SavedTo): string {
+function whereIs({ place, path, onThisDisk, locked }: SavedTo): string {
   if (place === 'cloud') return 'Sign in to Endstate on any computer and it’s there';
   if (!path) return 'Your browser chose the folder';
-  return `In ${folderOfSaves(path.replace(/[\\/][^\\/]*$/, ''))}${onThisDisk ? '. Copy it off before you wipe this computer' : ''}`;
+  return `In ${folderOfSaves(path.replace(/[\\/][^\\/]*$/, ''))}${!onThisDisk ? '' : locked ? '. Copy it off, and open it once on the other computer, before you wipe this one' : '. Copy it off before you wipe this computer'}`;
 }

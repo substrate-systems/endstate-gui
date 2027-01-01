@@ -13,7 +13,7 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({ onDragDropEvent: vi.fn(async (listener: (event: unknown) => void) => { pages.drop = listener; return vi.fn(); }) }),
 }));
 vi.mock('./lib/engine-exec', async () => (await import('./test/setup-app')).mockEngineExec());
-// The screens for a password come later, so the tests call what such a screen calls.
+// The screens have tests of their own. Here the tests call what such a screen calls.
 vi.mock('./components/app/intent', async (load) => ({
   ...(await load<object>()),
   SaveFlow: (props: unknown) => { pages.save = props; return null; },
@@ -22,8 +22,9 @@ vi.mock('./components/app/intent', async (load) => ({
 
 import App from './App';
 import { runEndstateOnce } from './lib/engine-exec';
+import { NAME_IN_USE } from './lib/save-failure';
 import { openLockedSave } from './lib/opened-saves';
-import { loadSettings } from './settings';
+import { loadSettings, saveSettings } from './settings';
 
 const PASSWORD = 'seven quiet lamps, invented';
 const CAPTURE = '/test/capture-cache/capture-1.endstate';
@@ -90,6 +91,61 @@ describe('App: a save with a password', () => {
     await openApp({ capabilities: capabilitiesOf() });
     await expect(save('my-computer (locked).endstate', PASSWORD)).rejects.toMatchObject({ failure: { kind: 'needs-update' } });
     expect(sentTo('copy_file')).toEqual([]);
+  });
+
+  const saveLocked = (more: object) => act(async () => savePage().onSaveToFile(captured, { fileName: 'my-computer (locked).endstate', place: 'folder', password: PASSWORD, ...more } as never));
+  const placeOf = (command: string[]) => command[command.indexOf('--out') + 1];
+
+  it('replaces a file by a new one beside it that is locked already', async () => {
+    await openApp();
+    expect(await saveLocked({ replaces: true })).toMatchObject({ saved: true, path: PLACE, locked: true });
+    const beside = placeOf(asked().find(([command]) => command === 'lock')!);
+    expect(beside).not.toBe(PLACE);
+    expect(sentTo('replace_with_locked')).toEqual([{ newPath: beside, oldPath: PLACE }]);
+  });
+
+  it('leaves the file that is there when the new one is not locked', async () => {
+    await openApp({ fail: (command) => (command === 'lock' ? { code: 'MANIFEST_WRITE_FAILED', message: 'x' } : null) });
+    await expect(saveLocked({ replaces: true })).rejects.toThrow();
+    expect(sentTo('replace_with_locked')).toEqual([]);
+    expect(sentTo('delete_file_silent')).toEqual([]);
+  });
+
+  it('replaces nothing when the person did not say so', async () => {
+    await openApp();
+    await saveLocked({});
+    expect(asked()).toContainEqual(['lock', '--from', CAPTURE, '--out', PLACE]);
+    expect(sentTo('replace_with_locked')).toEqual([]);
+  });
+
+  it('says where the lock begins before the engine starts', async () => {
+    await openApp();
+    const order: string[] = [];
+    const onLocking = vi.fn(async (path: string) => { order.push(path); expect(asked().some(([command]) => command === 'lock')).toBe(false); });
+    await saveLocked({ onLocking });
+    expect(order).toEqual([PLACE]);
+  });
+
+  it('never takes the place of the file that the scheduled checks use', async () => {
+    saveSettings({ ...loadSettings(), scheduleManifestPath: ORDINARY });
+    await openApp();
+    await expect(saveLocked({ fileName: 'my-computer.endstate', replaces: true })).rejects.toThrow(NAME_IN_USE);
+    expect(asked().some(([command]) => command === 'lock')).toBe(false);
+  });
+
+  it('keeps the answer to the question for a password as a yes or a no, and nothing else', async () => {
+    await openApp();
+    expect(savePage()).toMatchObject({ canLock: true, savesWithoutPassword: false });
+    act(() => savePage().onPasswordChoice!(true));
+    await waitFor(() => expect(savePage().savesWithoutPassword).toBe(true));
+    expect(loadSettings().savesWithoutPassword).toBe(true);
+    act(() => savePage().onPasswordChoice!(false));
+    await waitFor(() => expect(savePage().savesWithoutPassword).toBe(false));
+  });
+
+  it('offers no password with an engine that cannot lock', async () => {
+    await openApp({ capabilities: capabilitiesOf() });
+    expect(savePage().canLock).toBe(false);
   });
 
   it('leaves the way without a password as it was', async () => {

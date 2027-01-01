@@ -306,8 +306,8 @@ describe('leaving things out', () => {
     expect(onCaptureWithout).toHaveBeenCalledWith(['winget:Example.Notes', 'apps.notes', 'apps.mail'], []);
     expect(props.onSaveToFile).toHaveBeenCalledWith({ ...without, partial: true }, expect.anything());
     expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent('2 apps');
-    fireEvent.click(screen.getByRole('button', { name: 'What else?' }));
-    const card = within(screen.getByRole('dialog', { name: 'Not in this file' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Full list' }));
+    const card = within(screen.getByRole('dialog', { name: 'Not in the file' }));
     expect(card.getByText('You left out 2')).toBeVisible();
     expect(card.getByText('Notes')).toBeInTheDocument();
     expect(card.getByText('Settings of Mail')).toBeInTheDocument();
@@ -514,7 +514,9 @@ describe('the receipt', () => {
     expect(screen.getByText('In Documents, in the Endstate folder. Copy it off before you wipe this computer')).toBeVisible();
     expect(screen.getByTestId('save-receipt-name')).toHaveTextContent('my-computer.endstate');
     expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent('3 apps, 2 with settings');
-    expect(screen.getByRole('region', { name: 'Not in this file' })).toHaveTextContent('Not in this file: documents, photos, mail, browser bookmarks, browser passwords and app licences');
+    expect(screen.getByTestId('save-facts')).toHaveTextContent('Not in itPhotos, documents, mail, and more');
+    // This engine cannot lock, and the file has no password all the same.
+    expect(screen.getByTestId('save-facts')).toHaveTextContent('To open itNo password. Anyone who has it can read it');
     // It can work the next time, so it has its picture and the button.
     expect(screen.getByRole('heading', { level: 1, name: 'Saved' })).toBeVisible();
     expect(screen.getByRole('region', { name: 'Apps without all of their settings' })).toHaveTextContent('PaintIts settings could not be read, so only the app is saved');
@@ -525,9 +527,7 @@ describe('the receipt', () => {
   it('never says that a file holds no passwords', async () => {
     await openSave();
     await saveNow();
-    expect(screen.getByTestId('save-flow')).not.toHaveTextContent(/\b(no|without|free of) (passwords?|logins?|keys?)\b/i);
-    // It says the opposite: one can be in it.
-    expect(screen.getByTestId('save-typed-logins')).toHaveTextContent(/a password or key in your settings can be in it/);
+    expect(screen.getByTestId('save-flow')).not.toHaveTextContent(/\b(no|without|free of) (logins?|keys?)\b|\bholds no password/i);
   });
 
   it('forgets the save when the person is done', async () => {

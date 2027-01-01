@@ -35,16 +35,10 @@ interface SavePlaceProps {
   cloud: CloudPlace | null;
   /** Something is left out, and the online backup holds the whole computer. */
   partial: boolean;
-  /** A file with this name is in the folder: the person decides. */
+  /** A question about the name stands over the page. */
   taken: boolean;
-  /** When that file was written last, when the system says it. */
-  takenAt?: string | null;
-  /** The person closed that question. */
-  onNotTaken: () => void;
   /** What goes into the file, in a few words. */
   holds: string;
-  onReplace: () => void;
-  onKeepBoth: () => void;
   onSave: () => void;
   disabled: boolean;
   /** The menu with the places is open when the row comes. */
@@ -81,11 +75,10 @@ const MenuHead = ({ Icon, title, sub }: { Icon: LucideIcon; title: string; sub: 
 
 /** The name of the file, its place, and the button that saves. */
 export function SavePlaceRow({
-  name, ending, onName, problem, place, onPlace, choosesFolder, folder, cloud, partial, taken, takenAt, onNotTaken, holds, onReplace, onKeepBoth, onSave, disabled, startOpen = false,
+  name, ending, onName, problem, place, onPlace, choosesFolder, folder, cloud, partial, taken, holds, onSave, disabled, startOpen = false,
 }: SavePlaceProps) {
   const [open, setOpen] = useState(startOpen);
   const button = useRef<HTMLButtonElement>(null);
-  const go = useRef<HTMLButtonElement>(null);
   const chosen = place === 'cloud' ? cloud?.name ?? 'The online backup' : place === 'elsewhere' ? 'Another folder' : 'This computer';
 
   const option = (id: SavePlace, title: string, note: string, Icon: LucideIcon, missing?: string | null) => (
@@ -135,7 +128,7 @@ export function SavePlaceRow({
             <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
           </SideButton>
         )}
-        <GoButton ref={go} type="submit" disabled={disabled}>Save</GoButton>
+        <GoButton type="submit" disabled={disabled}>Save</GoButton>
       </form>
       {open && (
         <AnchoredDialog open onClose={() => setOpen(false)} anchor={() => button.current} side="above" className="tone-save w-[372px] p-5">
@@ -147,21 +140,35 @@ export function SavePlaceRow({
           </div>
         </AnchoredDialog>
       )}
-      {taken && (
-        <Question
-          open
-          title={`${name} is already there`}
-          text={`${takenAt ? `It was saved ${momentOf(takenAt, new Date())}.` : 'A file with this name is in the folder.'} If you replace it, that file is gone.`}
-          className="tone-save"
-          onClose={onNotTaken}
-          from={() => go.current}
-        >
-          {/* The first answer never writes over a file. */}
-          <GoButton onClick={onKeepBoth}>Keep both</GoButton>
-          <SideButton onClick={onReplace}>Replace it</SideButton>
-          <LowButton onClick={onNotTaken}>Cancel</LowButton>
-        </Question>
-      )}
     </div>
   );
 }
+
+interface NameTakenProps {
+  /** Without its ending. */
+  name: string;
+  /** When that file was written last, when the system says it. */
+  at: string | null;
+  onKeepBoth: () => void;
+  onReplace: () => void;
+  onClose: () => void;
+  /** The button that began it. */
+  from: () => HTMLElement | null;
+}
+
+/** A file with this name is in the folder: the person decides. It stands over the page that asked for the save. */
+export const NameTaken = ({ name, at, onKeepBoth, onReplace, onClose, from }: NameTakenProps) => (
+  <Question
+    open
+    title={`${name} is already there`}
+    text={`${at ? `It was saved ${momentOf(at, new Date())}.` : 'A file with this name is in the folder.'} If you replace it, that file is gone.`}
+    className="tone-save"
+    onClose={onClose}
+    from={from}
+  >
+    {/* The first answer never writes over a file. */}
+    <GoButton onClick={onKeepBoth}>Keep both</GoButton>
+    <SideButton onClick={onReplace}>Replace it</SideButton>
+    <LowButton onClick={onClose}>Cancel</LowButton>
+  </Question>
+);

@@ -38,7 +38,8 @@ import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPha
 import { HOME_MANAGER_CONFIGURATION, settleHomeManager } from './lib/home-manager-item';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsCommandFlag, manifestEntriesWord, saveBlock, undoPreviewBlock } from './lib/apply-capabilities';
-import { canLock, failureOf, isLockedFile, lockedAmong, LockedSaveFailed, lockSave } from './lib/locked-save';
+import { canLock, failureOf, isLockedFile, lockedAmong, LockedSaveFailed, lockSave, lockSaveOver } from './lib/locked-save';
+import { readableBeside } from './lib/saves-beside';
 import { cleanOpenedSaves, keepForSetup, leaveOpenedSave, openedFolderOf, whileOpenedSaveRuns } from './lib/opened-saves';
 import { useLockedOpening } from './lib/use-locked-save';
 import { savedDestinationChoices, supportsDestinationChoices } from './lib/destination-choices';
@@ -3257,7 +3258,11 @@ function AppContent() {
                 const storageDir = await getProfilesDirectory(settingsRef.current.storageDestination);
                 return writtenAt(storageDir, joinLocalPath(storageDir, fileName));
               } : undefined}
-              onSaveToFile={async (captureResult, { fileName, place, password }) => {
+              canLock={isTauriRuntime() && canLock(state.capabilities?.data)}
+              savesWithoutPassword={settings.savesWithoutPassword === true}
+              onPasswordChoice={(without) => { updateSettings({ savesWithoutPassword: without }); }}
+              scheduledChecks={scheduleSupported && settings.scheduleEnabled}
+              onSaveToFile={async (captureResult, { fileName, place, password, onLocking, replaces }) => {
                 const isZip = captureResult.outputFormat === 'zip' && captureResult.outputPath;
                 let savedPath: string | undefined;
                 const locks = password !== undefined;
@@ -3282,13 +3287,21 @@ function AppContent() {
                     });
                   }
                   if (!savePath) return { saved: false };
+                  // The window of the system asked about a file that is there already, under the name that it gave.
+                  let mayReplace = replaces || place === 'elsewhere';
+                  if (locks && !savePath.toLowerCase().endsWith(DEFAULT_BUNDLE_EXTENSION)) {
+                    savePath += DEFAULT_BUNDLE_EXTENSION;
+                    mayReplace = false;
+                  }
                   const baselines = [scheduleStatusData?.manifest, settingsRef.current.scheduleManifestPath];
-                  if (captureResult.partial && baselines.some(path => path && profilePathKey(path) === profilePathKey(savePath))) {
+                  if ((captureResult.partial || locks) && baselines.some(path => path && profilePathKey(path) === profilePathKey(savePath))) {
                     throw new Error(NAME_IN_USE);
                   }
                   savedPath = savePath;
                   if (password !== undefined) {
-                    await lockSave(settingsRef.current, captureResult.outputPath!, savePath, password);
+                    await onLocking?.(savePath);
+                    const lock = mayReplace && await invoke<boolean>('check_file_exists', { path: savePath }) ? lockSaveOver : lockSave;
+                    await lock(settingsRef.current, captureResult.outputPath!, savePath, password);
                   } else if (isZip) {
                     await invoke('copy_file', { sourcePath: captureResult.outputPath, destPath: savePath });
                   } else {
@@ -3362,7 +3375,7 @@ function AppContent() {
                 if (!captureResult.partial) backUpAfterSave(captureResult.outputPath);
                 if (!savedPath) return { saved: true };
                 const ownFolder = await getProfilesDirectory().catch(() => null);
-                return { saved: true, path: savedPath, onThisDisk: ownFolder !== null && isOnOwnDisk(savedPath, ownFolder), ...(locks && { locked: true }) };
+                return { saved: true, path: savedPath, onThisDisk: ownFolder !== null && isOnOwnDisk(savedPath, ownFolder), ...(locks && { locked: true, stillThere: await readableBeside(savedPath, profiles) }) };
               }}
               onOpenSavedFolder={async (savedPath) => {
                 const parentDirectory = savedPath.replace(/[\\/][^\\/]+$/, '');

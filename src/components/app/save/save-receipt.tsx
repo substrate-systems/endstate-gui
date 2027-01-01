@@ -1,31 +1,29 @@
 import { useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
-import { Check, ChevronRight, Cloud, X } from 'lucide-react';
+import { Check, ChevronRight, Cloud, FileX, X } from 'lucide-react';
 import { AnchoredDialog } from '@/components/ui/anchored-dialog';
 import { Button } from '@/components/ui/button';
 import { DetailsDisclosure } from '@/components/ui/details-disclosure';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { KEEP_SAVE_SWITCH } from '@/lib/manage-names';
 import { keepsWhat } from '@/lib/save-words';
-import { openExternal } from '@/lib/tauri-bridge';
+import { OPENS_LOCKED_SINCE } from '@/lib/locked-save';
 import { cn } from '@/lib/utils';
-import { withoutStop } from '@/lib/setup-text';
-import { isLack, loginKind, NOT_IN_A_SAVE, type KnownRow, type KnownSave, type Loss } from '@/lib/save-known';
+import type { LoginsIn } from '@/lib/save-logins';
+import { isLack, type KnownRow, type KnownSave, type Loss } from '@/lib/save-known';
 import { NOT_READABLE } from '@/lib/save-model';
 import type { SaveSwitch } from '../manage/daily-panel';
 import { FactButton, FactLine, type Fact } from '../board/fact-line';
-import { LeftForYou, LeftRows, MoreForYou, ROWS_IN_SIGHT, type LeftThing } from '../board/left-for-you';
+import { LeftForYou, MoreForYou, ROWS_IN_SIGHT, type LeftThing } from '../board/left-for-you';
 import { useRoom } from '../board/room';
-import { ARRIVES_LATE, GoButton, LowButton, SideButton, StepButtons, StepHeading, WorkingButton } from '../board/parts';
+import { ARRIVES_LATE, GoButton, SideButton, StepButtons, StepHeading, WorkingButton } from '../board/parts';
 import { Picture } from '../board/picture';
 import { SwitchBox } from '../board/switch-box';
 import { WorkRing } from '../board/work-ring';
 import { isPacked } from './save-board';
 import { SaveBox } from './save-box';
+import { EARLIER_TITLE, earlierThings, foundInFileTitle, foundThings, LoginBox, UNCHECKED_TITLE, uncheckedThings } from './save-logins';
 import { notesTitle, SaveNotes } from './save-notes';
 import { SaveUnknown } from './save-unknown';
-
-/** The engine's own list of the files that it saves as they are. */
-const WHAT_CAN_HOLD_A_LOGIN = 'https://github.com/substrate-systems/endstate/blob/main/docs/what-a-save-holds.md#what-can-still-hold-a-login';
 
 /** A line that opens a list. Built on `details`, so it works with a keyboard and a screen reader as it is. */
 function More({ label, children, open }: { label: string; children: ReactNode; open?: boolean }) {
@@ -52,6 +50,17 @@ interface SaveReceiptProps {
   fileName: string;
   /** What the file holds, and what it does not. */
   known: KnownSave;
+  /** What is known of logins in the file. Nobody has to hear of them when it is locked. */
+  logins: LoginsIn;
+  /** The file is locked. */
+  lock?: {
+    /** The scheduled checks are on, and they cannot open it. */
+    checksSkipIt: boolean;
+    /** A save without a password in the same folder, and how many more. */
+    stillThere?: { name: string; more: number; onShow: () => void };
+  } | null;
+  /** A file of a person, which the box says how to open. False for a save that is only online. */
+  isFile: boolean;
   /** What failed after the file was saved. It takes the place of the line that says where the file is. */
   problem?: Fact | null;
   onLookAgain: () => void;
@@ -68,7 +77,6 @@ interface SaveReceiptProps {
   onShowFile?: () => void;
   /** The name of the online backup, and the push. */
   copyTo?: { name: string; onCopy: () => void };
-  onSaveAnother: () => void;
   onDone: () => void;
 }
 
@@ -128,57 +136,80 @@ function Losses({ losses }: { losses: readonly Loss[] }) {
 
 const things = (count: number) => `${count} ${count === 1 ? 'thing' : 'things'}`;
 
-/** What the person did not ask about. It stands in a card, behind the line that says what no save holds. */
-function WhatElse({ known: { stays, leftOut, notes: all, problems } }: { known: KnownSave }) {
+/** What no save holds, for a person who erases this computer next. */
+const NEVER_IN = ['Photos, documents, music and videos', 'Mail', 'Browser bookmarks and passwords', 'App licences'];
+const BOUND = 'They belong to your account';
+
+/** Settings that stay here by a rule: the apps of each rule by name. */
+function StayRow({ stays }: { stays: readonly Loss[] }) {
+  const whys = [...new Set(stays.map(({ why }) => why))];
+  return (
+    <li className="break-words border-b border-foreground/10 py-[9px] leading-tight last:border-b-0">
+      <span className="font-semibold">Settings of {stays.length} {stays.length === 1 ? 'app' : 'apps'}</span>
+      {whys.map((why) => <span key={why} className="block text-[13.5px] text-muted-foreground">{stays.filter((one) => one.why === why).map(({ name }) => name).join(', ')}. {why === BOUND ? 'These settings work only on this computer' : why}</span>)}
+    </li>
+  );
+}
+
+/** The whole list, in a card. What the person left out and the notes of the engine stand below what no save holds. */
+function FullList({ known: { stays, leftOut, notes: all, problems } }: { known: KnownSave }) {
   const notes = all.filter((note) => !isLack(note));
   const button = useRef<HTMLButtonElement>(null);
   const [isOpen, setOpen] = useState(false);
-  if ([stays, leftOut, notes, problems].every((list) => list.length === 0)) return null;
   return (
     <>
-      <FactButton ref={button} aria-haspopup="dialog" className="text-[13px]" onClick={() => setOpen(true)}>What else?</FactButton>
-      <AnchoredDialog open={isOpen} onClose={() => setOpen(false)} anchor={() => button.current} side="above" className="tone-save w-[480px] px-5 pb-3 pt-4 text-[14px]">
-        <DialogTitle className="mb-2 pr-8 text-[16px] font-semibold tracking-normal">Not in this file</DialogTitle>
-        <DialogDescription className="sr-only">What stays on this computer, and what you left out</DialogDescription>
-        {stays.length > 0 && <More label={`Settings of ${stays.length} ${stays.length === 1 ? 'app' : 'apps'} stay on this computer`}><Losses losses={stays} /></More>}
-        {leftOut.length > 0 && (
-          <More label={`You left out ${leftOut.length}`}>
-            <ul className="space-y-1 break-words text-muted-foreground">{leftOut.map((name, index) => <li key={`${index}-${name}`}>{name}</li>)}</ul>
-          </More>
-        )}
-        {notes.length > 0 && <More label={notesTitle(notes.length)} open><SaveNotes notes={notes} /></More>}
-        {problems.length > 0 && (
-          <DetailsDisclosure className="border-t border-border py-2.5">
-            <ul className="space-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{problems.map((text) => <li key={text}>{text}</li>)}</ul>
-          </DetailsDisclosure>
-        )}
+      <FactButton ref={button} aria-haspopup="dialog" className="ml-0 shrink-0" onClick={() => setOpen(true)}>Full list</FactButton>
+      <AnchoredDialog open={isOpen} onClose={() => setOpen(false)} anchor={() => button.current} side="above" className="tone-save w-[372px] p-5 text-[15px]">
+        <div className="flex items-center gap-4 pr-8">
+          <span className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-2xl bg-tone/25"><FileX className="h-8 w-8" aria-hidden="true" /></span>
+          <div>
+            <DialogTitle className="text-xl font-semibold leading-tight tracking-normal">Not in the file</DialogTitle>
+            <DialogDescription className="text-[13px] text-muted-foreground">Copy these yourself</DialogDescription>
+          </div>
+        </div>
+        <ul className="mt-3.5">
+          {NEVER_IN.map((text) => <li key={text} className="border-b border-foreground/10 py-[9px] font-semibold leading-tight last:border-b-0">{text}</li>)}
+          {stays.length > 0 && <StayRow stays={stays} />}
+        </ul>
+        {leftOut.length + notes.length + problems.length > 0 && <div className="border-t border-foreground/10 text-[14px]">
+          {leftOut.length > 0 && (
+            <More label={`You left out ${leftOut.length}`}>
+              <ul className="space-y-1 break-words text-muted-foreground">{leftOut.map((name, index) => <li key={`${index}-${name}`}>{name}</li>)}</ul>
+            </More>
+          )}
+          {notes.length > 0 && <More label={notesTitle(notes.length)} open><SaveNotes notes={notes} /></More>}
+          {problems.length > 0 && (
+            <DetailsDisclosure className="border-t border-border py-2.5">
+              <ul className="space-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{problems.map((text) => <li key={text}>{text}</li>)}</ul>
+            </DetailsDisclosure>
+          )}
+        </div>}
       </AnchoredDialog>
     </>
   );
 }
 
+/** One fact about the file, in its box. */
+const BoxRow = ({ name, children, act }: { name: string; children: ReactNode; act?: ReactNode }) => (
+  <div className="flex min-h-[38px] items-center gap-3.5 border-t border-foreground/10 py-1 first:border-t-0 lg:min-h-[44px]">
+    <dt className="w-[76px] shrink-0 text-muted-foreground">{name}</dt>
+    <dd className="min-w-0 flex-1 break-words leading-[1.35]">{children}</dd>
+    {act && <dd className="shrink-0">{act}</dd>}
+  </div>
+);
+
 /** What was saved, where it is, what is not in it, and the next step. */
-export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut, note, dailySave, backup, invitation, onShowFile, copyTo, onSaveAnother, onDone }: SaveReceiptProps) {
+export function SaveReceipt({ fileName, known, logins, lock = null, isFile, problem, onLookAgain, onLeaveOut, note, dailySave, backup, invitation, onShowFile, copyTo, onDone }: SaveReceiptProps) {
   const { gone, stillIn, stays } = known;
-  /** What can hurt the person when the file goes to somebody else, one row for each app. */
-  const logins = known.logins.map((login, at): LeftThing => {
-    const row = known.rows.find((one) => one.key === login.key);
-    const name = row?.name ?? login.name ?? fileName;
-    const kind = loginKind(login);
-    const leaves = kind === 'found' && row?.settingsLeavable && onLeaveOut;
-    const button = (label: string, onClick: () => void) => <WorkingButton working={false} aria-label={`${label}: ${name}`} onClick={onClick}>{label}</WorkingButton>;
-    const ownText = login.text.replace(`${name}: `, '');
-    const says = kind === 'earlier' ? `It still has earlier settings of ${name}, and they can hold a login`
-      : kind === 'unchecked' ? 'Endstate could not check its settings for logins. Look at them first'
-        : leaves ? 'Its settings have an address with a login in it. You can leave them out and save again' : withoutStop(ownText);
-    // The engine says which file it is. The person must see that without a press, before they give the file to anyone.
-    const engineSays = withoutStop(login.warning?.message ?? ownText);
-    return {
-      key: `${kind} ${login.key ?? at}`, name, picture: <Picture item={{ name, letters: row?.letters, icon: row?.icon, look: 'plain' }} size={36} marks={false} />,
-      says, below: !says.includes(engineSays) && <span className="mt-0.5 block text-[13px] font-normal text-foreground/85 [overflow-wrap:anywhere]">{engineSays}</span>,
-      act: leaves ? button('Leave them out', () => leaves(row)) : kind === 'earlier' || (kind === 'found' && row) ? button('Save again', onLookAgain) : onShowFile && button('Show them', onShowFile),
-    };
-  });
+  // Nobody reads a locked file without its password, so a login in it can hurt nobody.
+  const boxes = lock ? [] : [
+    { title: foundInFileTitle(logins.found.length), things: foundThings(logins.found, {
+      fileName, onLeaveOut: onLeaveOut && ((login) => { if (login.row) onLeaveOut(login.row); }),
+      otherwise: onShowFile ? { label: 'Show them', run: onShowFile } : { label: 'Save again', run: onLookAgain },
+    }) },
+    { title: UNCHECKED_TITLE, things: uncheckedThings(logins.unchecked, fileName, onShowFile) },
+    { title: EARLIER_TITLE, things: earlierThings(logins.earlier, fileName, onLookAgain) },
+  ].filter(({ things }) => things.length > 0);
   // An app that can bring its settings the next time stands under the file with its picture, and in no list again.
   const again = known.missing.flatMap((loss): LeftThing[] => {
     const row = loss.broke && known.rows.find((one) => one.key === loss.key && one.kind === 'app');
@@ -191,15 +222,24 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
   const missing = known.missing.filter((loss) => !again.some(({ key }) => key === loss.key));
   const unsure = [...known.unsure, ...known.notes.filter(isLack)];
   // A small window has room for one, so that the last lines are not cut.
-  const inSight = useRoom().small ? 1 : ROWS_IN_SIGHT;
-  // With the logins on the page all buttons share one row, so that the last lines stay in sight.
-  const isFull = logins.length > 0;
-  const another = <LowButton onClick={onSaveAnother}>Save another copy</LowButton>;
+  const { small } = useRoom();
+  const inSight = small ? 1 : ROWS_IN_SIGHT;
 
   return (
     <div data-testid="save-receipt">
       <StepHeading step="saved" sub={problem ? <span role="status" data-testid="save-problem"><FactLine {...problem} /></span> : known.where}>{known.title}</StepHeading>
-      <div className={cn('mt-4', again.length < 2 && 'lg:mt-7')}><SaveBox name={fileName} contents={known.inBox} items={known.rows.filter(isPacked)} whole={known.whole} low={again.length > 1} /></div>
+      {boxes.map(({ title, things }) => <LoginBox key={title} title={title} things={things} className="mt-3.5 lg:mt-5" />)}
+      <div className={cn(boxes.length > 0 ? 'mt-3 lg:mt-3.5' : 'mt-4', again.length + boxes.length < 2 && boxes.length === 0 && 'lg:mt-7')}>
+        {/* In a small window the apps give way first, so that the buttons stay in sight below a login. */}
+        <SaveBox name={fileName} contents={lock ? known.contents ?? '' : known.inBox} items={small && boxes.length > 0 ? [] : known.rows.filter(isPacked)} whole={known.whole} lock={lock ? 'done' : undefined} low={again.length + boxes.length > 1}>
+          <dl data-testid="save-facts" className="border-t border-tone/25 px-4 py-0.5 text-[14px] lg:px-[18px]">
+            <BoxRow name="Not in it" act={<FullList known={known} />}>Photos, documents, mail{stays.length > 0 && `, settings of ${stays.length} ${stays.length === 1 ? 'app' : 'apps'}`}, and more</BoxRow>
+            {isFile && <BoxRow name="To open it">{lock ? `The password, and Endstate ${OPENS_LOCKED_SINCE} or newer` : 'No password. Anyone who has it can read it'}</BoxRow>}
+            {lock?.checksSkipIt && <BoxRow name="Scheduled checks">They do not use this file</BoxRow>}
+            {lock?.stillThere && <BoxRow name="Still there" act={<FactButton className="ml-0" onClick={lock.stillThere.onShow}>Show it</FactButton>}>{lock.stillThere.name}{lock.stillThere.more > 0 && ` and ${lock.stillThere.more} more`}, without a password</BoxRow>}
+          </dl>
+        </SaveBox>
+      </div>
 
       <LeftForYou title="Apps without all of their settings" isBare things={again.slice(0, inSight)} />
 
@@ -208,12 +248,6 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
         {gone.length > 0 && <More label={`${things(gone.length)} that Endstate found before ${gone.length === 1 ? 'is' : 'are'} not in it`} open><Losses losses={gone} /></More>}
         {missing.length > 0 && <More label={missingLabel({ missing, rows: known.rows })} open={missing.some((loss) => loss.broke)}><Losses losses={missing} /></More>}
       </section>}
-      {logins.length > 0 && (
-        <section aria-label="Logins in this file" className={cn('mx-auto mt-3 w-full max-w-[600px] rounded-[18px] border border-warning bg-warning/[0.06] px-[18px] pb-1 pt-2.5', ARRIVES_LATE)}>
-          <h2 className="border-b border-border pb-1.5 text-[15px] font-semibold leading-snug">Look at this before you give the file to anyone</h2>
-          <LeftRows things={logins} className="[&>li:last-child]:border-b-0" />
-        </section>
-      )}
       {stillIn.length > 0 && (
         <section aria-label="Left out, and still in the file" className={cn('mx-auto mt-3 max-w-[508px] rounded-[14px] border border-warning/60 px-4 text-[14px]', ARRIVES_LATE)}>
           <More label={`${things(stillIn.length)} that you left out ${stillIn.length === 1 ? 'is' : 'are'} still in the file`} open><Losses losses={stillIn} /></More>
@@ -233,28 +267,11 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
       {dailySave && dailySave.on !== null && (
         <SwitchBox title={KEEP_SAVE_SWITCH} says={keepsWhat(dailySave, 'file')} on={dailySave.on} busy={dailySave.busy} onChange={dailySave.onChange} className={ARRIVES_LATE} />
       )}
-      <StepButtons
-        low={<>
-          <MoreForYou things={again.slice(inSight)} title="Apps without all of their settings" tone="tone-save" />
-          {!isFull && another}
-          {!isFull && onShowFile && <LowButton onClick={onDone}>Done</LowButton>}
-        </>}
-      >
+      <StepButtons low={<MoreForYou things={again.slice(inSight)} title="Apps without all of their settings" tone="tone-save" />}>
         {onShowFile ? <GoButton onClick={onShowFile}>Show the file</GoButton> : <GoButton onClick={onDone}>Done</GoButton>}
         {copyTo && <SideButton onClick={copyTo.onCopy}>Copy to {copyTo.name}</SideButton>}
-        {isFull && onShowFile && <SideButton onClick={onDone}>Done</SideButton>}
-        {isFull && another}
+        {onShowFile && <SideButton onClick={onDone}>Done</SideButton>}
       </StepButtons>
-      {/* Above the empty edge of the buttons, which covers what goes under them. */}
-      <div className="relative z-10 mt-2 space-y-1.5 text-balance text-center text-[13px] leading-snug text-muted-foreground lg:mt-3">
-        <section aria-label="Not in this file" data-testid="save-never-in">Not in this file: {stays.length > 0 ? NOT_IN_A_SAVE.replace(' and ', ', ') : NOT_IN_A_SAVE}{stays.length > 0 && `, and settings of ${stays.length} ${stays.length === 1 ? 'app' : 'apps'} that stay on this computer`} <WhatElse known={known} /></section>
-        {known.holdsFiles && (
-          <p data-testid="save-typed-logins">
-            Keep the file private: a password or key in your settings can be in it{' '}
-            <FactButton className="text-[13px]" onClick={() => void openExternal(WHAT_CAN_HOLD_A_LOGIN)}>Which apps?</FactButton>
-          </p>
-        )}
-      </div>
     </div>
   );
 }
