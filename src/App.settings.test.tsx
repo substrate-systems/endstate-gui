@@ -163,7 +163,7 @@ it('leaves the message that names the file with the only key until the person go
   const { refuse } = await makeAccount(user);
   act(() => link.open({ token: 'A'.repeat(43) }));
   refuse(new BackupCommandError({ code: 'INTERNAL_ERROR', message: 'The keys could not be kept.', detail: { recoveryKeySavedTo: '/cache/recovery-1.txt', accountMade: true } }));
-  expect(await screen.findByText(/Its only recovery key is in \/cache\/recovery-1\.txt/)).toBeVisible();
+  expect(await screen.findByText(/Its only recovery key is in the file recovery-1\.txt, in Endstate’s own folder/)).toBeVisible();
   expect(await title('Make an account')).toBeVisible();
   await press(user, 'Back');
   expect(await screen.findByText('Your purchase link is ready. The account gets the email address of your purchase')).toBeVisible();
