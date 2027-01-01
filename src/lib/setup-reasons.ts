@@ -114,7 +114,7 @@ const REASONS = new Map([...kindReasons('app'), ...Object.entries({
   reboot_required: 'The computer has to restart first.',
   version_drift: 'Another version is installed.',
   version_unknown: 'Endstate could not read which version is installed.',
-  not_found: 'Its source has no package with this name.',
+  not_found: 'Its source does not have this app. It can be gone, or have another name there now.',
   unavailable: 'Its source has no package for this system.',
   unfree: 'This package needs approval for non-free software.',
   broken: 'Its source marks this package as broken.',

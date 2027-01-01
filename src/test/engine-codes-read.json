@@ -29,6 +29,7 @@
  ],
  "app_identity_unavailable": [
   "= message",
+  "No package manager brought %q. On this system Endstate reads the preferences of an app only from a package that it knows, so the preferences of %s were not read.%s%s",
   "Windows lists %q, but Endstate found no package of %s that it knows, so the preferences of %[2]s were not read.%s %s"
  ],
  "app_migration_pending": [
@@ -183,7 +184,7 @@
   "The desktop settings of this computer were not read, because this capture runs outside a graphical session. To include the settings of GNOME or Plasma, run the capture from that desktop."
  ],
  "detected": [
-  "Detected %s",
+  "= \"Detected \"+name",
   "catalog module resolved"
  ],
  "disk_full": [
@@ -429,7 +430,9 @@
   "= notAskedMessage(a.Source)",
   "Endstate did not check these settings, because they are not chosen and the answer is not on this computer."
  ],
- "not_found": [],
+ "not_found": [
+  "Winget has no app with the ID %s in its source %s. It can be gone, or have another ID now."
+ ],
  "not_held": [],
  "not_in_profile": [],
  "not_installed": [],
