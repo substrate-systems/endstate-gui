@@ -63,9 +63,11 @@ it('lets the person delete a save while its last look still ends', async () => {
   expect(await screen.findByText(/still ends the last look/)).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'About fresh-pc' }));
   await user.click(await screen.findByRole('button', { name: 'Delete it' }));
-  await user.click(within(await screen.findByTestId('delete-profile-modal')).getByRole('button', { name: 'Delete' }));
+  const question = await screen.findByRole('dialog', { name: /^Delete .*\?$/ });
+  expect(question).toHaveTextContent('You cannot get it back.');
+  await user.click(within(question).getByRole('button', { name: 'Delete it' }));
   // The question covers the saves until the delete has ended.
-  await waitFor(() => expect(screen.queryByTestId('delete-profile-modal')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await user.click(save(/^studio/)!);
   end();
   await looked();

@@ -535,6 +535,7 @@ pub fn save_profile(
     {
         return Err("Choose a valid setup file path".into());
     }
+    crate::cmd::refuse_own_cache(&path.to_string_lossy())?;
     crate::cmd::require_full_folder_path(path.parent().unwrap_or(path))?;
     if metadata.is_some() && !create_new {
         return Err("Metadata can only accompany a new setup".into());

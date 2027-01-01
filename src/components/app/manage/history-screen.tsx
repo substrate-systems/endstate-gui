@@ -15,7 +15,7 @@ import { appKey } from '@/lib/answer-shape';
 import { problemText } from '@/lib/ask-engine';
 import { changeNote, entryNote, entryTitle, goingBack, notReadLines, onlyHereLine, stepProblem, when, workingTitle } from '@/lib/save-words';
 import type { SaveChange, SaveEntry } from '@/lib/saves-answer';
-import { changedNothing, SetupHistoryContext, takesBack, undoneNote, useSetups, type SetupDone } from '@/lib/setups-done';
+import { canOpenAgain, changedNothing, SetupHistoryContext, takesBack, undoneNote, useSetups, type SetupDone } from '@/lib/setups-done';
 import { setupNote, setupStays, setupSteps, setupTitle } from '@/lib/setup-history-words';
 import { useSavesList, useSaveSteps } from '@/lib/use-saves';
 import { cn } from '@/lib/utils';
@@ -86,6 +86,9 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
   /** The engine takes setups back from the newest one. */
   const nextBack = setups.find((setup) => takesBack(setup, !!around?.canRemoveApps));
   const back = entry?.setup ? takesBack(entry.setup, !!around?.canRemoveApps) : null;
+  const opens = around && entry?.setup && canOpenAgain(entry.setup) ? entry.setup : null;
+  // A page has one filled button.
+  const BackButton = opens ? SideButton : UndoButton;
   // Another command changes the computer or the save now, for example an update.
   const isBusy = underWay > 0 && !working;
   const waits = isBusy && !!(entry?.save?.canUndo || entry?.save?.canGoBack);
@@ -127,7 +130,7 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
       <div ref={root} onKeyDown={onKeyDown} data-testid="history-screen" className="flex min-h-full flex-col justify-center px-6 py-10">
         {page === 'empty' ? (
           <>
-            <StepHeading step="history-empty" sub="What Endstate saves and sets up shows here">Nothing is here yet</StepHeading>
+            <StepHeading step="history-empty" sub="What Endstate saves and sets up shows here">Nothing has changed yet</StepHeading>
             <StepButtons className="mt-7 lg:mt-[30px]">
               {around && <UndoButton onClick={around.onSetUp}>Set up this computer</UndoButton>}
               <SideButton onClick={onSave}>Save this computer</SideButton>
@@ -163,7 +166,7 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
                 onClick={() => { setChosen(one.id); clear(); }}
                 className={cn('flex w-full items-start gap-3 rounded-xl px-3.5 py-2.5 text-left', one === entry ? 'bg-foreground/[0.12]' : 'hover:bg-foreground/[0.06]', FOCUS)}
               >
-                <span aria-hidden="true" className={cn('mt-1 h-[13px] w-[13px] shrink-0 rounded-[4px]', one.isUndone ? 'border-2 border-muted-foreground' : `${one.tone} bg-tone`)} />
+                <span aria-hidden="true" className={cn('mt-1 h-[13px] w-[13px] shrink-0 rounded-[4px]', one.tone, 'bg-tone')} />
                 <span className="min-w-0 flex-1">
                   <span className={cn('block break-words text-sm font-semibold leading-snug lg:text-[15px] lg:leading-tight', one.isUndone && 'text-muted-foreground line-through')}>{one.title}</span>
                   <span className="block break-words text-[12.5px] font-normal leading-snug text-muted-foreground lg:text-[13.5px] lg:leading-tight">{one.note}</span>
@@ -199,12 +202,13 @@ export function HistoryScreen({ settings, rowOf, onSave, onBack }: HistoryScreen
               {entry.save?.canGoBack && newest && (
                 <UndoButton data-go-back disabled={waits || !!working} onClick={() => void askToGoBack(newest.id, entry.save)}>Go back to this save</UndoButton>
               )}
-              {back && entry.setup === nextBack && <UndoButton disabled={setupWaits} onClick={() => around!.onUndo(entry.setup!)}>{back === 'run' ? 'Undo' : 'Undo the settings'}</UndoButton>}
+              {opens && <UndoButton disabled={isBusy || around!.isBusy} onClick={() => around!.onOpenAgain(opens)}>{opens.saveIsThere ? 'Open this save again' : 'Choose the save'}</UndoButton>}
+              {back && entry.setup === nextBack && <BackButton disabled={setupWaits} onClick={() => around!.onUndo(entry.setup!)}>{back === 'run' ? 'Undo this setup' : 'Undo the settings'}</BackButton>}
             </div>
           </div>
 
-          {entry.save ? <Below>{waits ? 'You can change your save when Endstate is done with your apps' : entry.save.canUndo && onlyTheSave('Undo')}</Below>
-            : <Below>{setupWaits ? 'You can undo this when Endstate is done with your apps' : back && entry.setup !== nextBack ? 'The setups after this one go back first' : setupStays(entry.setup, back, onWindows)}</Below>}
+          {entry.save ? <Below>{waits ? 'You can change your save when Endstate is done with your apps' : entry.save.canUndo ? onlyTheSave('Undo') : entry.save.canGoBack && 'Only your save goes back. Your apps stay as they are'}</Below>
+            : <Below>{setupWaits ? 'You can undo this when Endstate is done with your apps' : back && entry.setup !== nextBack && !opens ? 'The setups after this one go back first' : setupStays(entry.setup, back, onWindows)}</Below>}
 
           <div aria-live="polite">
             {working && working !== 'look' && <p className="sr-only">{workingTitle(working)}</p>}
@@ -297,6 +301,7 @@ function Note({ note, gone }: { note: string; gone?: string }) {
 /** The apps of one change as icons, and what happened to each. */
 function Steps({ title, steps, notRead = [] }: StepsShown & { title: string }) {
   const [copied, setCopied] = useState(false);
+  const size = steps.length > 100 ? 22 : steps.length > 40 ? 29 : 40;
   const copy = () => copyText([title, ...steps.map(({ row, note }) => `${row.name}: ${note}`)].join('\n')).then(() => setCopied(true), () => {});
   return (
     <>
@@ -309,8 +314,8 @@ function Steps({ title, steps, notRead = [] }: StepsShown & { title: string }) {
       {steps.length > 0 && (
         <>
           {/* The names stand in the list below. */}
-          <div aria-hidden="true" data-testid="history-apps" className="mt-5 flex flex-wrap justify-center gap-2 rounded-2xl border-2 border-foreground/30 bg-panel/60 px-[18px] py-[15px]">
-            {steps.map(({ row }, index) => <AppIcon key={`${row.key}#${index}`} row={row} size={steps.length > 100 ? 22 : 29} marks={false} />)}
+          <div aria-hidden="true" data-testid="history-apps" className={cn('mt-5 flex flex-wrap justify-center rounded-2xl border-2 border-foreground/30 bg-panel/60 px-[18px] py-[15px]', size === 40 ? 'gap-[9px]' : 'gap-2')}>
+            {steps.map(({ row }, index) => <AppIcon key={`${row.key}#${index}`} row={row} size={size} marks={false} />)}
           </div>
           <div className="mt-6 flex items-center justify-between gap-4">
             <h3 className="text-[15px] font-semibold">Every step</h3>

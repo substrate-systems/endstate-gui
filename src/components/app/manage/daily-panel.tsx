@@ -5,7 +5,6 @@ import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { DAILY_CHECK, DAILY_CHECK_SWITCH, KEEP_SAVE_SWITCH } from '@/lib/manage-names';
 import { dailyLine, keepsWhat } from '@/lib/save-words';
-import { cn } from '@/lib/utils';
 import type { ScheduleDailyRun } from '@/types';
 import { LowButton } from '../board/parts';
 import { OnlyHere } from './only-here';
@@ -35,6 +34,9 @@ interface DailyPanelProps {
   onSave: () => void;
 }
 
+/** What the card says below its switch. */
+const BOX = 'mt-4 break-words rounded-[10px] bg-foreground/[0.07] px-3.5 py-3 text-[13.5px] leading-snug';
+
 /** The quiet button "Daily check" and its card, with the switch and what the daily run says of itself. */
 export function DailyPanel({ save, check, hasSave, isFirst, onlyHere, windows, onSave }: DailyPanelProps) {
   const [open, setOpen] = useState(false);
@@ -60,8 +62,8 @@ export function DailyPanel({ save, check, hasSave, isFirst, onlyHere, windows, o
             onCheckedChange={onChange}
           />
         </div>
-        {line && <p role="status" className={cn('mt-4 break-words rounded-[10px] bg-foreground/[0.07] px-3.5 py-3 text-[13.5px] leading-snug', line.warn ? 'text-status-warning' : 'text-popover-foreground')}>{line.text}</p>}
-        {hasSave && onlyHere && <OnlyHere line={onlyHere} onSave={() => { setOpen(false); onSave(); }} className="mt-4 text-[13px] text-muted-foreground" />}
+        {line && <p role="status" className={BOX}>{line.text}</p>}
+        {hasSave && onlyHere && <OnlyHere line={onlyHere} onSave={() => { setOpen(false); onSave(); }} className={BOX} />}
         {!hasSave && (
           <Button variant="link" size="inline" className="mt-4 text-[13px] font-medium text-manage" onClick={() => { setOpen(false); onSave(); }}>
             {isFirst ? 'Save this computer first' : 'Save this computer again first'}

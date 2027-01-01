@@ -73,6 +73,13 @@ describe('parseInstallUpdates', () => {
     expect(parseInstallUpdates(data, true).apps[1]).toMatchObject({ status: 'postponed', reason: 'on_battery' });
   });
 
+  it('reads that an app needs a check, only when the engine says it', () => {
+    const data = answer();
+    data.dryRun = false;
+    data.apps = [true, false, undefined, 'yes'].map((checkApp, i) => ({ ...data.apps[1], ref: `a${i}`, status: 'skipped', reason: 'cancelled_by_user', checkApp }));
+    expect(parseInstallUpdates(data, false).apps.map(outcomeOf)).toEqual(['failed', 'refused', 'refused', 'refused']);
+  });
+
   it('reads that a new version was there, only when the engine says it', () => {
     const data = answer();
     data.dryRun = false;

@@ -29,11 +29,10 @@ const notes = (groups: ReturnType<typeof resultGroups>) => groups.map(({ title, 
 describe('the list before the run', () => {
   it.each<[string | null, boolean[], boolean]>([
     [null, [], true],
-    ['Windows asks for your yes once', [true], true],
+    ['Windows usually asks for your yes once', [true], true],
     ['Windows may ask for your yes', [false], true],
-    ['Windows asks for your yes 2 times', [true, true], true],
     ['Windows usually asks for your yes 2 times', [true, false], true],
-    ['Your computer asks for your yes once', [true], false],
+    ['Your computer usually asks for your yes once', [true], false],
   ])('%s', (line, certain, windows) => expect(askingLine(asks(...certain), windows)).toBe(line));
 
   /** The question of a preview, with its rows as text. */
@@ -58,8 +57,8 @@ describe('the list before the run', () => {
       app('Maps', { status: 'skipped', reason: 'new_version_unknown', available: undefined }),
     ], true, false)).toEqual({
       title: 'Update 3 apps?',
-      sub: 'Windows usually asks for your yes 2 times, once for each marked app. 1 app is up to date already.',
-      asks: ['Paint', 'Notes'], free: ['Chat'],
+      sub: 'Windows usually asks for your yes 2 times. 1 app is up to date already.',
+      asks: ['Paint', 'Notes'], isPassword: false, free: ['Chat'],
       rows: [
         ['Mail', 'It is open. Close it, or it stays as it is.', true, true],
         ['Radio', 'Endstate gave no reason', true, false],
@@ -69,7 +68,7 @@ describe('the list before the run', () => {
   });
 
   it('counts only what will be updated', () => {
-    expect(runHeading(listed([app('Paint'), app('Notes', { status: 'skipped' })], true), true)).toMatchObject({ title: 'Update 1 app?', sub: 'Windows asks for your yes once' });
+    expect(runHeading(listed([app('Paint'), app('Notes', { status: 'skipped' })], true), true)).toMatchObject({ title: 'Update 1 app?', sub: 'Windows usually asks for your yes once' });
     expect(runHeading(listed([app('Notes', { status: 'skipped' })]), true)).toMatchObject({ title: 'Nothing can be updated now', sub: undefined });
     expect(runHeading(listed([app('Notes', { status: 'present' })]), true)).toMatchObject({ title: 'Up to date already', sub: undefined });
   });
@@ -83,9 +82,9 @@ describe('the list before the run', () => {
     ['nothing to update', true, [[app('Draw', { status: 'present' })]]],
   ])('asks the person first for %s: %s', (_, first, args) => expect(needsAnswer(plan(...args))).toBe(first));
 
-  it('names each app once only where each window is about one marked app', () => {
+  it('counts the windows, and names each app once', () => {
     const two = { asks: [{ certain: true, apps: ['Paint', 'Notes'] }, { certain: true, apps: ['Paint'] }], apps: [app('Paint'), app('Notes')], alsoChanged: [] };
-    expect(planQuestion(two, true)).toMatchObject({ sub: 'Windows asks for your yes 2 times', asks: ['Paint', 'Notes'], free: [] });
+    expect(planQuestion(two, true)).toMatchObject({ sub: 'Windows usually asks for your yes 2 times', asks: ['Paint', 'Notes'], free: [] });
   });
 });
 
@@ -253,11 +252,44 @@ describe('the results', () => {
   });
 
   it('speaks of the run in the past, so no later look can make it wrong', () => {
-    const reasons = ['held_in_save', 'held_by_package_manager', 'app_open', 'version_changed', 'not_installed', 'not_offered', 'unreachable', 'needs_administrator', 'blocked_by_policy', 'disk_full', 'installer_busy', 'installer_closed', 'closed_or_not_allowed', 'reboot_required', 'version_unchanged', 'version_not_read', 'update_by_hand', 'update_failed'];
+    const reasons = ['held_in_save', 'held_by_package_manager', 'app_open', 'version_changed', 'not_installed', 'not_offered', 'unreachable', 'needs_administrator', 'needs_app_permission', 'blocked_by_policy', 'disk_full', 'installer_busy', 'installer_closed', 'closed_or_not_allowed', 'reboot_required', 'version_unchanged', 'version_not_read', 'update_by_hand', 'update_failed'];
     const results = [...reasons.map((reason) => app(reason, { status: 'failed', reason, installedVersion: '3.1' })), app('ended', { status: 'updated' }), app('new', { status: 'updated', newest: true, available: undefined })];
     const said = notes(groupsOf(results)).flatMap(([, , lines]) => lines as string[]).map((line) => line.replace(/^\w+: /, ''));
     expect(new Set(said).size).toBe(results.length);
     expect(said.filter((line) => /\b(is|has|keeps|forbids|may|must|now|(?<!was )still on)\b/i.test(line))).toEqual([]);
+  });
+
+  it('asks to check an app that its update had begun to change, and never calls that a missing yes', () => {
+    const late = (name: string, more: Partial<RunApp>) => ({ ...app(name, { status: 'failed', checkApp: true, canRetry: true, ...more }), source: 'brew' });
+    expect(notes(groupsOf([
+      late('Paint', { status: 'skipped', reason: 'cancelled_by_user' }), late('Notes', { reason: 'needs_administrator' }),
+      late('Chat', { reason: 'a_later_word', message: 'Homebrew stopped.' }),
+      late('Radar', { reason: 'update_failed', installedVersion: '3.2', newVersionPresent: true, canRetry: false }),
+      late('Mail', { status: 'skipped', reason: 'cancelled_by_user', installedVersion: '3.2', newVersionPresent: true, canRetry: false }),
+      { ...app('Draw', { status: 'skipped', reason: 'cancelled_by_user', canRetry: true }), source: 'brew' },
+    ]))).toEqual([
+      ['Did not get your yes', 'Ask again', ['Draw: It needed the password of this Mac and did not get it']],
+      ['Not updated', 'Try all 3 again', [
+        'Paint: It needed the password of this Mac and did not get it. Check that Paint opens.',
+        'Notes: It needed the password of an administrator of this Mac, and did not get the right one. Check that Notes opens.',
+        'Chat: Homebrew stopped. Check that Chat opens.',
+      ]],
+      ['Not known', undefined, ['Radar: Its update reported an error, and version 3.2 was there. Check that the app works.', 'Mail: Version 3.2 was there. Check that Mail opens.']],
+    ]);
+  });
+
+  it('speaks of a password for an app of Homebrew', () => {
+    const note = (source: string, reason: string, canRetry = false) => notes(groupsOf([{ ...app('Paint', { status: 'failed', reason, canRetry }), source }]))[0][2]![0];
+    expect(note('brew', 'cancelled_by_user')).toBe('Paint: It needed the password of this Mac and did not get it');
+    expect(note('brew', 'needs_administrator')).toBe('Paint: It needed the password of an administrator of this Mac');
+    expect(note('brew', 'needs_administrator', true)).toBe('Paint: It needed the password of an administrator of this Mac, and did not get the right one');
+    // A second try ends the same way, whatever the engine says of it.
+    const byHand = groupsOf([{ ...app('Paint', { status: 'failed', reason: 'update_by_hand', canRetry: true }), source: 'brew' }]);
+    expect(byHand[0].repeat).toBeFalsy();
+    expect(note('brew', 'update_by_hand')).toBe('Paint: Endstate could not update it. Update it in the app itself, or with Homebrew.');
+    const asks = [{ number: 1, certain: false, apps: ['a'] }, { number: 2, certain: false, apps: ['b'] }];
+    expect(askingLine({ asks }, false, true)).toBe('Homebrew usually asks for the password of this Mac 2 times');
+    expect(note('winget', 'needs_administrator')).toBe('Paint: Your account was not allowed to update it');
   });
 
   it('says that an update brought no new version only when somebody read the version', () => {

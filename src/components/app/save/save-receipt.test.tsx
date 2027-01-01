@@ -64,17 +64,21 @@ it('saved: says of the switch that the file stays as it is, and has no switch wh
 });
 
 const FOUND = 'The saved settings of Notes have an address with a login in one file, at Notes/feeds.ini. Keep the save private, or take the login out there and save again.';
-it.each<[string, Parameters<typeof answerOf>, RegExp]>([
-  ['found in one file', [[app('Notes')], [module('Notes', { warnings: [FOUND] })]], /have an address with a login in one file/],
-  ['found in some files', [[app('Notes')], [module('Notes', { warnings: [FOUND.replace('an address with a login in one file, at', 'addresses with a login in 3 files, the first at')] })]], /addresses with a login in 3 files/],
-  ['not looked for', [[app('Notes')], [module('Notes')], { warnings: [{ code: 'earlier_settings_unchecked', message: 'The saved settings have an address with a login in one file for Home Manager.' }] }], /Look at them before you give the save to anyone/],
-  ['kept from before', [[app('Notes')], [module('Notes')], { warnings: [{ code: 'earlier_settings_kept', message: 'The save keeps earlier settings.', moduleId: 'apps.notes' }] }], /because they can hold a login/],
-])('shows a login in the file without a press: %s', (_, of, says) => {
-  show(save(...of));
-  expect(within(screen.getByRole('region', { name: 'Logins in this file' })).getByText(says)).toBeVisible();
+const HOME = 'The saved settings have an address with a login in one file for Home Manager.';
+it.each<[string, Parameters<typeof answerOf>, string]>([
+  ['found in the settings of an app', [[app('Notes')], [module('Notes', { warnings: [FOUND] })]], 'NotesIts settings have an address with a login in it. You can leave them out and save againThe saved settings of Notes have an address with a login in one file, at Notes/feeds.ini. Keep the save private, or take the login out there and save againLeave them out'],
+  ['found in files of no app', [[app('Notes')], [module('Notes')], { warnings: [{ code: 'earlier_settings_unchecked', message: HOME }] }], `example.zip${HOME} Look at them before you give the save to anyoneShow them`],
+  ['not looked for', [[app('Notes')], [module('Notes')], { warnings: [{ code: 'earlier_settings_unchecked', message: 'Endstate could not read them.', moduleId: 'apps.notes' }] }], 'NotesEndstate could not check its settings for logins. Look at them firstEndstate could not read themShow them'],
+  ['kept from before', [[app('Notes')], [module('Notes')], { warnings: [{ code: 'earlier_settings_kept', message: 'The save keeps earlier settings.', moduleId: 'apps.notes' }] }], 'NotesIt still has earlier settings of Notes, and they can hold a loginThe save keeps earlier settingsSave again'],
+])('saved-login: shows a login in the file without a press, and what to do: %s', (_, of, says) => {
+  renderWithProviders(<SaveReceipt fileName="example.zip" known={save(...of)} onLookAgain={vi.fn()} onLeaveOut={vi.fn()} onShowFile={vi.fn()} backup={null} onSaveAnother={vi.fn()} onDone={vi.fn()} />);
+  const box = screen.getByRole('region', { name: 'Logins in this file' });
+  expect(within(box).getByRole('heading')).toHaveTextContent('Look at this before you give the file to anyone');
+  expect(within(box).getByRole('listitem').textContent).toContain(says);
+  expect(within(box).queryByText('Technical details')).toBeNull();
 });
 
 it('says on the page that settings of an app stay on this computer', () => {
   show(save([app('Notes'), app('Mail')], [module('Notes'), module('Mail', lost('withheld'))]));
-  expect(screen.getByTestId('save-never-in')).toHaveTextContent('app licences, and settings of 1 app that stay on this computer What else?');
+  expect(screen.getByTestId('save-never-in')).toHaveTextContent('browser passwords, app licences, and settings of 1 app that stay on this computer What else?');
 });

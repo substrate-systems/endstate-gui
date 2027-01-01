@@ -62,6 +62,7 @@ export interface SetupStartProps {
   cloudSaves?: CloudSaves;
   onOpenCloud?: () => void;
   onOpenCloudSave?: (backupId: string) => void;
+  onAboutCloud?: (save: BackupListItem, button: HTMLElement) => void;
 }
 
 /** An engine may leave the number of apps out. */
@@ -137,10 +138,11 @@ export function SetupStart(props: SetupStartProps) {
   const items = cloudSaves?.state === 'known' ? cloudSaves.items : [];
   const cloud: SetupPlace = {
     id: 'cloud', icon: Cloud, title: service,
-    note: signedIn ? 'Signed in' : 'Not signed in',
+    note: signedIn ? 'Signed in as you' : 'Not signed in',
     saves: signedIn && onOpenCloudSave ? items.map((item) => ({
       key: item.id, name: plainName(item.name) || item.id, detail: isCount(item.profile?.appCount) ? `${appCount(item.profile.appCount)}, saved ${day(item.updatedAt, now)}` : `Saved ${day(item.updatedAt, now)}`,
       onOpen: blocked || props.fetching ? undefined : () => onOpenCloudSave(item.id),
+      onAbout: props.onAboutCloud && ((button) => props.onAboutCloud!(item, button)),
     })) : [],
     looking: signedIn && cloudSaves?.state === 'looking',
     empty: !signedIn ? 'Sign in to see your saves' : cloudSaves?.state === 'unreachable' ? 'Endstate can’t reach it now' : 'Nothing here yet',

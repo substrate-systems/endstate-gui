@@ -711,7 +711,7 @@ describe('SetupFlow — a run that was undone', () => {
     expect(screen.getByText('Home Manager configuration')).toBeVisible();
 
     await pressUndo();
-    const confirm = await screen.findByRole('button', { name: 'Undo 1 app' });
+    const confirm = await screen.findByRole('button', { name: 'Undo this setup' });
     expect(screen.queryAllByText('This undo does not bring back what Home Manager replaced')).toHaveLength(activated ? 1 : 0);
     await userEvent.click(confirm);
 
@@ -806,7 +806,7 @@ describe('SetupFlow — a run that was undone', () => {
     await closeDialog();
 
     await pressUndo();
-    expect(await screen.findByText('Undo the settings?')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Undo the settings from “Editor setup”?' })).toBeInTheDocument();
     expect(screen.queryAllByText('This undo does not bring back what Home Manager replaced')).toHaveLength(activated ? 1 : 0);
   });
 

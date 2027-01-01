@@ -484,6 +484,14 @@ describe('the next run', () => {
   });
 });
 
+describe('a run without an answer', () => {
+  it('keeps from the last event of an app that it needs a check', () => {
+    const offered = parseInstallUpdates(answerOf([rowOf('Example.Paint', { status: 'updated' })]).data, false).apps;
+    const last = { version: 1, runId: 'example', timestamp: '2031-05-04T09:00:00Z', event: 'item', id: 'Example.Paint', driver: 'winget', status: 'skipped', reason: 'cancelled_by_user', checkApp: true } as unknown as StreamingEvent;
+    expect(resultsOf(follow({ apps: offered, said: {} }, last))).toMatchObject([{ status: 'skipped', reason: 'cancelled_by_user', checkApp: true }]);
+  });
+});
+
 describe('the place of a run in the examples of the engine', () => {
   const runs = stepsOf('install-updates').filter((sample) => sample.answer.success && !sample.args.includes('--dry-run') && sample.events.length > 0);
   const start = (sample: (typeof runs)[number]): RunProgress => ({ apps: parseInstallUpdates(sample.answer.data, false).apps, said: {} });

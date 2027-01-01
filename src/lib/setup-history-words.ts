@@ -4,7 +4,7 @@ import { UNDO_LABEL } from './undo-copy';
 import { formatCount } from './pluralize';
 import { when } from './save-words';
 import type { ScheduleNotice } from './schedule-notices';
-import { changedNothing, undoneNote, type SetupDone, type TakesBack } from './setups-done';
+import { canOpenAgain, changedNothing, undoneNote, type SetupDone, type TakesBack } from './setups-done';
 import { isBundlePath } from './profile-extensions';
 import { briefName, inBrief, plainName, saveNameIn } from './setup-text';
 import { sourceName } from './source-names';
@@ -25,7 +25,7 @@ export function setupNote(setup: SetupDone, now: Date): string {
   const { at, installed, settingsOf, restored } = setup;
   const much = installed > 0 ? formatCount(installed, 'app') : settingsOf.length > 0 ? `settings of ${formatCount(settingsOf.length, 'app')}` : restored ? 'settings' : 'nothing new';
   const gone = undoneNote(setup);
-  return [when(at, now), much, gone ?? (setup.unfinished && 'not finished')].filter(Boolean).join(', ');
+  return [when(at, now), much, !gone && setup.unfinished && 'not finished'].filter(Boolean).join(', ') + (gone ? `. ${gone[0].toUpperCase()}${gone.slice(1)}` : '');
 }
 
 /** The line of the start page for a setup whose end nobody saw. */
@@ -37,12 +37,23 @@ export function cutOffNotice(setup: SetupDone, canSee: boolean): ScheduleNotice 
 /** What the undo of this setup leaves, or why there is none. */
 export function setupStays(setup: SetupDone, back: TakesBack, onWindows: boolean): string | null {
   const { installed, restored, undone, runId } = setup;
+  const canLook = `“${UNDO_LABEL}”, on the page with your saves, shows what can go back`;
+  if (canOpenAgain(setup)) {
+    // Without their switch, no settings came. On Windows nothing else can go back.
+    const isOnlyApps = restored === false && (onWindows || !!runId);
+    return [
+      !back && isOnlyApps && onWindows && 'There is no undo for this',
+      `${setup.saveIsThere ? 'Open the save again' : 'Choose the save'} to bring the rest`, 'What is here is left alone',
+      restored !== false && 'Some settings may have come back already',
+      !back && !isOnlyApps && canLook,
+    ].filter(Boolean).join('. ');
+  }
   const stay = onWindows && installed > 0 ? 'The apps stay, and you can remove them in the Windows settings' : null;
   if (back) return back === 'settings' ? stay : null;
   if (undone) return stay;
   if (changedNothing(setup)) return 'Nothing was installed, so there is nothing to undo';
   // Without the name of the run, or in a file of an older Endstate, this screen does not know what can go back.
-  if (!runId || restored === undefined) return `“${UNDO_LABEL}”, on the page with your saves, shows what can go back`;
+  if (!runId || restored === undefined) return canLook;
   return stay && `There is no undo for this. ${stay}.`;
 }
 

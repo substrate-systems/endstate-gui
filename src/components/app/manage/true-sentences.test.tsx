@@ -42,7 +42,7 @@ const FIRST = Number(process.env.FIRST_WALK ?? 2000);
 /** What the screens can say beside the table. None of it speaks of a save, a restart or a number. */
 const OTHER = [
   /^(Checking for updates|Checking again|You can already click any app|You see what Endstate found at .*|Your apps|Your apps are here|No updates found so far)$/,
-  /^(Show all|See them|Save them|Save them all|Keep them all|Check again|Pick several|Pick all|Cancel|Done|Back to your apps|Only the one that doesn’t ask|Update the other app|Stop|Stop after this app|Show \d more for you|Update|Try (again|both again|all \d+ again|\d+ apps? again)|Ask again|Update them now)$/,
+  /^(Show all|See them|Save them|Save them all|Keep them all|Check again|Pick several|Pick all|Cancel|Done|Back to your apps|Only the other one|Update the other app|Stop|Stop after this app|Show \d more for you|Update|Try (again|both again|all \d+ again|\d+ apps? again)|Ask again|Update them now)$/,
   /^(Click an app to see why|Click the apps to update|Pick some apps|They come straight from their makers|It comes straight from its maker)$/,
   /^(You asked to keep it that way|You left it out|You update this app by hand|Not on this computer|Winget|Its own installer|Checking|From its maker|you update by hand|Endstate looks at this app again)$/i,
   /^(Endstate couldn't read the new version|Not checked|Not checked: .*|Updates were not checked(: .*)?|Not checked for updates(: .*)?|Winget did not answer in two minutes)$/i,

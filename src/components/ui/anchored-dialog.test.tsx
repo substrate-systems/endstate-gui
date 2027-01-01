@@ -42,6 +42,23 @@ describe('a list above a control in the middle', () => {
   });
 });
 
+describe('a dialog of a control in a box', () => {
+  const boxOf = (right: number) => {
+    const box = document.createElement('div');
+    box.setAttribute('data-beside', '');
+    const button = box.appendChild(document.createElement('button'));
+    box.getBoundingClientRect = () => ({ left: 20, right, top: 80, bottom: 300 }) as DOMRect;
+    button.getBoundingClientRect = () => ({ left: 100, right: 160, top: 100, bottom: 130 }) as DOMRect;
+    return button;
+  };
+
+  it.each([[300, '312px'], [window.innerWidth - 10, '172px']])('stands beside the whole box while there is room, else beside the control (box ends at %i)', (right, left) => {
+    const button = boxOf(right);
+    render(<AnchoredDialog open onClose={() => {}} anchor={() => button}><DialogTitle>Notes</DialogTitle><DialogDescription>A save</DialogDescription></AnchoredDialog>);
+    expect(screen.getByRole('dialog').style.left).toBe(left);
+  });
+});
+
 describe('the focus of a dialog that opens', () => {
   it('is on the close button, so a second press changes nothing', async () => {
     const [onClose, onChange] = [vi.fn(), vi.fn()];

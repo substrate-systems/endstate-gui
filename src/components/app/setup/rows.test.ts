@@ -28,9 +28,9 @@ describe('the groups of a setup', () => {
     expect(trayOrder(rows).map(({ key }) => key)).toEqual(['a', 'b', 'c', 'd']);
   });
 
-  it('setup-stopped: count what came before what still waits, and setup-restart: mark what waits for a restart with an empty square', () => {
+  it('setup-stopped: count what came before what still waits, and setup-restart: mark what waits for a restart with an arrow in a circle', () => {
     expect(legendOf([...many(3, 'ready'), ...many(2, 'installed'), ...many(1, 'restart')]).map(({ count, label, mark }) => [`${count} ${label}`, mark])).toEqual([
-      ['2 installed', 'done'], ['3 ready', 'solid'], ['1 needs a restart', 'ring'],
+      ['2 installed', 'done'], ['3 ready', 'solid'], ['1 needs a restart', 'restart'],
     ]);
   });
 

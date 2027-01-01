@@ -5,6 +5,7 @@ import { BackendSetupNotice, oneTimePart } from '@/components/app/backend-setup-
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import { ConfigModuleSelector } from '@/components/app/overview/components/config-module-selector';
 import { administratorNews } from '@/lib/administrator-step';
+import { SYSTEM_NAMES } from '@/lib/host-os';
 import type { SetupChoices } from '@/lib/setup-choices';
 import type { OwnPart, SetupScreen } from '@/lib/setup-look';
 import { entriesOf } from '@/lib/join-apps';
@@ -426,16 +427,14 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
   const oneTime = canSetUp && !isOpenQuestion ? oneTimePart(backendSetup, shownWaiting) : null;
   const asksAboutSetup = backendSetup.state !== 'none' && wantsSetup && !canSetUp;
   const isAllHere = !failed && !other && rows.length > 0 && rows.every(({ group }) => group === 'here');
-  // The line says how many bring their settings, or could. Settings of the computer itself are no app.
-  // It is about the same settings as their box, so those that wait for the one-time setup are not in it.
-  const others = screen.settings.filter((row) => !held.includes(row));
-  const [come, can] = [appsWith(chosen), choices.restores ? 0 : appsWith((others.length > 0 ? others : screen.settings).filter(({ works }) => works))];
+  // The line says how many bring their settings. Settings of the computer itself are no app. While they are off, their box says how many could.
+  const come = appsWith(chosen);
   return (
     <SetupBoard
       rows={rows}
       sub={busy ? waitsFor ?? 'Endstate looks at this computer again'
         : isAllHere ? `This computer has ${rows.length === 1 ? 'the app' : `all ${appCount(rows.length)}`} from ${saveName}`
-          : `From ${from}${come > 0 ? `. ${come} ${come === 1 ? 'brings its' : 'bring their'} settings` : can > 0 && rows.some(({ action }) => action.mapping) ? `. ${can} can bring ${can === 1 ? 'its' : 'their'} settings` : ''}`}
+          : `From ${from}${come > 0 ? `. ${come} ${come === 1 ? 'brings its' : 'bring their'} settings` : ''}`}
       system={system}
       other={other}
       looks={looks}
@@ -453,6 +452,7 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
       onChoices={props.onChoices}
       onDone={props.onDone}
       onSelectAll={props.onSelectAll}
+      asksPassword={system === SYSTEM_NAMES.darwin && rows.some((row) => isInRun(row) && row.action.driver === 'brew')}
       crowded={asksAboutSetup || isOpenQuestion || !!oneTime || !!news}
       again={canCheck ? { onPress: onLookAgain, instead: failed, isExtra: !canAnswerMore } : undefined}
       onStart={blocked || failed ? undefined : () => onStart(!asksForSetup ? undefined : isOpenQuestion ? 'decline' : 'consent')}

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { looks } from '../../../test/fake-look';
 import { openAbout } from '../../../test/setup-flow';
-import { renderWithProviders, screen } from '../../../test/test-utils';
+import { renderWithProviders, screen, userEvent, within } from '../../../test/test-utils';
 import { SetupFlow } from './setup-flow';
 import type { BackupListItem } from '../../../types';
 import type { DiscoveredProfile } from '../../../file-discovery';
@@ -59,6 +59,17 @@ function makeIndexKeyedByName(names: string[]): Map<string, BackupListItem> {
   }
   return m;
 }
+
+it('setup-from-save: says what an online save is, and its card is the place to delete it', async () => {
+  const onDeleteCloudSave = vi.fn();
+  const item: BackupListItem = { id: 'b-1', name: 'studio', versionCount: 1, totalSize: 1024, updatedAt: new Date(2026, 4, 10, 20, 15).toISOString(), profile: { appCount: 12 } as BackupListItem['profile'] };
+  renderWithProviders(<SetupFlow {...baseProps} profiles={[]} hostedBackupSupported hostedBackupSignedIn hostedBackupProviderKind="endstate-cloud" cloudSaves={{ state: 'known', items: [item] }} onOpenHostedBackup={vi.fn()} onGetCloudSave={vi.fn()} onDeleteCloudSave={onDeleteCloudSave} />);
+  const card = await openAbout('b-1');
+  expect(card).toHaveTextContent(/studioSaved 10 May.*, 20:15/);
+  expect(card).toHaveTextContent('In it12 appsWhereEndstate Cloud');
+  await userEvent.click(within(card).getByRole('button', { name: 'Delete it' }));
+  expect(onDeleteCloudSave).toHaveBeenCalledWith('b-1', 'studio');
+});
 
 describe('SetupFlow — cloud-backed badge', () => {
   it('renders the cloud badge only on profile cards that match the index', () => {

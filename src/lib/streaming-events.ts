@@ -127,6 +127,8 @@ export interface ItemEvent extends BaseStreamingEvent {
   rebootRequired?: boolean;
   /** With any other status: a new version is there all the same. */
   newVersionPresent?: boolean;
+  /** The update had begun to change the app and did not end well. */
+  checkApp?: boolean;
 }
 
 /**

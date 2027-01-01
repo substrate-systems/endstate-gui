@@ -216,6 +216,19 @@ describe('the words', () => {
     expect(setupStays(setup(), 'run', false)).toBeNull();
   });
 
+  it('deny the undo of a cut-off setup only when it brought no settings, and else name the way to it', () => {
+    const cutOff = (over: Partial<SetupDone>) => setup({ unfinished: true, saveIsThere: true, ...over });
+    const WAY = '“Undo changes”, on the page with your saves, shows what can go back';
+    const REST = 'Open the save again to bring the rest. What is here is left alone';
+    expect(setupStays(cutOff({ restored: false }), null, true)).toBe(`There is no undo for this. ${REST}`);
+    for (const restored of [undefined, true]) {
+      for (const onWindows of [true, false]) expect(setupStays(cutOff({ restored }), null, onWindows)).toBe(`${REST}. Some settings may have come back already. ${WAY}`);
+    }
+    // Without a name of the run, no button of this page can take the apps away.
+    expect(setupStays(cutOff({ restored: false, runId: undefined }), null, false)).toBe(`${REST}. ${WAY}`);
+    expect(setupStays(cutOff({}), 'run', false)).not.toContain('undo');
+  });
+
   it('have one line for each app', () => {
     expect(setupSteps(setup({ settingsOf: ['Maple Chat', 'Fern'] }))).toEqual([{ name: 'Fern', note: 'Settings put in place' }, { name: 'Maple Chat', ref: undefined, note: 'Installed, with its settings' }]);
   });

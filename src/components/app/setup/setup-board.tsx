@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { MacPassword } from '../board/mac-password';
 import { GoButton, LowButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column, useRoom } from '../board/room';
 import { askingRows, countRows, headingOf, isInRun, isLookedFor, isOpen, startLabelOf, uncheckedText, type OtherWork, type SetupRow } from './rows';
@@ -57,6 +58,8 @@ export interface SetupBoardProps {
   onStart?: () => void;
   /** This run also does the one-time setup of a package manager. */
   setsUp?: boolean;
+  /** Homebrew brings an app of this run, and can ask for the password of the Mac. */
+  asksPassword?: boolean;
   /** Leaves the setup when there is nothing to do and nothing to choose. */
   onDone?: () => void;
   /** Another look can answer more. `instead`: no run can start before it. `isExtra`: it only finds what the person installed since, so it is never the way on. */
@@ -80,7 +83,7 @@ function WorkHeading({ work, isLow }: { work: BoardWork; isLow: boolean }) {
 
 /** Everything that a setup does here, before it does anything. */
 export function SetupBoard(props: SetupBoardProps) {
-  const { work, rows, sub, system, other, parts, looks = [], obstacle, busy = false, children, crowded, onTick, onChoose, onOpenLink, bringOf, onWalk, onChoices, onRestart, onStart, setsUp = false, onDone, onSelectAll, again } = props;
+  const { work, rows, sub, system, other, parts, looks = [], obstacle, busy = false, children, crowded, onTick, onChoose, onOpenLink, bringOf, onWalk, onChoices, onRestart, onStart, setsUp = false, onDone, onSelectAll, again, asksPassword } = props;
   const apps = useAppsView(rows, props.onTopic);
   const [hasSteps, setHasSteps] = useState(false);
   const isAtWork = !!work;
@@ -127,6 +130,7 @@ export function SetupBoard(props: SetupBoardProps) {
       <AppsHeading apps={apps} rows={rows} sub={(!busy && uncheckedText(rows)) || sub} system={system} step="ready" crowded={crowded} onTurnOn={onTick && whenIdle((some: SetupRow[]) => onTick(some, true))}>{headingOf(rows, other, !!obstacle)}</AppsHeading>
       <SetupApps rows={rows} apps={apps} label="In this setup" busy={busy} onTick={whenIdle(onTick)} onChoose={whenIdle(onChoose)} onOpenLink={onOpenLink} onCheckAgain={onCheckAgain} bringOf={bringOf} />
       {looks.length > 0 && <LeftForYou title="Left for you after the setup" rows={lookRows(looks)} onOpen={(key) => apps.set({ open: { key, at: 'left' } })} />}
+      {asksPassword && <MacPassword says="It is the password you log in with, and Endstate does not see it. You can skip an app" />}
       <SetupParts parts={busy ? parts.map((part) => ({ ...part, busy })) : parts} />
       <StepButtons
         // One row of buttons in a small window, so that the line of the settings stays in sight above them.

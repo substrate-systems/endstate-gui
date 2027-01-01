@@ -7,6 +7,7 @@ import { formatCount } from '@/lib/pluralize';
 import type { RunApp } from '@/lib/update-answer';
 import { rowsForYou, runningLine, type PlanQuestion, type RunGroup } from '@/lib/update-words';
 import { leftIn, type RunProgress } from '@/lib/use-update-run';
+import { MacPassword } from '../board/mac-password';
 import { LeftForYou, MoreForYou, ROWS_IN_SIGHT, type LeftThing } from '../board/left-for-you';
 import { Lifted } from '../board/lifted';
 import { GoButton, Legend, LowButton, SideButton, StepButtons, WorkingButton, type LegendEntry } from '../board/parts';
@@ -25,14 +26,14 @@ function Counts({ entries }: { entries: Array<Omit<LegendEntry, 'fixed'>> }) {
   return <Legend keep label="How many" entries={entries.filter((entry) => entry.count! > 0).map((entry) => ({ ...entry, fixed: true }))} chosen={null} onChoose={() => {}} />;
 }
 
-export function RunCounts({ states, stage, windows }: { states: ReadonlyMap<string, RunState>; stage: 'question' | 'running' | 'ended'; windows: boolean }) {
+export function RunCounts({ states, stage }: { states: ReadonlyMap<string, RunState>; stage: 'question' | 'running' | 'ended' }) {
   const of = (...some: RunState[]) => count(states, ...some);
   if (stage === 'question') {
     const [asks, free] = [of('asks'), of('free')];
-    // Where nothing asks, the title has the number already.
-    return <Counts entries={asks === 0 ? [] : [
-      { id: 'asks', count: asks, label: `${asks === 1 ? 'asks' : 'ask'} ${windows ? 'in Windows' : 'for your yes'}`, mark: 'done' },
-      { id: 'free', count: free, label: free === 1 ? 'doesn’t ask' : 'don’t ask', mark: 'solid' },
+    // Where nothing asks, the title has the number already. The rows below keep their distance to the apps.
+    return asks === 0 ? <span aria-hidden="true" className="block h-1.5" /> : <Counts entries={[
+      { id: 'asks', count: asks, label: `usually ${asks === 1 ? 'asks' : 'ask'}`, mark: 'done' },
+      { id: 'free', count: free, label: `usually ${free === 1 ? 'doesn’t' : 'don’t'}`, mark: 'solid' },
     ]} />;
   }
   return <Counts entries={[
@@ -66,7 +67,7 @@ interface QuestionProps {
 }
 
 /** What the person has to know before the update, and the way to start it. */
-export function BeforeUpdate({ question: { asks, free, rows: all }, rowOf, working, onStart, onLookAgain, onCancel }: QuestionProps) {
+export function BeforeUpdate({ question: { asks, free, isPassword, rows: all }, rowOf, working, onStart, onLookAgain, onCancel }: QuestionProps) {
   const { rows, more } = useRows(all.map(({ app, says, stays, again }): LeftThing => ({
     key: app.key, name: app.name, picture: pictureOf(app, rowOf), says, warns: stays, mustRead: true,
     act: again && <WorkingButton working={working} aria-label={`Look again: ${app.name}`} onClick={onLookAgain}>Look again</WorkingButton>,
@@ -74,12 +75,12 @@ export function BeforeUpdate({ question: { asks, free, rows: all }, rowOf, worki
   const updates = asks.length + free.length;
   return (
     <>
-      <LeftForYou title="Before the update" isBare things={rows} />
+      <LeftForYou title="Before the update" isBare things={rows} lead={isPassword && <MacPassword isBare title="The password you log in to this Mac with" says="Endstate does not see it. No answer in ten minutes counts as a no" />} />
       <StepButtons low={<>{more}{updates > 0 && <LowButton onClick={onCancel}>Cancel</LowButton>}</>}>
         {updates > 0
           ? <GoButton disabled={working} onClick={() => onStart()}>Update {formatCount(updates, 'app')}</GoButton>
           : <GoButton onClick={onCancel}>Back to your apps</GoButton>}
-        {asks.length > 0 && free.length > 0 && <SideButton disabled={working} onClick={() => onStart(free)}>{free.length === 1 ? 'Only the one that doesn’t ask' : `Only the ${free.length} that don’t ask`}</SideButton>}
+        {asks.length > 0 && free.length > 0 && <SideButton disabled={working} onClick={() => onStart(free)}>Only the other {free.length === 1 ? 'one' : free.length}</SideButton>}
       </StepButtons>
     </>
   );

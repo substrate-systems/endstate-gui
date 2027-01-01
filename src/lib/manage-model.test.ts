@@ -391,7 +391,7 @@ describe('what nobody looks at', () => {
   it('names a source that nobody asks in the group of its apps, and counts the system packages', () => {
     const answer = scan([app('Example.A', { source: 'dnf' })], { sources: [{ source: 'dnf', status: 'succeeded' }], systemPackages: 12 });
     const look = found({ sources: [{ source: 'dnf', status: 'not_checked' }] });
-    expect(heading(answer, look, { filter: 'unchecked' }).sub).toBe('1 app not checked for updates. Endstate does not look for updates from dnf');
+    expect(heading(answer, look, { filter: 'unchecked' }).sub).toBe('It comes from dnf. Endstate does not look for updates there');
     expect(notLookedAtLine(know(answer, look))).toBe('12 other packages of your system are not checked.');
   });
 

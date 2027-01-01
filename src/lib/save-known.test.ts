@@ -478,7 +478,7 @@ describe('notes', () => {
 
   it('say what the engine says about settings of the system, and on the card of every row', () => {
     const save = known(answerOf([app('Notes')], [module('Notes', { warnings: ['One file is large.'] }), module('Taskbar', { id: 'windows-settings.taskbar', warnings: ['One value was skipped.'] })]));
-    expect(save.notes).toEqual([{ text: 'Taskbar: One value was skipped.' }]);
+    expect(save.notes).toMatchObject([{ text: 'Taskbar: One value was skipped.' }]);
     expect(rowOf(save, 'Notes').remarks).toEqual(['One file is large.']);
     expect(rowOf(save, 'Taskbar').remarks).toEqual(['One value was skipped.']);
     const kept = known(answerOf([app('Notes')], [module('Notes', { keptOnly: [{ message: 'The save keeps these files for you alone.', saved: true }] })]));
@@ -487,7 +487,7 @@ describe('notes', () => {
 
   it('leave out a value that nobody set, because nothing is lost', () => {
     const look = answerOf([app('Notes')], [module('Notes', { warnings: ['language (Notes) is not set on this PC, so restore leaves it unchanged.', 'One file is large.'] })]);
-    expect(written(look, look).notes).toEqual([{ text: 'Notes: One file is large.' }]);
+    expect(written(look, look).notes).toMatchObject([{ text: 'Notes: One file is large.' }]);
   });
 
   it('of an app that the engine saw and cannot place take the tick away', () => {

@@ -31,6 +31,16 @@ describe('the setup before a run', () => {
     expect(within(screen.getByRole('group', { name: 'Apps' })).getAllByRole('button')).toHaveLength(SETUP_ROWS.length);
   });
 
+  it('setup-mac: says who asks for the password before an app of Homebrew comes, and only then', () => {
+    const title = 'Homebrew may ask for the password of this Mac';
+    const first = board({ asksPassword: true });
+    expect(screen.getByText(title)).toBeVisible();
+    expect(screen.getByText('It is the password you log in with, and Endstate does not see it. You can skip an app')).toBeVisible();
+    first.unmount();
+    board();
+    expect(screen.queryByText(title)).toBeNull();
+  });
+
   it('leads to what comes first when nothing is ready, with no button that cannot be pressed', async () => {
     const at = (group: string) => SETUP_ROWS.filter((row) => row.group === group);
     const onWalk = vi.fn();

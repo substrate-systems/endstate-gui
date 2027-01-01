@@ -37,7 +37,7 @@ const groupsOf = (topic: Topic, rows: SetupRow[], system: string): SetupListGrou
   if (topic !== 'behind' && topic !== 'absent') return [{ id: topic, title: '', rows: all }];
   return [
     { id: 'unmade', title: `Nobody makes these for ${system}`, rows: all.filter((row) => row.unmade) },
-    { id: 'no-match', title: 'No match', rows: all.filter((row) => !row.unmade && !row.needless) },
+    { id: 'no-match', title: 'No match', rows: all.filter((row) => !row.unmade && !row.needless).map((row) => (row.note || row.word ? row : { ...row, note: `Endstate found nothing for it on ${system}` })) },
     { id: 'needless', title: `${system} doesn’t need these`, rows: all.filter((row) => row.needless) },
   ].filter((group) => group.rows.length > 0);
 };

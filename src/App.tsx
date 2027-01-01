@@ -84,7 +84,8 @@ import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artif
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
 import { loadRunSummaries, runCountLabel, runKindLabel, createRunBundle, generateRunId, writeSummary, writeLog, generateDiagnosticsText, writeDiagnostics, RunSummaryKeeper, type SavedRuns } from './lib/run-artifacts';
 import { FactLine } from './components/app/board/fact-line';
-import { SideButton } from './components/app/board/parts';
+import { GoButton, SideButton } from './components/app/board/parts';
+import { Question } from './components/app/board/question';
 import { AppShell } from './components/layout/app-shell';
 import { CommandPalette } from './components/layout/command-palette';
 import { PageHeader } from './components/app/page-header';
@@ -105,7 +106,8 @@ import { UpdatePrompt } from './components/UpdatePrompt';
 import { useOwnUpdate } from './lib/own-update';
 import { LeaveGuard } from './components/leave-guard';
 import { isPageHeld } from './lib/page-hold';
-import { unsavedRecoveryKeys } from './components/app/auth/auth-errors';
+import { RecoveryKeyDialog } from './components/app/auth/recovery-key-dialog';
+import { filesWithKey } from './components/app/auth/key-file';
 import { AuthPane } from './components/app/auth/auth-pane';
 import {
   INITIAL_AUTH_SESSION_TRUTH,
@@ -157,14 +159,14 @@ import {
   PROFILE_DIALOG_EXTENSIONS,
   isBundlePath,
 } from './lib/profile-extensions';
-import { backupStatus, backupList, backupPull, backupPush, backupLogout, BackupCommandError } from './lib/backup-bridge';
+import { backupDelete, backupStatus, backupList, backupPull, backupPush, backupLogout, BackupCommandError } from './lib/backup-bridge';
 import { friendlyBackupError } from './lib/backup-errors';
 import { cloudSaveFolder, isBelow, leftOutText } from './lib/cloud-save';
 import { useBackupNameIndex } from './components/app/backup/use-backup-name-index';
 import { profileKeyFor } from './lib/profile-key';
 import { cutOffNotice } from './lib/setup-history-words';
 import { isSetupSeen, noteSetupSeen } from './lib/cut-off';
-import { noteUndone, readCutOff, readSetups, setupRecord, SetupHistoryContext, withApps, type SetupDone, type SetupHistory } from './lib/setups-done';
+import { canOpenAgain, noteUndone, readCutOff, readSetups, setupRecord, SetupHistoryContext, withApps, type SetupDone, type SetupHistory } from './lib/setups-done';
 import type { SetupUndo } from './lib/undo-result';
 import { joinAppActions, joinAppEvents, rowFinder, warningsApart } from './lib/join-apps';
 import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, pruneProfileBackupIds } from './lib/cloud-hosting';
@@ -420,6 +422,25 @@ function AppContent() {
   // 'sign-up' just before routing.
   const [authInitialTab, setAuthInitialTab] = useState<'sign-in' | 'sign-up' | 'recover'>('sign-in');
   const [authRecoveryPending, setAuthRecoveryPending] = useState(false);
+  /** Files that can hold a recovery key that nobody kept in two ways yet. */
+  const [keyFiles, setKeyFiles] = useState<readonly string[]>([]);
+  const noteKeyFile = useCallback((file: string) => setKeyFiles((files) => [...files.filter((one) => one !== file), file]), []);
+  /** Those that hold one now. The start page has a line for them, and the person can delete or change a file at any time. */
+  const [heldKeys, setHeldKeys] = useState<readonly string[]>([]);
+  const isAtStart = currentPage === 'landing';
+  useEffect(() => {
+    if (!isAtStart || keyFiles.length === 0) return setHeldKeys([]);
+    let latest = 0;
+    const look = async () => {
+      const mine = ++latest;
+      const held = await filesWithKey(keyFiles);
+      if (mine === latest) setHeldKeys(held);
+    };
+    void look();
+    window.addEventListener('focus', look);
+    return () => { latest = -1; window.removeEventListener('focus', look); };
+  }, [isAtStart, keyFiles]);
+  const [shownKeyFile, setShownKeyFile] = useState<string | null>(null);
   const retryClaimSessionCheck = async () => {
     setClaimSessionCheckBusy(true);
     try {
@@ -439,7 +460,7 @@ function AppContent() {
   };
   const claimOnboarding = useClaimOnboarding({
     signedIn: claimSessionSignedIn(authSessionTruth),
-    recoveryPending: authRecoveryPending,
+    recoveryPending: authRecoveryPending || shownKeyFile !== null,
     onOpenClaim: () => {
       setAuthInitialTab('sign-up');
       turnTo('auth');
@@ -691,6 +712,8 @@ function AppContent() {
   const [showDeleteProfileModal, setShowDeleteProfileModal] = useState(false);
   const [deleteProfilePath, setDeleteProfilePath] = useState('');
   const [deleteProfileName, setDeleteProfileName] = useState('');
+  /** The save to delete is this one online, and not a file. */
+  const [deleteCloudId, setDeleteCloudId] = useState<string | null>(null);
   
   
   // Saved runs for the Reports page; 'unreadable' when the Runs folder could not be read.
@@ -779,7 +802,9 @@ function AppContent() {
   runsFolderNow.current = runsFolder;
   const readDoneSetups = useCallback(async () => {
     await noting.current;
-    return readSetups(await runsFolderNow.current());
+    const setups = await readSetups(await runsFolderNow.current());
+    return Promise.all(setups.map(async (setup) => (canOpenAgain(setup)
+      ? { ...setup, saveIsThere: !!setup.profilePath && await invoke<boolean>('check_file_exists', { path: setup.profilePath }).catch(() => false) } : setup)));
   }, []);
   /** A setup whose end nobody saw, for the start page. */
   const [cutOffSetup, setCutOffSetup] = useState<SetupDone | null>(null);
@@ -805,7 +830,15 @@ function AppContent() {
       setCurrentPage('setup');
     },
     onSetUp: () => { setHistoryOpen(false); void handleNavigate('setup'); },
+    onOpenAgain: (setup) => {
+      if (blockProfileImportNavigation()) return;
+      setHistoryOpen(false);
+      profileImportDependencies.openSetup();
+      if (setup.saveIsThere) void openSaveAt(setup.profilePath!);
+    },
   };
+  /** The save that the history asked for. The setup opens it once. */
+  const [saveToOpen, setSaveToOpen] = useState<DiscoveredProfile | null>(null);
   const [openSetup, setOpenSetup] = useState<OpenWork | null>(null);
   const handleBack = () => {
     if (isPageHeld() || blockProfileImportNavigation()) return;
@@ -854,6 +887,13 @@ function AppContent() {
     }
     reportedDiscoveryIssueRef.current = issue ?? '';
     return discovery.profiles;
+  };
+
+  /** Opens the save in this file, wherever it lies. When it cannot be listed, the person chooses on the page that is open. */
+  const openSaveAt = async (path: string) => {
+    const found = profiles.find((profile) => profilePathKey(profile.path) === profilePathKey(path))
+      ?? findImportedProfile((await discoverProfiles(path.replace(/[\\/][^\\/]*$/, '')).catch(() => ({ profiles: [] }))).profiles, path);
+    if (found) setSaveToOpen(found);
   };
 
   const refreshProfiles = async (): Promise<DiscoveredProfile[]> => {
@@ -1389,6 +1429,21 @@ function AppContent() {
   };
 
 
+  /** Without the id of a save that is gone, a later copy makes a new one and does not go to the old one. */
+  const forgetCloudSave = (backupId: string) => updateSettings((current) => ({ profileBackupIds: pruneProfileBackupIds(current.profileBackupIds, backupId) }));
+  const handleDeleteCloudSave = async (backupId: string) => {
+    setShowDeleteProfileModal(false);
+    try {
+      await backupDelete(settings, { backupId });
+      forgetCloudSave(backupId);
+    } catch (err) {
+      const said = err instanceof BackupCommandError ? friendlyBackupError(err, { providerKind: backupProviderKind }).headline : backendErrorMessage(err);
+      showToast(`Couldn't delete ${quotedName(deleteProfileName)}: ${said}`, 'error', { id: 'profile-delete' });
+    }
+    // Also after a failure: the save can be gone all the same.
+    void cloudBackupIndex.refresh();
+  };
+
   const handleDeleteProfile = async () => {
     if (!deleteProfilePath) return;
     const name = deleteProfileName;
@@ -1438,13 +1493,7 @@ function AppContent() {
     const initializeApp = async () => {
       // Clean up any leftover transient capture files from previous sessions. This goes before everything that waits:
       // later, the file of a capture that the person has just made could be among them.
-      invoke<string[] | null>('cleanup_capture_cache').then((keys) => {
-        if (!keys?.length) return;
-        // All of them are in the one folder of captures.
-        const folder = keys[0].replace(/[\\/][^\\/]*$/, '');
-        const open = () => { openFolder(folder).catch(() => showToast(`Endstate could not open this folder: ${folder}`, 'error')); };
-        showToast(unsavedRecoveryKeys(keys), 'warning', { id: 'unsaved-recovery-key', stays: true, action: { label: 'Open the folder', onClick: open } });
-      }).catch(() => {
+      invoke<string[] | null>('cleanup_capture_cache').then((keys) => keys?.forEach(noteKeyFile)).catch(() => {
         // Ignore cleanup errors - best effort only
       });
 
@@ -3406,7 +3455,10 @@ function AppContent() {
               onSaysRefused={onSaysRefused}
               profileImportActive={isProfileImporting}
               onBrowse={isTauriRuntime() ? handleBrowseFiles : undefined}
+              onDeleteCloudSave={(backupId, name) => { setDeleteCloudId(backupId); setDeleteProfileName(name); setShowDeleteProfileModal(true); }}
+              onShowFile={isTauriRuntime() ? (path) => void openFolder(path.replace(/[\\/][^\\/]+$/, '')) : undefined}
               onDeleteProfile={(path: string, displayName: string) => {
+                setDeleteCloudId(null);
                 setDeleteProfilePath(path);
                 setDeleteProfileName(displayName);
                 setShowDeleteProfileModal(true);
@@ -3518,6 +3570,8 @@ function AppContent() {
                 .filter(({ summary }) => summary.mode === 'apply')
                 .map(({ summary: { stateRunId, profileName, timestamp } }) => ({ runId: stateRunId, profileName, timestamp }))}
               onUndoComplete={(result) => showToast(result.title, ['Back to how it was', 'The settings are back'].includes(result.title) ? 'success' : 'info')}
+              saveToOpen={saveToOpen}
+              onSaveOpened={() => setSaveToOpen(null)}
               pendingUndo={setupPendingUndo}
               onPendingUndoConsumed={() => setSetupPendingUndo(false)}
               onSetupUndone={noteSetupUndone}
@@ -3579,6 +3633,7 @@ function AppContent() {
       initialClaimMode={claimOnboarding.claimSetup !== null}
       initialClaimToken={claimOnboarding.claimSetup?.token ?? ''}
       onRecoveryPendingChange={setAuthRecoveryPending}
+      onKeyLeft={noteKeyFile}
       onAuthenticated={async (result) => {
         // Refresh hosted-backup status; on success, route to the
         // backup pane. The signed-up flow has already passed through
@@ -3691,9 +3746,14 @@ function AppContent() {
             cameFrom={cameFromManage ? 'manage' : null}
             notices={[
               ...(cutOffSetup && !isAtWork ? [cutOffNotice(cutOffSetup, !!openHistory)] : []),
+              ...(heldKeys.length > 0 ? [{
+                id: 'key' as const, tone: 'warn' as const, act: 'key' as const,
+                text: heldKeys.length === 1 ? 'Your recovery key is still in a file on this computer' : `${heldKeys.length} recovery keys are still in files on this computer`,
+              }] : []),
               ...scheduleNotices(scheduleStatusData, { managed: backupProviderKind === 'endstate-cloud', providerKind: backupProviderKind, canManage }),
             ]}
             onNoticeAct={(act) => {
+              if (act === 'key') return setShownKeyFile(heldKeys[0]);
               if (act !== 'history') return void handleNavigate(act === 'sign-in' ? 'auth' : act);
               if (cutOffSetup) noteSetupSeen(cutOffSetup.id);
               showHistory(true);
@@ -3743,14 +3803,7 @@ function AppContent() {
               initialStatus={backupStatusData}
               initialBackups={backupListData}
               renameSupported={renameSupported}
-              onBackupDeleted={(backupId) => {
-                // Drop the local id-mapping for a deleted backup so a later
-                // "Back up to cloud" creates a fresh one instead of pushing to
-                // a dead --backup-id.
-                updateSettings((current) => ({
-                  profileBackupIds: pruneProfileBackupIds(current.profileBackupIds, backupId),
-                }));
-              }}
+              onBackupDeleted={forgetCloudSave}
               onRestored={(writtenTo, backupId, isWhole) => void linkRestored(writtenTo, backupId, isWhole)}
               isReauthOpen={() => reauthOpenRef.current}
               onAuthLost={() => {
@@ -4418,26 +4471,10 @@ function AppContent() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Profile Confirmation Modal */}
-      <Dialog open={showDeleteProfileModal} onOpenChange={setShowDeleteProfileModal}>
-        <DialogContent data-testid="delete-profile-modal" role="alertdialog">
-          <DialogHeader>
-            <DialogTitle>Delete this save</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete <strong>{quotedName(deleteProfileName)}</strong>?
-              This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="secondary" onClick={() => setShowDeleteProfileModal(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={handleDeleteProfile}>
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Question open={showDeleteProfileModal} onClose={() => setShowDeleteProfileModal(false)} title={`Delete ${deleteProfileName}?`} text="You cannot get it back." className="tone-setup">
+        <GoButton onClick={() => setShowDeleteProfileModal(false)}>Keep it</GoButton>
+        <SideButton onClick={() => void (deleteCloudId ? handleDeleteCloudSave(deleteCloudId) : handleDeleteProfile())}>Delete it</SideButton>
+      </Question>
 
       {/* Log Viewer Modal */}
       <LogViewerModal
@@ -4533,6 +4570,17 @@ function AppContent() {
           }
         }}
       />
+      {shownKeyFile !== null && (
+        <RecoveryKeyDialog
+          key={shownKeyFile} open recoveryKeySavedTo={shownKeyFile}
+          onContinue={(isFileLeft) => {
+            // To the end, so that a file without a key does not hide the next one. This also looks at the files again.
+            noteKeyFile(shownKeyFile);
+            if (!isFileLeft) setHeldKeys((files) => files.filter((file) => file !== shownKeyFile));
+            setShownKeyFile(null);
+          }}
+        />
+      )}
       <LeaveGuard tone={currentPage === 'setup' ? 'tone-setup' : currentPage === 'manage' ? 'tone-manage' : 'tone-history'} />
     </HostOsContext.Provider>
   );

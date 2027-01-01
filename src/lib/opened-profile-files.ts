@@ -13,6 +13,9 @@
  *    hands the second process's `argv` to the first, which focuses its window
  *    and emits `endstate://opened-files`.
  *
+ * On a Mac no file comes on the command line. The system sends it in a message, and Rust
+ * parks it or emits it in the same way.
+ *
  * Both routes end in {@link beginProfileImport} — the same funnel the native
  * drag-drop handler uses — so an opened file and a dropped file are
  * indistinguishable from there on, including the busy-state refusal.

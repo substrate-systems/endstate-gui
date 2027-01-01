@@ -34,6 +34,10 @@ export interface SetupDone {
   settingsOf: string[];
   /** Nobody saw its end. */
   unfinished?: boolean;
+  /** The save that it was from. */
+  profilePath?: string;
+  /** Whether that file is still there. The app looks only for a setup whose end nobody saw. */
+  saveIsThere?: boolean;
   undone?: SetupUndo['undone'];
   undoneAs?: SetupUndo['as'];
   undoneLeft?: SetupUndo['left'];
@@ -77,8 +81,8 @@ export function setupRecord({ rows, events, resolutions = [], settings = [], mod
 /** A try changed nothing. A file of an older Endstate does not say so, but then the engine gave the run no name. */
 const wasReal = ({ mode, dryRun, stateRunId }: RunSummary) => mode === 'apply' && !(dryRun ?? !stateRunId);
 
-const setupOf = (id: string, { stateRunId, profileName, timestamp, counts, apps, restored, settingsOf = [], unfinished, undone, undoneAs, undoneLeft }: RunSummary): SetupDone =>
-  ({ id, runId: stateRunId, name: profileName, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, unfinished, undone, undoneAs, undoneLeft });
+const setupOf = (id: string, { stateRunId, profileName, profilePath, timestamp, counts, apps, restored, settingsOf = [], unfinished, undone, undoneAs, undoneLeft }: RunSummary): SetupDone =>
+  ({ id, runId: stateRunId, name: profileName, profilePath, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, unfinished, undone, undoneAs, undoneLeft });
 
 /** The newest first. It throws when the folder with the runs cannot be read. */
 export async function readSetups(profilesDirectory: string): Promise<SetupDone[]> {
@@ -157,6 +161,9 @@ export function takesBack(setup: SetupDone, canRemoveApps: boolean): TakesBack {
 /** It left the computer as it was, such as another try of a setup that was done already. */
 export const changedNothing = ({ apps, installed, restored, undone }: SetupDone) => !!apps && installed === 0 && !restored && !undone;
 
+/** The save can bring the rest of it. */
+export const canOpenAgain = ({ unfinished, undone, undoneAs }: SetupDone) => !!unfinished && !undone && !undoneAs;
+
 /** What went back of it, for the line below its title. */
 export function undoneNote(setup: SetupDone): string | null {
   const { undone, undoneAs } = setup;
@@ -175,6 +182,8 @@ export interface SetupHistory {
   /** Opens the undo of this one setup. */
   onUndo: (setup: SetupDone) => void;
   onSetUp: () => void;
+  /** Opens the save of this setup once more, or the page where the person chooses it when the file is not there. */
+  onOpenAgain: (setup: SetupDone) => void;
   /** The setup that the person came from, by its run. */
   runId?: string;
 }

@@ -112,7 +112,7 @@ describe('one click starts one run', () => {
       ? { success: true, envelope: { success: true, data: { dryRun: true, removedRefs: ['org.example.Editor'] } } }
       : never()) as never);
     await openResult({ onRollbackRun });
-    pressTwice(screen.getByRole('button', { name: 'Undo' }));
+    pressTwice(screen.getByRole('button', { name: 'Undo this setup' }));
     await screen.findByTestId('undo-apps');
     pressTwice(await screen.findByRole('button', { name: UNDO }));
     await waitFor(() => expect(onRollbackRun).toHaveBeenLastCalledWith('run-1', false));

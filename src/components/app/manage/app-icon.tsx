@@ -25,6 +25,9 @@ const NEEDS_YOU: ReadonlyArray<RunState | undefined> = ['left', 'stays', 'unclea
 const AMBER = 'shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_hsl(var(--warning))]';
 const TONE = 'shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_hsl(var(--phase-manage))]';
 
+/** The same as after a setup: the person has to do something. */
+const RESTART = 'bg-warning text-background';
+
 /** The marks of one answer come one after the other, see `tile-motion.tsx`. */
 const COMES = 'animate-mark motion-reduce:animate-none';
 
@@ -38,13 +41,13 @@ function Mark({ row, size, run }: { row: AppRow; size: number; run?: RunState })
   if (run === 'asks') return dot;
   if (run) {
     const Drawn = RUN_MARK[run];
-    return Drawn ? <span data-mark={run} className={cn(box, 'bg-manage-solid text-white')} style={style}><Drawn style={drawn} strokeWidth={3.2} /></span> : null;
+    return Drawn ? <span data-mark={run} className={cn(box, run === 'restart' ? RESTART : 'bg-manage-solid text-white')} style={style}><Drawn style={drawn} strokeWidth={3.2} /></span> : null;
   }
   switch (true) {
     case row.update.kind === 'available':
       return <span className={cn(box, 'bg-manage-solid text-white')} style={style}><ArrowUp style={drawn} strokeWidth={3.2} /></span>;
     case row.update.kind === 'restart':
-      return <span className={cn(box, 'bg-manage-solid text-white')} style={style}><RotateCw style={drawn} strokeWidth={3} /></span>;
+      return <span className={cn(box, RESTART)} style={style}><RotateCw style={drawn} strokeWidth={3} /></span>;
     case row.update.kind === 'cannot_start':
       return <span className={cn(box, 'border-2 border-manage bg-background text-manage')} style={style}><ArrowUp style={drawn} strokeWidth={3.2} /></span>;
     case hasChanged(row):
@@ -64,7 +67,7 @@ function Restart({ size }: { size: number }) {
   return (
     <span
       data-mark="restart"
-      className={cn(COMES, 'absolute flex items-center justify-center rounded-full bg-manage-solid text-white ring-2 ring-background')}
+      className={cn(COMES, 'absolute flex items-center justify-center rounded-full ring-2 ring-background', RESTART)}
       style={{ width: mark, height: mark, left: -mark * 0.25, bottom: -mark * 0.25 }}
     >
       <RotateCw style={{ width: mark * 0.68, height: mark * 0.68 }} strokeWidth={3} />

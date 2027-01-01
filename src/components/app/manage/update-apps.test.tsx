@@ -249,8 +249,8 @@ describe('the question before the run', () => {
     await heading('7 apps can be updated');
     await press('Update 7 apps');
     expect(await heading('Update 7 apps?')).toHaveFocus();
-    expect(line()).toHaveTextContent('Windows usually asks for your yes 2 times, once for each marked app');
-    expect(screen.getByText('ask in Windows', { exact: false })).toHaveTextContent('2 ask in Windows');
+    expect(line()).toHaveTextContent('Windows usually asks for your yes 2 times');
+    expect(screen.getByText('usually ask')).toHaveTextContent('2 usually ask');
     expect(enabled()).toHaveLength(7);
     expect(tile('Cedar Notes')).toHaveAccessibleName('Cedar Notes, can ask for your yes');
     expect(tile('Harbour Chat')).toHaveAccessibleName('Harbour Chat, can ask for your yes');
@@ -268,7 +268,7 @@ describe('the question before the run', () => {
     await heading('7 apps can be updated');
     await press('Update 7 apps');
     await heading('Update 7 apps?');
-    await press('Only the 5 that don’t ask');
+    await press('Only the other 5');
     await heading('Updating 5 apps');
     expect(tile('Cedar Notes')).toHaveAccessibleName('Cedar Notes');
   });
@@ -359,7 +359,7 @@ describe('the run', () => {
     expect(inSight().length).toBeGreaterThan(before.length);
   });
 
-  it('manage-updating, manage-windows-asks and manage-updating-list: says where it is, what the system asks, and what became of each app', async () => {
+  it('manage-updating and manage-updating-list: says where it is, what the system asks, and what became of each app', async () => {
     const { onRunning, onChecked } = open('questions', { slow: true });
     await heading('7 apps can be updated');
     await press('Update 7 apps');

@@ -35,6 +35,7 @@ vi.mock('@/lib/backup-bridge', async () => {
   };
 });
 
+const openFolderMock = vi.hoisted(() => vi.fn().mockResolvedValue({ ok: true }));
 vi.mock('@/lib/tauri-bridge', () => ({
   invoke: vi.fn((cmd: string) => {
     if (cmd === 'get_capture_cache_directory') {
@@ -43,6 +44,7 @@ vi.mock('@/lib/tauri-bridge', () => ({
     return Promise.resolve();
   }),
   isTauriRuntime: () => true,
+  openFolder: openFolderMock,
 }));
 
 const SETTINGS: AppSettings = {} as AppSettings;
@@ -291,6 +293,25 @@ describe('SignUpForm — claim submission', () => {
     expect(
       within(alert).queryByRole('button', { name: /sign in/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows the file with the only key after a failed sign-up, and never its whole path', async () => {
+    const user = userEvent.setup();
+    backupClaimMock.mockRejectedValueOnce(new BackupCommandError({
+      code: 'INTERNAL_ERROR', message: 'The keys could not be stored', detail: { recoveryKeySavedTo: '/cache/captures/recovery-1.txt', accountMade: true },
+    }));
+    renderForm();
+    await user.click(screen.getByRole('button', { name: 'I have a purchase code' }));
+    await user.type(screen.getByRole('textbox', { name: /purchase code/i }), VALID_TOKEN);
+    await user.type(screen.getByLabelText('Password'), VALID_PASSWORD);
+    await user.type(screen.getByLabelText('Password again'), VALID_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Finish your account' }));
+
+    const alert = await screen.findByTestId('sign-up-error');
+    expect(alert).toHaveTextContent('in the file recovery-1.txt, in Endstate’s own folder');
+    expect(alert).not.toHaveTextContent('/cache');
+    await user.click(within(alert).getByRole('button', { name: 'Show the file' }));
+    expect(openFolderMock).toHaveBeenCalledWith('/cache/captures');
   });
 
   it('renders a Sign-in CTA for CLAIM_TOKEN_CONSUMED and calls onSwitchTab', async () => {

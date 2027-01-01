@@ -189,7 +189,7 @@ describe('the history', () => {
     [{ kind: 'by_hand', apps: 42 }, 'Saved this computer', 'Today, 09:05, 42 apps'],
     [{ kind: 'by_hand' }, 'Saved this computer', 'Today, 09:05'],
     [{ kind: 'automatic', apps: 42, changes: [change('a'), change('b')] }, 'Saved 2 changes', 'Today, 09:05, by itself'],
-    [{ kind: 'automatic', changes: [change('a')], undoneAt: at(20, 10) }, 'Saved 1 change', 'Today, 09:05, by itself, undone'],
+    [{ kind: 'automatic', changes: [change('a')], undoneAt: at(20, 10) }, 'Saved 1 change', 'Today, 09:05, by itself. Undone'],
     [{ kind: 'update', changes: [change('a')] }, 'Updated 1 app', 'Today, 09:05'],
     [{ kind: 'answer', changes: [change('a')], answers: [change('a'), change('b')] }, 'Saved 1 change', 'Today, 09:05'],
     [{ kind: 'answer', answers: [change('a'), change('b')] }, 'Kept 2 changes', 'Today, 09:05'],

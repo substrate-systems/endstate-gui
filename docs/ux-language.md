@@ -535,7 +535,7 @@ has every group with its words.
   the apps says “{name} needs the administrator password. Press {name} to see how you
   install it.”, or how many do. During a run it ends with “You install it yourself after
   this setup, and Endstate shows you how.”
-- **Every end names the way back** (`src/components/app/setup/way-back.ts`). “Undo”
+- **Every end names the way back** (`src/components/app/setup/way-back.ts`). “Undo this setup”
   takes back the apps and the settings of the run. “Undo the settings” is there where the engine cannot take back apps, and the text above
   it says that they stay. When more than one run is behind the result, or one gave
   no answer, the button is “Undo changes” and opens that page. Without an undo the
@@ -568,7 +568,7 @@ has every group with its words.
   and the steps. When no app waits, or the engine named none before it stopped, its reason and what helps stand in the
   line below the title too.
 - **The button “About” in the row of a save** opens a card beside it: when the file was made, what it holds, its place,
-  and what a person can do with it: “Copy it to Endstate Cloud”, “Delete it”. The page of the setup has no such button,
+  and what a person can do with it: “Show the file”, “Copy to Endstate Cloud”, “Delete it”. A save that is only online has the card too, with “Delete it”. “Delete it” asks first: “Delete example-save?”, “You cannot get it back.”, with “Keep it” and “Delete it”. The page of the setup has no such button,
   because it is about the computer and not about the file.
 - **What a person can turn on stands in a box below the counts:** “Bring back the settings of 39 apps”, “Off until you
   turn it on”. When it is on, the box says that yours are kept for undo and from what day the settings are, and the line
@@ -588,7 +588,7 @@ has every group with its words.
 
 #### The Save screen (what is in the file)
 
-While Endstate writes the file, the title is **“Packing 64 apps”**, and the apps go from the board into the file. With something left out, the engine writes the file anew and names its apps, so the title counts them: **“Packing 31 of 64 apps”**.
+While Endstate writes the file, the title is **“Packing 64 apps”**, and the apps go from the board into the file. The line below it is “Your apps and their settings go into one file”. The engine gives no number, so none stands there.
 
 A group of settings is in the file or it is not. It has one switch, and every card
 that has the group shows it.
@@ -632,15 +632,19 @@ computer” when it is on the disk of this computer.
 - “Keep it up to date” is the switch of Manage and the settings too. On the receipt it says “Once a day, in the copy on
   this computer. This file stays as it is”. A person can erase the computer after a save, so the words never let the file
   look as if it follows. While the engine did not say whether the switch is on, the receipt has no switch.
-- The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. Below them are “Save another copy”
-  and “Done”.
+- The buttons are “Show the file” and, with an online backup, “Copy to Endstate Cloud”. “Save another copy”
+  and “Done” stand below them. With a login in the file, all of them share one row, so that the last lines stay in sight.
 - When the online backup has no room, the line below the title is amber: “Endstate Cloud is full, so the file is only on this
   computer”, with the button “See your saves”. “Copy to Endstate Cloud” is not there then, because it was just refused.
 - **Two small lines stand at the end of every receipt that they are true for:** “Not in this file: documents, photos, mail,
   browser bookmarks, browser passwords and app licences”, and “Keep the file private: a password or key in your settings
   can be in it”, with the button “Which apps?”. No receipt says that a file has no password in it.
 - What the engine found of a login in the file, or could not look through, stands open on the page below “Look at this before
-  you give the file to anyone”. It is never behind a button. “Not in this file” also counts the apps whose settings stay on
+  you give the file to anyone”, in a box with an amber edge. It is never behind a button. Each app has a row: “Its settings
+  have an address with a login in it. You can leave them out and save again”, with “Leave them out”. That button leaves the
+  settings out on the page of the save, and the person saves again. Settings of an earlier save say “It still has earlier
+  settings of Example Notes, and they can hold a login”, with “Save again”. Settings that nobody could check say “Endstate
+  could not check its settings for logins. Look at them first”, with “Show them”. “Not in this file” also counts the apps whose settings stay on
   this computer by a rule: “…, and settings of 2 apps that stay on this computer”.
 - The button “What else?” opens a card with what stays on this computer by a rule, what the person left out, and the notes
   of the engine. It is there only when it has something to say.
@@ -762,7 +766,6 @@ table.
 | This setup has no apps | Title | The setup names no app, and the run brings nothing |
 | From {name} | Line below the title | The setup comes from this save |
 | {n} {brings its\|bring their} settings | Line below the title | After this. The settings of so many apps come along |
-| {n} can bring {its\|their} settings | Line below the title | The same, while the settings are off and the setup was made on another system |
 | This computer has all {n} {app\|apps} from {name} | Line below the title | Every app of the save is here, and the run brings nothing else |
 | This computer has the app from {name} | Line below the title | The same, for a save of one app |
 | {n} apps could not be checked | Line below the title | Nobody could look at so many apps |
@@ -984,7 +987,7 @@ table.
 | Done | Buttons | Nothing is left to do or to choose here, or a run ended |
 | Later | Buttons | Apps wait for a choice, and the person can leave them for now |
 | Check it | Buttons | The engine can check this run |
-| Undo | Buttons | The engine can take back what this run changed, or may have changed |
+| Undo this setup | Buttons | The engine can take back what this run changed, or may have changed |
 | Undo the settings | Buttons | The engine can put back the settings of this run, and no app |
 | Try again | Left for you | Beside an app that failed, and beside settings that are not in and that another try can bring |
 | Ask again | Left for you | Beside an app that got a no |
@@ -1024,7 +1027,7 @@ table.
 
 <!-- /setup-sentences -->
 
-**After every real setup of more than one app** these words stand above the buttons too, together with the words of the way back: “Not in a save: documents, photos, mail, browser bookmarks, browser passwords and app licences. Copy them before you erase the old computer, and sign in to your apps again”.
+**After every real setup of more than one app** this line stands once, below the buttons: “Not in a save: documents, photos, mail, browser bookmarks, browser passwords and app licences. Copy them before you erase the old computer”.
 
 #### Settings compatibility (setup preview and results)
 
@@ -1225,12 +1228,12 @@ Artifact visibility is required (the produced artifact is always surfaced).
 
 **MUST rules:**
 - `undoResult` in `src/lib/undo-result.ts` writes the whole result of an undo: the title and one sentence for each fact. No screen derives a title or a result sentence of its own.
-- The result states what the undo did, as the live answers say it. No title is "Undone". Only below “Back to how it was” stands the time, after an undo from the history: “As it was before today, 21:41”.
+- The result states what the undo did, as the live answers say it. No title is "Undone". Only below “Back to how it was” stands the time of the setup, after an undo from the history or from its own result: “As it was before today, 21:41”.
 - Each fact copies one field of the engine's live answer. A preview, the setup's own result or the path of a copy never proves that something went back. Only the note on the files of Home Manager comes from the setup's own result, or from the engine's history (`generations`) for an older setup.
 - What the engine skipped is a line with the name of its app and “Left as it is” below it, once for all its files. When other settings of that app went back, the line says “Its other settings stay as they are”. The name comes from what Endstate wrote down about the setup. Without it, the line has the name of the file or setting. The engine gives one reason for all of them, so the result gives none. A file where the setup wrote nothing, because the save has none for it or it was the same already, gets no line: nothing of the setup can stay there.
 - No path begins with the prefix of Windows for long paths (`\\?\`).
 - An undo that has no part for apps says so. On Windows it names Windows Settings as the way to remove an app. On Linux and macOS it names Undo changes on the page with the saves.
-- What went back is a line with what happened below it: “71 apps”, “Removed” and “5 settings”, “Put back”. Neither says “Checked”, because nothing looks again.
+- What went back is a line with what happened below it: “71 apps”, “Removed” and “Settings of 5 apps”, “Put back”. Neither says “Checked”, because nothing looks again.
 - An app that is still here has a line with its icon and the reason that the engine gave, or “It could not be removed”. Below the title stands “1 app is still here”.
 - “Try again” looks once more at what is left and asks before it removes anything. It stands at the app when nothing else is left, and with the other buttons when more is.
 - What waits of another setup is a fact with its owner. It never changes the title.
@@ -1239,13 +1242,15 @@ Artifact visibility is required (the produced artifact is always surfaced).
 - An entry with a state that the app does not know says “1 setting may not have gone back” or “1 app preference may not have gone back”. What the engine notes at an entry that went back is shown with the name of the file. Such a note gives “Partly undone”, except for a folder that stays because it holds other files.
 - When nothing says whether the setup also put back settings or files, the result says “If the setup also put back settings or files, they are not part of this undo”.
 - A preview never says that files stay while it offers to put them back.
-- An undo from the history asks “Undo the setup from desktop?”, or “Undo the settings from desktop?” on Windows. The name of the save has no ending of a file, as in the history, and stands in one line when it fits in one. With a long name the title is smaller.
-- The page before an undo has one line for each part: “71 apps”, “Added by this setup. They leave” (“that setup” in an undo from the history); “5 settings”, “Go back to how they were before the setup. What you changed since is then only in a backup”, with the files behind “Show the files”; and “Your apps”, “Stay on this computer”, when only settings go back.
+- An undo from the history or from the result of a setup asks “Undo the setup from desktop?”, or “Undo the settings from desktop?” on Windows. Without the name of the save it asks “Undo this setup?”. The name of the save has no ending of a file, as in the history, and stands in one line when it fits in one. With a long name the title is smaller.
+- The page before an undo has one line for each part: “71 apps”, “Added by this setup. They leave”; “Settings of 5 apps”, “Go back to how they were before the setup. What you changed since is then only in a backup”, with the files behind “Show the files”; and “Your other apps”, or “Your apps” when only settings go back, “Stay on this computer”. Where no file of a setup names the app of each setting, it says “5 settings”. Below the title stands “Its apps leave, and settings go back”.
 - It says “Your documents and photos”, “Not touched” only when each file or setting that goes back is in a place where apps keep their settings (`areSettingsPlaces`). A setup can also bring files of the person, and an undo takes those back too.
-- While an undo runs, the page shows its apps and which part is at work. It has no count and no app at work, because the engine names neither.
+- While an undo runs, the page shows its apps dim, in the places that they had, and what the undo does: “Undoing the setup from desktop”, “Apps leave, and settings go back”. It has no count and no app at work, because the engine names neither.
+- On a Mac, a setup that brings an app of Homebrew says before: “Homebrew may ask for the password of this Mac”, “It is the password you log in with, and Endstate does not see it. You can skip an app”. It promises no number of questions. An app that did not get it says “It needed the password of this Mac and did not get it”, with “Ask again”.
+- On a Mac, an undo that can remove an app of Homebrew says before: “Homebrew may ask for the password of this Mac”, “Endstate does not see it. Without it, parts of an app can stay, and the app may not open any more”.
 - The confirmation of an undo says “This undo does not bring back what Home Manager replaced” when the setup's own result or the engine's history says that the setup activated a Home Manager configuration. When neither says so, the confirmation does not mention Home Manager.
 - An undo page is about one run of the engine. Its offer, its title and its rows come from the engine's answers about that run alone.
-- The result of a setup with one run opens the undo of that run, and “Done” goes back to the result. With more runs, or with one that gave no answer, its button is “Undo changes” and opens the page that looks at every setup. “Done” there looks again, and goes back to the result when the engine names nothing more of this setup. After an undo that the history began, “Done”, “Cancel” and Back lead to the history. After any other undo of the setup on screen, “See it in History” opens it. Back does the same as “Done”, and “Cancel” goes to the result.
+- The result of a setup with one run opens the undo of that run, and “Done” goes back to the result. With more runs, or with one that gave no answer, its button is “Undo changes” and opens the page that looks at every setup. “Done” there looks again, and goes back to the result when the engine names nothing more of this setup. After an undo that the history began, “Done” leads to the history. After any other undo of the setup on screen, “See it in History” opens it. After an undo that changed something, the page has no Back, unless settings still wait on it. Before the undo, “Cancel” and Back go to the page that the person came from.
 - From the moment a live undo starts, whatever comes of it, the result says “You started an undo since, so this may no longer be true. “Undo changes” shows what can still go back.” It offers “Undo changes” then, and no undo of its own. A look or a preview never does this. After a run without an answer it says “One run of this setup ended without an answer, so this may no longer be true”.
 - Every new look and every new run keeps the result behind it, until a run has a result of its own. Back leads to it, and so does the end of an undo that was opened over a review of that setup.
 - No sentence about an undo counts the runs of a setup. “Undo changes” does not say that more runs of a setup can be behind the one that it shows, and never says that this was all.
@@ -1439,7 +1444,32 @@ below it the other ways. "Sign in" can always be pressed, and says which field i
 the fields are right, and a line says what is not right yet. A person who is not signed in gets the form in the place of
 the saves online.
 
-The recovery key takes the whole window until it is kept in two ways. Nothing on that page leads away before.
+The recovery key takes the whole window until it is kept in two ways. Nothing on that page leads away before (`key`).
+
+When the file with the key gives none, the page says what the person still has, and leads on (`key-not-read`):
+
+| The file | Title | Line after the account was made | Row | Buttons |
+|----------|-------|---------------------------------|-----|---------|
+| Cannot be opened now | "Endstate could not open your recovery key" | "Your account works, and your password opens your saves" | "In Endstate’s own folder on this computer. Keep this file until you have your key" | "Show the file", "Try again", "Go on for now" |
+| Is damaged | "Your recovery key is lost" | "Your account works. Your password is now the only way to your saves" | "Damaged" | "Show the file", "Go on" |
+| Is gone | "The file with your recovery key is not there any more" | "Your account works. If you moved the file, the key in it still works. If not, your password is the only way to your saves" | "Not there any more" | "Go on" |
+
+While a file is there that holds a key, or that cannot be opened now, the start page says "Your recovery key is still in a
+file on this computer", with "See it". A damaged file has no line, because no key can be read there. Endstate looks at the
+files when the start page opens and when the window gets the focus, so a file that the person deleted has no line either.
+"See it" leads to the
+same pages. Their line is then "An account can need this key if its password is lost": a sign-up that failed can leave a
+file too, so nothing says that the account works. For a file that is gone, "If you moved the file, the key in it still
+works" comes before that line.
+
+The page names the account and the day of the key when they are known: "For user@example.com, made on 9 March 2026". The
+text file and the PDF that the person saves name them too.
+
+Endstate empties its folder of captures at each start, so it takes no copy there, of a key or of a save: "Endstate empties
+this folder when it starts. Choose another folder for your copy".
+
+A text about this file gives its name and says "in Endstate’s own folder on this computer", with "Show the file". A whole
+path is on the screen only when the folder cannot be opened.
 
 ### A question
 
@@ -1479,7 +1509,7 @@ The title says how it stands with all apps. Below it stands one line, with at mo
 
 1. What the person just did: "Saved 2 changes" with "Undo", or why it did not work, in amber.
 2. An update that was cut off, in amber, with "Hide".
-3. What nobody could read or check, in amber, with "Try again": "Winget could not reach its server, so 3 apps could not be checked". For more than one source: "Not checked for updates: Winget (could not reach its server), Flatpak". When no source answered: "No source for updates could be reached".
+3. What nobody could read or check, in amber, with "Try again": "Winget could not reach its server, so its apps are not checked". For more than one source: "Not checked for updates: Winget (could not reach its server), Flatpak". When no source answered: "No source for updates could be reached".
 4. What changed since the save, with "Save them" or "See them".
 
 A press on a number below the apps shows only these apps, and the line then says what they are: "These are different from your save of 4 May. The new ones are already in it", with "Keep them all". The title stays, except for "5 apps you update by hand".
@@ -1490,7 +1520,7 @@ On the first look the title is "Finding your apps", with the search and the fram
 
 "History" stands at the top when the engine keeps saves, also during an update, which goes on. The way back leads to what the person had: the picked apps, the view, the update or its results.
 
-"Checked at 10:05" and "Check again" stand below the apps beside "Daily check". That opens a panel with the switch "Keep it up to date", or "Check once a day" with an older engine.
+"Checked at 10:05" and "Check again" stand below the apps beside "Daily check", and so does the button for the updates. A list shows them only while it has an app to update. "Daily check" opens a panel with the switch "Keep it up to date", or "Check once a day" with an older engine.
 
 ### Changes since the save
 
@@ -1541,7 +1571,7 @@ The words are in `src/lib/update-words.ts`. They follow the status of each app i
 
 **Picking.** A person can pick any app, except one that Endstate has only seen and one that is gone. The title says "5 apps picked", the line below it "4 of them can be updated", and the button "Update 4".
 
-**Before the run.** Endstate asks "Update 12 apps?" when Windows will ask more than once, when an app stays as it is, or when the engine says something about an app. With nothing to answer, the press that chose the apps starts the update. The question shows only the apps of this update, with "8 ask in Windows" and "4 don't ask" below them. The buttons are "Update 12 apps" and "Only the 4 that don't ask". An app that stays, or that the engine has a word about, has a row. The row of an open app says "It is open. Close it, or it stays as it is", with "Look again".
+**Before the run.** Endstate asks "Update 12 apps?" when Windows will ask more than once, when an app stays as it is, or when the engine says something about an app. With nothing to answer, the press that chose the apps starts the update. The question shows only the apps of this update, with "8 usually ask" and "4 usually don't" below them. The buttons are "Update 12 apps" and "Only the other 4". An app that stays, or that the engine has a word about, has a row. The row of an open app says "It is open. Close it, or it stays as it is", with "Look again".
 
 **During the run.** The title is "Updating 12 apps", with "3 done, 9 left. You can keep using your computer" below it. A card has the app at work and what goes on with it, and below the card stands "Stop after this app", or "Stop" while no app is updated.
 
@@ -1555,6 +1585,7 @@ The words are in `src/lib/update-words.ts`. They follow the status of each app i
 | `closed_or_not_allowed` | | "Not updated", with "Its installer was closed, or permission was not given. The app was still on version 3.1." and the button "Try again" |
 | `skipped`, `failed` | A row with the reason | "Not updated", with the reason and the button "Try again" |
 | Any row with `newVersionPresent` | | "Not known", with "Version 3.2 was there", and for a `failed` row "Its update reported an error, and version 3.2 was there. Check that the app works.". It can be another version than the offered one. When only an event told it: "a new version was there" |
+| Any row with `checkApp` | | The sentence of its reason, and "Check that Example Paint opens". The update had begun to change the app, so a late no stands under "Not updated" and not under "Did not get your yes". A row that says "Check that the app works" already has no second sentence |
 | `not_started` | | "Not started", with the button "Update them now" |
 | `updated`, and the update needed a restart | | "Needed a restart", with "Updated to 3.2. The restart of the computer was still to come." |
 | `updated`, and the new version was there | | "Updated", with "Updated to 3.2" |
@@ -1605,7 +1636,9 @@ Before the run, the reason is the sentence of the engine, except for `app_open`:
 - "Did not get your yes" and "Ask again" are only for `cancelled_by_user`: a window of the system asked, and there was a no, no answer in time, or somebody closed that window. An installer that was closed or stopped is `installer_closed`, with a yes before it or without a question. It is never a missing yes. When Winget does not say which of the two happened, the reason is `closed_or_not_allowed`, and the words name both.
 - An app is "updated" only when its new version is there and works. An app that needs a restart counts on its own. While the run goes on, an app whose update ended is "Done", also when it needs a restart. The results say it.
 - During the run, each line holds until the app ends. The engine sends no event for a yes, so the words are "may ask", and never "needs your yes" or "waits for you".
-- The number of questions comes from the engine: "Windows asks for your yes 2 times", and "Windows usually asks for your yes 2 times" when it is not certain. The words never promise an upper limit, because an installer can start others that ask again. The words name Windows on Windows only, and say "Your computer" elsewhere.
+- The number of questions comes from the engine: "Windows usually asks for your yes 2 times". The words say "usually" each time, because a window can stay away and an installer can start others that ask again. They name Windows on Windows only, and say "Your computer" elsewhere.
+- On a Mac, Homebrew asks, and for the password of the Mac. A row says so before the update: "The password you log in to this Mac with", "Endstate does not see it. No answer in ten minutes counts as a no".
+- An app of Homebrew that Endstate cannot update (`update_by_hand`) says "Update it in the app itself, or with Homebrew", and has no "Try again", because a second try ends the same way.
 - A "no" of the person stays a "no", also when the answer of the engine gets lost. After a "no" or a stop, nothing starts or repeats without a press.
 - An installer that does not end: "“Example Paint” is still being updated, since 13:00. A large app can take long. If Windows asks for your yes or its installer shows a window, answer it there." The last sentence stands only for a package manager of Windows. The overview, a save and the record of a run have this one sentence. During the run, the card has the name already: "Still updating, since 13:00. If its installer shows a window, answer it there". In the record of a run it begins with "“Example Paint” was still being updated".
 
@@ -1650,15 +1683,15 @@ The words are in `src/lib/save-words.ts`, and the line about the changes is in `
 - "Undo" and "Go back to this save" change the save, and nothing on the computer. The history says so beside the button, and the question before going back says it too.
 - "Daily check" and "once a day" need a daily run that the system has. Without it, the panel says that Endstate saves only when this screen opens.
 - The panel says why there is no daily run, in words for each reason: "The daily run belongs to another account of this computer", "Windows cannot say now whose the daily run is, so Endstate leaves it as it is", "Something else has the name of the daily run, and Endstate leaves it as it is", "The folder of the daily run is not here, for example because its drive is away". Then it says that Endstate saves only when this screen opens, and what helps. When the system did not answer, it says neither that there is a daily run nor that there is none.
-- A list that cannot be read is never "Nothing is here yet". See "The history".
+- A list that cannot be read is never "Nothing has changed yet". See "The history".
 - A file that is written is "saved", whatever the engine says after it.
 
 ### The history
 
 The history has the saves that the engine keeps and the setups that Endstate ran, in one list with the newest first. The
 words about a save are above, and those about a setup are in `src/lib/setup-history-words.ts`. A square says what an
-entry is: green for a setup, blue for a save, the colour of Manage for updates. What was undone has an empty square, a
-struck title and "undone" beside the time. Only what went back is struck: when the apps of a setup stay, its title is
+entry is: green for a setup, blue for a save, the colour of Manage for updates. What was undone has a
+struck title in grey and "Undone" after the time. Only what went back is struck: when the apps of a setup stay, its title is
 plain, and its list strikes "with its settings". These words are not struck for an app with a setting that the undo left
 as it is. Another try that changed nothing says "nothing new". The history does not open on it, but on the newest entry
 before it that changed something, which has the undo.
@@ -1667,14 +1700,14 @@ before it that changed something, which has the undo.
 |-----------|-------|
 | A setup | "Set up from desktop", with the time and "71 apps" below it. A name that is not one word has quotation marks |
 | What it did, one line for each app | "Installed from Flatpak, with its settings", "Installed from Nix", or "Settings put in place" for an app that was here |
-| It can go back | "Undo". On Windows "Undo the settings", with "The apps stay, and you can remove them in the Windows settings" |
+| It can go back | "Undo this setup". On Windows "Undo the settings", with "The apps stay, and you can remove them in the Windows settings" |
 | A later setup can go back too | "The setups after this one go back first", and no button |
-| Only its settings or only its apps went back | "settings undone" or "apps undone" |
-| The page of the undo said "Partly undone" or "Nothing was undone" | "partly undone" or "nothing was undone", with a full square and a plain title |
-| An error stopped a setup after it did something | It is in the list with what it did, and can go back |
+| Only its settings or only its apps went back | "Settings undone" or "Apps undone" |
+| The page of the undo said "Partly undone" or "Nothing was undone" | "Partly undone" or "Nothing was undone", with a plain title |
+| An error, or the end of the computer, stopped a setup after it did something (`history-cut-off`) | It is in the list with "not finished" and with what it did. "Open this save again", or "Choose the save" when the file is not there. The line: "Open the save again to bring the rest. What is here is left alone. Some settings may have come back already". The last sentence is there only when the setup was to bring settings. Where this page has no undo for it, the line then ends with "“Undo changes”, on the page with your saves, shows what can go back". On Windows, a setup without settings begins with "There is no undo for this" |
 | Endstate changes the computer now | "You can undo this when Endstate is done with your apps" |
 | An older Endstate ran it, or the engine gave it no name | "“Undo changes”, on the page with your saves, shows what can go back", where there is no button |
-| Nothing is in it | "Nothing is here yet" and "What Endstate saves and sets up shows here", with "Set up this computer" and "Save this computer" |
+| Nothing is in it | "Nothing has changed yet" and "What Endstate saves and sets up shows here", with "Set up this computer" and "Save this computer" |
 | Neither the saves nor the setups can be shown, and one of them could not be read | "The history can’t be read" and "Your apps and your saves are as they were", with the reason of the engine and "Try again" |
 | One of the two could not be read | The other one, and below it "Your saves can’t be read" or "The setups can’t be read", with the reason and "Try again" |
 
@@ -1736,7 +1769,7 @@ each sentence to it. Change both together.
 | Click an app to manage it, or tick several | Title and the line below it | As before, and more than one app can be updated |
 | {n} {app\|apps} on this computer | Title and the line below it | So many apps are on this computer. As a title, it says that nobody could look for updates |
 | {n} on this computer | Numbers below the icons | So many apps are on this computer, and there is no save to compare them with |
-| {text}, so {n} {app\|apps} could not be checked | Title and the line below it | The package manager of so many apps did not answer about updates. The text says which one and why |
+| {text}, so its apps are not checked | Title and the line below it | The package manager of some apps did not answer about updates. The text says which one and why |
 | {n} {app\|apps} found | Title and the line below it | The search found so many apps |
 | {n} {app\|apps} found: {text} | Title and the line below it | The search found up to three apps, and these are their names |
 | Restart to finish {n} {update\|updates} | Start screen | As the last look found it. While apps are updated, nobody should restart the computer, so it says nothing until the next look |
@@ -1852,14 +1885,12 @@ each sentence to it. Change both together.
 | {n} {app is\|apps are} up to date already | Preview of an update | So many of them have the new version already |
 | Nothing can be updated now | Preview of an update | The engine will update none of them |
 | Up to date already | Preview of an update | All of them have the new version already |
-| {n} {asks\|ask} in Windows | Numbers below the icons, for an update | A window can ask about so many of the apps |
-| {n} {doesn’t\|don’t} ask | Numbers below the icons, for an update | No window asks about the others that will be updated |
-| Only the {n} that don’t ask | Preview of an update | As before. This button leaves the others as they are |
-| Windows asks for your yes once | Preview of an update | The engine opens one window that asks |
+| {n} usually {asks\|ask} | Numbers below the icons, for an update | A window can ask about so many of the apps |
+| {n} usually {doesn’t\|don’t} | Numbers below the icons, for an update | No window asks about the others that will be updated |
+| Only the other {n} | Preview of an update | As before. This button leaves the others as they are |
+| Windows usually asks for your yes once | Preview of an update | The engine opens one window that asks |
 | Windows may ask for your yes | Preview of an update | One installer can open a window that asks |
-| Windows asks for your yes {n} times | Preview of an update | The engine opens so many windows that ask |
-| Windows usually asks for your yes {n} times | Preview of an update | As before, and an installer can open more or fewer |
-| once for each marked app | Preview of an update | After the last two sentences. Each window is about another app |
+| Windows usually asks for your yes {n} times | Preview of an update | The engine expects so many windows that ask. One can stay away, and an installer can open more |
 | Updating {n} {app\|apps} | Start screen. While apps are updated | The engine works on so many apps now |
 | {n} done, {m} left | While apps are updated | So many of them have a result, and so many have none yet |
 | {n} left | Numbers below the icons, for an update | So many of them have no result yet |

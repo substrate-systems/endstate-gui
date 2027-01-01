@@ -99,8 +99,8 @@ async function applySetup(run: Partial<SetupFlowProps>, stateRunId: string | und
 
 /** Opens the undo of the setup on screen, and confirms it. */
 async function undoIt() {
-  await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Undo 1 app' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Undo this setup' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Undo this setup' }));
 }
 
 /** What a result says after an undo: it can be out of date, and what is left is on the page that looks at every setup. */
@@ -165,7 +165,7 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
       await openSetup('editor');
       await install();
       await screen.findByTestId('setup-result');
-      const has = !!screen.queryByRole('button', { name: 'Undo' });
+      const has = !!screen.queryByRole('button', { name: 'Undo this setup' });
       const way = screen.queryByTestId('way-back')?.textContent;
       unmount();
       return [has, way];
@@ -176,11 +176,11 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
 
   it('goes back from an undo to the result that it started from', async () => {
     await applySetup(engine('run-1'));
-    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    await screen.findByRole('button', { name: 'Undo 1 app' });
+    await userEvent.click(screen.getByRole('button', { name: 'Undo this setup' }));
+    await screen.findByRole('button', { name: 'Undo this setup' });
     await userEvent.click(screen.getByTestId('setup-flow-back'));
     expect(screen.getByRole('heading', { name: DONE })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeEnabled();
   });
 
   it('starts no other undo while the engine is running', async () => {
@@ -188,7 +188,7 @@ describe('SetupFlow — the undo on a setup\'s own results', () => {
     const { busy } = await applySetup(run);
     busy();
 
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeDisabled();
     // Nor from the command palette, which starts an undo without a button to disable.
     busy({ pendingUndo: true });
     expect(run.onUndoDryRun).not.toHaveBeenCalled();
@@ -221,7 +221,7 @@ describe('SetupFlow — the undo on a setup\'s own results, with an engine that 
   it('leads back to a result that says that its settings are undone, and only then', async () => {
     const run = engine('run-1');
     await settingsOnly(run);
-    await screen.findByRole('heading', { name: 'Undo the settings?' });
+    await screen.findByRole('heading', { name: /^Undo the settings from .+\?$/ });
     await userEvent.click(screen.getByTestId('setup-flow-back'));
     expect(screen.getByRole('heading', { name: DONE })).toBeVisible();
     expect(screen.queryByTestId('since')).toBeNull();
@@ -229,7 +229,8 @@ describe('SetupFlow — the undo on a setup\'s own results, with an engine that 
     await userEvent.click(screen.getByRole('button', { name: 'Undo the settings' }));
     await pressUndo();
     expect(await screen.findByText('The settings are back')).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('setup-flow-back'));
+    expect(screen.queryByTestId('setup-flow-back')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     isOutOfDate();
   });
 
@@ -260,7 +261,7 @@ describe('SetupFlow — the undo on a setup\'s own results, with an engine that 
   it('checks the newest restore again before it reverts', async () => {
     const run = engine('run-1');
     await settingsOnly(run);
-    await screen.findByRole('heading', { name: 'Undo the settings?' });
+    await screen.findByRole('heading', { name: /^Undo the settings from .+\?$/ });
     run.onUndoDryRun.mockResolvedValue(revertOf('run-2', true));
     await pressUndo();
 
@@ -289,10 +290,10 @@ describe('SetupFlow — the same undo from three places', () => {
   }
   /** The undo that the screen offers, also when it first says why the settings have to stay. */
   async function undo(place: string) {
-    await press(place === 'its own results' ? 'Undo' : 'Undo changes');
-    const [first] = await screen.findAllByRole('button', { name: /^(Show that undo|Undo 1 app)$/ });
+    await press(place === 'its own results' ? 'Undo this setup' : 'Undo changes');
+    const [first] = await screen.findAllByRole('button', { name: /^(Show that undo|Undo this setup)$/ });
     if (first.textContent === 'Show that undo') await userEvent.click(first);
-    await press('Undo 1 app');
+    await press('Undo this setup');
   }
 
   const PARTS_STAY = 'Some apps bring other parts along, and those can stay on this computer. Endstate keeps no list of them.';
@@ -352,15 +353,15 @@ describe('SetupFlow — the look at what can be undone', () => {
     const run = engine('run-1');
     run.onRollbackRun.mockImplementationOnce(async () => { await waits; return removing(true); });
     await applySetup(run);
-    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo this setup' }));
     expect(await screen.findByRole('heading', { name: LOOKS })).toBeVisible();
     await userEvent.click(back());
 
     expect(screen.getByRole('heading', { name: DONE })).toBeVisible();
     expect(screen.getByText('Endstate still ends the last look. Then you can go on.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeDisabled();
     end();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo this setup' })).toBeEnabled());
     expect(screen.queryByText(/still ends the last look/)).toBeNull();
     expect(screen.getByRole('heading', { name: DONE })).toBeVisible();
     // The look that nobody waits for asked for no settings.

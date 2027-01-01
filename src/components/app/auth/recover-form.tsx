@@ -23,19 +23,15 @@ import type { BackupRecoverData } from '@/types';
 import type { AppSettings } from '@/settings';
 import { cn } from '@/lib/utils';
 import { Field, FIELD, FORM, Labelled, OtherWay, Problem, SubmitButton } from './form-parts';
+import { TOTAL_WORDS, wordsOf } from './key-file';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSPHRASE_LENGTH = 12;
-const MNEMONIC_WORD_COUNT = 24;
 
 export interface RecoverFormProps {
   settings: AppSettings;
   onRecovered: (data: BackupRecoverData) => void;
   onSwitchTab: (tab: 'sign-in') => void;
-}
-
-function countWords(text: string): number {
-  return text.trim().split(/\s+/).filter((w) => w.length > 0).length;
 }
 
 export function RecoverForm({ settings, onRecovered, onSwitchTab }: RecoverFormProps) {
@@ -48,8 +44,10 @@ export function RecoverForm({ settings, onRecovered, onSwitchTab }: RecoverFormP
   const [errorRemediation, setErrorRemediation] = useState<string | null>(null);
 
   const emailValid = EMAIL_REGEX.test(email.trim());
-  const wordCount = countWords(mnemonic);
-  const mnemonicValid = wordCount === MNEMONIC_WORD_COUNT;
+  // A person can paste the whole file that they saved, with its remarks.
+  const words = wordsOf(mnemonic);
+  const wordCount = words.length;
+  const mnemonicValid = wordCount === TOTAL_WORDS;
   const passphraseLongEnough = newPassphrase.length >= MIN_PASSPHRASE_LENGTH;
   const passphrasesMatch = newPassphrase.length > 0 && newPassphrase === confirm;
   const canSubmit =
@@ -58,7 +56,7 @@ export function RecoverForm({ settings, onRecovered, onSwitchTab }: RecoverFormP
   let inlineError: string | null = null;
   if (email.length > 0 && !emailValid) inlineError = 'This is not an email address yet';
   else if (mnemonic.length > 0 && !mnemonicValid)
-    inlineError = `The recovery key has ${MNEMONIC_WORD_COUNT} words, and here are ${wordCount}`;
+    inlineError = `The recovery key has ${TOTAL_WORDS} words, and here are ${wordCount}`;
   else if (newPassphrase.length > 0 && !passphraseLongEnough)
     inlineError = `The new password needs at least ${MIN_PASSPHRASE_LENGTH} characters`;
   else if (confirm.length > 0 && !passphrasesMatch)
@@ -71,11 +69,9 @@ export function RecoverForm({ settings, onRecovered, onSwitchTab }: RecoverFormP
     setErrorMessage(null);
     setErrorRemediation(null);
     try {
-      // Normalize whitespace inside the mnemonic to single spaces.
-      const normalizedMnemonic = mnemonic.trim().split(/\s+/).join(' ');
       const data = await backupRecover(settings, {
         email: email.trim(),
-        mnemonic: normalizedMnemonic,
+        mnemonic: words.join(' '),
         newPassphrase,
       });
       onRecovered(data);
@@ -94,7 +90,7 @@ export function RecoverForm({ settings, onRecovered, onSwitchTab }: RecoverFormP
   return (
     <form onSubmit={handleSubmit} className={FORM} aria-label="Choose a new password">
       <Field label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <Labelled label="Recovery key" note={`${wordCount} of ${MNEMONIC_WORD_COUNT} words`}>
+      <Labelled label="Recovery key" note={`${wordCount} of ${TOTAL_WORDS} words`}>
         {(id, noteId) => <Textarea id={id} aria-describedby={noteId} value={mnemonic} onChange={(e) => setMnemonic(e.target.value)} rows={3} required className={cn(FIELD, 'py-2.5')} />}
       </Labelled>
       <Field label="New password" note={`At least ${MIN_PASSPHRASE_LENGTH} characters`} type="password" autoComplete="new-password" value={newPassphrase} onChange={(e) => setNewPassphrase(e.target.value)} required />
