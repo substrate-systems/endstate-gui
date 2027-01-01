@@ -77,8 +77,8 @@ export function outcomeOf({ status, reason, rebootRequired, newVersionPresent }:
   }
 }
 
-/** Whether a press can repeat the app. Before a restart nothing helps, and the restart ends this app too. */
-export const mayRepeat = ({ canRetry, reason }: RunApp): boolean => canRetry && reason !== 'reboot_required';
+/** Whether a press can repeat the app. Before a restart nothing helps, and the restart ends this app too. What the person updates by hand ends the same way each time. */
+export const mayRepeat = ({ canRetry, reason }: RunApp): boolean => canRetry && reason !== 'reboot_required' && reason !== 'update_by_hand';
 
 /** One window of the system that asks for permission. */
 export interface Ask {

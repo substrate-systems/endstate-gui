@@ -335,15 +335,12 @@ export const SENTENCES: Sentence[] = [
   { says: '{n} {app is|apps are} up to date already', where: ['preview'], when: 'So many of them have the new version already', holds: (moment, { n }) => n === planned(moment, 'present'), must: (moment) => planned(moment, 'present') > 0 && planned(moment, 'to_update') > 0 },
   { says: 'Nothing can be updated now', where: ['preview'], when: 'The engine will update none of them', holds: (moment) => planned(moment, 'to_update') === 0 },
   { says: 'Up to date already', where: ['preview'], when: 'All of them have the new version already', holds: (moment) => planned(moment, 'present') === rows(moment).length },
-  { says: '{n} {asks|ask} in Windows', where: ['run_numbers'], when: 'A window can ask about so many of the apps', holds: (moment, { n }) => moment.world.run!.stage === 'preview' && n === askedFor(moment) },
-  { says: '{n} {doesn’t|don’t} ask', where: ['run_numbers'], when: 'No window asks about the others that will be updated', holds: (moment, { n }) => moment.world.run!.stage === 'preview' && n === planned(moment, 'to_update') - askedFor(moment) },
-  { says: 'Only the {n} that don’t ask', where: ['preview'], when: 'As before. This button leaves the others as they are', holds: (moment, { n }) => n === planned(moment, 'to_update') - askedFor(moment) },
-  { says: 'Windows asks for your yes once', where: ['preview'], when: 'The engine opens one window that asks', holds: ({ world: { run } }) => run!.asks.length === 1 && run!.asks[0] },
+  { says: '{n} usually {asks|ask}', where: ['run_numbers'], when: 'A window can ask about so many of the apps', holds: (moment, { n }) => moment.world.run!.stage === 'preview' && n === askedFor(moment) },
+  { says: '{n} usually {doesn’t|don’t}', where: ['run_numbers'], when: 'No window asks about the others that will be updated', holds: (moment, { n }) => moment.world.run!.stage === 'preview' && n === planned(moment, 'to_update') - askedFor(moment) },
+  { says: 'Only the other {n}', where: ['preview'], when: 'As before. This button leaves the others as they are', holds: (moment, { n }) => n === planned(moment, 'to_update') - askedFor(moment) },
+  { says: 'Windows usually asks for your yes once', where: ['preview'], when: 'The engine opens one window that asks', holds: ({ world: { run } }) => run!.asks.length === 1 && run!.asks[0] },
   { says: 'Windows may ask for your yes', where: ['preview'], when: 'One installer can open a window that asks', holds: ({ world: { run } }) => run!.asks.length === 1 && !run!.asks[0] },
-  { says: 'Windows asks for your yes {n} times', where: ['preview'], when: 'The engine opens so many windows that ask', holds: ({ world: { run } }, { n }) => n === run!.asks.length && run!.asks.every((sure) => sure) },
-  { says: 'Windows usually asks for your yes {n} times', where: ['preview'], when: 'As before, and an installer can open more or fewer', holds: ({ world: { run } }, { n }) => n === run!.asks.length && run!.asks.some((sure) => !sure) },
-
-  { says: 'once for each marked app', where: ['preview'], when: 'After the last two sentences. Each window is about another app', holds: (moment) => moment.world.run!.asks.length > 1 && askedFor(moment) === moment.world.run!.asks.length },
+  { says: 'Windows usually asks for your yes {n} times', where: ['preview'], when: 'The engine expects so many windows that ask. One can stay away, and an installer can open more', holds: ({ world: { run } }, { n }) => n === run!.asks.length },
 
   // An update: the run.
   { says: 'Updating {n} {app|apps}', where: ['door', 'run'], when: 'The engine works on so many apps now', holds: ({ world }, { n }) => world.run?.stage === 'running' && n === world.run.now.length, must: ({ world }) => world.run?.stage === 'running' },

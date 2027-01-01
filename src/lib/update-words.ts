@@ -33,15 +33,14 @@ const asker = (windows: boolean, isMac: boolean) => (windows ? ['Windows', 'your
 const onMac = (apps: ReadonlyArray<Pick<RunApp, 'source'>>) => apps.some(({ source }) => source === 'brew');
 
 /**
- * "Windows asks for your yes 2 times", as the engine counted its windows. Null when nothing asks.
- * An uncertain number is no upper limit, because an installer can start others that ask again.
+ * "Windows usually asks for your yes 2 times", as the engine counted its windows. Null when nothing asks.
+ * The number is no promise: a window can stay away, and an installer or Homebrew can ask again.
  */
 export function askingLine({ asks }: Pick<RunAnswer, 'asks'>, windows: boolean, isMac = false): string | null {
   if (asks.length === 0) return null;
   const [who, what] = asker(windows, isMac);
-  const certain = asks.every((ask) => ask.certain);
-  if (asks.length === 1) return certain ? `${who} asks for ${what} once` : `${who} may ask for ${what}`;
-  return `${who} ${certain ? 'asks' : 'usually asks'} for ${what} ${asks.length} times`;
+  if (asks.length === 1) return asks[0].certain && !isMac ? `${who} usually asks for ${what} once` : `${who} may ask for ${what}`;
+  return `${who} usually asks for ${what} ${asks.length} times`;
 }
 
 /** "3.1 to 3.2" */
@@ -81,16 +80,20 @@ const WHY: Record<string, string> = {
   update_by_hand: 'It had to be updated by hand',
   update_failed: 'The update did not work',
 };
-const PASSWORD: Record<string, string> = {
+/** Homebrew has nothing that a second try could do better. */
+const BY_HAND = 'Endstate could not update it. Update it in the app itself, or with Homebrew';
+const HOMEBREW: Record<string, string> = {
   cancelled_by_user: 'It needed the password of this Mac and did not get it',
-  needs_administrator: 'It needed the password of an administrator of this Mac, and did not get the right one',
+  needs_administrator: 'It needed the password of an administrator of this Mac',
+  update_by_hand: BY_HAND,
 };
 const FROM_SOURCE: Record<string, string> = { not_supported: 'Endstate cannot update apps from', not_available: 'Endstate did not find' };
 
 /** Our own words for the reason of the engine, or undefined for a reason that is not here. `windows`: Windows asked. */
-function wordsFor({ reason, source, installedVersion }: RunApp, windows = true): string | undefined {
-  const password = source === 'brew' && wordFor(PASSWORD, reason);
-  if (password) return password;
+function wordsFor({ reason, source, installedVersion, canRetry }: RunApp, windows = true): string | undefined {
+  const ofBrew = source === 'brew' && wordFor(HOMEBREW, reason);
+  // Endstate can ask again only after a window that got another password. An account that is no administrator gets none.
+  if (ofBrew) return reason === 'needs_administrator' && canRetry ? `${ofBrew}, and did not get the right one` : ofBrew;
   // A no, a window that was closed, and one that nobody answered in time are the same to the engine.
   if (reason === 'cancelled_by_user') return `It did not get your yes${windows ? ' in Windows' : ''}`;
   // The engine gives this reason also when it could not read the version after the update, and then it names none.
@@ -106,7 +109,7 @@ const saidOf = (app: RunApp): string | undefined => (app.message && app.reason &
 export const knowsUpdateReason = (reason: string): boolean => wordsFor({ reason, source: 'winget' } as RunApp) !== undefined;
 
 /** Before the run, the engine says what is true now. */
-const whyItStays = (app: RunApp) => saidOf(app) ?? (wordsFor(app) || asLine(NO_REASON));
+const whyItStays = (app: RunApp) => (app.source === 'brew' && app.reason === 'update_by_hand' && 'Endstate cannot update it. Update it in the app itself, or with Homebrew') || (saidOf(app) ?? (wordsFor(app) || asLine(NO_REASON)));
 /** Somebody was at a window of the update, so the version tells the person that nothing came of it. */
 const STAYED = ['installer_closed', 'closed_or_not_allowed'];
 /** After it, the sentence of the engine can be over: it says that an app is open. */
@@ -203,6 +206,8 @@ export interface PlanQuestion {
   /** The keys of the apps that will be updated: those that the system can ask about, and the others. */
   asks: string[];
   free: string[];
+  /** Homebrew asks, and for the password of this Mac. */
+  isPassword: boolean;
   /** The apps that need a look. `stays`: it is not updated as it is now. `again`: another look can help. */
   rows: Array<{ app: RunApp; says: string; stays: boolean; again: boolean }>;
 }
@@ -213,13 +218,12 @@ export function planQuestion(plan: RunAnswer, windows: boolean): PlanQuestion {
   const stay = plan.apps.filter(({ status }) => status !== 'to_update' && status !== 'present');
   const present = plan.apps.length - updates.length - stay.length;
   const asks = updates.filter((app) => canAsk(app, plan.asks)).map(({ key }) => key);
-  // One window can be about several apps, and an app can bring several windows.
-  const isOneEach = plan.asks.length > 1 && plan.asks.length === asks.length && plan.asks.every(({ apps }) => apps.length === 1);
-  const line = updates.length > 0 ? askingLine(plan, windows, onMac(updates)) : null;
+  const isPassword = onMac(updates);
+  const line = updates.length > 0 ? askingLine(plan, windows, isPassword) : null;
   return {
     title: updates.length > 0 ? `Update ${formatCount(updates.length, 'app')}?` : present > 0 && stay.length === 0 ? PRESENT : 'Nothing can be updated now',
-    sub: sentences(line && (isOneEach ? `${line}, once for each marked app` : line), updates.length > 0 && present > 0 && `${formatCount(present, 'app')} ${present === 1 ? 'is' : 'are'} up to date already`),
-    asks, free: updates.map(({ key }) => key).filter((key) => !asks.includes(key)),
+    sub: sentences(line, updates.length > 0 && present > 0 && `${formatCount(present, 'app')} ${present === 1 ? 'is' : 'are'} up to date already`),
+    asks, isPassword: isPassword && plan.asks.length > 0, free: updates.map(({ key }) => key).filter((key) => !asks.includes(key)),
     rows: [
       ...stay.map((app) => ({ app, says: asLine(app.reason === 'app_open' ? 'It is open. Close it, or it stays as it is' : whyItStays(app)), stays: true, again: mayRepeat(app) })),
       ...updates.filter(({ message }) => message).map((app) => ({ app, says: asLine(app.message!), stays: false, again: false })),

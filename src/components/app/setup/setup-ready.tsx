@@ -5,6 +5,7 @@ import { BackendSetupNotice, oneTimePart } from '@/components/app/backend-setup-
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import { ConfigModuleSelector } from '@/components/app/overview/components/config-module-selector';
 import { administratorNews } from '@/lib/administrator-step';
+import { SYSTEM_NAMES } from '@/lib/host-os';
 import type { SetupChoices } from '@/lib/setup-choices';
 import type { OwnPart, SetupScreen } from '@/lib/setup-look';
 import { entriesOf } from '@/lib/join-apps';
@@ -453,6 +454,7 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
       onChoices={props.onChoices}
       onDone={props.onDone}
       onSelectAll={props.onSelectAll}
+      asksPassword={system === SYSTEM_NAMES.darwin && rows.some((row) => isInRun(row) && row.action.driver === 'brew')}
       crowded={asksAboutSetup || isOpenQuestion || !!oneTime || !!news}
       again={canCheck ? { onPress: onLookAgain, instead: failed, isExtra: !canAnswerMore } : undefined}
       onStart={blocked || failed ? undefined : () => onStart(!asksForSetup ? undefined : isOpenQuestion ? 'decline' : 'consent')}

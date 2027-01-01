@@ -492,7 +492,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
         {/* The list has a number at each group already. */}
         {hasTray && (view === 'icons' || question) && (runStates
-          ? <RunCounts states={runStates} stage={question ? 'question' : results ? 'ended' : 'running'} windows={windows} />
+          ? <RunCounts states={runStates} stage={question ? 'question' : results ? 'ended' : 'running'} />
           : known && !bare ? <Numbers known={known} filter={filter} onChoose={(id) => { setFilter(id); if (id === 'by_hand') setView('list'); }} />
           : <Legend keep label="How many" entries={newest ? [{ id: 'found', count: area.rows.length, label: 'found', mark: 'solid', fixed: true }] : []} chosen={null} onChoose={() => {}} />)}
 

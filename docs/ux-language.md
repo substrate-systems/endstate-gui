@@ -1243,6 +1243,7 @@ Artifact visibility is required (the produced artifact is always surfaced).
 - The page before an undo has one line for each part: “71 apps”, “Added by this setup. They leave”; “Settings of 5 apps”, “Go back to how they were before the setup. What you changed since is then only in a backup”, with the files behind “Show the files”; and “Your other apps”, or “Your apps” when only settings go back, “Stay on this computer”. Where no file of a setup names the app of each setting, it says “5 settings”. Below the title stands “Its apps leave, and settings go back”.
 - It says “Your documents and photos”, “Not touched” only when each file or setting that goes back is in a place where apps keep their settings (`areSettingsPlaces`). A setup can also bring files of the person, and an undo takes those back too.
 - While an undo runs, the page shows its apps and what the undo does: “Undoing the setup from desktop”, “Apps leave, and settings go back”. It has no count and no app at work, because the engine names neither.
+- On a Mac, a setup that brings an app of Homebrew says before: “Homebrew may ask for the password of this Mac”, “It is the password you log in with, and Endstate does not see it. You can skip an app”. It promises no number of questions. An app that did not get it says “It needed the password of this Mac and did not get it”, with “Ask again”.
 - On a Mac, an undo that can remove an app of Homebrew says before: “Homebrew may ask for the password of this Mac”, “Endstate does not see it. Without it, parts of an app can stay, and the app may not open any more”.
 - The confirmation of an undo says “This undo does not bring back what Home Manager replaced” when the setup's own result or the engine's history says that the setup activated a Home Manager configuration. When neither says so, the confirmation does not mention Home Manager.
 - An undo page is about one run of the engine. Its offer, its title and its rows come from the engine's answers about that run alone.
@@ -1553,7 +1554,7 @@ The words are in `src/lib/update-words.ts`. They follow the status of each app i
 
 **Picking.** A person can pick any app, except one that Endstate has only seen and one that is gone. The title says "5 apps picked", the line below it "4 of them can be updated", and the button "Update 4".
 
-**Before the run.** Endstate asks "Update 12 apps?" when Windows will ask more than once, when an app stays as it is, or when the engine says something about an app. With nothing to answer, the press that chose the apps starts the update. The question shows only the apps of this update, with "8 ask in Windows" and "4 don't ask" below them. The buttons are "Update 12 apps" and "Only the 4 that don't ask". An app that stays, or that the engine has a word about, has a row. The row of an open app says "It is open. Close it, or it stays as it is", with "Look again".
+**Before the run.** Endstate asks "Update 12 apps?" when Windows will ask more than once, when an app stays as it is, or when the engine says something about an app. With nothing to answer, the press that chose the apps starts the update. The question shows only the apps of this update, with "8 usually ask" and "4 usually don't" below them. The buttons are "Update 12 apps" and "Only the other 4". An app that stays, or that the engine has a word about, has a row. The row of an open app says "It is open. Close it, or it stays as it is", with "Look again".
 
 **During the run.** The title is "Updating 12 apps", with "3 done, 9 left. You can keep using your computer" below it. A card has the app at work and what goes on with it, and below the card stands "Stop after this app", or "Stop" while no app is updated.
 
@@ -1617,7 +1618,9 @@ Before the run, the reason is the sentence of the engine, except for `app_open`:
 - "Did not get your yes" and "Ask again" are only for `cancelled_by_user`: a window of the system asked, and there was a no, no answer in time, or somebody closed that window. An installer that was closed or stopped is `installer_closed`, with a yes before it or without a question. It is never a missing yes. When Winget does not say which of the two happened, the reason is `closed_or_not_allowed`, and the words name both.
 - An app is "updated" only when its new version is there and works. An app that needs a restart counts on its own. While the run goes on, an app whose update ended is "Done", also when it needs a restart. The results say it.
 - During the run, each line holds until the app ends. The engine sends no event for a yes, so the words are "may ask", and never "needs your yes" or "waits for you".
-- The number of questions comes from the engine: "Windows asks for your yes 2 times", and "Windows usually asks for your yes 2 times" when it is not certain. The words never promise an upper limit, because an installer can start others that ask again. The words name Windows on Windows only, and say "Your computer" elsewhere.
+- The number of questions comes from the engine: "Windows usually asks for your yes 2 times". The words say "usually" each time, because a window can stay away and an installer can start others that ask again. They name Windows on Windows only, and say "Your computer" elsewhere.
+- On a Mac, Homebrew asks, and for the password of the Mac. A row says so before the update: "The password you log in to this Mac with", "Endstate does not see it. No answer in ten minutes counts as a no".
+- An app of Homebrew that Endstate cannot update (`update_by_hand`) says "Update it in the app itself, or with Homebrew", and has no "Try again", because a second try ends the same way.
 - A "no" of the person stays a "no", also when the answer of the engine gets lost. After a "no" or a stop, nothing starts or repeats without a press.
 - An installer that does not end: "“Example Paint” is still being updated, since 13:00. A large app can take long. If Windows asks for your yes or its installer shows a window, answer it there." The last sentence stands only for a package manager of Windows. The overview, a save and the record of a run have this one sentence. During the run, the card has the name already: "Still updating, since 13:00. If its installer shows a window, answer it there". In the record of a run it begins with "“Example Paint” was still being updated".
 
@@ -1864,14 +1867,12 @@ each sentence to it. Change both together.
 | {n} {app is\|apps are} up to date already | Preview of an update | So many of them have the new version already |
 | Nothing can be updated now | Preview of an update | The engine will update none of them |
 | Up to date already | Preview of an update | All of them have the new version already |
-| {n} {asks\|ask} in Windows | Numbers below the icons, for an update | A window can ask about so many of the apps |
-| {n} {doesn’t\|don’t} ask | Numbers below the icons, for an update | No window asks about the others that will be updated |
-| Only the {n} that don’t ask | Preview of an update | As before. This button leaves the others as they are |
-| Windows asks for your yes once | Preview of an update | The engine opens one window that asks |
+| {n} usually {asks\|ask} | Numbers below the icons, for an update | A window can ask about so many of the apps |
+| {n} usually {doesn’t\|don’t} | Numbers below the icons, for an update | No window asks about the others that will be updated |
+| Only the other {n} | Preview of an update | As before. This button leaves the others as they are |
+| Windows usually asks for your yes once | Preview of an update | The engine opens one window that asks |
 | Windows may ask for your yes | Preview of an update | One installer can open a window that asks |
-| Windows asks for your yes {n} times | Preview of an update | The engine opens so many windows that ask |
-| Windows usually asks for your yes {n} times | Preview of an update | As before, and an installer can open more or fewer |
-| once for each marked app | Preview of an update | After the last two sentences. Each window is about another app |
+| Windows usually asks for your yes {n} times | Preview of an update | The engine expects so many windows that ask. One can stay away, and an installer can open more |
 | Updating {n} {app\|apps} | Start screen. While apps are updated | The engine works on so many apps now |
 | {n} done, {m} left | While apps are updated | So many of them have a result, and so many have none yet |
 | {n} left | Numbers below the icons, for an update | So many of them have no result yet |

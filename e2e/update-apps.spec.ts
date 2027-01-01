@@ -74,7 +74,7 @@ for (const [width, height] of [[800, 600], [1152, 752]] as const) {
     await page.getByRole('button', { name: 'Update 7 apps' }).click();
     await expect(title(page)).toHaveText('Update 7 apps?');
     await fits('Update 7 apps');
-    await fits('Only the 5 that don’t ask');
+    await fits('Only the other 5');
     await page.getByRole('button', { name: 'Update 7 apps' }).click();
     await expect(page.getByTestId('manage-run-line')).toContainText('Cedar NotesUpdating. Windows may ask for your yes');
     await fits('Stop after this app');
