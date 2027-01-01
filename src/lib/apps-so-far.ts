@@ -1,4 +1,4 @@
-/** What a screen shows while the engine looks for the apps: what it knew before, what is here, and what the look found. */
+/** The apps that stand on a screen while the engine looks: those of the last look, or the names that this one gave. */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BoardItem } from '@/components/app/board/item';
@@ -21,14 +21,10 @@ export interface AppsSoFar {
   items: BoardItem[];
   /** How many places the tray has. It is more than there are apps while others can still come. */
   slots: number;
-  /** How many apps the engine has named, or null before the first one. */
+  /** How many apps the engine has named, or null while it still looks for them. */
   found: number | null;
-  /** The app that the engine named last, while it still names them. */
-  newest: string | null;
   /** When Endstate found the apps that stand there, or null when it never looked before. */
   from: string | null;
-  /** How many of those the engine has named again. */
-  again: number;
 }
 
 const STEP = 45;
@@ -58,44 +54,24 @@ const placesFor = (count: number): number => Math.max(40, Math.ceil(count / 20) 
 
 const lower = (text: string) => text.toLowerCase();
 
-interface How {
-  /** The engine has named each app, and goes on with something else. */
-  all: boolean;
-  /** The list of installed programs is all that this look says before its end, so an app in it is bright. */
-  bySight?: boolean;
-}
-
 /**
- * The apps in the order of the last look, then the new ones. Without a last look, those of the list of installed
- * programs stand there. An app is dim until the engine has named it, and none goes before the look has ended: only
- * then is it known what counts.
+ * The apps of the last look keep their places until this one has ended, and only the end says what is new or gone.
+ * Without a last look, the names of the installed programs stand there, and then the apps that the engine named.
+ * `found` is null while the engine still looks for them: nothing is counted before. None is marked, because nobody
+ * knows which one it looks at now.
  */
-export function appsSoFar(known: KnownApps, programs: ReadonlyMap<string, string | undefined>, found: readonly FoundApp[], { all, bySight = false }: How): AppsSoFar {
-  const newest = all ? undefined : found[found.length - 1];
+export function appsSoFar(known: KnownApps, programs: ReadonlyMap<string, string | undefined>, found: readonly FoundApp[] | null): AppsSoFar {
   const icons = new Map([...programs].map(([name, icon]) => [lower(name), icon]));
-  const item = ({ key, name, icon, ref, part }: FoundApp, look: BoardItem['look']): BoardItem => (
-    { key, name, spoken: name, look, part: part || isPart(undefined, name), icon: icon ?? iconOf({ refs: [ref], name }) ?? icons.get(lower(name)) }
+  const item = ({ key, name, icon, ref, part }: FoundApp): BoardItem => (
+    { key, name, spoken: name, look: 'plain', part: part || isPart(undefined, name), icon: icon ?? iconOf({ refs: [ref], name }) ?? icons.get(lower(name)) }
   );
-  const byRef = new Map(found.flatMap((app) => (app.ref ? [[lower(app.ref), app]] : [])));
-  const byName = new Map(found.map((app) => [lower(app.name), app]));
-  const used = new Set<FoundApp>();
-  const stands = (app: FoundApp): BoardItem => {
-    const named = (app.ref && byRef.get(lower(app.ref))) || byName.get(lower(app.name));
-    if (!named || used.has(named)) return item(app, bySight && icons.has(lower(app.name)) ? 'plain' : 'wait');
-    used.add(named);
-    return item({ ...named, icon: named.icon ?? app.icon, part: app.part }, named === newest ? 'busy' : 'plain');
-  };
-  const isKnown = known.apps.length > 0;
-  const items = (isKnown ? known.apps.map((app) => ({ ...app, key: `known:${app.source}:${app.ref}` })) : [...programs].map(([name, icon]) => ({ key: `program:${name}`, name, icon }))).map(stands);
-  items.push(...found.filter((app) => !used.has(app)).map((app) => item(app, app === newest ? 'busy' : 'plain')));
-  return {
-    items: isKnown ? partsLast(items, ({ part }) => part) : items,
-    slots: isKnown ? items.length : placesFor(items.length),
-    found: found.length || null,
-    newest: newest?.name ?? null,
-    from: isKnown ? known.at : null,
-    again: isKnown ? used.size : 0,
-  };
+  const count = found && found.length > 0 ? found.length : null;
+  if (known.apps.length > 0) {
+    const items = known.apps.map((app) => item({ ...app, key: `known:${app.source}:${app.ref}` }));
+    return { items: partsLast(items, ({ part }) => part), slots: items.length, found: count, from: known.at };
+  }
+  const items = count ? partsLast(found!.map(item), ({ part }) => part) : [...programs].map(([name, icon]) => item({ key: `program:${name}`, name, icon }));
+  return { items, slots: placesFor(items.length), found: count, from: null };
 }
 
 /** Those that came together stand by their name, and none moves when others come after it. */
@@ -114,11 +90,14 @@ function useOrder<T extends { name: string }>(found: readonly T[], keyOf: (one: 
 const keyOfApp = ({ key }: FoundApp) => key;
 const keyOfProgram = ({ name }: { name: string }) => name;
 
-/** `found` holds the apps that the engine has named in the look under way. */
-export function useAppsSoFar(found: readonly FoundApp[], { all, bySight }: How): AppsSoFar {
+const NONE: readonly FoundApp[] = [];
+
+/** `found`: the apps that the engine has named in the look under way, or null while it still looks for them. */
+export function useAppsSoFar(found: readonly FoundApp[] | null): AppsSoFar {
   const known = useKnownApps();
   const programs = useProgramsHere();
-  const named = useOrder(found, keyOfApp);
+  const named = useOrder(found ?? NONE, keyOfApp);
   const seen = useOrder(useMemo(() => [...programs].map(([name, icon]) => ({ name, icon })), [programs]), keyOfProgram);
-  return useMemo(() => appsSoFar(known, new Map(seen.map(({ name, icon }) => [name, icon])), named, { all, bySight }), [known, seen, named, all, bySight]);
+  const isNamed = found !== null;
+  return useMemo(() => appsSoFar(known, new Map(seen.map(({ name, icon }) => [name, icon])), isNamed ? named : null), [known, seen, named, isNamed]);
 }

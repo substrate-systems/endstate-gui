@@ -35,7 +35,8 @@ describe('opening Save', () => {
     expect(props.onStartCapture).not.toHaveBeenCalled();
     rerender(<SaveFlow {...props} engineConnected isRunning />);
     expect(props.onStartCapture).not.toHaveBeenCalled();
-    expect(screen.getByText('Another run has to finish first')).toBeVisible();
+    expect(heading('Waiting for another run of Endstate')).toBeVisible();
+    expect(screen.getByText('This screen goes on by itself when it is finished')).toBeVisible();
     rerender(<SaveFlow {...props} engineConnected />);
     expect(props.onStartCapture).toHaveBeenCalledTimes(1);
   });
@@ -93,38 +94,6 @@ describe('opening Save', () => {
     looks[1](capture());
     await waitFor(() => expect(saveButton()).toBeEnabled());
   }, 12_000);
-
-  it('save-looking: shows the apps as the engine names them, and no number that it has not said', () => {
-    const event = (app: string, name: string) => ({ app, name, action: 'present' });
-    renderSave({ onStartCapture: vi.fn(never), liveAppEvents: [event('Example.Notes', 'Notes'), event('Example.Notes', 'Notes'), event('Example.Mail', 'Mail')] });
-    expect(heading('Finding your apps')).toBeVisible();
-    const counts = screen.getByRole('group', { name: 'In this save' });
-    expect(counts).toHaveTextContent('2 found');
-    expect(counts).not.toHaveTextContent('settings');
-    expect(tiles()).toEqual(['Mail', 'Notes']);
-  });
-
-  it('has no frame while there is no app to put into it', () => {
-    renderSave({ onStartCapture: vi.fn(never) });
-    expect(heading('Finding your apps')).toBeVisible();
-    expect(document.querySelector('[data-tray]')).toBeNull();
-    expect(screen.queryByRole('group', { name: 'In this save' })).toBeNull();
-  });
-
-  it('save-looking-again: begins with the apps of the last look, says when that was, and lights up those that the engine names', () => {
-    rememberApps([{ source: 'winget', ref: 'Example.Mail', name: 'Mail' }, { source: 'winget', ref: 'Example.Notes', name: 'Notes' }], new Date(2026, 0, 2, 15, 4).toISOString());
-    const { props, rerender } = renderSave({ onStartCapture: vi.fn(never) });
-    expect(tiles()).toEqual(['Mail', 'Notes']);
-    expect(screen.getByText(/^You see what Endstate found at 15:04/)).toBeVisible();
-    expect(looks()).toEqual(['wait', 'wait']);
-    rerender(<SaveFlow {...props} liveAppEvents={[{ app: 'Example.Notes', name: 'Notes', action: 'present', driver: 'winget' }]} />);
-    // The newest one has the ring.
-    expect(looks()).toEqual(['wait', 'busy']);
-    expect(screen.getByRole('group', { name: 'In this save' })).toHaveTextContent('1 found again');
-    rerender(<SaveFlow {...props} liveAppEvents={[{ app: 'Example.Notes', name: 'Notes', action: 'present', driver: 'winget' }, { app: 'Example.Mail', name: 'Mail', action: 'present', driver: 'winget' }]} />);
-    expect(looks()).toEqual(['busy', 'plain']);
-    expect(screen.getByRole('group', { name: 'In this save' })).toHaveTextContent('2 found again');
-  });
 
   it.each([
     ['a source failed', { discovery: { sources: [{ id: 'winget-list', state: 'failed' }] } }, ['Mail']],

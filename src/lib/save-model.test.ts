@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CapturedApp } from '@/types';
 import { answerOf, app, lost, module } from '@/test/save-answer';
+import { forgetKnownApps, noteProgram, rememberApps } from './known-apps';
 import { labelsOf, lacksOf, readAnswer, type SaveAnswer } from './save-model';
 
 const rowsOf = (answer: SaveAnswer) => readAnswer(answer).rows;
@@ -19,6 +20,21 @@ describe('the rows of an answer', () => {
       ['Panel', 'desktop', 'desktop.panel', ['desktop.panel'], []],
       ['Fonts', 'other', 'fonts.all', ['fonts.all'], []],
     ]);
+  });
+
+  it('have for settings alone the icon that the engine sends, else the one of their program, and none that is not known', () => {
+    const icon = (letter: string) => `data:image/png;base64,${letter.repeat(8)}`;
+    forgetKnownApps();
+    rememberApps([{ source: 'winget', ref: 'Example.Studio', name: 'Studio', icon: icon('A') }]);
+    noteProgram({ name: 'Camera', icon: icon('B') });
+    const answer = answerOf([app('Notes')], [module('Studio'), module('Camera'), module('Panel'), module('Sketch'), module('Taskbar', { id: 'windows-settings.taskbar' })]);
+    const rows = rowsOf({ ...answer, modulesWithoutApp: answer.modulesWithoutApp!.map((one) => (one.id === 'apps.sketch' ? { ...one, icon: icon('C') } : one)) });
+    forgetKnownApps();
+    expect(rows.map((row) => [row.name, row.icon])).toEqual([
+      ['Notes', undefined], ['Settings of Studio', icon('A')], ['Settings of Camera', icon('B')], ['Settings of Panel', undefined], ['Settings of Sketch', icon('C')], ['Taskbar', undefined],
+    ]);
+    // The icon says what they are. It makes them no part of an app.
+    expect(rows[1]).toMatchObject({ kind: 'settings-only', modules: ['apps.studio'] });
   });
 
   it('have settings that could not be saved, and none that are not there', () => {

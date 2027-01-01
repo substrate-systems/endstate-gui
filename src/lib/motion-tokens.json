@@ -8,6 +8,7 @@
     "vanish": 120,
     "touch": 150,
     "leave": 150,
+    "icon": 200,
     "peek": 260,
     "enter": 300,
     "flip": 300,

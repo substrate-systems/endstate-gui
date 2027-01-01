@@ -40,19 +40,25 @@ export interface Tile {
   bringsSettings: boolean;
 }
 
+/** The name of a tile. Settings without their app have only the name of it on their tile, and are spoken of as settings. */
+function wordsOn(one: HTMLElement): { name: string; note: string } {
+  const [name, ...rest] = nameOf(one).split(', ');
+  const isAlone = rest[0] === 'settings only';
+  return { name: isAlone ? `Settings of ${name}` : name, note: rest.slice(isAlone ? 1 : 0).join(', ') };
+}
+
 /** The tiles by name. The list shows also the settings of the system. */
 export function tiles(): Map<string, Tile> {
   if (!document.querySelector('[data-tray] [data-tick], [data-tray] section')) { const list = button('List'); if (list) fireEvent.click(list); }
   const found = new Map<string, Tile>();
   for (const one of all('[data-app]')) {
-    const [name, ...rest] = nameOf(one).split(', ');
-    const note = rest.join(', ');
+    const { name, note } = wordsOn(one);
     if (found.has(name)) throw new Error(`two tiles have the words "${name}"`);
     found.set(name, { name, note, isIn: !/^(left out|not saved)/.test(note), isOut: note.startsWith('left out'), bringsSettings: !/^(left out|not saved)|without its settings|settings missing/.test(note) });
   }
   return found;
 }
-const tileButton = (name: string) => all('[data-app]').find((one) => nameOf(one).split(', ')[0] === name)!;
+const tileButton = (name: string) => all('[data-app]').find((one) => wordsOn(one).name === name)!;
 
 /** Presses the tick of a tile. False when it has none. */
 export function flip(name: string): boolean {
@@ -202,7 +208,7 @@ export async function backToTiles() {
 }
 
 /** The look is over: the board is there, or the screen that says why there is none. */
-export const settled = () => until(() => !/^(Finding your apps|Looking at this computer)$/.test(textOf(document.querySelector('h1'))) && (button('Save') ?? button('Try again') ?? button('Look again')));
+export const settled = () => until(() => !/^(Finding your apps|Looking at this computer|Waiting for another run of Endstate)$/.test(textOf(document.querySelector('h1'))) && (button('Save') ?? button('Try again') ?? button('Look again')));
 
 /** Presses "Look again" and waits for the new look. */
 export async function lookAgain() {

@@ -437,8 +437,8 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     contents, inBox: [contents, ...ofApps].filter(Boolean).join(', '),
     besides: [
       ...ofApps,
-      ...(counts.apps > 0 && counts.settingsOnly > 0 ? [groupsOf(counts.settingsOnly)] : []),
       ...(counts.apps > 0 && system > 0 ? [`${system} system ${system === 1 ? 'setting' : 'settings'}`] : []),
+      ...(counts.apps > 0 && counts.settingsOnly > 0 ? [`${counts.settingsOnly} settings only`] : []),
     ],
     missing, missingWords: wordsFor(missing, rows), stays, gone, lost, leftOut: leftOutNames, stillIn,
     unreadWords: answer.unread.length > 0 ? `Endstate couldn't read ${joinPhrases([...answer.unread])}` : null,

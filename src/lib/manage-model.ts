@@ -100,8 +100,10 @@ export function momentOf(iso: string, now: Date): string {
   return `${isToday(iso, now) ? 'today' : `on ${day(iso, now)}`} at ${clock(iso, at)}`;
 }
 
-/** What stands on a screen before a new look has said anything. */
-export const seenBefore = (at: string, now: Date): string => `You see what Endstate found at ${clock(at, now)}`;
+/** Whose apps stand on a screen until a new look has ended: "You see your apps from 15:04", and of another day "from 30 Dec". */
+export const seenBefore = (at: string, now: Date): string => `You see your apps from ${isToday(at, now) ? clock(at, now) : day(at, now)}`;
+/** Below the title of a look that has no apps of an earlier one to show. */
+export const NOTHING_CHANGES = 'Nothing on this computer changes';
 
 function since(iso: string | undefined, now: Date): string {
   if (!iso) return 'since your last save';
@@ -199,6 +201,10 @@ export function headingFor(known: Known, { filter, query, now, windows = false, 
 export const WAITING_TITLE = 'Waiting for another run of Endstate';
 /** Below that title, when nobody says what the other run does. */
 export const GOES_ON = 'This screen goes on by itself when it is finished';
+/** When the run that is waited for has no name. */
+const FOR_A_RUN = 'Waiting for another run of Endstate to finish';
+/** The line below `WAITING_TITLE`. It does not say the title again. */
+export const belowWaiting = (line: string): string => (line === FOR_A_RUN ? GOES_ON : line);
 
 function titleOf(known: Known, list: Shown['list']): string {
   const { counts, rows, programs } = known;
@@ -363,7 +369,7 @@ export const stillUpdatingLine = ({ source, since }: LongInstaller, now: Date): 
 /** What the engine waits for. Its event has no name, so `apps` are the ones on the screen. */
 export function waitingLine({ app, since }: Wait, apps: Array<{ source: string; ref: string; name: string }>, now: Date): string {
   const name = app && (apps.find((one) => appKey(one) === appKey(app))?.name ?? shortName(app.ref));
-  if (!name) return 'Waiting for another run of Endstate to finish';
+  if (!name) return FOR_A_RUN;
   return `Waiting for the update of ${quotedName(name)}${since ? `, running since ${clock(since, now)}` : ''}`;
 }
 

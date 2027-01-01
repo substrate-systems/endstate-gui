@@ -76,8 +76,9 @@ describe('App: Save', () => {
     });
     renderWithProviders(<App />);
     await userEvent.click(await screen.findByTestId('intent-save'));
-    expect(await screen.findByText('Waiting for another run of Endstate to finish', { selector: '[aria-live]' })).toBeVisible();
-    expect(screen.queryByText('Starting\u2026')).toBeNull();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Waiting for another run of Endstate' })).toBeVisible();
+    expect(screen.getByText('This screen goes on by itself when it is finished')).toBeVisible();
+    expect(document.querySelector('[data-look-card]')).toHaveAttribute('data-look-card', 'waits');
     end();
     await settled();
   });

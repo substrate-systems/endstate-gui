@@ -98,6 +98,9 @@ export function noteProgram({ name, icon, maker, appVersion }: { name: string; i
 /** Every program that the look has named. */
 export const programsSeen = (): Program[] => [...seen.values()];
 
+/** The icon of an installed program with this name that is no app of the list. */
+export const iconSeen = (name: string): string | undefined => [...seen.values()].find((program) => program.name.toLowerCase() === name.toLowerCase())?.icon;
+
 /** A look begins. */
 export function forgetPrograms(): void {
   coming = null;

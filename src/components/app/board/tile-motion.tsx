@@ -103,6 +103,8 @@ interface TileMotionProps {
   isReady: boolean;
   /** The same moment brings another size, so this pass moves nothing. */
   isOld: { readonly current: boolean };
+  /** The apps that come do so together, each in its place, as the names of a look do. */
+  atOnce?: boolean;
 }
 
 const at = (x: number, y: number, scale = 1) => `translate(${x}px, ${y}px)${scale === 1 ? '' : ` scale(${scale})`}`;
@@ -121,7 +123,7 @@ function letGo(node: HTMLElement, layer: HTMLElement, from: string) {
   else node.remove();
 }
 
-export function TileMotion({ area, keys, places, shape, looks = [], turns = [], isReady, isOld }: TileMotionProps) {
+export function TileMotion({ area, keys, places, shape, looks = [], turns = [], isReady, isOld, atOnce = false }: TileMotionProps) {
   const memory = useRef<Memory>({ tiles: new Map(), left: 0, top: 0, scrolled: 0, frame: null, isOpen: false });
   const layer = useRef<HTMLSpanElement>(null);
   const { size, width } = shape;
@@ -193,10 +195,11 @@ export function TileMotion({ area, keys, places, shape, looks = [], turns = [], 
       const start = from[i];
       if (!start) {
         const isFirst = isNew && !before;
-        now.move = play(node, [isFirst
-          ? { opacity: 0, transform: at(middle.x, middle.y, 0.2) }
-          : { opacity: 0, transform: at(x + width * 0.3, y + size * 0.3, 0.4) }, rests],
-        { ms: isFirst ? MS.gather : MS.state, delay: waveDelay(coming++, comes, isFirst ? 'gather' : 'travel') });
+        now.move = atOnce ? play(node, [{ ...rests, opacity: 0 }, rests], { ms: MS.enter })
+          : play(node, [isFirst
+            ? { opacity: 0, transform: at(middle.x, middle.y, 0.2) }
+            : { opacity: 0, transform: at(x + width * 0.3, y + size * 0.3, 0.4) }, rests],
+          { ms: isFirst ? MS.gather : MS.state, delay: waveDelay(coming++, comes, isFirst ? 'gather' : 'travel') });
       } else if (isMoving(was?.move) ? was!.x !== now.x || was!.y !== now.y || was!.size !== size : Math.abs(start.x - now.x) >= 1 || Math.abs(start.y - now.y) >= 1 || Math.abs(start.size - size) >= 1) {
         const scale = start.size / size;
         // One that moves already goes on at once.

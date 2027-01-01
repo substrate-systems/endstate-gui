@@ -206,8 +206,8 @@ describe('the second look', () => {
     await openSave({ onCaptureWithout, captureStage: 'packaging' });
     switchOff('Notes');
     fireEvent.click(saveButton());
-    expect(await screen.findByText('Waiting a few seconds for the package manager…')).toBeVisible();
-    expect(screen.queryByText('Packing your save…')).toBeNull();
+    expect(await screen.findByText('Waiting a few seconds for the package manager', { selector: '[role=status]' })).toBeVisible();
+    expect(screen.queryByText('Your apps and their settings go into one file')).toBeNull();
     expect(onCaptureWithout).not.toHaveBeenCalled();
     await waitFor(() => expect(onCaptureWithout).toHaveBeenCalled(), { timeout: 6_000 });
     expect(await screen.findByText('Your apps and their settings go into one file')).toBeVisible();

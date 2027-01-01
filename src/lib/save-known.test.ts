@@ -190,7 +190,7 @@ describe('the answer that wrote the file', () => {
   const WAS = 'They were there when Endstate looked for your apps';
 
   it('is the whole look when nothing was left out', () => {
-    expect(written(look, look)).toMatchObject({ title: 'Saved', whole: true, gone: [], missing: [], leftOut: [], stillIn: [], contents: '3 apps', besides: ['3 with settings', '5 apt packages', '1 group of settings', '1 system setting'] });
+    expect(written(look, look)).toMatchObject({ title: 'Saved', whole: true, gone: [], missing: [], leftOut: [], stillIn: [], contents: '3 apps', besides: ['3 with settings', '5 apt packages', '1 system setting', '1 settings only'] });
   });
 
   it('says that files are gone, also when a preference beside them could not be read', () => {

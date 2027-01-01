@@ -18,16 +18,18 @@ import { isSure, namesOf, whatIsKnown, type KnownSave, type SavedTo } from '@/li
 import { LockedSaveFailed, lockedName, unlockedName } from '@/lib/locked-save';
 import { loginsIn, type LoginIn, type LoginsIn } from '@/lib/save-logins';
 import { exact, foundAllApps, lacksOf, packageOf } from '@/lib/save-model';
-import { seenBefore } from '@/lib/manage-model';
+import { belowWaiting, GOES_ON, NOTHING_CHANGES, seenBefore, WAITING_TITLE } from '@/lib/manage-model';
 import { cleanName, firstName, freeName, nameProblem } from '@/lib/save-name';
 import { joinPhrases } from '@/lib/settings-kind';
 import { motionAllowed } from '@/lib/motion';
 import { NOT_WRITTEN, saveFailure, type SaveFailure } from '@/lib/save-failure';
 import { oneLine } from '@/lib/setup-text';
+import { useShownStep } from '@/lib/since';
 import type { CaptureStage } from '@/lib/streaming-events';
 import { useOneRun } from '@/lib/use-one-run';
 import type { EndstateCaptureData, SubscriptionStatus } from '@/types';
 import { FlowBar } from '../board/flow-bar';
+import { LookCard, type LookStep } from '../board/look-card';
 import { GoButton, SideButton, StepButtons, StepHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { holdsOf, isPacked, SaveBoard } from '../save/save-board';
@@ -37,7 +39,6 @@ import { NOTHING_TYPED, SaveLock, type Typed } from '../save/save-lock';
 import { NameTaken, SavePlaceRow, type CloudPlace, type SavePlace } from '../save/save-place';
 import { SaveReceipt } from '../save/save-receipt';
 import type { SaveSwitch } from '../manage/daily-panel';
-import { CaptureProgress } from './capture-progress';
 
 type Phase = 'idle' | 'scanning' | 'scan-failed' | 'ready' | 'lock' | 'saving' | 'locking' | 'not-saved' | 'saved';
 
@@ -226,9 +227,6 @@ function namedSoFar(events: readonly AppEvent[]): FoundApp[] {
 
 /** The apps of an answer, for the next look and for the screens that have no icons of their own. */
 const appsOf = ({ rows }: KnownSave) => rows.flatMap(({ kind, excludeId, name, icon, part }) => (kind === 'app' && excludeId ? [{ source: excludeId.slice(0, excludeId.indexOf(':')), ref: packageOf(excludeId), name, icon, part }] : []));
-
-/** Where the name of the file and the button stand later. */
-const RoomForPlace = () => <div aria-hidden="true" className="mt-6 h-11 lg:h-12" />;
 
 export function SaveFlow({
   open,
@@ -666,7 +664,19 @@ export function SaveFlow({
   /** After a locked save, the next one asks for a password again. */
   const saveAgain = () => { onFlowReset?.(); void scan(receipt?.to.locked ? 'lock' : 'ready'); };
 
-  const soFar = useAppsSoFar(useMemo(() => (phase === 'scanning' && !resting ? namedSoFar(liveAppEvents) : []), [phase, resting, liveAppEvents]), { all: captureStage === 'settings' || captureStage === 'packaging' });
+  const looks = phase === 'idle' || phase === 'scanning';
+  const canLook = engineConnected && !engineProblem;
+  /** The engine has named the apps and reads their settings. It packs its result after that, and a look without settings has no such step. */
+  const readsSettings = useRef(false);
+  if (phase !== 'scanning' || resting || captureStage === null) readsSettings.current = false;
+  else if (captureStage === 'settings') readsSettings.current = true;
+  const isNamed = readsSettings.current;
+  const soFar = useAppsSoFar(useMemo(() => (isNamed ? namedSoFar(liveAppEvents) : null), [isNamed, liveAppEvents]));
+  /** Another run has the package managers: one of another Endstate, or one of this app. */
+  const waitsForRun = !looks || !canLook ? null : phase === 'scanning' ? waitsFor && belowWaiting(waitsFor) : isRunning ? GOES_ON : null;
+  const step: LookStep | null = !looks || !canLook || (!open && phase === 'idle') ? null : waitsForRun || resting ? 'waits' : isNamed ? 'settings' : 'apps';
+  /** At the end it fades, and then the name, the place and Save come in its place. */
+  const card = useShownStep(step, `${look.current} ${step === 'waits'}`);
   const saving = phase === 'saving';
   const goesIn = useMemo(() => {
     if (!saving || !known) return [];
@@ -694,7 +704,6 @@ export function SaveFlow({
   if (locks && place === 'folder' && !asksPassword && !nothing) {
     lines.push({ id: 'save-no-password', text: 'No password, as last time', press: { label: 'Add a password', run: () => void oneRun(async () => { if (!problem) askPassword(); }) } });
   }
-  const looks = phase === 'idle' || phase === 'scanning';
   const isCloudFull = copyFailure ? copyFailure.isFull : autoBackupState === 'full';
   /** The file is there already, so a copy that fails takes nothing away from the save. */
   const copyOnline = (path: string) => {
@@ -709,9 +718,6 @@ export function SaveFlow({
   /** The window of the system asks for the name of a file in another folder. This screen asks for the others. */
   const otherName = { label: 'Choose another name', run: () => { if (place === 'elsewhere') void tryAgain(); else toBoard(); } };
   const said = phase === 'ready' ? heading ?? (nothing ? 'No apps found' : 'Nothing left to save') : inFile?.title ?? '';
-  const canLook = engineConnected && !engineProblem;
-  /** The apps of the last look stand there, so the page is the one of the answer, and only Save waits. */
-  const looksAgain = looks && canLook && soFar.from !== null;
   /** What could not be read. The words below the heading say it on a page without an app. */
   const cause = known?.unreadWords ?? known?.unsure[0]?.text;
   const others = lines.filter((line) => line.press?.run !== lookAgain);
@@ -782,30 +788,28 @@ export function SaveFlow({
         <SaveBoard
           known={looks ? null : known}
           looking={looks ? {
-            title: !canLook ? 'Endstate can’t look yet' : looksAgain ? 'Looking at this computer' : 'Finding your apps',
-            isAgain: looksAgain,
-            // A page that nobody sees draws no apps.
-            soFar: open ? soFar : { ...soFar, items: [], slots: 0 },
-            says: phase === 'scanning' ? <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} note={looksAgain ? seenBefore(soFar.from!, new Date()) : soFar.newest} />
-              : engineConnected && (engineProblem ?? (isRunning && 'Another run has to finish first')) && <p className="mt-1.5 text-center text-[15px] text-muted-foreground lg:mt-3 lg:text-[17px]">{engineProblem ?? 'Another run has to finish first'}</p>,
+            title: !canLook ? 'Endstate can’t look yet' : waitsForRun ? WAITING_TITLE : soFar.from || isNamed ? 'Looking at this computer' : 'Finding your apps',
+            sub: !canLook ? engineConnected && engineProblem : waitsForRun || (soFar.from ? seenBefore(soFar.from, new Date()) : NOTHING_CHANGES),
+            // A page that nobody sees draws no apps, and where no look can begin there is no box that waits for some.
+            soFar: open && (canLook || soFar.items.length > 0) ? soFar : { ...soFar, items: [], slots: 0 },
           } : undefined}
           packing={saving && known ? {
             // The engine gives no number of it, so none stands here. The apps still go into the file as it names them.
             title: `Packing ${known.contents}`,
             packed,
-            says: resting || waitsFor ? <CaptureProgress stage={captureStage} waiting={resting} waitsFor={waitsFor} />
-              : <p className="mt-1 truncate text-center text-[15px] text-muted-foreground lg:mt-1.5 lg:text-[17px]">Your apps and their settings go into one file</p>,
+            says: <p role="status" className="mt-1 truncate text-center text-[15px] text-muted-foreground lg:mt-1.5 lg:text-[17px]">{waitsFor ?? (resting ? 'Waiting a few seconds for the package manager' : 'Your apps and their settings go into one file')}</p>,
             name: place === 'cloud' ? cloudName : fileName,
           } : undefined}
+          comes={!!card?.leaves}
           leftOut={leftOut}
           onLeftOut={choose}
           lines={lines}
         >
-          {looks && !looksAgain ? <RoomForPlace /> : !saving && <SavePlaceRow
+          {card && !saving ? <LookCard {...card} belowCount={card.leaves || soFar.found !== null} /> : !looks && !saving && <SavePlaceRow
             name={name}
             ending={ending}
             onName={(next) => { named.current = true; setName(next); setTaken(null); }}
-            problem={looks ? null : problem}
+            problem={problem}
             place={place}
             onPlace={(next) => { setPlace(next); setTaken(null); }}
             choosesFolder={choosesFolder}
@@ -816,7 +820,7 @@ export function SaveFlow({
             holds={known ? holdsOf(known) : 'Your apps and their settings'}
             startOpen={asksPlace}
             onSave={() => void save()}
-            disabled={looks || !!problem || !heading || isRunning || !!leaving}
+            disabled={!!problem || !heading || isRunning || !!leaving}
           />}
         </SaveBoard>
       )}

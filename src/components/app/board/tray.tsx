@@ -339,6 +339,8 @@ interface AppsProps {
   wide?: boolean;
   /** The frame is never lower than this. */
   atLeast?: number;
+  /** The apps that come do so together, each in its place. */
+  atOnce?: boolean;
 }
 
 /** So few apps get their names below the icons: two rows, or one in a small window. */
@@ -393,6 +395,8 @@ interface TrayInput {
   hasNotes?: boolean;
   /** The frame is no wider than this. */
   most?: number;
+  /** The apps that come do so together, each in its place. */
+  atOnce?: boolean;
 }
 
 /** Left and right of the apps, in a frame that stands close around them. */
@@ -404,7 +408,7 @@ const atLeastSo = <T extends { height: number }>(box: T, frame: number | undefin
 );
 
 /** How large each tile is, where it stands, and how high the frame around them is. `motion` stands after the tiles, and moves them. */
-export function useTray({ names, looks, turns, slots, dense, room, share, wide = false, hasNotes = false, most: widest }: TrayInput) {
+export function useTray({ names, looks, turns, slots, dense, room, share, wide = false, hasNotes = false, most: widest, atOnce }: TrayInput) {
   const { width: all, height: free, small, close, page } = useRoom();
   const width = Math.min(all, widest ?? all);
   const isOld = useIsOldRoom();
@@ -429,7 +433,7 @@ export function useTray({ names, looks, turns, slots, dense, room, share, wide =
   const area = useRef<HTMLDivElement>(null);
   return {
     size, keys, area, places: tray.places,
-    motion: <TileMotion area={area} keys={keys} places={tray.places} shape={shape} looks={looks} turns={turns} isReady={page > 0} isOld={isOld} />,
+    motion: <TileMotion area={area} keys={keys} places={tray.places} shape={shape} looks={looks} turns={turns} isReady={page > 0} isOld={isOld} atOnce={atOnce} />,
     /** How wide the name below each icon may be, or nothing without names. */
     label: named ? label : undefined,
     box: { width: tray.width, height: tray.height, marginBlock: above },
@@ -443,10 +447,10 @@ export function AppIcons(props: AppsProps) {
   return useDrawn(<Icons {...props} />, <Icons {...props} items={[]} />);
 }
 
-function Icons({ items, shown, openKey, onOpen, slots, dense, hugs, follow, readable, height, share, wide, atLeast = 0 }: AppsProps) {
+function Icons({ items, shown, openKey, onOpen, slots, dense, hugs, follow, readable, height, share, wide, atLeast = 0, atOnce }: AppsProps) {
   const still = slots !== undefined;
   const names = useMemo(() => items.map(({ seat, name }) => seat ?? name), [items]);
-  const { size, keys, area, places, label, box, around, frame, motion } = useTray({ names, looks: items.map(({ look }) => look), turns: items.map(({ turn }) => turn), slots, dense, room: height, share, wide, hasNotes: items.some(({ iconNote }) => iconNote) });
+  const { size, keys, area, places, label, box, around, frame, motion } = useTray({ names, looks: items.map(({ look }) => look), turns: items.map(({ turn }) => turn), slots, dense, room: height, share, wide, hasNotes: items.some(({ iconNote }) => iconNote), atOnce });
   const kept = atLeastSo(box, frame.height, atLeast);
 
   return (

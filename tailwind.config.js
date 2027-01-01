@@ -90,7 +90,9 @@ export default {
       transitionTimingFunction: { soft: easing.soft },
       animation: {
         'fade-in': `fade-in ${ms.state}ms ease-out`,
-        'fade-out': `fade-out ${ms.state}ms ease-out forwards`,
+        'icon-in': `fade-in ${ms.icon}ms ease-out`,
+        'icon-out': `fade-out ${ms.icon}ms ease-out forwards`,
+        vanish: `fade-out ${ms.vanish}ms ease-out forwards`,
         shut: `shut ${ms.shut}ms ${easing.soft}`,
         tick: `tick ${ms.tick}ms ${easing.soft} .25s backwards`,
         // A mark on an icon comes when the icon changes, see `tile-motion.tsx`.

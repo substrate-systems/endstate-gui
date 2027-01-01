@@ -60,6 +60,15 @@ describe('closing the window', () => {
     await waitFor(() => expect(app.close, 'nothing is at work, so the window closes by itself').toBeNull());
   });
 
+  it.each([['a look for a new save', 'capture'], ['a look of Manage', 'scan'], ['a look at what a setup would do', 'plan']])('asks nothing during %s, which changes nothing', async (_what, command) => {
+    render(<LeaveGuard />);
+    let end!: () => Promise<void>;
+    await act(async () => { end = aRun(command); });
+    expect(app.close, 'the window closes by itself').toBeNull();
+    await expect(mayLeave()).resolves.toBe(true);
+    await end();
+  });
+
   it('asks on a page with a recovery key that nobody kept yet, and no longer when it is kept', async () => {
     render(<LeaveGuard />);
     let kept!: () => void;

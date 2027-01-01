@@ -120,12 +120,10 @@ interface AppIconProps {
   noted?: boolean;
   /** Nobody answered about any app, so a mark on each of them says nothing. */
   unasked?: boolean;
-  /** Endstate found the app before, and the engine has not named it in this look. */
-  waits?: boolean;
 }
 
 /** An app's icon with its marks. The marks have words in the name of the button around it, so all of this is hidden. */
-export const AppIcon = memo(function AppIcon({ row, size, marks = true, chosen = false, run, out, picked, ticks = true, noted, unasked, waits }: AppIconProps) {
+export const AppIcon = memo(function AppIcon({ row, size, marks = true, chosen = false, run, out, picked, ticks = true, noted, unasked }: AppIconProps) {
   const gone = row.change === 'gone';
   return (
     <span aria-hidden="true" className="relative block shrink-0" style={{ width: size, height: size }}>
@@ -133,7 +131,6 @@ export const AppIcon = memo(function AppIcon({ row, size, marks = true, chosen =
         className={cn(
           'block h-full w-full overflow-hidden rounded-[24%]',
           SLOWLY,
-          waits && 'opacity-[.28]',
           out && 'opacity-30 saturate-[.3]',
           gone && 'opacity-40 grayscale',
         )}

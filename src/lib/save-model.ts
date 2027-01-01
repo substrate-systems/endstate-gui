@@ -6,6 +6,7 @@
 import type { CaptureConfigModule, CapturedApp, CaptureWarning, EndstateCaptureData } from '@/types';
 import { descriptionOf, lookOf } from './app-look';
 import { isPart } from './app-part';
+import { iconOf, iconSeen } from './known-apps';
 import { pngOnly } from './png-icon';
 import { appModuleKey, qualifiedModuleId, settingsKind, type SettingsKind } from './settings-kind';
 import { causeSaid, engineSentence } from './engine-sentence';
@@ -279,7 +280,9 @@ export function readAnswer(answer: SaveAnswer): Look {
     const kind = settingsKind(id);
     // Nothing is there, or nothing is known. Of an app that is not on this computer, a file that they need is missing.
     const isThere = held === 'yes' || preferences.length > 0 || why.some((reason) => reason.is !== 'none' && !(kind === 'app' && reason === REASONS.required_file_missing));
-    return isThere ? [{ key: `settings:${id}`, kind: kind === 'app' ? 'settings-only' : kind, name: kind === 'app' ? `Settings of ${name}` : name, letters: name, excludeId: id, names: [], modules: [id], preferences }] : [];
+    return isThere ? [{ key: `settings:${id}`, kind: kind === 'app' ? 'settings-only' : kind, name: kind === 'app' ? `Settings of ${name}` : name, letters: name, excludeId: id, names: [], modules: [id], preferences,
+      // The icon of the program that they are for. It says what they are, and not that an app on this list owns them.
+      icon: kind === 'app' ? lookOf(alone.get(id) ?? {}).icon ?? iconOf({ name }) ?? iconSeen(name) : undefined }] : [];
   });
 
   const rows = [...inBrief([...apps.values()]), ...settings];

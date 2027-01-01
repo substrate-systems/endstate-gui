@@ -19,7 +19,7 @@ function hueOf(name: string): number {
 /** Letters on a smaller picture are only dirt. */
 const LEAST_LETTERS = 20;
 
-/** The icon of an app, or its letters. An icon that comes later takes the place of the letters slowly. */
+/** The icon of an app, or its letters. An icon that comes later comes over the letters. */
 export const Face = memo(function Face({ name, icon, glyph: Glyph, size }: { name: string; icon?: string; glyph?: LucideIcon; size: number }) {
   const [broken, setBroken] = useState<string | null>(null);
   const picture = icon && icon !== broken ? icon : undefined;
@@ -28,7 +28,7 @@ export const Face = memo(function Face({ name, icon, glyph: Glyph, size }: { nam
   const changes = !!picture && !showed && motionAllowed();
   useEffect(() => {
     if (!changes) return setShowed(picture);
-    const end = setTimeout(() => setShowed(picture), MS.state);
+    const end = setTimeout(() => setShowed(picture), MS.icon);
     return () => clearTimeout(end);
   }, [changes, picture]);
 
@@ -38,13 +38,13 @@ export const Face = memo(function Face({ name, icon, glyph: Glyph, size }: { nam
     <span className={cn('relative block h-full w-full', picture && 'light:after:absolute light:after:inset-0 light:after:rounded-[24%] light:after:shadow-[inset_0_0_0_1px_hsl(var(--foreground)/0.06)]')}>
       {(!picture || changes) && (
         <span
-          className={cn('absolute inset-0 flex select-none items-center justify-center font-semibold text-white', changes && 'animate-fade-out')}
+          className={cn('absolute inset-0 flex select-none items-center justify-center font-semibold text-white', changes && 'animate-icon-out')}
           style={{ background: `hsl(${hueOf(name)} 26% 30%)`, fontSize: Math.round(size * 0.36) }}
         >
           {size >= LEAST_LETTERS && lettersOf(name)}
         </span>
       )}
-      {picture && <img src={picture} alt="" draggable={false} decoding="async" onError={() => setBroken(picture)} className={cn('relative h-full w-full object-contain', changes && 'animate-fade-in')} />}
+      {picture && <img src={picture} alt="" draggable={false} decoding="async" onError={() => setBroken(picture)} className={cn('relative h-full w-full object-contain', changes && 'animate-icon-in')} />}
     </span>
   );
 });

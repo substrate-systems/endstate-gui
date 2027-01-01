@@ -10,19 +10,19 @@ import type { AppSettings } from '@/settings';
 import { FilterChip } from '@/components/ui/filter-chip';
 import { Pill } from '@/components/ui/pill';
 import { appKey } from '@/lib/answer-shape';
-import { useAppsSoFar, type FoundApp } from '@/lib/apps-so-far';
+import { useAppsSoFar } from '@/lib/apps-so-far';
 import { hide, isHidden } from '@/lib/cut-off';
 import { isUnixHost, useHostOs } from '@/lib/host-os';
 import { useKeptOrder } from '@/lib/kept-order';
-import { useProgramsHere } from '@/lib/known-apps';
 import type { LastUpdateCheck } from '@/lib/last-update-check';
 import type { OfferedUpdate } from '@/lib/manage-answer';
 import { saidOf, whatIsKnown, type AppRow, type Known, type LookForUpdates } from '@/lib/manage-known';
-import { clock, cutOffLine, filterRows, GOES_ON, groupRows, headingFor, installerLine, notLookedAtLine, notReadLine, restartOnDoor, seenBefore, startsBig, stillLooksLine, uncheckedWords, WAITING_TITLE, waitingLine, type Filter, type HeadingAction, type Line, type RowGroup } from '@/lib/manage-model';
+import { clock, cutOffLine, filterRows, GOES_ON, groupRows, headingFor, installerLine, NOTHING_CHANGES, notLookedAtLine, notReadLine, restartOnDoor, seenBefore, startsBig, stillLooksLine, uncheckedWords, WAITING_TITLE, waitingLine, type Filter, type HeadingAction, type Line, type RowGroup } from '@/lib/manage-model';
 import { BY_HAND, BY_HAND_COUNT } from '@/lib/manage-names';
 import { formatCount } from '@/lib/pluralize';
 import { asLine, withoutStop } from '@/lib/setup-text';
 import { onlyHereLine, stepLine, stepProblem, workingTitle } from '@/lib/save-words';
+import { useShownStep } from '@/lib/since';
 import { needsAnswer, planQuestion, resultGroups, runHeading, wantsSave, type PlanQuestion, type RunGroup } from '@/lib/update-words';
 import { useManageLook } from '@/lib/use-manage-look';
 import { useSavedSettings } from '@/lib/use-saved-settings';
@@ -31,6 +31,7 @@ import { isNews, mayRepeat, outcomeOf, type RunAnswer } from '@/lib/update-answe
 import { useUpdateRun, type RunProgress } from '@/lib/use-update-run';
 import { cn } from '@/lib/utils';
 import { FactLine, type Fact } from '../board/fact-line';
+import { LookCard, type LookStep } from '../board/look-card';
 import { GoButton, Legend, LowButton, SideButton, StepButtons, StepHeading, Tools, type LegendEntry } from '../board/parts';
 import { Column } from '../board/room';
 import { AppIcons, AppList, mayPick } from './app-area';
@@ -79,8 +80,6 @@ const ACTIONS: Record<HeadingAction, string> = { see_changes: 'See them', save: 
 
 const NO_ROWS: AppRow[] = [];
 const isPartRow = ({ part }: AppRow) => !!part;
-/** The engine names the apps of a scan only in its answer. */
-const NONE_NAMED: FoundApp[] = [];
 
 /** The app without the answers of the last look. */
 const withoutAnswers = ({ key, source, ref, name, maker, description, fromPackage, icon, part }: AppRow): AppRow => ({ key, source, ref, name, maker, description, fromPackage, icon, part, manual: false, update: { kind: 'none' } });
@@ -197,16 +196,11 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   const bare = progress !== null || results !== null || settling;
   /** Before the answer: the apps of the last look, and those that the engine has seen in this one. */
   const isComing = open && showsApps && !known && !bare && look?.apps.phase !== 'failed';
-  const soFar = useAppsSoFar(NONE_NAMED, { all: false, bySight: true });
-  const programsHere = useProgramsHere();
-  /** On the first look, the app that came last. */
-  const newest = isComing && !soFar.from ? [...programsHere.keys()].pop() : undefined;
+  const soFar = useAppsSoFar(null);
   const come = useMemo(() => (isComing ? {
     slots: soFar.slots,
-    newest: newest && `program:${newest}`,
-    waits: new Set(soFar.items.filter((item) => item.look === 'wait').map(({ key }) => key)),
     rows: soFar.items.map(({ key, name, icon, part }): AppRow => ({ key, source: '', ref: '', name, icon, part, manual: false, update: { kind: 'none' } })),
-  } : null), [isComing, soFar, newest]);
+  } : null), [isComing, soFar]);
 
   /** The apps, and behind them the programs that nobody knows more about. */
   const found = useMemo(() => (known?.programs.length ? [...known.rows, ...known.programs] : known?.rows), [known]);
@@ -344,6 +338,10 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   const failed = !run && look?.apps.phase === 'failed' ? look.apps : null;
   const done = stepLine(step);
   const waiting = look?.apps.phase === 'scanning' && look.apps.waiting ? look.apps.waiting : held ? {} : null;
+  /** A look of the apps runs, or it waits for another run. The engine names no step of a look for Manage. */
+  const lookStep: LookStep | null = !open || run || picking || failed || step?.phase === 'working' ? null
+    : (known && !again ? known.waiting : waiting) ? 'waits' : known && !again ? null : 'apps';
+  const lookNow = useShownStep(lookStep, `${look?.at} ${lookStep === 'waits'}`);
   /** The person looks at all apps, and not at one group of them. */
   const looksAtAll = filter === 'all' && !query.trim();
 
@@ -370,11 +368,9 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
     const isDoubled = view === 'list' && heading.action === 'show_all' && !query.trim();
     line = again && looksAtAll ? { text: waiting ? waitsFor(waiting, lastRows.current, now) : seenBefore(shown!.at, now) } : factOf(isDoubled ? { ...heading, action: undefined } : heading);
   } else {
-    title = waiting ? WAITING_TITLE : settling ? 'Checking again' : 'Finding your apps';
+    title = waiting ? WAITING_TITLE : settling ? 'Checking again' : soFar.from ? 'Looking at this computer' : 'Finding your apps';
     line = waiting ? { text: waitsFor(waiting, lastRows.current, now) }
-      : !coming ? null
-        // Names that go by are not for a screen reader.
-        : newest ? { text: <span aria-live="off">{newest}</span> } : { text: soFar.from ? seenBefore(soFar.from, now) : 'Asking the package managers' };
+      : !coming ? null : { text: soFar.from ? seenBefore(soFar.from, now) : NOTHING_CHANGES };
   }
 
   const askAgain = mayUpdate ? gotNoYes.filter((key) => offers.has(key)) : [];
@@ -425,7 +421,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
   /** A list without an app to update, such as those you update by hand, has no buttons below it. */
   const hasButtons = view === 'icons' || visible.some((row) => offers.has(appKey(row)));
   /** All apps stand there, and nothing goes on with them. */
-  const rests = known !== null && !run && !picking && !bare && !again && hasButtons;
+  const rests = known !== null && !run && !picking && !bare && !again && !lookNow && hasButtons;
   /** Nothing here waits for the person. */
   const mayEnd = rests && !busy && known.updates === 'answered' && known.unasked.length === 0 && known.counts.updates + known.counts.restart + known.counts.cannotStart === 0;
   const isFirst = known?.save === 'none';
@@ -475,7 +471,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
         {hasTray && (
           <div data-tray className={question ? 'mt-4 lg:mt-6' : 'mt-2.5 lg:mt-3'}>
             {view === 'icons' || question
-              ? <AppIcons narrow={!!question} follow={progress ? area.rows.find((row) => appKey(row) === progress.current)?.key : undefined} rows={area.rows} shown={area.visible} openKey={card?.key ?? null} onOpen={picking ? pick : openApp} picking={picking} run={runStates} coming={coming ?? undefined} unasked={!!known && saysNothing(known)} />
+              ? <AppIcons narrow={!!question} follow={progress ? area.rows.find((row) => appKey(row) === progress.current)?.key : undefined} rows={area.rows} shown={area.visible} openKey={card?.key ?? null} onOpen={picking ? pick : openApp} picking={picking} run={runStates} coming={coming ?? undefined} comes={!!lookNow?.leaves} unasked={!!known && saysNothing(known)} />
               : area.groups.length > 0 && (
                 <AppList
                   groups={area.groups}
@@ -494,8 +490,10 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
         {/* The list has a number at each group already. */}
         {hasTray && (view === 'icons' || question) && (runStates
           ? <RunCounts states={runStates} stage={question ? 'question' : results ? 'ended' : 'running'} />
-          : known && !bare ? <Numbers known={known} filter={filter} onChoose={(id) => { setFilter(id); if (id === 'by_hand') setView('list'); }} />
-          : <Legend keep label="How many" entries={newest ? [{ id: 'found', count: area.rows.length, label: 'found', mark: 'solid', fixed: true }] : []} chosen={null} onChoose={() => {}} />)}
+          // The numbers of the last look are not those of this one. One that a person pressed stays until they press it again.
+          : known && !bare && !(again && filter === 'all') && <Numbers known={known} filter={filter} onChoose={(id) => { setFilter(id); if (id === 'by_hand') setView('list'); }} />)}
+
+        {lookNow && !run && !picking && <LookCard {...lookNow} belowCount={!!known && !again && !known.waiting} />}
 
         {picking && (
           <StepButtons low={<>{view === 'icons' && picking.size > 0 && others.length > 0 && <LowButton onClick={pickAll}>Pick all</LowButton>}<LowButton onClick={stopPicking}>Cancel</LowButton></>}>
@@ -521,7 +519,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
             low={
               <>
                 {hasButtons && !known.waiting && (saveSwitch || dailyCheck) && <DailyPanel save={saveSwitch} check={dailyCheck} hasSave={hasSaveFor} isFirst={isFirst} onlyHere={onlyHere} windows={windows} onSave={onSave} />}
-                {stillLooks ? (
+                {stillLooks && !lookNow ? (
                   <p role="status" data-testid="manage-still-looks" className="flex items-center gap-2 px-3.5 text-[14px] text-muted-foreground">
                     <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-tone motion-reduce:hidden" aria-hidden="true" />
                     {stillLooks}

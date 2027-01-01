@@ -48,6 +48,8 @@ const line = (text: string | RegExp) => waitFor(() => {
   expect(below).toHaveTextContent(text);
   return below;
 });
+/** The step of the look, and what stands on its card. */
+const stepNow = () => { const card = document.querySelector<HTMLElement>('[data-look-card]'); return card && [card.dataset.lookCard, card.textContent]; };
 const numberOf = (text: string) => {
   const count = Array.from(document.querySelectorAll('button')).find((button) => new RegExp(`^\\d+ ${text}$`).test(button.textContent!));
   return Number(count!.textContent!.match(/\d+/)![0]);
@@ -93,6 +95,7 @@ describe('the look, as a person sees it', () => {
     open('waiting');
     await heading('Waiting for another run of Endstate');
     await line(/^This screen goes on by itself when it is finished$/);
+    expect(stepNow()).toEqual(['waits', expect.stringMatching(/^Waiting\d+ s$/)]);
     expect(screen.queryByRole('group', { name: 'How many' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^(Update|Done|Save|Daily check)/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'List' })).toBeInTheDocument();
@@ -177,7 +180,7 @@ describe('the look, as a person sees it', () => {
     vi.setSystemTime(new Date(2031, 4, 20, 10, 20));
     await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
     await heading('Checking again');
-    expect(screen.getByText('You see what Endstate found at 10:05')).toBeInTheDocument();
+    expect(screen.getByText('You see your apps from 10:05')).toBeInTheDocument();
     expect(apps().length).toBeGreaterThan(100);
     await release();
     await heading('7 apps can be updated');
@@ -191,8 +194,8 @@ describe('the look, as a person sees it', () => {
     set({ open: false });
     await act(async () => { await whileComputerChanges(command, [], async () => undefined); });
     set({ open: true });
-    await heading('Finding your apps');
-    await line(/^You see what Endstate found at \d\d:\d\d$/);
+    await heading('Looking at this computer');
+    await line(/^You see your apps from \d\d:\d\d$/);
     expect(apps().length).toBeGreaterThan(0);
     // The name, and nothing about an update or a change.
     for (const tile of apps()) expect(tile).toBeDisabled();
@@ -541,20 +544,23 @@ describe('the states that say how it stands', () => {
     expect((await line(below)).textContent).toBe(below);
   }, 20_000); // it opens the card of each app
 
-  it('manage-first-look: names what it finds, and counts it', async () => {
+  it('manage-first-look: has all names at once, and neither counts nor marks any', async () => {
     (window as any).__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming: (_settings: any, command: string, _args: any, _out: any, options: any) => new Promise(() => {
       if (command === 'scan') for (const name of ['Cedar Notes', 'Harbour Scanner']) options.onNdjsonEvent({ version: 1, runId: 'r', timestamp: 't', event: 'installed-app', name });
     }) };
     renderWithProviders(<ManageScreen {...propsOf()} />);
     await heading('Finding your apps');
-    await line('Harbour Scanner');
-    expect(await screen.findByText(/found$/)).toHaveTextContent('2 found');
+    await line('Nothing on this computer changes');
+    await waitFor(() => expect(apps().map((tile) => tile.getAttribute('aria-label'))).toEqual(['Cedar Notes', 'Harbour Scanner']));
+    expect(stepNow()).toEqual(['apps', expect.stringMatching(/^Looking for your apps\d+ s$/)]);
+    expect(document.body).not.toHaveTextContent(/found/);
+    expect(screen.queryByRole('group', { name: 'How many' })).not.toBeInTheDocument();
   });
 
   it('manage-first-look: has the search and the frame in place, and no number, before the engine names an app', async () => {
     (window as any).__ENDSTATE_MOCK_ENGINE__ = { runEndstateStreaming: () => new Promise(() => {}) };
     renderWithProviders(<ManageScreen {...propsOf()} />);
-    await line('Asking the package managers');
+    await line('Nothing on this computer changes');
     expect(screen.getByRole('searchbox')).toBeInTheDocument();
     expect(document.querySelector('[data-tray]')).toBeInTheDocument();
     expect(apps()).toHaveLength(0);

@@ -10,8 +10,8 @@ it('lists captured Windows settings under their own heading, not as settings wit
     ]))),
   });
   fireEvent.click(screen.getByRole('button', { name: 'List' }));
-  const settingsOnly = within(screen.getByRole('region', { name: 'Settings on their own, 1 of 1' }));
-  expect(settingsOnly.getByText('Settings of Shell dotfiles')).toBeVisible();
+  const settingsOnly = within(screen.getByRole('region', { name: 'Settings without their app, 1 of 1' }));
+  expect(settingsOnly.getByText('Shell dotfiles')).toBeVisible();
   expect(settingsOnly.queryByText('Windows taskbar: alignment')).toBeNull();
   expect(within(screen.getByRole('region', { name: 'Windows settings, 1 of 1' })).getByText('Windows taskbar: alignment')).toBeVisible();
 });

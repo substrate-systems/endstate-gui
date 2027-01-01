@@ -19,13 +19,15 @@ it('counts an app with settings once, whatever module or preference brings them'
   expect(screen.queryByText('editor.fontSize')).toBeNull();
 });
 
-it('says that the engine names no app for some settings, and not that an app is missing', async () => {
+it('save-settings-only: says that no app on the list owns these settings, and how much there is', async () => {
   const result = capture(answerOf([], [module('Studio')]));
   await openSave({ onStartCapture: vi.fn().mockResolvedValue(result) });
-  expect(screen.getByRole('button', { name: /1\s*group of settings/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /1\s*settings only/ })).toBeVisible();
   const card = openApp('Settings of Studio');
-  expect(card.getByText('Not known. Endstate names no app of this list.')).toBeVisible();
-  expect(card.getByText('2 files and folders')).toBeVisible();
+  expect(card.getByRole('heading', { name: 'Studio' })).toBeVisible();
+  expect(card.getByText('Settings without their app')).toBeVisible();
+  expect(card.getByRole('switch', { name: 'Save these settings' })).toHaveAccessibleDescription('2 files and folders');
+  expect(screen.getByRole('dialog').querySelector('dl')).toBeNull();
 });
 
 describe('SaveFlow completion', () => {

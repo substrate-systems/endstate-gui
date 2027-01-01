@@ -51,7 +51,7 @@ export const saveButton = () => screen.getByRole('button', { name: 'Save' });
 /** Waits until the look is over. Save stands there before that, and cannot be pressed. */
 export async function looked() {
   await screen.findByRole('button', { name: 'Save' });
-  await waitFor(() => expect(screen.queryByRole('heading', { name: /^(Finding your apps|Looking at this computer)$/ })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('heading', { name: /^(Finding your apps|Looking at this computer|Waiting for another run of Endstate)$/ })).toBeNull());
 }
 
 /** Opens Save and waits until the scan is over. */
@@ -75,8 +75,10 @@ export function rested() {
 const realNow = Date.now.bind(Date);
 let ahead = 0;
 
+/** Settings without their app have only the name of it on their tile: "Settings of Notes" is the tile "Notes, settings only". */
 export function openApp(name: string) {
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}(,|$)`) }));
+  const alone = /^Settings of (.+)$/.exec(name)?.[1];
+  fireEvent.click(screen.getByRole('button', { name: alone ? new RegExp(`^${alone}, settings only(,|$)`) : new RegExp(`^${name}(,|$)`) }));
   return within(screen.getByRole('dialog'));
 }
 export const closeCard = () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
