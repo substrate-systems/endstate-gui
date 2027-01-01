@@ -18,7 +18,7 @@ export interface KeyFile extends KeyOwner { words: string[] }
 const MADE = /^#\s*Made on (\d{4}-\d{2}-\d{2})(?: \d{2}:\d{2})?(?: for (\S+))?\s*$/m;
 
 /** `null` when the file holds no key: any other number of words is none. */
-export function readKeyFile(content: string): KeyFile | null {
+function readKeyFile(content: string): KeyFile | null {
   // An editor can put a byte-order mark before the first line.
   const text = content.replace(/^\uFEFF/, '');
   const words = wordsOf(text);
