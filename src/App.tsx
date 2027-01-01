@@ -2524,8 +2524,8 @@ function AppContent() {
     const keepWhatCame = () => keeper?.note(() => ({
       runId, stateRunId: toldRunId, command: 'apply', mode: 'apply', timestamp: new Date().toISOString(), profileName, profilePath,
       outcome: 'unknown', dryRun: false, unfinished: true,
-      // The engine takes settings back that it could not finish, so nothing here says that they came.
-      ...setupRecord({ rows: [...installedSoFar.values()], events: appEventList, modules: restoreOptions.restoreModulesAvailable }), restored: undefined, settingsOf: [],
+      // The engine takes settings back that it could not finish, so nothing here says that they came. Without the switch for them, none did.
+      ...setupRecord({ rows: [...installedSoFar.values()], events: appEventList, modules: restoreOptions.restoreModulesAvailable }), restored: applyArgs.includes('--enable-restore') ? undefined : false, settingsOf: [],
     }));
 
     // Build apply command args with optional restore flags

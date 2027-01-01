@@ -291,8 +291,8 @@ it.each([['linux', 'Undo 1 app'], ['windows', null]])('undo: has a setup in the 
   expect(screen.getByText('Installed from Nix')).toBeVisible();
   expect(document.querySelector(`[data-testid=history-screen] img[src="${COG}"]`)).not.toBeNull();
   if (!button) {
-    // Whether settings came, nobody saw.
-    expect(screen.getByText('“Undo changes”, on the page with your saves, shows what can go back')).toBeVisible();
+    // The person had left the settings off, so nothing waits on another page either.
+    expect(screen.getByText('There is no undo for this. The apps stay, and you can remove them in the Windows settings.')).toBeVisible();
     return;
   }
   await user.click(screen.getByRole('button', { name: 'Undo' }));
