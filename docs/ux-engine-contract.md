@@ -357,10 +357,42 @@ ENGINE_TREE=/path/to/endstate npx vitest run src/lib/engine-codes.test.ts
 
 `staying[]` of `plan` names each saved file, folder, registry setting and config set
 that no run writes on this computer. The app shows the engine's `message` in the
-list of the settings. Settings of which nothing comes have no box. After a run,
-`staying[]` of `apply` is one line with the same list. The screen of a run that is
+list of the settings. Settings of which nothing comes have no box. Each item can have
+`displayName`, which the app shows. Without it the name comes from `moduleId`. After
+a run, `staying[]` of `apply` is one line with the same list. The screen of a run that is
 done in part says so because of `staying[]` only when something is left to do: not
 for `no_place_on_this_system`, `not_saved` and `kept_only`.
+
+When `capabilities` names `extract-settings` with `--dry-run`, its dry run replaces
+`staying[]` in “What stays in the save”. The app builds the list, the count and the
+folder from `programs[]` and `notWritten[]` of that one answer, and writes with the
+same `--also`. The rules that it depends on:
+
+- `--dry-run` writes no file. The app asks when the page before a setup or the result
+  is shown. “Install” does not wait for it in the app. The engine lets one run at a time
+  use the package managers, so a setup that starts meanwhile can wait there.
+- `programs[]` counts settings of an app that this setup would install as ones that
+  come. So the app names the settings of an app whose installation failed in `--also`,
+  and those of an app that the person has to get alone. They have the `reason`
+  `restored` or `waits_for_program`, and the app has its own words for it.
+- The command refuses a name in `--also` of which the save has nothing, with
+  `MANIFEST_VALIDATION_ERROR`. The app then asks without names and keeps those in `restorable[]`.
+- `computer_not_checked` in `warnings[]` is shown, with a button to look again.
+- `login` with `nothing_known` is no promise, and no screen shows it as one.
+- After a run, settings that it was about and did not write go into `--also` too when
+  `restorable[]` has them with `waitsForProgram`. What the person left out does not.
+- The app gives the same `--choices` as for the setup.
+- **What the engine must bring:** the first engine with `extract-settings` in a release has
+  `leftOut` and `waitsForProgram` in `restorable[]`, and `displayName` in `staying[]`.
+  `leftOut` is for settings that would come without the choice of the person, and these are
+  not in `programs[]`. Settings that stay whatever the person chooses are in `programs[]`,
+  such as those of a Windows app whose Linux counterpart the person said no to. The app
+  lists them, puts them in the folder and shows only the reason that is not
+  `excluded_by_profile`. When `programs[]` has an item with that reason alone, the app does
+  not name it and offers no folder.
+- `restorable[]` can have settings that the person switched off for this run, because
+  `extract-settings` does not know `--restore-filter`. The app uses it only to choose names
+  for `--also`, and never says that something in it came.
 
 An engine without `staying[]` names these modules only in the sentence of
 `config_not_carried`, so `src/lib/setup-settings.ts` looks for their IDs there. It

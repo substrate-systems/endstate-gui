@@ -68,13 +68,13 @@ describe('what stays in the save after a run', () => {
 
   it('is one line, with each app and each reason in its list', async () => {
     finished({ scope, staying: [stay('apps.notes', 'a.xml'), stay('apps.notes', 'b.xml'), stay(undefined, 'files/x.ini')] });
-    await userEvent.click(line(/^See them: Some settings stay in the save/)!);
+    await userEvent.click(line(/^See them: Keep this save: some settings stay in it/)!);
     expect(within(screen.getByRole('dialog')).getAllByRole('listitem').map((one) => one.textContent)).toEqual(['Note StackThe reason of a.xml.The reason of b.xml.', 'files/x.iniThe reason of files/x.ini.']);
   });
 
   it('names the app when it is one', () => {
     finished({ scope, staying: [stay('apps.notes', 'a.xml')] });
-    expect(line(/^See them: Some settings of Note Stack stay in the save/)).toBeVisible();
+    expect(line(/^See them: Keep this save: some settings of Note Stack stay in it/)).toBeVisible();
   });
 
   it('is not said of settings that the run was not about', () => {
@@ -383,4 +383,16 @@ it('names the tools that stayed off, and why', async () => {
   const dialog = within(screen.getByRole('dialog'));
   for (const text of ['example-a', 'example-b', /You did not choose it/, /It needs Node\.js/]) expect(dialog.getByText(text)).toBeVisible();
   expect(dialog.queryByText('example-c')).toBeNull();
+});
+
+it('keeps the line about the save on the page when there is more than a person reads at once', () => {
+  finished({
+    scope: { everyApp: true, selectedModules: ['apps.notes'] } as unknown as ApplyResult['scope'],
+    configResolutions: [set('apps.mail', 'failed', 'restore_failed'), set('apps.notes', 'restored')],
+    unread: { partial: true } as never,
+    warnings: [{ code: 'source_inventory_unmapped', message: 'One.' }] as never,
+    staying: [{ moduleId: 'apps.notes', path: 'a.xml', reason: 'no_place_on_this_system', message: 'No place.' }, { path: 'x', reason: 'for_another_system', message: 'No.' }],
+  });
+  expect(screen.getByRole('button', { name: /^See them: \d+ more things to know/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /^See them: Keep this save: some settings stay in it/ })).toBeVisible();
 });

@@ -57,6 +57,11 @@ export function isBundlePath(pathOrName: string): boolean {
   return hasExtension(pathOrName, BUNDLE_EXTENSIONS);
 }
 
+/** True for a save file, and for the setup of an older save that lies unpacked in a folder with its settings beside it. */
+export function canHoldSettings(path: string): boolean {
+  return isBundlePath(path) || /(?:^|[\\/])manifest\.jsonc$/i.test(path);
+}
+
 /** True when the path or file name names a bare manifest (.json/.jsonc/.json5). */
 export function isManifestPath(pathOrName: string): boolean {
   return hasExtension(pathOrName, MANIFEST_EXTENSIONS);

@@ -886,7 +886,8 @@ describe('a run does what the screen shows at the press', () => {
     // Only one app of these walks is here from the start, so the line about all of several is in
     // `App.setup-states.test.tsx`. Only one needs the one-time setup, so the button for several is in
     // `components/app/intent/setup-flow-backend-setup.test.tsx`. A run that did that setup and brought no app is in
-    // `App.backend-setup.test.tsx`.
+    // `App.backend-setup.test.tsx`. The engine of these walks has no command for the settings that stay: their lines are
+    // in `App.settings-stay.test.tsx` and `components/app/setup/setup-stays.test.tsx`.
     expect(SENTENCES.filter((sentence) => !readSentences.has(sentence)).map(({ where, says }) => `${where}: ${says}`)).toEqual([
       'app: In place of “{name}”',
       'app: Comes without something the original had',
@@ -950,6 +951,13 @@ describe('a run does what the screen shows at the press', () => {
       'left: {name}: Some of its settings are not in',
       'left: Close the app',
       'left: {name}: Keep this save: it has files of this app that a setup does not bring back',
+      'settings: Settings of {n} {app|apps} stay in the save',
+      'settings: Keep this save: settings of {n} {app|apps} stay in it',
+      'settings: Some settings stay in the save',
+      'settings: Keep this save: some settings stay in it',
+      'settings: Keep this save: some settings of {name} stay in it',
+      'settings: Endstate could not check whether settings stay in the save',
+      'settings: Keep this save: Endstate could not check whether settings stay in it',
       'way: No app was installed, so there is none to undo. The one-time setup stays on this computer.',
       'way: “Undo changes”, on the page with your saves, shows what can go back',
     ]);

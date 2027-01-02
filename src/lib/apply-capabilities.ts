@@ -20,7 +20,7 @@ export function manifestEntriesWord(caps: EndstateCapabilitiesData | null | unde
 /** The engine sends a map of commands with their flags. The type of `commands` is looser, so only the map counts. */
 export function engineSupportsCommandFlag(
   caps: EndstateCapabilitiesData | null | undefined,
-  command: 'plan' | 'apply' | 'verify' | 'capture' | 'revert',
+  command: 'plan' | 'apply' | 'verify' | 'capture' | 'revert' | 'extract-settings',
   flag: string,
 ): boolean {
   if (!caps) return false;
