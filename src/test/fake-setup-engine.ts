@@ -2,7 +2,7 @@
  * An engine for the tests of a setup. It answers `plan`, `apply` and `verify` for one invented setup as
  * cli-json-contract.md says, above all for `--only`, `--restore-filter`, `--show-left-out` and `--expect-manifest-hash`.
  */
-import type { AdditionRow, ApplyAction, CommandWarning, ConfigResolution, EndstateApplyData, EndstateCapabilitiesData, PortableSettingResult, RestoreEntryRow } from '../types';
+import type { AdditionRow, ApplyAction, CommandWarning, ConfigResolution, EndstateApplyData, EndstateCapabilitiesData, PortableSettingResult, RestoreEntryRow, StayingItem } from '../types';
 
 /** The word for what a setup does itself. */
 export const OWN_WORD = '_manifest';
@@ -63,6 +63,8 @@ export interface FakeSetup {
   /** The modules that only the setup names, whose app was never started. The engine writes none of their files. */
   ownStart?: string[];
   networkPaths?: string[];
+  /** What the save holds and this computer has no use for. */
+  staying?: StayingItem[];
   /** The engine says in a look what `plan` says, as one with `features.previewNetworkPaths`. */
   saysAll?: boolean;
   warnings?: CommandWarning[];
@@ -450,11 +452,12 @@ export function answerOf(setup: FakeSetup, command: string, args: readonly strin
   const some = <T>(name: string, rows: T[]) => (rows.length ? { [name]: rows } : {});
   if (command === 'plan') {
     // The plan has words of its own for what `apply` says as `status`.
+    const staying = some('staying', setup.staying ?? []);
     const planned = ({ status, name, message, ...row }: ApplyAction & { selected?: boolean }) => ({
       ...row, type: 'app', currentStatus: status === 'to_install' ? 'missing' : status, plannedAction: status === 'to_install' ? 'install' : 'skip',
       ...(name ? { displayName: name } : {}), ...(message ? { message } : {}),
     });
-    return { events: [], error: null, data: { manifest, actions: list(said.actions, whole.actions).map(planned), ...some('restoreEntries', list(said.restoreEntries, whole.restoreEntries)), ...some('networkPaths', networkPaths), ...some('warnings', warnings) } };
+    return { events: [], error: null, data: { manifest, actions: list(said.actions, whole.actions).map(planned), ...some('restoreEntries', list(said.restoreEntries, whole.restoreEntries)), ...staying, ...some('networkPaths', networkPaths), ...some('warnings', warnings) } };
   }
   if (command === 'verify') {
     return { events: [], error: null, data: { manifest, summary: { total: inRun.length, pass: inRun.length, fail: 0 }, results: inRun.map(({ id }) => ({ type: 'app', id, status: 'pass' })) } };
@@ -525,6 +528,7 @@ export function answerOf(setup: FakeSetup, command: string, args: readonly strin
       .map((set) => done(set, 'applied', said.lacksApp(set.row.moduleId) ? 'setting_owner_unavailable' : set.row.reason ?? 'restore_disabled', 'setting_owner_unavailable'))),
     ...(activates ? { homeManager: { flake: './home#user', activated: !dryRun, ...(unchecked ? { reason: unchecked, message: 'Would activate home-manager configuration. The preview did not check it.' } : {}) } } : {}),
     ...(setup.saysAll && dryRun ? some('networkPaths', networkPaths) : {}),
+    ...some('staying', setup.staying ?? []),
     ...some('additions', additions ?? []),
     ...some('warnings', warnings),
   };
