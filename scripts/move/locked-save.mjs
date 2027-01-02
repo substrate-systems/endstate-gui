@@ -119,10 +119,13 @@ async function closeDuring(run, start) {
   return closeApp(id);
 }
 
-async function openLocked(card) {
+// The one save of the list that says that it is locked.
+async function openLocked() {
   await pressTestId(session, 'intent-setup', 2 * MINUTE);
   // The page can have read the saves before this one was there. It reads them again when a person comes back to the window.
   await session.read("window.dispatchEvent(new Event('focus'));");
+  const card = await waitUntil('the locked save in the list', () => session.read(
+    "return [...document.querySelectorAll('li[data-testid^=profile-card-]')].find((one) => /Locked, from /.test(one.innerText))?.dataset.testid;"), { timeoutMs: 2 * MINUTE });
   const { button } = await cardOf(session, card);
   await session.click(button);
   await typeInto(session, 'Password', PASSWORD);
@@ -131,7 +134,6 @@ async function openLocked(card) {
 
 const among = (paths, folder) => paths.filter((path) => path.startsWith(`${folder}${sep}`));
 const isLeft = (paths) => paths.map((path) => `a readable part of the save is left at ${path}`);
-const cardName = (file) => `profile-card-${file.replace(/\.endstate$/, '')}`;
 
 // ── On Windows ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -200,7 +202,7 @@ async function saveOnWindows() {
 
   checks.step('close the app during the look at the locked save');
   await openApp();
-  const { outlived } = await closeDuring(LOOK, await openLocked(cardName(name)));
+  const { outlived } = await closeDuring(LOOK, await openLocked());
   console.log(`    the look ${outlived ? 'went on without the app' : 'ended before the app did'}`);
   checks.report('nothing readable is left after the look ended', isLeft(readable()));
 }
@@ -223,13 +225,13 @@ async function setUpOnLinux() {
   copyFileSync(options.save, join(folder, name));
 
   checks.step('end the app during the look at the locked save');
-  const { outlived } = await closeDuring(LOOK, await openLocked(cardName(name)));
+  const { outlived } = await closeDuring(LOOK, await openLocked());
   console.log(`    the look ${outlived ? 'went on without the app' : 'ended before the app did'}`);
   checks.report('nothing readable is left after the look ended', isLeft(readable()));
 
   checks.step('open it again and look at it');
   await openApp();
-  await lookedAgain(session, await openLocked(cardName(name)));
+  await lookedAgain(session, await openLocked());
   const opened = readable();
   const places = new Set(opened.map((path) => path.match(/^.*\/opened-saves\/[^/]+/)?.[0]));
   checks.report('the readable copy is in one folder of the app and nowhere else', places.size === 1 && !places.has(undefined) ? [] : [`readable: ${opened.join(', ') || 'nothing'}`]);
