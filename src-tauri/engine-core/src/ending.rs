@@ -1,27 +1,31 @@
 //! What the end of the app does with the engine and with readable saves.
 //!
 //! Each run of the engine registers here. At the end of the app, a lock and an unlock get the signal to stop, and the
-//! engine then removes its unfinished file. A run that reads an opened save without a setup comes to its own end, because
-//! a stopped one leaves what it unpacked. After that the folders of those saves go. A setup that began goes on, as its
-//! save has the mark of `opened_saves::keep`.
+//! engine then removes its unfinished file. No other run listens, and a stopped one would leave what it unpacked. So the
+//! app waits a moment for a run that reads a save which goes now, and never stops it: a run that takes longer comes to
+//! its end without the app, as a setup does, and removes what it unpacked. After the wait the folders of the opened saves
+//! go, and the captures. A setup that began keeps its save, which has the mark of `opened_saves::keep`.
 
-use crate::opened_saves;
+use crate::{cmd, opened_saves};
 use parking_lot::{Condvar, Mutex};
 use std::ffi::OsString;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-/// How long the runs get to end. After that all of them are asked to stop, and then they are killed.
+/// How long the runs get to end. After that a lock or an unlock is killed, and nothing waits for the others.
 const TO_END: Duration = Duration::from_secs(10);
 /// A run that has just started on Windows has no console yet, so it hears nothing. Another signal harms none.
 const AGAIN: Duration = Duration::from_millis(250);
-/// How long a run gets after the second question, and the system to end a killed one.
+/// How long the system gets to end a killed run, and to give up a file that a run has open.
 const TO_DIE: Duration = Duration::from_secs(1);
 
 /// The name of a locked save before it takes the place of an older one. `lockSaveOver` in locked-save.ts makes it.
 const BESIDE: &str = "Endstate locks ";
+/// How the name of each capture starts, and of the file that the engine writes before it has that name.
+const CAPTURES: [&str; 2] = ["capture_", ".capture_"];
 
 /// The runs of this app.
 pub static RUNS: Runs = Runs::new();
@@ -35,8 +39,8 @@ struct State {
     is_ending: bool,
     /// By process id. An id is unique here, because an entry goes when its process is gone.
     running: Vec<(u32, Vec<OsString>)>,
-    /// Locked saves that may still wait for the place of an older file.
-    beside: Vec<PathBuf>,
+    /// Unfinished locked saves that are to take the place of an older file, by the run that writes them.
+    beside: Vec<(u32, PathBuf)>,
 }
 
 /// A run of the engine. It counts as running until this is dropped, so wait for the child first.
@@ -48,6 +52,17 @@ pub struct Run<'a> {
 pub struct Entry<'a> {
     runs: &'a Runs,
     id: u32,
+}
+
+impl Entry<'_> {
+    /// The run ended well, so its file is finished and nothing here deletes it. At the end of the app no page is left to
+    /// put it in the place of the older one, so then it still goes.
+    pub fn ended_well(&self) {
+        let mut state = self.runs.state.lock();
+        if !state.is_ending {
+            state.beside.retain(|(id, _)| *id != self.id);
+        }
+    }
 }
 
 impl Drop for Entry<'_> {
@@ -79,8 +94,9 @@ impl Runs {
         }
         let child = command.spawn()?;
         let args: Vec<_> = command.get_args().map(OsString::from).collect();
-        state.beside.extend(beside(&args));
         let id = child.id();
+        // A file of an earlier run with this id is no file of this one.
+        state.beside.extend(beside(&args).map(|file| (id, file)));
         state.running.push((id, args));
         Ok(Run {
             child,
@@ -88,30 +104,36 @@ impl Runs {
         })
     }
 
-    /// The end of the app: closed, or started again for an update. Afterwards no readable save without a setup is left.
+    /// The end of the app: closed, or started again for an update. Afterwards no readable save is left that no setup uses,
+    /// but for a capture that an upload still reads.
     pub fn end(&self, app_data: &Path) {
-        self.end_within(app_data, TO_END);
+        self.end_within(app_data, cmd::capture_cache_dir().as_deref(), TO_END);
     }
 
-    fn end_within(&self, app_data: &Path, to_end: Duration) {
+    fn end_within(&self, app_data: &Path, captures: Option<&Path>, to_end: Duration) {
         let unstarted = opened_saves::unstarted(app_data);
-        let is_lock = |args: &[OsString]| {
+        let is = |args: &[OsString], names: &[&str]| {
             args.first()
-                .is_some_and(|name| name == "lock" || name == "unlock")
+                .is_some_and(|name| names.iter().any(|one| name == one))
         };
-        let reads_one = |args: &[OsString]| {
-            let args: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
-            unstarted.iter().any(|folder| {
-                args.iter()
-                    .any(|arg| arg.contains(&*folder.to_string_lossy()))
-            })
+        let is_lock = |args: &[OsString]| is(args, &["lock", "unlock"]);
+        let reads = |args: &[OsString], place: &Path| {
+            args.iter()
+                .any(|arg| arg.to_string_lossy().contains(&*place.to_string_lossy()))
+        };
+        // A capture reads none. It can take minutes, and `unwritten` below is for it.
+        let waits_for = |args: &[OsString]| {
+            let reads_one = unstarted
+                .iter()
+                .map(PathBuf::as_path)
+                .chain(captures)
+                .any(|place| reads(args, place));
+            is_lock(args) || (reads_one && !is(args, &["capture"]))
         };
         let mut state = self.state.lock();
         state.is_ending = true;
-        // The locks are asked at once, and the others only when they take too long.
-        for (end, all, wait) in [
+        for (end, only_locks, wait) in [
             (system::ask_to_end as fn(u32), false, to_end),
-            (system::ask_to_end, true, TO_DIE),
             (system::kill, true, TO_DIE),
         ] {
             let until = Instant::now() + wait;
@@ -119,39 +141,95 @@ impl Runs {
                 let mut left = state
                     .running
                     .iter()
-                    .filter(|(_, args)| is_lock(args) || reads_one(args))
+                    .filter(|(_, args)| is_lock(args) || (!only_locks && waits_for(args)))
                     .peekable();
                 if left.peek().is_none() || Instant::now() >= until {
                     break;
                 }
-                left.filter(|(_, args)| all || is_lock(args))
+                left.filter(|(_, args)| is_lock(args))
                     .for_each(|(id, _)| end(*id));
                 let again = until.min(Instant::now() + AGAIN);
                 self.one_ended.wait_until(&mut state, again);
             }
         }
         // The older file is still whole, and nobody asked for a second one.
-        for file in state.beside.drain(..) {
-            let _ = std::fs::remove_file(file);
+        for (_, file) in state.beside.drain(..) {
+            let _ = fs::remove_file(file);
         }
+        let running: Vec<_> = state.running.iter().map(|(_, args)| args.clone()).collect();
         drop(state);
-        match opened_saves::clean(app_data) {
-            Ok(left) if left.failed.is_empty() => {}
-            Ok(left) => eprintln!(
-                "{} opened saves stay until the next start",
-                left.failed.len()
-            ),
-            Err(e) => eprintln!("{e}"),
+        if let Some(folder) = captures {
+            let (captures, readers): (Vec<_>, Vec<_>) =
+                running.iter().partition(|args| is(args, &["capture"]));
+            captures.iter().for_each(|args| unwritten(args, folder));
+            remove_captures(folder, |file| readers.iter().any(|args| reads(args, file)));
+        }
+        // On Windows a file that a look has open stays for that moment.
+        let until = Instant::now() + TO_DIE;
+        loop {
+            match opened_saves::clean(app_data) {
+                Ok(left) if left.failed.is_empty() => {}
+                Ok(_) if Instant::now() < until => {
+                    std::thread::sleep(AGAIN);
+                    continue;
+                }
+                Ok(left) => eprintln!(
+                    "{} opened saves stay until the next start",
+                    left.failed.len()
+                ),
+                Err(e) => eprintln!("{e}"),
+            }
+            return;
         }
     }
 }
 
-/// The new file of a lock over an older file.
-fn beside(args: &[OsString]) -> Option<PathBuf> {
+/// Keeps a capture that is still under way from writing its file, which nobody would see. An empty folder takes the
+/// place, because the engine makes a missing folder anew but puts no file where a folder is. Then it removes what it
+/// collected. The next start removes this folder (`clean_cache`).
+fn unwritten(args: &[OsString], folder: &Path) {
+    if let Some(out) = out_of(args).filter(|out| out.parent() == Some(folder)) {
+        let _ = fs::create_dir(out);
+    }
+}
+
+/// Removes the captures. Only ordinary files with such a name go, and a link is none. The file of a sign-up stays.
+fn remove_captures(folder: &Path, is_read: impl Fn(&Path) -> bool) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if CAPTURES.iter().any(|start| name.starts_with(start))
+            && entry.file_type().is_ok_and(|kind| kind.is_file())
+            && !is_read(&entry.path())
+        {
+            if let Err(e) = fs::remove_file(entry.path()) {
+                eprintln!("A capture stays until the next start: {e}");
+            }
+        }
+    }
+}
+
+fn out_of(args: &[OsString]) -> Option<&Path> {
     let at = args.iter().position(|arg| arg == "--out")?;
-    let out = Path::new(args.get(at + 1)?);
-    let name = out.file_name()?.to_string_lossy();
-    (args[0] == "lock" && name.starts_with(BESIDE)).then(|| out.to_path_buf())
+    args.get(at + 1).map(Path::new)
+}
+
+/// The new file of a lock over an older file. Only a name of exactly the form that the app makes counts: a person can
+/// give a save a name that starts the same.
+fn beside(args: &[OsString]) -> Option<PathBuf> {
+    let out = out_of(args)?;
+    let name = out.file_name()?.to_str()?;
+    let id = name.strip_prefix(BESIDE)?.strip_suffix(".endstate")?;
+    (args[0] == "lock" && is_random_id(id)).then(|| out.to_path_buf())
+}
+
+/// The form of `crypto.randomUUID()`.
+fn is_random_id(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => matches!(byte, b'0'..=b'9' | b'a'..=b'f'),
+        })
 }
 
 #[cfg(unix)]
@@ -236,15 +314,28 @@ mod system {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use std::process::{ExitStatus, Stdio};
 
     /// The program that the tests start: this file of tests, with one test that waits. It takes the other words of the
-    /// engine as filters for names of tests, and no other test is ignored.
+    /// engine as filters for names of tests, and no other test is ignored. With a folder in `UNPACKED` it is a look of the
+    /// engine: after a while it writes to its output, which nobody may read any more, and removes that folder.
     #[test]
     #[ignore = "other tests start it as a program"]
     fn waits() {
-        std::thread::sleep(Duration::from_secs(60));
+        use std::io::Write;
+        let Some(unpacked) = std::env::var_os(UNPACKED) else {
+            return std::thread::sleep(Duration::from_secs(60));
+        };
+        std::thread::sleep(Duration::from_secs(1));
+        let _ = writeln!(io::stdout(), "an answer");
+        fs::remove_dir_all(unpacked).unwrap();
+    }
+
+    const UNPACKED: &str = "ENDSTATE_TEST_UNPACKED";
+
+    /// The end of the app, with no folder of captures. `end` would take the one of the person who runs the tests.
+    fn end(runs: &Runs, app_data: &Path) {
+        runs.end_within(app_data, None, TO_END);
     }
 
     fn engine(args: &[&str]) -> Command {
@@ -290,7 +381,7 @@ mod tests {
         let (set_up, _) = opened(data.path());
         opened_saves::keep(data.path(), &set_up.to_string_lossy()).unwrap();
 
-        runs().end(data.path());
+        end(runs(), data.path());
 
         assert!(!looked_at.exists());
         assert!(set_up.join("studio.endstate").exists());
@@ -299,37 +390,34 @@ mod tests {
     #[test]
     fn without_an_opened_save_the_end_does_nothing() {
         let data = tempfile::tempdir().unwrap();
-        runs().end(data.path());
-        runs().end(&data.path().join("gone"));
+        end(runs(), data.path());
+        end(runs(), &data.path().join("gone"));
         assert_eq!(fs::read_dir(data.path()).unwrap().count(), 0);
     }
 
     #[test]
-    fn it_first_ends_the_runs_that_use_such_a_save() {
+    fn it_first_ends_the_lock_or_the_unlock_and_no_other_run() {
         let data = tempfile::tempdir().unwrap();
         let runs = runs();
-        let (folder, save) = opened(data.path());
+        let (folder, _) = opened(data.path());
         let (set_up, its_save) = opened(data.path());
         opened_saves::keep(data.path(), &set_up.to_string_lossy()).unwrap();
         let unlock = start(runs, engine(&["unlock", "--out", "elsewhere"]));
-        let look = start(runs, engine(&["plan", "--manifest", &save]));
         let mut setup = engine(&["apply", "--manifest", &its_save]);
         let mut setup = runs.spawn(&mut setup).unwrap();
 
-        runs.end_within(data.path(), Duration::from_secs(3));
+        runs.end_within(data.path(), None, Duration::from_secs(3));
 
-        for run in [unlock, look] {
-            let (status, after) = run.join().unwrap();
-            assert!(after < Duration::from_secs(30), "the run ended by itself");
-            // A kill would say 9 here, or 1 on Windows, and the engine could not remove its file.
-            #[cfg(unix)]
-            assert_eq!(
-                std::os::unix::process::ExitStatusExt::signal(&status),
-                Some(15)
-            );
-            #[cfg(windows)]
-            assert_eq!(status.code(), Some(0xC000013A_u32 as i32));
-        }
+        let (status, after) = unlock.join().unwrap();
+        assert!(after < Duration::from_secs(30), "the run ended by itself");
+        // A kill would say 9 here, or 1 on Windows, and the engine could not remove its file.
+        #[cfg(unix)]
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(15)
+        );
+        #[cfg(windows)]
+        assert_eq!(status.code(), Some(0xC000013A_u32 as i32));
         assert!(!folder.exists());
         assert!(set_up.exists());
         assert!(
@@ -354,15 +442,43 @@ mod tests {
         command.args(["-c", &script, "plan", "--manifest", &save]);
         let run = start(runs, command);
 
-        runs.end(data.path());
+        end(runs, data.path());
 
         assert!(run.join().unwrap().0.success());
         assert!(!folder.exists() && !unpacked.exists());
     }
 
+    /// On each system: the app is gone before the look has ended, so nobody reads its output.
+    #[test]
+    fn a_look_that_outlasts_the_wait_is_left_alone_and_still_removes_what_it_unpacked() {
+        let data = tempfile::tempdir().unwrap();
+        let runs = runs();
+        let (folder, save) = opened(data.path());
+        let unpacked = data.path().join("unpacked");
+        fs::create_dir(&unpacked).unwrap();
+        fs::write(unpacked.join("manifest.jsonc"), "readable").unwrap();
+        let mut command = engine(&["apply", "--dry-run", "--manifest", &save]);
+        command.env(UNPACKED, &unpacked).stdout(Stdio::piped());
+        let Run { mut child, entry } = runs.spawn(&mut command).unwrap();
+        // The program is there once it writes its first lines.
+        let mut output = io::BufReader::new(child.stdout.take().unwrap());
+        for _ in 0..2 {
+            io::BufRead::read_line(&mut output, &mut String::new()).unwrap();
+        }
+
+        runs.end_within(data.path(), None, Duration::from_millis(100));
+        drop(output);
+
+        assert!(!folder.exists() && unpacked.exists());
+        assert!(child.try_wait().unwrap().is_none(), "the look goes on");
+        child.wait().unwrap();
+        drop(entry);
+        assert!(!unpacked.exists());
+    }
+
     #[cfg(unix)]
     #[test]
-    fn a_run_that_does_not_listen_is_killed() {
+    fn a_lock_that_does_not_listen_is_killed() {
         let data = tempfile::tempdir().unwrap();
         let runs = runs();
         let (folder, save) = opened(data.path());
@@ -372,14 +488,18 @@ mod tests {
             "trap '' TERM; : > '{}'; while :; do sleep 0.05; done",
             ready.display()
         );
+        // The name of the script is the first word, as the command is for the engine.
+        fs::write(data.path().join("unlock"), script).unwrap();
         let mut command = Command::new("sh");
-        command.args(["-c", &script, "unlock", "--out", &save]);
+        command
+            .args(["unlock", "--out", &save])
+            .current_dir(data.path());
         let run = start(runs, command);
         while !ready.exists() {
             std::thread::sleep(Duration::from_millis(5));
         }
 
-        runs.end_within(data.path(), Duration::from_millis(100));
+        runs.end_within(data.path(), None, Duration::from_millis(100));
 
         let (status, _) = run.join().unwrap();
         assert_eq!(
@@ -390,27 +510,122 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_save_that_still_waits_for_the_place_of_an_older_one_goes() {
+    fn of_the_locked_saves_only_an_unfinished_one_beside_an_older_file_goes() {
+        let data = tempfile::tempdir().unwrap();
+        let runs = runs();
+        let mut saves = [
+            ("Endstate locks 0b5d7a52-3c1e-4f6a-9d28-71c0e4a9b3f6", false),
+            ("Endstate locks 5e2f9c04-8a7b-4d13-b6e5-0f9d2c7a1e38", true),
+            ("Endstate locks tomorrow", false),
+            ("desk (locked)", false),
+        ]
+        .map(|(name, ends_well)| {
+            let file = data.path().join(format!("{name}.endstate"));
+            fs::write(&file, "age-encryption.org/v1\n").unwrap();
+            let out = file.to_string_lossy();
+            let mut run = runs.spawn(&mut engine(&["lock", "--out", &out])).unwrap();
+            run.child.kill().unwrap();
+            run.child.wait().unwrap();
+            if ends_well {
+                run.entry.ended_well();
+            }
+            file
+        })
+        .into_iter();
+
+        end(runs, data.path());
+
+        assert!(!saves.next().unwrap().exists());
+        assert!(saves.all(|file| file.exists()));
+    }
+
+    #[test]
+    fn a_locked_save_that_is_finished_too_late_for_its_place_goes() {
+        let data = tempfile::tempdir().unwrap();
+        let runs = runs();
+        let file = data
+            .path()
+            .join("Endstate locks 0b5d7a52-3c1e-4f6a-9d28-71c0e4a9b3f6.endstate");
+        fs::write(&file, "age-encryption.org/v1\n").unwrap();
+        let mut lock = engine(&["lock", "--out", &file.to_string_lossy()]);
+        let Run { mut child, entry } = runs.spawn(&mut lock).unwrap();
+        let run = std::thread::spawn(move || {
+            child.wait().unwrap();
+            entry.ended_well();
+        });
+
+        end(runs, data.path());
+
+        run.join().unwrap();
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn the_captures_go_and_nothing_else_in_their_folder() {
+        let data = tempfile::tempdir().unwrap();
+        let captures = data.path().join("captures");
+        fs::create_dir_all(captures.join("capture_folder")).unwrap();
+        let file = |name: &str| {
+            let path = captures.join(name);
+            fs::write(&path, "readable").unwrap();
+            path
+        };
+        let gone = [
+            file("capture_2027-01-02.endstate"),
+            file(".capture_2027-01-02.endstate.tmp-1"),
+        ];
+        let stays = [file("recovery-1.txt"), file("capture_folder/mine.txt")];
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&stays[0], captures.join("capture_link")).unwrap();
+
+        runs().end_within(data.path(), Some(&captures), TO_END);
+        runs().end_within(data.path(), Some(&data.path().join("missing")), TO_END);
+
+        assert!(gone.iter().all(|file| !file.exists()));
+        assert!(stays.iter().all(|file| file.exists()));
+    }
+
+    #[test]
+    fn a_capture_waits_for_the_lock_that_reads_it_and_stays_for_an_upload() {
         let data = tempfile::tempdir().unwrap();
         let runs = runs();
         let file = |name: &str| {
             let path = data.path().join(name);
-            fs::write(&path, "age-encryption.org/v1\n").unwrap();
-            path
+            fs::write(&path, "readable").unwrap();
+            (path.to_string_lossy().into_owned(), path)
         };
-        let (old, beside) = (
-            file("studio (locked).endstate"),
-            file("Endstate locks x.endstate"),
-        );
-        let finished = file("desk (locked).endstate");
-        for out in [&beside, &finished] {
-            let run = start(runs, engine(&["lock", "--out", &out.to_string_lossy()]));
-            drop(run);
-        }
+        let (locked, sent) = (file("capture_1.endstate"), file("capture_2.endstate"));
+        let lock = start(runs, engine(&["lock", "--from", &locked.0]));
+        let mut push = engine(&["backup", "push", "--profile", &sent.0]);
+        let mut push = runs.spawn(&mut push).unwrap();
 
-        runs.end(data.path());
+        runs.end_within(data.path(), Some(data.path()), Duration::from_secs(2));
 
-        assert!(!beside.exists());
-        assert!(old.exists() && finished.exists());
+        lock.join().unwrap();
+        assert!(!locked.1.exists() && sent.1.exists());
+        assert!(push.child.try_wait().unwrap().is_none(), "the upload goes on");
+        push.child.kill().unwrap();
+        push.child.wait().unwrap();
+    }
+
+    #[test]
+    fn a_capture_that_is_under_way_writes_no_file_any_more() {
+        let data = tempfile::tempdir().unwrap();
+        let runs = runs();
+        let out = data.path().join("capture_1.endstate");
+        let unfinished = data.path().join("new");
+        fs::write(&unfinished, "readable").unwrap();
+        let mut capture = engine(&["capture", "--out", &out.to_string_lossy()]);
+        let mut capture = runs.spawn(&mut capture).unwrap();
+        let started = Instant::now();
+
+        runs.end_within(data.path(), Some(data.path()), TO_END);
+
+        assert!(started.elapsed() < TO_END, "nothing waits for a capture");
+        assert!(capture.child.try_wait().unwrap().is_none());
+        // What the engine does at the end of a capture.
+        assert!(fs::rename(&unfinished, &out).is_err());
+        capture.child.kill().unwrap();
+        capture.child.wait().unwrap();
     }
 }

@@ -1,5 +1,8 @@
 /** The page that asks for a password: when it comes, what it does with the name, and what never leaves it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { holdCaptures } = vi.hoisted(() => ({ holdCaptures: vi.fn(async (_paths: readonly (string | undefined)[]) => {}) }));
+vi.mock('@/lib/captures', () => ({ holdCaptures }));
 import { failureOf, LockedSaveFailed } from '../../../lib/locked-save';
 import { answerOf, app, module } from '../../../test/save-answer';
 import { capture, closeCard, openApp, openSave, rested, saveButton, saveNow } from '../../../test/save-flow';
@@ -98,7 +101,7 @@ describe('when the page comes', () => {
 
 describe('a no', () => {
   it('is remembered for this computer, and a yes takes it back', async () => {
-    const { onPasswordChoice } = await open();
+    const { onPasswordChoice } = await open({ isFolderOnOwnDisk: true });
     await toPage();
     press('Save without a password');
     await saved('Saved');
@@ -111,7 +114,7 @@ describe('a no', () => {
   });
 
   it('save-password-off: skips the page the next time, and says so with a way back', async () => {
-    const { target } = await open({ savesWithoutPassword: true });
+    const { target } = await open({ savesWithoutPassword: true, isFolderOnOwnDisk: true });
     expect(screen.getByText('No password, as last time')).toBeVisible();
     press('Add a password');
     await page();
@@ -122,7 +125,7 @@ describe('a no', () => {
   });
 
   it('does not count for another place, where the page comes each time and nothing is remembered', async () => {
-    const { onPasswordChoice, target } = await open({ savesWithoutPassword: true, choosesFolder: true });
+    const { onPasswordChoice, target } = await open({ savesWithoutPassword: true, isFolderOnOwnDisk: true, choosesFolder: true });
     choose(/^Another folder/);
     expect(screen.queryByText('No password, as last time')).toBeNull();
     await toPage();
@@ -132,8 +135,32 @@ describe('a no', () => {
     expect(onPasswordChoice).not.toHaveBeenCalled();
   });
 
+  it('does not count for a folder that is not known to be on the own disk, and is not remembered there', async () => {
+    const { onPasswordChoice } = await open({ savesWithoutPassword: true });
+    expect(screen.queryByText('No password, as last time')).toBeNull();
+    await toPage();
+    press('Save without a password');
+    await saved('Saved');
+    expect(onPasswordChoice).not.toHaveBeenCalled();
+  });
+
+  it('does not count any more when the folder moves to one that is synced, also for a save that failed before', async () => {
+    const onSaveToFile = writes();
+    onSaveToFile.mockRejectedValueOnce(new Error('x'));
+    const { rerender, props } = await open({ savesWithoutPassword: true, isFolderOnOwnDisk: true, onSaveToFile });
+    fireEvent.click(saveButton());
+    await screen.findByRole('button', { name: 'Try again' });
+    rerender(<SaveFlow {...props} isFolderOnOwnDisk={false} />);
+    press('Try again');
+    await page();
+    expect(onSaveToFile).toHaveBeenCalledOnce();
+    press('Back');
+    expect(screen.queryByText('No password, as last time')).toBeNull();
+    await toPage();
+  });
+
   it('does not count when a login was found', async () => {
-    await open({ savesWithoutPassword: true, onStartCapture: vi.fn().mockResolvedValue(withLogin('Notes')) });
+    await open({ savesWithoutPassword: true, isFolderOnOwnDisk: true, onStartCapture: vi.fn().mockResolvedValue(withLogin('Notes')) });
     expect(screen.queryByText('No password, as last time')).toBeNull();
     await toPage();
     expect(screen.getByRole('region', { name: 'Endstate found a login' })).toHaveTextContent('NotesA web address with a login in it');
@@ -141,7 +168,7 @@ describe('a no', () => {
 
   it('does not count for a login that came between the look and the save', async () => {
     const held = withLogin('Mail');
-    const { onSaveToFile, target } = await open({ savesWithoutPassword: true, onCaptureWithout: vi.fn().mockResolvedValue(held) });
+    const { onSaveToFile, target } = await open({ savesWithoutPassword: true, isFolderOnOwnDisk: true, onCaptureWithout: vi.fn().mockResolvedValue(held) });
     fireEvent.click(openApp('Notes').getByRole('switch', { name: 'Save its settings' }));
     closeCard();
     rested();
@@ -414,4 +441,46 @@ it('counts the settings that the person left out in no sentence about logins', a
   await toPage();
   expect(screen.queryByRole('region', { name: 'Endstate found a login' })).toBeNull();
   expect(screen.getByTestId('save-lock')).toHaveTextContent('can read the settings of 1 app');
+});
+
+describe('the captures that the page holds', () => {
+  const holds = () => holdCaptures.mock.calls[holdCaptures.mock.calls.length - 1][0].filter((path) => path !== undefined);
+  const numbered = () => { let number = 0; return vi.fn(async () => capture({ outputPath: `/cache/capture_${++number}.endstate`, ...(number > 1 && { partial: true }) })); };
+
+  it('are the look until the person leaves, also after a save and after a lock that failed', async () => {
+    const onSaveToFile = writes();
+    onSaveToFile.mockRejectedValueOnce(new LockedSaveFailed(failureOf('no-answer', '')));
+    await open({ onSaveToFile, onStartCapture: numbered() });
+    await toPage();
+    lock();
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(new Set(holds())).toEqual(new Set(['/cache/capture_1.endstate']));
+    press('Try again');
+    await saved(/^Saved and locked/);
+    press('Back');
+    expect(new Set(holds())).toEqual(new Set(['/cache/capture_1.endstate']));
+    press('Back');
+    await waitFor(() => expect(holds()).toEqual([]));
+  });
+
+  it('are not the one of a choice that failed', async () => {
+    const onSaveToFile = writes();
+    onSaveToFile.mockRejectedValueOnce(new Error('x'));
+    const all = numbered();
+    await open({ onSaveToFile, onStartCapture: all, onCaptureWithout: all });
+    fireEvent.click(openApp('Notes').getByRole('switch', { name: 'Save its settings' }));
+    closeCard();
+    rested();
+    await toPage();
+    press('Save without a password');
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(onSaveToFile.mock.calls[0][0].outputPath).toBe('/cache/capture_2.endstate');
+    expect(holds()).toEqual(['/cache/capture_1.endstate']);
+  });
+
+  it('go when the page goes', async () => {
+    const { unmount } = await open({ onStartCapture: numbered() });
+    unmount();
+    expect(holds()).toEqual([]);
+  });
 });

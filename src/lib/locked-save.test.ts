@@ -100,8 +100,9 @@ describe('locking and opening', () => {
       await over();
       expect(invoke.mock.calls.map(([command]) => command)).toEqual(['endstate_exec', 'replace_with_locked']);
       const beside = sent('endstate_exec')[0].args.at(-1);
-      // The engine takes no other ending, and the rename has to stay in one folder.
-      expect(beside).toMatch(/^C:\\saves\\[^\\/]+\.endstate$/);
+      // The engine takes no other ending, and the rename has to stay in one folder. `is_random_id` in ending.rs knows
+      // the name by this form, and a person who types the same words has another one.
+      expect(beside).toMatch(/^C:\\saves\\Endstate locks [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.endstate$/);
       expect(beside).not.toBe(OLD);
       expect(sent('replace_with_locked')).toEqual([{ newPath: beside, oldPath: OLD }]);
     });

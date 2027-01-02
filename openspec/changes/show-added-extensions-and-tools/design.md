@@ -31,7 +31,7 @@ A run that gets the option says `not_asked` also for additions that Endstate nev
 ## Risks
 
 - A run needs at least one app or settings, because the engine refuses an empty list. With every app left out, no addition can come. The page says so.
-- Extensions have their tick also in a save from someone else. The engine's `gui-integration-contract.md` wants none there (“In a save from someone else none is set”). This is a departure: the app cannot tell whose save it is, and without the ticks a person who moves to a new computer would have to find them first. The sentence on the line is what stands against it.
+- Extensions have their tick also in a save from someone else. The app cannot tell whose save it is, and the engine's `gui-integration-contract.md` asks for the same ticks there from 2.49.0 on, with the sentence that a person takes these rows only from a save they trust. Without the ticks a person who moves to a new computer would have to find them first. The sentence on the line is what stands against it.
 - The name of an extension or a tool can be private, and the app cannot leave a name out of a save yet. The page after a save says that a file without a password names them and is to be kept private.
 - The engine asks the shop for the saved version, but the newest one comes. So a tool can be confirmed by one version and come in another. The list says that the newest comes.
 - The app has no undo of a run on Windows, so extensions and tools stay there. The page before the run, the result and the history say so.

@@ -16,6 +16,7 @@
  */
 
 import { runEndstateOnce } from './engine-exec';
+import { refuseOwnFolder } from './own-disk';
 import { runEndstateStreaming, NdjsonEventCallback } from '../streaming-runner';
 import { AppSettings } from '../settings';
 import {
@@ -460,7 +461,7 @@ export interface PullArgs {
 }
 
 /**
- * Download and decrypt a backup version.
+ * Download and decrypt a backup version. It rejects before it starts for a place that Endstate empties.
  *
  * Streams `backup-chunk` events with statuses
  * `downloading` -> `verified` -> `decrypted` per chunk.
@@ -472,6 +473,7 @@ export async function backupPull(
   const own = { backupId: args.backupId };
   coming.add(own);
   try {
+    await refuseOwnFolder(args.to);
     return await pull(settings, args);
   } finally {
     coming.delete(own);

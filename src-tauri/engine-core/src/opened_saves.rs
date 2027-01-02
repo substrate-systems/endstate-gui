@@ -1,9 +1,10 @@
 //! Saves with a password: which files are locked, and the folders where opened ones lie.
 //!
 //! Each opened save has a folder of its own below `opened-saves` in the app's local data. It holds the readable save
-//! and the logs of its runs. A setup keeps links into it, so a folder gets a mark before the first run that changes
-//! this computer. A folder with the mark goes only when the person says so. One without it goes at the end
-//! of the app, and after a crash at the next start.
+//! and the logs of its runs. Another try after a setup that was cut off uses it without the password, and a later save
+//! can need it after a setup with settings of Home Manager. So a folder gets a mark before the first run that changes
+//! this computer. A folder with the mark goes only when the person says so. One without it goes at the end of the app,
+//! and after a crash at the next start.
 
 use serde::Serialize;
 use std::fs::{self, File};
@@ -154,6 +155,15 @@ fn is_own(folder: &Path) -> bool {
         .file_name()
         .is_some_and(|name| name.to_string_lossy().starts_with(PREFIX))
         && fs::symlink_metadata(folder).is_ok_and(|kind| kind.is_dir())
+}
+
+/// Whether a file at this place would go with the folder of an opened save. The place need not be there yet.
+pub fn is_inside_one(place: &Path) -> bool {
+    let there = place.ancestors().find_map(|one| fs::canonicalize(one).ok());
+    let folders: Vec<_> = there.iter().flat_map(|one| one.ancestors()).collect();
+    folders
+        .windows(2)
+        .any(|pair| is_own(pair[0]) && pair[1].file_name().is_some_and(|name| name == ROOT))
 }
 
 /// Refuses each path that is no folder from `make`, so that nothing else is marked, written to or deleted.

@@ -54,8 +54,8 @@ export const folderOfSaves = (path: string): string => {
   return PERSONAL.test(path) && /^Documents › Endstate(?: › Profiles)?$/.test(words) ? 'Documents, in the Endstate folder' : words;
 };
 
-/** Folders that a service copies to other computers. What is in them does not end with this disk. */
-const SYNCED = /^(?:onedrive|dropbox|google ?drive|my drive|icloud ?drive|nextcloud|proton ?drive)(?![a-z])/i;
+/** Folders that a service copies to other computers. What is in them does not end with this disk. macOS has the last two for them. */
+const SYNCED = /^(?:onedrive|dropbox|google ?drive|my drive|icloud ?drive|nextcloud|owncloud|proton ?drive|box(?: sync)?$|pcloud|mega(?:sync)?$|syncthing|sync$|synology ?drive|yandex\.?disk|tresorit|jottacloud|cloudstorage$|mobile documents$)(?![a-z])/i;
 
 /**
  * Whether a file is on the own disk of this computer, as far as its path says it. `ownFolder` is a folder

@@ -42,14 +42,14 @@ export function settingsKind(moduleId: string): SettingsKind {
   return NON_APP_TIERS.get(tier) ?? 'other';
 }
 
+/** What settings are called that belong to no app on the list. They have a tile of their own after all apps, and count as none. */
+export const WITHOUT_APP = 'Settings without their app';
+
 /**
  * The key that matches one app module across engine sources: some sources
  * qualify an app module (`apps.vscode`) and others do not (`vscode`). Modules
  * of other tiers are always qualified, so their full ID is the key.
  */
-/** What settings are called that belong to no app on the list. They have a tile of their own after all apps, and count as none. */
-export const WITHOUT_APP = 'Settings without their app';
-
 export function appModuleKey(moduleId: string): string {
   const prefix = `${APP_TIER}.`;
   return moduleId.startsWith(prefix) ? moduleId.slice(prefix.length) : moduleId;

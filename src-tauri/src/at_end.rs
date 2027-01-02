@@ -15,7 +15,7 @@ impl Drop for OpenedSaves {
     }
 }
 
-/// From now on, the end of the app removes the opened saves without a setup. Call it in `setup`, never earlier: a
+/// From now on, the end of the app removes the opened saves without a setup, and the captures. Call it in `setup`, never earlier: a
 /// second start of the app ends in a plugin before that, and must not remove what the first one has open.
 pub fn remove_opened_saves<R: Runtime>(app: &AppHandle<R>) {
     match app.path().app_local_data_dir() {
@@ -47,14 +47,22 @@ mod tests {
             std::fs::write(folder.join("studio.endstate"), "readable").unwrap();
         }
         keep(&data, &folders[1].to_string_lossy()).unwrap();
+        std::fs::write(a_capture(), "readable").unwrap();
         (app, folders)
+    }
+
+    /// A capture in the cache of the app.
+    fn a_capture() -> std::path::PathBuf {
+        let cache = endstate_engine_core::cmd::get_capture_cache_directory().unwrap();
+        std::path::Path::new(&cache).join("capture_one.endstate")
     }
 
     /// One test, because each end is the end of the whole program and the folder of the app is the same.
     #[test]
-    fn each_end_of_the_app_removes_the_opened_saves_without_a_setup() {
+    fn each_end_of_the_app_removes_the_readable_saves_without_a_setup() {
         let data = tempfile::tempdir().unwrap();
         std::env::set_var("XDG_DATA_HOME", data.path());
+        std::env::set_var("XDG_CACHE_HOME", data.path());
 
         // Closed: the last window goes.
         let (app, [looked_at, set_up]) = self::app();
@@ -66,12 +74,12 @@ mod tests {
                 window.close().unwrap();
             }
         });
-        assert!(!looked_at.exists() && set_up.exists());
+        assert!(!looked_at.exists() && set_up.exists() && !a_capture().exists());
 
         // Started again for an update: what the restart and the updater call before they end the process.
         let (app, [looked_at, set_up]) = self::app();
         remove_opened_saves(app.handle());
         app.handle().cleanup_before_exit();
-        assert!(!looked_at.exists() && set_up.exists());
+        assert!(!looked_at.exists() && set_up.exists() && !a_capture().exists());
     }
 }

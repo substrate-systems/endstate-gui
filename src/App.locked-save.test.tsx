@@ -24,6 +24,7 @@ vi.mock('./components/app/intent', async (load) => ({
 import App from './App';
 import { runEndstateOnce } from './lib/engine-exec';
 import { NAME_IN_USE } from './lib/save-failure';
+import { holdCaptures, makeCapture } from './lib/captures';
 import { openLockedSave } from './lib/opened-saves';
 import { loadSettings, saveSettings } from './settings';
 
@@ -33,6 +34,8 @@ const PLACE = '/test/profiles/my-computer (locked).endstate';
 const ORDINARY = '/test/profiles/my-computer.endstate';
 let OPENED = '';
 let opened = 0;
+/** The folder of captures, when a test needs the one of a real computer. */
+let cache: string | null = null;
 const captured = { outputPath: CAPTURE, outputFormat: 'zip', draftText: '{}', apps: [] } as never;
 const savePage = () => pages.save as ComponentProps<typeof RealSaveFlow>;
 const setupPage = () => pages.setup as ComponentProps<typeof RealSetupFlow>;
@@ -52,7 +55,7 @@ async function openApp(rest: Parameters<typeof installSetup>[1] = {}, locked: st
   if (kept) saveSettings({ ...loadSettings(), ...kept });
   const before = host().getMockImplementation()!;
   host().mockImplementation(async (command, args) => (
-    command === 'make_opened_save_folder' ? OPENED : command === 'remove_opened_save_folder' ? true :
+    command === 'get_capture_cache_directory' && cache ? cache : command === 'make_opened_save_folder' ? OPENED : command === 'remove_opened_save_folder' ? true :
     command === 'locked_saves' ? args!.paths!.filter((path) => locked.includes(path)) : before(command, args)));
   renderWithProviders(<App />);
   await waitFor(() => expect(asked().some(([command]) => command === 'capabilities')).toBe(true));
@@ -61,6 +64,7 @@ async function openApp(rest: Parameters<typeof installSetup>[1] = {}, locked: st
 }
 
 beforeEach(() => {
+  cache = null;
   OPENED = `/local/opened-saves/opened-${++opened}`;
   Object.assign(pages, { save: null, setup: null, drop: null }); vi.mocked(runEndstateOnce).mockClear(); });
 afterEach(() => { vi.restoreAllMocks(); removeSetup(); localStorage.clear(); });
@@ -201,6 +205,43 @@ describe('App: a save with a password', () => {
     expect(loadSettings().savesWithoutPassword).toBe(true);
     act(() => savePage().onPasswordChoice!(false));
     await waitFor(() => expect(savePage().savesWithoutPassword).toBe(false));
+  });
+
+  it.each([['/home/example/Documents/Endstate', true], ['/home/example/OneDrive/Endstate', false], ['/run/media/example/Stick', false]])('tells the page whether the folder of the saves is on the own disk: %s', async (path, is) => {
+    cache = '/home/example/.cache/endstate/captures';
+    await openApp({}, [], { savesWithoutPassword: true, storageDestination: { kind: 'folder', path } });
+    expect(savePage()).toMatchObject({ savesWithoutPassword: true, isFolderOnOwnDisk: is });
+  });
+
+  it.each([['the folder of the saves', {}], ['"Replace"', { replaces: true }], ['another folder', { place: 'elsewhere' }]])('is not locked into a folder that Endstate empties: %s', async (_, more) => {
+    await openApp();
+    vi.mocked(saveDialog).mockResolvedValue(PLACE);
+    const before = host().getMockImplementation()!;
+    host().mockImplementation(async (command, args) => { if (command === 'refuse_own_cache') throw 'Endstate empties this folder when it starts.'; return before(command, args); });
+    const onLocking = vi.fn();
+    await expect(saveLocked({ ...more, onLocking })).rejects.toThrow('Endstate empties this folder');
+    expect(sentTo('refuse_own_cache')).toEqual([{ path: PLACE }]);
+    expect(onLocking).not.toHaveBeenCalled();
+    expect(asked().some(([command]) => command === 'lock')).toBe(false);
+  });
+
+  it('takes its readable capture away when the page lets go of it, but not from the lock and the kept save that read it', async () => {
+    let endKeep = () => {};
+    await openApp();
+    engine.pause = async (command) => { if (command === 'saves') await new Promise<void>((resolve) => { endKeep = resolve; }); };
+    await makeCapture(async (at) => { at(CAPTURE); return { outputPath: CAPTURE }; });
+    await saveLocked({});
+    await holdCaptures([]);
+    expect(sentTo('delete_file_silent')).toEqual([]);
+    await act(async () => { endKeep(); await new Promise((resolve) => { setTimeout(resolve, 20); }); });
+    expect(sentTo('delete_file_silent')).toEqual([{ path: CAPTURE }]);
+  });
+
+  it('looks after each file that a look of the page writes', async () => {
+    await openApp();
+    await act(async () => savePage().onStartCapture());
+    await holdCaptures([]);
+    expect(sentTo('delete_file_silent')).toEqual([{ path: expect.stringMatching(/^\/test\/capture-cache\/capture_.+\.endstate$/) }]);
   });
 
   it('offers no password with an engine that cannot lock', async () => {

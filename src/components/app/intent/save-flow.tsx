@@ -9,6 +9,7 @@ import { HardDrive } from 'lucide-react';
 import type { AppEvent } from '@/lib/apply-utils';
 import { PACKED_AFTER, useAppsSoFar, useOneByOne, type FoundApp } from '@/lib/apps-so-far';
 import { isStorageFull } from '@/lib/backup-errors';
+import { holdCaptures } from '@/lib/captures';
 import { whileWorkChanges } from '@/lib/computer-state';
 import { EngineEnvelopeError } from '@/lib/engine-envelope-error';
 import { rememberApps } from '@/lib/known-apps';
@@ -157,7 +158,9 @@ export interface SaveFlowProps {
   canLock?: boolean;
   /** The person went on without a password at an earlier save to this computer. */
   savesWithoutPassword?: boolean;
-  /** Remembers that answer, for this computer as the place. Never the password. */
+  /** The folder of Endstate is known to lie on the own disk of this computer. Absent means that nobody knows. */
+  isFolderOnOwnDisk?: boolean;
+  /** Remembers that answer, for the own disk of this computer as the place. Never the password. */
   onPasswordChoice?: (without: boolean) => void;
   /** The scheduled checks are on. They cannot open a file with a password. */
   scheduledChecks?: boolean;
@@ -276,6 +279,7 @@ export function SaveFlow({
   onWrittenAt,
   canLock = false,
   savesWithoutPassword = false,
+  isFolderOnOwnDisk = false,
   onPasswordChoice,
   scheduledChecks = false,
   onSaveToFile,
@@ -514,8 +518,10 @@ export function SaveFlow({
     const held = prepared?.of === choiceOf(table) ? prepared.held : null;
     return held ? loginsIn(whatIsKnown(compare(table, seen, held).table), held.privateContent, true) : loginsIn(known, result.privateContent);
   }, [known, result, prepared, table, seen]);
-  /** A no counts for this computer alone: a file for another place is about to travel. A login in the file asks again. */
-  const asksPassword = locks && place !== 'cloud' && (place !== 'folder' || !savesWithoutPassword || !!logins?.found.length);
+  /** An answer is for the own disk of this computer. A file for another place is about to travel, and so is one in a folder that a service copies. */
+  const isForThisDisk = place === 'folder' && isFolderOnOwnDisk;
+  /** A login in the file asks again. */
+  const asksPassword = locks && place !== 'cloud' && (!isForThisDisk || !savesWithoutPassword || !!logins?.found.length);
 
   /** Where a question or a stopped save leads: to the page that it came from. */
   const pageBefore = ({ asked }: Way): Phase => (asked ? 'lock' : 'ready');
@@ -649,18 +655,19 @@ export function SaveFlow({
   /** With the password that was given, as long as the page has it. */
   const tryAgain = () => oneRun(async () => {
     if (problem) return setPhase('ready');
-    if (way.current.isForgotten) return askPassword();
+    // The folder can be another one now, and an earlier no does not count for each.
+    if (way.current.isForgotten || (!way.current.asked && asksPassword)) return askPassword();
     await saveAs(way.current);
   });
   const saveLocked = (isLocked: boolean) => oneRun(async () => {
     if (problem) return toBoard();
-    if (place === 'folder') onPasswordChoice?.(!isLocked);
+    if (isForThisDisk) onPasswordChoice?.(!isLocked);
     await saveAs({ asked: true, password: isLocked ? typed.current.first : undefined });
   });
-  const replace = () => oneRun(async () => (way.current.isForgotten ? askPassword() : write(cleaned, way.current, true)));
+  const replace = () => oneRun(async () => (way.current.isForgotten || (!way.current.asked && asksPassword) ? askPassword() : write(cleaned, way.current, true)));
   const keepBoth = () => oneRun(async () => {
     const next = way.current;
-    if (next.isForgotten) return askPassword();
+    if (next.isForgotten || (!next.asked && asksPassword)) return askPassword();
     let free: string | null;
     try {
       free = await freeName(cleaned, async (candidate) => !!onIsTaken && onIsTaken(nameIn(candidate, next) + ending));
@@ -688,6 +695,14 @@ export function SaveFlow({
       setLeaving(null);
     }
   }));
+
+  // What the page does not hold goes: after a new look, after another choice, and when the person leaves. A run that
+  // makes a file has one that is in none of these yet.
+  const isBetween = phase === 'saving' || phase === 'locking' || leaving !== null;
+  useEffect(() => {
+    if (!isBetween) void holdCaptures([result?.outputPath, prepared?.held.outputPath, receipt?.held.outputPath]);
+  }, [isBetween, phase, result, prepared, receipt]);
+  useEffect(() => () => { void holdCaptures([]); }, []);
 
   const askDelete = async (file: FileWithLogin) => setAsksDelete({ ...file, isOfChecks: await isOfChecks?.(file.path) ?? false });
   const deleteFile = async () => {

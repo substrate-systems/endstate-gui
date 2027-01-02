@@ -1,7 +1,8 @@
 /**
  * The readable saves that came out of a file with a password. Each has a folder of its own in the app's local data, with
- * the logs of its runs. The folder goes when the person leaves the save or closes the app (ending.rs), or after a crash at the next start. After a setup began it
- * stays, because a setup can keep links into it. Then only the person removes it.
+ * the logs of its runs. The folder goes when the person leaves the save or closes the app (ending.rs), or after a crash
+ * at the next start. After a setup began it stays: another try after a setup that was cut off uses it without the
+ * password, and a later save can need it after a setup with settings of Home Manager. Then only the person removes it.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -102,7 +103,7 @@ export async function openLockedSave(settings: AppSettings, from: string, passwo
 
 /**
  * Goes before the first run that changes this computer, and the run does not start when this rejects: without the mark,
- * the next start of the app deletes what the setup links to.
+ * the end of the app deletes what another try and a later save can need.
  */
 export async function keepForSetup(path: string): Promise<void> {
   const entry = openedOf(path);

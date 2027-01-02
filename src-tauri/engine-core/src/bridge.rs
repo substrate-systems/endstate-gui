@@ -540,6 +540,12 @@ async fn handle_invoke(
             Ok(paths) => ok_response(serde_json::json!(crate::opened_saves::locked_saves(paths))),
             Err(e) => err_response(e.to_string()),
         },
+        "refuse_own_cache" => {
+            match crate::cmd::refuse_own_cache(&text_arg(&req.args, "path", "path")) {
+                Ok(()) => ok_response(serde_json::json!(null)),
+                Err(e) => err_response(e),
+            }
+        }
         "replace_with_locked" => {
             let new_path = text_arg(&req.args, "newPath", "new_path");
             let old_path = text_arg(&req.args, "oldPath", "old_path");

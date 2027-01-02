@@ -9,6 +9,11 @@ The GUI SHALL open the same page for a file with a password from the list of sav
 - **THEN** its row says "Locked" and the date of the file, without a number of apps
 - **AND** a press on it opens the question and starts no look
 
+#### Scenario: A second file while the first one opens
+- **WHEN** a person brings in another file with a password while the first one still opens
+- **THEN** the page asks for the password of the newer file and opens it at once
+- **AND** the first one does not show, and its readable copy is removed
+
 #### Scenario: The engine is too old to open it
 - **WHEN** a person opens a file with a password and the engine has no `unlock`
 - **THEN** the GUI says that this Endstate is too old to open it, with a way to the update

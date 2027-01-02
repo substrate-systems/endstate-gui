@@ -134,7 +134,7 @@ pub fn get_default_profiles_directory() -> Result<String, String> {
 
 /// The one place that names the capture cache folder. Recovery-file cleanup
 /// only works while the folder that writes and the folder that cleans agree.
-fn capture_cache_dir() -> Option<std::path::PathBuf> {
+pub(crate) fn capture_cache_dir() -> Option<std::path::PathBuf> {
     match std::env::consts::OS {
         // Linux and macOS keep disposable files in the user cache folder, named
         // in lowercase like the CLI's own folders. Windows keeps LocalAppData.
@@ -165,7 +165,7 @@ pub fn run_to_end(cmd: &mut Command, input: Option<String>) -> std::io::Result<O
     .stderr(Stdio::piped());
     let Run {
         mut child,
-        entry: _running,
+        entry,
     } = RUNS.spawn(cmd)?;
     // Dropping it closes the input, so the program sees its end.
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
@@ -175,19 +175,28 @@ pub fn run_to_end(cmd: &mut Command, input: Option<String>) -> std::io::Result<O
             written => written?,
         }
     }
-    child.wait_with_output()
+    let output = child.wait_with_output()?;
+    if output.status.success() {
+        entry.ended_well();
+    }
+    Ok(output)
 }
 
 /// Each start empties the folder of captures (`clean_cache`), so a copy that a person puts there is lost. The files
-/// that Endstate itself writes there are not copies, and do not come here. save-failure.ts knows the text.
+/// that Endstate itself writes there are not copies, and do not come here. The folder of an opened save goes too. A lock
+/// and a download ask this before the engine starts, because the engine knows neither folder. save-failure.ts knows the
+/// text.
 pub fn refuse_own_cache(path: &str) -> Result<(), String> {
-    match capture_cache_dir() {
-        Some(cache) if is_directly_in(Path::new(path), &cache) => Err(
+    let path = Path::new(path);
+    if capture_cache_dir().is_some_and(|cache| is_directly_in(path, &cache))
+        || crate::opened_saves::is_inside_one(path)
+    {
+        return Err(
             "Endstate empties this folder when it starts. Choose another folder for your copy"
                 .to_string(),
-        ),
-        _ => Ok(()),
+        );
     }
+    Ok(())
 }
 
 /// A folder inside `folder` does not count: the cleanup leaves it alone. Two ways to one folder do.
@@ -231,6 +240,10 @@ fn clean_cache(folder: &Path) -> Vec<String> {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
         if !path.is_file() {
+            // The end of the app puts one in the place of a capture that was under way. Only an empty one goes.
+            if entry.file_name().to_string_lossy().starts_with("capture_") {
+                let _ = fs::remove_dir(&path);
+            }
             continue;
         }
         if is_of_sign_up(&path) {
@@ -633,6 +646,7 @@ fn stage_save(
     let ending = save_file_ending(file_name).ok_or_else(|| NOT_A_SAVE_FILE.to_string())?;
     let profiles_dir = Path::new(profiles_dir);
     require_full_folder_path(profiles_dir)?;
+    refuse_own_cache(&profiles_dir.join(file_name).to_string_lossy())?;
     fs::create_dir_all(profiles_dir)
         .map_err(|e| format!("Failed to create profiles directory: {}", e))?;
 
@@ -3721,6 +3735,11 @@ mod capture_cache_tests {
         assert!(path("recovery-2.txt").exists() && path("recovery-3.txt").exists());
         assert!(!path("work.endstate").exists() && !path("recovery-1.jsonc").exists());
         assert!(clean_cache(&path("missing")).is_empty());
+
+        fs::create_dir_all(path("capture_1.endstate")).unwrap();
+        fs::create_dir_all(path("capture_mine").join("more")).unwrap();
+        clean_cache(folder.path());
+        assert!(!path("capture_1.endstate").exists() && path("capture_mine").exists());
     }
 
     #[test]
@@ -3796,6 +3815,15 @@ mod capture_cache_tests {
             assert!(refused
                 .unwrap_err()
                 .starts_with("Endstate empties this folder"));
+        }
+        let opened = crate::opened_saves::make(folder.path()).unwrap();
+        for place in [
+            opened.join("copy.endstate"),
+            opened.join("new").join("copy.endstate"),
+        ] {
+            assert!(super::copy_file(&source, &text(place.clone())).is_err());
+            assert!(super::stage_save_file(&source, &text(place)).is_err());
+            assert!(!opened.join("new").exists());
         }
         let elsewhere = text(folder.path().join("copy.endstate"));
         super::copy_file(&source, &elsewhere).unwrap();

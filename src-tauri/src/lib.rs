@@ -362,6 +362,12 @@ fn locked_saves(paths: Vec<String>) -> Vec<String> {
     endstate_engine_core::opened_saves::locked_saves(paths)
 }
 
+/// Refuses a place for a file that the engine writes, when Endstate empties it.
+#[tauri::command(async)]
+fn refuse_own_cache(path: String) -> Result<(), String> {
+    endstate_engine_core::cmd::refuse_own_cache(&path)
+}
+
 /// Puts a finished locked save in the place of an older file beside it.
 #[tauri::command(async)]
 fn replace_with_locked(new_path: String, old_path: String) -> Result<(), String> {
@@ -997,6 +1003,7 @@ pub fn run() {
             save_profile,
             setup_destination_choices,
             locked_saves,
+            refuse_own_cache,
             replace_with_locked,
             make_opened_save_folder,
             keep_opened_save_folder,

@@ -44,6 +44,23 @@ describe('opening a file with a password', () => {
     expect(shown.current).toMatchObject({ file: null, work: { phase: 'asks' } });
   });
 
+  it('opens a second file at once while the first one still opens, and nobody sees the first', async () => {
+    const shown = opening();
+    act(() => shown.current.ask('/mail/first.endstate'));
+    let end = (_: typeof SAVE) => {};
+    saves.openLockedSave.mockReturnValueOnce(new Promise((resolve) => { end = resolve; }));
+    let done: Promise<unknown> = Promise.resolve();
+    act(() => { done = shown.current.open('seven quiet lamps'); });
+    act(() => shown.current.ask('/mail/second.endstate'));
+    const second = { name: 'second.endstate', path: '/opened/second.endstate' };
+    saves.openLockedSave.mockResolvedValueOnce(second);
+    await act(() => shown.current.open('another invented one'));
+    expect(onOpened.mock.calls).toEqual([[second]]);
+    await act(async () => { end(SAVE); await done; });
+    expect(onOpened).toHaveBeenCalledOnce();
+    expect(saves.leaveOpenedSave.mock.calls).toEqual([[SAVE.path]]);
+  });
+
   it('asks the engine nothing without a file', async () => {
     const shown = opening();
     await act(() => shown.current.open('seven quiet lamps'));

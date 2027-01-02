@@ -8,11 +8,12 @@ import { invoke } from './tauri-bridge';
 const fileName = (path: string) => path.replace(/^.*[\\/]/, '');
 const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '');
 
+/** Windows gives a path without its links in a longer form. */
+export const withoutLongForm = (path: string) => path.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '');
+
 /** Windows and macOS keep one file under a name in large and in small letters, and macOS also under both forms of an accent. */
 function keyOf(path: string, os: HostOs | null): string {
-  // Windows gives a path without its links in this longer form.
-  const plain = path.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '');
-  const key = profilePathKey(plain);
+  const key = profilePathKey(withoutLongForm(path));
   return os === 'linux' ? key : key.normalize('NFC').toLowerCase();
 }
 

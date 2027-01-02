@@ -14,13 +14,15 @@ The board works out the place of each icon and moves the tile there with the ani
 
 ### What the app knows is dim, and has a time
 
-`show-the-wait` changes this for a look of Save and of Manage: these apps are bright and still, and nothing is counted or marked before the engine reads the settings.
+`show-the-wait` changes this for a look of Save and of Manage: these apps and the names of the installed programs are bright and still, and nothing is counted or marked before the engine reads the settings. What follows here about dim apps then holds for no look.
 
 The last look is not what is here now. So its apps are dim, one line says when Endstate found them, and no number counts them. An app that is gone since then goes with the answer. The last look is kept in the database of the web view, which stays when the app closes. A look that could not read a place with apps does not replace it, in Save as in Manage. A place that has only settings does not count here. When it cannot be read or written, a look begins with nothing.
 
-An `installed-app` event says that a program is here, and not that a save holds it. Such a tile has no number. In Save it is dim and stays until the look has ended, because only the answer says what counts: a board that lost its programs at the first `item` event became small and then grew again. Those that do not count go together, once. In Manage it is bright, and a person can look at it for longer, so it stays after the answer too (`src/lib/seen-programs.ts`). A program is the same as an app of the answer when their names are equal without the version, the processor and what stands in brackets, or when their versions are equal and one name has the words of the other. Everything else stays apart: two tiles for one app are better than an app that vanishes.
+An `installed-app` event says that a program is here, and not that a save holds it. Such a tile has no number. In Save it stays until the look has ended, because only the answer says what counts: a board that lost its programs at the first `item` event became small and then grew again. Those that do not count go together, once. In Manage it is bright, and a person can look at it for longer, so it stays after the answer too (`src/lib/seen-programs.ts`). A program is the same as an app of the answer when their names are equal without the version, the processor and what stands in brackets, or when their versions are equal and one name has the words of the other. Everything else stays apart: two tiles for one app are better than an app that vanishes.
 
 ### Apps that come at once show one after the other
+
+`show-the-wait` takes this wave out of a look of Save and of Manage: the apps are there at once. It stays for the apps of a save that a person opens.
 
 The names come in one burst. The board lights them up in the order of their places. The wave gets shorter for each app when there are more of them, so the last one is bright at most one second after the engine named it (`waveDelay` in `src/lib/motion.ts`). The answer never waits for this: when it comes, all apps are there.
 
@@ -51,6 +53,6 @@ A save with everything in it is a copy of the file that the look wrote, which ta
 
 ## Risks
 
-- A person can take the dim apps for the answer. The title says that Endstate still looks, the line says the time, and nothing can be pressed.
+- A person can take the apps of the last look for the answer, more so since `show-the-wait` shows them bright. The title says that Endstate still looks, the line says the time, no number counts them, and nothing can be pressed.
 - In Save, a program that the answer does not have goes without a word, so a person can believe that the save holds it. The list of the finished save shows what it has, and Manage names the others.
 - The file with the last look can grow with many icons. It holds at most 1500 apps, and no icon above 48 000 characters.

@@ -39,6 +39,8 @@ import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPha
 import { HOME_MANAGER_CONFIGURATION, settleHomeManager } from './lib/home-manager-item';
 import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsCommandFlag, manifestEntriesWord, saveBlock, undoPreviewBlock } from './lib/apply-capabilities';
+import { makeCapture, readCapture } from './lib/captures';
+import { liesOnOwnDisk, refuseOwnFolder } from './lib/own-disk';
 import { canLock, failureOf, isLockedFile, lockedAmong, LockedSaveFailed, lockSave, lockSaveOver } from './lib/locked-save';
 import { readableBeside } from './lib/saves-beside';
 import { cleanOpenedSaves, folderOfCopy, keepForSetup, leaveOpenedSave, leaveUnstarted, lockedFileOf, lockedFileOfRemoved, openedFolderOf, removeReadableCopy, useReadableCopies, whileOpenedSaveRuns } from './lib/opened-saves';
@@ -225,6 +227,15 @@ function AppContent() {
   useEffect(() => {
     let current = true;
     void getProfilesDirectory(settings.storageDestination).catch(() => null).then((folder) => { if (current) setSaveFolder(folder); });
+    return () => { current = false; };
+  }, [settings.storageDestination, currentPage]);
+  /** Of which setting for that folder the app knows that it lies on the own disk. Unknown until the system has answered. */
+  const [onOwnDisk, setOnOwnDisk] = useState<{ destination: AppSettings['storageDestination'] } | null>(null);
+  useEffect(() => {
+    let current = true;
+    const destination = settings.storageDestination;
+    setOnOwnDisk(null);
+    void getProfilesDirectory(destination).then(liesOnOwnDisk).catch(() => false).then((is) => { if (current && is) setOnOwnDisk({ destination }); });
     return () => { current = false; };
   }, [settings.storageDestination, currentPage]);
   const [setupFlowResetKey, setSetupFlowResetKey] = useState(0);
@@ -719,9 +730,9 @@ function AppContent() {
   const [deleteProfileName, setDeleteProfileName] = useState('');
   /** The save to delete is this one online, and not a file. */
   const [deleteCloudId, setDeleteCloudId] = useState<string | null>(null);
-  /** The online saves that go now, until the list is read again. */
   /** The online save in the question, when the file that belongs to it is on this computer. */
   const [fileStaysOf, setFileStaysOf] = useState<string | null>(null);
+  /** The online saves that go now, until the list is read again. */
   const [deletingCloudIds, setDeletingCloudIds] = useState<readonly string[]>([]);
   
   
@@ -1896,7 +1907,7 @@ function AppContent() {
     name: string,
   ) => {
     setAutoBackupChip('backing-up');
-    const outcome = await runAutoBackup({ settings, profilePath, profileKey, name });
+    const outcome = await readCapture(profilePath, () => runAutoBackup({ settings, profilePath, profileKey, name }));
     switch (outcome.kind) {
       case 'uploaded':
         setAutoBackupAuthPaused(false);
@@ -2180,7 +2191,7 @@ function AppContent() {
   }, [settings.engineMode]);
 
   // Overview-specific handlers that execute in-place without navigation or modals
-  const handleCaptureFromOverview = async (leftOut: readonly string[] = [], withoutKept: readonly string[] = []) => {
+  const handleCaptureFromOverview = async (at: (outputPath: string) => void, leftOut: readonly string[] = [], withoutKept: readonly string[] = []) => {
     const staysOut = buildExcludeFlagValue(leftOut);
     setIsRunning(true);
     setRunLogs('');
@@ -2201,6 +2212,7 @@ function AppContent() {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 19);
     const filename = `capture_${timestamp}${DEFAULT_BUNDLE_EXTENSION}`;
     const outputPath = joinLocalPath(tempDir, filename);
+    at(outputPath);
 
     // Get profiles directory for run artifacts (separate from cache)
     const profilesDir = await loadProfilesDirectory();
@@ -3185,11 +3197,13 @@ function AppContent() {
     setOverviewActionStatus('capture', 'running');
     setOverviewActionProgress('capture', { message: 'Scanning installed applications...' });
     try {
-      const result = await handleCaptureFromOverview(leftOut, withoutKept);
-      setOverviewActionStatus('capture', 'success');
-      setFlowHasWork(prev => ({ ...prev, save: true }));
-      // The whole answer: the screen decides what it needs of it.
-      return { ...result.envelopeData, appsIncluded: result.envelopeData?.appsIncluded && result.appsIncluded, draftText: result.draftText };
+      return await makeCapture(async (at) => {
+        const result = await handleCaptureFromOverview(at, leftOut, withoutKept);
+        setOverviewActionStatus('capture', 'success');
+        setFlowHasWork(prev => ({ ...prev, save: true }));
+        // The whole answer: the screen decides what it needs of it.
+        return { ...result.envelopeData, appsIncluded: result.envelopeData?.appsIncluded && result.appsIncluded, draftText: result.draftText };
+      });
     } finally {
       setIsRunning(false);
       setOverviewRunningAction(null);
@@ -3317,7 +3331,7 @@ function AppContent() {
                         setPushCurrentChunkIndex(null);
                         setPushDialogOpen(true);
                         try {
-                          await backupPush(settings, {
+                          await readCapture(capturedPath, () => backupPush(settings, {
                             profile: capturedPath,
                             onEvent: (event) => {
                               if (!isBackupChunkEvent(event)) return;
@@ -3328,7 +3342,7 @@ function AppContent() {
                                 setPushUploadedChunks((prev) => prev + 1);
                               }
                             },
-                          });
+                          }));
                           const pushEmail = backupStatusData?.email;
                           if (backupProviderKind === 'endstate-cloud' && !hasSeenFirstPushFor(pushEmail)) {
                             showToast(
@@ -3372,11 +3386,12 @@ function AppContent() {
               } : undefined}
               canLock={isTauriRuntime() && canLock(state.capabilities?.data)}
               savesWithoutPassword={settings.savesWithoutPassword === true}
+              isFolderOnOwnDisk={onOwnDisk !== null && onOwnDisk.destination === settings.storageDestination}
               onPasswordChoice={(without) => { updateSettings({ savesWithoutPassword: without }); }}
               scheduledChecks={scheduleSupported && settings.scheduleEnabled}
               isOfChecks={(path) => isOneOf(path, filesOfChecks(), hostOs)}
               onDeleteSave={isTauriRuntime() ? handleDeleteSave : undefined}
-              onSaveToFile={async (captureResult, { fileName, place, password, onLocking, replaces, withLogin }) => {
+              onSaveToFile={(captureResult, { fileName, place, password, onLocking, replaces, withLogin }) => readCapture(captureResult.outputPath, async () => {
                 const isZip = captureResult.outputFormat === 'zip' && captureResult.outputPath;
                 let savedPath: string | undefined;
                 const locks = password !== undefined;
@@ -3413,6 +3428,7 @@ function AppContent() {
                   }
                   savedPath = savePath;
                   if (password !== undefined) {
+                    await refuseOwnFolder(savePath);
                     await onLocking?.(savePath);
                     const lock = mayReplace && await invoke<boolean>('check_file_exists', { path: savePath }) ? lockSaveOver : lockSave;
                     await lock(settingsRef.current, captureResult.outputPath!, savePath, password);
@@ -3495,7 +3511,7 @@ function AppContent() {
                 const stillThere = withLogin && (await Promise.all(withLogin.map(async (path) => (
                   await invoke<boolean>('check_file_exists', { path }).catch(() => true) === false || await isOneOf(path, [newFile], hostOs) ? [] : [path])))).flat();
                 return { saved: true, path: savedPath, ...(stillThere && { withLogin: stillThere }), onThisDisk: ownFolder !== null && isOnOwnDisk(savedPath, ownFolder), ...(locks && { locked: true, stillThere: await readableBeside(savedPath, profiles) }) };
-              }}
+              })}
               onOpenSavedFolder={async (savedPath) => {
                 const parentDirectory = savedPath.replace(/[\\/][^\\/]+$/, '');
                 const result = await openFolder(parentDirectory);

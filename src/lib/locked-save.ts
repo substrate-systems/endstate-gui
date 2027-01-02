@@ -211,8 +211,8 @@ export const lockSave = (settings: AppSettings, from: string, out: string, passw
  */
 export async function lockSaveOver(settings: AppSettings, from: string, out: string, password: string): Promise<void> {
   const at = Math.max(out.lastIndexOf('/'), out.lastIndexOf('\\')) + 1;
-  // The app removes a file with this name that is still there when it ends (ending.rs).
-  const beside = `${out.slice(0, at)}Endstate locks ${Date.now().toString(36)}${DEFAULT_BUNDLE_EXTENSION}`;
+  // The app removes an unfinished file with a name of exactly this form when it ends (ending.rs).
+  const beside = `${out.slice(0, at)}Endstate locks ${crypto.randomUUID()}${DEFAULT_BUNDLE_EXTENSION}`;
   await lockSave(settings, from, beside, password);
   await invoke('replace_with_locked', { newPath: beside, oldPath: out });
 }

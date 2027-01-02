@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppSettings } from '../settings';
 import { askEngine, EngineSaidNo, problemOf, type Problem } from './ask-engine';
+import { readCapture } from './captures';
 import { useComputerState } from './computer-state';
 import { cannotUseLine, keptLines, notNotedLine } from './save-words';
 import { parseKept, parseRefresh, parseSavesList, parseUndo, type RefreshAnswer, type SaveEntry, type SavesList, type UndoAnswer } from './saves-answer';
@@ -25,7 +26,7 @@ const undoSave = (settings: AppSettings, id: string, { to, preview }: { to?: str
  */
 export async function noteSave(settings: AppSettings, file: string, readable = file): Promise<{ lines: string[]; cause?: string }> {
   try {
-    return { lines: keptLines(await askEngine(settings, 'saves', ['keep', '--from', readable, ...(readable === file ? [] : ['--locked', file])], parseKept)) };
+    return { lines: keptLines(await readCapture(readable, () => askEngine(settings, 'saves', ['keep', '--from', readable, ...(readable === file ? [] : ['--locked', file])], parseKept))) };
   } catch (err) {
     const problem = problemOf(err);
     return { lines: [(err instanceof EngineSaidNo && err.code === 'MANIFEST_VALIDATION_ERROR' ? cannotUseLine : notNotedLine)(problem)], cause: problem.cause };

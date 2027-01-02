@@ -19,7 +19,7 @@ function failureFrom(err: unknown): LockFailure {
   return failureOf('other', 'Endstate could not do this.');
 }
 
-/** One lock or one opening. A second one does not begin while it works. It gives the result, or null when there is none. */
+/** One opening. A second one does not begin while it works, unless the person went back to the question before. It gives the result, or null when there is none. */
 export function useLockedWork<T>() {
   const [work, setWork] = useState<LockedWork<T>>({ phase: 'asks' });
   const turn = useRef(0);
@@ -38,11 +38,11 @@ export function useLockedWork<T>() {
       show({ phase: 'failed', failure: failureFrom(err) });
       return null;
     } finally {
-      busy.current = false;
+      if (mine === turn.current) busy.current = false;
     }
   }, []);
   /** Goes back to the question. What works now goes on, and nobody sees how it ends. */
-  const reset = useCallback(() => { turn.current += 1; setWork({ phase: 'asks' }); }, []);
+  const reset = useCallback(() => { turn.current += 1; busy.current = false; setWork({ phase: 'asks' }); }, []);
   return { work, run, reset };
 }
 
