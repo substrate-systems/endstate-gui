@@ -55,7 +55,7 @@ identical, but takes `--token <claim-token>` instead of `--email
 <addr>` and returns `email` in the envelope `data` block. The GUI PR
 cannot merge until the engine binary bumps include `backup claim`.
 
-**Engine PR is open**: [endstate#32](https://github.com/Artexis10/endstate/pull/32)
+**Engine PR is open**: [endstate#32](https://github.com/substrate-systems/endstate/pull/32)
 (`add-backup-claim-subcommand`). ~320 LOC production + ~310 LOC
 tests. All engine tests pass
 (`go test ./internal/commands/... ./internal/backup/...` green).
