@@ -45,7 +45,7 @@ jobs:
           Set-Content "$code/settings.json" '{"editor.fontSize":17}'
           Get-Process -Name VSCodium -ErrorAction SilentlyContinue | Stop-Process -Force
           $env:ENDSTATE_ROOT = "$pwd/engine-src"
-          $ids = (./endstate.exe capture --out all.endstate --exclude-store-apps --json | ConvertFrom-Json).data.appsIncluded | ForEach-Object { $_.id }
+          $ids = (./endstate.exe capture --out all.endstate --exclude-store-apps --json | ConvertFrom-Json).data.appsIncluded | ForEach-Object { $_.manifestId }
           Write-Host ($ids -join ' ')
           $only = ($ids | Where-Object { $_ -match 'notepad|autohotkey|vscodium' }) -join ','
           foreach ($n in 1..6) {
