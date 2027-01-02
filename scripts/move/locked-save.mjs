@@ -85,6 +85,8 @@ let session;
 
 async function openApp() {
   session = await AppSession.launch(driver, { binary: options.app, ...(isWindows && { capabilities: windowsApp }) });
+  // The driver answers before the page of the app is there.
+  await waitUntil('the first page', () => session.testId('intent-save'), { timeoutMs: 2 * MINUTE });
 }
 
 // On Windows the window gets the message of its own close button. Linux has no window manager here, so the page asks for the
