@@ -24,10 +24,19 @@ name: bundle-check
 # and sets up a new Fedora computer from that save. It is not part of bundle-gate, because it needs winget, Flathub and
 # the Nix cache, and a fault there must not hold a merge. RELEASE.md asks for its result before a release goes out.
 
+# The same holds for the locked save (locked-save-windows, locked-save-linux): the installed app saves with a password on
+# Windows, and the installed app on Linux opens that file and sets it up. Both close the app on the way and look for
+# readable copies. They need an engine with `lock`, which the pinned one does not have yet, so they run only for a
+# dispatch with `engine-ref`.
+
 on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      engine-ref:
+        description: A branch or tag of the engine repository. The check of a locked save puts that engine into the installed app.
+        default: ''
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -428,29 +437,7 @@ jobs:
           name: endstate-windows-nsis
           path: packages
 
-      # The driver has to be of the same version as the WebView2 that draws the window, and Microsoft publishes one for each.
-      - name: Install the app and the WebDriver server
-        shell: pwsh
-        run: |
-          $installer = @(Get-ChildItem packages -Filter '*.exe')[0].FullName
-          $setup = Start-Process $installer -ArgumentList '/S' -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)." }
-          $app = Join-Path $env:LOCALAPPDATA 'Endstate\endstate-gui.exe'
-          if (-not (Test-Path $app)) { throw "The installer put no app at $app." }
-          $version = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
-          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile driver.zip
-          Expand-Archive driver.zip -DestinationPath driver
-          $signature = Get-AuthenticodeSignature driver/msedgedriver.exe
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') {
-            throw "msedgedriver has no valid signature of Microsoft: $($signature.Status), $($signature.SignerCertificate.Subject)"
-          }
-          # The driver asks for its port in an environment variable. WebView2 ignores that one when the app runs with the
-          # rights of an administrator, as everything does here, but it follows the policy of the computer.
-          # https://learn.microsoft.com/microsoft-edge/webview2/concepts/security
-          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          New-Item -Force $policy | Out-Null
-          New-ItemProperty -Force $policy -Name 'endstate-gui.exe' -Value '--remote-debugging-port=0' | Out-Null
-          "APP=$app" >> $env:GITHUB_ENV
+      - uses: ./.github/actions/install-windows-app
 
       - name: Save this computer through the installed app
         shell: pwsh
@@ -507,6 +494,104 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: move-fedora
+          path: rehearsal
+          retention-days: 7
+
+  # The installed app saves with an invented password. It is closed during the lock, after the save and during a look.
+  locked-save-windows:
+    needs: [classify-bundle, tauri-bundle]
+    if: needs.classify-bundle.outputs.required == 'true' && inputs.engine-ref != ''
+    runs-on: windows-latest
+    timeout-minutes: 110
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: endstate-windows-nsis
+          path: packages
+
+      - uses: ./.github/actions/install-windows-app
+
+      - uses: ./.github/actions/engine-of-branch
+        with:
+          ref: ${{ inputs.engine-ref }}
+
+      - name: Save with a password through the installed app
+        shell: pwsh
+        run: node scripts/move/locked-save.mjs save --app $env:APP --driver (Resolve-Path driver/msedgedriver.exe) --out rehearsal
+
+      - name: Hand the locked save on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: locked-save-windows
+          path: rehearsal
+          retention-days: 7
+          if-no-files-found: warn
+
+  # The installed app on another computer opens that file with the password, and sets it up.
+  locked-save-linux:
+    needs: [classify-bundle, tauri-bundle-linux, locked-save-windows]
+    # The save can be there also when a check on Windows failed, and the second half then still says something.
+    if: ${{ !cancelled() && needs.tauri-bundle-linux.result == 'success' && needs.locked-save-windows.result != 'skipped' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: locked-save-windows
+          path: move
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: endstate-linux-deb
+          path: packages
+
+      - name: Install the app, the virtual display and the WebDriver server
+        run: |
+          test -f move/locked.endstate || { echo '::error::Windows handed on no locked save.'; exit 1; }
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb webkit2gtk-driver
+          sudo apt-get install -y ./packages/*.deb
+
+      - uses: ./.github/actions/engine-of-branch
+        with:
+          ref: ${{ inputs.engine-ref }}
+
+      # The pin is the one the engine repository's own Nix jobs use. No GitHub token and no diagnostics.
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@9383ce2bf08796b65508822f5982f49151badc4e
+        with:
+          github-token: ''
+          diagnostic-endpoint: ''
+
+      - name: Open the locked save and set it up through the installed app
+        run: |
+          xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24' \
+            node scripts/move/locked-save.mjs set-up --app /usr/bin/endstate-gui --save move/locked.endstate --out rehearsal
+
+      - name: Keep the pictures and the logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: locked-save-linux
           path: rehearsal
           retention-days: 7
 

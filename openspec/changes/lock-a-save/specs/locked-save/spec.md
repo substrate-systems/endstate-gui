@@ -23,7 +23,7 @@ The GUI SHALL know a file with a password by its first line, whatever the name o
 
 ### Requirement: No readable save stands at the chosen place
 
-For a save with a password, the GUI SHALL capture into its own cache and SHALL let the engine write the locked file to the chosen place. The GUI SHALL NOT copy, move or write the ordinary save there, also not after a failure. The locked file SHALL NOT become the save that the daily save compares with. The engine SHALL get the ordinary capture to keep. Before the engine writes to a chosen place, the GUI SHALL refuse a place in a folder that it empties itself, which are the folder of the captures and those of the opened saves. This SHALL also hold for a save that comes from online.
+For a save with a password, the GUI SHALL capture into its own cache and SHALL let the engine write the locked file to the chosen place. The GUI SHALL NOT copy, move or write the ordinary save there, also not after a failure. The locked file SHALL NOT become the save that the daily save compares with. The engine SHALL get the ordinary capture to keep.
 
 #### Scenario: The lock fails
 - **WHEN** `lock` fails, for example because the disk is full
@@ -33,6 +33,10 @@ For a save with a password, the GUI SHALL capture into its own cache and SHALL l
 #### Scenario: A save without a password
 - **WHEN** a person saves without a password
 - **THEN** the save goes the way that it went before this change
+
+### Requirement: No save goes into a folder that Endstate empties
+
+Before the engine writes to a chosen place, the GUI SHALL refuse a place in a folder that it empties itself, which are the folder of the captures and those of the opened saves. This SHALL also hold for a save that comes from online.
 
 #### Scenario: A place that Endstate empties
 - **WHEN** a person chooses a place in the folder of the captures or in an opened save
@@ -117,10 +121,6 @@ The GUI SHALL give a password to the engine on standard input only. The GUI SHAL
 
 With an engine that can lock, the GUI SHALL show a page that suggests a password after a person presses Save and before anything is written. It SHALL say what anyone who gets the file can read without one, and with extensions or tools in the save this SHALL name the kinds that are there. One press SHALL go on without a password. The page SHALL NOT come for the kept save, the daily save or an online backup. Without an engine that can lock, no screen of the save SHALL offer a password.
 
-An earlier no SHALL count only while the folder of the saves is known to lie on the own disk of this computer. The GUI SHALL look at the folder itself and at where links in its path lead, and SHALL do so again when the folder changes. A network share, another drive, a folder of a service that copies files and a folder that the GUI cannot judge SHALL count as leaving the computer.
-
-The GUI knows such a service by the name of its folder. It cannot know a service that copies an ordinary folder, for example the Documents folder that a Mac copies to iCloud, or a service with a folder of another name. There an earlier no still counts.
-
 #### Scenario: A person goes on without a password
 - **GIVEN** the folder of the saves lies on the own disk
 - **WHEN** a person presses "Save without a password" for a file on this computer
@@ -136,12 +136,6 @@ The GUI knows such a service by the name of its folder. It cannot know a service
 - **WHEN** the person chose another folder
 - **THEN** the page comes each time, and the answer is not remembered
 
-#### Scenario: The folder moves after a no
-- **GIVEN** a person said no for a folder on the own disk
-- **WHEN** the folder of the saves is now one in OneDrive, on a stick or on a network share, also by a link
-- **THEN** the page comes again, also for "Try again" after a save that failed
-- **AND** a no there is not remembered
-
 #### Scenario: The engine found a login
 - **WHEN** the settings that go into the file have a login that the engine found
 - **THEN** the page comes, also after an earlier no, and names the app above the file
@@ -155,6 +149,20 @@ The GUI knows such a service by the name of its folder. It cannot know a service
 - **WHEN** a person asks whether a login is in the file
 - **THEN** the GUI names where the engine found one and where it cannot tell
 - **AND** it does not say that there is none
+
+### Requirement: A no counts only on the own disk
+
+An earlier no SHALL count only while the folder of the saves is known to lie on the own disk of this computer. The GUI SHALL look at the folder itself and at where links in its path lead, and SHALL do so again when the folder changes. A network share, another drive, a folder of a service that copies files and a folder that the GUI cannot judge SHALL count as leaving the computer.
+
+#### Scenario: The folder moves after a no
+- **GIVEN** a person said no for a folder on the own disk
+- **WHEN** the folder of the saves is now one in OneDrive, on a stick or on a network share, also by a link
+- **THEN** the page comes again, also for "Try again" after a save that failed
+- **AND** a no there is not remembered
+
+#### Scenario: A service that the app cannot know
+- **WHEN** a service copies an ordinary folder, for example the Documents folder that a Mac copies to iCloud, or has a folder of another name
+- **THEN** the path does not show it, and an earlier no still counts there
 
 ### Requirement: A file is called locked only when it is
 

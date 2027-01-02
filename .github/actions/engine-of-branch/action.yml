@@ -1,0 +1,46 @@
+name: Put the engine of a branch into the installed app
+description: >
+  Builds the engine and its catalogue from a branch of the engine repository, and puts both in the place of the ones that
+  the installed app brought. It is for a check of the app with an engine that has no release yet.
+
+inputs:
+  ref:
+    description: A branch or tag of the engine repository.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        repository: substrate-systems/endstate
+        ref: ${{ inputs.ref }}
+        path: engine-src
+
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: engine-src/.github/go-release-version
+        cache-dependency-path: engine-src/go-engine/go.sum
+
+    - name: Build it and put it into the app
+      shell: bash
+      env:
+        ENDSTATE_ENGINE_DIR: ${{ github.workspace }}/engine-src/go-engine
+        STRICT_ENGINE_BUILD: 1
+      run: |
+        node scripts/rebuild-engine.cjs
+        if [ "$RUNNER_OS" = Windows ]; then
+          app="$(dirname "$(cygpath "$APP")")"
+          test -f "$app/endstate.exe"
+          cp src-tauri/binaries/endstate-x86_64-pc-windows-msvc.exe "$app/endstate.exe"
+          rm -rf "$app/engine"
+          cp -r src-tauri/engine "$app/engine"
+          ENDSTATE_ROOT="$(cygpath -w "$app/engine")" "$app/endstate.exe" capabilities --json | jq -e '.data.commands | contains(["lock", "unlock"])'
+        else
+          test -f /usr/bin/endstate-engine
+          sudo cp src-tauri/binaries/endstate-engine-x86_64-unknown-linux-gnu /usr/bin/endstate-engine
+          sudo rm -rf /usr/lib/Endstate/engine
+          sudo cp -r src-tauri/engine /usr/lib/Endstate/engine
+          ENDSTATE_ROOT=/usr/lib/Endstate/engine endstate-engine capabilities --json | jq -e '.data.commands | contains(["lock", "unlock"])'
+        fi

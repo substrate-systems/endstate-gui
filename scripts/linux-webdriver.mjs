@@ -128,6 +128,11 @@ export class AppSession {
     return this.#call('POST', `/element/${element}/click`, {});
   }
 
+  // Types into a field, key by key.
+  type(element, text) {
+    return this.#call('POST', `/element/${element}/value`, { text });
+  }
+
   text(element) {
     return this.#call('GET', `/element/${element}/text`);
   }
