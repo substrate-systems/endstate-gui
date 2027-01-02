@@ -12,10 +12,11 @@ interface Capture {
   said?: string;
   /** How many runs write or read it now. */
   uses: number;
+  /** The page said that it does not hold this one. Until then it stays, also when a run that read it has ended. */
+  isLeft: boolean;
 }
 
 let captures: Capture[] = [];
-let held: readonly string[] = [];
 
 const captureAt = (path: string) => captures.find((one) => one.path === path || one.said === path);
 
@@ -23,9 +24,9 @@ const captureAt = (path: string) => captures.find((one) => one.path === path || 
 export async function makeCapture<T extends { outputPath?: string }>(run: (at: (path: string) => void) => Promise<T>): Promise<T> {
   let mine: Capture | undefined;
   try {
-    const answer = await run((path) => { mine = { path, uses: 1 }; captures.push(mine); });
-    // The page that asked for it says next whether it holds it.
-    if (mine) Object.assign(mine, { said: answer.outputPath, uses: mine.uses - 1 });
+    const answer = await run((path) => { mine = { path, uses: 1, isLeft: false }; captures.push(mine); });
+    // The page that asked for it says next whether it holds it. What it said before did not know this one.
+    if (mine) Object.assign(mine, { said: answer.outputPath, uses: mine.uses - 1, isLeft: false });
     return answer;
   } catch (error) {
     if (mine) {
@@ -51,12 +52,12 @@ export async function readCapture<T>(path: string | undefined, run: () => Promis
 
 /** The page holds these captures and no other. The others go, each at the end of the runs that use it. */
 export async function holdCaptures(paths: readonly (string | undefined)[]): Promise<void> {
-  held = paths.filter((path): path is string => path !== undefined);
+  for (const one of captures) one.isLeft = !paths.includes(one.path) && !(one.said !== undefined && paths.includes(one.said));
   await Promise.all(captures.map(letGo));
 }
 
 const letGo = async (one: Capture) => {
-  if (one.uses === 0 && !held.includes(one.path) && !(one.said !== undefined && held.includes(one.said))) await remove(one);
+  if (one.uses === 0 && one.isLeft) await remove(one);
 };
 
 async function remove(one: Capture) {

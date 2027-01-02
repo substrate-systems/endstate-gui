@@ -260,7 +260,7 @@ async function setUpOnLinux() {
   const places = new Set(opened.map((path) => path.match(/^.*\/opened-saves\/[^/]+/)?.[0]));
   checks.report('the readable copy is in one folder of the app and nowhere else', places.size === 1 && !places.has(undefined) ? [] : [`readable: ${opened.join(', ') || 'nothing'}`]);
   const [copy] = places;
-  checks.report('the page says that a readable copy is there', (await session.pageText()).includes('A copy without a password is in Endstate’s own folder until you leave this save or close Endstate') ? [] : ['the page does not say it']);
+  checks.report('the page says that a readable copy is there', (await session.pageText()).includes('A copy without a password is in Endstate’s own folder. It goes after you leave this save or close Endstate') ? [] : ['the page does not say it']);
 
   checks.step('set it up with its settings');
   const BRING = /^Bring back /;

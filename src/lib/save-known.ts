@@ -27,7 +27,7 @@ export interface SavedTo {
   place: 'folder' | 'elsewhere' | 'cloud';
   /** The file itself. Absent when a browser chose its place, and online. */
   path?: string;
-  /** The app knows that this path is on the own disk of this computer. */
+  /** Whether the file is on the own disk of this computer. Absent when the app does not know it. */
   onThisDisk?: boolean;
   /** Nobody reads the file without the password. */
   locked?: boolean;
@@ -518,5 +518,5 @@ function wordsFor(missing: readonly Loss[], rows: readonly KnownRow[]): string {
 function whereIs({ place, path, onThisDisk, locked }: SavedTo): string {
   if (place === 'cloud') return 'Sign in to Endstate on any computer and it’s there';
   if (!path) return 'Your browser chose the folder';
-  return `In ${folderOfSaves(path.replace(/[\\/][^\\/]*$/, ''))}${!onThisDisk ? '' : locked ? '. Copy it off, and open it once on the other computer, before you wipe this one' : '. Copy it off before you wipe this computer'}`;
+  return `In ${folderOfSaves(path.replace(/[\\/][^\\/]*$/, ''))}${onThisDisk === false ? '' : locked ? '. Copy it off, and open it once on the other computer, before you wipe this one' : '. Copy it off before you wipe this computer'}`;
 }

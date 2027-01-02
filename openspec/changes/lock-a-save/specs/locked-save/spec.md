@@ -44,7 +44,7 @@ Before the engine writes to a chosen place, the GUI SHALL refuse a place in a fo
 
 ### Requirement: A capture stays only while a page holds it
 
-The GUI SHALL remove a readable capture when the person leaves the page of the save, when a new look or a new choice replaces it, and when the app ends, after a good and after a failed lock. Until then it can serve another file or another try. What is left after a crash SHALL go at the next start. The GUI SHALL NOT remove a capture while a lock, the kept save or an upload still reads it. At the end of the app, the GUI SHALL remove only files with the name of a capture, and SHALL follow no link.
+The GUI SHALL remove a readable capture when the person leaves the page of the save, when a new look or the capture of a new choice replaces it, and when the app ends, also after a failed lock. What is left after a crash SHALL go at the next start. The GUI SHALL NOT remove one that a page still offers, or that a run still reads. At the end of the app, the GUI SHALL remove only files with the name of a capture, and SHALL follow no link.
 
 #### Scenario: The person goes back and leaves
 - **WHEN** a person goes back from a saved file to the apps, and then leaves the page
@@ -63,9 +63,14 @@ The GUI SHALL remove a readable capture when the person leaves the page of the s
 - **WHEN** the app ends before the engine wrote the capture
 - **THEN** the engine finds no place for it, and no capture is written after the app is gone
 
-#### Scenario: The app ends during an upload
-- **WHEN** the app ends while an upload still reads a capture
-- **THEN** that capture stays until the next start, because the upload goes on and needs it
+#### Scenario: A save without the files that it only keeps goes online too
+- **GIVEN** a person saved without the files that a setup does not bring back, so the engine captured once more
+- **WHEN** the person copies that save to Endstate Cloud, also more than once
+- **THEN** each copy finds its capture, and the capture goes when the person leaves
+
+#### Scenario: The app ends during an upload or the kept save
+- **WHEN** the app ends, and an upload or `saves keep` still reads a capture after the short wait
+- **THEN** that capture stays until the next start, because that run goes on and needs it
 
 ### Requirement: The readable copy of an opened save does not stay unnoticed
 
@@ -85,19 +90,21 @@ The GUI SHALL open a file with a password into a folder of its own in the local 
 
 ### Requirement: No readable copy of a look outlives the app
 
-The part of the app behind the window SHALL remove each folder of an opened save whose setup did not begin when the app ends, and it SHALL NOT depend on the page for that. The page before a setup SHALL say that a copy without a password is in Endstate's own folder, and until when.
+The part of the app behind the window SHALL remove each folder of an opened save whose setup did not begin when the app ends, and it SHALL NOT depend on the page for that. The page before a setup SHALL say that a copy without a password is in Endstate's own folder, and after what it goes.
 
 #### Scenario: The app ends
 - **WHEN** the app is closed, or starts again for an update, while a save without a setup is open
 - **THEN** the app waits a short time for the runs of the engine that use the folder, and then removes it
 - **AND** a look that takes longer is not stopped: it comes to its end without the app and removes what it unpacked
+- **AND** on Windows, when such a look still reads the copy after the wait, the copy cannot be removed and stays in the app's own folder until the next start
 - **AND** a folder whose setup began stays
 - **AND** after a crash the next start removes the folder
 
 #### Scenario: The app ends during a lock or an opening
 - **WHEN** the app ends while `lock` or `unlock` runs
 - **THEN** the app asks the engine to stop, so that the engine removes its unfinished file, and kills it only when it does not stop in a short time
-- **AND** a locked file that waits for the place of an older one is removed, and the older one stays
+- **AND** when that lock was to replace an older file, its new file is removed and the older one stays
+- **AND** when the lock ended well just before the app did, the new file can stay beside the older one: both are whole, and the new one needs its password
 - **AND** no other file goes, also not one with a similar name
 
 #### Scenario: A locked file took its place

@@ -54,17 +54,34 @@ export const folderOfSaves = (path: string): string => {
   return PERSONAL.test(path) && /^Documents › Endstate(?: › Profiles)?$/.test(words) ? 'Documents, in the Endstate folder' : words;
 };
 
-/** Folders that a service copies to other computers. What is in them does not end with this disk. macOS has the last two for them. */
-const SYNCED = /^(?:onedrive|dropbox|google ?drive|my drive|icloud ?drive|nextcloud|owncloud|proton ?drive|box(?: sync)?$|pcloud|mega(?:sync)?$|syncthing|sync$|synology ?drive|yandex\.?disk|tresorit|jottacloud|cloudstorage$|mobile documents$)(?![a-z])/i;
+/** Folders that a service copies to other computers. What is in them does not end with this disk. */
+const SYNCED = /^(?:onedrive|dropbox|google ?drive|my drive|icloud ?drive|nextcloud|proton ?drive)(?![a-z])/i;
+/** More of them, with names that an ordinary folder can have too. macOS has the last two for services. */
+const MAYBE_SYNCED = /^(?:owncloud|box(?: sync)?$|pcloud|mega(?:sync)?$|syncthing|sync$|synology ?drive|yandex\.?disk|tresorit|jottacloud|cloudstorage$|mobile documents$)(?![a-z])/i;
+
+const namesIn = (path: string) => path.split(/[\\/]+/);
+const driveOf = (path: string) => /^[A-Za-z]:(?=[\\/])/.exec(path)?.[0].toLowerCase();
 
 /**
  * Whether a file is on the own disk of this computer, as far as its path says it. `ownFolder` is a folder
- * that is known to be the person's own. Another drive, a share or a folder that is synced is not known to be.
+ * that is known to be the person's own. Another drive, a share or a folder that may be synced is not known to be.
  */
 export function isOnOwnDisk(path: string, ownFolder: string): boolean {
-  if (path.split(/[\\/]+/).some((name) => SYNCED.test(name))) return false;
-  const drive = (candidate: string) => /^[A-Za-z]:(?=[\\/])/.exec(candidate)?.[0].toLowerCase();
-  if (drive(ownFolder)) return drive(path) === drive(ownFolder);
+  if (namesIn(path).some((name) => SYNCED.test(name) || MAYBE_SYNCED.test(name))) return false;
+  if (driveOf(ownFolder)) return driveOf(path) === driveOf(ownFolder);
   const personal = PERSONAL.exec(ownFolder)?.[0];
   return !!personal && path.startsWith(`${personal}/`);
+}
+
+/**
+ * The same with three answers, for a person who may wipe this computer: false only when the path says that the file is
+ * elsewhere, and undefined when it says neither. `ownFolders` are folders of this computer, which can be on two drives.
+ */
+export function onThisDisk(path: string, ownFolders: readonly string[]): boolean | undefined {
+  const drive = driveOf(path);
+  const own = ownFolders.map(driveOf).filter((one) => one !== undefined);
+  const isElsewhere = /^[\\/]{2}/.test(path) || /^\/(?:run\/media|media|mnt|Volumes)\//.test(path)
+    || (!!drive && own.length > 0 && !own.includes(drive)) || namesIn(path).some((name) => SYNCED.test(name));
+  if (isElsewhere) return false;
+  return ownFolders.some((folder) => isOnOwnDisk(path, folder)) || undefined;
 }

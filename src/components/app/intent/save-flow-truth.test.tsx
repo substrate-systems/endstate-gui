@@ -362,7 +362,7 @@ describe('where the copy went', () => {
   });
 
   it('is the folder that was written to, also when the folder changed in between', async () => {
-    const { props, rerender } = await openSave({ onSaveToFile: vi.fn().mockResolvedValue({ saved: true, path: 'E:\\Saves\\my-computer.endstate' }) });
+    const { props, rerender } = await openSave({ onSaveToFile: vi.fn().mockResolvedValue({ saved: true, path: 'E:\\Saves\\my-computer.endstate', onThisDisk: false }) });
     rerender(<SaveFlow {...props} folder="Documents › Endstate" />);
     await saveNow();
     expect(screen.getByText('In E: › Saves')).toBeVisible();

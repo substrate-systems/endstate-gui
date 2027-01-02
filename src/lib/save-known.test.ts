@@ -512,10 +512,12 @@ describe('notes', () => {
 describe('where it is', () => {
   const where = (to: SavedTo) => written(answerOf([app('Notes')]), answerOf([app('Notes')]), [], to).where;
 
-  it('names the folder of each place, and says to copy it off only from the own disk', () => {
+  it('names the folder of each place, and says to copy it off unless it is elsewhere', () => {
     expect(where({ place: 'folder', path: 'C:\\Users\\example\\Documents\\Endstate\\a.endstate', onThisDisk: true })).toBe('In Documents, in the Endstate folder. Copy it off before you wipe this computer');
-    expect(where({ place: 'elsewhere', path: 'E:\\Stick\\Old laptop\\a.endstate' })).toBe('In E: › Stick › Old laptop');
+    expect(where({ place: 'elsewhere', path: 'E:\\Stick\\Old laptop\\a.endstate', onThisDisk: false })).toBe('In E: › Stick › Old laptop');
     expect(where({ place: 'folder', path: '/media/example/STICK/a.endstate', onThisDisk: false })).toBe('In STICK');
+    // Where the app does not know it, a needless word costs less than a lost file.
+    expect(where({ place: 'folder', path: 'C:\\Box\\a.endstate' })).toBe('In C: › Box. Copy it off before you wipe this computer');
     expect(where({ place: 'folder' })).toBe('Your browser chose the folder');
     expect(where({ place: 'cloud' })).toBe('Sign in to Endstate on any computer and it’s there');
   });

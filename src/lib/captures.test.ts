@@ -30,6 +30,16 @@ describe('a capture', () => {
     expect(gone()).toEqual([first.path, second.path]);
   });
 
+  it('stays after a run that read it, until the page says that it does not hold it', async () => {
+    const { path, said } = await made();
+    await readCapture(said, async () => undefined);
+    await holdCaptures([path]);
+    await readCapture(said, async () => undefined);
+    expect(gone()).toEqual([]);
+    await holdCaptures([]);
+    expect(gone()).toEqual([path]);
+  });
+
   it('goes only when the last run that reads it has ended, also after a failure', async () => {
     const { path, said } = await made();
     let end: (error?: Error) => void = () => {};

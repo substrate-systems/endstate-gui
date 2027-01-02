@@ -74,7 +74,7 @@ import { loadLifecycleState, recordLifecycleEvent, formatRelativeTime, type Life
 import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow, type OpenWork, type SetupPreviewOptions } from './components/app/intent';
 import type { CaptureResult } from './components/app/intent/save-flow';
 import { FlowBar, SettingsButton } from './components/app/board/flow-bar';
-import { folderOfSaves, isOnOwnDisk } from './lib/save-name';
+import { folderOfSaves, onThisDisk } from './lib/save-name';
 import { ManageScreen } from './components/app/manage';
 import { loadLastUpdateCheck, saveLastUpdateCheck } from './lib/last-update-check';
 import { engineHasCommand, engineTakes } from './lib/manage-capabilities';
@@ -3506,11 +3506,11 @@ function AppContent() {
                 }
                 if (!captureResult.partial) backUpAfterSave(captureResult.outputPath);
                 if (!savedPath) return { saved: true };
-                const ownFolder = await getProfilesDirectory().catch(() => null);
+                const ownFolders = (await Promise.all([getProfilesDirectory(), invoke<string>('get_capture_cache_directory')].map((one) => one.catch(() => null)))).filter((one) => typeof one === 'string');
                 const newFile = savedPath;
                 const stillThere = withLogin && (await Promise.all(withLogin.map(async (path) => (
                   await invoke<boolean>('check_file_exists', { path }).catch(() => true) === false || await isOneOf(path, [newFile], hostOs) ? [] : [path])))).flat();
-                return { saved: true, path: savedPath, ...(stillThere && { withLogin: stillThere }), onThisDisk: ownFolder !== null && isOnOwnDisk(savedPath, ownFolder), ...(locks && { locked: true, stillThere: await readableBeside(savedPath, profiles) }) };
+                return { saved: true, path: savedPath, ...(stillThere && { withLogin: stillThere }), onThisDisk: onThisDisk(savedPath, ownFolders), ...(locks && { locked: true, stillThere: await readableBeside(savedPath, profiles) }) };
               })}
               onOpenSavedFolder={async (savedPath) => {
                 const parentDirectory = savedPath.replace(/[\\/][^\\/]+$/, '');

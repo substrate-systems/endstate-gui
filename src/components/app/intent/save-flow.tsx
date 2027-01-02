@@ -68,7 +68,7 @@ export interface SaveTarget {
 export interface SaveOutcome {
   saved: boolean;
   path?: string;
-  /** The app knows that this path is on the own disk of this computer. */
+  /** Whether the file is on the own disk of this computer. Absent when the app does not know it. */
   onThisDisk?: boolean;
   /** The file has a password, so the scheduled checks do not use it. */
   locked?: boolean;
@@ -697,7 +697,7 @@ export function SaveFlow({
   }));
 
   // What the page does not hold goes: after a new look, after another choice, and when the person leaves. A run that
-  // makes a file has one that is in none of these yet.
+  // makes a file has one that is in none of these yet. It stays until this says next what the page holds.
   const isBetween = phase === 'saving' || phase === 'locking' || leaving !== null;
   useEffect(() => {
     if (!isBetween) void holdCaptures([result?.outputPath, prepared?.held.outputPath, receipt?.held.outputPath]);

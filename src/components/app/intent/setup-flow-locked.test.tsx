@@ -55,7 +55,7 @@ describe('the row of a save with a password', () => {
 });
 
 describe('the readable copy before the setup', () => {
-  const SAYS = 'A copy without a password is in Endstate’s own folder until you leave this save or close Endstate';
+  const SAYS = 'A copy without a password is in Endstate’s own folder. It goes after you leave this save or close Endstate';
   it('is named until a setup begins', async () => {
     saves.goes = opened.path;
     renderWithProviders(<SetupFlow {...props({ profiles: [opened] })} />);

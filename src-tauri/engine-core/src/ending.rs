@@ -105,7 +105,8 @@ impl Runs {
     }
 
     /// The end of the app: closed, or started again for an update. Afterwards no readable save is left that no setup uses,
-    /// but for a capture that an upload still reads.
+    /// but for what a run still reads after the wait: the capture of an upload or of the kept save, and on Windows the
+    /// opened save of a look. The next start removes those.
     pub fn end(&self, app_data: &Path) {
         self.end_within(app_data, cmd::capture_cache_dir().as_deref(), TO_END);
     }

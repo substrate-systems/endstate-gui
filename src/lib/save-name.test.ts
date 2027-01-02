@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, firstName, folderInWords, folderOfSaves, freeName, isOnOwnDisk, nameProblem } from './save-name';
+import { cleanName, firstName, folderInWords, folderOfSaves, freeName, isOnOwnDisk, nameProblem, onThisDisk } from './save-name';
 
 describe('the name of a save', () => {
   it('starts with the day', () => {
@@ -67,5 +67,25 @@ describe('the name of a save', () => {
     ['/mnt/share/desk.endstate', linux, false],
   ])('says of %s whether it is on the own disk', (path, own, is) => {
     expect(isOnOwnDisk(path, own)).toBe(is);
+  });
+
+  it.each<[path: string, own: string[], is: boolean | undefined]>([
+    ['C:\\Users\\example\\Desktop\\desk.endstate', [windows], true],
+    // Windows moved the personal folders to another drive.
+    ['C:\\Saves\\desk.endstate', ['D:\\Documents\\Endstate', 'C:\\Users\\example\\AppData\\Local'], true],
+    ['E:\\Saves\\desk.endstate', [windows], false],
+    ['\\\\server\\share\\desk.endstate', [windows], false],
+    ['C:\\Users\\example\\OneDrive\\desk.endstate', [windows], false],
+    ['C:\\Box\\desk.endstate', [windows], undefined],
+    ['C:\\Users\\example\\Sync\\desk.endstate', [windows], undefined],
+    ['/home/example/Mega/desk.endstate', [linux], undefined],
+    ['/home/example/Desktop/desk.endstate', [linux], true],
+    ['/home/example/Dropbox/desk.endstate', [linux], false],
+    ['/run/media/example/Stick/desk.endstate', [linux], false],
+    ['/Volumes/Stick/desk.endstate', ['/Users/example/Documents'], false],
+    ['/srv/saves/desk.endstate', [linux], undefined],
+    ['E:\\Saves\\desk.endstate', [], undefined],
+  ])('says of %s that it is elsewhere only when its path says so', (path, own, is) => {
+    expect(onThisDisk(path, own)).toBe(is);
   });
 });

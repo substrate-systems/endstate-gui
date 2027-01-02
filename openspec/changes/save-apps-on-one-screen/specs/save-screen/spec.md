@@ -473,11 +473,15 @@ After a save, the page SHALL show the name and folder of the file, and its numbe
 
 ### Requirement: The receipt says to copy the file off only when that helps
 
-The receipt SHALL say to copy the file off only when the file is known to be on the own disk of this computer.
+The receipt SHALL say to copy the file off, unless the path of the file says that it is elsewhere: on another drive or a share, or in a folder with the name of a known service that copies files.
 
 #### Scenario: The file went to a stick
 - **WHEN** the person chose a folder on another drive
 - **THEN** the receipt names that folder, and does not say to copy the file off
+
+#### Scenario: The path does not say where the file is
+- **WHEN** the file is in a folder with a name that a service and an ordinary folder can both have, for example "Box"
+- **THEN** the receipt says to copy the file off
 
 ### Requirement: Notes of the engine are on the screen
 
