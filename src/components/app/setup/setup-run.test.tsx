@@ -145,6 +145,14 @@ describe('the result', () => {
     expect(onTryAgain).toHaveBeenLastCalledWith({ apps: [rows[1]] });
   });
 
+  it('leaves room for the copy of a save with a password, and has one row in sight beside it', () => {
+    const settings = [{ module: 'apps.map', name: 'Map Room', says: 'Not in', warns: true }];
+    render(<SetupResult system="Linux" rows={rows} settings={settings} copy={<p>A copy of your save</p>} onDone={vi.fn()} />);
+    expect(screen.getByText('A copy of your save')).toBeVisible();
+    expect(within(screen.getByRole('region', { name: 'Left for you' })).getAllByRole('listitem').map(read)).toEqual([expect.stringContaining('Sound Desk')]);
+    expect(screen.getByRole('button', { name: 'Show 1 more for you' })).toBeVisible();
+  });
+
   it('counts what is left when nothing went wrong', () => {
     const waits = (module: string, name: string) => ({ module, name, says: 'Open it once and close it', warns: false, press: 'Put settings in' });
     const { unmount } = render(<SetupResult system="Linux" rows={[rows[0]]} settings={[waits('apps.chat', 'Chat Room'), waits('apps.map', 'Map Room')]} onDone={vi.fn()} />);

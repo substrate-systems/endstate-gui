@@ -65,7 +65,9 @@ interface SetupResultProps {
 const InRoom = ({ children }: { children: (room: ReturnType<typeof useRoom>) => ReactNode }) => <>{children(useRoom())}</>;
 
 /** One state for each app after a run, what is left for the person, and the undo of the whole setup. */
-export function SetupResult({ rows: before, settings = [], additions = [], looks = [], system, heading, trouble, children, tries = NOTHING_TRIED, onTryAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, onLater = onDone, onTopic, blocked, extra, checked, lead, copy, above, reminder, crowded }: SetupResultProps) {
+export function SetupResult({ rows: before, settings = [], additions = [], looks = [], system, heading, trouble, children, tries = NOTHING_TRIED, onTryAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, onLater = onDone, onTopic, blocked, extra, checked, lead, copy, above, reminder, crowded: isFull }: SetupResultProps) {
+  // The row of the copy takes the room of a second row. Without this the page would scroll past its title.
+  const crowded = isFull || !!copy;
   const rows = useMemo(() => asResult(before), [before]);
   const apps = useAppsView(rows, onTopic);
   const first = lookRows(looks);
