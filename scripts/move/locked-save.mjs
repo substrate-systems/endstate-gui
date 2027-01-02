@@ -4,8 +4,9 @@
 //   node scripts/move/locked-save.mjs set-up --app PATH --save FILE --out FOLDER     (on a hosted Linux, under a virtual display)
 //
 // `save` installs one public program, writes invented settings for it and saves only that, with an invented password. It
-// closes the app during a lock, after a save and during the look at the locked save. The file goes to FOLDER/locked.endstate.
-// `set-up` opens that file with the password, ends the app during the look, opens it again, sets up and ends the app.
+// closes the app during a lock, after a save and during a look at the locked save that takes longer than the app waits.
+// The file goes to FOLDER/locked.endstate.
+// `set-up` opens that file with the password, ends the app during such a look, opens it again, sets up and ends the app.
 // After each end of the app no readable part of the save may be left, other than the copy of a setup that began and the
 // saves that Endstate keeps on this computer.
 import { spawn, spawnSync } from 'node:child_process';
@@ -15,7 +16,7 @@ import { dirname, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 
-import { AppSession, hermeticHome, startDriver, waitUntil, windowsApp } from '../linux-webdriver.mjs';
+import { AppSession, hermeticHome, sleep, startDriver, waitUntil, windowsApp } from '../linux-webdriver.mjs';
 import { Checks } from './checks.mjs';
 import { isLocked, readableSaves } from './readable-saves.mjs';
 import { cardOf, keepEvidence, lookedAgain, MINUTE, press, pressTestId, runSetup, takeOnly, typeInto, waitForHeading } from './screens.mjs';
@@ -74,6 +75,26 @@ const processes = () => {
     }
   });
 };
+
+// Stops a run where it is and lets it go on. So a look takes longer than the app waits at its end, on a computer of any speed.
+let pauser;
+if (isWindows) {
+  pauser = spawn('pwsh', ['-NoProfile', '-Command', `
+    $nt = Add-Type -PassThru -Name Nt -Namespace Check -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr h);'
+    while ($line = [Console]::In.ReadLine()) {
+      $verb, $id = $line.Split(' ')
+      $handle = (Get-Process -Id $id).Handle
+      [Console]::Out.WriteLine($(if ($verb -eq 'pause') { $nt::NtSuspendProcess($handle) } else { $nt::NtResumeProcess($handle) }))
+    }`], { stdio: ['pipe', 'pipe', 'inherit'] });
+}
+async function tell(verb, id) {
+  if (!isWindows) return void process.kill(Number(id), verb === 'pause' ? 'SIGSTOP' : 'SIGCONT');
+  const answer = new Promise((resolve) => { pauser.stdout.once('data', (said) => resolve(String(said).trim())); });
+  pauser.stdin.write(`${verb} ${id}\n`);
+  const said = await Promise.race([answer, sleep(30_000)]);
+  if (said !== '0') throw new Error(`Windows could not ${verb} the run: ${said}`);
+}
+
 const isAppOpen = () => processes().some(({ name }) => name === APP);
 const runs = () => processes().filter(({ name }) => name !== APP);
 const engineIsDone = (what, timeoutMs) => waitUntil(what, () => runs().length === 0, { timeoutMs, intervalMs: 100, stopOn: (error) => error.final });
@@ -98,25 +119,28 @@ function askToClose() {
 }
 
 // Closes the app and waits until it and every run of its engine are gone. Returns how long each took, in milliseconds.
-async function closeApp(during) {
+async function closeApp(during, isPaused = false) {
   const before = Date.now();
   askToClose();
   await waitUntil('the app to end', () => !isAppOpen(), { timeoutMs: MINUTE, intervalMs: 50, stopOn: (error) => error.final });
   const app = Date.now() - before;
   const outlived = during !== undefined && runs().some(({ id }) => id === during);
+  if (outlived && isPaused) await tell('resume', during);
   await engineIsDone('the engine to end after the app', 10 * MINUTE);
   const engine = Date.now() - before;
   await session.quit();
   session = undefined;
   console.log(`    the app ended after ${app} ms, and its engine after ${engine} ms`);
-  return { outlived };
+  return outlived;
 }
 
-// Presses something that starts a run of the engine, and closes the app as soon as that run is there.
-async function closeDuring(run, start) {
+// Presses something that starts a run of the engine, and closes the app as soon as that run is there. With `pauses` the run
+// stands still until the app is gone. Returns whether the run was there longer than the app.
+async function closeDuring(run, start, { pauses = false } = {}) {
   await start();
   const { id } = await waitUntil(`the run ${run}`, () => runs().find(({ says }) => run.test(says)), { timeoutMs: MINUTE, intervalMs: 10, stopOn: (error) => error.final });
-  return closeApp(id);
+  if (pauses) await tell('pause', id);
+  return closeApp(id, pauses);
 }
 
 // The one save of the list that says that it is locked.
@@ -202,8 +226,8 @@ async function saveOnWindows() {
 
   checks.step('close the app during the look at the locked save');
   await openApp();
-  const { outlived } = await closeDuring(LOOK, await openLocked());
-  console.log(`    the look ${outlived ? 'went on without the app' : 'ended before the app did'}`);
+  const outlived = await closeDuring(LOOK, await openLocked(), { pauses: true });
+  checks.report('the look went on without the app', outlived ? [] : ['the look ended before the app did']);
   checks.report('nothing readable is left after the look ended', isLeft(readable()));
 }
 
@@ -225,8 +249,8 @@ async function setUpOnLinux() {
   copyFileSync(options.save, join(folder, name));
 
   checks.step('end the app during the look at the locked save');
-  const { outlived } = await closeDuring(LOOK, await openLocked());
-  console.log(`    the look ${outlived ? 'went on without the app' : 'ended before the app did'}`);
+  const outlived = await closeDuring(LOOK, await openLocked(), { pauses: true });
+  checks.report('the look went on without the app', outlived ? [] : ['the look ended before the app did']);
   checks.report('nothing readable is left after the look ended', isLeft(readable()));
 
   checks.step('open it again and look at it');
@@ -238,7 +262,9 @@ async function setUpOnLinux() {
   const [copy] = places;
   checks.report('the page says that a readable copy is there', (await session.pageText()).includes('A copy without a password is in Endstate’s own folder until you leave this save or close Endstate') ? [] : ['the page does not say it']);
 
-  checks.step('set it up');
+  checks.step('set it up with its settings');
+  const BRING = /^Bring back /;
+  await lookedAgain(session, () => press(session, BRING, { selector: '[role=switch]' }));
   await runSetup(session);
   checks.report('the program is installed', existsSync(join(env.XDG_STATE_HOME, 'endstate', 'nix-profile', 'bin', 'bat')) ? [] : [`bat is not there. The page says: ${(await session.pageText()).slice(0, 800)}`]);
   checks.report('its settings are there', existsSync(own) && readFileSync(own, 'utf8').includes(SECRET) ? [] : [`${own} does not have them`]);
@@ -260,5 +286,6 @@ try {
   await session?.quit();
   await driver?.stop();
   watcher?.kill();
+  pauser?.kill();
 }
 process.exit(checks.finish(isWindows ? 'The locked save on Windows' : 'The locked save on Linux'));
