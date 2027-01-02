@@ -86,7 +86,7 @@ it('says which file of the save this computer cannot have', async () => {
   expect(screen.getByRole('button', { name: 'Close toast' })).toBeVisible();
 });
 
-it.each([['says nothing of a file that it does not know', {}, ''], ['says that its file stays', { [PROFILE]: 'b-1' }, ' Its file on this computer stays.']])('asks before an online save goes, and %s', async (_, profileBackupIds, more) => {
+it.each([['says that it can be the only copy', {}, ' This save can be the only copy of settings that are not on this computer.'], ['says that its file stays', { [PROFILE]: 'b-1' }, ' Its file on this computer stays.']])('asks before an online save goes, and %s', async (_, profileBackupIds, more) => {
   saveSettings({ ...loadSettings(), profileBackupIds });
   const { user } = await openPlaces();
   await user.click(within(screen.getByRole('region', { name: 'Endstate Cloud' })).getByRole('button', { name: 'About studio' }));
