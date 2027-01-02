@@ -63,7 +63,7 @@ export function setupPlanOf(data: Pick<EndstatePlanData, 'networkPaths' | 'manif
   return { networkPaths, manifestHash: manifest!.hash!, cannotCome: warnings.filter(({ code }) => code === SECRETS_NOT_PLACED), ...(staying && { staying }), ...(unread && { unread }) };
 }
 
-const isListOf = (rows: unknown, isRight: (row: unknown) => boolean): boolean => rows === undefined || (Array.isArray(rows) && rows.every(isRight));
+export const isListOf = (rows: unknown, isRight: (row: unknown) => boolean): boolean => rows === undefined || (Array.isArray(rows) && rows.every(isRight));
 const isAnswered = (row: unknown): boolean => typeof (row as { selected?: unknown } | null)?.selected === 'boolean';
 
 /** The answer of a look, which has every row of the setup and says of each whether the run has it. A setup without apps has an empty list. */

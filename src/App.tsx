@@ -71,6 +71,8 @@ import { pushBounded } from './lib/bounded-list';
 import { EngineEnvelopeError } from './lib/engine-envelope-error';
 import { loadLastRunForCommand, migrateLegacyLastRun, type LastRunData } from './lib/last-run';
 import { loadLifecycleState, recordLifecycleEvent, formatRelativeTime, type LifecycleState, type LifecycleEvent } from './lib/lifecycle-state';
+import type { SettingsFolderActions } from './components/app/setup/setup-stays';
+import type { ExtractSettingsData } from './lib/settings-folder';
 import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow, type OpenWork, type SetupPreviewOptions } from './components/app/intent';
 import type { CaptureResult } from './components/app/intent/save-flow';
 import { FlowBar, SettingsButton } from './components/app/board/flow-bar';
@@ -1085,6 +1087,18 @@ function AppContent() {
     isNeeded: async (folder: string) => isUnixHost(hostOs) && mayUseHomeManager(folder),
     onShowFile: isTauriRuntime() ? (folder: string) => void openFolder(folder) : undefined,
   };
+
+  /** The engine puts settings of a save into an ordinary folder now, or looks at them. Both ask the package managers, and a setup waits for that. */
+  const settingsFolderRun = useRef<Promise<unknown>>(Promise.resolve());
+  const settingsFolderActions: SettingsFolderActions | undefined = engineSupportsCommandFlag(state.capabilities?.data, 'extract-settings', '--dry-run') ? {
+    free: (name) => invoke<string>('free_settings_folder', { name }),
+    extract: (save, out, also, dryRun) => {
+      const run = runEndstateOnce<EndstateEnvelope<ExtractSettingsData>>(settings, 'extract-settings', ['--from', save, '--out', out, ...(also.length > 0 ? ['--also', also.join(',')] : []), ...(dryRun ? ['--dry-run'] : [])]);
+      settingsFolderRun.current = Promise.allSettled([settingsFolderRun.current, run]);
+      return run;
+    },
+    open: (folder) => invoke('open_folder', { path: folder }),
+  } : undefined;
 
   /** A file with a password is opened where it lies. Nothing of it comes into the folder of the saves. */
   const takeLockedFile = async (source: ImportSource) => {
@@ -3636,6 +3650,7 @@ function AppContent() {
               }}
               deletingCloudSaves={deletingCloudIds}
               onShowFile={isTauriRuntime() ? (path) => void openFolder(path.replace(/[\\/][^\\/]+$/, '')) : undefined}
+              settingsFolderActions={settingsFolderActions}
               onDeleteProfile={(path: string, displayName: string) => {
                 setDeleteCloudId(null);
                 setDeleteProfilePath(path);
@@ -3678,6 +3693,7 @@ function AppContent() {
                 setOverviewActionStatus('setup', 'running');
                 setOverviewActionProgress('setup', { message: 'Getting ready' });
                 try {
+                  await settingsFolderRun.current;
                   const run = () => whileOpenedSaveRuns(profile.path, () => handleApplyFromOverview(profile, restoreOptions));
                   const result = await (settings.dryRunEnabled ? run() : whileWorkChanges('apply', run));
                   setOverviewActionStatus(

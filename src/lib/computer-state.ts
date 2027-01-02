@@ -34,15 +34,15 @@ export interface EndedCommand {
 
 // nosemgrep: ep-word-set-hint-js -- commands of the engine, not free text
 const CHANGING_APPS = new Set(['apply', 'restore', 'revert', 'rollback', 'bootstrap', 'install-updates']);
-const AT_WORK = new Set(['capture', 'lock', 'unlock', ...CHANGING_APPS]);
+const AT_WORK = new Set(['capture', 'lock', 'unlock', 'extract-settings', ...CHANGING_APPS]);
 
 // nosemgrep: ep-word-set-hint-js -- commands of the engine, not free text
 const ONLINE_LOOKS = new Set(['status', 'list', 'versions', 'estimate', 'subscribe', 'browser-session']);
 const isOnlineWork = (command: string, [what]: string[]): boolean => command === 'account' || (command === 'backup' && !ONLINE_LOOKS.has(what));
 
-/** `capture` and `unlock` write to a folder of the app. The save of the person changes when its file is there, also with `lock`. */
-const isLookAlone = (command: string) => command === 'capture' || isAboutPassword(command);
-const isAboutPassword = (command: string) => command === 'lock' || command === 'unlock';
+/** `capture` and `unlock` write to a folder of the app. The save of the person changes when its file is there, also with `lock`. `extract-settings` makes a folder that nothing else reads. */
+const isLookAlone = (command: string) => command === 'capture' || isBesideASave(command);
+const isBesideASave = (command: string) => command === 'lock' || command === 'unlock' || command === 'extract-settings';
 
 /** `saves refresh` of a look adds to the newest save, and the look compares with the last one that the person answered. */
 function isWork(command: string, args: string[]): boolean {
@@ -106,7 +106,7 @@ export async function whileComputerChanges<T>(command: string, args: string[], r
   }
   // The engine takes note of a file that is written already, and the file is good whatever comes of that.
   const other = () => (isLookAlone(command) ? {} : isOther());
-  become({ ...other(), ...begins(command, (command === 'saves' && args[0] === 'keep') || isAboutPassword(command)) });
+  become({ ...other(), ...begins(command, (command === 'saves' && args[0] === 'keep') || isBesideASave(command)) });
   let ended: EndedCommand = { command, how: 'unsaid' };
   try {
     const result = await run();
