@@ -48,8 +48,12 @@ jobs:
           $ids = (./endstate.exe capture --out all.endstate --exclude-store-apps --json | ConvertFrom-Json).data.appsIncluded | ForEach-Object { $_.id }
           Write-Host ($ids -join ' ')
           $only = ($ids | Where-Object { $_ -match 'notepad|autohotkey|vscodium' }) -join ','
-          $answer = ./endstate.exe capture --out from-windows.endstate --exclude-store-apps --only $only --json
-          Write-Host $answer
+          foreach ($n in 1..6) {
+            $answer = ./endstate.exe capture --out from-windows.endstate --exclude-store-apps --only $only --json
+            Write-Host $answer
+            if (Test-Path from-windows.endstate) { break }
+            Start-Sleep 30
+          }
           if (!(Test-Path from-windows.endstate)) { exit 1 }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: from-windows, path: from-windows.endstate, retention-days: 3 }
