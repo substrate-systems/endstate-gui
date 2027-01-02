@@ -8,6 +8,9 @@ vi.mock('../streaming-runner', () => ({
 const onceMock = vi.fn();
 vi.mock('./engine-exec', async (original) => ({ ...(await original<object>()), runEndstateOnce: (...args: unknown[]) => onceMock(...args) }));
 
+const refuseMock = vi.fn(async (_path: string) => {});
+vi.mock('./own-disk', () => ({ refuseOwnFolder: (path: string) => refuseMock(path) }));
+
 import { accountDelete, backupDelete, backupDeleteVersion, backupList, backupPull, backupPush, backupStatus } from './backup-bridge';
 import type { AppSettings } from '../settings';
 
@@ -89,5 +92,14 @@ describe('a save that still comes to this computer', () => {
     await backupDelete(SETTINGS, { backupId: 'b1' });
     await accountDelete(SETTINGS);
     expect(onceMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('backupPull', () => {
+  it('does not start for a place that Endstate empties', async () => {
+    refuseMock.mockRejectedValueOnce(new Error('Endstate empties this folder when it starts.'));
+    await expect(backupPull(SETTINGS, { backupId: 'b9', to: '/cache/captures/studio' })).rejects.toThrow('Endstate empties this folder');
+    expect(refuseMock).toHaveBeenLastCalledWith('/cache/captures/studio');
+    expect(streamingMock).not.toHaveBeenCalled();
   });
 });
