@@ -71,6 +71,8 @@ import { pushBounded } from './lib/bounded-list';
 import { EngineEnvelopeError } from './lib/engine-envelope-error';
 import { loadLastRunForCommand, migrateLegacyLastRun, type LastRunData } from './lib/last-run';
 import { loadLifecycleState, recordLifecycleEvent, formatRelativeTime, type LifecycleState, type LifecycleEvent } from './lib/lifecycle-state';
+import type { SettingsFolderActions } from './components/app/setup/setup-stays';
+import { CAN_BE_ONLY_COPY, LOOKS_FOR_ONLY_COPY, lookForOnlyCopy, onlyCopyText, type ExtractSettingsData } from './lib/settings-folder';
 import { IntentLanding, NativeProfileDropFeedback, SaveFlow, SetupFlow, type OpenWork, type SetupPreviewOptions } from './components/app/intent';
 import type { CaptureResult } from './components/app/intent/save-flow';
 import { FlowBar, SettingsButton } from './components/app/board/flow-bar';
@@ -732,6 +734,10 @@ function AppContent() {
   const [deleteCloudId, setDeleteCloudId] = useState<string | null>(null);
   /** The online save in the question, when the file that belongs to it is on this computer. */
   const [fileStaysOf, setFileStaysOf] = useState<string | null>(null);
+  /** What the question before deleting says of settings that are only in this save. */
+  const [deleteSays, setDeleteSays] = useState('');
+  const deleteQuestion = useRef(0);
+  const isDeletingProfile = useRef(false);
   /** The online saves that go now, until the list is read again. */
   const [deletingCloudIds, setDeletingCloudIds] = useState<readonly string[]>([]);
   
@@ -1084,6 +1090,31 @@ function AppContent() {
     },
     isNeeded: async (folder: string) => isUnixHost(hostOs) && mayUseHomeManager(folder),
     onShowFile: isTauriRuntime() ? (folder: string) => void openFolder(folder) : undefined,
+  };
+
+  /** The engine puts settings of a save into an ordinary folder now, or looks at them. Both ask the package managers, and a setup waits for that. */
+  const settingsFolderRun = useRef<Promise<unknown>>(Promise.resolve());
+  const settingsFolderActions: SettingsFolderActions | undefined = engineSupportsCommandFlag(state.capabilities?.data, 'extract-settings', '--dry-run') ? {
+    free: (name) => invoke<string>('free_settings_folder', { name }),
+    extract: (save, choices, out, also, dryRun) => {
+      const run = runEndstateOnce<EndstateEnvelope<ExtractSettingsData>>(settings, 'extract-settings', ['--from', save, '--out', out, ...(also.length > 0 ? ['--also', also.join(',')] : []), ...(choices && engineSupportsCommandFlag(state.capabilities?.data, 'extract-settings', '--choices') ? ['--choices', choices] : []), ...(dryRun ? ['--dry-run'] : [])]);
+      settingsFolderRun.current = Promise.allSettled([settingsFolderRun.current, run]);
+      return run;
+    },
+    open: (folder) => invoke('open_folder', { path: folder }),
+  } : undefined;
+
+  /** The save can be the only copy of settings that do not come to this computer. `path` is absent for a save that is only online. */
+  const askAboutOnlyCopy = async (path?: string) => {
+    const question = ++deleteQuestion.current;
+    setDeleteSays('');
+    if (!settingsFolderActions) return;
+    const { free, extract } = settingsFolderActions;
+    setDeleteSays(path && !isRunning ? LOOKS_FOR_ONLY_COPY : CAN_BE_ONLY_COPY);
+    if (!path || isRunning) return;
+    const view = await Promise.all([free('look'), supportsDestinationChoices(state.capabilities?.data, 'apply') ? savedDestinationChoices(path) : undefined])
+      .then(([folder, choices]) => lookForOnlyCopy((...args) => extract(path, choices?.path ?? undefined, ...args), folder)).catch(() => undefined);
+    if (deleteQuestion.current === question) setDeleteSays(onlyCopyText(view));
   };
 
   /** A file with a password is opened where it lies. Nothing of it comes into the folder of the saves. */
@@ -1556,10 +1587,13 @@ function AppContent() {
   };
 
   const handleDeleteProfile = async () => {
-    if (!deleteProfilePath) return;
+    if (!deleteProfilePath || isDeletingProfile.current) return;
     const name = deleteProfileName;
+    isDeletingProfile.current = true;
 
     try {
+      // On Windows nobody can delete a file that the engine still reads.
+      await settingsFolderRun.current;
       const deletedProfile = profiles.find((profile) => profile.path === deleteProfilePath);
       await deleteFiles(deleteProfilePath);
       if (recentlyImportedProfile?.path === deleteProfilePath) {
@@ -1589,6 +1623,8 @@ function AppContent() {
       showToast(`Couldn't delete ${quotedName(name)}: ${backendErrorMessage(err)}`, 'error', { id: 'profile-delete' });
       // A setup that is already gone leaves the list.
       void refreshProfiles();
+    } finally {
+      isDeletingProfile.current = false;
     }
     setShowDeleteProfileModal(false);
     setDeleteProfilePath('');
@@ -3629,6 +3665,7 @@ function AppContent() {
                 setDeleteProfileName(name);
                 setFileStaysOf(null);
                 setShowDeleteProfileModal(true);
+                void askAboutOnlyCopy();
                 // Only a file that is there now counts. Without one the question says nothing: a file can have moved.
                 const files = profiles.filter((one) => ownEntry(settings.profileBackupIds, profileKeyFor(one)) === backupId);
                 void Promise.all(files.map(({ path }) => invoke<boolean>('check_file_exists', { path }).catch(() => false)))
@@ -3636,11 +3673,13 @@ function AppContent() {
               }}
               deletingCloudSaves={deletingCloudIds}
               onShowFile={isTauriRuntime() ? (path) => void openFolder(path.replace(/[\\/][^\\/]+$/, '')) : undefined}
+              settingsFolderActions={settingsFolderActions}
               onDeleteProfile={(path: string, displayName: string) => {
                 setDeleteCloudId(null);
                 setDeleteProfilePath(path);
                 setDeleteProfileName(displayName);
                 setShowDeleteProfileModal(true);
+                void askAboutOnlyCopy(path);
               }}
               isRunning={isRunning}
               setupProgress={actionProgressByAction['setup'] ?? null}
@@ -3660,6 +3699,7 @@ function AppContent() {
                 setOverviewActionStatus('setup', 'running');
                 setOverviewActionProgress('setup', { message: 'Looking at this computer' });
                 try {
+                  await settingsFolderRun.current;
                   const result = await whileOpenedSaveRuns(profile.path, () => handlePreviewFromOverview(profile, previewOptions));
                   setOverviewActionStatus('setup', result.success === false ? 'error' : 'success');
                   setFlowHasWork(prev => ({ ...prev, setup: true }));
@@ -3678,6 +3718,7 @@ function AppContent() {
                 setOverviewActionStatus('setup', 'running');
                 setOverviewActionProgress('setup', { message: 'Getting ready' });
                 try {
+                  await settingsFolderRun.current;
                   const run = () => whileOpenedSaveRuns(profile.path, () => handleApplyFromOverview(profile, restoreOptions));
                   const result = await (settings.dryRunEnabled ? run() : whileWorkChanges('apply', run));
                   setOverviewActionStatus(
@@ -4663,7 +4704,7 @@ function AppContent() {
         </DialogContent>
       </Dialog>
 
-      <Question open={showDeleteProfileModal} onClose={() => setShowDeleteProfileModal(false)} title={`Delete ${deleteProfileName}?`} text={!deleteCloudId ? 'You cannot get it back.' : `All its online versions go, and you cannot get them back.${fileStaysOf === deleteCloudId ? ' Its file on this computer stays.' : ''}`} className="tone-setup">
+      <Question open={showDeleteProfileModal} onClose={() => setShowDeleteProfileModal(false)} title={`Delete ${deleteProfileName}?`} text={<span role="status">{[!deleteCloudId ? 'You cannot get it back.' : 'All its online versions go, and you cannot get them back.', deleteCloudId && fileStaysOf === deleteCloudId ? 'Its file on this computer stays.' : deleteSays].filter(Boolean).join(' ')}</span>} className="tone-setup">
         <GoButton onClick={() => setShowDeleteProfileModal(false)}>Keep it</GoButton>
         <SideButton onClick={() => void (deleteCloudId ? handleDeleteCloudSave(deleteCloudId) : handleDeleteProfile())}>Delete it</SideButton>
       </Question>

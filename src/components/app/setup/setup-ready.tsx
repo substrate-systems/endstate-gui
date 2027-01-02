@@ -16,7 +16,7 @@ import { isPlainSet } from '@/lib/plain-files';
 import { day } from '@/lib/manage-model';
 import { besidesTheRow, type AskedVersion } from '@/lib/saved-versions';
 import { NOT_IN_THE_SAVE, SAVE_AGAIN, unreadInSave } from '@/lib/save-unread';
-import { ownStaying, staysList } from '@/lib/settings-staying';
+import type { StaysFacts } from '@/lib/settings-folder';
 import { disposition } from '@/lib/config-resolution-fold';
 import { cannotSeeWhether, fitAdvice, fitText, unknownReason } from '@/lib/setup-reasons';
 import { NOT_FOR_HERE } from '@/lib/engine-sentence';
@@ -35,6 +35,7 @@ import { SetupStopped, type SetupStoppedProps } from './setup-stopped';
 import { OneTimeRow } from './one-time-row';
 import { additionsPart } from './setup-additions';
 import { noteButton, type SetupPartInfo } from './setup-part';
+import { staysPart, type SettingsFolder } from './setup-stays';
 import { undoLeaves } from './way-back';
 import { VersionQuestions } from './version-questions';
 import { WithCommands } from './with-commands';
@@ -78,6 +79,10 @@ interface SetupReadyProps extends SettingsActions, Pick<SetupBoardProps, 'busy' 
   answer: ReadyAnswer;
   choices: SetupChoices;
   moduleNames: ReadonlyMap<string, string>;
+  /** What stays in the save, whatever the person chooses. */
+  stays: StaysFacts;
+  /** The way to get it as ordinary files, with an engine that has one. */
+  settingsFolder?: SettingsFolder;
   /** The setup is not what the person looked at before. */
   news?: string;
   /** This run can ask for the one-time setup. */
@@ -343,14 +348,8 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
   }
   const additions = additionsPart({ view: screen.additions, undo: (!hasUndoWords && leaves) || undefined, busy: props.busy, onSwitch: props.onAdditions, onTick: props.onTickAdditions });
   if (additions) parts.push(additions);
-  const ownStays = ownStaying(answer.staying);
-  if (ownStays.length > 0) {
-    parts.push({
-      id: 'own-stays', label: 'What stays in the save',
-      text: ownStays.length === 1 ? 'A part of this setup stays in the save' : `${ownStays.length} parts of this setup stay in the save`,
-      details: { title: 'What stays in the save', content: <EntryRows rows={staysList(ownStays, new Map()).map(({ name, says }) => ({ place: name, notes: says }))} /> },
-    });
-  }
+  const stays = staysPart({ facts: props.stays, names: props.moduleNames, folder: props.settingsFolder });
+  if (stays) parts.push(stays);
   const missing = unreadInSave(answer.unread);
   if (missing) parts.push({ id: 'unread', label: NOT_IN_THE_SAVE, text: missing.text, details: { title: NOT_IN_THE_SAVE, content: <div className="space-y-3 text-[13.5px]"><p>{SAVE_AGAIN}</p><EntryRows rows={missing.list.map(({ name, says }) => ({ place: name, notes: [says] }))} /></div> } });
   // The box of the settings says how many stay behind, and its list has the reason for each.

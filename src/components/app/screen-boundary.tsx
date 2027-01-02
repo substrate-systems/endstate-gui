@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { GoButton, SideButton, StepHeading } from './board/parts';
 
 const WORK = new Map([
-  ['apply', 'the setup'], ['revert', 'the undo'], ['rollback', 'the undo'], ['install-updates', 'the update'], ['saves', 'the change to your saves'],
+  ['apply', 'the setup'], ['revert', 'the undo'], ['rollback', 'the undo'], ['install-updates', 'the update'], ['saves', 'the change to your saves'], ['extract-settings', 'the folder with settings'],
 ]);
 const NEXT = new Map([
   ['apply', 'Open the same setup again to see what is here now.'],

@@ -326,6 +326,16 @@ async fn handle_invoke(
             Ok(dir) => ok_response(serde_json::json!(dir)),
             Err(e) => err_response(e),
         },
+        "free_settings_folder" => {
+            let name = req.args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let free = dirs::home_dir()
+                .ok_or_else(|| "Failed to determine the home folder".to_string())
+                .and_then(|home| crate::settings_folder::free(&home, name));
+            match free {
+                Ok(folder) => ok_response(serde_json::json!(folder)),
+                Err(e) => err_response(e),
+            }
+        }
         "check_file_exists" => {
             let path = req
                 .args

@@ -19,6 +19,7 @@ pub mod engine;
 pub mod launch_args;
 pub mod opened_saves;
 pub mod saved_runs;
+pub mod settings_folder;
 pub mod storage;
 #[cfg(target_os = "linux")]
 pub mod update_target;
