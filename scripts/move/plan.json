@@ -51,7 +51,7 @@
     },
     {
       "kind": "a program that Endstate does not know",
-      "winget": "WinMerge.WinMerge", "name": "^WinMerge\\b",
+      "winget": "CPUID.HWMonitor", "name": "^(CPUID )?HWMonitor\\b",
       "before": "Not known yet", "says": ["Linux"], "after": "These stay behind"
     },
     {
