@@ -23,6 +23,9 @@ export const hasPlainEnd = (set: ConfigResolution, isTry: boolean): boolean => {
   return (resolution === 'direct' || isPlainSet(set)) && !cameInPart && (status === 'restored' || reason === 'already_up_to_date' || (isTry && status === 'planned' && !reason));
 };
 
+const REPLACED = 'What was here is replaced';
+const WOULD_REPLACE = 'What is here would be replaced';
+
 type CameBack = NonNullable<NewsLine['list']>[number] & {
   /** What its line is about. `absent`: the save has nothing of it. `other`: a part did not come. */
   end: 'absent' | 'here' | 'came' | 'other';
@@ -65,12 +68,14 @@ export function cameBack({ events, sets, names, isTry, isLossTold }: {
   }
 
   const files = new Map<string, { of: string; name: string; status: NonNullable<AppEvent['restoreStatus']>; files: string[] }>();
-  for (const { restoreStatus: status, module, configSet, file = '', name = '' } of events) {
-    // A set that the engine made of one saved version has its own line.
-    if (!status || !FILE_WORDS[status] || (status === 'failed' && isLossTold) || (module && configSet && versioned.has(JSON.stringify([appModuleKey(module), configSet])))) continue;
+  const replaced = new Set<string>();
+  for (const { restoreStatus: status, module, configSet, file = '', name = '', replaced: isReplaced } of events) {
     // The name of a row is "app · file". One that belongs to no app has only the name of the file.
     const app = name.endsWith(DOT + file) ? name.slice(0, -(DOT + file).length) : undefined;
     const of = module ? appModuleKey(module) : app ?? '';
+    if (isReplaced) replaced.add(of);
+    // A set that the engine made of one saved version has its own line.
+    if (!status || !FILE_WORDS[status] || (status === 'failed' && isLossTold) || (module && configSet && versioned.has(JSON.stringify([appModuleKey(module), configSet])))) continue;
     const key = JSON.stringify([of, status]);
     const row = files.get(key) ?? { of, name: module ? nameOf(module, app) : app ?? OWN_FILES, status, files: [] };
     row.files.push(file);
@@ -81,6 +86,8 @@ export function cameBack({ events, sets, names, isTry, isLossTold }: {
     const verb = status === 'skipped_up_to_date' ? (isTry ? `${isAre(its.length)} ` : its.length === 1 ? 'was ' : 'were ') : status === 'skipped_missing_source' ? `${isAre(its.length)} ` : '';
     say(of, name, `${upper(listOfFiles(its))} ${verb}${isTry ? inTry : after}`, ({ restored: 'came', skipped_up_to_date: 'here', skipped_missing_source: 'absent' } as const)[status as string] ?? 'other');
   }
+  // A line that stands elsewhere, such as a loss, has none of these.
+  for (const of of replaced) lines.get(of)?.says.add(isTry ? WOULD_REPLACE : REPLACED);
   return [...lines.values()].map((line) => ({ ...line, says: [...line.says] }));
 }
 
@@ -97,7 +104,7 @@ export function sameTogether(list: readonly CameBack[]): NonNullable<NewsLine['l
   const groups = new Map<string, { names: string[]; says: string[] }>();
   for (const { name, says } of list) {
     // A sentence about files is about those of one app.
-    const key = says.length === 1 && /^(The settings|A part of the settings) /.test(says[0]) ? says[0] : JSON.stringify([name, ...says]);
+    const key = says.every((text) => /^(The settings|A part of the settings|What) /.test(text)) ? says.join(' ') : JSON.stringify([name, ...says]);
     const group = groups.get(key) ?? { names: [], says };
     group.names.push(name);
     groups.set(key, group);

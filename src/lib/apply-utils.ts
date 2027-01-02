@@ -697,6 +697,8 @@ export interface AppEvent {
   file?: string;
   /** The place that a restore row writes, letter for letter as the engine has it. */
   target?: string;
+  /** A restore row wrote its file in the place of one that was here. */
+  replaced?: boolean;
   /** The code of why a restore row failed, when the engine has one. */
   cause?: string;
   /** What the engine says about the failure, for the details. No line builds on it. */

@@ -852,6 +852,8 @@ export interface EndstatePlanData {
   staying?: StayingItem[];
   unread?: SaveUnread;
   warnings?: CommandWarning[];
+  /** The settings in the file, with the names from the catalogue. Only an answer with `--target` has them. */
+  modules?: Array<{ moduleId: string; displayName: string }>;
 }
 
 /** Enriched module reference from engine (v1.5+), or plain string ID from older CLIs. */

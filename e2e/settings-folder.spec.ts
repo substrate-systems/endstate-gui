@@ -17,6 +17,8 @@ const SETUP: FakeSetup = {
     id: `apps.example-${n}`, name: `Example App ${n}`, owners: [`example-${n}`],
     entries: [{ type: 'copy', source: `./configs/example-${n}/a.json`, target: `/home/user/.config/example-${n}/a.json`, module: `apps.example-${n}` }],
   })),
+  here: ['/home/user/.config/example-1/a.json'],
+  names: Object.fromEntries(ONLY_WINDOWS.map((name) => [idOf(name), name])),
   staying: ONLY_WINDOWS.map((name) => ({ moduleId: idOf(name), path: `./configs/${idOf(name)}`, reason: 'no_place_on_this_system', message: STAYS })),
 };
 
@@ -60,7 +62,8 @@ async function open(page: Page, { fails = false, hasCommand = true } = {}) {
   return calls;
 }
 
-const list = (page: Page) => page.getByRole('button', { name: /Settings of \d apps stay in the save/ });
+/** The engine names one app more when the list asks it. */
+const list = (page: Page) => page.getByRole('button', { name: /Settings of [56] apps stay in the save/ });
 const put = (page: Page) => page.getByRole('button', { name: 'Put them in a folder' });
 const question = (page: Page) => page.getByRole('dialog', { name: 'Put these settings in a folder?' });
 const extracts = (calls: string[][]) => calls.filter(([command]) => command === 'extract-settings');
@@ -78,6 +81,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       await setupIsReady(page);
       await expect(list(page)).toBeInViewport({ ratio: 1 });
       await shot('1-before-the-setup');
+      await expect(page.getByText(/Example App 1 has settings here already/)).toBeVisible();
       expect(extracts(calls)).toHaveLength(0);
 
       await list(page).click();
@@ -105,6 +109,10 @@ for (const colorScheme of ['dark', 'light'] as const) {
       await list(page).click();
       await expect(page.getByText('Example Window Tool')).toBeAttached();
       await shot('7-list-after');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: /^See them: .*Settings came back/ }).click();
+      await expect(page.getByText('What was here is replaced')).toBeVisible();
+      await shot('8-replaced-after');
     });
   }
 }

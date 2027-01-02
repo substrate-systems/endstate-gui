@@ -71,6 +71,9 @@ export function moduleNamesOf(answer: Pick<EndstateApplyData, 'restoreModulesAva
   ]);
 }
 
+/** These settings have a name only from their ID. What stays in the save has no names in the answer. */
+export const lacksNames = (names: Readonly<Record<string, string>>, ids: readonly string[]): boolean => ids.some((id) => id && !names[appModuleKey(id)]);
+
 /** A sentence of the engine names settings by their module ID, and they have no row. Its look into the file has these IDs. */
 export const needsModuleNames = ({ warnings }: Pick<EndstateApplyData, 'warnings'>): boolean => !!warnings?.some(({ code }) => code === 'config_not_carried');
 
