@@ -88,7 +88,7 @@ interface UndoPageProps {
 /** One step of an undo: before it, while it runs and after it. */
 export function UndoPage({ step, heading, isLong, sub, apps = [], areGone = false, busy, now, children, buttons }: UndoPageProps) {
   return (
-    <Column apps={apps.length} aria-busy={busy}>
+    <Column opens={step} apps={apps.length} aria-busy={busy}>
       <StepHeading step={step} sub={sub} question={isLong}>{heading}</StepHeading>
       {apps.length > 0 && <Apps apps={apps} areGone={areGone} busy={busy} />}
       {now && <NowCard {...now} picture={<span className="tone-save flex h-full w-full items-center justify-center rounded-xl bg-tone/25"><RotateCcw className="h-[22px] w-[22px]" aria-hidden="true" /></span>} />}

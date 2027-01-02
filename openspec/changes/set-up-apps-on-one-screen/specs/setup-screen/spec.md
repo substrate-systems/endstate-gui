@@ -434,7 +434,9 @@ The rules of the Save screen for the keyboard, the names of the tiles, Escape, r
 - **GIVEN** a save with 1, 6, 30 or 160 apps
 - **WHEN** the setup, its run, its result, the answer of "Check it" or its undo shows, at 1152 by 752 or 800 by 600
 - **THEN** the switch of the settings, "Left for you" and each answer are in sight, and not behind the buttons
-- **AND** with few apps their icons get smaller first, and then the page scrolls to the line by itself
+- **AND** the heading of the result is in sight when it opens, and no line that comes later moves it away
+- **AND** with few apps their icons get smaller, and with many apps their frame gets lower and scrolls
+- **AND** only for the answer of "Check it" the page can scroll by itself, once
 
 #### Scenario: The computer needs a one-time setup
 - **WHEN** the engine reports it before or after a run, in a window of 800 by 600

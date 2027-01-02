@@ -82,6 +82,18 @@ describe('when the page comes', () => {
     expect(screen.getByText(/anyone who gets the file can read the list of your apps$/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Is a login in it?' })).toBeNull();
   });
+
+  it.each([
+    ['both', [module('Notes')], ['vscode', 'npm'], 'the settings of 1 app and the names of your extensions and tools'],
+    ['one kind', [module('Notes')], ['npm'], 'the settings of 1 app and the names of your tools'],
+    ['no settings', [], ['vscode', 'npm'], 'the list of your apps, extensions and tools'],
+  ])('names the extensions and tools that are in the save: %s', async (_, modules, kinds, words) => {
+    await open({ onStartCapture: vi.fn().mockResolvedValue(capture({
+      ...answerOf([app('Notes')], modules), additions: kinds.map((kind) => ({ kind, name: `example-${kind}`, version: '1.0.0', source: kind })),
+    })) });
+    await toPage();
+    expect(screen.getByTestId('save-lock')).toHaveTextContent(`Without one, anyone who gets the file can read ${words}`);
+  });
 });
 
 describe('a no', () => {

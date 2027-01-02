@@ -81,8 +81,12 @@ for (const size of [{ width: 1152, height: 752 }, { width: 800, height: 600 }]) 
       await page.evaluate(() => { (window as any).__goOn(); });
       await expect(page.getByRole('group', { name: 'The result' })).toBeVisible({ timeout: 20_000 });
 
+      // A result opens at its heading, whatever stands below it.
+      const heading = page.getByRole('heading', { level: 1 });
+      await isInSight(heading);
       if (count > 1) await isInSight(page.getByRole('region', { name: 'Left for you' }).getByRole('button', { name: 'Try again' }));
       await isInSight(page.locator('[data-part=settings]'));
+      await isInSight(heading);
       await page.getByRole('button', { name: 'Check it' }).click();
       const answer = page.getByRole('region', { name: 'Check of this setup' });
       await isInSight(answer.getByText(/^(Everything that was checked is here|Something is missing)$/));

@@ -34,8 +34,9 @@ These parts are in `src/components/app/board/`. Each flow uses the same one, so 
 - **"Left for you"** has a row for each thing that only the person can do: its picture, its name, one sentence, and one
   button. Two rows are in sight. "Show 3 more for you" opens the others.
 - **The buttons at the foot cover no question and no answer.** With few apps their icons get smaller, and the names go
-  when they have no room. When that is not enough, the page scrolls to the line by itself, once. An answer that comes
-  after a press also gets the focus.
+  when they have no room. With many apps on a result, their frame gets lower and scrolls. An answer that comes after a
+  press gets the focus, and the page scrolls to it by itself, once.
+- **A page of a result opens with its heading in sight.** No line below it moves the page, also when it comes late.
 - **The counts** below the apps have a mark in front of the number, in the colour of the flow. A full circle is here
   already or can be updated, an outline needs an answer or has changed, a dashed one is for the person to get, and amber
   went wrong. "–" stands for a number that is not known, never 0.
@@ -632,7 +633,9 @@ entries, and one of them can be a folder.
 **The password.** When the engine can lock, a page stands between “Save” and the file: “Lock the file with a password”. It
 comes for every file that a person saves, and never for the daily save or an online copy.
 
-- The line below the title says what anyone can read: “the settings of 39 apps”, or “the list of your apps”. Its button “Is a
+- The line below the title says what anyone can read: “the settings of 39 apps”, or “the list of your apps”. With
+  extensions or tools in the save it names these too: “the settings of 39 apps and the names of your extensions and
+  tools”, or “the list of your apps, extensions and tools”. Only the kinds that are there stand in it. Its button “Is a
   login in it?” opens a card with what Endstate found, what it cannot tell, and where it found none. “Endstate looked, but
   cannot find every kind” stands with the last one. No words say that there is none.
 - The two buttons are “Lock and save” and “Save without a password”. Both are always on. “Lock and save” with something

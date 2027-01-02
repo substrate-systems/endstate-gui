@@ -245,6 +245,16 @@ function namedSoFar(events: readonly AppEvent[]): FoundApp[] {
 /** The apps of an answer, for the next look and for the screens that have no icons of their own. */
 const appsOf = ({ rows }: KnownSave) => rows.flatMap(({ kind, excludeId, name, icon, part }) => (kind === 'app' && excludeId ? [{ source: excludeId.slice(0, excludeId.indexOf(':')), ref: packageOf(excludeId), name, icon, part }] : []));
 
+/** What anyone can read in a file without a password. */
+function readableIn({ counts, addedKinds }: KnownSave): string {
+  if (counts.withSettings === 0) {
+    const lists = [...(counts.apps > 0 ? ['apps'] : []), ...addedKinds];
+    return lists.length > 0 ? `the list of your ${joinPhrases(lists)}` : 'what is in it';
+  }
+  const settings = `the settings of ${counts.withSettings}\u00a0${counts.withSettings === 1 ? 'app' : 'apps'}`;
+  return addedKinds.length > 0 ? `${settings} and the names of your ${joinPhrases([...addedKinds])}` : settings;
+}
+
 export function SaveFlow({
   open,
   asked = 0,
@@ -805,7 +815,8 @@ export function SaveFlow({
             key={lockPage}
             name={`${cleaned}${ending}`}
             contents={known.contents ?? ''}
-            readable={known.counts.withSettings > 0 ? `the settings of ${known.counts.withSettings} ${known.counts.withSettings === 1 ? 'app' : 'apps'}` : known.counts.apps > 0 ? 'the list of your apps' : 'what is in it'}
+            readable={readableIn(known)}
+            isLong={known.addedKinds.length > 0}
             hasSettings={known.counts.withSettings > 0}
             logins={leaving?.logins ?? logins}
             leaving={leaving?.key ?? null}

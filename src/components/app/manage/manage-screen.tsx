@@ -443,7 +443,7 @@ export function ManageScreen({ settings, open, atStart, canLookForUpdates, canUp
 
   return (
     <div ref={root} onKeyDown={onKeyDown} data-testid="manage-screen" className="tone-manage flex h-full flex-col">
-      <Column top={!failed && !question && stage !== 'failed'} tight={!!question || !!results} page={failed || stage === 'failed' ? 'nothing' : question ? 'question' : 'apps'}>
+      <Column top={!failed && !question && stage !== 'failed'} tight={!!question || !!results} page={failed || stage === 'failed' ? 'nothing' : question ? 'question' : 'apps'} opens={results ? 'results' : undefined}>
         <div aria-live="polite">
           <StepHeading step={stage ?? (picking ? 'pick' : failed ? 'nothing' : known && !again ? 'board' : 'looking')} sub={line ? <FactLine {...line} text={typeof line.text === 'string' ? withoutStop(line.text) : line.text} /> : question ? undefined : ''}>{title}</StepHeading>
         </div>

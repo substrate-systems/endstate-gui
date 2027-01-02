@@ -8,6 +8,7 @@ import type { LoginIn, LoginsIn } from '@/lib/save-logins';
 import { cn } from '@/lib/utils';
 import { ARRIVES, GoButton, SideButton, StepHeading } from '../board/parts';
 import { BoxName, useBoxOnItsWay } from './save-box';
+import { useRoom } from '../board/room';
 import { foundThings, foundTitle, IsALoginInIt, LoginBox, UNCHECKED_TITLE, uncheckedThings } from './save-logins';
 
 /** What stands in the two fields. It outlives the page only while the name of the file is asked, or a window of the system. */
@@ -23,6 +24,8 @@ interface SaveLockProps {
   contents: string;
   /** What somebody without a password could read, for example "the settings of 39 apps". */
   readable: string;
+  /** That takes a second line. */
+  isLong?: boolean;
   logins: LoginsIn;
   /** The settings of the save, or none of its apps has any. */
   hasSettings: boolean;
@@ -79,7 +82,7 @@ function wordsFor({ first, second }: Typed, pressed: boolean): { first: Says; se
 }
 
 /** A strong suggestion, and one press goes on without it. */
-export function SaveLock({ name, contents, readable, logins, hasSettings, leaving, onLeaveOut, onShowFiles, typed, onLock, onWithout }: SaveLockProps) {
+export function SaveLock({ name, contents, readable, isLong = false, logins, hasSettings, leaving, onLeaveOut, onShowFiles, typed, onLock, onWithout }: SaveLockProps) {
   const [fields, setFields] = useState<Typed>(typed.current);
   const [pressed, setPressed] = useState(false);
   const [isShown, setShown] = useState(false);
@@ -105,17 +108,19 @@ export function SaveLock({ name, contents, readable, logins, hasSettings, leavin
     (checks.longEnough && checks.isText && checks.fits ? second : first).current?.focus();
   };
   const says = wordsFor(fields, pressed);
-  const isAsked: ReactNode = (hasSettings || logins.found.length + logins.possible.length > 0) && <>{' '}<IsALoginInIt logins={logins} /></>;
+  // In the smallest window the second line and a found login take the room of the buttons.
+  const isLow = useRoom().small && isLong && logins.found.length + logins.unchecked.length > 0;
+  const isAsked: ReactNode = (hasSettings || logins.found.length + logins.possible.length > 0) && <>{' '}<span className={cn(isLong && '[&>button]:!mt-0.5')}><IsALoginInIt logins={logins} /></span></>;
   // They stay where they are and keep the focus, so this is not `disabled`.
   const waits = { 'aria-disabled': isBusy || undefined, className: cn(isBusy && 'opacity-50') };
 
   return (
     <div data-testid="save-lock">
-      <StepHeading step="lock" sub={<>Without one, anyone who gets the file can read {readable}{isAsked}</>}>Lock the file with a password</StepHeading>
-      <LoginBox title={foundTitle(logins.found.length)} things={foundThings(logins.found, { fileName: name, onLeaveOut, leaving })} className="mt-3.5" />
-      <LoginBox title={UNCHECKED_TITLE} things={uncheckedThings(logins.unchecked, name, onShowFiles)} className="mt-3.5" />
+      <StepHeading step="lock" small={isLow} sub={<>Without one, anyone who gets the file can read {readable}{isAsked}</>}>Lock the file with a password</StepHeading>
+      <LoginBox title={foundTitle(logins.found.length)} things={foundThings(logins.found, { fileName: name, onLeaveOut, leaving })} className={isLow ? 'mt-2' : 'mt-3.5'} />
+      <LoginBox title={UNCHECKED_TITLE} things={uncheckedThings(logins.unchecked, name, onShowFiles)} className={isLow ? 'mt-2' : 'mt-3.5'} />
       <form onSubmit={send} noValidate aria-label="Password for the file">
-        <div ref={box} className={cn('relative z-20 mx-auto mt-3 w-full max-w-[480px] rounded-[18px] bg-background lg:mt-[22px] lg:max-w-[508px]', ARRIVES)}>
+        <div ref={box} className={cn('relative z-20 mx-auto w-full max-w-[480px] rounded-[18px] bg-background lg:mt-[22px] lg:max-w-[508px]', isLow ? 'mt-2' : 'mt-3', ARRIVES)}>
           <div className="rounded-[18px] border-2 border-dashed border-tone/60 bg-tone/[0.06]">
             <div className="flex min-h-[44px] items-center gap-2.5 px-3.5 py-2">
               <LockOpen className="h-[18px] w-[18px] shrink-0 text-tone" aria-hidden="true" />

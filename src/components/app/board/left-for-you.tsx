@@ -81,7 +81,7 @@ export function LeftForYou({ title = 'Left for you', isBare = false, things, lea
   const { small, close } = useRoom();
   if (things.length === 0 && !lead) return null;
   return (
-    <section data-answer aria-label={title} className={cn('mx-auto w-full', close ? 'max-w-[760px]' : 'max-w-[600px]', isBare ? 'mt-3' : 'mt-2')}>
+    <section data-asks aria-label={title} className={cn('mx-auto w-full', close ? 'max-w-[760px]' : 'max-w-[600px]', isBare ? 'mt-3' : 'mt-2')}>
       {/* In little room the rows say it themselves. */}
       {!small && !close && !isBare && <h2 className="mb-1 text-[14px] font-semibold text-muted-foreground">{title}</h2>}
       <div className="border-t border-border">

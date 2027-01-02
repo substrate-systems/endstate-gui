@@ -65,12 +65,17 @@ The GUI SHALL give a password to the engine on standard input only. The GUI SHAL
 
 ### Requirement: The app asks for a password before it writes a file
 
-With an engine that can lock, the GUI SHALL show a page that suggests a password after a person presses Save and before anything is written. It SHALL say what anyone who gets the file can read without one. One press SHALL go on without a password. The page SHALL NOT come for the kept save, the daily save or an online backup. Without an engine that can lock, no screen of the save SHALL offer a password.
+With an engine that can lock, the GUI SHALL show a page that suggests a password after a person presses Save and before anything is written. It SHALL say what anyone who gets the file can read without one, and with extensions or tools in the save this SHALL name the kinds that are there. One press SHALL go on without a password. The page SHALL NOT come for the kept save, the daily save or an online backup. Without an engine that can lock, no screen of the save SHALL offer a password.
 
 #### Scenario: A person goes on without a password
 - **WHEN** a person presses "Save without a password" for a file on this computer
 - **THEN** the GUI writes the file, and remembers only that the answer was no
 - **AND** the next save to this computer skips the page, says "No password, as last time", and has a button that leads to the page
+
+#### Scenario: The save names extensions and tools
+- **WHEN** the save has the settings of 2 apps, extensions and tools
+- **THEN** the page says that anyone who gets the file can read the settings of 2 apps and the names of the extensions and tools
+- **AND** the page does not name them for a save that has none
 
 #### Scenario: The file goes to another place
 - **WHEN** the person chose another folder

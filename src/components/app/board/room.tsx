@@ -115,6 +115,15 @@ function pushFor(outer: HTMLElement, inner: HTMLElement, tray: HTMLElement | nul
   return 0;
 }
 
+/** How far the lines with `data-asks` reach behind the buttons when the apps are this high. */
+function hiddenAt(height: number, outer: HTMLElement, inner: HTMLElement, tray: HTMLElement, pushed: number): number {
+  const steps = inner.querySelector<HTMLElement>(':scope > [data-steps]');
+  const start = topOf(inner) + pushed - (parseFloat(getComputedStyle(outer).paddingTop) || 0);
+  const fold = outer.clientHeight - (steps?.offsetHeight ?? 0);
+  const bottoms = Array.from(inner.querySelectorAll<HTMLElement>('[data-asks]'), (line) => topOf(line) + line.offsetHeight - start);
+  return Math.max(0, ...bottoms.map((bottom) => Math.ceil(bottom + height - tray.offsetHeight - fold)));
+}
+
 const heightWithMargins = (element: Element) => {
   const style = getComputedStyle(element);
   return (element as HTMLElement).offsetHeight + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
@@ -122,10 +131,12 @@ const heightWithMargins = (element: Element) => {
 
 /**
  * A page of one column that fits its window. The child marked `data-tray` gets what the others leave
- * over, so that the heading, the apps and the button are in sight together at each size. What has `data-answer` asks the
- * person something or answers a press: when even the lowest frame leaves no room for it, the page scrolls to it once.
+ * over, so that the heading, the apps and the button are in sight together at each size. What has `data-answer` answers
+ * a press: when even the lowest frame leaves no room for it, the page scrolls to it once. Nothing else scrolls the page, so
+ * it opens with its heading in sight. On a `tight` page the apps give up their room for what has `data-asks`, which asks the
+ * person something, and scroll in their frame.
  */
-export function Column({ children, className, tight = false, top = false, page, apps = 0, asList = false, ...props }: HTMLAttributes<HTMLDivElement> & { /** How many apps the page is about. Their icons get their room before what is around them. */ apps?: number; /** They stand in a list, which scrolls by itself. */ asList?: boolean; /** A name for what stands in the column. With another one, it is measured before the apps are drawn. */ page?: string; /** In a small window the tray gives up room, because what stands below it needs an answer. */ tight?: boolean; /** The heading keeps its place while what stands below it changes. */ top?: boolean }) {
+export function Column({ children, className, tight = false, top = false, page, opens, apps = 0, asList = false, ...props }: HTMLAttributes<HTMLDivElement> & { /** How many apps the page is about. Their icons get their room before what is around them. */ apps?: number; /** They stand in a list, which scrolls by itself. */ asList?: boolean; /** A name for what stands in the column. With another one, it is measured before the apps are drawn. */ page?: string; /** With another one, the page begins at its heading again, also when the person had scrolled. */ opens?: string; /** In a small window the tray gives up room, because what stands below it needs an answer. */ tight?: boolean; /** The heading keeps its place while what stands below it changes. */ top?: boolean }) {
   const outer = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<Room>(UNKNOWN);
@@ -135,8 +146,9 @@ export function Column({ children, className, tight = false, top = false, page, 
   pushed.current = push;
   const brought = useRef(new WeakSet<Element>());
 
-  const shown = useRef({ room, page });
-  shown.current = { room, page };
+  const shown = useRef({ room, page, opens });
+  shown.current = { room, page, opens };
+  const begun = useRef(opens);
   const value = useMemo(() => (room.of === page ? room : { ...room, isUnknown: true }), [room, page]);
 
   const measure = useCallback(() => {
@@ -144,6 +156,8 @@ export function Column({ children, className, tight = false, top = false, page, 
     if (!outer.current || !inner) return;
     // Nobody sees the page, or nothing is laid out. The size that it had is the best that there is.
     if (outer.current.clientHeight === 0) return setRoom((now) => (now.isUnknown || now.of !== shown.current.page ? { ...now, isUnknown: false, of: shown.current.page } : now));
+    if (begun.current !== shown.current.opens) outer.current.scrollTop = 0;
+    begun.current = shown.current.opens;
     const others = Array.from(inner.children).filter((child) => !(child as HTMLElement).hasAttribute('data-tray'));
     const tray = inner.querySelector<HTMLElement>(':scope > [data-tray]');
     const style = getComputedStyle(outer.current);
@@ -157,7 +171,9 @@ export function Column({ children, className, tight = false, top = false, page, 
     const close = apps > MANY && height < LOW_PAGE;
     const heights = heightsOf(apps, width, small, close);
     const least = leastFor(tight && small ? LEAST_TIGHT : LEAST, apps, asList, heights.whole, edgeOf(small, close));
-    const next = { width, height: apps === 0 || asList ? Math.max(least, Math.floor(free)) : roomFor(Math.floor(free), least, height, heights, small), page: height, small, close, of: shown.current.page };
+    const wanted = apps === 0 || asList ? Math.max(least, Math.floor(free)) : roomFor(Math.floor(free), least, height, heights, small);
+    const hidden = tight && tray && wanted > least ? hiddenAt(wanted, outer.current, inner, tray, pushed.current) : 0;
+    const next = { width, height: Math.max(least, wanted - hidden), page: height, small, close, of: shown.current.page };
     const is = shown.current.room;
     isOld.current = !!is.isUnknown || is.of !== next.of || is.width !== next.width || is.height !== next.height || is.page !== next.page || is.small !== next.small || !!is.close !== next.close;
     if (isOld.current) return setRoom(next);

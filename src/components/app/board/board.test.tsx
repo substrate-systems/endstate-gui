@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, renderWithProviders, screen } from '../../../test/test-utils';
 import { Button } from '@/components/ui/button';
 import { fitIcons } from './fit';
 import type { BoardItem } from './item';
+import { LeftForYou } from './left-for-you';
 import { nextApp } from './move-between-apps';
 import { StepHeading } from './parts';
 import { lettersOf } from './face';
@@ -117,6 +119,35 @@ it('gives the heading the focus when a press takes its own button away', () => {
   screen.getByRole('button', { name: 'Other' }).focus();
   rerender(page(false));
   expect(screen.getByRole('button', { name: 'Other' })).toHaveFocus();
+});
+
+describe('a page opens with its heading in sight', () => {
+  const scrolled = vi.fn();
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    HTMLElement.prototype.scrollIntoView = function () { scrolled(this.textContent); };
+  });
+  afterEach(() => { vi.restoreAllMocks(); scrolled.mockClear(); delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView; });
+  const page = (opens?: string, more?: ReactNode) => <Column data-testid="page" opens={opens}><StepHeading step="a">Page</StepHeading>{more}</Column>;
+
+  it('goes to the answer of a press once, and to nothing else', () => {
+    const left = <LeftForYou things={[{ key: 'a', name: 'Notes', says: 'Could not be installed', picture: null }]} />;
+    const { rerender } = renderWithProviders(page(undefined, left));
+    expect(screen.getByText('Could not be installed')).toBeVisible();
+    expect(scrolled).not.toHaveBeenCalled();
+    rerender(page(undefined, <p data-answer>Everything is here</p>));
+    rerender(page(undefined, <p data-answer>Everything is here</p>));
+    expect(scrolled.mock.calls).toEqual([['Everything is here']]);
+  });
+
+  it('begins at the heading when another page opens in the same frame', () => {
+    const { rerender } = renderWithProviders(page('run'));
+    screen.getByTestId('page').scrollTop = 90;
+    rerender(page('run'));
+    expect(screen.getByTestId('page').scrollTop).toBe(90);
+    rerender(page('results'));
+    expect(screen.getByTestId('page').scrollTop).toBe(0);
+  });
 });
 
 it('gives a control its focus back after it was off while Endstate worked', () => {

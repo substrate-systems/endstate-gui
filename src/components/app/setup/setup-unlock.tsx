@@ -21,7 +21,7 @@ export const Glyph = ({ icon: Icon }: { icon: LucideIcon }) => (
 
 /** The rows of a page without apps, or below them. */
 export const Rows = ({ label, things, className }: { label: string; things: readonly LeftThing[]; className?: string }) => (
-  <section data-answer aria-label={label} className={cn('mx-auto w-full max-w-[600px] border-t border-border', ARRIVES, className)}><LeftRows things={things} /></section>
+  <section data-asks aria-label={label} className={cn('mx-auto w-full max-w-[600px] border-t border-border', ARRIVES, className)}><LeftRows things={things} /></section>
 );
 
 /** A page without apps has more room for its rows. */
