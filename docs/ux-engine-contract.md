@@ -326,8 +326,8 @@ find it:
 `kept`, `list_not_refreshed`, `needs_app_permission`,
 `installer_closed`, `installer_running`, `invalid_setting`,
 `inventory_incomplete`, `lock_unavailable`, `needs_answer`, `network`,
-`new_version_unknown`, `no_restore`, `no_version`, `not_available`, `not_installed`, `not_readable`, `not_started`, `not_supported`, `older_save`,
-`other_computer`, `other_source`, `other_system`, `package_manager_itself`,
+`new_version_unknown`, `no_restore`, `not_available`, `not_installed`, `not_readable`, `not_started`, `not_supported`, `older_save`,
+`other_computer`, `other_system`, `package_manager_itself`,
 `playback_discovery_failed`, `playback_unavailable`, `reboot_required`,
 `remote_failed`, `required_file_missing`, `restore_disabled`, `saves_damaged`,
 `saves_newer`, `setting_write_failed`, `settings_file_moved`,
@@ -340,9 +340,9 @@ The engine sends the code as a state or a choice, and not as the cause of
 something. A code of its own says the cause:
 
 `action_required`, `left_out`, `may_be_left_out`, `nix_user`,
-`no_save`, `not_held`, `not_in_profile`, `present`,
-`rollback_failed`, `rolled_back`, `skip`, `to_install`, `two_copies`,
-`with_endstate`, `would_configure`
+`no_save`, `not_held`, `not_in_profile`, `not_in_shop`, `not_put_back`, `present`,
+`put_back`, `rollback_failed`, `rolled_back`, `skip`, `to_install`, `two_copies`,
+`waiting_for_app`, `with_endstate`, `would_configure`
 <!-- codes without a sentence -->
 
 `src/test/engine-sentences.test.tsx` gives each code, and some that no engine has,

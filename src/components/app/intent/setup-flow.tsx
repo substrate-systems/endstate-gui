@@ -49,6 +49,7 @@ import { NO_CHOICES, forgetApps, tickBoxes, tickOwn, waitsForSetup, type SetupCh
 import { FILE_CHANGED, lookAt, lookBeforeRun, problemOf, saysOther, setupScreen, type Ask, type Look, type SetupAnswer, type SetupFile } from '@/lib/setup-look';
 import { withFileEnds } from '@/lib/plain-files';
 import { ownEntries } from '@/lib/restore-entries';
+import { afterRun, cameIn, switchAdditions, tickAdditions } from '@/lib/additions';
 import { isEmptyScope, restoresAny } from '@/lib/setup-scope';
 import { pickVersion, tickSettings, withoutRestore } from '@/lib/setup-settings';
 import { allEntries, appOfSource, entriesOf, entriesOfApp } from '@/lib/join-apps';
@@ -164,6 +165,8 @@ export interface ApplyResult {
   stateRunId?: string;
   settings?: EndstateApplyData['settings'];
   restoreItems?: EndstateApplyData['restoreItems'];
+  /** Every extension and tool of the save, with what became of it. */
+  additions?: EndstateApplyData['additions'];
 }
 
 export interface SetupFlowProps {
@@ -787,7 +790,7 @@ export function SetupFlow({
       return;
     }
     const { answer } = seen.look;
-    const { scope, settings } = setupScreen(seen.look, choices);
+    const { scope, settings, additions } = setupScreen(seen.look, choices);
     const options: ApplyRestoreOptions = {
       ...scope,
       manifestHash: answer.manifestHash,
@@ -804,7 +807,7 @@ export function SetupFlow({
     try {
       const result = await runSetup(options);
       if (backendSetup === 'consent' && result.stateRunId && ['none', 'failed'].includes(readBackendSetup(result.warnings).state)) oneTimeSetups.current.add(result.stateRunId);
-      setApplyResult({ ...result, scope, settingsStayedOff: !result.dryRun && !choices.restores && settings.some(({ works }) => works) });
+      setApplyResult({ ...result, scope, additions: afterRun(answer.additions, result.additions, { asked: result.dryRun ? [] : scope.additions, needs: additions.needs }), settingsStayedOff: !result.dryRun && !choices.restores && settings.some(({ works }) => works) });
       // What came after the covered result came before this one.
       setBehind((before) => (result.dryRun && before ? { ...before, since: since ?? before.since } : null));
       setSince(null);
@@ -975,7 +978,7 @@ export function SetupFlow({
   // The answer has no word about plain files, and they come also when the engine passes the rest of a module.
   const triedSettings = runRestored || !!applyResult?.scope?.ownWord || ranModules.some((id) => shown?.settings.some((row) => row.id === id && row.entries > 0) || !wasPassed(applyResult!, id));
   // When every app failed and no setting was asked for, an undo has nothing to take back.
-  const mayHaveChanged = triedSettings || isUnknownApplyOutcome(applyResult?.outcome) || ranRows.some(isLeftByRun) || !!applyResult?.settings?.some(({ status }) => status === 'applied');
+  const mayHaveChanged = triedSettings || isUnknownApplyOutcome(applyResult?.outcome) || ranRows.some(isLeftByRun) || cameIn(applyResult?.additions).length > 0 || !!applyResult?.settings?.some(({ status }) => status === 'applied');
   // The result says nothing of what a run before it did.
   const hasMoreRuns = runs.length > 1;
   const hasUndo = !!applyResult && !applyResult.dryRun
@@ -1077,8 +1080,10 @@ export function SetupFlow({
             order: trayOrder(rows).map(({ key }) => key),
             waits: waitsFor,
             atApps: !waitsFor && (lastEvent?.kind ?? 'app') === 'app',
+            nowName: !waitsFor && lastEvent?.kind === 'addition' ? lastEvent.name : undefined,
             // The one-time setup has no progress events. The first app ends it.
             now: waitsFor ? waitsFor : setupAnswer === 'consent' && !lastEvent ? 'Running the one-time setup. This can take several minutes.'
+              : lastEvent?.kind === 'addition' ? 'Extensions and tools'
               : lastEvent && lastEvent.kind === 'restore' ? `Settings: ${lastEvent.name}`
                 // The line at the top counts the apps, so the counts of the app do not stand beside it.
                 : setupProgress?.message || 'Getting ready',
@@ -1168,6 +1173,8 @@ export function SetupFlow({
         onSettings={(on) => { if (selectedProfile) chooseSettings(selectedProfile, on); }}
         onOwn={chooseOwn}
         onTickSettings={(some, ids) => setChoices((current) => tickSettings(current, some, ids))}
+        onAdditions={(on) => setChoices((current) => ({ ...current, additions: switchAdditions(shown.additions, current.additions, on) }))}
+        onTickAdditions={(ids, ticked) => setChoices((current) => ({ ...current, additions: tickAdditions(shown.additions, current.additions, ids, ticked) }))}
         onDevice={(sourceId, choice, part) => changeMatches([{ sourceId, choice, part }])}
         // The choice changes what goes where, and only the engine knows how.
         onVersion={(row, question, optionId) => { if (selectedProfile && !interactionBlocked) void show(selectedProfile, pickVersion(choices, row, question, optionId), look.answer.success === false ? undefined : look); }}
@@ -1320,6 +1327,7 @@ export function SetupFlow({
             earlierActions={fromHistory?.apps ?? appliedActions}
             icons={icons}
             settings={own?.settings}
+            additions={own?.additions}
             homeManager={activatedHome(main!)}
             oneTimeSetup={oneTimeSetups.current.has(runId!)}
             onLeave={() => void goOn()}

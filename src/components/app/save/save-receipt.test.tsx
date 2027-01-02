@@ -22,6 +22,16 @@ it('says that a login in a settings file can be in the save, and leads to the li
   expect(openExternal).toHaveBeenCalledWith('https://github.com/substrate-systems/endstate/blob/main/docs/what-a-save-holds.md#what-can-still-hold-a-login');
 });
 
+it.each([
+  ['both kinds and settings', ['vscode', 'npm'], [module('Notes')], 'it names your extensions and tools, and a password or key in your settings can be in it Which apps?'],
+  ['tools and settings', ['uv'], [module('Notes')], 'it names your tools, and a password or key in your settings can be in it Which apps?'],
+  ['extensions alone', ['vscode'], [], 'it names your extensions'],
+])('says that the file names what the person added, with %s', (_, kinds, modules, says) => {
+  const look = { ...answerOf([app('Notes')], modules), additions: kinds.map((kind) => ({ kind, name: `example-${kind}`, version: '1.0.0', source: kind })) };
+  show(written(look, look));
+  expect(line()?.textContent?.trim()).toBe(`Keep the file private: ${says}`);
+});
+
 it('says it also when only settings without an app are in the save', () => {
   show(save([], [module('Studio')]));
   expect(line()).toBeVisible();

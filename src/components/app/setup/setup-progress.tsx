@@ -67,7 +67,7 @@ function Ended({ isGood }: { isGood: boolean }) {
 }
 
 /** What happens now: the app at work, the one that just ended, or what the engine does when it is about none. */
-export function NowCard({ busy: atWork, last, name, picture, text = 'Working' }: { busy?: RunRow; last?: RunRow; /** What the work is, when it is about no single app. */ name?: string; picture?: ReactNode; text?: string }) {
+export function NowCard({ busy: atWork, last, name, picture, text = 'Working' }: { busy?: RunRow; last?: RunRow; /** What the work is, when it is about no single app. */ name?: ReactNode; picture?: ReactNode; text?: string }) {
   const app = atWork ?? last;
   return (
     <WorkCard

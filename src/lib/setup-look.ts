@@ -2,7 +2,8 @@
  * A look at a setup, and the screen that it makes. The engine answers with every row of the setup, whatever the lists
  * are, so the screen needs one answer and the choices of the person, and nothing from an earlier answer.
  */
-import type { CommandWarning, ConfigResolution, EndstateApplyData, PortableSettingResult, ProfileInspectionApp, RestoreEntryRow, RunScope, SaveUnread, StayingItem } from '@/types';
+import type { AdditionRow, CommandWarning, ConfigResolution, EndstateApplyData, PortableSettingResult, ProfileInspectionApp, RestoreEntryRow, RunScope, SaveUnread, StayingItem } from '@/types';
+import type { AdditionsView } from './additions';
 import { readBackendSetup, withoutBackendSetup } from './backend-setup';
 import { EngineEnvelopeError } from './engine-envelope-error';
 import { allEntries, joinAppActions, networkPlaceOf, waitsForYes, warningsApart } from './join-apps';
@@ -14,7 +15,7 @@ import { appModuleKey } from './settings-kind';
 import { appBoxes, isOwnTicked, isTicked, lostTicks, waitsForSetup, type AppBox, type SetupChoices } from './setup-choices';
 import { appBlocks, appDifference, type AppLine } from './setup-rows';
 import { adviceText } from './setup-text';
-import { hasOwnPart, isEmptyScope, needsEveryApp, restoresAny, runScope } from './setup-scope';
+import { additionsIn, hasOwnPart, isEmptyScope, needsEveryApp, restoresAny, runScope } from './setup-scope';
 import { isUnverified, settingsRows, type SettingsRow } from './setup-settings';
 import { unclearIdMessage } from './unclear-ids';
 import { undoWords } from './undo-sentence';
@@ -30,6 +31,8 @@ export interface SetupFile {
   staying?: readonly StayingItem[];
   /** What the capture of the save could not read. */
   unread?: SaveUnread;
+  /** The extensions and tools of the save, as the look at the whole setup found them. Absent from an engine without `features.additions`. */
+  additions?: readonly AdditionRow[];
   /** The names of the settings in the file, by module key. */
   moduleNames?: Readonly<Record<string, string>>;
   /** Names in the save, before the engine substitutes another app. */
@@ -44,8 +47,8 @@ export interface SetupFile {
   runningOnUnix: boolean;
 }
 
-export const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, unread, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
-  ({ manifestHash, networkPaths, cannotCome, staying, unread, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix });
+export const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, unread, additions, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix }: SetupFile): SetupFile =>
+  ({ manifestHash, networkPaths, cannotCome, staying, unread, additions, moduleNames, savedApps, configModuleMap, packageModuleMap, oneTimeSetup, ownWord, runningOnUnix });
 
 /** The engine's answer to a look, with one row in `actions` for each app. */
 export type SetupAnswer = SetupFile
@@ -87,7 +90,8 @@ export const covers = ({ scope }: Pick<Look, 'scope'>, run: RunScope): boolean =
 const NOT_CHECKED = 'Endstate does not check it before the setup';
 const NOT_IN_RUN = 'Not in this run';
 const WAITS_FOR_START = 'Waits for a start of the app';
-/** The engine takes no empty list of apps and settings, also when the setup writes files itself. */
+/** The engine takes no empty list of apps and settings. That holds for extensions and tools, and when the setup writes files itself. */
+const ADDITIONS_ALONE = 'Endstate can install extensions and tools only together with an app or with settings. Tick one of them too.';
 const ownAlone = (writes: boolean): string => `Endstate can ${writes ? 'write the files' : 'check the places'} of a setup only together with an app or with settings. Tick one of them too.`;
 
 /**
@@ -170,6 +174,8 @@ export interface SetupScreen {
   preferences: PortableSettingResult[];
   /** What the setup writes and checks itself. */
   own?: OwnPart;
+  /** The extensions and tools that a person added. */
+  additions: AdditionsView;
   /** What Undo brings back, and the rows of the chosen settings that it does not bring back. */
   undo: { sentence: string; rows: EntryText[] };
   warnings: CommandWarning[];
@@ -246,6 +252,8 @@ function makeScreen(look: Look, choices: SetupChoices): SetupScreen {
 
   /** What the person left out stands there with an empty box, so the engine's sentence about it is no news. */
   const isNews = ({ code, moduleId }: CommandWarning): boolean => {
+    // The list of the extensions and tools says it.
+    if (code === 'additions_are_programs') return false;
     if (code === 'restore_entries_unattributed') return own.length === 0;
     // The row of these settings says it.
     if (code === START_PENDING) return !settings.some((row) => row.preferences.some(({ reason }) => reason === START_PENDING));
@@ -256,6 +264,7 @@ function makeScreen(look: Look, choices: SetupChoices): SetupScreen {
     return row ? isAnswered && row.ticked : true;
   };
 
+  const additions = additionsIn(answer, choices, scope);
   const boxes = appBoxes(answer).map((box) => ({ ...box, ticked: isTicked(box, choices) }));
   const waiting = boxes.filter(({ ticked }) => !ticked).flatMap(({ rows }) => allEntries(rows)!).filter(waitsForYes);
   const waitsFor = waiting.some(({ otherSource }) => otherSource) ? 'source' : waiting.length > 0 ? 'network' : undefined;
@@ -269,6 +278,7 @@ function makeScreen(look: Look, choices: SetupChoices): SetupScreen {
     preferences: settings.flatMap(({ ticked, preferences }) => preferences.filter((item) => (choices.restores && ticked) || !!item.playbackDevices?.length)),
     ...(hasOwnPart(answer)
       ? { own: { rows: own.map(ownText), count: ownWritten.length > 0 ? countOfEntries(ownWritten) : '', waitFor: claimedApps(ownWaiting), networkPaths: answer.networkPaths.map(placeText), ticked: ownTicked } } : {}),
+    additions,
     undo: { sentence: undo.sentence, rows: undo.rows.map(entryText) },
     warnings: [...cannotCome, ...withoutBackendSetup(answer.warnings).filter((warning) => isNews(warning) && !cannotCome.some(({ code }) => code === warning.code))],
     isNews,
@@ -278,7 +288,8 @@ function makeScreen(look: Look, choices: SetupChoices): SetupScreen {
     // The engine says only of the files in the run which of them stay out.
     needsLook: choices.restores && needsLook(look, scope) && ((ownTicked && !look.scope?.ownWord)
       || settings.some((row) => row.ticked && !('note' in row) && itemsOf(row).some(({ reason }) => CLASH.has(reason)))),
-    ...(needsEveryApp(scope) ? { obstacle: unclearIdMessage(allEntries(answer.actions)!, waitsFor) } : isEmptyScope(scope) && choices.restores && own.length + answer.networkPaths.length > 0 && ownTicked ? { obstacle: ownAlone(own.length > 0) } : {}),
+    ...(needsEveryApp(scope) ? { obstacle: unclearIdMessage(allEntries(answer.actions)!, waitsFor) } : isEmptyScope(scope) && choices.restores && own.length + answer.networkPaths.length > 0 && ownTicked ? { obstacle: ownAlone(own.length > 0) }
+      : isEmptyScope(scope) && additions.chosen.length > 0 ? { obstacle: ADDITIONS_ALONE } : {}),
   };
 }
 

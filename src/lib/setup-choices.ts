@@ -3,6 +3,7 @@
  * else, the choice falls back to its first state. Nothing but the person changes a tick.
  */
 import type { ApplyAction } from '@/types';
+import type { AdditionChoices } from './additions';
 import { entriesOf, networkPlaceOf, waitsForYes } from './join-apps';
 import { ownEntries } from './restore-entries';
 import type { VersionChoice } from './saved-versions';
@@ -77,6 +78,8 @@ export interface SetupChoices {
   settings: Readonly<Record<string, boolean>>;
   /** By module key: which saved version goes where, when the person chose. */
   versions?: Readonly<Record<string, VersionChoice>>;
+  /** The extensions and tools that a person added. Absent until the person changes something. */
+  additions?: AdditionChoices;
   /** The person wants settings back. */
   restores: boolean;
 }

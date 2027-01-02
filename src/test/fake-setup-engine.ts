@@ -2,7 +2,7 @@
  * An engine for the tests of a setup. It answers `plan`, `apply` and `verify` for one invented setup as
  * cli-json-contract.md says, above all for `--only`, `--restore-filter`, `--show-left-out` and `--expect-manifest-hash`.
  */
-import type { ApplyAction, CommandWarning, ConfigResolution, EndstateApplyData, EndstateCapabilitiesData, PortableSettingResult, RestoreEntryRow } from '../types';
+import type { AdditionRow, ApplyAction, CommandWarning, ConfigResolution, EndstateApplyData, EndstateCapabilitiesData, PortableSettingResult, RestoreEntryRow } from '../types';
 
 /** The word for what a setup does itself. */
 export const OWN_WORD = '_manifest';
@@ -80,6 +80,10 @@ export interface FakeSetup {
   onNetwork?: string[];
   /** How a run ends for the plain files that it does not just write, by their place. */
   files?: Record<string, FileEnd>;
+  /** The extensions and tools of the save, as a look has them. */
+  additions?: AdditionRow[];
+  /** How a run ends for those that it does not just install, by `kind:name`. */
+  additionEnds?: Record<string, Partial<AdditionRow>>;
 }
 
 export interface Answer {
@@ -379,6 +383,18 @@ export function answerOf(setup: FakeSetup, command: string, args: readonly strin
     if (unknown.length) return failure(`--only references app ids not found in the manifest: ${unknown.join(', ')}`);
   }
 
+  const idOf = ({ kind, name }: AdditionRow) => `${kind}:${name}`;
+  const added = listOf(args, '--install-added');
+  if (added && (added.length === 0 || added.some((id) => !setup.additions?.some((row) => idOf(row) === id)))) {
+    return failure('--install-added names an extension or tool that is not in the save.', 'MANIFEST_VALIDATION_ERROR');
+  }
+  /** Only what the command names is installed. Everything else has no more to say than that nobody asked. */
+  const additions = setup.additions?.map(({ afterApp, ...row }): AdditionRow => {
+    if (dryRun) return { ...row, ...(afterApp ? { afterApp } : {}) };
+    if (row.status === 'present') return row;
+    return !added?.includes(idOf(row)) ? { kind: row.kind, name: row.name, version: row.version, source: row.source, status: 'not_asked' } : { ...row, reason: undefined, message: undefined, status: 'installed', ...setup.additionEnds?.[idOf(row)] };
+  });
+
   const setsUp = !dryRun && args.includes('--bootstrap-backends');
   const targets = new Map(args.flatMap((arg, at) => (args[at - 1] === '--restore-target' ? [arg.split('=') as [string, string]] : [])));
   /** The plain files of the setup, by the module that the engine has for them. */
@@ -509,6 +525,7 @@ export function answerOf(setup: FakeSetup, command: string, args: readonly strin
       .map((set) => done(set, 'applied', said.lacksApp(set.row.moduleId) ? 'setting_owner_unavailable' : set.row.reason ?? 'restore_disabled', 'setting_owner_unavailable'))),
     ...(activates ? { homeManager: { flake: './home#user', activated: !dryRun, ...(unchecked ? { reason: unchecked, message: 'Would activate home-manager configuration. The preview did not check it.' } : {}) } } : {}),
     ...(setup.saysAll && dryRun ? some('networkPaths', networkPaths) : {}),
+    ...some('additions', additions ?? []),
     ...some('warnings', warnings),
   };
   const events: Array<Record<string, unknown>> = [
@@ -534,12 +551,18 @@ export function answerOf(setup: FakeSetup, command: string, args: readonly strin
   for (const { row, acts } of said.configResolutions) if (acts && row.configSetId === 'legacy' && (row.status === 'planned' || !row.reason || row.reason === 'already_up_to_date')) tell(row.moduleId, filesOf(row.moduleId));
   const ordinary = said.ownComes ? own.filter((entry) => isFile(entry) && !entry.claimedModule && !/^home-manager/.test(entry.type)) : [];
   tell('', ordinary);
+  const asked = (additions ?? []).filter((row) => !dryRun && added?.includes(idOf(row)));
+  if (asked.length > 0) events.push({ event: 'phase', phase: 'additions' });
+  for (const row of asked) {
+    const item = { event: 'item', id: idOf(row), driver: row.kind, name: row.name };
+    events.push({ ...item, status: 'installing', reason: null }, { ...item, status: row.status === 'installed' ? 'installed' : 'failed', reason: row.status === 'installed' ? null : row.reason ?? row.status });
+  }
   const wasAsked = ({ status, reason }: { status: string; reason?: string | null }) =>
     ['planned', 'restored', 'applied', 'present'].includes(status) || ['restore_filtered', 'restore_not_enabled', 'restore_disabled', 'already_up_to_date'].includes(reason ?? '');
   // A saved version that stays behind is a part that did not come only when it is newer than the one that did.
   const isOlder = ({ moduleId, reason, sourceInstance }: ConfigResolution) => ['other_version_chosen', 'only_another_folder_fits'].includes(reason ?? '')
     && data.configResolutions!.some((row) => row.moduleId === moduleId && ['planned', 'restored'].includes(row.status) && newestFirst(row.sourceInstance!.rawVersion, sourceInstance!.rawVersion) <= 0);
-  const isWhole = asAsked && ordinary.every((entry) => !['failed', 'not_in_save', 'held'].includes(endOf(entry))) && [...(data.configResolutions ?? []).filter((row) => !isOlder(row)), ...data.settings ?? []].every(wasAsked);
+  const isWhole = asAsked && asked.every(({ status }) => status === 'installed') && ordinary.every((entry) => !['failed', 'not_in_save', 'held'].includes(endOf(entry))) && [...(data.configResolutions ?? []).filter((row) => !isOlder(row)), ...data.settings ?? []].every(wasAsked);
   data.outcome = !isWhole ? 'partial' : dryRun ? 'preview' : 'complete';
   return { events, error: null, data };
 }

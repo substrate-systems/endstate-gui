@@ -1,5 +1,6 @@
 /** What the engine receives from a setup. A preview, a run, its retry and the check after it get their lists here, and nowhere else. */
 import type { RunScope } from '@/types';
+import { additionsView, type AdditionsView } from './additions';
 import { buildOnlyFlagValue, buildRestoreFilterValue } from './apply-utils';
 import { buildRestoreTargetArgs } from './config-restore';
 import { allEntries } from './join-apps';
@@ -9,11 +10,19 @@ import { standing } from './saved-versions';
 import { appBoxes, isOwnTicked, isTicked, type SetupChoices } from './setup-choices';
 import type { SetupAnswer } from './setup-look';
 import { settingsRows } from './setup-settings';
+import { plainName } from './setup-text';
 import { appModuleKey } from './settings-kind';
 import { canSelectById } from './unclear-ids';
 
 /** The setup does something itself, so its box is on offer: it writes files, or it has checks on a network. */
 export const hasOwnPart = (answer: SetupAnswer): boolean => ownEntries(answer.restoreEntries).length > 0 || answer.networkPaths.length > 0;
+
+/** The extensions and tools for these lists. Without a list every app is in the run. */
+export const additionsIn = (answer: Pick<SetupAnswer, 'actions' | 'additions'>, choices: SetupChoices, { onlyAppIds }: Pick<RunScope, 'onlyAppIds'>): AdditionsView =>
+  additionsView(answer.additions ?? [], choices.additions, (id) => !onlyAppIds || onlyAppIds.includes(id), (id) => {
+    const app = allEntries(answer.actions)?.find((entry) => entry.id === id);
+    return app && plainName(app.name, app.ref);
+  });
 
 /**
  * What the person approved, from the rows on screen and their choices. An id is in the list only when a ticked box
@@ -39,13 +48,16 @@ export function runScope(answer: SetupAnswer | null, choices: SetupChoices): Run
   const list = [...known.filter((id) => approved.has(id)), ...modules.filter((id) => !known.includes(id))];
   // The engine refuses an empty list, and a setup without a box has nothing that a list can keep out.
   const noList = !known.every(canSelectById) || (boxes.length === 0 && list.length === 0);
+  const lists = noList ? {} : { onlyAppIds: list };
+  const additions = additionsIn(answer, choices, lists).chosen.map(({ id }) => id);
   return {
-    ...(noList ? {} : { onlyAppIds: list }),
+    ...lists,
     // A no is still a no when the row has no box now.
     everyApp: ticked.length === boxes.length && [...choices.apps.values()].every((choice) => choice.ticked),
     selectedModules: modules,
     ...(isOwnChosen ? { ownWord: answer.ownWord } : {}),
     ...(targets.length > 0 ? { restoreTargets: targets } : {}),
+    ...(additions.length > 0 ? { additions } : {}),
   };
 }
 
@@ -69,3 +81,6 @@ export function scopeArgs(scope: RunScope, command: 'apply' | 'verify'): string[
     : filter.length ? ['--enable-restore', ...buildRestoreTargetArgs(scope.restoreTargets ?? [])] : [];
   return [...restore, ...filter, ...(only ? ['--only', only] : [])];
 }
+
+/** What only a real run gets: a preview with this option would say of every other addition that nobody asked for it. */
+export const additionArgs = ({ additions = [] }: RunScope): string[] => (additions.length > 0 ? ['--install-added', additions.join(',')] : []);

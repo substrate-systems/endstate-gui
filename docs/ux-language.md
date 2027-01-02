@@ -182,8 +182,10 @@ Warnings do not hide captured apps, the produced artifact, or the successful res
 
 The engine saves some settings files as they are. When the save has files of
 settings, the last of the two small lines on the page of the finished save is: “Keep the file
-private: a password or key in your settings can be in it. Which apps?” The link opens the engine’s own list. Without such files, and with
-only Windows settings, the line is absent. The app has no page that makes a file
+private: a password or key in your settings can be in it. Which apps?” The link opens the engine’s own list. When the save
+names extensions or tools, the line says so first: “Keep the file private: it names your extensions and tools, and a
+password or key in your settings can be in it.” It has only the kinds that are there. Without additions, and without such
+files or with only Windows settings, the line is absent. The app has no page that makes a file
 for someone else. A page that does so needs the same line, and says there to look
 through the file first.
 
@@ -638,7 +640,8 @@ computer” when it is on the disk of this computer.
   computer”, with the button “See your saves”. “Copy to Endstate Cloud” is not there then, because it was just refused.
 - **Two small lines stand at the end of every receipt that they are true for:** “Not in this file: documents, photos, mail,
   browser bookmarks, browser passwords and app licences”, and “Keep the file private: a password or key in your settings
-  can be in it”, with the button “Which apps?”. No receipt says that a file has no password in it.
+  can be in it”, with the button “Which apps?”. With extensions or tools in the save, it starts with “it names your
+  extensions and tools”. No receipt says that a file has no password in it.
 - What the engine found of a login in the file, or could not look through, stands open on the page below “Look at this before
   you give the file to anyone”, in a box with an amber edge. It is never behind a button. Each app has a row: “Its settings
   have an address with a login in it. You can leave them out and save again”, with “Leave them out”. That button leaves the
@@ -1337,6 +1340,48 @@ when the switch is off. Without these files a save still counts as the whole com
 
 The result of a setup names them after every run, also after one without settings: “Keep this save: it has files of
 MSI Afterburner that a setup does not bring back”. A person who throws the save away loses them.
+
+## Extensions and Tools
+
+A person adds extensions to an editor, and command-line tools with npm, pipx, uv, Cargo, Go or .NET. The engine gives one
+row for each (`additions`), and the words are in `src/lib/additions.ts`. All of them together are **extensions and tools**;
+a count of one kind says “extensions” or “tools”. They are never counted as apps.
+
+| Where | What it says |
+|-------|--------------|
+| The card of an editor | “Extensions: 3 in this save”, unless a switch on the card says it |
+| The receipt | “12 apps, 9 with settings and 24 extensions and tools” |
+| The line on the set-up page | “Install 24 extensions and tools”, with a switch. Below it “2 are left out”, “5 tools stay off until you choose them” or “3 more are left for you” |
+| The line when only tools can come, and none has a tick | “5 tools stay off until you choose them”, without a switch |
+| The same line, first below its title, with or without a switch | “Take them only from a save you trust”, and then the rest. The app cannot tell whose save it is, and the ticks are set at first |
+| Before a setup on Windows, when a chosen one is in the run | “An undo leaves apps, extensions and tools here.”, with only the kinds that are chosen. It follows the other words about undo in the box of the settings or of the files of the setup. Without those it stands in the line of the extensions and tools |
+| The button for the list | “See the extensions and tools” |
+| The top of the list | “They come from their makers, not from Endstate, and can do whatever you can do on this computer. Each comes in its newest version.” |
+| The tools of npm, pipx and uv in the list (`shop_not_asked`) | A group of their own with no tick at first, and “Tick all” for all of them. Beside it “Their names go to the public shop (npm or PyPI), and one of them can be private.” |
+| The card of an editor on the set-up page | “Install its 3 extensions”, with a switch |
+| The run | “{name}” in one line, cut with “…” when it is long, and below it “Extensions and tools” |
+| The result | “24 extensions and tools installed”. One has its name, as everywhere outside a switch or a button that installs: “example-lint 1.2.0 installed” |
+| What stayed off, in the result | “5 tools stayed off”, which opens the names: “You did not choose them. To install them, set up again and choose them.” |
+| The set-up page, for those whose app is left out | “4 extensions need Visual Studio Code” |
+| One whose app is not in the setup | “They need Node.js, and this setup does not install that.” |
+| An editor that the look before the run did not find | “Endstate did not find Visual Studio Code before this setup. Once it is here, set up again and they come too.” |
+| The undo | “2 tools. Added by this setup. They leave: {names}”, and then “Removed: {names}”. One that stays has its reason |
+| The history | One line for each: “{name}”, “Installed with npm” or “Installed in Visual Studio Code”. Only apps have an icon there |
+| Windows, which has no undo of a run | “The extensions and tools stay too” |
+
+“Left for you” has one row for each reason, and the names stand behind “See them”. A row about one has its name as the title, and “See it”:
+
+| Reason | What the row says |
+|--------|-------------------|
+| `other_source`, `unknown_source`, `no_version` | “Endstate can’t tell that they came from the public shop. Install them from where you had them.” |
+| `not_confirmed` | “The public shop does not have them in the saved version, so they can be something else there. Install them from where you had them.” |
+| `shop_no_answer` | “The public shop did not answer, so Endstate did not install them. Set up again later.” |
+| `not_installed_by_endstate` | “Endstate does not install them. You install them yourself.” |
+| `waiting_for_app` | “Cargo is not here yet. Once it is, set up again and they come too.” |
+| `no_tool` | “Cargo is not on this computer, and this setup does not bring it.” |
+| `not_in_shop` | “The public shop does not have them for this computer.” |
+| `refused` | “Their names have a form that Endstate does not accept, so it does nothing with them.” |
+| `failed` | “Could not be installed. Set up again to try them once more.” |
 
 ## Start Screen
 

@@ -5,6 +5,7 @@ import { GoButton, ListHeading } from '../board/parts';
 import { Column } from '../board/room';
 import { legendOf, listOrder, type SetupRow } from './rows';
 import { OpenCard, type AppsView, type Topic } from './setup-apps';
+import type { CardSwitch } from './setup-card';
 import { SetupList, type RowActions, type SetupListGroup } from './setup-list';
 
 const TITLES: Partial<Record<Topic, string>> = {
@@ -21,7 +22,7 @@ interface SetupTopicProps extends Omit<RowActions, 'onTick'> {
   system: string;
   busy?: boolean;
   onTick?: (rows: SetupRow[], on: boolean) => void;
-  bringOf?: (row: SetupRow) => { on: boolean; onChange: (on: boolean) => void } | undefined;
+  bringOf?: (row: SetupRow) => CardSwitch[];
   /** To the list of all suggestions. */
   onChoices?: () => void;
   /** What is left for the person, each with its button. */

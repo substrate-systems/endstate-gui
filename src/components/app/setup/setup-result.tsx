@@ -9,6 +9,7 @@ import { appCount, askingRows, asResult, countRows, isOpen, LEFT, missedText, re
 import { AppsHeading, SetupApps, useAppsView } from './setup-apps';
 import { choicesLeft } from './setup-board';
 import { SetupTopic } from './setup-topic';
+import type { AdditionGroup } from '@/lib/additions';
 import type { SettingsRowLeft } from './settings-left';
 import type { WayBack } from './way-back';
 
@@ -16,6 +17,8 @@ interface SetupResultProps {
   rows: SetupRow[];
   /** The settings that are not in, one row each. */
   settings?: readonly SettingsRowLeft[];
+  /** The extensions and tools that are not in, one row for each reason. */
+  additions?: readonly AdditionGroup[];
   /** What the person must look at in an app before they use its settings. */
   looks?: readonly LookFirst[];
   /** The name of the system here. */
@@ -60,11 +63,11 @@ interface SetupResultProps {
 const InRoom = ({ children }: { children: (room: ReturnType<typeof useRoom>) => ReactNode }) => <>{children(useRoom())}</>;
 
 /** One state for each app after a run, what is left for the person, and the undo of the whole setup. */
-export function SetupResult({ rows: before, settings = [], looks = [], system, heading, trouble, children, tries = NOTHING_TRIED, onTryAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, onLater = onDone, onTopic, blocked, extra, checked, lead, above, reminder, crowded }: SetupResultProps) {
+export function SetupResult({ rows: before, settings = [], additions = [], looks = [], system, heading, trouble, children, tries = NOTHING_TRIED, onTryAgain, onChooseMore, onUndo, wayBack = {}, onOpenLink, onDone, onLater = onDone, onTopic, blocked, extra, checked, lead, above, reminder, crowded }: SetupResultProps) {
   const rows = useMemo(() => asResult(before), [before]);
   const apps = useAppsView(rows, onTopic);
   const first = lookRows(looks);
-  const left = [...first, ...leftRows(rows, settings)];
+  const left = [...first, ...leftRows(rows, settings, additions)];
   const { replace, licences, label } = choicesLeft(rows);
   const waiting = replace + licences;
   const atWork = useMemo(() => new Set(rows.filter(({ key }) => tries.working.has(appKey(key))).map(({ key }) => key)), [rows, tries]);

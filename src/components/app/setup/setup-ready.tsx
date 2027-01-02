@@ -4,6 +4,7 @@ import type { ApplyAction, CommandWarning, DestinationChoice, DestinationChoices
 import { BackendSetupNotice, oneTimePart } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import { ConfigModuleSelector } from '@/components/app/overview/components/config-module-selector';
+import { countAdditions, kindsOf } from '@/lib/additions';
 import { administratorNews } from '@/lib/administrator-step';
 import { SYSTEM_NAMES } from '@/lib/host-os';
 import type { SetupChoices } from '@/lib/setup-choices';
@@ -32,7 +33,9 @@ import { appCount, isInRun, isLookedFor, type OtherWork, type SetupRow } from '.
 import { SetupBoard, type BoardWork, type SetupBoardProps } from './setup-board';
 import { SetupStopped, type SetupStoppedProps } from './setup-stopped';
 import { OneTimeRow } from './one-time-row';
+import { additionsPart } from './setup-additions';
 import { noteButton, type SetupPartInfo } from './setup-part';
+import { undoLeaves } from './way-back';
 import { VersionQuestions } from './version-questions';
 import { WithCommands } from './with-commands';
 
@@ -43,6 +46,9 @@ export interface SettingsActions {
   onTickSettings: (rows: readonly SettingsRow[], ids: string[]) => void;
   onDevice: (sourceId: string, choice: DestinationChoice | null, part?: 'app' | 'device') => void;
   onVersion: (row: SettingsRow, question: AskedVersion, optionId?: string) => void;
+  /** The switch for all extensions and tools, and the ticks of some. */
+  onAdditions: (on: boolean) => void;
+  onTickAdditions: (ids: string[], ticked: boolean) => void;
 }
 
 /** What the engine answered. */
@@ -246,6 +252,10 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
   const versioned = choices.restores ? settings.filter((row) => row.ticked && row.asked) : [];
   const waiting = versioned.filter((row) => row.needsVersion);
   const decided = versioned.filter((row) => !row.needsVersion);
+  // No undo on Windows takes them back. It stands with the other words about undo, or else with the additions.
+  const added = props.system === SYSTEM_NAMES.windows ? kindsOf(screen.additions.chosen) : [];
+  const leaves = added.length > 0 && undoLeaves([...(props.rows.some(isInRun) ? ['apps'] : []), ...added]);
+  let hasUndoWords = chosen.length > 0;
   const parts: SetupPartInfo[] = [];
 
   if (settings.length > 0) {
@@ -294,6 +304,7 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
       chosen.length > 0 && facts.length === 0 && !lead && savedOn && `From the save of ${savedOn}.`,
       chosen.length > 0 && undo.sentence,
       chosen.length > 0 && undo.rows.length > 0 && `${see} says what.`,
+      chosen.length > 0 && leaves,
     ])].filter(Boolean).join(' ');
     parts.push({
       id: 'settings', text, label: text, on: choices.restores && available.length > 0,
@@ -310,13 +321,15 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
     // A press writes something of it.
     const writes = !!own.count;
     const isAlone = own.ticked && chosen.length === 0 && (writes || places > 0);
+    const tellsUndo = isAlone && canChoose;
     const stays = own.ticked && ownEntries(answer.restoreEntries).some(staysAfterUndo);
     // One warning is about one file.
     const held = choices.restores && own.ticked ? warnings.filter(isBesideAnApp) : [];
     const heldNote = held.length > 0 && `${own.rows.length === 1 ? 'It stays' : held.length === 1 ? `${heldFile(held[0]) || 'One of them'} stays` : `${held.length} of them stay`} out, because the settings of an app go to the same place and come first.`;
     const [waits, start] = own.waitFor.length > 0 ? [ownWaitsForStart(own), startOnce(own.waitFor)] : [];
     const isStart = !!waits && !writes && places === 0;
-    const undoNote = [heldNote, isStart ? start : waits && `${waits}. ${start}`, isAlone ? undo.sentence : stays && 'Undo does not bring back everything here.', stays && `${canChoose ? `“${seeOwn(own)}”` : '“See them”'} says what.`].filter(Boolean).join(' ');
+    const undoNote = [heldNote, isStart ? start : waits && `${waits}. ${start}`, isAlone ? undo.sentence : stays && 'Undo does not bring back everything here.', stays && `${canChoose ? `“${seeOwn(own)}”` : '“See them”'} says what.`, tellsUndo && leaves].filter(Boolean).join(' ');
+    hasUndoWords ||= tellsUndo;
     parts.push({
       id: 'own', label: own.rows.length > 0 ? 'Write the files of the setup' : 'Check the places of the setup',
       text: isStart ? waits : writes ? `This setup writes ${own.count} itself${places > 0 ? `, and checks ${placeText}` : ''}` : `This setup checks ${placeText}`,
@@ -326,6 +339,8 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
       details: { title: own.rows.length > 0 ? 'Files this setup writes itself' : 'Places this setup checks', see: seeOwn(own), content: <SetupOwnFiles {...own} /> },
     });
   }
+  const additions = additionsPart({ view: screen.additions, undo: (!hasUndoWords && leaves) || undefined, busy: props.busy, onSwitch: props.onAdditions, onTick: props.onTickAdditions });
+  if (additions) parts.push(additions);
   const ownStays = ownStaying(answer.staying);
   if (ownStays.length > 0) {
     parts.push({
@@ -384,6 +399,7 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
   // The files can come without their app only when they are ready to write.
   const waitingIds = new Set(waiting.flatMap(({ action }) => entriesOf(action).map(({ id }) => id)));
   const hasOther = props.rows.some((row) => (isInRun(row) && !needsSetup(row)) || isLookedFor(row)) || doesOwn
+    || screen.additions.chosen.some(({ afterApp }) => !afterApp || !waitingIds.has(afterApp))
     || (choices.restores ? screen.settings.filter(comesAlong) : []).some(({ entries, owners, captures, preferences }) => {
       const independent = !owners || owners.some((id) => !waitingIds.has(id));
       // `selected` is of the last look, and a tick starts no new one. So it only speaks of files whose app waits.
@@ -403,10 +419,12 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
   const chosen = choices.restores ? screen.settings.filter((row) => comesAlong(row) && !held.includes(row)) : [];
   const whole = chosen.filter((row) => !comesInPart(row));
   const writes = !!screen.own?.count;
+  const added = screen.additions.chosen;
   // Files that all wait for a start of their app are no work for this run.
   const other: OtherWork | undefined = whole.length > 0 ? { text: settingsPhrase(whole), label: 'Bring back the settings', one: isOne(whole) }
     : chosen.length > 0 ? { text: someOf(chosen), label: 'Bring back some settings' }
-    : doesOwn ? { text: writes ? 'the files of this setup' : 'the places of this setup', label: writes ? 'Write the files' : 'Check the places' } : undefined;
+    : doesOwn ? { text: writes ? 'the files of this setup' : 'the places of this setup', label: writes ? 'Write the files' : 'Check the places' }
+    : added.length > 0 ? { text: countAdditions(added), label: `Install ${countAdditions(added)}`, one: added.length === 1 } : undefined;
   const failed = answer.success === false;
   // About settings that stay in the save there is nothing to look at.
   const looks = choices.restores ? lookFirst(screen.warnings, { rows, moduleNames: props.moduleNames, settings: screen.settings }).filter(({ module }) => !screen.settings.some(({ id, ticked, works }) => appModuleKey(id) === appModuleKey(module) && !(ticked && works))) : [];
@@ -414,11 +432,15 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
   const wayOn = blockedBy(rows);
   const canAnswerMore = failed || rows.some(({ group }) => group === 'unchecked') || wayOn.length > 0 || (choices.restores && screen.settings.some(waitsForClose));
   const forAdministrator = administratorNews(rows);
-  /** The switch in the card of an app. Without settings in the run it would turn on those of every app. */
+  /** The switches in the card of an app. Without settings in the run theirs would turn on those of every app. */
   const bringOf = (row: SetupRow) => {
     const ids = new Set(rows.flatMap((other) => (other.key === row.key ? entriesOf(other.action).map(({ id }) => id) : [])));
     const theirs = choices.restores ? screen.settings.filter(({ works, owners }) => works && owners?.some((id) => ids.has(id))) : [];
-    return theirs.length === 0 ? undefined : { on: theirs.some(({ ticked }) => ticked), onChange: (on: boolean) => props.onTickSettings(theirs, on ? theirs.map(({ id }) => id) : []) };
+    const extensions = screen.additions.offered.filter(({ id }) => rows.some((other) => other.key === row.key && other.extensions?.includes(id)));
+    return [
+      ...(theirs.length === 0 ? [] : [{ label: 'Bring its settings', on: theirs.some(({ ticked }) => ticked), onChange: (on: boolean) => props.onTickSettings(theirs, on ? theirs.map(({ id }) => id) : []) }]),
+      ...(extensions.length === 0 ? [] : [{ label: `Install its ${countAdditions(extensions)}`, says: 'Extensions', on: screen.additions.on && extensions.some(({ ticked }) => ticked), onChange: (on: boolean) => props.onTickAdditions(extensions.map(({ id }) => id), on) }]),
+    ];
   };
   const canCheck = canAnswerMore || rows.some(({ checksAgain }) => checksAgain);
   const wanted = waiting.filter(({ ticked }) => ticked !== false);

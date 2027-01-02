@@ -269,7 +269,7 @@ const plainRow = (key: string, name: string, icon?: string): AppRow => ({ key, s
 
 interface StepsShown {
   /** `gone` is the part of the note that went back. */
-  steps: Array<{ row: AppRow; note: string; gone?: string }>;
+  steps: Array<{ row: AppRow; note: string; gone?: string; /** It is no app, so it has no icon. */ isAddition?: boolean }>;
   /** What a save by hand could not read. */
   notRead?: string[];
 }
@@ -288,8 +288,8 @@ function saveSteps(save: SaveEntry, rowOf: HistoryScreenProps['rowOf']): StepsSh
 }
 
 /** The apps that a setup brought. One that is still here has its icon from the last look. */
-const stepsOf = (setup: SetupDone, rowOf: HistoryScreenProps['rowOf']): StepsShown['steps'] => setupSteps(setup).map(({ name, ref, source, note, gone }) => ({
-  row: plainRow(ref ?? name, name, (ref && source && rowOf(appKey({ source, ref }))?.icon) || iconOf({ refs: [ref], name })), note, gone,
+const stepsOf = (setup: SetupDone, rowOf: HistoryScreenProps['rowOf']): StepsShown['steps'] => setupSteps(setup).map(({ name, ref, source, note, gone, isAddition }) => ({
+  row: plainRow(ref ?? name, name, (ref && source && rowOf(appKey({ source, ref }))?.icon) || iconOf({ refs: [ref], name })), note, gone, isAddition,
 }));
 
 function Note({ note, gone }: { note: string; gone?: string }) {
@@ -301,7 +301,8 @@ function Note({ note, gone }: { note: string; gone?: string }) {
 /** The apps of one change as icons, and what happened to each. */
 function Steps({ title, steps, notRead = [] }: StepsShown & { title: string }) {
   const [copied, setCopied] = useState(false);
-  const size = steps.length > 100 ? 22 : steps.length > 40 ? 29 : 40;
+  const apps = steps.filter(({ isAddition }) => !isAddition);
+  const size = apps.length > 100 ? 22 : apps.length > 40 ? 29 : 40;
   const copy = () => copyText([title, ...steps.map(({ row, note }) => `${row.name}: ${note}`)].join('\n')).then(() => setCopied(true), () => {});
   return (
     <>
@@ -314,9 +315,9 @@ function Steps({ title, steps, notRead = [] }: StepsShown & { title: string }) {
       {steps.length > 0 && (
         <>
           {/* The names stand in the list below. */}
-          <div aria-hidden="true" data-testid="history-apps" className={cn('mt-5 flex flex-wrap justify-center rounded-2xl border-2 border-foreground/30 bg-panel/60 px-[18px] py-[15px]', size === 40 ? 'gap-[9px]' : 'gap-2')}>
-            {steps.map(({ row }, index) => <AppIcon key={`${row.key}#${index}`} row={row} size={size} marks={false} />)}
-          </div>
+          {apps.length > 0 && <div aria-hidden="true" data-testid="history-apps" className={cn('mt-5 flex flex-wrap justify-center rounded-2xl border-2 border-foreground/30 bg-panel/60 px-[18px] py-[15px]', size === 40 ? 'gap-[9px]' : 'gap-2')}>
+            {apps.map(({ row }, index) => <AppIcon key={`${row.key}#${index}`} row={row} size={size} marks={false} />)}
+          </div>}
           <div className="mt-6 flex items-center justify-between gap-4">
             <h3 className="text-[15px] font-semibold">Every step</h3>
             <Button variant="ghost" size="sm" className="gap-1.5 px-3.5 text-[15px] font-normal" onClick={() => void copy()}>

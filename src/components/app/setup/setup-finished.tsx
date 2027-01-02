@@ -3,6 +3,7 @@ import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { CommandWarning, ConfigResolution, EndstateEnvelope, EndstateVerifyData, RestoreEntryRow, StayingItem } from '@/types';
+import { cameIn, groupsOf, nameOrCount, stayedOff as groupsOff } from '@/lib/additions';
 import { type AppEvent, isUnknownApplyOutcome } from '@/lib/apply-utils';
 import { isAppEvent } from '@/lib/app-event-kind';
 import { readBackendSetup, withoutBackendSetup, type BackendSetupState } from '@/lib/backend-setup';
@@ -28,7 +29,8 @@ import { cameBack, cameBackText, hasPlainEnd, sameTogether } from './came-back';
 import { isLost, isToldAsLoss, lostSettings, MANY, OWN_FILES, settingsNews, stayedAfter, type NewsLine, type StayedOut, type VersionNews } from './run-rows';
 import { countRows, LEFT } from './rows';
 import { useSetupCheck } from './setup-check';
-import { LowParts, noteButton, SetupParts, type SetupPartInfo } from './setup-part';
+import { AdditionNames, LeftGroups } from './setup-additions';
+import { LowParts, noteButton, PartLists, SetupParts, type SetupPartInfo } from './setup-part';
 import { settingsLeft, type SettingsRowLeft } from './settings-left';
 import { appModuleKey } from '@/lib/settings-kind';
 import type { TryAgain, TryState } from './left-for-you';
@@ -168,6 +170,16 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
       details: { title: OWN_FILES, content: <SetupOwnFiles rows={ownLeft.map(entryText)} networkPaths={[]} /> },
     });
   }
+  const came = cameIn(result.additions);
+  if (came.length > 0) {
+    counted.push({ id: 'additions', label: 'Extensions and tools', text: `${nameOrCount(came)} installed`, details: { title: 'Extensions and tools', isOne: came.length === 1, content: <AdditionNames rows={came} /> } });
+  }
+  const off = dryRun ? [] : groupsOff(result.additions ?? []);
+  if (off.length > 0) {
+    const rows = off.flatMap((group) => group.rows);
+    const text = `${nameOrCount(rows)} stayed off`;
+    facts.push({ id: 'additions-off', label: text, text, isLow: true, details: { title: 'Extensions and tools', isOne: rows.length === 1, content: <LeftGroups groups={off} /> } });
+  }
   for (const event of appEvents.filter(({ kind }) => kind === 'home-manager')) {
     const text = event.name ?? 'Home Manager configuration';
     // What the engine says itself, for example which file the person has to import.
@@ -290,11 +302,13 @@ export function SetupFinished(props: SetupFinishedProps) {
       {(setup.state === 'needs-terminal' || setup.state === 'blocked') && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={onLookAgain}>Check again</Button>}
     </BackendSetupNotice>
   );
-  return (
+  const page = (
     <SetupResult
       rows={rows}
       system={system}
       settings={kept ? [...left.own, kept] : left.own}
+      // A try asked for none of them, so it has nothing to say of them.
+      additions={result.dryRun ? undefined : groupsOf(result.additions ?? [])}
       looks={lookFirst(result.warnings, { rows, moduleNames: props.moduleNames, settings: props.settings })}
       {...verdictOf(rows, result, props.ranModules, left.rest, props.versions, left.own.length > 0 || left.rest.length < (props.left?.length ?? 0))}
       tries={props.tries}
@@ -303,7 +317,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       onTopic={props.onTopic}
       onUndo={onUndo}
       wayBack={wayBack({
-        rows, dryRun: result.dryRun, oneTime: !props.askedSetup ? undefined : setup.state === 'none' ? 'done' : setup.state === 'failed' ? 'unknown' : undefined, isUnclear: isUnknownApplyOutcome(result.outcome), onWindows, canRemoveApps, undoes,
+        rows, added: cameIn(result.additions).length, dryRun: result.dryRun, oneTime: !props.askedSetup ? undefined : setup.state === 'none' ? 'done' : setup.state === 'failed' ? 'unknown' : undefined, isUnclear: isUnknownApplyOutcome(result.outcome), onWindows, canRemoveApps, undoes,
       })}
       onOpenLink={(link) => void openExternal(link)}
       onDone={onDone}
@@ -337,4 +351,5 @@ export function SetupFinished(props: SetupFinishedProps) {
       <SetupParts parts={parts} />
     </SetupResult>
   );
+  return <PartLists parts={parts}>{page}</PartLists>;
 }

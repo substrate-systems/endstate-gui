@@ -1,5 +1,6 @@
 /** What the history says about a setup. It says only what the file of the run has, and never how the computer is now. */
 
+import { countAdditions, isExtension, programOf } from './additions';
 import { UNDO_LABEL } from './undo-copy';
 import { formatCount } from './pluralize';
 import { when } from './save-words';
@@ -22,8 +23,9 @@ export const setupTitle = (setup: Pick<SetupDone, 'name'>): string => {
 
 /** The line below the title: when, how much, and what went back since. */
 export function setupNote(setup: SetupDone, now: Date): string {
-  const { at, installed, settingsOf, restored } = setup;
-  const much = installed > 0 ? formatCount(installed, 'app') : settingsOf.length > 0 ? `settings of ${formatCount(settingsOf.length, 'app')}` : restored ? 'settings' : 'nothing new';
+  const { at, installed, additions = [], settingsOf, restored } = setup;
+  const added = additions.length > 0 && countAdditions(additions);
+  const much = installed > 0 || added ? [installed > 0 && formatCount(installed, 'app'), added].filter(Boolean).join(' and ') : settingsOf.length > 0 ? `settings of ${formatCount(settingsOf.length, 'app')}` : restored ? 'settings' : 'nothing new';
   const gone = undoneNote(setup);
   return [when(at, now), much, !gone && setup.unfinished && 'not finished'].filter(Boolean).join(', ') + (gone ? `. ${gone[0].toUpperCase()}${gone.slice(1)}` : '');
 }
@@ -36,7 +38,7 @@ export function cutOffNotice(setup: SetupDone, canSee: boolean): ScheduleNotice 
 
 /** What the undo of this setup leaves, or why there is none. */
 export function setupStays(setup: SetupDone, back: TakesBack, onWindows: boolean): string | null {
-  const { installed, restored, undone, runId } = setup;
+  const { installed, additions = [], restored, undone, runId } = setup;
   const canLook = `“${UNDO_LABEL}”, on the page with your saves, shows what can go back`;
   if (canOpenAgain(setup)) {
     // Without their switch, no settings came. On Windows nothing else can go back.
@@ -48,7 +50,9 @@ export function setupStays(setup: SetupDone, back: TakesBack, onWindows: boolean
       !back && !isOnlyApps && canLook,
     ].filter(Boolean).join('. ');
   }
-  const stay = onWindows && installed > 0 ? 'The apps stay, and you can remove them in the Windows settings' : null;
+  const stay = !onWindows || installed + additions.length === 0 ? null : [
+    installed > 0 && 'The apps stay, and you can remove them in the Windows settings', additions.length > 0 && `The extensions and tools stay${installed > 0 ? ' too' : ''}`,
+  ].filter(Boolean).join('. ');
   if (back) return back === 'settings' ? stay : null;
   if (undone) return stay;
   if (changedNothing(setup)) return 'Nothing was installed, so there is nothing to undo';
@@ -58,7 +62,7 @@ export function setupStays(setup: SetupDone, back: TakesBack, onWindows: boolean
 }
 
 /** What the setup did, one line for each app. `gone` is the part of the note that an undo took back. */
-export function setupSteps({ apps = [], settingsOf, undone, undoneAs, undoneLeft = [] }: SetupDone): Array<{ name: string; ref?: string; source?: string; note: string; gone?: string }> {
+export function setupSteps({ apps = [], additions = [], settingsOf, undone, undoneAs, undoneLeft = [] }: SetupDone): Array<{ name: string; ref?: string; source?: string; note: string; gone?: string; /** An extension or a tool has no icon. */ isAddition?: true }> {
   // After an undo that left something, this file does not say of which app.
   const back = undoneAs ? undefined : undone;
   // A name that is no app of this setup is a file, and nobody knows whose.
@@ -75,6 +79,10 @@ export function setupSteps({ apps = [], settingsOf, undone, undoneAs, undoneLeft
       const isBack = owner === undefined || settingsBack(owner);
       const note = [installed, settings].filter(Boolean).join(', ');
       return { name, ref, source, note, gone: { all: isBack ? note : installed, apps: installed, settings: (isBack && settings) || undefined }[back!] };
+    }),
+    ...additions.map((row) => {
+      const note = `Installed ${isExtension(row) ? 'in' : 'with'} ${programOf(row)}`;
+      return { name: plainName(row.name), isAddition: true as const, note, gone: back && back !== 'settings' ? note : undefined };
     }),
     ...settingsOf.filter((name) => !names.has(name) && !names.has(briefName(name))).map((name) => ({ name, note: 'Settings put in place', gone: back && back !== 'apps' && settingsBack(name) ? 'Settings put in place' : undefined })),
   ].sort((a, b) => a.name.localeCompare(b.name));

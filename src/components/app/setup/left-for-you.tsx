@@ -1,6 +1,9 @@
 /** Each thing that is left for the person, before a setup and after it. */
 import type { ReactNode } from 'react';
+import { Puzzle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import type { AdditionRow } from '@/types';
+import { nameOrCount, type AdditionGroup } from '@/lib/additions';
 import { quotedName } from '@/lib/setup-text';
 import { iconOf } from '@/lib/known-apps';
 import { LeftForYou as Rows, LeftRows, MoreForYou, type LeftThing } from '../board/left-for-you';
@@ -11,6 +14,8 @@ import { CommandToCopy } from './command-to-copy';
 import type { LookFirst } from './look-first';
 import { boardItem, OPEN_ENDS, trayOrder, type SetupGroup, type SetupRow } from './rows';
 import type { SettingsRowLeft } from './settings-left';
+import { AdditionNames } from './setup-additions';
+import { SeeThem } from './setup-part';
 import { WithCommands } from './with-commands';
 
 /** What the second try is about. */
@@ -42,6 +47,8 @@ export interface LeftRow {
   /** The person can do nothing about it here, so it has no button. */
   isFact?: boolean;
   press?: { label: string; what: TryAgain };
+  /** The extensions and tools that it is about. */
+  additions?: readonly AdditionRow[];
 }
 
 /** On the page of the result there is no room for the steps. The card of the app has them, and so has the whole list. */
@@ -50,8 +57,8 @@ const BY_HAND = 'You install it yourself. “Open” shows how';
 export const appKey = (key: string): string => `app ${key}`;
 export const settingsKey = (module: string): string => `settings ${module}`;
 
-/** What a person can still do something about, one row each: apps first, then settings. */
-export function leftRows(rows: readonly SetupRow[], settings: readonly SettingsRowLeft[]): LeftRow[] {
+/** What a person can still do something about, one row each: apps first, then settings, then extensions and tools. */
+export function leftRows(rows: readonly SetupRow[], settings: readonly SettingsRowLeft[], additions: readonly AdditionGroup[] = []): LeftRow[] {
   const apps = trayOrder([...rows]).filter((row) => OPEN_ENDS.has(row.group) || row.checksAgain);
   return [
     ...apps.map((row): LeftRow => ({
@@ -61,6 +68,7 @@ export function leftRows(rows: readonly SetupRow[], settings: readonly SettingsR
     ...settings.map(({ module, name, app, says, warns, press, isFact }): LeftRow => ({
       key: settingsKey(module), name, row: app, says, warns, isFact, press: press ? { label: press, what: { modules: [module] } } : undefined,
     })),
+    ...additions.map(({ key, rows: some, says, warns }): LeftRow => ({ key: `additions ${key}`, name: nameOrCount(some), says, warns: !!warns, additions: some })),
   ];
 }
 
@@ -89,9 +97,10 @@ function thingOf(left: LeftRow, { tries, blocked, onTryAgain, onOpen, whole }: P
   const says = busy ?? said ?? (isBrief ? `${/^You chose “[^”]+”\. /.exec(left.says)?.[0] ?? ''}${BY_HAND}` : left.says);
   return {
     key, name, says: <WithCommands text={says} />, warns: left.warns, mustRead: left.mustRead, isWorking: busy !== undefined, isNews: !!said,
-    picture: <Picture item={{ ...(row ? boardItem(row) : { name, icon: iconOf({ name }) }), look: busy === undefined || tries.isDone ? 'plain' : 'busy' }} size={36} />,
+    picture: <Picture item={{ ...(row ? boardItem(row) : left.additions ? { name, glyph: Puzzle } : { name, icon: iconOf({ name }) }), look: busy === undefined || tries.isDone ? 'plain' : 'busy' }} size={36} />,
     below: left.command && !isBrief && <CommandToCopy command={left.command} />,
     act: <>
+      {left.additions && <SeeThem about={`${name}. ${left.says}`} title="Extensions and tools" isOne={left.additions.length === 1}><AdditionNames rows={left.additions} /></SeeThem>}
       {row && !left.isFact && (isBrief || !press || !onTryAgain) && <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-foreground/75" aria-haspopup="dialog" aria-label={`Open ${quotedName(name)}`} data-left={row.key} onClick={() => onOpen(row.key)}>Open</Button>}
       {press && onTryAgain && <WorkingButton working={busy !== undefined} done={tries.isDone} disabled={blocked} aria-label={`${press.label}: ${name}`} onClick={() => onTryAgain(press.what)}>{press.label}</WorkingButton>}
     </>,

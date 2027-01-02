@@ -64,4 +64,13 @@ describe('two runs as one result', () => {
     const both = afterBoth(first, { success: false, outcome: 'partial', stateRunId: 'run-2', appEvents: [event('player', 'failed')], actions: [app('player', { status: 'failed' } as Partial<ApplyAction>)] } as unknown as ApplyResult, part);
     expect(both).toMatchObject({ success: false, outcome: 'partial' });
   });
+
+  it('stays unfinished while a tool that the person took is not here', () => {
+    const second = { success: true, outcome: 'complete', stateRunId: 'run-2', appEvents: [event('player', 'installed')], actions: [app('player', { status: 'installed' } as Partial<ApplyAction>)] } as unknown as ApplyResult;
+    const tool = (name: string) => ({ kind: 'npm', name, status: 'by_hand', reason: 'not_confirmed' });
+    const outcomeWith = (additions: unknown[]) => afterBoth({ ...first, additions, scope: { ...SCOPE, additions: ['npm:example-a'] } } as unknown as ApplyResult, second, part).outcome;
+    expect(outcomeWith([tool('example-a')])).toBe('partial');
+    // Nobody asked for the other one.
+    expect(outcomeWith([{ ...tool('example-a'), status: 'installed' }, tool('example-b')])).toBe('complete');
+  });
 });

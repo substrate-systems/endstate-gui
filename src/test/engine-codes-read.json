@@ -1,6 +1,28 @@
 {
  "account_bound": [],
  "action_required": [],
+ "additions_are_programs": [
+  "An extension or a tool is a program of its maker, and it can do what you can do on this computer. Install only what you know. A setup gets the newest version of each."
+ ],
+ "additions_gone": [
+  "A folder in which an earlier save found %s is gone."
+ ],
+ "additions_limit": [
+  "This computer has more extensions and tools than a save holds. The save has the first %d."
+ ],
+ "additions_not_carried": [
+  "This computer has some things that a save does not hold: %s. Install them again by hand on the new computer."
+ ],
+ "additions_refused": [
+  "The lists of extensions and tools have %d with a name in no known form. They are not in this save."
+ ],
+ "additions_shop_asked": [
+  "Endstate asked %s whether it has %d of the tools in this save. The question has the name and the version of each, also of a private one."
+ ],
+ "additions_unread": [
+  "= text",
+  "The save has a list of the %s that could not be read, so they are not named here."
+ ],
  "already_current": [],
  "already_installed": [
   "= \"Verified at \"+expanded",
@@ -23,6 +45,9 @@
  ],
  "ambiguous_target_instance": [
   "More than one compatible target instance was detected."
+ ],
+ "another_version": [
+  "It has another version since this run (%s), so it stays."
  ],
  "app_facts_unreadable": [
   "= \"Endstate leaves out what it cannot read in catalog/app-facts.json. Because of that, an app that was installed by hand can wait for your choice, and nothing else installs: \" + strings.Join(prefs.FactsProblems, \"; \")"
@@ -78,6 +103,7 @@
  ],
  "backend_setup_not_authorized": [
   "= \"A rule of this computer does not allow the setup of Chocolatey, so \" + out + \". The person who manages this computer can change that.\"",
+  "Homebrew did not get the password of this Mac, so it was not set up, and its apps were skipped. Apply again to enter it.",
   "The one-time setup did not get the administrator password, so %s. Apply again to enter it, or run this command in a terminal first: `%s`"
  ],
  "backend_setup_required": [
@@ -106,8 +132,8 @@
  ],
  "cancelled_by_user": [
   "= cancelledMessage",
-  "= notInstalledRefused",
-  "= system + \" did not get your yes.\" + stays"
+  "= message",
+  "= notInstalledRefused"
  ],
  "capture_app_unreadable": [
   "= message"
@@ -154,7 +180,7 @@
   "The setup's own checks and Home Manager configuration are for the old computer and do not come to this system.",
   "These files for Home Manager are left out, because the save does not hold them: %s. To have them, put each file into the folder of the setup, name it with a path such as ./files/a.conf, and save the setup again.",
   "These files for Home Manager are left out, because this capture does not have them: %s. The setup that you applied has them.",
-  "restore does not look which apps are on this computer, so it does not write the settings files from Windows of %s. %s finds the app and brings them to %s."
+  "restore does not look which apps are on this computer, so it does not write the settings files from %s of %s. %s finds the app and brings them to %s."
  ],
  "config_read_failed": [
   "= err.Error()"
@@ -356,6 +382,13 @@
   "The compatibility of these settings could not be verified."
  ],
  "list_not_refreshed": [],
+ "list_unreadable": [
+  "The list of %s can no longer be read, so Endstate adds nothing there.",
+  "The list of %s can no longer be read, so nobody knows whether it is gone.",
+  "The list of %s could not be read after the installation, so nobody knows whether it is there.",
+  "The list of %s could not be read, so nobody knows whether it is there.",
+  "The list of the %s on this computer could not be read, so Endstate adds nothing there."
+ ],
  "lock_unavailable": [],
  "manual_required": [
   "= \"Not found at \"+expanded"
@@ -408,7 +441,8 @@
   "Endstate could not find out whether the package exists. Trying again in a few minutes can help, because the package lists may still be loading"
  ],
  "needs_administrator": [
-  "= \"The update of \" + a.title() + \" needs the password of an administrator, and Endstate could not ask for it. Update it in the app itself or with Homebrew.\" + stays",
+  "= \"Not installed. \" + passwordNotRight",
+  "= \"The update of \" + a.title() + \" needs the password of an administrator, and the right one did not come. Try again with the password, or update it in the app itself or with Homebrew.\" + stays",
   "= \"Your account may not update \" + a.title() + \". Ask an administrator of this computer to update it.\" + stays"
  ],
  "needs_answer": [],
@@ -422,27 +456,48 @@
  ],
  "new_version_unknown": [],
  "nix_user": [],
+ "no_desktop_session": [
+  "%s needs a desktop to add it, and nobody is signed in to one. Run the setup again on the desktop.",
+  "%s needs a desktop to remove it, and nobody is signed in to one. Undo the run on the desktop."
+ ],
  "no_package_identity": [
   "= \"No package identity to map onto \" + p.goos"
  ],
  "no_restore": [],
  "no_save": [],
- "no_version": [],
+ "no_tool": [
+  "Endstate found no %s on this computer that it can start, and this setup does not bring one.",
+  "Endstate found no %s that it can start, so it stays."
+ ],
+ "no_version": [
+  "The save does not name its version, so the public shop cannot say whether it has this one."
+ ],
  "not_available": [],
  "not_checked": [
   "= notAskedMessage(a.Source)",
   "Endstate did not check these settings, because they are not chosen and the answer is not on this computer."
+ ],
+ "not_confirmed": [
+  "%s does not have it in the saved version, so it can be something else there. Install it again from where you had it."
  ],
  "not_found": [
   "Winget has no app with the ID %s in its source %s. It can be gone, or have another ID now."
  ],
  "not_held": [],
  "not_in_profile": [],
+ "not_in_shop": [],
  "not_installed": [],
+ "not_installed_by_endstate": [
+  "Endstate does not install %s. Install it yourself."
+ ],
  "not_offered": [
   "= \"The source no longer has this version of \" + a.title() + \". Look for updates again.\" + stays"
  ],
+ "not_put_back": [],
  "not_readable": [],
+ "not_recorded": [
+  "Endstate could not write down what it does, and without that an undo would not know it. It was not installed."
+ ],
  "not_started": [],
  "not_supported": [],
  "older_save": [],
@@ -464,7 +519,9 @@
  "other_copy_installed": [
   "%[1]s counts as installed because %[2]s is, so Endstate installs no other copy. It does not know where that package keeps its settings, so it writes no preferences of %[1]s. To use the Flatpak, run \"flatpak install flathub %[3]s\", then apply again."
  ],
- "other_source": [],
+ "other_source": [
+  "It did not come from the public shop, or the settings of its tool leave that open. Install it again from where you had it."
+ ],
  "other_system": [],
  "other_version_chosen": [
   "= set.CauseDetail",
@@ -515,6 +572,7 @@
  "profile_path_unavailable": [
   "Endstate could not check or update links to the managed tools."
  ],
+ "put_back": [],
  "reboot_required": [],
  "recovery_required": [
   "= set.CauseDetail",
@@ -570,10 +628,13 @@
   "= \"Flatpak apps could not be listed, so the preferences of \" + name + \" were not read.\" + kept + \" Check that \\\"flatpak list\\\" works, then capture again.\"",
   "= \"This capture covers only the chosen apps, so the preferences of \" + name + \" were not read.\" + kept + \" To read them, capture again without --only.\"",
   "= \"This capture did not list the Flatpak apps, so the preferences of \" + name + \" were not read.\" + kept + \" Add flatpak to --drivers, then capture again.\"",
+  "= fmt.Sprintf(why, m.DisplayName)",
   "= name + \" is installed from a source that Endstate does not know. Endstate does not read the preferences of that copy.\" + kept + \" Install the Flatpak of \" + name + \", set it up there and capture again.\"",
   "= name + \" is not one of the chosen apps, so its preferences were not read.\"",
   "= name + \" was not found with the chosen --drivers, so its preferences were not read.\" + kept + \" To look everywhere, capture again without --drivers.\"",
   "= name + \" was not found, so its preferences were not read.\" + kept + \" To leave them out, capture without --update.\"",
+  "Endstate found settings of these apps that are not in the save: %s. No installed copy that Endstate knows reads these files. They can belong to another copy, such as a snap or an AppImage, or to one that is gone. If you use them, copy them yourself.",
+  "None of the apps of this save is a copy of %[1]s that Endstate knows, so the save has no settings files of %[1]s from this computer. If Endstate lists %[1]s, choose it too. Otherwise copy the files yourself.",
   "Windows lists %q, which can be another program than %s, so the settings of %[2]s in this save stay as they were. To save those of %[1]q, make a new save."
  ],
  "setting_target_changed": [
@@ -613,6 +674,9 @@
  ],
  "settings_strategy_unavailable": [
   "The declared settings writer is unavailable for this config set."
+ ],
+ "shop_no_answer": [
+  "%s did not answer, so nobody knows whether it has this one. Run the setup again later."
  ],
  "skip": [],
  "skip_name_unused": [
@@ -681,8 +745,9 @@
  "too_large": [],
  "two_copies": [],
  "two_copies_installed": [
-  "%s is installed as a Flatpak and as %s, and both have a settings file. The transfer carries the preferences of the Flatpak. To carry the other copy's, uninstall the Flatpak and capture again.",
-  "= fmt.Sprintf(message, app.module.DisplayName, app.beside)"
+  "= fmt.Sprintf(message, app.module.DisplayName, app.beside)",
+  "= twoCopiesMessage(m.DisplayName, use.App, *use.Beside, use.Alone)",
+  "= twoCopiesMessage(name, note.Used, note.Beside, note.Alone)"
  ],
  "unavailable": [],
  "uncertain_match": [
@@ -706,6 +771,12 @@
   "= set.CauseDetail",
   "The target version does not match a known configuration generation.",
   "config set %q migration[%d] references unknown generation %q -> %q"
+ ],
+ "unknown_kind": [
+  "This version of Endstate does not know what this is, so it does not install it."
+ ],
+ "unknown_source": [
+  "Nothing says that it came from the shop, so Endstate does not take the one in the shop. Install it again from where you had it."
  ],
  "unreachable": [
   "= \"The source of \" + a.title() + \" did not answer. Check the connection to the internet, then try again.\" + stays"
@@ -745,6 +816,7 @@
  "version_unknown": [
   "Installed version is unknown"
  ],
+ "waiting_for_app": [],
  "winget_details_unavailable": [
   "Winget gave its list of apps, and not the details of each one. Without them, nobody can say which entries of the installed-software list belong to its packages."
  ],
