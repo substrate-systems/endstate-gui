@@ -805,6 +805,8 @@ export interface SaveUnread {
 export interface StayingItem {
   /** Absent for an entry of the setup's own. */
   moduleId?: string;
+  /** The name of the module, from an engine that sends it. */
+  displayName?: string;
   /** Its name in the save. */
   path: string;
   /** `no_place_on_this_system`, `not_saved`, `save_again`, `not_compared`, `for_another_system`, `in_earlier_save`, `kept_only`. A newer engine can send others. */
