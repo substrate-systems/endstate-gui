@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       engine-ref:
-        description: A branch or tag of the engine repository. The check of a locked save puts that engine into the installed app.
+        description: A branch, tag or commit of the engine repository. The check of a locked save puts that engine into the installed app.
         default: ''
 
 concurrency:
