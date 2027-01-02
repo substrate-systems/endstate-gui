@@ -54,7 +54,9 @@ export const fileOf = ({ manifestHash, networkPaths, cannotCome, staying, unread
 export type SetupAnswer = SetupFile
   & Pick<EndstateApplyData, 'actions' | 'settings' | 'configResolutions' | 'restoreEntries' | 'homeManager' | 'warnings'>
   /** False when the engine could not make the preview, and has settings that say why. */
-  & { success?: boolean };
+  & { success?: boolean;
+    /** The modules with a file here that this run replaces, and '' for the setup itself. Only a look with settings knows it. */
+    replaces?: readonly string[] };
 
 /** An answer in a shape that the app cannot read is an error. */
 export function answerOf(data: EndstateApplyData | undefined, file: SetupFile): SetupAnswer {
@@ -149,6 +151,8 @@ export interface SettingsLine extends SettingsRow {
   needsStart?: boolean;
   /** What the person has to know of the versions. */
   versionNote?: string;
+  /** A file of them is here already, with other content. */
+  replaces?: boolean;
 }
 
 /** The files and values of the setup itself. */
@@ -160,6 +164,8 @@ export interface OwnPart {
   waitFor: string[];
   networkPaths: string[];
   ticked: boolean;
+  /** A file is here already, with other content. */
+  replaces?: boolean;
 }
 
 /** Everything that the person decides on, as the screen says it. */
@@ -212,6 +218,7 @@ function makeScreen(look: Look, choices: SetupChoices): SetupScreen {
   const isOut = ({ selected }: { selected?: boolean }) => isAnswered && selected === false;
 
   const entries = answer.restoreEntries ?? [];
+  const replaced = new Set((answer.replaces ?? []).map((id) => id && appModuleKey(id)));
   const settings = settingsRows(answer, choices).map((row) => {
     if (!choices.restores || !row.ticked) return row;
     // A saved set that has its own row has one among the files too, which says the same.
@@ -226,7 +233,7 @@ function makeScreen(look: Look, choices: SetupChoices): SetupScreen {
     // Between saved copies of one version the person chooses, and nothing else writes to their place.
     const twins: ReadonlySet<object> = twinsIn(row.captures);
     const clashes = !inRun.note && row.entries === 0 && items.some((item) => !twins.has(item)) && items.every(({ reason }) => CLASH.has(reason));
-    return { ...row, ...inRun, ...(clashes ? { clashes } : {}), ...(inRun.note ? {} : versionsOf({ id: row.id, captures: row.captures.filter((item) => !isOutOf(item, false)), preferences: row.preferences.filter((item) => !isOutOf(item, false)) }, choices)) };
+    return { ...row, ...inRun, ...(!inRun.note && replaced.has(appModuleKey(row.id)) ? { replaces: true } : {}), ...(clashes ? { clashes } : {}), ...(inRun.note ? {} : versionsOf({ id: row.id, captures: row.captures.filter((item) => !isOutOf(item, false)), preferences: row.preferences.filter((item) => !isOutOf(item, false)) }, choices)) };
   });
   const own = ownEntries(entries);
   const ownTicked = isOwnTicked(answer, choices);
@@ -277,7 +284,7 @@ function makeScreen(look: Look, choices: SetupChoices): SetupScreen {
     resolutions: shownSettings.flatMap(({ captures }) => besidesTheRow(captures)),
     preferences: settings.flatMap(({ ticked, preferences }) => preferences.filter((item) => (choices.restores && ticked) || !!item.playbackDevices?.length)),
     ...(hasOwnPart(answer)
-      ? { own: { rows: own.map(ownText), count: ownWritten.length > 0 ? countOfEntries(ownWritten) : '', waitFor: claimedApps(ownWaiting), networkPaths: answer.networkPaths.map(placeText), ticked: ownTicked } } : {}),
+      ? { own: { rows: own.map(ownText), count: ownWritten.length > 0 ? countOfEntries(ownWritten) : '', waitFor: claimedApps(ownWaiting), networkPaths: answer.networkPaths.map(placeText), ticked: ownTicked, ...(ownTicked && replaced.has('') ? { replaces: true } : {}) } } : {}),
     additions,
     undo: { sentence: undo.sentence, rows: undo.rows.map(entryText) },
     warnings: [...cannotCome, ...withoutBackendSetup(answer.warnings).filter((warning) => isNews(warning) && !cannotCome.some(({ code }) => code === warning.code))],
@@ -304,8 +311,8 @@ const saidOf = ({ boxes, settings, own, undo, backendSetup, scope }: SetupScreen
     entry.id, entry.name, entry.ref, entry.driver, entry.source, entry.otherSource, networkPlaceOf(entry), entry.version, entry.status, entry.reason, entry.message,
     appDifference(entry, savedApps),
   ]),
-  settings.filter(({ id }) => scope.selectedModules.includes(id)).map(({ id, note, partly, asked = [], captures, preferences }) => [
-    id, note, partly, asked.map(({ folder, chosen, options }) => [folder, chosen, options.map((option) => option.id)]), captures.map((item) => [item.captureId, item.resolution, stateOf(item)]), preferences.map((item) => [item.id, stateOf(item)]),
+  settings.filter(({ id }) => scope.selectedModules.includes(id)).map(({ id, note, partly, replaces, asked = [], captures, preferences }) => [
+    id, note, partly, replaces, asked.map(({ folder, chosen, options }) => [folder, chosen, options.map((option) => option.id)]), captures.map((item) => [item.captureId, item.resolution, stateOf(item)]), preferences.map((item) => [item.id, stateOf(item)]),
   ]),
   own?.ticked && own, undo, backendSetup.state,
 ]);

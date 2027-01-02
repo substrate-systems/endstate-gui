@@ -37,7 +37,7 @@ import { fileIsSaved, useComputerState, whileWorkChanges } from './lib/computer-
 import { LogBuffer } from './log-buffer';
 import { StreamingLineBuffer, reconcileLiveActivity, itemEventToAppEvent, getPhaseAwareStatusForEvent, buildExcludeFlagValue, formatRestoreCounts, isUnknownApplyOutcome, type AppEvent, type UiPhase } from './lib/apply-utils';
 import { HOME_MANAGER_CONFIGURATION, settleHomeManager } from './lib/home-manager-item';
-import { restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
+import { replacesFile, restoreEventToAppEvent, artifactEventToAppEvent, countRestoreOutcomes, type RestoreRowContext } from './lib/restore-activity';
 import { engineSupportsCommandFlag, manifestEntriesWord, saveBlock, undoPreviewBlock } from './lib/apply-capabilities';
 import { makeCapture, readCapture } from './lib/captures';
 import { liesOnOwnDisk, refuseOwnFolder } from './lib/own-disk';
@@ -86,8 +86,8 @@ import { scheduleNotices } from './lib/schedule-notices';
 import { getProfilesDirectory, ensureDirectory, isTauriRuntime, openExternal, openFolder, invoke, listen } from './lib/tauri-bridge';
 import { runEndstateOnce, getErrorMessage, buildEngineCommand } from './lib/engine-exec';
 import { inspectProfileContents } from './lib/profile-contents';
-import { moduleNamesOf, needsModuleNames } from './lib/setup-settings';
-import { checkApplyActions, checkPreview, readSetupPlan, setupPlanOf } from './lib/restore-entries';
+import { lacksNames, moduleNamesOf, needsModuleNames } from './lib/setup-settings';
+import { checkApplyActions, checkPreview, readCatalogueNames, readSetupPlan, setupPlanOf } from './lib/restore-entries';
 import { readProfilePackages } from './lib/profile-packages';
 import { isEmptyCapture, shouldDeleteCaptureArtifact } from './lib/capture-artifact-lifecycle';
 import { saveNewProfile, deleteProfileFiles, profilePathTaken } from './lib/profile-metadata';
@@ -2497,6 +2497,8 @@ function AppContent() {
     const previewAppEvents: AppEvent[] = [];
     // A preview is always a dry run, so its rows start in the plan phase.
     let previewPhase: EnginePhase = 'plan';
+    /** The modules with a file that is here already and would be replaced. The setup itself is the empty name. */
+    const replaces = new Set<string>();
 
     const previewArgs = ['--profile', profilePath, '--dry-run', '--show-left-out', ...(setupPlan ? ['--expect-manifest-hash', setupPlan.manifestHash] : [])];
     if (savedChoices?.path) previewArgs.push('--choices', savedChoices.path);
@@ -2518,6 +2520,8 @@ function AppContent() {
           followWait(ndjsonEvent);
           if (isPhaseEvent(ndjsonEvent)) {
             previewPhase = ndjsonEvent.phase;
+          } else if (isRestoreItemEvent(ndjsonEvent)) {
+            if (replacesFile(ndjsonEvent)) replaces.add(ndjsonEvent.module?.trim() ?? '');
           } else if (isItemEvent(ndjsonEvent)) {
             const appEvent = itemEventToAppEvent(ndjsonEvent, previewPhase);
             previewAppEvents.push(appEvent);
@@ -2563,10 +2567,15 @@ function AppContent() {
         inspection = await inspectProfileContents(settings, profilePath).catch(() => undefined);
       }
     }
+    // What stays in the save has no name in this answer, and `plan` for a system starts no package manager.
+    const catalogue = moduleNamesOf(envelopeData ?? {});
+    const named = !knownFile && hostOs && previewSuccess && engineSupportsCommandFlag(state.capabilities?.data, 'plan', '--target')
+      && lacksNames(catalogue, [...envelopeData?.staying ?? setupPlan?.staying ?? [], ...envelopeData?.settings ?? [], ...envelopeData?.configResolutions ?? []].map(({ moduleId }) => moduleId ?? ''))
+      ? await readCatalogueNames(settings, profilePath, hostOs).catch(() => undefined) : undefined;
     const answer = previewSuccess || hasConfigTerminalData ? answerOf(answered, knownFile ?? {
       ...(setupPlan ?? setupPlanOf(answered ?? {})),
       ownWord,
-      moduleNames: moduleNamesOf(envelopeData ?? {}, inspection),
+      moduleNames: { ...moduleNamesOf({}, inspection), ...named, ...catalogue },
       savedApps: inspection?.apps,
       configModuleMap: envelopeData?.configModuleMap,
       packageModuleMap: envelopeData?.packageModuleMap,
@@ -2639,6 +2648,7 @@ function AppContent() {
 
     return {
       ...answer,
+      replaces: [...replaces],
       success: previewSuccess,
       error: previewError,
       destinationChoices: savedChoices?.apps,

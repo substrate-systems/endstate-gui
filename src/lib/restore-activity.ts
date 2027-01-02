@@ -184,6 +184,14 @@ export function restoreStatusToStatusKey(status: RestoreStatusKey): StatusKey {
   }
 }
 
+/** These change a part of what is here, and the rest stays. A single value of Windows is no file. */
+// nosemgrep: ep-word-set-hint-js -- the restore strategies in the contract of the events
+const KEEPS_THE_REST = new Set(['merge-json', 'merge-ini', 'append', 'delete-glob', 'registry-set', 'registry-import']);
+
+/** It writes a file in the place of another one, or would in a preview. A file with the same content is `skipped_up_to_date`. */
+export const replacesFile = ({ status, targetExisted, restorer }: Pick<RestoreItemEvent, 'status' | 'targetExisted' | 'restorer'>): boolean =>
+  status === 'restored' && targetExisted === true && !KEEPS_THE_REST.has(restorer);
+
 /**
  * Map a `restore-item` event to a friendly, reconcilable activity row.
  * `preview` is the run's dry-run flag: a preview row never reads RESTORED.
@@ -206,6 +214,7 @@ export function restoreEventToAppEvent(
     configSet: event.configSetId || undefined,
     file: restoreRowDisambiguator(event),
     target: event.target || undefined,
+    ...(replacesFile(event) ? { replaced: true } : {}),
     cause: causeOf(event),
     said: saidOf(event),
     preview,

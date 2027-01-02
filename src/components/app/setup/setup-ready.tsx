@@ -140,7 +140,7 @@ function settingsWithNotes({ settings }: SetupScreen, { actions = [] }: ReadyAns
     const note = [alone.has(appModuleKey(row.id)) && ONLY_SETTINGS, held.includes(row) && row.ticked && 'Waits for the one-time setup', row.note ?? row.partly, waitsForClose(row) && (isUnseen(row) ? asLine(cannotSeeWhether('the app')) : `Close ${row.displayName} first, or they stay as they are`),
       row.ticked && row.needsVersion && !row.needsStart && !row.versionNote && 'Choose a version, or they stay as they are',
       row.versionNote, row.clashes && clashWord(clashing.filter((other) => other !== row))].filter(Boolean).join('. ') || engineWords(row);
-    const notes = [note.replace(/\.$/, ''), row.stays && `A part of them stays in the save. ${row.stays}`].filter(Boolean).join('. ');
+    const notes = [note.replace(/\.$/, ''), row.replaces && 'Has settings here already, which this setup replaces', row.stays && `A part of them stays in the save. ${row.stays}`].filter(Boolean).join('. ');
     return notes || row.why ? { ...row, ...(notes && { note: asLine(notes) }), ...(row.why && { why: asLine(row.why) }) } : row;
   });
 }
@@ -250,6 +250,7 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
   const idle = choices.restores ? settings.filter(({ ticked, note }) => ticked && note) : [];
   const partly = chosen.filter((row) => row.partly);
   const staying = chosen.filter((row) => row.stays);
+  const replaced = chosen.filter((row) => row.replaces);
   const open = choices.restores ? settings.filter(waitsForClose) : [];
   const unseen = open.filter(isUnseen);
   const seen = open.filter((row) => !unseen.includes(row));
@@ -309,6 +310,7 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
       ...(facts.length > MANY ? [`Something to know about ${settingsPhrase(screen.settings.filter((row) => about.has(row)))}.`, `${see} says what.`] : facts.map(([, says]) => says())),
       // Beside something that waits for the person, the day is no news.
       chosen.length > 0 && facts.length === 0 && !lead && savedOn && `From the save of ${savedOn}.`,
+      replaced.length > 0 && `${namesIn(replaced)} ${replaced.length === 1 ? 'has' : 'have'} settings here already. This setup replaces them.`,
       chosen.length > 0 && undo.sentence,
       chosen.length > 0 && undo.rows.length > 0 && `${see} says what.`,
       chosen.length > 0 && leaves,
@@ -335,7 +337,7 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
     const heldNote = held.length > 0 && `${own.rows.length === 1 ? 'It stays' : held.length === 1 ? `${heldFile(held[0]) || 'One of them'} stays` : `${held.length} of them stay`} out, because the settings of an app go to the same place and come first.`;
     const [waits, start] = own.waitFor.length > 0 ? [ownWaitsForStart(own), startOnce(own.waitFor)] : [];
     const isStart = !!waits && !writes && places === 0;
-    const undoNote = [heldNote, isStart ? start : waits && `${waits}. ${start}`, isAlone ? undo.sentence : stays && 'Undo does not bring back everything here.', stays && `${canChoose ? `“${seeOwn(own)}”` : '“See them”'} says what.`, tellsUndo && leaves].filter(Boolean).join(' ');
+    const undoNote = [heldNote, isStart ? start : waits && `${waits}. ${start}`, own.replaces && `${own.rows.length === 1 ? 'It is' : 'Some of them are'} here already. This setup replaces ${own.rows.length === 1 ? 'it' : 'those'}.`, isAlone ? undo.sentence : stays && 'Undo does not bring back everything here.', stays && `${canChoose ? `“${seeOwn(own)}”` : '“See them”'} says what.`, tellsUndo && leaves].filter(Boolean).join(' ');
     hasUndoWords ||= tellsUndo;
     parts.push({
       id: 'own', label: own.rows.length > 0 ? 'Write the files of the setup' : 'Check the places of the setup',
