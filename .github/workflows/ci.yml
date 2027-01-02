@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 env:
-  ENGINE: try/go-readable-7
+  ENGINE: try/go-readable-9
 jobs:
   screens:
     runs-on: ubuntu-24.04
@@ -87,6 +87,10 @@ jobs:
             began=$(date +%s%3N)
             ./endstate extract-settings --from $save.endstate --out "$RUNNER_TEMP/look-$save" --dry-run --json > look.json || cat look.json
             echo "LOOK linux $save ms $(( $(date +%s%3N) - began )) $(jq -c '.data | {programs: (.programs|length), restorable: (.restorable|length), warnings: [.warnings[]?.code]}' look.json)"
+          done
+          for app in Notepad++.Notepad++ VSCodium.VSCodium AutoHotkey.AutoHotkey; do
+            echo '{"version":1,"target":"linux","apps":{"winget:'$app'":{"skip":true}}}' > choices.json
+            echo "SKIP $app $(./endstate extract-settings --from from-windows.endstate --out "$RUNNER_TEMP/look" --choices choices.json --dry-run --json | jq -c '[.error.message, .data.programs[]?.displayName], [.data.restorable[]? | {displayName, leftOut, waitsForProgram}]' | tr '\n' ' ')"
           done
           ./endstate extract-settings --from from-windows.endstate --out "$RUNNER_TEMP/look" --dry-run --json | jq .
           ./endstate apply --manifest from-windows.endstate --dry-run --enable-restore --no-bootstrap --json | jq '.data | {actions, staying, warnings}'
