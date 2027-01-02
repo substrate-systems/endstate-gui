@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { choose, fakeLook } from '@/test/fake-look';
 import type { AdditionRow, ApplyAction } from '@/types';
-import { additionsUndone, additionsView, afterRun, afterSecond, allCame, countAdditions, groupsOf, listsOf, stayedOff, switchAdditions, tickAdditions } from './additions';
+import { additionsUndone, additionsView, afterRun, afterSecond, allCame, countAdditions, groupsOf, listsOf, nameOrCount, needsLine, stayedOff, switchAdditions, tickAdditions } from './additions';
 import { setupScreen } from './setup-look';
 import { additionArgs, runScope, scopeArgs } from './setup-scope';
 
@@ -18,6 +18,23 @@ describe('countAdditions', () => {
     expect(countAdditions([row('npm:example-a'), row('cargo:example-b')])).toBe('2 tools');
     expect(countAdditions([row('vscode:example.one'), row('npm:example-a')])).toBe('2 extensions and tools');
   });
+});
+
+describe('the words for one and for more', () => {
+  const needs = (id: string, app?: string) => ({ ...row(id), needs: app });
+  it('name the one', () => {
+    expect(nameOrCount([row('uv:example-b', { version: '1.2.0' })])).toBe('example-b 1.2.0');
+    expect(nameOrCount([row('uv:example-b'), row('npm:example-a')])).toBe('2 tools');
+  });
+
+  it.each([
+    [[], undefined],
+    [[needs('vscode:example.one', 'Example Editor')], 'example.one needs Example Editor'],
+    [[needs('vscode:example.one', 'Example Editor'), needs('vscode:example.two', 'Example Editor')], '2 extensions need Example Editor'],
+    [[needs('vscode:example.one', 'Example Editor'), needs('npm:example-a', 'Node.js')], '2 extensions and tools need Example Editor and Node.js'],
+    [[needs('vscode:example.one', 'Example Editor'), needs('npm:example-a', 'an app')], '2 extensions and tools need an app that this setup does not install'],
+    [[needs('vscode:example.one', 'Example Editor'), needs('npm:example-a', 'Node.js'), needs('uv:example-b', 'uv')], '3 extensions and tools need apps that this setup does not install'],
+  ])('name the app that is left out (%#)', (rows, says) => expect(needsLine(rows)).toBe(says));
 });
 
 describe('additionsView', () => {

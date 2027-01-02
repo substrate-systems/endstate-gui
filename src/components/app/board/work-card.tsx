@@ -6,7 +6,7 @@ import { WorkRing } from './work-ring';
 interface WorkCardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   /** The icon of the app at work, 44 wide. Absent when the work is about no app. */
   picture?: ReactNode;
-  name?: string;
+  name?: ReactNode;
   /** What happens to it now. */
   says: ReactNode;
   /** Another value of it brings the words in anew. */

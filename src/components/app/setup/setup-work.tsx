@@ -120,6 +120,8 @@ interface Run {
   order?: readonly string[];
   /** What happens when no app is at work, for example "Getting ready". */
   now?: string;
+  /** The extension or tool at work, in the one line that it gets. */
+  nowName?: string;
   /** What the engine waits for. The app at work waits too, and its line says so. */
   waits?: string | null;
   /** The engine is still at the apps, so between two of them the last one stands there. */
@@ -130,7 +132,7 @@ interface Run {
 }
 
 /** How far a run is. Every number and state is what the engine said, and nothing is guessed. */
-export function runWork({ title, sub, rows, others = [], order, now, waits, atApps, steps, children }: Run): BoardWork {
+export function runWork({ title, sub, rows, others = [], order, now, nowName, waits, atApps, steps, children }: Run): BoardWork {
   const ended = atApps ? rows.filter((row) => isFinished(row) && row.at !== undefined && row.word) : [];
   const busy = rows.find(({ state }) => state === 'busy');
   const items = new Map([...rows.map(runItem), ...others].map((item) => [item.key, item]));
@@ -141,7 +143,7 @@ export function runWork({ title, sub, rows, others = [], order, now, waits, atAp
     steps,
     below: (
       <>
-        <NowCard busy={busy && waits ? { ...busy, word: waits, since: undefined } : busy} last={ended.sort((a, b) => b.at! - a.at!)[0]} text={now} />
+        <NowCard busy={busy && waits ? { ...busy, word: waits, since: undefined } : busy} last={ended.sort((a, b) => b.at! - a.at!)[0]} name={nowName && <span className="block truncate" title={nowName}>{nowName}</span>} text={now} />
         {children}
       </>
     ),

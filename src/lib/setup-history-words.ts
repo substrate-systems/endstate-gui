@@ -62,7 +62,7 @@ export function setupStays(setup: SetupDone, back: TakesBack, onWindows: boolean
 }
 
 /** What the setup did, one line for each app. `gone` is the part of the note that an undo took back. */
-export function setupSteps({ apps = [], additions = [], settingsOf, undone, undoneAs, undoneLeft = [] }: SetupDone): Array<{ name: string; ref?: string; source?: string; note: string; gone?: string }> {
+export function setupSteps({ apps = [], additions = [], settingsOf, undone, undoneAs, undoneLeft = [] }: SetupDone): Array<{ name: string; ref?: string; source?: string; note: string; gone?: string; /** An extension or a tool has no icon. */ isAddition?: true }> {
   // After an undo that left something, this file does not say of which app.
   const back = undoneAs ? undefined : undone;
   // A name that is no app of this setup is a file, and nobody knows whose.
@@ -82,7 +82,7 @@ export function setupSteps({ apps = [], additions = [], settingsOf, undone, undo
     }),
     ...additions.map((row) => {
       const note = `Installed ${isExtension(row) ? 'in' : 'with'} ${programOf(row)}`;
-      return { name: plainName(row.name), note, gone: back && back !== 'settings' ? note : undefined };
+      return { name: plainName(row.name), isAddition: true as const, note, gone: back && back !== 'settings' ? note : undefined };
     }),
     ...settingsOf.filter((name) => !names.has(name) && !names.has(briefName(name))).map((name) => ({ name, note: 'Settings put in place', gone: back && back !== 'apps' && settingsBack(name) ? 'Settings put in place' : undefined })),
   ].sort((a, b) => a.name.localeCompare(b.name));

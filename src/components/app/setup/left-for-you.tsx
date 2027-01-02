@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Puzzle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { AdditionRow } from '@/types';
-import { countAdditions, type AdditionGroup } from '@/lib/additions';
+import { nameOrCount, type AdditionGroup } from '@/lib/additions';
 import { quotedName } from '@/lib/setup-text';
 import { iconOf } from '@/lib/known-apps';
 import { LeftForYou as Rows, LeftRows, MoreForYou, type LeftThing } from '../board/left-for-you';
@@ -68,7 +68,7 @@ export function leftRows(rows: readonly SetupRow[], settings: readonly SettingsR
     ...settings.map(({ module, name, app, says, warns, press, isFact }): LeftRow => ({
       key: settingsKey(module), name, row: app, says, warns, isFact, press: press ? { label: press, what: { modules: [module] } } : undefined,
     })),
-    ...additions.map(({ key, rows: some, says, warns }): LeftRow => ({ key: `additions ${key}`, name: countAdditions(some), says, warns: !!warns, additions: some })),
+    ...additions.map(({ key, rows: some, says, warns }): LeftRow => ({ key: `additions ${key}`, name: nameOrCount(some), says, warns: !!warns, additions: some })),
   ];
 }
 
@@ -100,7 +100,7 @@ function thingOf(left: LeftRow, { tries, blocked, onTryAgain, onOpen, whole }: P
     picture: <Picture item={{ ...(row ? boardItem(row) : left.additions ? { name, glyph: Puzzle } : { name, icon: iconOf({ name }) }), look: busy === undefined || tries.isDone ? 'plain' : 'busy' }} size={36} />,
     below: left.command && !isBrief && <CommandToCopy command={left.command} />,
     act: <>
-      {left.additions && <SeeThem about={`${name}. ${left.says}`} title="Extensions and tools"><AdditionNames rows={left.additions} /></SeeThem>}
+      {left.additions && <SeeThem about={`${name}. ${left.says}`} title="Extensions and tools" isOne={left.additions.length === 1}><AdditionNames rows={left.additions} /></SeeThem>}
       {row && !left.isFact && (isBrief || !press || !onTryAgain) && <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-foreground/75" aria-haspopup="dialog" aria-label={`Open ${quotedName(name)}`} data-left={row.key} onClick={() => onOpen(row.key)}>Open</Button>}
       {press && onTryAgain && <WorkingButton working={busy !== undefined} done={tries.isDone} disabled={blocked} aria-label={`${press.label}: ${name}`} onClick={() => onTryAgain(press.what)}>{press.label}</WorkingButton>}
     </>,

@@ -31,7 +31,7 @@ export interface SetupPartInfo {
   /** Only a list to open, so it stands with the small buttons below. */
   isLow?: boolean;
   /** `see`: the button for it, when the part has a box. It stands with the small buttons below then. */
-  details?: { title: string; content: ReactNode; see?: string };
+  details?: { title: string; content: ReactNode; see?: string; /** The list has one thing, so the button does not say “them”. */ isOne?: boolean };
 }
 
 /**
@@ -52,17 +52,19 @@ interface SeeThemProps {
   label?: string;
   /** What a screen reader hears before `about`. The words of the button are a part of it. */
   spoken?: string;
+  /** The list has one thing. */
+  isOne?: boolean;
   children: ReactNode;
 }
 
-interface ListButtonProps extends Pick<SeeThemProps, 'about' | 'label' | 'spoken'> {
+interface ListButtonProps extends Pick<SeeThemProps, 'about' | 'label' | 'spoken' | 'isOne'> {
   hold: Ref<HTMLButtonElement>;
   onOpen: () => void;
 }
 
-function ListButton({ about, label, spoken = 'See them', hold, onOpen }: ListButtonProps) {
+function ListButton({ about, label, isOne, spoken = isOne ? 'See it' : 'See them', hold, onOpen }: ListButtonProps) {
   const press = { ref: hold, 'aria-haspopup': 'dialog' as const, 'aria-label': `${spoken}: ${about}`, onClick: onOpen };
-  return label ? <LowButton {...press}>{label}</LowButton> : <Button {...press} variant="ghost" size="sm" className="h-8 shrink-0 text-foreground/75">See them</Button>;
+  return label ? <LowButton {...press}>{label}</LowButton> : <Button {...press} variant="ghost" size="sm" className="h-8 shrink-0 text-foreground/75">{isOne ? 'See it' : 'See them'}</Button>;
 }
 
 interface ListDialogProps extends Pick<SeeThemProps, 'about' | 'title' | 'children'> {
@@ -93,12 +95,12 @@ function ListDialog({ open, onOpenChange, button, about, title, children }: List
 }
 
 /** A button that opens a list in a dialog, for what would take the room of the apps. */
-export function SeeThem({ about, title, label, spoken, children }: SeeThemProps) {
+export function SeeThem({ about, title, label, spoken, isOne, children }: SeeThemProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <ListButton about={about} label={label} spoken={spoken} hold={button} onOpen={() => setOpen(true)} />
+      <ListButton about={about} label={label} spoken={spoken} isOne={isOne} hold={button} onOpen={() => setOpen(true)} />
       <ListDialog open={open} onOpenChange={setOpen} button={() => button.current} about={about} title={title}>{children}</ListDialog>
     </>
   );
@@ -140,7 +142,7 @@ export function PartLists({ parts, children }: { parts: readonly SetupPartInfo[]
 /** The button for the list of a part. `PartLists` around it has the list. */
 function PartButton({ part, label, spoken }: { part: SetupPartInfo } & Pick<SeeThemProps, 'label' | 'spoken'>) {
   const lists = useContext(OpenList);
-  return <ListButton about={part.text} label={label} spoken={spoken} hold={(button) => lists?.hold(part.id, button)} onOpen={() => lists?.open(part.id)} />;
+  return <ListButton about={part.text} label={label} spoken={spoken} isOne={part.details?.isOne} hold={(button) => lists?.hold(part.id, button)} onOpen={() => lists?.open(part.id)} />;
 }
 
 /** A line with more characters gets the width of the page, and shorter ones stand beside each other. */

@@ -101,7 +101,18 @@ export function additionsView(rows: readonly AdditionRow[], choices: AdditionCho
   // With no tick left, the switch has nothing to turn on.
   const on = !choices?.off && ticked.length > 0;
   const canSwitch = offered.some((row) => row.ticked || !asksShop(row));
-  return { offered, chosen: on ? ticked : [], on, canSwitch, rest: groupsOf(rows.filter((row) => !canInstall(row))), needs: rows.filter((row) => canInstall(row) && !!row.afterApp && !comes(row.afterApp)).map((row) => ({ ...row, needs: nameOf(row.afterApp!) || 'an app' })), present: rows.filter(({ status }) => status === 'present') };
+  return { offered, chosen: on ? ticked : [], on, canSwitch, rest: groupsOf(rows.filter((row) => !canInstall(row))), needs: rows.filter((row) => canInstall(row) && !!row.afterApp && !comes(row.afterApp)).map((row) => ({ ...row, needs: nameOf(row.afterApp!) || NO_NAME })), present: rows.filter(({ status }) => status === 'present') };
+}
+
+/** What stands for an app that no list has a name for. */
+const NO_NAME = 'an app';
+
+/** What could come with its app, in one line. Past two apps the list behind it has their names. */
+export function needsLine(rows: readonly ToldAddition[]): string | undefined {
+  if (rows.length === 0) return undefined;
+  const apps = [...new Set(rows.map(({ needs }) => needs ?? NO_NAME))];
+  const what = apps.length > 2 ? 'apps that this setup does not install' : apps.includes(NO_NAME) ? 'an app that this setup does not install' : joinPhrases(apps);
+  return `${nameOrCount(rows)} ${rows.length === 1 ? 'needs' : 'need'} ${what}`;
 }
 
 /** The switch for all of them. Turned on with no tick left, it sets every tick of the start again. */
@@ -267,6 +278,9 @@ export function listsOf<Row extends Named>(rows: readonly Row[]): AdditionList<R
 
 /** Its name and version, as a person reads them. */
 export const additionName = ({ name, version }: Pick<SavedAddition, 'name' | 'version'>): string => [plainName(name), plainName(version)].filter(Boolean).join(' ');
+
+/** One by its name, and more by their number. */
+export const nameOrCount = (rows: ReadonlyArray<Pick<SavedAddition, 'kind' | 'name' | 'version'>>): string => (rows.length === 1 ? additionName(rows[0]) : countAdditions(rows));
 
 /** Where it went, when that is not the usual place. Only then the engine has something to say of one that came. */
 export const placeNote = (row: AdditionRow): string | undefined => {

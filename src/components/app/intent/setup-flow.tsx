@@ -1080,9 +1080,10 @@ export function SetupFlow({
             order: trayOrder(rows).map(({ key }) => key),
             waits: waitsFor,
             atApps: !waitsFor && (lastEvent?.kind ?? 'app') === 'app',
+            nowName: !waitsFor && lastEvent?.kind === 'addition' ? lastEvent.name : undefined,
             // The one-time setup has no progress events. The first app ends it.
             now: waitsFor ? waitsFor : setupAnswer === 'consent' && !lastEvent ? 'Running the one-time setup. This can take several minutes.'
-              : lastEvent?.kind === 'addition' ? `Extensions and tools: ${lastEvent.name}`
+              : lastEvent?.kind === 'addition' ? 'Extensions and tools'
               : lastEvent && lastEvent.kind === 'restore' ? `Settings: ${lastEvent.name}`
                 // The line at the top counts the apps, so the counts of the app do not stand beside it.
                 : setupProgress?.message || 'Getting ready',

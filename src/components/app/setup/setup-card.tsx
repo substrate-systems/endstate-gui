@@ -12,7 +12,7 @@ import { optionTitle, SetupOptions } from './setup-option';
 import { WithCommands } from './with-commands';
 
 /** Something of an app that the person can leave out while the app comes. */
-export interface CardSwitch { label: string; on: boolean; onChange: (on: boolean) => void }
+export interface CardSwitch { label: string; /** The fact of the card that it says too. */ says?: string; on: boolean; onChange: (on: boolean) => void }
 
 interface SetupCardProps {
   row: SetupRow;
@@ -33,10 +33,11 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, onCheckAgai
   const item = boardItem(row);
   // The lists have the name of the package. A person asks where the app comes from.
   const sources = row.lines.filter(({ label }) => label === 'Source');
+  const switches = row.ticked === false ? [] : bring;
   const facts: SetupLine[] = [
     ...(row.settings ? [{ label: 'Settings', text: row.settings }] : []),
     ...(sources.length > 0 ? sources : row.source ? [{ label: 'Source', text: row.source }] : []).map((line) => ({ ...line, label: 'Comes from' })),
-    ...row.lines.filter(({ label }) => label !== 'Source' && label !== 'Package'),
+    ...row.lines.filter(({ label }) => label !== 'Source' && label !== 'Package' && !switches.some(({ says }) => says === label)),
   ];
   const chosen = row.choice?.options.find(({ id }) => id === row.choice?.chosen);
   // The chosen option already shows its facts and note lower in this card.
@@ -84,7 +85,7 @@ export function SetupCard({ row, busy, onTick, onChoose, onOpenLink, onCheckAgai
           <Switch checked={row.ticked} aria-disabled={busy || undefined} onCheckedChange={(on) => onTick(row, on)} className="aria-disabled:opacity-50 data-[state=checked]:bg-tone-solid" />
         </label>
       )}
-      {row.ticked !== false && bring.map(({ label, on, onChange }) => (
+      {switches.map(({ label, on, onChange }) => (
         <label key={label} className="mt-3 flex cursor-pointer items-center justify-between gap-4 text-[15px] font-medium">
           {label}
           <Switch checked={on} aria-disabled={busy || undefined} onCheckedChange={(next) => { if (!busy) onChange(next); }} className="aria-disabled:opacity-50 data-[state=checked]:bg-tone-solid" />

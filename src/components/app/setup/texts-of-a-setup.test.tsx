@@ -105,6 +105,19 @@ describe('the page of an app', () => {
     expect(onOpenLink).toHaveBeenCalledExactlyOnceWith(opened);
   });
 
+  it('has the number of its extensions, unless the switch for them says it', () => {
+    const row = { ...rowWith(''), lines: [{ label: 'Extensions', text: '4 in this save' }] };
+    const bring = [{ label: 'Install its 4 extensions', says: 'Extensions', on: true, onChange: vi.fn() }];
+    const { rerender } = render(<SetupCard row={row} anchor={() => null} onClose={() => {}} />);
+    expect(screen.getByText('4 in this save')).toBeVisible();
+    rerender(<SetupCard row={row} bring={bring} anchor={() => null} onClose={() => {}} />);
+    expect(screen.queryByText('4 in this save')).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Install its 4 extensions' })).toBeChecked();
+    // Without the app there is no switch, so the number stands again.
+    rerender(<SetupCard row={{ ...row, ticked: false }} bring={bring} anchor={() => null} onClose={() => {}} />);
+    expect(screen.getByText('4 in this save')).toBeVisible();
+  });
+
   it.each(['http://scan.example', 'file:///C:/scan.exe', 'scan.example', 'https://', ''])('has no button for %j', (launch) => {
     expect(rowWith(launch).link).toBeUndefined();
   });

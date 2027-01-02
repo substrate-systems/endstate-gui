@@ -431,7 +431,7 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
     const extensions = screen.additions.offered.filter(({ id }) => rows.some((other) => other.key === row.key && other.extensions?.includes(id)));
     return [
       ...(theirs.length === 0 ? [] : [{ label: 'Bring its settings', on: theirs.some(({ ticked }) => ticked), onChange: (on: boolean) => props.onTickSettings(theirs, on ? theirs.map(({ id }) => id) : []) }]),
-      ...(extensions.length === 0 ? [] : [{ label: `Install its ${countAdditions(extensions)}`, on: screen.additions.on && extensions.some(({ ticked }) => ticked), onChange: (on: boolean) => props.onTickAdditions(extensions.map(({ id }) => id), on) }]),
+      ...(extensions.length === 0 ? [] : [{ label: `Install its ${countAdditions(extensions)}`, says: 'Extensions', on: screen.additions.on && extensions.some(({ ticked }) => ticked), onChange: (on: boolean) => props.onTickAdditions(extensions.map(({ id }) => id), on) }]),
     ];
   };
   const canCheck = canAnswerMore || rows.some(({ checksAgain }) => checksAgain);

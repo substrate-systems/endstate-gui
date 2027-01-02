@@ -29,7 +29,7 @@ The set-up page SHALL offer everything with the status `can_install` in one line
 
 - **WHEN** the person leaves out an editor that is not on this computer
 - **THEN** its extensions are not in the run, and the count on the page is without them
-- **AND** the list names them and says that they need that app
+- **AND** the line names that app, and the list says that they need it
 
 #### Scenario: Only extensions are new
 
@@ -82,7 +82,7 @@ A tool with the reason `shop_not_asked` SHALL have no tick at first. The list SH
 
 ### Requirement: An editor has its extensions on its card
 
-The card of an editor SHALL say how many extensions the save has for it, and SHALL have a switch for those that can be installed.
+The card of an editor SHALL say how many extensions the save has for it, and SHALL have a switch for those that can be installed. While the switch is there, it SHALL stand in the place of the number.
 
 #### Scenario: Leaving out the extensions of one editor
 
@@ -91,7 +91,7 @@ The card of an editor SHALL say how many extensions the save has for it, and SHA
 
 ### Requirement: Extensions and tools are no apps
 
-The progress of a run SHALL name the extension or tool that it installs, and no count of apps SHALL have it.
+The progress of a run SHALL name the extension or tool that it installs, and no count of apps SHALL have it. It SHALL have no icon among the apps of a run or of the history.
 
 #### Scenario: A tool is installed
 
@@ -101,7 +101,7 @@ The progress of a run SHALL name the extension or tool that it installs, and no 
 
 ### Requirement: The result says what came and what is left
 
-The result SHALL say how many extensions and tools came, with their names behind a button. The rest SHALL stand under “Left for you”, with one row for each reason and the names behind a button. A row about an app that is not there SHALL name the app. An addition that the person left out SHALL have no row. The app SHALL show a command of the engine as text and never run it.
+The result SHALL say how many extensions and tools came, with their names behind a button. The rest SHALL stand under “Left for you”, with one row for each reason and the names behind a button. A row about one addition SHALL have its name as the title. A row about an app that is not there SHALL name the app. An addition that the person left out SHALL have no row. The app SHALL show a command of the engine as text and never run it.
 
 #### Scenario: Several tools for one reason
 
@@ -125,7 +125,7 @@ An addition that the person left out, or whose app stayed out, SHALL have its na
 #### Scenario: A tool without a tick
 
 - **WHEN** the run ends, and the person had not taken a tool
-- **THEN** the result says that one tool stayed off, and its button opens the name
+- **THEN** the result says its name and that it stayed off, and its button opens the reason
 
 #### Scenario: A second try of an app
 

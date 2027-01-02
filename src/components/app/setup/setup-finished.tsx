@@ -3,7 +3,7 @@ import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { CommandWarning, ConfigResolution, EndstateEnvelope, EndstateVerifyData, RestoreEntryRow, StayingItem } from '@/types';
-import { cameIn, countAdditions, groupsOf, stayedOff as groupsOff } from '@/lib/additions';
+import { cameIn, groupsOf, nameOrCount, stayedOff as groupsOff } from '@/lib/additions';
 import { type AppEvent, isUnknownApplyOutcome } from '@/lib/apply-utils';
 import { isAppEvent } from '@/lib/app-event-kind';
 import { readBackendSetup, withoutBackendSetup, type BackendSetupState } from '@/lib/backend-setup';
@@ -172,12 +172,13 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   }
   const came = cameIn(result.additions);
   if (came.length > 0) {
-    counted.push({ id: 'additions', label: 'Extensions and tools', text: `${countAdditions(came)} installed`, details: { title: 'Extensions and tools', content: <AdditionNames rows={came} /> } });
+    counted.push({ id: 'additions', label: 'Extensions and tools', text: `${nameOrCount(came)} installed`, details: { title: 'Extensions and tools', isOne: came.length === 1, content: <AdditionNames rows={came} /> } });
   }
   const off = dryRun ? [] : groupsOff(result.additions ?? []);
   if (off.length > 0) {
-    const text = `${countAdditions(off.flatMap(({ rows }) => rows))} stayed off`;
-    facts.push({ id: 'additions-off', label: text, text, isLow: true, details: { title: 'Extensions and tools', content: <LeftGroups groups={off} /> } });
+    const rows = off.flatMap((group) => group.rows);
+    const text = `${nameOrCount(rows)} stayed off`;
+    facts.push({ id: 'additions-off', label: text, text, isLow: true, details: { title: 'Extensions and tools', isOne: rows.length === 1, content: <LeftGroups groups={off} /> } });
   }
   for (const event of appEvents.filter(({ kind }) => kind === 'home-manager')) {
     const text = event.name ?? 'Home Manager configuration';

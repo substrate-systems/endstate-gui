@@ -1,5 +1,5 @@
 import { ConfigModuleSelector } from '../overview/components/config-module-selector';
-import { additionId, additionName, asksShop, countAdditions, listsOf, placeNote, programOf, stayedOff, type AdditionGroup, type AdditionList, type AdditionsView, type OfferedAddition } from '@/lib/additions';
+import { additionId, additionName, asksShop, countAdditions, listsOf, nameOrCount, needsLine, placeNote, programOf, stayedOff, type AdditionGroup, type AdditionList, type AdditionsView, type OfferedAddition } from '@/lib/additions';
 import { plainName } from '@/lib/setup-text';
 import type { AdditionRow } from '@/types';
 import { CommandToCopy } from './command-to-copy';
@@ -85,12 +85,12 @@ export function additionsPart({ view, onSwitch, ...list }: AdditionsListProps & 
   const { offered, chosen, on, canSwitch, rest, needs } = view;
   const left = rest.flatMap(({ rows }) => rows);
   const isLeft = `${left.length === 1 ? 'is' : 'are'} left for you`;
-  const needsApp = needs.length > 0 && `${countAdditions(needs)} ${needs.length === 1 ? 'needs' : 'need'} an app that this setup does not install`;
+  const needsApp = needsLine(needs);
   if (offered.length === 0) {
-    const [text, note] = [left.length > 0 && `${countAdditions(left)} ${isLeft}`, needsApp].filter(Boolean) as string[];
+    const [text, note] = [left.length > 0 && `${nameOrCount(left)} ${isLeft}`, needsApp].filter(Boolean) as string[];
     return !text ? null : {
       id: 'additions', label: 'Extensions and tools', text, note,
-      details: { title: 'Extensions and tools', content: <AdditionsList view={view} {...list} /> },
+      details: { title: 'Extensions and tools', isOne: left.length + needs.length === 1, content: <AdditionsList view={view} {...list} /> },
     };
   }
   const open = offered.filter((row) => asksShop(row) && !row.ticked);
@@ -99,16 +99,16 @@ export function additionsPart({ view, onSwitch, ...list }: AdditionsListProps & 
   const more = left.length > 0 && `${left.length} more ${isLeft}`;
   // The switch speaks of what it turns on, and that is never a tool that the person did not take.
   const ticked = offered.filter((row) => row.ticked);
-  const text = canSwitch ? `Install ${countAdditions(ticked.length > 0 ? ticked : offered.filter((row) => !asksShop(row)))}` : `${countAdditions(open)} ${staysOff}`;
+  const text = canSwitch ? `Install ${countAdditions(ticked.length > 0 ? ticked : offered.filter((row) => !asksShop(row)))}` : `${nameOrCount(open)} ${staysOff}`;
   return {
     id: 'additions', label: canSwitch ? text : 'Extensions and tools', text,
     ...(canSwitch ? { on, onChange: onSwitch } : {}),
     note: [
       on && out > 0 && `${out} ${out === 1 ? 'is' : 'are'} left out`,
-      canSwitch && open.length > 0 && `${countAdditions(open)} ${staysOff}`,
+      canSwitch && open.length > 0 && `${nameOrCount(open)} ${staysOff}`,
       (!on || out === 0) && open.length === 0 && more,
       needsApp,
     ].filter(Boolean).join('. ') || undefined,
-    details: { title: 'Extensions and tools', see: `See the ${wordFor([...offered, ...left, ...needs])}`, content: <AdditionsList view={view} {...list} /> },
+    details: { title: 'Extensions and tools', isOne: offered.length + left.length + needs.length === 1, see: `See the ${wordFor([...offered, ...left, ...needs])}`, content: <AdditionsList view={view} {...list} /> },
   };
 }

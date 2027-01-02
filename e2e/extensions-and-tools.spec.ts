@@ -82,7 +82,7 @@ test('extensions and tools are in the save, come with the setup once the person 
   await expect(left).toContainText('The public shop does not have it in the saved version');
   await expect(left).toContainText('can’t tell that it came from the public shop');
   await expect(left).not.toContainText('example-grep');
-  await page.getByRole('button', { name: /1 tool stayed off/ }).click();
+  await page.getByRole('button', { name: /example-grep.* stayed off/ }).click();
   await expect(page.getByRole('dialog')).toContainText('example-grep');
   await page.keyboard.press('Escape');
 

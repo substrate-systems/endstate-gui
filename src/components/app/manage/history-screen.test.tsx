@@ -246,6 +246,17 @@ describe('the setups in the history', () => {
     expect(around.onUndo).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-2' }));
   });
 
+  it('history: has an icon for each app, and none for an extension or a tool', async () => {
+    const additions = [{ kind: 'npm', name: 'example-lint' }, { kind: 'vscode', name: 'example.reader' }];
+    open('history', ran([setup({ additions, settingsOf: ['Cedar Notes'] }), setup({ id: 'folder-1', runId: 'run-1', name: 'tools', at: '2001-01-01T09:00:00Z', installed: 0, apps: [], settingsOf: [], restored: false, additions })]));
+    await heading(2, 'Set up from desk');
+    expect(steps().map(([name]) => name)).toEqual(['Cedar Notes', 'example-lint', 'example.reader', 'Maple Chat']);
+    expect(screen.getByTestId('history-apps').children).toHaveLength(2);
+    await userEvent.click(entries()[entries().length - 1]);
+    expect(steps().map(([name]) => name)).toEqual(['example-lint', 'example.reader']);
+    expect(screen.queryByTestId('history-apps')).toBeNull();
+  });
+
   it('history: opens the setup with the undo, and not a later try that changed nothing', async () => {
     const around = ran([setup({ id: 'folder-3', runId: 'run-3', installed: 0, apps: [], restored: false, settingsOf: [] }), setup(), older]);
     open('first', around);

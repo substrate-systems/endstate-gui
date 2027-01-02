@@ -1346,7 +1346,7 @@ a count of one kind says “extensions” or “tools”. They are never counted
 
 | Where | What it says |
 |-------|--------------|
-| The card of an editor | “Extensions: 3 in this save” |
+| The card of an editor | “Extensions: 3 in this save”, unless a switch on the card says it |
 | The receipt | “12 apps, 9 with settings and 24 extensions and tools” |
 | The line on the set-up page | “Install 24 extensions and tools”, with a switch. Below it “2 are left out”, “5 tools stay off until you choose them” or “3 more are left for you” |
 | The line when only tools can come, and none has a tick | “5 tools stay off until you choose them”, without a switch |
@@ -1354,16 +1354,17 @@ a count of one kind says “extensions” or “tools”. They are never counted
 | The top of the list | “They come from their makers, not from Endstate, and can do whatever you can do on this computer. Each comes in its newest version.” |
 | The tools of npm, pipx and uv in the list (`shop_not_asked`) | A group of their own with no tick at first, and “Tick all” for all of them. Beside it “Their names go to the public shop (npm or PyPI), and one of them can be private.” |
 | The card of an editor on the set-up page | “Install its 3 extensions”, with a switch |
-| The run | “Extensions and tools: {name}” |
-| The result | “24 extensions and tools installed” |
+| The run | “{name}” in one line, cut with “…” when it is long, and below it “Extensions and tools” |
+| The result | “24 extensions and tools installed”. One has its name, as everywhere outside a switch or a button that installs: “example-lint 1.2.0 installed” |
 | What stayed off, in the result | “5 tools stayed off”, which opens the names: “You did not choose them. To install them, set up again and choose them.” |
+| The set-up page, for those whose app is left out | “4 extensions need Visual Studio Code” |
 | One whose app is not in the setup | “They need Node.js, and this setup does not install that.” |
 | An editor that the look before the run did not find | “Endstate did not find Visual Studio Code before this setup. Once it is here, set up again and they come too.” |
 | The undo | “2 tools. Added by this setup. They leave: {names}”, and then “Removed: {names}”. One that stays has its reason |
-| The history | One line for each: “{name}”, “Installed with npm” or “Installed in Visual Studio Code” |
+| The history | One line for each: “{name}”, “Installed with npm” or “Installed in Visual Studio Code”. Only apps have an icon there |
 | Windows, which has no undo of a run | “The extensions and tools stay too” |
 
-“Left for you” has one row for each reason, and the names stand behind “See them”:
+“Left for you” has one row for each reason, and the names stand behind “See them”. A row about one has its name as the title, and “See it”:
 
 | Reason | What the row says |
 |--------|-------------------|
