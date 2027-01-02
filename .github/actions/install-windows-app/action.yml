@@ -1,0 +1,31 @@
+name: Install the Windows app
+description: >
+  Installs the NSIS package from `packages` and gets the WebDriver server that fits the WebView2 of this computer. The
+  path of the app is then in the variable APP, and the server is driver/msedgedriver.exe.
+
+runs:
+  using: composite
+  steps:
+    # The driver has to be of the same version as the WebView2 that draws the window, and Microsoft publishes one for each.
+    - name: Install the app and the WebDriver server
+      shell: pwsh
+      run: |
+        $installer = @(Get-ChildItem packages -Filter '*.exe')[0].FullName
+        $setup = Start-Process $installer -ArgumentList '/S' -Wait -PassThru
+        if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)." }
+        $app = Join-Path $env:LOCALAPPDATA 'Endstate\endstate-gui.exe'
+        if (-not (Test-Path $app)) { throw "The installer put no app at $app." }
+        $version = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+        Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile driver.zip
+        Expand-Archive driver.zip -DestinationPath driver
+        $signature = Get-AuthenticodeSignature driver/msedgedriver.exe
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') {
+          throw "msedgedriver has no valid signature of Microsoft: $($signature.Status), $($signature.SignerCertificate.Subject)"
+        }
+        # The driver asks for its port in an environment variable. WebView2 ignores that one when the app runs with the
+        # rights of an administrator, as everything does here, but it follows the policy of the computer.
+        # https://learn.microsoft.com/microsoft-edge/webview2/concepts/security
+        $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+        New-Item -Force $policy | Out-Null
+        New-ItemProperty -Force $policy -Name 'endstate-gui.exe' -Value '--remote-debugging-port=0' | Out-Null
+        "APP=$app" >> $env:GITHUB_ENV

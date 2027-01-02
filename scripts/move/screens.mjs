@@ -82,14 +82,26 @@ export async function lookedAgain(session, after = async () => {}) {
   }, { timeoutMs: 20 * MINUTE, intervalMs: 1000, stopOn: (error) => error.final });
 }
 
-// The page for Set up: the save that the person just opened, or the card with this id. Returns the id of the card, because
-// the app marks a save as just opened only until the person looks into it.
-export async function openSave(session, card = null) {
+// The save that the person just opened on the page for Set up, or the card with this id: its id and its button.
+export async function cardOf(session, card = null) {
   const findCard = 'const card = all("li[data-testid]").find((one) => (arguments[0] ? one.dataset.testid === arguments[0] : one.dataset.new));';
   const id = await waitUntil('the save on the page "Set up from what?"', () => session.read(`${HELPERS} ${findCard} return card?.dataset.testid;`, card), { timeoutMs: 5 * MINUTE });
   const button = await waitUntil('the button of the save', () => session.findBy(`${HELPERS} ${findCard} return (card && all('button', card).find(free)) ?? null;`, id));
+  return { id, button };
+}
+
+// Opens it. Returns the id of the card, because the app marks a save as just opened only until the person looks into it.
+export async function openSave(session, card = null) {
+  const { id, button } = await cardOf(session, card);
   await lookedAgain(session, () => session.click(button));
   return id;
+}
+
+// Types into the field with this label.
+export async function typeInto(session, label, text) {
+  const field = await waitUntil(`the field ${label}`, () => session.findBy(`${HELPERS}
+    return all('label').filter((one) => flat(one.innerText) === arguments[0]).map((one) => document.getElementById(one.htmlFor)).find((one) => one && visible(one)) ?? null;`, label));
+  await session.type(field, text);
 }
 
 // The button that installs, or null when there is nothing to do.

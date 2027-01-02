@@ -19,7 +19,7 @@
     "test:unit": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:contract": "node tests/contract.test.js",
-    "test:ci-policy": "node --test scripts/action-references.test.mjs scripts/ci-bundle-policy.test.mjs scripts/release-workflow.test.mjs scripts/sign-installers.test.mjs scripts/verify-release-assets.test.mjs scripts/host-commands.test.mjs scripts/move/checks.test.mjs scripts/move/screens.test.mjs",
+    "test:ci-policy": "node --test scripts/action-references.test.mjs scripts/ci-bundle-policy.test.mjs scripts/release-workflow.test.mjs scripts/sign-installers.test.mjs scripts/verify-release-assets.test.mjs scripts/host-commands.test.mjs scripts/move/checks.test.mjs scripts/move/screens.test.mjs scripts/move/readable-saves.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:fast": "playwright test --workers=50% --fully-parallel",
     "test:e2e:ci": "playwright test --workers=1",
