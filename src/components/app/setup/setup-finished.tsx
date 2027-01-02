@@ -13,6 +13,7 @@ import { homeManagerOutcome } from '@/lib/home-manager-item';
 import { allEntries, entriesOf } from '@/lib/join-apps';
 import { countRestoreOutcomes } from '@/lib/restore-activity';
 import { claimedApps, claimedPhrase, countOfEntries, entryText } from '@/lib/restore-entries';
+import type { StaysFacts } from '@/lib/settings-folder';
 import { NOT_IN_ANY_SAVE } from '@/lib/save-known';
 import { NOT_IN_THE_SAVE, SAVE_AGAIN, unreadInSave } from '@/lib/save-unread';
 import { STAYS_SAVED } from '@/lib/saved-versions';
@@ -29,6 +30,7 @@ import type { AppRow } from './app-rows';
 import { cameBack, cameBackText, hasPlainEnd, sameTogether } from './came-back';
 import { isLost, isToldAsLoss, lostSettings, MANY, OWN_FILES, settingsNews, stayedAfter, type NewsLine, type StayedOut, type VersionNews } from './run-rows';
 import { countRows, LEFT } from './rows';
+import { NewsList } from './news-list';
 import { useSetupCheck } from './setup-check';
 import { AdditionNames, LeftGroups } from './setup-additions';
 import { LowParts, noteButton, PartLists, SetupParts, type SetupPartInfo } from './setup-part';
@@ -38,6 +40,7 @@ import type { TryAgain, TryState } from './left-for-you';
 import { lookFirst, needsALook } from './look-first';
 import { SetupResult } from './setup-result';
 import { SetupSteps } from './setup-steps';
+import { staysPart, type SettingsFolder } from './setup-stays';
 import { wayBack, type Undoes } from './way-back';
 
 /** The outcomes of a one-time setup after which the same consent can simply be given again. */
@@ -75,16 +78,7 @@ function verdictOf(rows: AppRow[], result: ApplyResult, ranModules: readonly str
   return { heading: installed + restart + flawed + failed + noyes + unclear === 0 && stopped ? 'The setup did not finish' : undefined, trouble };
 }
 
-const NewsList = ({ list }: { list: NonNullable<NewsLine['list']> }) => (
-  <ul className="space-y-2 text-[13.5px]">
-    {list.map(({ name, says }, index) => (
-      <li key={index} className="[overflow-wrap:anywhere]">
-        {name}
-        {says.map((line, at) => <span key={at} className="block text-[13px] text-muted-foreground">{line}</span>)}
-      </li>
-    ))}
-  </ul>
-);
+const SETTINGS_OFF = 'The settings stayed off. To bring them back, set up again and turn on their switch';
 
 const newsPart = ({ id, title, text, note, list }: NewsLine): SetupPartInfo => ({ id, label: title, text, note, details: list && { title, content: <NewsList list={list} /> } });
 
@@ -112,7 +106,7 @@ function theRest(parts: readonly SetupPartInfo[]): SetupPartInfo {
 }
 
 /** What happened to the settings, and to what Home Manager placed. A person reads two lines of it at once. */
-function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleNames, fileModuleNames, isNews, left = [], rest = left, versions = [], isKeptTold }: { /** Those of `left` without a row of their own. */ rest?: readonly StayedOut[]; /** A row below the apps says what stays in the save. */ isKeptTold?: boolean } & Pick<SetupFinishedProps, 'result' | 'ranModules' | 'ownModules' | 'ownLeft' | 'moduleNames' | 'fileModuleNames' | 'isNews' | 'left' | 'versions'>, showDetails: boolean): SetupPartInfo[] {
+function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleNames, fileModuleNames, isNews, stays: inSave, settingsFolder, left = [], rest = left, versions = [], isKeptTold }: { /** Those of `left` without a row of their own. */ rest?: readonly StayedOut[]; /** A row below the apps says what stays in the save. */ isKeptTold?: boolean } & Pick<SetupFinishedProps, 'result' | 'ranModules' | 'ownModules' | 'ownLeft' | 'moduleNames' | 'fileModuleNames' | 'isNews' | 'left' | 'versions' | 'stays' | 'settingsFolder'>, showDetails: boolean): SetupPartInfo[] {
   const { appEvents, dryRun, configResolutions = [], warnings, actions } = result;
   /** What did not work as asked, and what there is to know besides. */
   const [troubles, facts, counted]: SetupPartInfo[][] = [[], [], []];
@@ -150,15 +144,9 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
     });
   }
   const staying = stayedAfter(result, ranModules);
-  if (staying.length > 0 && !isKeptTold) {
-    const stays = staysList(staying, names);
-    (staying.some(isLeftToDo) ? troubles : facts).push({
-      id: 'stays', label: 'What stays in the save',
-      text: staying.every(({ reason }) => reason === 'kept_only') ? `Keep this save: it has files of ${stays.length > 1 ? 'some apps' : stays[0].name} that a setup does not bring back`
-        : stays.length > 1 ? 'Some settings stay in the save' : staying[0].moduleId ? `Some settings of ${stays[0].name} stay in the save` : 'A part of this setup stays in the save',
-      details: { title: 'What stays in the save', content: <NewsList list={stays} /> },
-    });
-  }
+  // The list has what this run was not about too. Each of it can have its only copy in the save.
+  const whole = isKeptTold ? null : staysPart({ facts: inSave ?? { staying, notHere: [] }, names: inSave ? moduleNames : names, folder: settingsFolder, isAfterRun: !dryRun });
+  if (whole) (staying.some(isLeftToDo) ? troubles : facts).push({ ...whole, ...(result.settingsStayedOff && { note: SETTINGS_OFF }) });
   // The old computer can still have it, so this comes before what the setup did.
   const missing = unreadInSave(result.unread);
   if (missing) facts.push({ id: 'unread', label: NOT_IN_THE_SAVE, text: missing.text, details: { title: NOT_IN_THE_SAVE, content: <div className="space-y-3 text-[13.5px]"><p>{SAVE_AGAIN}</p><NewsList list={missing.list.map(({ name, says }) => ({ name, says: [says] }))} /></div> } });
@@ -193,7 +181,7 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   }
   // The line about these settings has the words of the engine already.
   const notes = withoutBackendSetup(warnings).filter((warning) => !needsALook(warning) && isNews(warning) && !isToldAsLoss(warning, left, [...ranModules, ...ownModules]));
-  const stayedOff = result.settingsStayedOff ? 1 : 0;
+  const stayedOff = result.settingsStayedOff && !whole ? 1 : 0;
   if (notes.length + stayedOff > 0) {
     const [first] = warningTexts({ warnings: notes, actions, moduleNames: fileModuleNames });
     (notes.some((warning) => isInPart(warning, result.staying !== undefined)) ? troubles : facts).push({
@@ -202,7 +190,7 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
         title: 'Notes about this setup',
         content: (
           <>
-            {stayedOff > 0 && <p className="text-[13.5px]">The settings stayed off. To bring them back, set up again and turn on their switch.</p>}
+            {stayedOff > 0 && <p className="text-[13.5px]">{SETTINGS_OFF}.</p>}
             <CommandWarningList warnings={notes} actions={actions} moduleNames={fileModuleNames} />
           </>
         ),
@@ -216,7 +204,11 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   const isQuiet = ({ isLow }: SetupPartInfo) => !!isLow;
   const all = [...news.filter(isLoss).map(newsPart), ...troubles, ...news.filter((line) => !isLoss(line)).map(newsPart), ...facts, ...counted];
   const parts = all.filter((part) => !isQuiet(part));
-  return parts.length > MANY ? [parts[0], theRest([...parts.slice(1), ...all.filter(isQuiet)])] : all;
+  if (parts.length <= MANY) return all;
+  // Nobody throws the save away because this line was one of many.
+  const shown = [parts[0], ...parts.slice(1).filter(({ id }) => id === 'stays')];
+  const more = all.filter((part) => !shown.includes(part));
+  return more.length > 1 ? [...shown, theRest(more)] : all;
 }
 
 const sortFailedFirst = (events: AppEvent[]) => [...events].sort((a, b) => Number(b.restoreStatus === 'failed') - Number(a.restoreStatus === 'failed'));
@@ -238,6 +230,10 @@ interface SetupFinishedProps {
   moduleNames: ReadonlyMap<string, string>;
   /** The settings of the setup, with the apps that they belong to. */
   settings?: ReadonlyArray<{ id: string; owners?: readonly string[] }>;
+  /** All that stays in the save, also of what this run was not about. */
+  stays?: StaysFacts;
+  /** The way to get it as ordinary files, with an engine that has one. */
+  settingsFolder?: SettingsFolder;
   fileModuleNames?: Readonly<Record<string, string>>;
   /** Whether a warning of the run says something that the screen does not say in its own place. */
   isNews: (warning: CommandWarning) => boolean;
@@ -275,7 +271,9 @@ interface SetupFinishedProps {
 }
 
 /** The save of one app has files that no setup brings back, so the save is still of use. That is one row, and for more apps a line with their list. */
-function keptRow({ rows, result, ranModules, moduleNames, settings = [] }: SetupFinishedProps, own: readonly SettingsRowLeft[]): SettingsRowLeft | null {
+function keptRow({ rows, result, ranModules, moduleNames, settings = [], stays, settingsFolder }: SetupFinishedProps, own: readonly SettingsRowLeft[]): SettingsRowLeft | null {
+  // The line has the way to the files, and more apps than this one.
+  if (settingsFolder || (stays && staysList(stays.staying, moduleNames).length > 1)) return null;
   const staying = stayedAfter(result, ranModules);
   const names = staysList(staying, moduleNames);
   const module = staying[0]?.moduleId;
