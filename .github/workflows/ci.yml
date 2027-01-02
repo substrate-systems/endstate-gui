@@ -55,8 +55,13 @@ jobs:
             Start-Sleep 30
           }
           if (!(Test-Path from-windows.endstate)) { exit 1 }
+          foreach ($save in 'from-windows', 'all', 'from-windows', 'all') {
+            $took = Measure-Command { $script:look = ./endstate.exe extract-settings --from "$save.endstate" --out "$env:RUNNER_TEMP/look-$save" --dry-run --json }
+            $data = ($script:look | ConvertFrom-Json).data
+            Write-Host "LOOK windows $save ms $([int]$took.TotalMilliseconds) programs $($data.programs.Count) restorable $($data.restorable.Count) warnings $(($data.warnings | ForEach-Object code) -join ',')"
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: { name: from-windows, path: from-windows.endstate, retention-days: 3 }
+        with: { name: from-windows, path: '*.endstate', retention-days: 3 }
   to-linux:
     needs: windows-save
     runs-on: ubuntu-24.04
@@ -78,6 +83,11 @@ jobs:
       - name: The answer of the command alone
         env: { ENDSTATE_ROOT: '${{ github.workspace }}/engine-src' }
         run: |
+          for save in from-windows all from-windows all; do
+            began=$(date +%s%3N)
+            ./endstate extract-settings --from $save.endstate --out "$RUNNER_TEMP/look-$save" --dry-run --json > look.json || cat look.json
+            echo "LOOK linux $save ms $(( $(date +%s%3N) - began )) $(jq -c '.data | {programs: (.programs|length), restorable: (.restorable|length), warnings: [.warnings[]?.code]}' look.json)"
+          done
           ./endstate extract-settings --from from-windows.endstate --out "$RUNNER_TEMP/look" --dry-run --json | jq .
           ./endstate apply --manifest from-windows.endstate --dry-run --enable-restore --no-bootstrap --json | jq '.data | {actions, staying, warnings}'
       - env:
