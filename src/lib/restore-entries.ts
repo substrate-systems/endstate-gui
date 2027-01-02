@@ -3,8 +3,10 @@ import { runEndstateOnce } from './engine-exec';
 import { EngineEnvelopeError } from './engine-envelope-error';
 import type { AppSettings } from '@/settings';
 import type { ApplyAction, CommandWarning, DestinationMapping, EndstateApplyData, EndstateEnvelope, EndstatePlanData, MappingFacts, RestoreEntryRow, SaveUnread, StayingItem } from '@/types';
+import { isFields } from './answer-shape';
+import type { HostOs } from './host-os';
 import { appModuleKey } from './settings-kind';
-import { labelled, oneLine, quotedName } from './setup-text';
+import { labelled, oneLine, plainName, quotedName } from './setup-text';
 
 const SECRETS_NOT_PLACED = 'home_manager_secrets_not_placed';
 
@@ -89,6 +91,14 @@ export async function readSetupPlan(settings: AppSettings, profilePath: string, 
   }
   if (envelope?.error) throw new EngineEnvelopeError(envelope.error);
   throw new Error(result.success ? 'Preview result unavailable' : result.error.message);
+}
+
+/** The names that the catalogue has for the settings in a file, by module key. For a module that it does not know it says the ID, which is no name. Without an answer there are none, and nothing depends on them. */
+export async function readCatalogueNames(settings: AppSettings, profilePath: string, system: HostOs): Promise<Record<string, string>> {
+  const { envelope } = await runEndstateOnce<EndstateEnvelope<EndstatePlanData>>(settings, 'plan', ['--profile', profilePath, '--target', system]);
+  const modules: unknown = envelope?.success ? envelope.data?.modules : undefined;
+  return !Array.isArray(modules) ? {} : Object.fromEntries(modules.flatMap((row: unknown) => (
+    isFields(row) && typeof row.moduleId === 'string' && typeof row.displayName === 'string' && row.displayName !== row.moduleId && !row.moduleId.endsWith(`.${row.displayName}`) && plainName(row.displayName) ? [[appModuleKey(row.moduleId), row.displayName]] : [])));
 }
 
 /** The types that write a file. The place of such a row says it all, and a row of a type that is not here names its type. */

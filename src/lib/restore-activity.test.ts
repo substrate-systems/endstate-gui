@@ -57,6 +57,12 @@ describe('restore-activity row mapping', () => {
     expect(row.secondary ?? '').not.toContain('/copy:');
   });
 
+  it('marks a file that was written in the place of another one', () => {
+    expect(restoreEventToAppEvent(legacyRestored, ctx).replaced).toBe(true);
+    const others: Array<Partial<RestoreItemEvent>> = [{ targetExisted: false }, { status: 'skipped_up_to_date' }, { status: 'failed' }, { restorer: 'merge-json' }, { restorer: 'registry-set' }];
+    for (const other of others) expect(restoreEventToAppEvent({ ...legacyRestored, ...other }, ctx)).not.toHaveProperty('replaced');
+  });
+
   it('uses RESTORING / RESTORED verbs, not INSTALLING', () => {
     expect(restoreEventToAppEvent(legacyRestoring, ctx).restoreStatus).toBe('restoring');
     expect(restoreEventToAppEvent(legacyRestored, ctx).restoreStatus).toBe('restored');

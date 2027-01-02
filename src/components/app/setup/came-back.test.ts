@@ -23,6 +23,13 @@ it('says of a try what would come', () => {
   ]);
 });
 
+it('says that what was here is replaced, once for each app', () => {
+  expect(list([file('a.conf', 'restored', { replaced: true }), file('b.conf', 'restored', { replaced: true })])).toEqual([['Notes', '“a.conf” and “b.conf” came back', 'What was here is replaced']]);
+  // The line of a saved version has it too, and one of the setup itself.
+  expect(list([file('a.conf', 'restored', { module: 'apps.mail', configSet: 'main', replaced: true })], [set()])).toEqual([['Mail', 'The settings came back', 'What was here is replaced']]);
+  expect(list([file('Paint · a.conf', 'restored', { module: undefined, file: 'a.conf', replaced: true })], [], { isTry: true })).toEqual([['Paint', '“a.conf” would come back', 'What is here would be replaced']]);
+});
+
 it('says a loss in one place only', () => {
   const events = [file('a.conf', 'restored'), file('b.conf', 'failed')];
   expect(list(events)).toEqual([['Notes', '“a.conf” came back', '“b.conf” did not come back']]);

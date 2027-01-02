@@ -65,6 +65,10 @@ export interface FakeSetup {
   networkPaths?: string[];
   /** What the save holds and this computer has no use for. */
   staying?: StayingItem[];
+  /** The places that have a file with other content already. */
+  here?: string[];
+  /** The names that the catalogue has beside those of `modules`. */
+  names?: Record<string, string>;
   /** The engine says in a look what `plan` says, as one with `features.previewNetworkPaths`. */
   saysAll?: boolean;
   warnings?: CommandWarning[];
@@ -450,6 +454,10 @@ export function answerOf(setup: FakeSetup, command: string, args: readonly strin
   const manifest = { path: '/test/setup.jsonc', name: 'setup', hash: hashOf(setup) };
   const inRun = said.actions.filter(({ acts }) => acts).map(({ row }) => row);
   const some = <T>(name: string, rows: T[]) => (rows.length ? { [name]: rows } : {});
+  if (command === 'plan' && args.includes('--target')) {
+    const names = [...modules.map(({ id, name }) => [id, name ?? id]), ...Object.entries(setup.names ?? {})];
+    return { events: [], error: null, data: { manifest, actions: [], modules: names.map(([moduleId, displayName]) => ({ moduleId, displayName, appIds: [], files: 1 })) } };
+  }
   if (command === 'plan') {
     // The plan has words of its own for what `apply` says as `status`.
     const staying = some('staying', setup.staying ?? []);
@@ -546,7 +554,7 @@ export function answerOf(setup: FakeSetup, command: string, args: readonly strin
   const tell = (moduleId: string, rows: RestoreEntryRow[]) => {
     for (const row of rows) {
       const item = {
-        event: 'restore-item', id: `${row.source} -> ${row.target}`, module: moduleId, restorer: row.type, source: row.source ?? '', target: row.target ?? '', backupPath: null, targetExisted: false,
+        event: 'restore-item', id: `${row.source} -> ${row.target}`, module: moduleId, restorer: row.type, source: row.source ?? '', target: row.target ?? '', backupPath: null, targetExisted: !!row.target && !!setup.here?.includes(row.target),
         ...(moduleId ? { captureId: captureOf(moduleId), configSetId: 'legacy' } : {}),
       };
       events.push({ ...item, status: 'restoring', reason: null }, { ...item, ...FILE_SAYS[endOf(row)] });
