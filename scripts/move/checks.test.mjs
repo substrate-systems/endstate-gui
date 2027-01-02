@@ -27,7 +27,7 @@ const nothing = { flatpaks: [], commands: [], menu: [], files: {} };
 const fresh = { ...nothing, files: { '~/.reader': 'old' } };
 const after = { ...nothing, flatpaks: ['org.example.Reader'], files: { '~/.reader': 'new' } };
 const title = { heading: '1 app is ready to use', line: '1 other is left for you. 2 apps did not come' };
-const receipt = ['Not in this file'];
+const receipt = ['Not in it'];
 const without = (field) => programs.map((program) => ({ ...program, [field]: undefined }));
 const started = { name: 'cog', asked: true, ended: true, code: null, signal: 'SIGTERM' };
 

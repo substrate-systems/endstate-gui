@@ -317,11 +317,11 @@ export function menuCommand(entry) {
 // `found`: for each program the names on the screen that fit it.
 export const foundProblems = (programs, found) => (programs.length === 0 ? ['the plan has no program'] : programs.flatMap(({ winget }, at) => (found[at]?.length === 1 ? [] : [timesProblem(winget, found[at]?.length ?? 0)])));
 
-// `contents`: the line below the name of the file. `sections`: the titles on the same page.
+// `contents`: the line below the name of the file. `sections`: the titles on the same page, and the names of the facts about the file.
 export function receiptProblems(contents, sections, count) {
   return [
     (count === 0 || !contents?.startsWith(`${count} apps`)) && `the receipt says "${contents ?? ''}", and ${count} programs were ticked`,
-    !sections.includes('Not in this file') && 'the page has no "Not in this file", so nothing shows that its sections were read',
+    !sections.includes('Not in it') && 'the page has no "Not in it", so nothing shows that its sections were read',
     sections.includes('Left out, and still in the file') && 'the receipt names things that were left out and are still in the file',
   ].filter(Boolean);
 }

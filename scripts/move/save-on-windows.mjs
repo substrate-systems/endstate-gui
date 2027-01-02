@@ -85,11 +85,11 @@ try {
     return session.testId('save-receipt'); // the box with the name is there while the app still packs
   }, { timeoutMs: 25 * MINUTE, intervalMs: 1000, stopOn: (error) => error.final });
   const contents = await session.text(await session.testId('save-receipt-contents'));
-  checks.report('the receipt counts the programs, and nothing that was left out is in the file', receiptProblems(contents, await namesOf(session, 'section'), programs.length));
+  checks.report('the receipt counts the programs, and nothing that was left out is in the file', receiptProblems(contents, await namesOf(session, 'section, [data-testid=save-facts] dt'), programs.length));
 
   checks.step('find the file');
   const folder = await session.invoke('get_default_profiles_directory');
-  const name = await session.text(await session.testId('save-receipt-name'));
+  const name = (await session.text(await session.testId('save-receipt-name'))).replaceAll('\n', ''); // the ending is a part of its own
   mkdirSync(options.out, { recursive: true });
   copyFileSync(join(folder, name), join(options.out, 'move.endstate'));
   checks.report('the receipt names a save that is on the disk', startsLikeZip(join(options.out, 'move.endstate')) ? [] : [`${name} is no save file`]);

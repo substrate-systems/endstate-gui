@@ -101,9 +101,10 @@ impl Runs {
         };
         let reads_one = |args: &[OsString]| {
             let args: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
-            unstarted
-                .iter()
-                .any(|folder| args.iter().any(|arg| arg.contains(&*folder.to_string_lossy())))
+            unstarted.iter().any(|folder| {
+                args.iter()
+                    .any(|arg| arg.contains(&*folder.to_string_lossy()))
+            })
         };
         let mut state = self.state.lock();
         state.is_ending = true;
@@ -136,7 +137,10 @@ impl Runs {
         drop(state);
         match opened_saves::clean(app_data) {
             Ok(left) if left.failed.is_empty() => {}
-            Ok(left) => eprintln!("{} opened saves stay until the next start", left.failed.len()),
+            Ok(left) => eprintln!(
+                "{} opened saves stay until the next start",
+                left.failed.len()
+            ),
             Err(e) => eprintln!("{e}"),
         }
     }
@@ -171,32 +175,49 @@ mod system {
 
 #[cfg(windows)]
 mod system {
+    use parking_lot::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
     use windows_sys::core::BOOL;
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Console::{
         AttachConsole, FreeConsole, GenerateConsoleCtrlEvent, SetConsoleCtrlHandler,
         CTRL_BREAK_EVENT,
     };
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, TerminateProcess, PROCESS_TERMINATE,
-    };
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
 
-    /// The event comes to this app too, as it is at the same console for that moment.
+    /// This app is at one console at a time.
+    static AT_CONSOLE: Mutex<()> = Mutex::new(());
+    static HEARD: AtomicBool = AtomicBool::new(false);
+
+    /// The event comes to this app too, as it is at the same console for that moment. Without this it would end the app.
     unsafe extern "system" fn goes_on(_event: u32) -> BOOL {
+        HEARD.store(true, Ordering::SeqCst);
         1
     }
 
     /// The engine has a console without a window (`build_engine_command`), and only a program at that console can send
     /// it an event. Ctrl-Break, because a program can inherit that it ignores Ctrl-C. The engine knows both.
     pub fn ask_to_end(id: u32) {
+        let _alone = AT_CONSOLE.lock();
         // SAFETY: the calls take plain numbers and a function that lives as long as the program.
         unsafe {
-            SetConsoleCtrlHandler(Some(goes_on), 1);
             FreeConsole();
-            if AttachConsole(id) != 0 {
-                GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, 0);
-                FreeConsole();
+            if AttachConsole(id) == 0 {
+                return;
             }
+            // Windows forgets the function when the app goes to another console or leaves one. So it comes after the
+            // first, and the app stays until the event was here.
+            HEARD.store(false, Ordering::SeqCst);
+            if SetConsoleCtrlHandler(Some(goes_on), 1) != 0
+                && GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, 0) != 0
+            {
+                let until = Instant::now() + Duration::from_secs(1);
+                while !HEARD.load(Ordering::SeqCst) && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+            FreeConsole();
         }
     }
 
@@ -302,13 +323,19 @@ mod tests {
             assert!(after < Duration::from_secs(30), "the run ended by itself");
             // A kill would say 9 here, or 1 on Windows, and the engine could not remove its file.
             #[cfg(unix)]
-            assert_eq!(std::os::unix::process::ExitStatusExt::signal(&status), Some(15));
+            assert_eq!(
+                std::os::unix::process::ExitStatusExt::signal(&status),
+                Some(15)
+            );
             #[cfg(windows)]
             assert_eq!(status.code(), Some(0xC000013A_u32 as i32));
         }
         assert!(!folder.exists());
         assert!(set_up.exists());
-        assert!(setup.child.try_wait().unwrap().is_none(), "the setup goes on");
+        assert!(
+            setup.child.try_wait().unwrap().is_none(),
+            "the setup goes on"
+        );
         setup.child.kill().unwrap();
         setup.child.wait().unwrap();
         assert!(runs.spawn(&mut engine(&["unlock"])).is_err());
@@ -355,7 +382,10 @@ mod tests {
         runs.end_within(data.path(), Duration::from_millis(100));
 
         let (status, _) = run.join().unwrap();
-        assert_eq!(std::os::unix::process::ExitStatusExt::signal(&status), Some(9));
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(9)
+        );
         assert!(!folder.exists());
     }
 
@@ -368,7 +398,10 @@ mod tests {
             fs::write(&path, "age-encryption.org/v1\n").unwrap();
             path
         };
-        let (old, beside) = (file("studio (locked).endstate"), file("Endstate locks x.endstate"));
+        let (old, beside) = (
+            file("studio (locked).endstate"),
+            file("Endstate locks x.endstate"),
+        );
         let finished = file("desk (locked).endstate");
         for out in [&beside, &finished] {
             let run = start(runs, engine(&["lock", "--out", &out.to_string_lossy()]));

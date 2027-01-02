@@ -657,9 +657,10 @@ async fn run_endstate_streaming(
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        let endstate_engine_core::ending::Run { mut child, entry } = endstate_engine_core::ending::RUNS
-            .spawn(&mut cmd)
-            .map_err(|e| format!("Failed to spawn process: {}", e))?;
+        let endstate_engine_core::ending::Run { mut child, entry } =
+            endstate_engine_core::ending::RUNS
+                .spawn(&mut cmd)
+                .map_err(|e| format!("Failed to spawn process: {}", e))?;
 
         let stdout = child.stdout.take().ok_or("Failed to capture stdout")?;
         let stderr = child.stderr.take().ok_or("Failed to capture stderr")?;
