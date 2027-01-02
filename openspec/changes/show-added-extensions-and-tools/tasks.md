@@ -24,4 +24,4 @@
 
 - [x] 5.1 `docs/ux-language.md` has the new sentences.
 - [x] 5.2 One browser test from the save to the undo.
-- [ ] 5.3 The unit tests and the browser test pass.
+- [x] 5.3 The unit tests and the browser test pass.
