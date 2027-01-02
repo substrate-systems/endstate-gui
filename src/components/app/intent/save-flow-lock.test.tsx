@@ -293,9 +293,9 @@ describe('save-locking', () => {
     expect(screen.queryByTestId('save-locked')).toBeNull();
   });
 
-  const noMemory = () => new LockedSaveFailed(failureOf('no-memory', ''));
-  const failsOnce = () => { const save = writes(); save.mockRejectedValueOnce(noMemory()); return save; };
-  const reason = () => screen.findByText('There is not enough free memory to lock it. Close other programs and try again');
+  const noAnswer = () => new LockedSaveFailed(failureOf('no-answer', ''));
+  const failsOnce = () => { const save = writes(); save.mockRejectedValueOnce(noAnswer()); return save; };
+  const reason = () => screen.findByText('It stopped before the file was locked. Often there was too little free memory. Close other programs and try again');
 
   it('save-lock-failed: tries again with the same password', async () => {
     const { target } = await open({ onSaveToFile: failsOnce() });
@@ -391,10 +391,10 @@ describe('the password', () => {
   });
 
   it('is asked for again after a failed save that the person left', async () => {
-    const { props, rerender, onSaveToFile } = await open({ onSaveToFile: vi.fn<SaveFlowProps['onSaveToFile']>().mockRejectedValue(new LockedSaveFailed(failureOf('no-memory', ''))) });
+    const { props, rerender, onSaveToFile } = await open({ onSaveToFile: vi.fn<SaveFlowProps['onSaveToFile']>().mockRejectedValue(new LockedSaveFailed(failureOf('no-answer', ''))) });
     await toPage();
     lock();
-    await screen.findByText(/not enough free memory/);
+    await screen.findByText(/too little free memory/);
     rerender(<SaveFlow {...props} open={false} />);
     rerender(<SaveFlow {...props} open />);
     press('Try again');

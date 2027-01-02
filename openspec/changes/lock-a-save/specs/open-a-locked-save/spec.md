@@ -25,9 +25,9 @@ The GUI SHALL take the reason from the code and the `reason` of the engine and n
 - **WHEN** the engine gives the reason `damaged`
 - **THEN** the page says that the file is damaged or incomplete, and offers another file
 
-#### Scenario: There is too little memory
-- **WHEN** the engine has too little memory
-- **THEN** the page says so, and the password stays in the field
+#### Scenario: The engine gave no answer
+- **WHEN** the engine ends without an answer
+- **THEN** the page says that it stopped and that too little memory is often the reason, and the password stays in the field
 
 #### Scenario: An unfinished copy is left
 - **WHEN** the save did not open and a readable part of it could not be removed

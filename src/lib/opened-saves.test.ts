@@ -62,6 +62,14 @@ describe('an opened save', () => {
     expect([folders.size, saves.readableCopies()]).toEqual([0, []]);
   });
 
+  it('goes with the app only while no setup began', async () => {
+    const { path } = await open();
+    expect(saves.goesWhenLeft(path)).toBe(true);
+    await saves.keepForSetup(path);
+    expect(saves.goesWhenLeft(path)).toBe(false);
+    expect(saves.goesWhenLeft('/setups/desk.endstate')).toBe(false);
+  });
+
   it('says it when it cannot get its mark, so that no setup begins', async () => {
     const save = await open();
     host.invoke.mockRejectedValueOnce(new Error('read only'));
@@ -150,7 +158,7 @@ describe('an opening that did not work', () => {
     refuse({ code: 'SAVE_READABLE_COPY_LEFT', message: 'Said.', detail: { paths: ['/data/opened-saves/opened-1/x.tmp'], reason: { code: 'SAVE_STOPPED', message: 'Said.' } } });
     expect(await failure()).toMatchObject({ kind: 'readable-copy-left', places: ['/data/opened-saves/opened-1/x.tmp'], because: { kind: 'stopped' } });
     refuse(null);
-    expect(await failure()).toMatchObject({ kind: 'readable-copy-left', places: ['/data/opened-saves/opened-2'], because: { kind: 'no-memory' } });
+    expect(await failure()).toMatchObject({ kind: 'readable-copy-left', places: ['/data/opened-saves/opened-2'], because: { kind: 'no-answer' } });
     refuse({ code: 'SAVE_PASSWORD_WRONG', message: 'Said.' });
     expect(await failure()).toMatchObject({ kind: 'wrong-password' });
   });

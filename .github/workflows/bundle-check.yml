@@ -213,6 +213,10 @@ jobs:
         with:
           appimage: true
 
+      # Needs the system libraries of the app and its built page, which are here.
+      - name: Test the end of the app
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p endstate-gui --lib at_end
+
   # Installs the deb that tauri-bundle-linux just built, upgrades and removes it, and installs, reinstalls and removes the rpm.
   linux-package-lifecycle:
     needs: [classify-bundle, tauri-bundle-linux]

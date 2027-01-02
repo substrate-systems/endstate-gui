@@ -36,7 +36,7 @@ const IS_THERE = 'Your locked file is as it was';
 function reasonOf({ kind, said, text }: LockFailure): string {
   if (kind === 'not-found') return 'The file is not there any more';
   const why = kind === 'no-space' ? 'The disk is full'
-    : kind === 'no-memory' ? 'There is not enough free memory'
+    : kind === 'no-answer' ? 'It stopped before it was done. Often there was too little free memory'
       : kind === 'damaged' ? 'The file is damaged or incomplete'
         : isWrong({ kind }) ? 'This password does not open the save'
           : kind === 'locked-with-key' ? 'It is locked with a key and not with a password'
@@ -92,7 +92,7 @@ export function SetupUnlock({ file, work, onOpen, onLeave, onBrowse, onShowFile,
       </Column>
     );
   }
-  if (failure && !isWrong(failure) && failure.kind !== 'no-memory') {
+  if (failure && !isWrong(failure) && failure.kind !== 'no-answer') {
     const places = failure.places ?? [];
     return (
       <Column>
@@ -146,7 +146,7 @@ function PasswordForm({ file, password, work, failure, isAnswered, onAnswer, onO
   const isWorking = work.phase === 'working';
   const now = isAnswered ? null : failure;
   const isBad = isWrong(now);
-  const lacksMemory = now?.kind === 'no-memory';
+  const hasNoAnswer = now?.kind === 'no-answer';
 
   useLayoutEffect(() => {
     // Typed before, and the page was away since.
@@ -195,10 +195,10 @@ function PasswordForm({ file, password, work, failure, isAnswered, onAnswer, onO
           <Button variant="ghost" aria-label="Show the password" aria-pressed={isShown} onClick={() => setShown(!isShown)} className="-mr-1.5 mt-[30px] h-8 rounded-full px-3 text-[14px] font-normal aria-pressed:bg-tone/25">{isShown ? 'Hide' : 'Show'}</Button>
         </div>
         {now && (
-          <p id={`${id}-help`} role={lacksMemory ? 'alert' : undefined} className={cn('flex items-start gap-3 border-t border-tone/25 px-4 pb-[11px] pt-2.5 text-[13.5px] leading-[1.45] lg:px-[18px] lg:pb-3.5 lg:pt-[13px] lg:text-[14px]', lacksMemory ? 'text-status-warning' : 'text-foreground/85')}>
+          <p id={`${id}-help`} role={hasNoAnswer ? 'alert' : undefined} className={cn('flex items-start gap-3 border-t border-tone/25 px-4 pb-[11px] pt-2.5 text-[13.5px] leading-[1.45] lg:px-[18px] lg:pb-3.5 lg:pt-[13px] lg:text-[14px]', hasNoAnswer ? 'text-status-warning' : 'text-foreground/85')}>
             <CircleAlert className="mt-px h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-            <span>{lacksMemory
-              ? <><b>There is not enough free memory.</b> Close other programs and try again.</>
+            <span>{hasNoAnswer
+              ? <><b>It stopped before the save was open.</b> Often there was too little free memory. Close other programs and try again.</>
               : <><b className="text-foreground">Check capital letters and the keyboard language.</b> If you are sure, copy the file again: it may be damaged.</>}</span>
           </p>
         )}
@@ -206,7 +206,7 @@ function PasswordForm({ file, password, work, failure, isAnswered, onAnswer, onO
       <div className="mt-3.5 flex min-h-11 flex-wrap items-center justify-center gap-2.5 lg:mt-5 lg:min-h-12">
         {isWorking
           ? <p role="status" className="flex items-center gap-3 text-[15px]"><WorkRing />Opening it. This takes a few seconds</p>
-          : <><GoButton type="submit">{lacksMemory ? 'Try again' : 'Open'}</GoButton><SideButton type="button" onClick={onForgot}>I forgot it</SideButton></>}
+          : <><GoButton type="submit">{hasNoAnswer ? 'Try again' : 'Open'}</GoButton><SideButton type="button" onClick={onForgot}>I forgot it</SideButton></>}
       </div>
     </form>
   );

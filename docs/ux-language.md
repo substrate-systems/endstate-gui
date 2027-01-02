@@ -646,8 +646,14 @@ comes for every file that a person saves, and never for the daily save or an onl
   the board, with “Add a password”. A file for another place, and a login that Endstate found, bring the page back.
 - The file gets its name after the choice: “desk (locked)” with a password. A file without one never has that end.
 - While the engine locks the file, the title is “Locking the file”, and below it “This takes a few seconds”.
-- Without enough memory: “There is not enough free memory to lock it. Close other programs and try again”, with “Try again”
-  and “Save without a password”. Every other reason is the one of a save that was not written.
+- When the engine ends without an answer: “It stopped before the file was locked. Often there was too little free
+  memory. Close other programs and try again”, with “Try again” and “Save without a password”. Nobody knows the cause then,
+  so no words claim one. Every other reason is the one of a save that was not written.
+
+**A save opened with its password.** Until a setup begins, the page before the setup says above its buttons: “A copy without a
+password is in Endstate’s own folder until you leave this save or close Endstate”. When the engine ended without an answer,
+the page with the password says: “It stopped before the save was open. Often there was too little free memory. Close other
+programs and try again.”
 
 **The receipt.** The title is “Saved”. The line below it says where the file is, for example “In Documents, in the Endstate folder”, and “Copy it off before you wipe this
 computer” when it is on the disk of this computer.

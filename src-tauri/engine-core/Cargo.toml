@@ -41,3 +41,9 @@ http-body-util = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+# Ends a run of the engine with a console event, so that it can remove its unfinished file.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }
+
+[target.'cfg(unix)'.dependencies]
+# The same with a signal. The standard library can only kill.
+rustix = { version = "1", features = ["process"] }

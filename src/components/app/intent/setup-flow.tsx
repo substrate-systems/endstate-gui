@@ -68,6 +68,7 @@ import { SetupFinished } from '../setup/setup-finished';
 import { useSecondTry } from '../setup/use-second-try';
 import { isLeftByRun, noAnswer, REMOVE_APPS } from '../setup/way-back';
 import { iconOf, rememberIcons } from '@/lib/known-apps';
+import { goesWhenLeft } from '@/lib/opened-saves';
 import { UNDO_LABEL } from '@/lib/undo-copy';
 import type { useLockedOpening } from '@/lib/use-locked-save';
 import { AboutSave } from '../setup/about-save';
@@ -1192,6 +1193,7 @@ export function SetupFlow({
       <SetupReady
         from={from}
         saveName={saveName}
+        hasCopy={!!openPath && goesWhenLeft(openPath)}
         savedAt={contents?.savedAt}
         system={system}
         rows={pickedRows}

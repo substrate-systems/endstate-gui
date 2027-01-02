@@ -137,9 +137,8 @@ fn sidecar_command(sidecar_path: &Path, endstate_root: &Path, args: &[String]) -
 
 /// Shared state for `engine_is_running`, the dev bridge's availability probe.
 ///
-/// No engine run registers here: runs go through `run_endstate_streaming`, which owns its child
-/// process, so the host has no handle to stop one. Add the child here only together with a stop
-/// that is proven safe for each command it can reach.
+/// No engine run registers here. The runs are in `ending`, which stops some of them at the end of the app, and
+/// nothing else stops one. Add another stop only when it is proven safe for each command it can reach.
 #[derive(Default)]
 pub struct RunState {
     /// The current run ID (if a run is active)

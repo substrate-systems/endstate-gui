@@ -1,6 +1,6 @@
 /**
  * The readable saves that came out of a file with a password. Each has a folder of its own in the app's local data, with
- * the logs of its runs. The folder goes when the person leaves the save, or at the next start. After a setup began it
+ * the logs of its runs. The folder goes when the person leaves the save or closes the app (ending.rs), or after a crash at the next start. After a setup began it
  * stays, because a setup can keep links into it. Then only the person removes it.
  */
 
@@ -54,6 +54,12 @@ const openedOf = (path: string) => opened.find(({ folder }) => path === folder |
 /** The folder of the opened save that this file is in, or undefined for an ordinary save. The logs of its runs go there. */
 export const openedFolderOf = (path: string): string | undefined => openedOf(path)?.folder;
 
+/** Whether this file goes when the person leaves the save or closes the app: it was opened with a password, and no setup began. */
+export function goesWhenLeft(path: string): boolean {
+  const entry = openedOf(path);
+  return !!entry && !entry.kept && !entry.isStuck;
+}
+
 /** The file with the password that this save came from, when the app knows it. */
 export const lockedFileOf = (path: string): string | undefined => openedOf(path)?.lockedFile;
 
@@ -89,7 +95,7 @@ export async function openLockedSave(settings: AppSettings, from: string, passwo
     const { failure } = err;
     const why = failure.because ?? failure;
     // The engine writes into this folder alone, so nothing is left once it is gone.
-    const places = isGone ? [] : failure.places ?? (why.kind === 'no-memory' ? [folder] : []);
+    const places = isGone ? [] : failure.places ?? (why.kind === 'no-answer' ? [folder] : []);
     throw new LockedSaveFailed(places.length > 0 ? failureOf('readable-copy-left', '', { places, because: why }) : why);
   }
 }

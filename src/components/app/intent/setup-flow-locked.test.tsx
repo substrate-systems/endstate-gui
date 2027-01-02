@@ -6,8 +6,8 @@ import { looks } from '../../../test/fake-look';
 import { install, openAbout, openSetup } from '../../../test/setup-flow';
 import { renderWithProviders, screen, userEvent, within } from '../../../test/test-utils';
 
-const saves = vi.hoisted(() => ({ copies: [] as unknown[] }));
-vi.mock('../../../lib/opened-saves', async (load) => ({ ...(await load<object>()), useReadableCopies: () => saves.copies }));
+const saves = vi.hoisted(() => ({ copies: [] as unknown[], goes: '' }));
+vi.mock('../../../lib/opened-saves', async (load) => ({ ...(await load<object>()), useReadableCopies: () => saves.copies, goesWhenLeft: (path: string) => path === saves.goes }));
 import { SetupFlow } from './setup-flow';
 
 const FOLDER = '/data/opened-saves/opened-1';
@@ -28,7 +28,7 @@ const props = (more: Partial<Parameters<typeof SetupFlow>[0]> = {}): Parameters<
   ...more,
 });
 
-beforeEach(() => { saves.copies = [{ folder: FOLDER, isStuck: false }]; });
+beforeEach(() => { saves.copies = [{ folder: FOLDER, isStuck: false }]; saves.goes = ''; });
 
 describe('the row of a save with a password', () => {
   it('has the day of the file and no apps, asks for the password, and starts no look', async () => {
@@ -51,6 +51,24 @@ describe('the row of a save with a password', () => {
     expect(within(card).queryByText('In it')).toBeNull();
     await userEvent.click(within(card).getByRole('button', { name: 'Delete it' }));
     expect(at.onDeleteProfile).toHaveBeenCalledWith(locked.path, locked.name);
+  });
+});
+
+describe('the readable copy before the setup', () => {
+  const SAYS = 'A copy without a password is in Endstate’s own folder until you leave this save or close Endstate';
+  it('is named until a setup begins', async () => {
+    saves.goes = opened.path;
+    renderWithProviders(<SetupFlow {...props({ profiles: [opened] })} />);
+    await openSetup(opened.name);
+    expect(await screen.findByText(SAYS)).toBeVisible();
+  });
+
+  it('is not named for an ordinary save', async () => {
+    saves.goes = opened.path;
+    renderWithProviders(<SetupFlow {...props({ profiles: [ordinary] })} />);
+    await openSetup(ordinary.name);
+    await screen.findByTestId('setup-flow-apply');
+    expect(screen.queryByText(SAYS)).toBeNull();
   });
 });
 

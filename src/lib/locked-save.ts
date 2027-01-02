@@ -96,7 +96,7 @@ export function passwordChecks(first: string, second: string): PasswordChecks {
 
 export type LockFailureKind =
   | 'wrong-password' | 'no-password' | 'password-too-short' | 'password-not-text'
-  | 'no-memory' | 'no-space' | 'not-written' | 'no-permission' | 'name-taken' | 'damaged' | 'locked-with-key' | 'not-a-save' | 'not-found'
+  | 'no-answer' | 'no-space' | 'not-written' | 'no-permission' | 'name-taken' | 'damaged' | 'locked-with-key' | 'not-a-save' | 'not-found'
   | 'needs-update' | 'readable-copy-left' | 'already-locked' | 'not-locked' | 'too-costly' | 'stopped'
   | 'no-engine' | 'other';
 
@@ -126,7 +126,7 @@ export class LockedSaveFailed extends Error {
 const DESIGNED: Partial<Record<LockFailureKind, string>> = {
   'wrong-password': 'This password does not open the save. Check capital letters and the keyboard language. If you are sure, copy the file again: it may be damaged.',
   'no-password': 'No password came in.',
-  'no-memory': 'There is not enough free memory. Close other programs and try again.',
+  'no-answer': 'It stopped before it was done. Often there was too little free memory. Close other programs and try again.',
   damaged: 'This file is damaged or incomplete. Copy it again from where it came.',
   'readable-copy-left': 'Connect the disk again and delete this file.',
 };
@@ -141,6 +141,8 @@ const KINDS: ReadonlyMap<string, LockFailureKind> = new Map([
   ['SAVE_NOT_LOCKED', 'not-locked'],
   ['SAVE_COST_TOO_HIGH', 'too-costly'],
   ['SAVE_STOPPED', 'stopped'],
+  // The engine could not hide what the person types at a terminal. The app gives the password in another way.
+  ['SAVE_PASSWORD_NOT_HIDDEN', 'other'],
   ['SAVE_READABLE_COPY_LEFT', 'readable-copy-left'],
   ['MANIFEST_NOT_FOUND', 'not-found'],
   ['MANIFEST_WRITE_FAILED', 'not-written'],
@@ -191,10 +193,10 @@ async function run(settings: AppSettings, command: 'lock' | 'unlock', from: stri
   if (result.envelope) throw new LockedSaveFailed(failureIn(result.envelope.error));
   const { exitCode, stderr } = result.success ? result : result.error;
   if (!exitCode) throw new LockedSaveFailed(failureOf('no-engine', 'The engine gave no answer.'));
-  // The engine ends like this when the system gives it no memory. Nothing else of the two commands ends without an answer.
-  const noMemory = failureOf('no-memory', '');
+  // The engine often ends like this when the system gives it no memory. Something else can have stopped it too.
+  const noAnswer = failureOf('no-answer', '');
   const place = CAN_STAY.exec(stderr ?? '')?.[1];
-  throw new LockedSaveFailed(place ? failureOf('readable-copy-left', '', { places: [place], because: noMemory }) : noMemory);
+  throw new LockedSaveFailed(place ? failureOf('readable-copy-left', '', { places: [place], because: noAnswer }) : noAnswer);
 }
 
 /**
@@ -209,6 +211,7 @@ export const lockSave = (settings: AppSettings, from: string, out: string, passw
  */
 export async function lockSaveOver(settings: AppSettings, from: string, out: string, password: string): Promise<void> {
   const at = Math.max(out.lastIndexOf('/'), out.lastIndexOf('\\')) + 1;
+  // The app removes a file with this name that is still there when it ends (ending.rs).
   const beside = `${out.slice(0, at)}Endstate locks ${Date.now().toString(36)}${DEFAULT_BUNDLE_EXTENSION}`;
   await lockSave(settings, from, beside, password);
   await invoke('replace_with_locked', { newPath: beside, oldPath: out });

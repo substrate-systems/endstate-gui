@@ -417,6 +417,10 @@ jobs:
       - name: Build the standalone dev bridge
         run: cargo build --locked --manifest-path src-tauri/Cargo.toml -p endstate-dev-bridge
 
+      # A console event in the place of a signal: the other jobs cannot run that part.
+      - name: Test that the end of the app ends a run of the engine
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p endstate-engine-core ending::
+
       - name: Install dependencies
         run: npm ci
 

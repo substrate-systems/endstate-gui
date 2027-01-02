@@ -45,7 +45,7 @@ describe('why a save was not written', () => {
 describe('why a file was not locked', () => {
   const lock = (...of: Parameters<typeof failureOf>) => saveFailure(new LockedSaveFailed(failureOf(...of)));
   it('offers the file without a password only when memory is what is missing', () => {
-    expect(lock('no-memory', '')).toMatchObject({ title: 'Your file was not saved', message: 'There is not enough free memory to lock it. Close other programs and try again', locks: true });
+    expect(lock('no-answer', '')).toMatchObject({ title: 'Your file was not saved', message: 'It stopped before the file was locked. Often there was too little free memory. Close other programs and try again', locks: true });
     for (const kind of ['no-space', 'no-permission', 'not-found', 'other'] as const) expect(lock(kind, 'x').locks).toBeUndefined();
   });
   it('says the other reasons in the words of each save', () => {

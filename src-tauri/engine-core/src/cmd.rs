@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
+use crate::ending::{Run, RUNS};
 use serde::{Deserialize, Serialize};
 
 /// Result of CLI execution.
@@ -155,16 +156,19 @@ pub fn get_capture_cache_directory() -> Result<String, String> {
 
 /// Runs a command to its end, with `input` on its standard input.
 pub fn run_to_end(cmd: &mut Command, input: Option<String>) -> std::io::Result<Output> {
-    let Some(input) = input else {
-        return cmd.output();
-    };
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    cmd.stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+    let Run {
+        mut child,
+        entry: _running,
+    } = RUNS.spawn(cmd)?;
     // Dropping it closes the input, so the program sees its end.
-    if let Some(mut stdin) = child.stdin.take() {
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
         match stdin.write_all(input.as_bytes()) {
             // The program ended without reading it, and its answer says why.
             Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}

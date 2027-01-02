@@ -41,3 +41,8 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
 [features]
 default = []
+
+[dev-dependencies]
+# The app without a window, for the test of its end.
+tauri = { version = "2", features = ["test"] }
+tempfile = "3.27"

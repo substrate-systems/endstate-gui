@@ -43,7 +43,7 @@ const NOT_SAVED: SaveFailure = { title: NOT_WRITTEN, message: 'The file could no
 /** The chosen place has nothing of the save after any of these. */
 function lockFailure({ kind, text }: LockFailure): SaveFailure {
   switch (kind) {
-    case 'no-memory': return { title: NOT_WRITTEN, message: 'There is not enough free memory to lock it. Close other programs and try again', elsewhere: false, locks: true };
+    case 'no-answer': return { title: NOT_WRITTEN, message: 'It stopped before the file was locked. Often there was too little free memory. Close other programs and try again', elsewhere: false, locks: true };
     case 'no-space': return CAUSES[0][1];
     case 'no-permission': return CAUSES[1][1];
     case 'not-found': return SOURCE_GONE;

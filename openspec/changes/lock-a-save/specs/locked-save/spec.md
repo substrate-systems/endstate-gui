@@ -50,6 +50,21 @@ The GUI SHALL open a file with a password into a folder of its own in the local 
 - **WHEN** a folder cannot be removed at the start of the app
 - **THEN** the GUI names it and still removes the others
 
+### Requirement: No readable copy of a look outlives the app
+
+The part of the app behind the window SHALL remove each folder of an opened save whose setup did not begin when the app ends, and it SHALL NOT depend on the page for that. The page before a setup SHALL say that a copy without a password is in Endstate's own folder, and until when.
+
+#### Scenario: The app ends
+- **WHEN** the app is closed, or starts again for an update, while a save without a setup is open
+- **THEN** the app waits a short time for the runs of the engine that use the folder, ends those that take longer, and then removes it
+- **AND** a folder whose setup began stays
+- **AND** after a crash the next start removes the folder
+
+#### Scenario: The app ends during a lock or an opening
+- **WHEN** the app ends while `lock` or `unlock` runs
+- **THEN** the app asks the engine to stop, so that the engine removes its unfinished file, and kills it only when it does not stop in a short time
+- **AND** a locked file that waits for the place of an older one is removed, and the older one stays
+
 ### Requirement: The password stays in memory
 
 The GUI SHALL give a password to the engine on standard input only. The GUI SHALL NOT write it to a log, an error, a store, an argument or a history.
@@ -144,11 +159,11 @@ When a person replaces a file by one with a password, the GUI SHALL let the engi
 - **WHEN** the lock, the check or the rename fails
 - **THEN** the old file is there as it was, and the page says that the file was not saved
 
-### Requirement: A lock that needs more memory has a way on
+### Requirement: A lock that ends without an answer has a way on
 
-When the system has too little memory to lock a file, the GUI SHALL say so, and SHALL offer to try again with the same password and to save without one. That answer SHALL NOT count as a no for the next save.
+When the engine ends without an answer, the GUI SHALL say that it stopped before it was done and that too little memory is often the reason. The GUI SHALL NOT claim a cause that it does not know. It SHALL offer to try again with the same password and to save without one. That answer SHALL NOT count as a no for the next save.
 
-#### Scenario: There is not enough memory
-- **WHEN** `lock` fails for want of memory
+#### Scenario: The engine gave no answer
+- **WHEN** `lock` ends without an answer
 - **THEN** nothing is at the chosen place
 - **AND** a file that the person then saves without a password has a name without " (locked)"

@@ -65,8 +65,8 @@ describe('the password of a save', () => {
   it('keeps the password after too little memory', async () => {
     renderWithProviders(<Page />);
     await type();
-    fail('no-memory');
-    expect(screen.getByRole('alert')).toHaveTextContent('There is not enough free memory. Close other programs and try again.');
+    fail('no-answer');
+    expect(screen.getByRole('alert')).toHaveTextContent('It stopped before the save was open. Often there was too little free memory. Close other programs and try again.');
     expect(field()).toBeValid();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(calls.onOpen).toHaveBeenLastCalledWith(PASSWORD);

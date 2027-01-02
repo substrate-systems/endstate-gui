@@ -69,6 +69,8 @@ interface SetupReadyProps extends SettingsActions, Pick<SetupBoardProps, 'busy' 
   from: string;
   /** The name alone. */
   saveName: string;
+  /** The save was opened with a password, and its readable copy goes when the person leaves it. */
+  hasCopy?: boolean;
   /** When the save was made. Null or absent when nobody knows it. */
   savedAt?: string | null;
   rows: AppRow[];
@@ -489,6 +491,7 @@ const ReadyBoard = memo(function ReadyBoard(props: SetupReadyProps | { work: Boa
           onSetUp={() => props.onSetUp(what)}
         />
       )}
+      {props.hasCopy && <Said><p className="text-muted-foreground">A copy without a password is in Endstate’s own folder until you leave this save or close Endstate</p></Said>}
       {news && <Said><p role="status" className="font-medium text-status-warning">{news}</p></Said>}
       {wayOn.map((text) => (
         <Said key={text}>

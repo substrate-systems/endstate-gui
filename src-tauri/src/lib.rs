@@ -6,6 +6,7 @@
 // Thin re-export shims over endstate-engine-core (shared with the standalone
 // endstate-dev-bridge binary). The in-process dev_server was removed — the
 // bridge now runs as a separate non-Tauri process.
+mod at_end;
 pub(crate) mod cmd_impl;
 mod engine_adapter;
 mod event_broadcast;
@@ -656,8 +657,8 @@ async fn run_endstate_streaming(
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        let mut child = cmd
-            .spawn()
+        let endstate_engine_core::ending::Run { mut child, entry } = endstate_engine_core::ending::RUNS
+            .spawn(&mut cmd)
             .map_err(|e| format!("Failed to spawn process: {}", e))?;
 
         let stdout = child.stdout.take().ok_or("Failed to capture stdout")?;
@@ -764,6 +765,7 @@ async fn run_endstate_streaming(
         let status = child
             .wait()
             .map_err(|e| format!("Failed to wait for process: {}", e))?;
+        drop(entry);
         let exit_code = status.code().unwrap_or(-1);
 
         stdout_thread.join().ok();
@@ -929,6 +931,8 @@ pub fn run() {
             endstate_engine_core::launch_args::launch_file_args(std::env::args()),
         ))))
         .setup(|app| {
+            at_end::remove_opened_saves(app.handle());
+
             #[cfg(all(not(debug_assertions), windows))]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
@@ -1029,10 +1033,16 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
-        .run(|_app, _event| {
+        .run(|app, event| {
+            // A run of the engine can need some seconds to end, and nothing answers in the window then.
+            if let tauri::RunEvent::ExitRequested { .. } = event {
+                for window in app.webview_windows().values() {
+                    let _ = window.hide();
+                }
+            }
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { urls } = _event {
-                hand_over_opened_files(_app, urls);
+            if let tauri::RunEvent::Opened { urls } = event {
+                hand_over_opened_files(app, urls);
             }
         });
 }

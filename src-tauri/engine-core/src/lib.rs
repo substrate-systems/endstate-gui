@@ -14,6 +14,7 @@ pub mod broadcast;
 pub mod child_env;
 pub mod cmd;
 pub mod destination_choices;
+pub mod ending;
 pub mod engine;
 pub mod launch_args;
 pub mod opened_saves;

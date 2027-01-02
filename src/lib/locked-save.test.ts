@@ -141,6 +141,7 @@ describe('locking and opening', () => {
     ['SAVE_NOT_LOCKED', {}, 'not-locked', /Said/, true],
     ['SAVE_COST_TOO_HIGH', {}, 'too-costly', /Said/, true],
     ['SAVE_STOPPED', {}, 'stopped', /Said/, true],
+    ['SAVE_PASSWORD_NOT_HIDDEN', {}, 'other', /Said/, true],
     ['MANIFEST_PARSE_ERROR', { reason: 'damaged' }, 'damaged', /damaged or incomplete/, false],
     ['MANIFEST_PARSE_ERROR', { reason: 'locked_with_key' }, 'locked-with-key', /Said/, true],
     ['MANIFEST_PARSE_ERROR', { reason: 'not_a_save' }, 'not-a-save', /Said/, true],
@@ -168,9 +169,9 @@ describe('locking and opening', () => {
   it('knows an engine that ended without an answer from one that never started', async () => {
     const ended = (stderr: string, exitCode: number) => invoke.mockResolvedValueOnce({ stdout: '', stderr, exitCode });
     ended('', -1);
-    expect(await failed(lockSave(settings, '/a', '/b', PASSWORD))).toMatchObject({ kind: 'no-memory', isDraft: false });
+    expect(await failed(lockSave(settings, '/a', '/b', PASSWORD))).toMatchObject({ kind: 'no-answer', isDraft: false });
     ended('If this run or the computer is cut off now, a readable copy of the save can stay at /disk/a. b/.endstate-unlock-0.tmp. Delete it then.\n', 137);
-    expect(await failed(unlockInto(settings, '/a', '/disk', PASSWORD))).toMatchObject({ kind: 'readable-copy-left', places: ['/disk/a. b/.endstate-unlock-0.tmp'], because: { kind: 'no-memory' } });
+    expect(await failed(unlockInto(settings, '/a', '/disk', PASSWORD))).toMatchObject({ kind: 'readable-copy-left', places: ['/disk/a. b/.endstate-unlock-0.tmp'], because: { kind: 'no-answer' } });
     ended('', 0);
     expect(await failed(lockSave(settings, '/a', '/b', PASSWORD))).toMatchObject({ kind: 'no-engine' });
     invoke.mockRejectedValueOnce(new Error('ENOENT: no engine'));

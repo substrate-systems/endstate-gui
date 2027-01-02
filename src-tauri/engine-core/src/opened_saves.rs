@@ -2,7 +2,8 @@
 //!
 //! Each opened save has a folder of its own below `opened-saves` in the app's local data. It holds the readable save
 //! and the logs of its runs. A setup keeps links into it, so a folder gets a mark before the first run that changes
-//! this computer. A folder with the mark goes only when the person says so. One without it goes at the next start.
+//! this computer. A folder with the mark goes only when the person says so. One without it goes at the end
+//! of the app, and after a crash at the next start.
 
 use serde::Serialize;
 use std::fs::{self, File};
@@ -109,7 +110,17 @@ pub struct Left {
     pub failed: Vec<PathBuf>,
 }
 
-/// Removes the folders that no setup uses, at the start of the app. One that stays does not stop the rest.
+/// The folders that no setup uses.
+pub fn unstarted(app_data: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(app_data.join(ROOT)).into_iter().flatten();
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|folder| is_own(folder) && !folder.join(SETUP_STARTED).exists())
+        .collect()
+}
+
+/// Removes the folders that no setup uses, at the start and at the end of the app. One that stays does not stop the rest.
 pub fn clean(app_data: &Path) -> Result<Left, String> {
     let root = app_data.join(ROOT);
     let entries = match fs::read_dir(&root) {
