@@ -6,7 +6,7 @@ The engine gives one row for each extension and tool, with a status and a reason
 
 ### One place for the rules
 
-`src/lib/additions.ts` has every rule: which rows have a tick, which of them a run asks for, how a count reads, and how the rest is grouped. The screens only show what it returns.
+`src/lib/additions.ts` has the rules about the rows: which of them have a tick, which of them a run asks for, how a count reads, and how the rest is grouped. The words about undo on Windows are not there: `way-back.ts` has those before and after a run, and `setup-history-words.ts` those of the history.
 
 ### The rows of the first look stay
 
@@ -14,7 +14,7 @@ A look with `--only` says `waiting_for_app` for an editor that the lists leave o
 
 ### Ticks
 
-Only `can_install` has a tick. It is set at first, but not for a tool with the reason `shop_not_asked`: its name goes to a public shop once a run names it, and it can be a private one. These tools stand in one group of the list, with the “Tick all” that other lists of the app have and one sentence on where the names go. The switch of the page never sets their ticks, because that sentence is not beside it. A file that was made for others has no additions, and no answer of the engine says that a save came from somebody else. When the engine says so one day, the start of the ticks is one function.
+Only `can_install` has a tick. It is set at first, but not for a tool with the reason `shop_not_asked`: its name goes to a public shop once a run names it, and it can be a private one. These tools stand in one group of the list, with the “Tick all” that other lists of the app have and one sentence on where the names go. The switch of the page never sets their ticks, because that sentence is not beside it. A file that was made for others has no additions, but a person can also give away a whole save, and no answer of the engine says so. The ticks are then set as for the apps of the same save. So the line itself says “Take them only from a save you trust”, before the person opens the list. When the engine says one day whose save it is, the start of the ticks is one function.
 
 ### What the run is asked for
 
@@ -31,5 +31,7 @@ A run that gets the option says `not_asked` also for additions that Endstate nev
 ## Risks
 
 - A run needs at least one app or settings, because the engine refuses an empty list. With every app left out, no addition can come. The page says so.
-- The newest version comes, not the saved one. The details say it.
-- The app has no undo of a run on Windows, so extensions and tools stay there. The result and the history say so.
+- Extensions have their tick also in a save from someone else. The engine's `gui-integration-contract.md` wants none there (“In a save from someone else none is set”). This is a departure: the app cannot tell whose save it is, and without the ticks a person who moves to a new computer would have to find them first. The sentence on the line is what stands against it.
+- The name of an extension or a tool can be private, and the app cannot leave a name out of a save yet. The page after a save says that the file names them and is to be kept private.
+- The engine asks the shop for the saved version, but the newest one comes. So a tool can be confirmed by one version and come in another. The list says that the newest comes.
+- The app has no undo of a run on Windows, so extensions and tools stay there. The page before the run, the result and the history say so.

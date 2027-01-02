@@ -1,5 +1,6 @@
 import { ConfigModuleSelector } from '../overview/components/config-module-selector';
-import { additionId, additionName, asksShop, countAdditions, listsOf, nameOrCount, needsLine, placeNote, programOf, stayedOff, type AdditionGroup, type AdditionList, type AdditionsView, type OfferedAddition } from '@/lib/additions';
+import { additionId, additionName, asksShop, countAdditions, kindsOf, listsOf, nameOrCount, needsLine, placeNote, programOf, stayedOff, type AdditionGroup, type AdditionList, type AdditionsView, type OfferedAddition } from '@/lib/additions';
+import { joinPhrases } from '@/lib/settings-kind';
 import { plainName } from '@/lib/setup-text';
 import type { AdditionRow } from '@/types';
 import { CommandToCopy } from './command-to-copy';
@@ -77,11 +78,11 @@ function AdditionsList({ view, busy, onTick }: AdditionsListProps) {
   );
 }
 
-/** "extensions and tools", or the one word when there is only one kind. */
-const wordFor = (rows: Parameters<typeof countAdditions>[0]): string => countAdditions([...rows, ...rows]).replace(/^\d+ /, '');
+/** They are programs, and the app cannot tell whose save it is. So this stands where the person decides, and not only in the list. */
+const onlyTrusted = (count: number) => `Take ${count === 1 ? 'it' : 'them'} only from a save you trust`;
 
-/** The line of the set-up page. Without anything to install or to leave, there is none. */
-export function additionsPart({ view, onSwitch, ...list }: AdditionsListProps & { onSwitch: (on: boolean) => void }): SetupPartInfo | null {
+/** The line of the set-up page. Without anything to install or to leave, there is none. `undo`: what an undo leaves here, when no other line says it. */
+export function additionsPart({ view, undo, onSwitch, ...list }: AdditionsListProps & { undo?: string; onSwitch: (on: boolean) => void }): SetupPartInfo | null {
   const { offered, chosen, on, canSwitch, rest, needs } = view;
   const left = rest.flatMap(({ rows }) => rows);
   const isLeft = `${left.length === 1 ? 'is' : 'are'} left for you`;
@@ -99,16 +100,19 @@ export function additionsPart({ view, onSwitch, ...list }: AdditionsListProps & 
   const more = left.length > 0 && `${left.length} more ${isLeft}`;
   // The switch speaks of what it turns on, and that is never a tool that the person did not take.
   const ticked = offered.filter((row) => row.ticked);
-  const text = canSwitch ? `Install ${countAdditions(ticked.length > 0 ? ticked : offered.filter((row) => !asksShop(row)))}` : `${nameOrCount(open)} ${staysOff}`;
+  const named = !canSwitch ? open : ticked.length > 0 ? ticked : offered.filter((row) => !asksShop(row));
+  const text = canSwitch ? `Install ${countAdditions(named)}` : `${nameOrCount(open)} ${staysOff}`;
   return {
     id: 'additions', label: canSwitch ? text : 'Extensions and tools', text,
     ...(canSwitch ? { on, onChange: onSwitch } : {}),
     note: [
+      onlyTrusted(named.length),
       on && out > 0 && `${out} ${out === 1 ? 'is' : 'are'} left out`,
       canSwitch && open.length > 0 && `${nameOrCount(open)} ${staysOff}`,
       (!on || out === 0) && open.length === 0 && more,
       needsApp,
-    ].filter(Boolean).join('. ') || undefined,
-    details: { title: 'Extensions and tools', isOne: offered.length + left.length + needs.length === 1, see: `See the ${wordFor([...offered, ...left, ...needs])}`, content: <AdditionsList view={view} {...list} /> },
+      undo,
+    ].filter(Boolean).join('. '),
+    details: { title: 'Extensions and tools', isOne: offered.length + left.length + needs.length === 1, see: `See the ${joinPhrases(kindsOf([...offered, ...left, ...needs]))}`, content: <AdditionsList view={view} {...list} /> },
   };
 }

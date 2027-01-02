@@ -12,7 +12,12 @@ The app SHALL show extensions and tools, and give `--install-added`, only when t
 
 ### Requirement: A setup offers extensions and tools in one place
 
-The set-up page SHALL offer everything with the status `can_install` in one line with a switch, which is on at first when something has a tick. With the switch on, the run SHALL name each of them that has a tick, and no other addition.
+The set-up page SHALL offer everything with the status `can_install` in one line with a switch, which is on at first when something has a tick. With the switch on, the run SHALL name each of them that has a tick, and no other addition. Where something can be installed, the line SHALL say that a person takes them only from a save they trust, with the switch or without it.
+
+#### Scenario: A save from someone else
+
+- **WHEN** the setup offers extensions or tools
+- **THEN** the line says “Take them only from a save you trust” before the list is opened
 
 #### Scenario: A person leaves one out
 
@@ -134,12 +139,13 @@ An addition that the person left out, or whose app stayed out, SHALL have its na
 
 ### Requirement: A save says which extensions and tools it has
 
-The save page SHALL say the number of extensions on the card of their editor. The receipt SHALL say the number of extensions and tools in the file. What a list did not give, and what a save does not hold, SHALL be a note like every other note of a save.
+The save page SHALL say the number of extensions on the card of their editor. The receipt SHALL say the number of extensions and tools in the file. What a list did not give, and what a save does not hold, SHALL be a note like every other note of a save. When the file names extensions or tools, the page after the save SHALL say so where it says to keep the file private, with only the kinds that are there.
 
 #### Scenario: A receipt
 
 - **WHEN** the file has extensions and tools
 - **THEN** the receipt says how many beside the number of apps
+- **AND** the line about keeping the file private says that it names them
 
 #### Scenario: A list could not be read
 
@@ -149,7 +155,7 @@ The save page SHALL say the number of extensions on the card of their editor. Th
 
 ### Requirement: Undo takes them back
 
-The page before an undo SHALL name the extensions and tools that leave, and those that stay with the reason. The result SHALL say what left, and SHALL name what stays or came back. Where the app can undo a run, a run that added only extensions and tools SHALL have an undo. Where it cannot, as on Windows, the result SHALL say that they stay. The history SHALL name them in the setup that added them.
+The page before an undo SHALL name the extensions and tools that leave, and those that stay with the reason. The result SHALL say what left, and SHALL name what stays or came back. Where the app can undo a run, a run that added only extensions and tools SHALL have an undo. Where it cannot, as on Windows, the result SHALL say that they stay, and the page before the run SHALL say it once for the kinds that are chosen. The history SHALL name them in the setup that added them.
 
 #### Scenario: A run that added only tools
 
@@ -160,6 +166,11 @@ The page before an undo SHALL name the extensions and tools that leave, and thos
 
 - **WHEN** a run on Windows added tools
 - **THEN** the result says that the extensions and tools stay
+
+#### Scenario: Before a setup on Windows
+
+- **WHEN** apps and extensions are chosen on Windows, and no tool is
+- **THEN** the page says that an undo leaves apps and extensions here, and does not name tools
 
 #### Scenario: A tool has another version now
 

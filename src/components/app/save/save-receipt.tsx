@@ -7,6 +7,7 @@ import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { KEEP_SAVE_SWITCH } from '@/lib/manage-names';
 import { keepsWhat } from '@/lib/save-words';
 import { openExternal } from '@/lib/tauri-bridge';
+import { joinPhrases } from '@/lib/settings-kind';
 import { cn } from '@/lib/utils';
 import { withoutStop } from '@/lib/setup-text';
 import { isLack, loginKind, NOT_IN_A_SAVE, type KnownRow, type KnownSave, type Loss } from '@/lib/save-known';
@@ -196,6 +197,10 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
   const isFull = logins.length > 0;
   const another = <LowButton onClick={onSaveAnother}>Save another copy</LowButton>;
 
+  const whyPrivate = [
+    known.addedKinds.length > 0 && `it names your ${joinPhrases(known.addedKinds)}`,
+    known.holdsFiles && 'a password or key in your settings can be in it',
+  ].filter((why): why is string => !!why);
   return (
     <div data-testid="save-receipt">
       <StepHeading step="saved" sub={problem ? <span role="status" data-testid="save-problem"><FactLine {...problem} /></span> : known.where}>{known.title}</StepHeading>
@@ -248,10 +253,10 @@ export function SaveReceipt({ fileName, known, problem, onLookAgain, onLeaveOut,
       {/* Above the empty edge of the buttons, which covers what goes under them. */}
       <div className="relative z-10 mt-2 space-y-1.5 text-balance text-center text-[13px] leading-snug text-muted-foreground lg:mt-3">
         <section aria-label="Not in this file" data-testid="save-never-in">Not in this file: {stays.length > 0 ? NOT_IN_A_SAVE.replace(' and ', ', ') : NOT_IN_A_SAVE}{stays.length > 0 && `, and settings of ${stays.length} ${stays.length === 1 ? 'app' : 'apps'} that stay on this computer`} <WhatElse known={known} /></section>
-        {known.holdsFiles && (
+        {whyPrivate.length > 0 && (
           <p data-testid="save-typed-logins">
-            Keep the file private: a password or key in your settings can be in it{' '}
-            <FactButton className="text-[13px]" onClick={() => void openExternal(WHAT_CAN_HOLD_A_LOGIN)}>Which apps?</FactButton>
+            Keep the file private: {whyPrivate.join(', and ')}{' '}
+            {known.holdsFiles && <FactButton className="text-[13px]" onClick={() => void openExternal(WHAT_CAN_HOLD_A_LOGIN)}>Which apps?</FactButton>}
           </p>
         )}
       </div>

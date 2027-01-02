@@ -36,6 +36,10 @@ export function countAdditions(rows: ReadonlyArray<Pick<SavedAddition, 'kind'>>)
   return extensions === rows.length ? many('extension') : extensions === 0 ? many('tool') : `${rows.length} extensions and tools`;
 }
 
+/** The word for each kind that is there: "extensions", "tools" or both. */
+export const kindsOf = (rows: ReadonlyArray<Pick<SavedAddition, 'kind'>>): string[] =>
+  [...(rows.some(isExtension) ? ['extensions'] : []), ...(rows.some((row) => !isExtension(row)) ? ['tools'] : [])];
+
 /** Their names in one line. */
 export const namesOf = (rows: readonly Named[]): string => joinPhrases(rows.map(({ name }) => plainName(name)));
 

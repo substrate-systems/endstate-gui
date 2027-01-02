@@ -5,7 +5,7 @@
  */
 
 import type { CaptureWarning } from '@/types';
-import { countAdditions, isExtension } from './additions';
+import { countAdditions, isExtension, kindsOf } from './additions';
 import { keptOf, toName, wants, type Piece, type Table, type TableRow, type Thing } from './save-choices';
 import { causeSaid, personSentences } from './engine-sentence';
 import { knowsWarning, warningWords } from './engine-warnings';
@@ -128,6 +128,8 @@ export interface KnownSave {
   problems: readonly string[];
   /** Files of settings are in it, and the engine saves some of these as they are, with a login that the person typed into one. */
   holdsFiles: boolean;
+  /** "extensions" or "tools", when the file names some. A name can be private. */
+  addedKinds: readonly string[];
   title: string;
   /** The file has a tick. Settings that another try can bring have a row of their own below it. */
   whole: boolean;
@@ -458,6 +460,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
     unreadWords: answer.unread.length > 0 ? `Endstate couldn't read ${joinPhrases([...answer.unread])}` : null,
     unsure, notes: notes.filter((note) => !isOfLogin(note)), logins: notes.filter(isOfLogin), problems: answer.problems,
     holdsFiles: [...answer.modules.values()].some(({ id, held, files }) => held === 'yes' && files > 0 && settingsKind(id) !== 'windows'),
+    addedKinds: kindsOf(additions),
     title,
     whole: title === 'Saved' && stillIn.length === 0,
     where: to ? whereIs(to) : null,

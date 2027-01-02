@@ -4,7 +4,7 @@ import type { ApplyAction, CommandWarning, DestinationChoice, DestinationChoices
 import { BackendSetupNotice, oneTimePart } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import { ConfigModuleSelector } from '@/components/app/overview/components/config-module-selector';
-import { countAdditions } from '@/lib/additions';
+import { countAdditions, kindsOf } from '@/lib/additions';
 import { administratorNews } from '@/lib/administrator-step';
 import { SYSTEM_NAMES } from '@/lib/host-os';
 import type { SetupChoices } from '@/lib/setup-choices';
@@ -35,6 +35,7 @@ import { SetupStopped, type SetupStoppedProps } from './setup-stopped';
 import { OneTimeRow } from './one-time-row';
 import { additionsPart } from './setup-additions';
 import { noteButton, type SetupPartInfo } from './setup-part';
+import { undoLeaves } from './way-back';
 import { VersionQuestions } from './version-questions';
 import { WithCommands } from './with-commands';
 
@@ -251,6 +252,10 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
   const versioned = choices.restores ? settings.filter((row) => row.ticked && row.asked) : [];
   const waiting = versioned.filter((row) => row.needsVersion);
   const decided = versioned.filter((row) => !row.needsVersion);
+  // No undo on Windows takes them back. It stands with the other words about undo, or else with the additions.
+  const added = props.system === SYSTEM_NAMES.windows ? kindsOf(screen.additions.chosen) : [];
+  const leaves = added.length > 0 && undoLeaves([...(props.rows.some(isInRun) ? ['apps'] : []), ...added]);
+  let hasUndoWords = chosen.length > 0;
   const parts: SetupPartInfo[] = [];
 
   if (settings.length > 0) {
@@ -299,6 +304,7 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
       chosen.length > 0 && facts.length === 0 && !lead && savedOn && `From the save of ${savedOn}.`,
       chosen.length > 0 && undo.sentence,
       chosen.length > 0 && undo.rows.length > 0 && `${see} says what.`,
+      chosen.length > 0 && leaves,
     ])].filter(Boolean).join(' ');
     parts.push({
       id: 'settings', text, label: text, on: choices.restores && available.length > 0,
@@ -315,13 +321,15 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
     // A press writes something of it.
     const writes = !!own.count;
     const isAlone = own.ticked && chosen.length === 0 && (writes || places > 0);
+    const tellsUndo = isAlone && canChoose;
     const stays = own.ticked && ownEntries(answer.restoreEntries).some(staysAfterUndo);
     // One warning is about one file.
     const held = choices.restores && own.ticked ? warnings.filter(isBesideAnApp) : [];
     const heldNote = held.length > 0 && `${own.rows.length === 1 ? 'It stays' : held.length === 1 ? `${heldFile(held[0]) || 'One of them'} stays` : `${held.length} of them stay`} out, because the settings of an app go to the same place and come first.`;
     const [waits, start] = own.waitFor.length > 0 ? [ownWaitsForStart(own), startOnce(own.waitFor)] : [];
     const isStart = !!waits && !writes && places === 0;
-    const undoNote = [heldNote, isStart ? start : waits && `${waits}. ${start}`, isAlone ? undo.sentence : stays && 'Undo does not bring back everything here.', stays && `${canChoose ? `“${seeOwn(own)}”` : '“See them”'} says what.`].filter(Boolean).join(' ');
+    const undoNote = [heldNote, isStart ? start : waits && `${waits}. ${start}`, isAlone ? undo.sentence : stays && 'Undo does not bring back everything here.', stays && `${canChoose ? `“${seeOwn(own)}”` : '“See them”'} says what.`, tellsUndo && leaves].filter(Boolean).join(' ');
+    hasUndoWords ||= tellsUndo;
     parts.push({
       id: 'own', label: own.rows.length > 0 ? 'Write the files of the setup' : 'Check the places of the setup',
       text: isStart ? waits : writes ? `This setup writes ${own.count} itself${places > 0 ? `, and checks ${placeText}` : ''}` : `This setup checks ${placeText}`,
@@ -331,7 +339,7 @@ function partsOf(props: SetupReadyProps, held: readonly SettingsRow[]): SetupPar
       details: { title: own.rows.length > 0 ? 'Files this setup writes itself' : 'Places this setup checks', see: seeOwn(own), content: <SetupOwnFiles {...own} /> },
     });
   }
-  const additions = additionsPart({ view: screen.additions, busy: props.busy, onSwitch: props.onAdditions, onTick: props.onTickAdditions });
+  const additions = additionsPart({ view: screen.additions, undo: (!hasUndoWords && leaves) || undefined, busy: props.busy, onSwitch: props.onAdditions, onTick: props.onTickAdditions });
   if (additions) parts.push(additions);
   const ownStays = ownStaying(answer.staying);
   if (ownStays.length > 0) {

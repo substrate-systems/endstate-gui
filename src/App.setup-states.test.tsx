@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { capabilitiesOf, type FakeSetup } from './test/fake-setup-engine';
 import { engine, finished, installSetup, openSetup, removeSetup, startButton, switchSettingsOn } from './test/setup-app';
 import { heading } from './test/setup-flow';
-import { screen, within } from './test/test-utils';
+import { cleanup, screen, within } from './test/test-utils';
 import type { ApplyAction } from './types';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
@@ -187,6 +187,45 @@ describe('until Install', () => {
     } finally {
       Object.assign(window, { innerWidth: width, innerHeight: height });
     }
+  });
+});
+
+describe('what a person has to know of extensions and tools before Install', () => {
+  const EXTENSION = { kind: 'vscode', name: 'example.lint', version: '1.0.0', status: 'can_install', shop: 'vscode' };
+  const TOOL = { kind: 'npm', name: 'example-grep', version: '1.0.0', status: 'can_install', reason: 'shop_not_asked', shop: 'npm' };
+  const on = (os: string) => ({ capabilities: capabilitiesOf({ os, features: { restoreFilter: { manifestEntries: '_manifest' }, captureNames: true, additions: true } }) });
+  const SETTINGS = [{ id: 'apps.browser', name: 'Browser', owners: ['browser'] }];
+  const TRUST = /Take (it|them) only from a save you trust/;
+  const part = (id: string) => document.querySelector(`[data-part="${id}"]`)?.textContent ?? '';
+  const TELLS = /An undo leaves [^.]* here/g;
+  const told = () => document.body.textContent?.match(TELLS) ?? [];
+
+  it('says it on the line with a switch, and on the one without', async () => {
+    await begin({ apps: [app('Browser')], additions: [EXTENSION, TOOL] }, on('linux'));
+    expect(part('additions')).toMatch(/^Install 1 extensionTake it only from a save you trust\. example-grep 1\.0\.0 stays off until you choose it$/);
+    expect(told()).toEqual([]);
+    removeSetup();
+    cleanup();
+    await begin({ apps: [app('Browser')], additions: [TOOL, { ...TOOL, name: 'example-notes' }] }, on('linux'));
+    expect(part('additions')).toMatch(/^2 tools stay off until you choose themTake them only from a save you trust/);
+  });
+
+  it('does not say it where nothing can be installed', async () => {
+    await begin({ apps: [app('Browser')], additions: [{ ...TOOL, status: 'by_hand', reason: 'other_source' }] }, on('linux'));
+    expect(part('additions')).not.toBe('');
+    expect(part('additions')).not.toMatch(TRUST);
+  });
+
+  it('says once on Windows what an undo leaves, for the kinds that are chosen', async () => {
+    const user = await begin({ apps: [app('Browser')], modules: SETTINGS, additions: [EXTENSION, TOOL] }, on('windows'));
+    expect(told()).toEqual(['An undo leaves apps and extensions here']);
+    expect(part('additions')).toMatch(TELLS);
+    // With settings it stands with the other words about undo.
+    await switchSettingsOn(user);
+    expect(told()).toEqual(['An undo leaves apps and extensions here']);
+    expect(part('settings')).toMatch(/Yours are kept for undo\. An undo leaves apps and extensions here$/);
+    await user.click(screen.getByRole('switch', { name: 'Install 1 extension' }));
+    expect(told()).toEqual([]);
   });
 });
 

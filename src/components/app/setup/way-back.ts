@@ -1,5 +1,6 @@
 import { UNDO_LABEL } from '@/lib/undo-copy';
 import { entriesOf } from '@/lib/join-apps';
+import { joinPhrases } from '@/lib/settings-kind';
 import type { AppRow } from './app-rows';
 import { countRows, type SetupGroup } from './rows';
 
@@ -12,6 +13,9 @@ export interface WayBack { button?: string; isPage?: boolean; text?: string }
 /** The page with the saves has an undo that looks at every setup, also at one that ended without an answer. */
 const UNDO_CHANGES = `“${UNDO_LABEL}”, on the page with your saves, shows what can go back`;
 export const REMOVE_APPS = 'you can remove them in the Windows settings';
+
+/** Before a run on a computer where no undo takes these back. */
+export const undoLeaves = (kinds: readonly string[]): string => `An undo leaves ${joinPhrases(kinds)} here.`;
 
 // nosemgrep: ep-word-set-hint-js -- groups of this screen, not free text
 const LEAVES_APP: ReadonlySet<SetupGroup> = new Set(['installed', 'restart', 'flawed', 'unclear']);

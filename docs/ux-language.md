@@ -182,8 +182,10 @@ Warnings do not hide captured apps, the produced artifact, or the successful res
 
 The engine saves some settings files as they are. When the save has files of
 settings, the last of the two small lines on the page of the finished save is: “Keep the file
-private: a password or key in your settings can be in it. Which apps?” The link opens the engine’s own list. Without such files, and with
-only Windows settings, the line is absent. The app has no page that makes a file
+private: a password or key in your settings can be in it. Which apps?” The link opens the engine’s own list. When the save
+names extensions or tools, the line says so first: “Keep the file private: it names your extensions and tools, and a
+password or key in your settings can be in it.” It has only the kinds that are there. Without additions, and without such
+files or with only Windows settings, the line is absent. The app has no page that makes a file
 for someone else. A page that does so needs the same line, and says there to look
 through the file first.
 
@@ -638,7 +640,8 @@ computer” when it is on the disk of this computer.
   computer”, with the button “See your saves”. “Copy to Endstate Cloud” is not there then, because it was just refused.
 - **Two small lines stand at the end of every receipt that they are true for:** “Not in this file: documents, photos, mail,
   browser bookmarks, browser passwords and app licences”, and “Keep the file private: a password or key in your settings
-  can be in it”, with the button “Which apps?”. No receipt says that a file has no password in it.
+  can be in it”, with the button “Which apps?”. With extensions or tools in the save, it starts with “it names your
+  extensions and tools”. No receipt says that a file has no password in it.
 - What the engine found of a login in the file, or could not look through, stands open on the page below “Look at this before
   you give the file to anyone”, in a box with an amber edge. It is never behind a button. Each app has a row: “Its settings
   have an address with a login in it. You can leave them out and save again”, with “Leave them out”. That button leaves the
@@ -1350,6 +1353,8 @@ a count of one kind says “extensions” or “tools”. They are never counted
 | The receipt | “12 apps, 9 with settings and 24 extensions and tools” |
 | The line on the set-up page | “Install 24 extensions and tools”, with a switch. Below it “2 are left out”, “5 tools stay off until you choose them” or “3 more are left for you” |
 | The line when only tools can come, and none has a tick | “5 tools stay off until you choose them”, without a switch |
+| The same line, first below its title, with or without a switch | “Take them only from a save you trust”, and then the rest. The app cannot tell whose save it is, and the ticks are set at first |
+| Before a setup on Windows, when a chosen one is in the run | “An undo leaves apps, extensions and tools here.”, with only the kinds that are chosen. It follows the other words about undo in the box of the settings or of the files of the setup. Without those it stands in the line of the extensions and tools |
 | The button for the list | “See the extensions and tools” |
 | The top of the list | “They come from their makers, not from Endstate, and can do whatever you can do on this computer. Each comes in its newest version.” |
 | The tools of npm, pipx and uv in the list (`shop_not_asked`) | A group of their own with no tick at first, and “Tick all” for all of them. Beside it “Their names go to the public shop (npm or PyPI), and one of them can be private.” |
