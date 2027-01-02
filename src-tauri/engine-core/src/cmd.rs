@@ -163,10 +163,7 @@ pub fn run_to_end(cmd: &mut Command, input: Option<String>) -> std::io::Result<O
     })
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
-    let Run {
-        mut child,
-        entry,
-    } = RUNS.spawn(cmd)?;
+    let Run { mut child, entry } = RUNS.spawn(cmd)?;
     // Dropping it closes the input, so the program sees its end.
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
         match stdin.write_all(input.as_bytes()) {

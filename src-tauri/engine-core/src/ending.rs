@@ -603,7 +603,10 @@ mod tests {
 
         lock.join().unwrap();
         assert!(!locked.1.exists() && sent.1.exists());
-        assert!(push.child.try_wait().unwrap().is_none(), "the upload goes on");
+        assert!(
+            push.child.try_wait().unwrap().is_none(),
+            "the upload goes on"
+        );
         push.child.kill().unwrap();
         push.child.wait().unwrap();
     }
