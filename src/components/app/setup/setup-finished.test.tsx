@@ -361,3 +361,26 @@ describe('the files that the setup writes itself', () => {
     expect(list.getAllByRole('listitem')[0]).toHaveTextContent('Files for the app that the setup calls “easel”“easel.conf” came back');
   });
 });
+
+it('names the one tool of a row, and counts more', async () => {
+  const tool = (name: string, more: object) => ({ kind: 'npm', name, version: '1.2.0', status: 'installed', ...more });
+  const { unmount } = finished({ additions: [tool('example-a', {}), tool('example-b', { status: 'failed' }), tool('example-c', { status: 'not_asked' })] });
+  expect(screen.getByText('example-a 1.2.0 installed')).toBeVisible();
+  const left = within(screen.getByRole('region', { name: 'Left for you' }));
+  expect(left.getByText('example-b 1.2.0')).toBeVisible();
+  expect(left.getByRole('button', { name: /^See it: example-b 1\.2\.0/ })).toHaveTextContent('See it');
+  await userEvent.click(screen.getByRole('button', { name: /example-c 1\.2\.0 stayed off/ }));
+  expect(within(screen.getByRole('dialog')).getByText(/You did not choose it/)).toBeVisible();
+  unmount();
+  finished({ additions: [tool('example-a', { status: 'failed' }), tool('example-b', { status: 'failed' })] });
+  expect(within(screen.getByRole('region', { name: 'Left for you' })).getByRole('button', { name: /^See them: 2 tools/ })).toHaveTextContent('See them');
+});
+
+it('names the tools that stayed off, and why', async () => {
+  const off = (name: string, needs?: string) => ({ kind: 'npm', name, status: 'not_asked', needs });
+  finished({ additions: [off('example-a'), off('example-b', 'Node.js'), { kind: 'npm', name: 'example-c', status: 'installed' }] });
+  await userEvent.click(screen.getByRole('button', { name: /2 tools stayed off/ }));
+  const dialog = within(screen.getByRole('dialog'));
+  for (const text of ['example-a', 'example-b', /You did not choose it/, /It needs Node\.js/]) expect(dialog.getByText(text)).toBeVisible();
+  expect(dialog.queryByText('example-c')).toBeNull();
+});

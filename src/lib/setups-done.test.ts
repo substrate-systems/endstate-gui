@@ -278,6 +278,14 @@ describe('the words', () => {
     expect(setupSteps(setup({ settingsOf: ['Maple Chat', 'Fern'] }))).toEqual([{ name: 'Fern', note: 'Settings put in place' }, { name: 'Maple Chat', ref: undefined, note: 'Installed, with its settings' }]);
   });
 
+  it('name each extension and tool, and where it went', () => {
+    const additions = [{ kind: 'vscode', name: 'example.reader' }, { kind: 'npm', name: 'example-lint' }];
+    const steps = (more: Partial<SetupDone> = {}) => setupSteps(setup({ additions, ...more })).filter(({ name }) => name.startsWith('example')).map(({ name, note, gone }) => [name, note, gone]);
+    expect(steps()).toEqual([['example-lint', 'Installed with npm', undefined], ['example.reader', 'Installed in Visual Studio Code', undefined]]);
+    expect(steps({ undone: 'all' }).map(([, , gone]) => gone)).toEqual(['Installed with npm', 'Installed in Visual Studio Code']);
+    expect(steps({ undone: 'settings' }).map(([, , gone]) => gone)).toEqual([undefined, undefined]);
+  });
+
   it('mark only what went back', () => {
     const gone = (more: Partial<SetupDone>) => setupSteps(setup({ settingsOf: ['Maple Chat', 'Fern'], ...more })).map((step) => step.gone);
     expect(gone({})).toEqual([undefined, undefined]);

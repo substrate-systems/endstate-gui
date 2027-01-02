@@ -55,6 +55,7 @@ export function SaveCard({ row, onToggle, onToggleSettings, onToggleKept, anchor
     const word = row.state === 'out' ? row.word.replace(/^Left out(, |$)/, '') : holds && row.word === 'Saved' ? '' : row.word;
     if (word || !isAlone) facts.push(row.state === 'out' ? ['Left out', word || 'Yes'] : ['Saved', word || row.amount || 'Yes']);
   }
+  if (row.extensions > 0) facts.push(['Extensions', `${row.extensions} in this save`]);
   const own = row.package !== row.name && row.package;
   if (isApp && (row.foundBy || own)) facts.push(['Found by', [row.foundBy, own].filter(Boolean).join(', ')]);
 

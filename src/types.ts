@@ -150,7 +150,37 @@ export interface RunScope {
   ownWord?: string;
   /** Which saved version goes to which version of an app, for `--restore-target`. Only what the person chose. */
   restoreTargets?: RestoreTargetMapping[];
+  /** The extensions and tools to install, as `kind:name`, for `--install-added`. A preview never gets them. */
+  additions?: string[];
 }
+
+/** An extension of an editor or a command-line tool that a person added (profile-contract.md, "What a person added to an app"). */
+export interface SavedAddition {
+  /** `vscode`, `npm` and the like. A newer engine can have another. */
+  kind: string;
+  name: string;
+  version?: string;
+  source?: string;
+  /** The settings module of the app that it belongs to. */
+  app?: string;
+}
+
+/** What a setup does with one of them (cli-json-contract.md, `additions`). */
+export interface AdditionRow extends SavedAddition {
+  shop?: string;
+  status: string;
+  reason?: string;
+  message?: string;
+  /** A line for a terminal. The app shows it as text and never runs it. */
+  command?: string;
+  place?: string;
+  commandsIn?: string;
+  /** In a preview: the id of the app that the same run installs first. */
+  afterApp?: string;
+}
+
+/** What an undo does with one of them. */
+export type RollbackAddition = Pick<AdditionRow, 'kind' | 'name' | 'version' | 'status' | 'reason' | 'message' | 'command'>;
 
 /** Explicit GUI choices supplied to `apply`; omitted fields keep engine defaults. */
 export interface ApplyRestoreOptions extends RunScope {
@@ -229,6 +259,8 @@ export interface EndstateCapabilitiesData {
     streaming?: boolean;
     parallelInstall?: boolean;
     configModules?: boolean;
+    /** The engine knows the extensions and tools that a person added, and installs them with `--install-added`. */
+    additions?: boolean;
     /** Additive read-only `profile inspect` capability (engine v2.30+). */
     profileInspection?: boolean;
     /** The commands that take a setup also take a save file (`.endstate` or `.zip`) and read it as its archive. */
@@ -722,6 +754,8 @@ export interface EndstateApplyData {
    * fields: summary and actions".
    */
   actions?: ApplyAction[];
+  /** The extensions and tools of the save, each with what becomes of it. */
+  additions?: AdditionRow[];
   configModuleMap?: Record<string, string>;
   /** The modules that claim a package, keyed `winget:<ref>` or `chocolatey:<lower-case id>`. */
   packageModuleMap?: Record<string, string[]>;
@@ -899,6 +933,8 @@ export interface EndstateCaptureData {
    * (e.g. `{ "apt": 12 }`). Absent when the manifest records none: absent is not zero.
    */
   sourceInventoryCounts?: Record<string, number>;
+  /** The extensions and tools in the save. */
+  additions?: SavedAddition[];
   /** Config module IDs per package, as `driver:ref`. */
   packageModuleMap?: Record<string, string[]>;
   /** The settings modules that belong to no app of the answer. An older engine does not send them. */
@@ -1068,6 +1104,8 @@ export interface EndstateRollbackData {
   /** On the native path, each removed package paired with its app, on a dry run and after a live rollback; `id` is absent for an older generation record. Engines before 2.35.7 omit the list. */
   removedPackages?: Array<{ id?: string; ref: string }>;
   failedRefs?: string[];
+  /** The extensions and tools that the run added. */
+  additions?: RollbackAddition[];
   partial?: boolean;
   /** The record of a live rollback. Absent when it removed nothing. */
   newGeneration?: number;

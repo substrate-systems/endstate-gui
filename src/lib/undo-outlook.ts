@@ -203,6 +203,7 @@ function beside(offer: UndoOffer): UndoOutlook['others'][number] {
   const data = rollback && rollbackHasChanges(rollback) ? rollback.envelope?.data : undefined;
   const parts = [
     (data?.removedRefs?.length || data?.removedPackages?.length || data?.toNative) && 'apps',
+    data?.additions?.some(({ status }) => status === 'planned') && 'extensions and tools',
     data?.settings?.some((item) => item.status === 'planned') && 'app preferences',
     revert && 'settings',
   ].filter((part) => typeof part === 'string');

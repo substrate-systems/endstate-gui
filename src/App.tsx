@@ -64,7 +64,7 @@ import { waitOf } from './lib/ask-engine';
 import { forgetPrograms, noteProgram } from './lib/known-apps';
 import { waitingLine } from './lib/manage-model';
 import { answerOf } from './lib/setup-look';
-import { scopeArgs } from './lib/setup-scope';
+import { additionArgs, scopeArgs } from './lib/setup-scope';
 import { pushBounded } from './lib/bounded-list';
 import { EngineEnvelopeError } from './lib/engine-envelope-error';
 import { loadLastRunForCommand, migrateLegacyLastRun, type LastRunData } from './lib/last-run';
@@ -178,7 +178,7 @@ import { linkAfterRestore, resolveCloudEntriesByKey, buildProfilePushArgs, prune
 import { PushProgressDialog } from './components/app/backup/push-progress-dialog';
 import { isBackupChunkEvent } from './lib/streaming-events';
 import { hasRecordedFirstPush, hasSeenFirstPushFor, markFirstPushFor } from './lib/first-push-flag';
-import type { BackupListItem, BackupStatusData, ScheduleStatusData } from './types';
+import type { AdditionRow, BackupListItem, BackupStatusData, ScheduleStatusData } from './types';
 import { ownEntry } from '@/lib/own-entry';
 import { Page, ScreenBoundary } from '@/components/app/screen-boundary';
 
@@ -2430,6 +2430,9 @@ function AppContent() {
     return { count: capturedCount, draftText, apps: appsList, appsIncluded: enrichedAppsIncluded, envelopeData };
   };
 
+  /** Without the word of the engine, no page names an extension or a tool, and no run asks for one. */
+  const knowsAdditions = state.capabilities?.data?.features?.additions === true;
+
   const handlePreviewFromOverview = async (profile: DiscoveredProfile, { scope, file: knownFile, destinationChoices }: SetupPreviewOptions) => {
     if (profile.availability === 'online-only') {
       throw new Error('Make this setup available locally in your sync app first.');
@@ -2494,7 +2497,7 @@ function AppContent() {
             previewAppEvents.push(appEvent);
             // Bounded buffer: keep up to 2000 events for scrollback
             throttledSetLiveAppEvents(previewAppEvents.length > 2000 ? previewAppEvents.slice(-2000) : [...previewAppEvents]);
-            if (appEvent.kind === 'home-manager') return;
+            if (appEvent.kind === 'home-manager' || appEvent.kind === 'addition') return;
             const uiStatus = getPhaseAwareStatusForEvent({
               statusKey: appEvent.statusKey || 'skipped',
               phase: 'apply',
@@ -2541,6 +2544,7 @@ function AppContent() {
       savedApps: inspection?.apps,
       configModuleMap: envelopeData?.configModuleMap,
       packageModuleMap: envelopeData?.packageModuleMap,
+      ...(knowsAdditions ? { additions: envelopeData?.additions } : {}),
       runningOnUnix: isUnixHost(hostOs),
     }) : undefined;
     const previewRows = answer?.actions ?? [];
@@ -2666,6 +2670,8 @@ function AppContent() {
     const verifiedRows = new Set<ApplyAction>();
     /** What the events said it installed, and the engine's name of the run. The check afterwards calls these apps present. */
     const installedSoFar = new Map<ApplyAction | string, ApplyAction>();
+    /** The extensions and tools that came, by what the events call them. */
+    const addedSoFar = new Map<string, AdditionRow>();
     let toldRunId: string | undefined;
     let currentPhase: EnginePhase = 'apply';
     const keeper = runBundle && !settings.dryRunEnabled ? new RunSummaryKeeper(runBundle) : null;
@@ -2674,7 +2680,7 @@ function AppContent() {
       runId, stateRunId: toldRunId, command: 'apply', mode: 'apply', timestamp: new Date().toISOString(), profileName, profilePath,
       outcome: 'unknown', dryRun: false, unfinished: true,
       // The engine takes settings back that it could not finish, so nothing here says that they came. Without the switch for them, none did.
-      ...setupRecord({ rows: [...installedSoFar.values()], events: appEventList, modules: restoreOptions.restoreModulesAvailable }), restored: applyArgs.includes('--enable-restore') ? undefined : false, settingsOf: [], lockedPath: lockedFileOf(profilePath),
+      ...setupRecord({ rows: [...installedSoFar.values()], events: appEventList, additions: [...addedSoFar.values()], modules: restoreOptions.restoreModulesAvailable }), restored: applyArgs.includes('--enable-restore') ? undefined : false, settingsOf: [], lockedPath: lockedFileOf(profilePath),
     }));
 
     // Build apply command args with optional restore flags
@@ -2691,6 +2697,7 @@ function AppContent() {
       applyArgs.push('--dry-run');
     }
     applyArgs.push(...scopeOfRun);
+    if (!settings.dryRunEnabled && knowsAdditions) applyArgs.push(...additionArgs(restoreOptions));
     // Set only when the setup flow asked about the one-time setup, so an engine
     // that reports no such setup gets the arguments it always got.
     if (restoreOptions.backendSetup) {
@@ -2748,6 +2755,16 @@ function AppContent() {
             if (appEvent.kind === 'home-manager') {
               keepRow(appEvent);
               throttledSetProgress('setup', { message: HOME_MANAGER_CONFIGURATION, detail: appEvent.secondary, phase: 'apply' });
+              return;
+            }
+            if (appEvent.kind === 'addition') {
+              keepRow(appEvent);
+              throttledSetProgress('setup', { message: 'Installing extensions and tools', detail: appEvent.name, phase: 'apply' });
+              if (appEvent.statusKey === 'installed') {
+                const [kind] = ndjsonEvent.id.split(':', 1);
+                addedSoFar.set(ndjsonEvent.id, { kind, name: ndjsonEvent.id.slice(kind.length + 1), status: 'installed' });
+                keepWhatCame();
+              }
               return;
             }
             const found = findRow(appEvent);
@@ -2907,7 +2924,7 @@ function AppContent() {
     // This ensures "Working..." entries are updated to their final status (Failed, Installed, etc.)
     // The envelope's dry-run flag is authoritative for the finished app and restore rows.
     const dryRun = envelopeData?.dryRun ?? requestedDryRun;
-    const finishedRows = reconcileLiveActivity(appEventList, envelopeActions, dryRun).map((event) =>
+    const finishedRows = reconcileLiveActivity(appEventList.filter(({ kind }) => kind !== 'addition'), envelopeActions, dryRun).map((event) =>
       event.kind === 'restore' && event.preview !== dryRun ? { ...event, preview: dryRun } : event,
     );
     const reconciledEvents = applyResult.envelope ? settleHomeManager(finishedRows, envelopeData?.homeManager) : [];
@@ -2955,12 +2972,13 @@ function AppContent() {
     const hasBegunSettings = appEventList.some(({ kind, restoreStatus }) => kind === 'restore' && restoreStatus === 'restoring');
     const record = setupRecord({
       settingsUnsaid,
+      additions: envelopeData?.additions ?? [...addedSoFar.values()],
       rows: onlyEvents ? [...installedSoFar.values()] : rows, events: onlyEvents ? appEventList : reconciledEvents,
       resolutions: envelopeData?.configResolutions, settings: envelopeData?.settings, modules: restoreOptions.restoreModulesAvailable,
     });
 
     // Persist run artifacts (logs, diagnostics, summary). A run that stopped before it did anything is no setup.
-    if (runBundle && (!hasStopped || !!record.apps?.length || record.restored || (settingsUnsaid && hasBegunSettings))) {
+    if (runBundle && (!hasStopped || !!record.apps?.length || !!record.additions?.length || record.restored || (settingsUnsaid && hasBegunSettings))) {
       const durationMs = Date.now() - runStartTime;
       const logContent = applyResult.stdout + '\n\n=== STDERR ===\n\n' + applyResult.stderr;
       await writeLog(runBundle, logContent);
@@ -3061,6 +3079,7 @@ function AppContent() {
       outcome,
       stateRunId: envelopeData?.stateRunId,
       settings: envelopeData?.settings,
+      additions: knowsAdditions ? envelopeData?.additions : undefined,
       error: applyResult.envelope?.error,
     };
   };

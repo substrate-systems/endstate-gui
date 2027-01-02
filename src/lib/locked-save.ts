@@ -57,7 +57,7 @@ export const lockedName = (name: string): string => `${unlockedName(name)} (lock
  * The first release of Endstate that opens a locked save, as the page after the save says it. Change it only when the
  * release that brings the lock gets another number.
  */
-export const OPENS_LOCKED_SINCE = '3.27';
+export const OPENS_LOCKED_SINCE = '3.28';
 
 /** The name of the opened save. The file can have any name, so one that no system takes gives `save`. */
 function openedName(path: string): string {

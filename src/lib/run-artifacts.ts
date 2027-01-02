@@ -56,6 +56,8 @@ export const RunSummarySchema = z.object({
   /** It brought settings, and the apps that they belong to. */
   restored: z.boolean().optional().catch(undefined),
   settingsOf: z.array(z.string()).optional().catch(undefined),
+  /** The extensions and tools that it added. */
+  additions: z.array(z.object({ kind: z.string(), name: z.string() })).optional().catch(undefined),
   /** The places of the settings that it looked at, by the name of their app. */
   settingPlaces: z.array(z.object({ app: z.string(), paths: z.array(z.string()) })).optional().catch(undefined),
   /** The places where it wrote nothing, because the save has nothing for them or they held it already. */

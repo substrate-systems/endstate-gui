@@ -5,6 +5,8 @@
  * only the engine can know that.
  */
 import type { EndstateRevertData, EndstateRollbackData, RevertResultItem } from '../types';
+import { additionName, additionsUndone, countAdditions, namesOf } from './additions';
+import { oneLine } from './setup-text';
 import { formatCount } from './pluralize';
 import { PACKAGE_LEFT, packagesLeft, revertChanges, revertNotes, rollbackNotes, rollbackWarnings, settingsCount, type FilesUndo, type RollbackResult } from './run-undo';
 import { EDITED, engineRefusal, entriesOf, needsRecovery, pendingUndoItems, plainPaths, settingName, undoNotes, type UndoRefusal } from './undo-refusal';
@@ -149,6 +151,10 @@ const failure = (part: string, answered: boolean, alone: boolean) =>
 /** What the confirmation of an undo says when the setup activated a Home Manager configuration. */
 export const HOME_MANAGER_NOT_BACK: UndoFact = { text: 'This undo does not bring back what Home Manager replaced.' };
 
+/** What stays of the extensions and tools, each with the reason. */
+export const additionFacts = (others: ReturnType<typeof additionsUndone>['others']): UndoFact[] =>
+  others.map(({ row, says }) => ({ text: additionName(row), notes: [says, ...(row.command ? [`In a terminal: ${oneLine(row.command)}`] : [])] }));
+
 export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, onWindows, nameOf, nameApp = (ref) => ref }: UndoAnswers): UndoResult {
   const of = ownerIn(runId, nameOf);
   const facts: UndoFact[] = [];
@@ -198,7 +204,8 @@ export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, o
     // saving that record is what failed.
     const switched = !!data?.toNative && (answer.success || !!data.newGeneration || error?.code === 'PROVENANCE_WRITE_FAILED');
     const preferences = (status: string) => data?.settings?.filter((item) => item.status === status).length ?? 0;
-    const wentBack = switched || removed.length > 0 || preferences('reverted') > 0;
+    const added = additionsUndone(data?.additions);
+    const wentBack = switched || removed.length > 0 || added.removed.length > 0 || preferences('reverted') > 0;
     const closed = answer.success && !!data && !data.partial;
     failed = !answer.success;
     const warnings = rollbackWarnings(data);
@@ -206,10 +213,12 @@ export function undoResult({ apps, settings, runId, homeManager, oneTimeSetup, o
     const packagesStay = stayed.length > 0 || warns(PACKAGE_LEFT);
     changed = wentBack || warns('interrupted_restore_undone');
     isWhole = !data?.warning;
-    partly = !closed || stayed.length > 0 || !!data.settings?.some(({ status }) => status !== 'reverted') || warnings.some(({ code }) => !LEAVES_NOTHING.has(code))
+    partly = !closed || stayed.length > 0 || added.others.some(({ row }) => row.status !== 'put_back') || !!data.settings?.some(({ status }) => status !== 'reverted') || warnings.some(({ code }) => !LEAVES_NOTHING.has(code))
       || (!!data.warning && data.warning !== CAME_ALONG);
     appsPart = closed ? 'closed' : 'open';
     if (removed.length > 0) facts.push({ text: removed.length === 1 ? '1 app' : `${removed.length} apps`, notes: ['Removed'] });
+    if (added.removed.length > 0) facts.push({ text: countAdditions(added.removed), notes: [`Removed: ${namesOf(added.removed)}`] });
+    facts.push(...additionFacts(added.others));
     const left = packagesLeft(data, nameApp);
     facts.push(...[...new Set([...stayed, ...left.map(({ ref }) => ref)])].map((ref) =>
       ({ text: nameApp(ref), notes: [left.find((one) => one.ref === ref)?.why ?? 'It could not be removed'], app: ref })));

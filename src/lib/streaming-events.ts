@@ -29,6 +29,7 @@ export type EnginePhase =
   | 'capture'
   | 'config'           // Activation of the setup's Home Manager configuration
   | 'restore'
+  | 'additions'        // The extensions and tools of `--install-added`
   | 'backup-push'
   | 'backup-pull'
   | 'scan'

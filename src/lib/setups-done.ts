@@ -4,7 +4,8 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import type { ApplyAction, ConfigResolution, PortableSettingResult } from '../types';
+import type { AdditionRow, ApplyAction, ConfigResolution, PortableSettingResult } from '../types';
+import { cameIn } from './additions';
 import type { AppEvent } from './apply-utils';
 import { countRestoreOutcomes } from './restore-activity';
 import { noteLockedFile, readableCopies } from './opened-saves';
@@ -29,6 +30,8 @@ export interface SetupDone {
   /** The apps that it installed. Absent when an older Endstate wrote the file, which kept only their number. */
   apps?: Array<{ name: string; ref?: string; source?: string }>;
   installed: number;
+  /** The extensions and tools that it added. Absent when there were none. */
+  additions?: RunSummary['additions'];
   /** Whether it brought settings. Absent when nobody knows, and when an older Endstate wrote the file. */
   restored?: boolean;
   /** The apps whose settings came. */
@@ -51,6 +54,7 @@ interface RunSaid {
   events: readonly AppEvent[];
   resolutions?: readonly ConfigResolution[];
   settings?: readonly PortableSettingResult[];
+  additions?: readonly AdditionRow[];
   modules?: ReadonlyArray<{ id: string; displayName?: string }>;
   /** The settings were on, and the run ended without an answer about them. */
   settingsUnsaid?: boolean;
@@ -59,7 +63,7 @@ interface RunSaid {
 const WROTE_NOTHING: ReadonlySet<AppEvent['restoreStatus']> = new Set(['skipped_missing_source', 'skipped_up_to_date']);
 
 /** What the history needs of a run, in the words of its file. */
-export function setupRecord({ rows, events, resolutions = [], settings = [], modules = [], settingsUnsaid = false }: RunSaid): Pick<RunSummary, 'apps' | 'restored' | 'settingsOf' | 'settingPlaces' | 'unwritten' | 'homeManager'> {
+export function setupRecord({ rows, events, resolutions = [], settings = [], additions, modules = [], settingsUnsaid = false }: RunSaid): Pick<RunSummary, 'apps' | 'additions' | 'restored' | 'settingsOf' | 'settingPlaces' | 'unwritten' | 'homeManager'> {
   const came = [
     ...events.flatMap(({ kind, restoreStatus, module }) => (kind === 'restore' && restoreStatus === 'restored' ? [module] : [])),
     // A restore that could not take back a part has written something too.
@@ -73,7 +77,9 @@ export function setupRecord({ rows, events, resolutions = [], settings = [], mod
   });
   const unwritten = [...new Set(events.flatMap(({ kind, restoreStatus, target }) => (kind === 'restore' && target && WROTE_NOTHING.has(restoreStatus) ? [target] : [])))]
     .filter((path) => !events.some(({ kind, restoreStatus, target }) => kind === 'restore' && target === path && !WROTE_NOTHING.has(restoreStatus)));
+  const added = cameIn(additions);
   return {
+    ...(added.length > 0 ? { additions: added.map(({ kind, name }) => ({ kind, name })) } : {}),
     apps: rows.filter(({ status, addedOnFailure, standsFor }) => !standsFor && (status === 'installed' || addedOnFailure))
       .map(({ name, id, ref, driver, source }) => ({ name: name || id, ...(ref ? { ref } : {}), ...(source || driver ? { source: source || driver } : {}) })),
     restored: came.length > 0 || countRestoreOutcomes(events).restored > 0 || (settingsUnsaid ? undefined : false),
@@ -87,8 +93,8 @@ export function setupRecord({ rows, events, resolutions = [], settings = [], mod
 /** A try changed nothing. A file of an older Endstate does not say so, but then the engine gave the run no name. */
 const wasReal = ({ mode, dryRun, stateRunId }: RunSummary) => mode === 'apply' && !(dryRun ?? !stateRunId);
 
-const setupOf = (id: string, { stateRunId, profileName, profilePath, lockedPath, timestamp, counts, apps, restored, settingsOf = [], unfinished, undone, undoneAs, undoneLeft }: RunSummary): SetupDone =>
-  ({ id, runId: stateRunId, name: profileName, profilePath, lockedPath, at: timestamp, apps, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, unfinished, undone, undoneAs, undoneLeft });
+const setupOf = (id: string, { stateRunId, profileName, profilePath, lockedPath, timestamp, counts, apps, additions, restored, settingsOf = [], unfinished, undone, undoneAs, undoneLeft }: RunSummary): SetupDone =>
+  ({ id, runId: stateRunId, name: profileName, profilePath, lockedPath, at: timestamp, apps, additions, installed: apps?.length ?? counts?.installed ?? 0, restored, settingsOf, unfinished, undone, undoneAs, undoneLeft });
 
 /**
  * The runs of the ordinary folder, and of each readable save that a setup used: its runs lie beside it. A folder of a
@@ -183,8 +189,8 @@ export async function withApps(profilesDirectory: () => Promise<string>, answer:
 }
 
 /** Whether apps and settings of this setup can still go back, as far as its file says. */
-const isLeft = ({ apps, restored, undone }: SetupDone) => ({
-  apps: undone !== 'all' && undone !== 'apps' && (!apps || apps.length > 0),
+const isLeft = ({ apps, additions, restored, undone }: SetupDone) => ({
+  apps: undone !== 'all' && undone !== 'apps' && (!apps || apps.length > 0 || !!additions?.length),
   settings: undone !== 'all' && undone !== 'settings' && restored !== false,
 });
 
@@ -198,7 +204,7 @@ export function takesBack(setup: SetupDone, canRemoveApps: boolean): TakesBack {
 }
 
 /** It left the computer as it was, such as another try of a setup that was done already. */
-export const changedNothing = ({ apps, installed, restored, undone }: SetupDone) => !!apps && installed === 0 && restored === false && !undone;
+export const changedNothing = ({ apps, additions, installed, restored, undone }: SetupDone) => !!apps && installed === 0 && !additions?.length && restored === false && !undone;
 
 /** The save can bring the rest of it. */
 export const canOpenAgain = ({ unfinished, undone, undoneAs }: SetupDone) => !!unfinished && !undone && !undoneAs;

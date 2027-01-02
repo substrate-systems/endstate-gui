@@ -29,11 +29,24 @@ describe('how the file opens', () => {
     expect(screen.getByTestId('save-whole')).toBeInTheDocument();
   });
 
+  it.each([
+    ['both kinds', ['vscode', 'npm'], 'it names your extensions and tools'],
+    ['tools alone', ['uv'], 'it names your tools'],
+    ['extensions alone', ['vscode'], 'it names your extensions'],
+  ])('says that a readable file names what the person added, with %s, and says nothing of it in a locked one', (_, kinds, says) => {
+    const look = { ...one, additions: kinds.map((kind) => ({ kind, name: `example-${kind}`, version: '1.0.0', source: kind })) };
+    const { unmount } = show(written(look, look, [], at));
+    expect(fact('To open it')?.textContent).toContain(`No password. Anyone who has it can read it. Keep it private: ${says}`);
+    unmount();
+    show(written(look, look, [], { ...at, locked: true }), { lock: LOCK });
+    expect(screen.getByTestId('save-receipt')).not.toHaveTextContent('it names your');
+  });
+
   it('saved-locked: says what a locked file needs, and to try it before the computer is wiped', () => {
     show(written(one, one, [], { ...at, locked: true }), { lock: LOCK });
     expect(screen.getByRole('heading', { level: 1, name: 'Saved and locked' })).toBeVisible();
     expect(screen.getByText(/Copy it off, and open it once on the other computer, before you wipe this one$/)).toBeVisible();
-    expect(fact('To open it')).toHaveTextContent('The password, and Endstate 3.27 or newer');
+    expect(fact('To open it')).toHaveTextContent('The password, and Endstate 3.28 or newer');
     expect(screen.getByTestId('save-locked')).toBeInTheDocument();
     expect(screen.getByTestId('save-receipt-contents')).toHaveTextContent(/^1 app$/);
     expect([fact('Scheduled checks'), fact('Still there')]).toEqual([null, null]);

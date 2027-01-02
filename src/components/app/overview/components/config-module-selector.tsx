@@ -7,11 +7,13 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import type { SettingsRow } from '@/lib/setup-settings';
 
-interface ConfigModuleSelectorProps {
+type SelectorRow = Pick<SettingsRow, 'id' | 'displayName' | 'entries' | 'ticked' | 'why'> & { note?: string };
+
+interface ConfigModuleSelectorProps<Row extends SelectorRow> {
   /** A row with a `why` has no box, and says it instead. */
-  rows: ReadonlyArray<SettingsRow & { note?: string }>;
+  rows: readonly Row[];
   /** What a person chooses about a row beside its box. */
-  below?: (row: SettingsRow) => ReactNode;
+  below?: (row: Row) => ReactNode;
   /** Gets the ids of these rows that are ticked after the change. */
   onChange: (tickedIds: string[]) => void;
   title?: string;
@@ -22,7 +24,7 @@ interface ConfigModuleSelectorProps {
   testId?: string;
 }
 
-export function ConfigModuleSelector({
+export function ConfigModuleSelector<Row extends SelectorRow>({
   rows,
   below,
   onChange,
@@ -30,7 +32,7 @@ export function ConfigModuleSelector({
   description,
   entryNoun = { singular: 'file', plural: 'files' },
   testId = 'config-module-selector',
-}: ConfigModuleSelectorProps) {
+}: ConfigModuleSelectorProps<Row>) {
   const id = useId();
   if (rows.length === 0) return null;
 
@@ -42,6 +44,7 @@ export function ConfigModuleSelector({
     <div
       role="group"
       aria-labelledby={`${id}-title`}
+      aria-describedby={description ? `${id}-says` : undefined}
       className="space-y-2 rounded-2xl border border-border p-4"
       data-testid={testId}
     >
@@ -51,7 +54,7 @@ export function ConfigModuleSelector({
             {title}
           </p>
           {description && (
-            <p className="mt-0.5 text-[13px] text-muted-foreground">{description}</p>
+            <p id={`${id}-says`} className="mt-0.5 text-[13px] text-muted-foreground">{description}</p>
           )}
         </div>
         {boxes.length > 0 && (

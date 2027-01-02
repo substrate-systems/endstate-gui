@@ -84,6 +84,18 @@ describe('a run at work', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Sound DeskWaiting for another run of Endstate to finish');
     });
 
+    it('says since when an extension or a tool comes, and nothing of it once that one has ended', () => {
+      vi.useFakeTimers({ now: new Date(2026, 0, 5, 13, 0) });
+      const ended = rows.map((row) => ({ ...row, state: 'done' as const }));
+      const { rerender } = render(<Page rows={ended} now="Extensions and tools" nowName="example-tool" nowSince={Date.now()} />);
+      pass(4);
+      expect(screen.getByRole('status')).toHaveTextContent('example-toolExtensions and tools');
+      pass(1);
+      expect(screen.getByRole('status')).toHaveTextContent('example-toolStill installing, since 13:00. A large one can take long');
+      rerender(<Page rows={ended} now="Extensions and tools" nowName="example-tool" />);
+      expect(screen.getByRole('status')).toHaveTextContent('example-toolExtensions and tools');
+    });
+
     it('says nothing of it while no app is at work', () => {
       vi.useFakeTimers({ now: new Date(2026, 0, 5, 13, 0) });
       render(<Page rows={rows.filter(({ state }) => state === 'waiting')} now="Getting ready" />);

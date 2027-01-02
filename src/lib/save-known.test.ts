@@ -32,6 +32,15 @@ describe('before the save', () => {
     expect(known(answer).contents).toBe(contents);
   });
 
+  it.each<[string, SaveAnswer, string[], string, string]>([
+    ['apps and tools', answerOf([app('Notes')]), [], '1 app', '1 app and 2 tools'],
+    ['tools alone', answerOf([]), [], '2 tools', '2 tools'],
+    ['tools, with every app left out', answerOf([app('Notes')]), ['Notes'], '2 tools', '2 tools'],
+  ])('joins the count of %s without a gap', (_says, answer, off, contents, inBox) => {
+    const additions = ['example-a', 'example-b'].map((name) => ({ kind: 'npm', name }));
+    expect(known({ ...answer, additions } as SaveAnswer, ...off)).toMatchObject({ contents, inBox });
+  });
+
   it('has one switch for settings that two apps share', () => {
     const save = (...names: string[]) => known(shared, ...names);
     expect(rowOf(save('Notes'), 'Notes')).toMatchObject({ state: 'out', note: 'Left out', word: 'Saved with Mail' });

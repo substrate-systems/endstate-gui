@@ -45,7 +45,7 @@ export const isFinished = ({ state }: RunRow): boolean => state !== 'waiting' &&
 
 const SLOW_AFTER_MS = 5 * 60_000;
 /** The engine gives no progress of a download, so a long install looks like one that stopped. The card then says since when it goes on. */
-function WhatHappens({ row: { word, since, hasWindow } }: { row: RunRow }) {
+function WhatHappens({ row: { word, since, hasWindow }, isApp = true }: { row: Pick<RunRow, 'word' | 'since' | 'hasWindow'>; isApp?: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (since === undefined) return;
@@ -53,7 +53,7 @@ function WhatHappens({ row: { word, since, hasWindow } }: { row: RunRow }) {
     return () => globalThis.clearTimeout(timer);
   }, [since]);
   if (since === undefined || now - since < SLOW_AFTER_MS) return word;
-  return `Still installing, since ${clock(new Date(since).toISOString(), new Date(now))}. ${hasWindow ? 'If its installer shows a window, answer it there' : 'A large app can take long'}`;
+  return `Still installing, since ${clock(new Date(since).toISOString(), new Date(now))}. ${hasWindow ? 'If its installer shows a window, answer it there' : `A large ${isApp ? 'app' : 'one'} can take long`}`;
 }
 
 /** How the app ended, in the place of its picture, which is on its way back to the board. */
@@ -67,13 +67,13 @@ function Ended({ isGood }: { isGood: boolean }) {
 }
 
 /** What happens now: the app at work, the one that just ended, or what the engine does when it is about none. */
-export function NowCard({ busy: atWork, last, name, picture, text = 'Working' }: { busy?: RunRow; last?: RunRow; /** What the work is, when it is about no single app. */ name?: string; picture?: ReactNode; text?: string }) {
+export function NowCard({ busy: atWork, last, name, picture, text = 'Working', since }: { busy?: RunRow; last?: RunRow; /** What the work is, when it is about no single app. */ name?: ReactNode; picture?: ReactNode; text?: string; /** When that began. */ since?: number }) {
   const app = atWork ?? last;
   return (
     <WorkCard
       picture={app ? (atWork ? <Lifted key={atWork.key} app={atWork} size={44} /> : <Ended key={app.key} isGood={app.state === 'done'} />) : picture}
       name={app?.name ?? name}
-      says={atWork?.word ? <WhatHappens key={atWork.key} row={atWork} /> : app?.word ?? text}
+      says={atWork?.word ? <WhatHappens key={atWork.key} row={atWork} /> : app ? app.word ?? text : <WhatHappens key={since} row={{ word: text, since }} isApp={false} />}
       // Another app, or another word about it, comes as something new.
       turn={app ? `${app.key} ${app.state}` : text}
     />

@@ -7,6 +7,7 @@ import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { KEEP_SAVE_SWITCH } from '@/lib/manage-names';
 import { keepsWhat } from '@/lib/save-words';
 import { OPENS_LOCKED_SINCE } from '@/lib/locked-save';
+import { joinPhrases } from '@/lib/settings-kind';
 import { cn } from '@/lib/utils';
 import type { LoginsIn } from '@/lib/save-logins';
 import { isLack, type KnownRow, type KnownSave, type Loss } from '@/lib/save-known';
@@ -226,7 +227,6 @@ export function SaveReceipt({ fileName, known, logins, lock = null, isFile, prob
   // A small window has room for one, so that the last lines are not cut.
   const { small } = useRoom();
   const inSight = small ? 1 : ROWS_IN_SIGHT;
-
   return (
     <div data-testid="save-receipt">
       <StepHeading step="saved" sub={problem ? <span role="status" data-testid="save-problem"><FactLine {...problem} /></span> : known.where}>{known.title}</StepHeading>
@@ -239,7 +239,7 @@ export function SaveReceipt({ fileName, known, logins, lock = null, isFile, prob
               <BoxRow key={path} name="Still there" act={act && <FactButton className="ml-0" data-delete={path} aria-label={`${act}: ${name}`} onClick={onAct}>{act}</FactButton>}>{name}, with a login in it</BoxRow>
             ))}
             <BoxRow name="Not in it" act={<FullList known={known} />}>Photos, documents, mail{stays.length > 0 && `, settings of ${stays.length} ${stays.length === 1 ? 'app' : 'apps'}`}, and more</BoxRow>
-            {isFile && <BoxRow name="To open it">{lock ? `The password, and Endstate ${OPENS_LOCKED_SINCE} or newer` : 'No password. Anyone who has it can read it'}</BoxRow>}
+            {isFile && <BoxRow name="To open it">{lock ? `The password, and Endstate ${OPENS_LOCKED_SINCE} or newer` : `No password. Anyone who has it can read it${known.addedKinds.length > 0 ? `. Keep it private: it names your ${joinPhrases(known.addedKinds)}` : ''}`}</BoxRow>}
             {lock?.checksSkipIt && <BoxRow name="Scheduled checks">They do not use this file</BoxRow>}
             {lock?.stillThere && <BoxRow name="Still there" act={<FactButton className="ml-0" onClick={lock.stillThere.onShow}>Show it</FactButton>}>{lock.stillThere.name}{lock.stillThere.more > 0 && ` and ${lock.stillThere.more} more`}, without a password</BoxRow>}
           </dl>

@@ -1,5 +1,6 @@
 /** A part of a run once more, beside its result: which part, whether it is still what the person approved, and both results as one. */
 import type { ApplyAction, RunScope } from '@/types';
+import { additionId, afterSecond, allCame } from '@/lib/additions';
 import { allEntries, entriesOf, networkPlaceOf } from '@/lib/join-apps';
 import { appModuleKey } from '@/lib/settings-kind';
 import type { SetupAnswer } from '@/lib/setup-look';
@@ -34,8 +35,11 @@ export function scopeOf({ ids, modules }: SecondTry, scope: RunScope, answer: Se
   const list = scope.onlyAppIds.filter((id) => ids.has(id) || standsFor.has(id) || isIn(modules, id));
   // An app that is here brings no work. It stays in the list for its settings, which the engine finds through it.
   const owners = settings.filter(({ id }) => isIn(modules, id)).flatMap((row) => row.owners ?? []).filter((id) => scope.onlyAppIds!.includes(id));
+  // What the first run could not add without these apps.
+  const waited = new Set((answer.additions ?? []).filter(({ afterApp }) => !!afterApp && ids.has(afterApp)).map(additionId));
+  const additions = (scope.additions ?? []).filter((id) => waited.has(id));
   const onlyAppIds = [...new Set([...list, ...owners, ...modules.filter((id) => !owners.length && !list.some(isSame(id)))])];
-  return onlyAppIds.length === 0 ? null : { onlyAppIds, everyApp: false, selectedModules: scope.selectedModules.filter((id) => isIn(modules, id)), ...(targets.length > 0 ? { restoreTargets: targets } : {}) };
+  return onlyAppIds.length === 0 ? null : { onlyAppIds, everyApp: false, selectedModules: scope.selectedModules.filter((id) => isIn(modules, id)), ...(targets.length > 0 ? { restoreTargets: targets } : {}), ...(additions.length > 0 ? { additions } : {}) };
 }
 
 const offerOf = (entry: ApplyAction): string => JSON.stringify([entry.ref, entry.driver, entry.source, entry.otherSource, entry.version, networkPlaceOf(entry)]);
@@ -71,7 +75,8 @@ export function withNews(first: ApplyResult, actions: ApplyAction[] | undefined,
 }
 
 /** Nothing of the setup is left open that the runs were to bring. */
-const isSettled = ({ actions, settings = [], configResolutions = [] }: ApplyResult): boolean =>
+const isSettled = ({ actions, settings = [], configResolutions = [], additions = [], scope }: ApplyResult): boolean =>
+  allCame(additions, scope?.additions ?? []) &&
   !(allEntries(actions) ?? []).some(({ status }) => status === 'failed') && ![...settings, ...configResolutions].some(({ status }) => status === 'failed' || status === 'rolled_back' || status === 'rollback_failed');
 
 /** Both runs as one result: of the apps and the settings that ran again, the later answer counts. */
@@ -93,6 +98,7 @@ export function afterBoth(first: ApplyResult, again: ApplyResult, { ids, modules
     settings: later(first.settings, again.settings),
     configResolutions: later(first.configResolutions, again.configResolutions),
     warnings,
+    additions: afterSecond(first.additions, again.additions),
     error: again.error,
     stateRunId: again.stateRunId ?? first.stateRunId,
   };

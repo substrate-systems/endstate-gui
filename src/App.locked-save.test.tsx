@@ -46,8 +46,8 @@ const withLock = (os?: string) => {
   return capabilities;
 };
 
-async function openApp(rest: Parameters<typeof installSetup>[1] = {}, locked: string[] = [], kept?: Partial<ReturnType<typeof loadSettings>>) {
-  installSetup({ apps: [] }, { capabilities: withLock(), ...rest });
+async function openApp(rest: Parameters<typeof installSetup>[1] = {}, locked: string[] = [], kept?: Partial<ReturnType<typeof loadSettings>>, setup: Parameters<typeof installSetup>[0] = { apps: [] }) {
+  installSetup(setup, { capabilities: withLock(), ...rest });
   // The desktop app keeps its settings under a name of their own, so they are written once it is the desktop app.
   if (kept) saveSettings({ ...loadSettings(), ...kept });
   const before = host().getMockImplementation()!;
@@ -309,6 +309,25 @@ describe('App: a file with a password that comes in', () => {
     expect(folders().every((path) => path.startsWith(`${OPENED}/Runs/`))).toBe(true);
     act(() => setupPage().onSaveLeft!(profile.path));
     expect(sentTo('remove_opened_save_folder')).toEqual([]);
+  });
+
+  it('reads and adds the extensions and tools of the opened save, and keeps them in its history without the password', async () => {
+    const LOCKED = '/mail/work (locked).endstate';
+    const capabilities = withLock('linux');
+    Object.assign(capabilities.features as object, { additions: true });
+    await openApp({ capabilities }, [], undefined, { apps: [], additions: [{ kind: 'npm', name: 'example-grep', version: '1.0.0', status: 'can_install', shop: 'npm' }] });
+    const profile = await openLockedSave(loadSettings(), LOCKED, PASSWORD);
+    const look = await act(async () => setupPage().onPreview!(profile, {} as never));
+    expect(look).toMatchObject({ additions: [{ name: 'example-grep', status: 'can_install' }] });
+    await act(async () => { await setupPage().onApply!(profile, { everyApp: true, selectedModules: [], additions: ['npm:example-grep'] } as never); });
+    const runs = engine.runs;
+    expect(runs[runs.length - 1]).toEqual(expect.arrayContaining([profile.path, 'npm:example-grep']));
+    expect(JSON.stringify(runs)).not.toContain(LOCKED);
+    const written = sentTo('write_text_file').filter(({ path }) => (path as string).endsWith('summary.json'));
+    expect(written.length).toBeGreaterThan(0);
+    expect(JSON.parse(written[written.length - 1].content as string)).toMatchObject({ lockedPath: LOCKED, additions: [{ kind: 'npm', name: 'example-grep' }] });
+    expect(written.every(({ path }) => (path as string).startsWith(`${OPENED}/Runs/`))).toBe(true);
+    expect(JSON.stringify([host().mock.calls, runs, asked(), { ...localStorage }])).not.toContain('quiet lamps');
   });
 
   it('removes an opened save when the page leaves it, and leaves an ordinary one alone', async () => {
