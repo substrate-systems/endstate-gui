@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -55,31 +55,92 @@ interface SeeThemProps {
   children: ReactNode;
 }
 
+interface ListButtonProps extends Pick<SeeThemProps, 'about' | 'label' | 'spoken'> {
+  hold: Ref<HTMLButtonElement>;
+  onOpen: () => void;
+}
+
+function ListButton({ about, label, spoken = 'See them', hold, onOpen }: ListButtonProps) {
+  const press = { ref: hold, 'aria-haspopup': 'dialog' as const, 'aria-label': `${spoken}: ${about}`, onClick: onOpen };
+  return label ? <LowButton {...press}>{label}</LowButton> : <Button {...press} variant="ghost" size="sm" className="h-8 shrink-0 text-foreground/75">See them</Button>;
+}
+
+interface ListDialogProps extends Pick<SeeThemProps, 'about' | 'title' | 'children'> {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The button that has the focus after it. */
+  button: () => HTMLButtonElement | null | undefined;
+}
+
+function ListDialog({ open, onOpenChange, button, about, title, children }: ListDialogProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="tone-setup max-h-[calc(100vh-48px)] max-w-[620px] overflow-y-auto [overflow-wrap:anywhere]"
+        // Not on the first control: that one can change a choice, and a second press of Enter would do so.
+        onOpenAutoFocus={(event) => { event.preventDefault(); heading.current?.focus(); }}
+        onCloseAutoFocus={(event) => { event.preventDefault(); button()?.focus(); }}
+      >
+        <DialogHeader>
+          <DialogTitle ref={heading} tabIndex={-1} className="outline-none">{title}</DialogTitle>
+          <DialogDescription>{about}</DialogDescription>
+        </DialogHeader>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** A button that opens a list in a dialog, for what would take the room of the apps. */
-export function SeeThem({ about, title, label, spoken = 'See them', children }: SeeThemProps) {
+export function SeeThem({ about, title, label, spoken, children }: SeeThemProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const press = { ref: button, 'aria-haspopup': 'dialog' as const, 'aria-label': `${spoken}: ${about}`, onClick: () => setOpen(true) };
   return (
     <>
-      {label ? <LowButton {...press}>{label}</LowButton> : <Button {...press} variant="ghost" size="sm" className="h-8 shrink-0 text-foreground/75">See them</Button>}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          className="tone-setup max-h-[calc(100vh-48px)] max-w-[620px] overflow-y-auto [overflow-wrap:anywhere]"
-          // Not on the first control: that one can change a choice, and a second press of Enter would do so.
-          onOpenAutoFocus={(event) => { event.preventDefault(); heading.current?.focus(); }}
-          onCloseAutoFocus={(event) => { event.preventDefault(); button.current?.focus(); }}
-        >
-          <DialogHeader>
-            <DialogTitle ref={heading} tabIndex={-1} className="outline-none">{title}</DialogTitle>
-            <DialogDescription>{about}</DialogDescription>
-          </DialogHeader>
-          {children}
-        </DialogContent>
-      </Dialog>
+      <ListButton about={about} label={label} spoken={spoken} hold={button} onOpen={() => setOpen(true)} />
+      <ListDialog open={open} onOpenChange={setOpen} button={() => button.current} about={about} title={title}>{children}</ListDialog>
     </>
   );
+}
+
+const OpenList = createContext<{ open: (id: string) => void; hold: (id: string, button: HTMLButtonElement | null) => void } | null>(null);
+
+/**
+ * The lists of these parts. A choice in a list can turn a part from a line into a box, and its button then stands
+ * elsewhere. So the open list belongs to the page, and stays open with the focus in it.
+ */
+export function PartLists({ parts, children }: { parts: readonly SetupPartInfo[]; children: ReactNode }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const now = parts.find(({ id, details }) => id === openId && !!details);
+  /** What the dialog shows while it closes. */
+  const last = useRef(now);
+  useEffect(() => {
+    if (now) last.current = now;
+    else if (openId !== null) setOpenId(null);
+  }, [now, openId]);
+  const lists = useMemo(() => ({
+    open: setOpenId,
+    hold: (id: string, button: HTMLButtonElement | null) => { if (button) buttons.current.set(id, button); else buttons.current.delete(id); },
+  }), []);
+  const shown = now ?? last.current;
+  return (
+    <OpenList.Provider value={lists}>
+      {children}
+      {shown?.details && (
+        <ListDialog open={!!now} onOpenChange={(open) => { if (!open) setOpenId(null); }} button={() => buttons.current.get(shown.id)} about={shown.text} title={shown.details.title}>
+          {shown.details.content}
+        </ListDialog>
+      )}
+    </OpenList.Provider>
+  );
+}
+
+/** The button for the list of a part. `PartLists` around it has the list. */
+function PartButton({ part, label, spoken }: { part: SetupPartInfo } & Pick<SeeThemProps, 'label' | 'spoken'>) {
+  const lists = useContext(OpenList);
+  return <ListButton about={part.text} label={label} spoken={spoken} hold={(button) => lists?.hold(part.id, button)} onOpen={() => lists?.open(part.id)} />;
 }
 
 /** A line with more characters gets the width of the page, and shorter ones stand beside each other. */
@@ -96,7 +157,7 @@ function PartLine({ part }: { part: SetupPartInfo }) {
         {part.text}
         {note && <span className="block break-words text-[13px] font-normal text-muted-foreground">{note}</span>}
       </span>
-      {part.details && <SeeThem about={part.text} title={part.details.title}>{part.details.content}</SeeThem>}
+      {part.details && <PartButton part={part} />}
     </div>
   );
 }
@@ -123,7 +184,7 @@ export const LowParts = ({ parts }: { parts: readonly SetupPartInfo[] }) => part
   if (!details || !(isLow || isBox(part))) return null;
   return (
     <span key={id} data-list={id}>
-      <SeeThem about={text} title={details.title} label={isLow ? text : details.see} spoken={isLow ? undefined : details.see}>{details.content}</SeeThem>
+      <PartButton part={part} label={isLow ? text : details.see} spoken={isLow ? undefined : details.see} />
     </span>
   );
 });

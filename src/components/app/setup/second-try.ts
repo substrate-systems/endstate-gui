@@ -1,6 +1,6 @@
 /** A part of a run once more, beside its result: which part, whether it is still what the person approved, and both results as one. */
 import type { ApplyAction, RunScope } from '@/types';
-import { additionId, afterSecond } from '@/lib/additions';
+import { additionId, afterSecond, allCame } from '@/lib/additions';
 import { allEntries, entriesOf, networkPlaceOf } from '@/lib/join-apps';
 import { appModuleKey } from '@/lib/settings-kind';
 import type { SetupAnswer } from '@/lib/setup-look';
@@ -75,8 +75,8 @@ export function withNews(first: ApplyResult, actions: ApplyAction[] | undefined,
 }
 
 /** Nothing of the setup is left open that the runs were to bring. */
-const isSettled = ({ actions, settings = [], configResolutions = [], additions = [] }: ApplyResult): boolean =>
-  !additions.some(({ status }) => status === 'failed') &&
+const isSettled = ({ actions, settings = [], configResolutions = [], additions = [], scope }: ApplyResult): boolean =>
+  allCame(additions, scope?.additions ?? []) &&
   !(allEntries(actions) ?? []).some(({ status }) => status === 'failed') && ![...settings, ...configResolutions].some(({ status }) => status === 'failed' || status === 'rolled_back' || status === 'rollback_failed');
 
 /** Both runs as one result: of the apps and the settings that ran again, the later answer counts. */

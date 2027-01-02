@@ -29,11 +29,11 @@ const SETUP: FakeSetup = {
 };
 
 /** The app with an engine that knows extensions and tools. It undoes what the last run added. */
-async function open(page: Page, { knows = true } = {}): Promise<string[][]> {
+async function open(page: Page, { knows = true, setup = SETUP } = {}): Promise<string[][]> {
   const said = capabilitiesOf({ os: 'linux' });
   const undo = { rollback: { supported: true, flags: ['--dry-run', '--run-id', '--enable-restore', '--confirm'] }, generations: { supported: true }, revert: { supported: true, flags: ['--dry-run'] } };
   const capabilities = { ...said, commands: { ...said.commands, ...undo }, features: { ...said.features, ...(knows ? { additions: true } : {}) } } as EndstateCapabilitiesData;
-  const calls = await installStandInEngine(page, () => ({ computer: COMPUTER, setup: SETUP, capabilities }), {
+  const calls = await installStandInEngine(page, () => ({ computer: COMPUTER, setup, capabilities }), {
     also: ({ command, args }) => {
       const dryRun = args.includes('--dry-run');
       const status = dryRun ? 'planned' : 'removed';
@@ -82,12 +82,33 @@ test('extensions and tools are in the save, come with the setup once the person 
   await expect(left).toContainText('The public shop does not have it in the saved version');
   await expect(left).toContainText('can’t tell that it came from the public shop');
   await expect(left).not.toContainText('example-grep');
+  await page.getByRole('button', { name: /1 tool stayed off/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('example-grep');
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Undo this setup' }).click();
   await expect(page.getByText('2 extensions and tools', { exact: true })).toBeVisible();
   await page.getByTestId('step-buttons').getByRole('button', { name: /^Undo/ }).click();
   await expect(page.getByRole('heading', { name: 'Back to how it was' })).toBeVisible();
   expect(calls.filter(([command, ...args]) => command === 'rollback' && args.includes('--confirm'))).toHaveLength(1);
+});
+
+test('the list stays open, with the focus in it, when the first tick gives its line a switch', async ({ page }) => {
+  await open(page, { setup: { ...SETUP, additions: [TOOL, LEFT_OUT, NOT_THERE].map((tool) => ready(tool, asks)) } });
+  await openSetupOf(page);
+  await page.getByRole('button', { name: 'See them: 3 tools stay off until you choose them' }).click();
+  const list = page.getByRole('dialog');
+  const first = list.getByRole('checkbox', { name: 'example-lint' });
+  await first.click();
+  await expect(first).toBeChecked();
+  await expect(first).toBeFocused();
+  await list.getByRole('button', { name: /^Tick all/ }).click();
+  await expect(list.getByRole('checkbox', { name: 'example-grep' })).toBeChecked();
+  expect(await list.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^See the tools/ })).toBeFocused();
+  await expect(page.getByRole('switch', { name: 'Install 3 tools' })).toBeChecked();
 });
 
 test('without a tick of the person, a run names no tool', async ({ page }) => {

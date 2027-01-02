@@ -376,6 +376,20 @@ describe('the pages of an undo', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeVisible();
   });
 
+  it('undo: names the tools that leave, and what each other one waits for', async () => {
+    const tool = (name: string, status: string, reason?: string) => ({ kind: 'npm', name, version: '1.0.0', status, reason });
+    await open({ rollback: (dryRun) => rollbackOk(dryRun, { removedRefs: refs, additions: [tool('example-a', 'planned'), tool('example-b', 'planned'), tool('example-c', 'left', 'another_version')] } as never) });
+    expect((await screen.findByText('2 tools')).parentElement).toHaveTextContent('Added by this setup. They leave: example-a and example-b');
+    expect(screen.getByText(/example-c/).closest('li, div')).toHaveTextContent(/version/);
+  });
+
+  it('undo: says why when every tool has another version now', async () => {
+    const rollback = (dryRun: boolean) => rollbackOk(dryRun, { removedRefs: [], additions: [{ kind: 'npm', name: 'example-c', status: 'left', reason: 'another_version' }] } as never);
+    await open({ rollback, revertAnswer: () => { throw new Error('This engine cannot preview undo.'); } });
+    expect(await screen.findByText(/example-c/)).toBeVisible();
+    expect(document.body).not.toHaveTextContent('names nothing to undo here');
+  });
+
   it('undo: says nothing of the documents when one of them goes back', async () => {
     await open({ revertAnswer: (dryRun) => revert(dryRun, { results: [item('dry-run', { targetPath: 'C:\\Users\\example\\Documents\\Example\\profile.ini' })] }) });
     await screen.findByRole('button', { name: 'Undo this setup' });

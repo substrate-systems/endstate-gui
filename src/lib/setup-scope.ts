@@ -10,6 +10,7 @@ import { standing } from './saved-versions';
 import { appBoxes, isOwnTicked, isTicked, type SetupChoices } from './setup-choices';
 import type { SetupAnswer } from './setup-look';
 import { settingsRows } from './setup-settings';
+import { plainName } from './setup-text';
 import { appModuleKey } from './settings-kind';
 import { canSelectById } from './unclear-ids';
 
@@ -17,8 +18,11 @@ import { canSelectById } from './unclear-ids';
 export const hasOwnPart = (answer: SetupAnswer): boolean => ownEntries(answer.restoreEntries).length > 0 || answer.networkPaths.length > 0;
 
 /** The extensions and tools for these lists. Without a list every app is in the run. */
-export const additionsIn = (answer: Pick<SetupAnswer, 'additions'>, choices: SetupChoices, { onlyAppIds }: Pick<RunScope, 'onlyAppIds'>): AdditionsView =>
-  additionsView(answer.additions ?? [], choices.additions, (id) => !onlyAppIds || onlyAppIds.includes(id));
+export const additionsIn = (answer: Pick<SetupAnswer, 'actions' | 'additions'>, choices: SetupChoices, { onlyAppIds }: Pick<RunScope, 'onlyAppIds'>): AdditionsView =>
+  additionsView(answer.additions ?? [], choices.additions, (id) => !onlyAppIds || onlyAppIds.includes(id), (id) => {
+    const app = allEntries(answer.actions)?.find((entry) => entry.id === id);
+    return app && plainName(app.name, app.ref);
+  });
 
 /**
  * What the person approved, from the rows on screen and their choices. An id is in the list only when a ticked box

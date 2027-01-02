@@ -1,5 +1,5 @@
 import { ConfigModuleSelector } from '../overview/components/config-module-selector';
-import { additionId, additionName, asksShop, countAdditions, listsOf, placeNote, programOf, type AdditionGroup, type AdditionList, type AdditionsView, type OfferedAddition } from '@/lib/additions';
+import { additionId, additionName, asksShop, countAdditions, listsOf, placeNote, programOf, stayedOff, type AdditionGroup, type AdditionList, type AdditionsView, type OfferedAddition } from '@/lib/additions';
 import { plainName } from '@/lib/setup-text';
 import type { AdditionRow } from '@/types';
 import { CommandToCopy } from './command-to-copy';
@@ -28,7 +28,7 @@ export function AdditionNames({ rows }: { rows: readonly AdditionRow[] }) {
 }
 
 /** The names behind each reason. */
-const LeftGroups = ({ groups }: { groups: readonly AdditionGroup[] }) => groups.map(({ key, rows, says }) => (
+export const LeftGroups = ({ groups }: { groups: readonly AdditionGroup[] }) => groups.map(({ key, rows, says }) => (
   <section key={key} aria-label={countAdditions(rows)} className="space-y-1.5">
     <h3 className="text-[14px] font-medium">{countAdditions(rows)}</h3>
     <p className="text-[13px] text-muted-foreground"><WithCommands text={says} /></p>
@@ -72,7 +72,7 @@ function AdditionsList({ view, busy, onTick }: AdditionsListProps) {
         );
       })}
       {view.present.length > 0 && <p className="text-[13px] text-muted-foreground">{`${countAdditions(view.present)} ${view.present.length === 1 ? 'is' : 'are'} here already.`}</p>}
-      <LeftGroups groups={view.rest} />
+      <LeftGroups groups={[...stayedOff(view.needs), ...view.rest]} />
     </div>
   );
 }
@@ -82,12 +82,14 @@ const wordFor = (rows: Parameters<typeof countAdditions>[0]): string => countAdd
 
 /** The line of the set-up page. Without anything to install or to leave, there is none. */
 export function additionsPart({ view, onSwitch, ...list }: AdditionsListProps & { onSwitch: (on: boolean) => void }): SetupPartInfo | null {
-  const { offered, chosen, on, canSwitch, rest } = view;
+  const { offered, chosen, on, canSwitch, rest, needs } = view;
   const left = rest.flatMap(({ rows }) => rows);
   const isLeft = `${left.length === 1 ? 'is' : 'are'} left for you`;
+  const needsApp = needs.length > 0 && `${countAdditions(needs)} ${needs.length === 1 ? 'needs' : 'need'} an app that this setup does not install`;
   if (offered.length === 0) {
-    return left.length === 0 ? null : {
-      id: 'additions', label: 'Extensions and tools', text: `${countAdditions(left)} ${isLeft}`,
+    const [text, note] = [left.length > 0 && `${countAdditions(left)} ${isLeft}`, needsApp].filter(Boolean) as string[];
+    return !text ? null : {
+      id: 'additions', label: 'Extensions and tools', text, note,
       details: { title: 'Extensions and tools', content: <AdditionsList view={view} {...list} /> },
     };
   }
@@ -105,7 +107,8 @@ export function additionsPart({ view, onSwitch, ...list }: AdditionsListProps & 
       on && out > 0 && `${out} ${out === 1 ? 'is' : 'are'} left out`,
       canSwitch && open.length > 0 && `${countAdditions(open)} ${staysOff}`,
       (!on || out === 0) && open.length === 0 && more,
+      needsApp,
     ].filter(Boolean).join('. ') || undefined,
-    details: { title: 'Extensions and tools', see: `See the ${wordFor([...offered, ...left])}`, content: <AdditionsList view={view} {...list} /> },
+    details: { title: 'Extensions and tools', see: `See the ${wordFor([...offered, ...left, ...needs])}`, content: <AdditionsList view={view} {...list} /> },
   };
 }

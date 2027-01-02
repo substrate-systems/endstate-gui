@@ -1,6 +1,6 @@
 /** What the history says about a setup. It says only what the file of the run has, and never how the computer is now. */
 
-import { countAdditions } from './additions';
+import { countAdditions, isExtension, programOf } from './additions';
 import { UNDO_LABEL } from './undo-copy';
 import { formatCount } from './pluralize';
 import { when } from './save-words';
@@ -80,7 +80,10 @@ export function setupSteps({ apps = [], additions = [], settingsOf, undone, undo
       const note = [installed, settings].filter(Boolean).join(', ');
       return { name, ref, source, note, gone: { all: isBack ? note : installed, apps: installed, settings: (isBack && settings) || undefined }[back!] };
     }),
-    ...(additions.length > 0 ? [{ name: 'Extensions and tools', note: `Installed ${additions.length}`, gone: back && back !== 'settings' ? `Installed ${additions.length}` : undefined }] : []),
+    ...additions.map((row) => {
+      const note = `Installed ${isExtension(row) ? 'in' : 'with'} ${programOf(row)}`;
+      return { name: plainName(row.name), note, gone: back && back !== 'settings' ? note : undefined };
+    }),
     ...settingsOf.filter((name) => !names.has(name) && !names.has(briefName(name))).map((name) => ({ name, note: 'Settings put in place', gone: back && back !== 'apps' && settingsBack(name) ? 'Settings put in place' : undefined })),
   ].sort((a, b) => a.name.localeCompare(b.name));
 }

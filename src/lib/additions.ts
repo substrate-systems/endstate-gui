@@ -4,6 +4,7 @@
  * grouped. The engine alone decides what can be installed.
  */
 import type { AdditionRow, RollbackAddition, SavedAddition } from '@/types';
+import { joinPhrases } from './settings-kind';
 import { plainName } from './setup-text';
 import { ownEntry } from './own-entry';
 
@@ -35,6 +36,9 @@ export function countAdditions(rows: ReadonlyArray<Pick<SavedAddition, 'kind'>>)
   return extensions === rows.length ? many('extension') : extensions === 0 ? many('tool') : `${rows.length} extensions and tools`;
 }
 
+/** Their names in one line. */
+export const namesOf = (rows: readonly Named[]): string => joinPhrases(rows.map(({ name }) => plainName(name)));
+
 /** The same without the number. */
 export const wordFor = (rows: ReadonlyArray<Pick<SavedAddition, 'kind'>>): string => countAdditions(rows).replace(/^\d+ /, '');
 
@@ -55,6 +59,14 @@ export const asksShop = ({ reason }: Pick<AdditionRow, 'reason'>): boolean => re
 
 const isTicked = (row: AdditionRow, choices: AdditionChoices | undefined): boolean => ownEntry(choices?.ticks, additionId(row)) ?? !asksShop(row);
 
+/** A row with what only the app knows about it. */
+export interface ToldAddition extends AdditionRow {
+  /** The name of the app that it needs and that is not in the run. */
+  needs?: string;
+  /** The look before the run said this, and the run did not ask again. */
+  isOfLook?: true;
+}
+
 /** One that has a tick, as the page shows it. */
 export interface OfferedAddition extends AdditionRow {
   id: string;
@@ -72,6 +84,8 @@ export interface AdditionsView {
   canSwitch: boolean;
   /** What no run installs now, by its reason. */
   rest: AdditionGroup[];
+  /** What could come, if its app were in the run. */
+  needs: ToldAddition[];
   /** Here already. */
   present: AdditionRow[];
 }
@@ -80,14 +94,14 @@ export interface AdditionsView {
  * The page for these rows. `comes` says whether the app with this id is in the run. An addition whose app the person left
  * out is not on offer, because nothing would be there to install it with.
  */
-export function additionsView(rows: readonly AdditionRow[], choices: AdditionChoices | undefined, comes: (appId: string) => boolean): AdditionsView {
+export function additionsView(rows: readonly AdditionRow[], choices: AdditionChoices | undefined, comes: (appId: string) => boolean, nameOf: (appId: string) => string | undefined = () => undefined): AdditionsView {
   const offered = rows.filter((row) => canInstall(row) && (!row.afterApp || comes(row.afterApp)))
     .map((row) => ({ ...row, id: additionId(row), ticked: isTicked(row, choices) }));
   const ticked = offered.filter((row) => row.ticked);
   // With no tick left, the switch has nothing to turn on.
   const on = !choices?.off && ticked.length > 0;
   const canSwitch = offered.some((row) => row.ticked || !asksShop(row));
-  return { offered, chosen: on ? ticked : [], on, canSwitch, rest: groupsOf(rows.filter((row) => !canInstall(row))), present: rows.filter(({ status }) => status === 'present') };
+  return { offered, chosen: on ? ticked : [], on, canSwitch, rest: groupsOf(rows.filter((row) => !canInstall(row))), needs: rows.filter((row) => canInstall(row) && !!row.afterApp && !comes(row.afterApp)).map((row) => ({ ...row, needs: nameOf(row.afterApp!) || 'an app' })), present: rows.filter(({ status }) => status === 'present') };
 }
 
 /** The switch for all of them. Turned on with no tick left, it sets every tick of the start again. */
@@ -142,23 +156,44 @@ const BY_STATUS: Record<string, Words> = {
   failed: again,
 };
 
+/** The run asked for it, and the answer of the engine does not have it. */
+const NOT_SAID = 'not_said';
+const notSaid: Words = { key: 'not-said', says: (rows) => `Endstate did not say whether ${rows.length === 1 ? 'it' : 'they'} came. Set up again to find out.`, warns: true };
+/** Nothing is left to do about these, or another place of the page says it. */
+// nosemgrep: ep-word-set-hint-js -- statuses of the engine, not free text
+const QUIET = new Set(['present', 'installed', 'can_install', 'not_asked']);
+
 /** These are about one program, so each program has a group. */
-function aboutProgram(row: AdditionRow): Words | undefined {
+function aboutProgram(row: ToldAddition): Words | undefined {
   const program = programOf(row);
+  // The run can have brought the program since, so this says only what the look found.
+  if (row.status === 'waiting_for_app' && row.isOfLook) return { key: `waits:${row.kind}`, says: (rows) => `Endstate did not find ${program} before this setup. Once it is here, set up again and ${rows.length === 1 ? 'it comes' : 'they come'} too.` };
   if (row.status === 'waiting_for_app') return { key: `waits:${row.kind}`, says: (rows) => `${program} is not here yet. Once it is, set up again and ${rows.length === 1 ? 'it comes' : 'they come'} too.` };
   // The list was there before the run, and not after it, so the tool can have come.
   if (row.status === 'failed' && row.reason === 'list_unreadable') return { key: `not-seen:${row.kind}`, says: (rows) => `Endstate could not read the list of ${program} any more, so it can’t tell whether ${rows.length === 1 ? 'it' : 'they'} came. Set up again to find out.`, warns: true };
   return row.reason === 'no_tool' ? { key: `no-tool:${row.kind}`, says: () => `${program} is not on this computer, and this setup does not bring it.` } : undefined;
 }
 
-const wordsOf = (row: AdditionRow): Words | undefined =>
-  aboutProgram(row) ?? (ownEntry(BY_STATUS, row.status) && (ownEntry(BY_REASON, row.reason) ?? ownEntry(BY_STATUS, row.status)));
+const wordsOf = (row: ToldAddition): Words | undefined => {
+  if (QUIET.has(row.status)) return undefined;
+  return aboutProgram(row) ?? (ownEntry(BY_STATUS, row.status) ? ownEntry(BY_REASON, row.reason) ?? ownEntry(BY_STATUS, row.status) : notSaid);
+};
+
+/** Why one stayed off that could have come. */
+const offWords = ({ needs }: ToldAddition): Words => (needs
+  ? { key: `needs:${needs}`, says: (rows) => `${rows.length === 1 ? 'It needs' : 'They need'} ${needs}, and this setup does not install that.` }
+  : { key: 'off', says: (rows) => `You did not choose ${them(rows)}. To install ${them(rows)}, set up again and choose ${them(rows)}.` });
 
 /** One group for each thing that a person has to know. A row that is here, came, or was not asked for is in none. What went wrong comes first. */
-export function groupsOf(rows: readonly AdditionRow[]): AdditionGroup[] {
+export const groupsOf = (rows: readonly ToldAddition[]): AdditionGroup[] => grouped(rows, wordsOf);
+
+/** What could have come and was not in the run, by its reason. */
+export const stayedOff = (rows: readonly ToldAddition[]): AdditionGroup[] => grouped(rows.filter((row) => !!row.needs || row.status === 'not_asked'), offWords);
+
+function grouped(rows: readonly ToldAddition[], wordsFor: (row: ToldAddition) => Words | undefined): AdditionGroup[] {
   const groups = new Map<string, { words: Words; rows: AdditionRow[] }>();
   for (const row of rows) {
-    const words = wordsOf(row);
+    const words = wordsFor(row);
     if (!words) continue;
     const group = groups.get(words.key);
     if (group) group.rows.push(row);
@@ -168,22 +203,35 @@ export function groupsOf(rows: readonly AdditionRow[]): AdditionGroup[] {
     .sort((a, b) => Number(!!b.warns) - Number(!!a.warns));
 }
 
-/** These statuses say what is left to the person also when the run did not ask. */
-// nosemgrep: ep-word-set-hint-js -- statuses of the engine, not free text
-const STAYS_LEFT = new Set(['by_hand', 'refused', 'waiting_for_app']);
+/** What the run was about: what it asked for, and what its look says needs an app that stays out. */
+interface Asked {
+  asked?: readonly string[];
+  needs?: readonly ToldAddition[];
+}
 
 /**
- * What became of each. The engine says `not_asked` of everything that the run did not name, so for what nobody could tick
- * the look has the reason. What the person left out is `not_asked` and nothing more.
+ * What became of each one of the save. The engine says `not_asked` of everything that the run did not name, so for what
+ * nobody could tick the look has the reason. One that the answer does not have stays in the list all the same.
  */
-export function afterRun(looked: readonly AdditionRow[] | undefined, ran: readonly AdditionRow[] | undefined): AdditionRow[] | undefined {
-  if (!ran) return undefined;
-  const before = new Map((looked ?? []).map((row) => [additionId(row), row]));
-  return ran.map((row) => {
-    const seen = row.status === 'not_asked' ? before.get(additionId(row)) : undefined;
-    return seen && STAYS_LEFT.has(seen.status) ? seen : row;
+export function afterRun(looked: readonly AdditionRow[] = [], ran: readonly AdditionRow[] | undefined, { asked = [], needs = [] }: Asked = {}): ToldAddition[] | undefined {
+  if (!ran && asked.length === 0) return undefined;
+  const before = new Map(looked.map((row) => [additionId(row), row]));
+  const needing = new Map(needs.map((row) => [additionId(row), row.needs]));
+  const said = new Set((ran ?? []).map(additionId));
+  const unsaid = looked.filter((row) => !said.has(additionId(row)))
+    .map(({ reason: _reason, message: _message, ...row }): AdditionRow => ({ ...row, status: asked.includes(additionId(row)) ? NOT_SAID : 'not_asked' }));
+  return [...(ran ?? []), ...unsaid].map((row): ToldAddition => {
+    if (row.status !== 'not_asked') return row;
+    const seen = before.get(additionId(row));
+    if (seen && !canInstall(seen)) return { ...seen, isOfLook: true };
+    const app = needing.get(additionId(row));
+    return app ? { ...row, needs: app } : row;
   });
 }
+
+/** Whether everything that the runs asked for is here now. */
+export const allCame = (rows: readonly AdditionRow[], asked: readonly string[]): boolean =>
+  !rows.some((row) => row.status === 'failed' || (asked.includes(additionId(row)) && row.status !== 'installed' && row.status !== 'present'));
 
 /** The rows after a second run that asked for some of them. */
 export function afterSecond(first: readonly AdditionRow[] | undefined, second: readonly AdditionRow[] | undefined): AdditionRow[] | undefined {

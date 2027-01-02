@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EngineExecResult } from '@/lib/engine-exec';
-import { additionsUndone, countAdditions, wordFor } from '@/lib/additions';
+import { additionsUndone, countAdditions, namesOf, wordFor } from '@/lib/additions';
 import type { AdditionRow, ApplyAction, EndstateEnvelope, EndstateRollbackData, PortableSettingResult } from '@/types';
 import { SetupSettingResults } from '../intent/destination-setup-details';
 import { UndoFacts } from '../intent/undo-facts';
@@ -9,7 +9,7 @@ import {
   type FilesUndo, type RevertResult,
 } from '@/lib/run-undo';
 import { engineRefusal, refusalText } from '@/lib/undo-refusal';
-import { HOME_MANAGER_NOT_BACK, problem, removedPackages, settingFacts, undoNoteOf, undoResult, warningLine, type SetupUndo, type UndoResult } from '@/lib/undo-result';
+import { additionFacts, HOME_MANAGER_NOT_BACK, problem, removedPackages, settingFacts, undoNoteOf, undoResult, warningLine, type SetupUndo, type UndoResult } from '@/lib/undo-result';
 import { saidSettings } from '@/lib/setup-reasons';
 import { asLine, plainName } from '@/lib/setup-text';
 import { whileWorkChanges } from '@/lib/computer-state';
@@ -134,7 +134,7 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
     : !appsHeld && !homeManagerStays && files?.state !== 'held' ? 'Nothing to undo'
     : 'Endstate can’t undo this now';
   const leaves = appsPreview && data ? shown(removedPackages(data)) : [];
-  const going = appsPreview ? additionsUndone(data?.additions).planned : [];
+  const { planned: going, others: staying } = additionsUndone(appsPreview ? data?.additions : undefined);
   /** The undo removed apps, will remove some, or can do more to them than it names. */
   const touchesApps = appsTried || leaves.length > 0 || !!data?.toNative || !!data?.failedRefs?.length || appsHeld;
   /** Homebrew does not say before which apps need it. */
@@ -253,7 +253,8 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
       {(rollback || filesShown || children) && (
         <>
           {canConfirm && leaves.length > 0 && <UndoLine text={appCount(leaves.length)} note={`Added by this setup. ${leaves.length === 1 ? 'It leaves' : 'They leave'}`} />}
-          {canConfirm && going.length > 0 && <UndoLine text={countAdditions(going)} note={`Added by this setup. ${going.length === 1 ? 'It leaves' : 'They leave'}`} />}
+          {canConfirm && going.length > 0 && <UndoLine text={countAdditions(going)} note={`Added by this setup. ${going.length === 1 ? 'It leaves' : 'They leave'}: ${namesOf(going)}`} />}
+          <UndoFacts facts={additionFacts(staying)} />
           {changes.length > 0 && <SettingsGoBack items={changes} />}
           {canConfirm && !touchesApps && <UndoLine text="Your apps" note="Stay on this computer" />}
           {canConfirm && leaves.length > 0 && <UndoLine text="Your other apps" note="Stay on this computer" />}
@@ -270,7 +271,7 @@ export function SetupRunUndo({ setup, save, ranAt, onRollback, onRevert, runId, 
           {previewed && appsHeld && filesShown && <p>Apps and app preferences are not part of this undo</p>}
           <UndoFacts facts={refusal} />
           {appsReady && files?.state !== 'ready' && !rollbackHasChanges(rollback!) && (
-            <p>Endstate names nothing to undo here. This undo marks the setup as undone, so that earlier ones can be undone. That cannot be taken back.</p>
+            <p>{staying.length === 0 && 'Endstate names nothing to undo here. '}This undo marks the setup as undone, so that earlier ones can be undone. That cannot be taken back.</p>
           )}
           {appsPreview && data?.warning && <p>{asLine(warningLine(data.warning)!)}</p>}
           {/* Both looks can name the same interrupted restore. */}

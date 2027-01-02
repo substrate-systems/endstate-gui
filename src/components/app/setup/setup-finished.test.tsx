@@ -361,3 +361,12 @@ describe('the files that the setup writes itself', () => {
     expect(list.getAllByRole('listitem')[0]).toHaveTextContent('Files for the app that the setup calls “easel”“easel.conf” came back');
   });
 });
+
+it('names the tools that stayed off, and why', async () => {
+  const off = (name: string, needs?: string) => ({ kind: 'npm', name, status: 'not_asked', needs });
+  finished({ additions: [off('example-a'), off('example-b', 'Node.js'), { kind: 'npm', name: 'example-c', status: 'installed' }] });
+  await userEvent.click(screen.getByRole('button', { name: /2 tools stayed off/ }));
+  const dialog = within(screen.getByRole('dialog'));
+  for (const text of ['example-a', 'example-b', /You did not choose it/, /It needs Node\.js/]) expect(dialog.getByText(text)).toBeVisible();
+  expect(dialog.queryByText('example-c')).toBeNull();
+});

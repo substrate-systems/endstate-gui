@@ -29,6 +29,7 @@ The set-up page SHALL offer everything with the status `can_install` in one line
 
 - **WHEN** the person leaves out an editor that is not on this computer
 - **THEN** its extensions are not in the run, and the count on the page is without them
+- **AND** the list names them and says that they need that app
 
 #### Scenario: Only extensions are new
 
@@ -42,12 +43,18 @@ The set-up page SHALL offer everything with the status `can_install` in one line
 
 ### Requirement: The list has a tick for each of them
 
-The list behind the line SHALL have a tick for each addition that can be installed. It SHALL put extensions below the name of their editor, and all other tools together. It SHALL say once that they are programs of their makers and run with the rights of the person. Additions that Endstate does not install SHALL have no tick.
+The list behind the line SHALL have a tick for each addition that can be installed. It SHALL put extensions below the name of their editor, and all other tools together. It SHALL say once that they are programs of their makers and run with the rights of the person. Additions that Endstate does not install SHALL have no tick. The list SHALL stay open and keep the focus while the person changes something in it.
 
 #### Scenario: An extension from the shop
 
 - **WHEN** an extension can be installed, and the person changed nothing
 - **THEN** it has its tick
+
+#### Scenario: The first tick gives the line its switch
+
+- **WHEN** only tools can be installed, and the person sets the first tick in the list
+- **THEN** the list stays open with the focus in it
+- **AND** the button for the list has the focus after it closes
 
 ### Requirement: No name of a tool goes out before the person takes it
 
@@ -111,6 +118,20 @@ The result SHALL say how many extensions and tools came, with their names behind
 - **WHEN** the outcome is `partial` and every app and setting is done
 - **THEN** the title says that not everything is done, and the row names the extension
 
+### Requirement: The result names what stayed off
+
+An addition that the person left out, or whose app stayed out, SHALL have its name and the reason behind a line of the result that is not under “Left for you”. An addition that the run asked for SHALL count as done only when it is here.
+
+#### Scenario: A tool without a tick
+
+- **WHEN** the run ends, and the person had not taken a tool
+- **THEN** the result says that one tool stayed off, and its button opens the name
+
+#### Scenario: A second try of an app
+
+- **WHEN** a second try installs the app that failed, and a tool that the first run asked for is still not here
+- **THEN** the setup is not called done
+
 ### Requirement: A save says which extensions and tools it has
 
 The save page SHALL say the number of extensions on the card of their editor. The receipt SHALL say the number of extensions and tools in the file. What a list did not give, and what a save does not hold, SHALL be a note like every other note of a save.
@@ -128,7 +149,7 @@ The save page SHALL say the number of extensions on the card of their editor. Th
 
 ### Requirement: Undo takes them back
 
-The page before an undo SHALL say how many extensions and tools leave. The result SHALL say what left, and SHALL name what stays or came back. Where the app can undo a run, a run that added only extensions and tools SHALL have an undo. Where it cannot, as on Windows, the result SHALL say that they stay. The history SHALL name them in the setup that added them.
+The page before an undo SHALL name the extensions and tools that leave, and those that stay with the reason. The result SHALL say what left, and SHALL name what stays or came back. Where the app can undo a run, a run that added only extensions and tools SHALL have an undo. Where it cannot, as on Windows, the result SHALL say that they stay. The history SHALL name them in the setup that added them.
 
 #### Scenario: A run that added only tools
 

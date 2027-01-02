@@ -1356,7 +1356,11 @@ a count of one kind says “extensions” or “tools”. They are never counted
 | The card of an editor on the set-up page | “Install its 3 extensions”, with a switch |
 | The run | “Extensions and tools: {name}” |
 | The result | “24 extensions and tools installed” |
-| The undo | “24 extensions and tools. Added by this setup. They leave”, and then “Removed” |
+| What stayed off, in the result | “5 tools stayed off”, which opens the names: “You did not choose them. To install them, set up again and choose them.” |
+| One whose app is not in the setup | “They need Node.js, and this setup does not install that.” |
+| An editor that the look before the run did not find | “Endstate did not find Visual Studio Code before this setup. Once it is here, set up again and they come too.” |
+| The undo | “2 tools. Added by this setup. They leave: {names}”, and then “Removed: {names}”. One that stays has its reason |
+| The history | One line for each: “{name}”, “Installed with npm” or “Installed in Visual Studio Code” |
 | Windows, which has no undo of a run | “The extensions and tools stay too” |
 
 “Left for you” has one row for each reason, and the names stand behind “See them”:

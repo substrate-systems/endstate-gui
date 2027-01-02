@@ -7,7 +7,7 @@ import type { CardSwitch } from './setup-card';
 import { LeftForYou, lookRows } from './left-for-you';
 import type { LookFirst } from './look-first';
 import { AppsHeading, SetupApps, useAppsView, type AppsAtWork } from './setup-apps';
-import { AskedParts, LowParts, SetupParts, type SetupPartInfo } from './setup-part';
+import { AskedParts, LowParts, PartLists, SetupParts, type SetupPartInfo } from './setup-part';
 import { Steps } from './setup-progress';
 import { SetupTopic } from './setup-topic';
 
@@ -83,7 +83,10 @@ function WorkHeading({ work, isLow }: { work: BoardWork; isLow: boolean }) {
 }
 
 /** Everything that a setup does here, before it does anything. */
-export function SetupBoard(props: SetupBoardProps) {
+/** The apps with what the run does besides them. An open list of a part stays open whatever the page shows behind it. */
+export const SetupBoard = (props: SetupBoardProps) => <PartLists parts={props.parts}><Board {...props} /></PartLists>;
+
+function Board(props: SetupBoardProps) {
   const { work, rows, sub, system, other, parts, looks = [], obstacle, busy = false, children, crowded, onTick, onChoose, onOpenLink, bringOf, onWalk, onChoices, onRestart, onStart, setsUp = false, onDone, onSelectAll, again, asksPassword } = props;
   const apps = useAppsView(rows, props.onTopic);
   const [hasSteps, setHasSteps] = useState(false);

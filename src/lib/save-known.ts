@@ -447,7 +447,7 @@ export function whatIsKnown(table: Table, to?: SavedTo): KnownSave {
 
   return {
     rows, counts, packages: answer.packages, labels,
-    contents, inBox: [contents, ...ofApps].filter(Boolean).join(', ') + (held && added && ` and ${added}`),
+    contents, inBox: [contents, ...ofApps].filter(Boolean).join(', ') + (held && added ? ` and ${added}` : ''),
     besides: [
       ...ofApps,
       ...(counts.apps > 0 && counts.settingsOnly > 0 ? [groupsOf(counts.settingsOnly)] : []),

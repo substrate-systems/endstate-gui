@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { choose, fakeLook } from '@/test/fake-look';
 import type { AdditionRow, ApplyAction } from '@/types';
-import { additionsUndone, additionsView, afterRun, afterSecond, countAdditions, groupsOf, listsOf, switchAdditions, tickAdditions } from './additions';
+import { additionsUndone, additionsView, afterRun, afterSecond, allCame, countAdditions, groupsOf, listsOf, stayedOff, switchAdditions, tickAdditions } from './additions';
 import { setupScreen } from './setup-look';
 import { additionArgs, runScope, scopeArgs } from './setup-scope';
 
@@ -32,7 +32,10 @@ describe('additionsView', () => {
   });
 
   it('has no extension of an editor that stays out', () => {
-    expect(ids(additionsView(rows, undefined, (id) => id !== 'editor').offered)).toEqual(['npm:example-a']);
+    const view = additionsView(rows, undefined, (id) => id !== 'editor', () => 'Example Editor');
+    expect(ids(view.offered)).toEqual(['npm:example-a']);
+    expect(ids(view.needs)).toEqual(['vscode:example.one']);
+    expect(stayedOff(view.needs)[0].says).toBe('It needs Example Editor, and this setup does not install that.');
   });
 
   it('keeps the ticks while the switch is off, and sets all of them again when none is left', () => {
@@ -123,11 +126,47 @@ describe('after a run', () => {
     expect(afterRun(looked, undefined)).toBeUndefined();
   });
 
+  it('names what was asked for and is not in the answer, also when the engine gave no answer about any', () => {
+    const looked = [row('npm:example-a', { reason: 'shop_not_asked' }), row('npm:example-b')];
+    for (const ran of [[], undefined]) {
+      const after = afterRun(looked, ran, { asked: ['npm:example-a'] })!;
+      expect(groupsOf(after).map(({ rows, says }) => [ids(rows), says])).toEqual([[['npm:example-a'], 'Endstate did not say whether it came. Set up again to find out.']]);
+      expect(stayedOff(after).map(({ rows }) => ids(rows))).toEqual([['npm:example-b']]);
+    }
+  });
+
+  it('has the reason of each that stayed off: its app, or no tick', () => {
+    const looked = [row('npm:example-a', { afterApp: 'node' }), row('npm:example-b')];
+    const ran = looked.map((one): AdditionRow => ({ ...one, status: 'not_asked' }));
+    const off = stayedOff(afterRun(looked, ran, { needs: [{ ...looked[0], needs: 'Node.js' }] })!);
+    expect(off.map(({ rows, says }) => [ids(rows), says])).toEqual([
+      [['npm:example-a'], 'It needs Node.js, and this setup does not install that.'], [['npm:example-b'], 'You did not choose it. To install it, set up again and choose it.'],
+    ]);
+  });
+
+  it('does not say that an app is not here when only the look before the run missed it', () => {
+    const waits = row('vscode:example.one', { status: 'waiting_for_app' });
+    const [ofLook] = groupsOf(afterRun([waits], [{ ...waits, status: 'not_asked' }])!);
+    expect(ofLook.says).toBe('Endstate did not find Visual Studio Code before this setup. Once it is here, set up again and it comes too.');
+    const [ofRun] = groupsOf(afterRun([row('vscode:example.one')], [waits], { asked: ['vscode:example.one'] })!);
+    expect(ofRun.says).toContain('Visual Studio Code is not here yet');
+  });
+
+  it('has all only when each one that was asked for is here', () => {
+    const asked = ['npm:example-a'];
+    for (const status of ['by_hand', 'not_in_shop', 'waiting_for_app', 'refused', 'failed', 'not_said']) expect(allCame([row('npm:example-a', { status })], asked)).toBe(false);
+    for (const status of ['installed', 'present']) expect(allCame([row('npm:example-a', { status }), row('npm:example-b', { status: 'by_hand' })], asked)).toBe(true);
+  });
+
   it('keeps what came first when the second run finds it here', () => {
     const first = [row('npm:example-a', { status: 'installed' }), row('vscode:example.one', { status: 'waiting_for_app' })];
     const second = [row('npm:example-a', { status: 'present' }), row('vscode:example.one', { status: 'installed' })];
     expect(afterSecond(first, second)?.map(({ status }) => status)).toEqual(['installed', 'installed']);
   });
+});
+
+it('has words for a status that it does not know', () => {
+  expect(groupsOf([row('npm:example-a', { status: 'later_status' })])).toHaveLength(1);
 });
 
 it('lists the extensions below their editor, and all tools together', () => {

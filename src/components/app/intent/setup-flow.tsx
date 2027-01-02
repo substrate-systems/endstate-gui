@@ -790,7 +790,7 @@ export function SetupFlow({
       return;
     }
     const { answer } = seen.look;
-    const { scope, settings } = setupScreen(seen.look, choices);
+    const { scope, settings, additions } = setupScreen(seen.look, choices);
     const options: ApplyRestoreOptions = {
       ...scope,
       manifestHash: answer.manifestHash,
@@ -807,7 +807,7 @@ export function SetupFlow({
     try {
       const result = await runSetup(options);
       if (backendSetup === 'consent' && result.stateRunId && ['none', 'failed'].includes(readBackendSetup(result.warnings).state)) oneTimeSetups.current.add(result.stateRunId);
-      setApplyResult({ ...result, scope, additions: afterRun(answer.additions, result.additions), settingsStayedOff: !result.dryRun && !choices.restores && settings.some(({ works }) => works) });
+      setApplyResult({ ...result, scope, additions: afterRun(answer.additions, result.additions, { asked: result.dryRun ? [] : scope.additions, needs: additions.needs }), settingsStayedOff: !result.dryRun && !choices.restores && settings.some(({ works }) => works) });
       // What came after the covered result came before this one.
       setBehind((before) => (result.dryRun && before ? { ...before, since: since ?? before.since } : null));
       setSince(null);

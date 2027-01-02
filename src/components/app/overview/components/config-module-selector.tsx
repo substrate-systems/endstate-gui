@@ -44,6 +44,7 @@ export function ConfigModuleSelector<Row extends SelectorRow>({
     <div
       role="group"
       aria-labelledby={`${id}-title`}
+      aria-describedby={description ? `${id}-says` : undefined}
       className="space-y-2 rounded-2xl border border-border p-4"
       data-testid={testId}
     >
@@ -53,7 +54,7 @@ export function ConfigModuleSelector<Row extends SelectorRow>({
             {title}
           </p>
           {description && (
-            <p className="mt-0.5 text-[13px] text-muted-foreground">{description}</p>
+            <p id={`${id}-says`} className="mt-0.5 text-[13px] text-muted-foreground">{description}</p>
           )}
         </div>
         {boxes.length > 0 && (

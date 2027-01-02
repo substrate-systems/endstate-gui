@@ -3,7 +3,7 @@ import { BackendSetupNotice } from '@/components/app/backend-setup-notice';
 import { CommandWarningList, warningTexts } from '@/components/app/command-warning-list';
 import type { EngineExecResult } from '@/lib/engine-exec';
 import type { CommandWarning, ConfigResolution, EndstateEnvelope, EndstateVerifyData, RestoreEntryRow, StayingItem } from '@/types';
-import { cameIn, countAdditions, groupsOf } from '@/lib/additions';
+import { cameIn, countAdditions, groupsOf, stayedOff as groupsOff } from '@/lib/additions';
 import { type AppEvent, isUnknownApplyOutcome } from '@/lib/apply-utils';
 import { isAppEvent } from '@/lib/app-event-kind';
 import { readBackendSetup, withoutBackendSetup, type BackendSetupState } from '@/lib/backend-setup';
@@ -29,8 +29,8 @@ import { cameBack, cameBackText, hasPlainEnd, sameTogether } from './came-back';
 import { isLost, isToldAsLoss, lostSettings, MANY, OWN_FILES, settingsNews, stayedAfter, type NewsLine, type StayedOut, type VersionNews } from './run-rows';
 import { countRows, LEFT } from './rows';
 import { useSetupCheck } from './setup-check';
-import { AdditionNames } from './setup-additions';
-import { LowParts, noteButton, SetupParts, type SetupPartInfo } from './setup-part';
+import { AdditionNames, LeftGroups } from './setup-additions';
+import { LowParts, noteButton, PartLists, SetupParts, type SetupPartInfo } from './setup-part';
 import { settingsLeft, type SettingsRowLeft } from './settings-left';
 import { appModuleKey } from '@/lib/settings-kind';
 import type { TryAgain, TryState } from './left-for-you';
@@ -174,6 +174,11 @@ function partsOf({ result, ranModules, ownModules = [], ownLeft = [], moduleName
   if (came.length > 0) {
     counted.push({ id: 'additions', label: 'Extensions and tools', text: `${countAdditions(came)} installed`, details: { title: 'Extensions and tools', content: <AdditionNames rows={came} /> } });
   }
+  const off = dryRun ? [] : groupsOff(result.additions ?? []);
+  if (off.length > 0) {
+    const text = `${countAdditions(off.flatMap(({ rows }) => rows))} stayed off`;
+    facts.push({ id: 'additions-off', label: text, text, isLow: true, details: { title: 'Extensions and tools', content: <LeftGroups groups={off} /> } });
+  }
   for (const event of appEvents.filter(({ kind }) => kind === 'home-manager')) {
     const text = event.name ?? 'Home Manager configuration';
     // What the engine says itself, for example which file the person has to import.
@@ -296,7 +301,7 @@ export function SetupFinished(props: SetupFinishedProps) {
       {(setup.state === 'needs-terminal' || setup.state === 'blocked') && <Button variant="secondary" size="sm" className="rounded-full" disabled={blocked} onClick={onLookAgain}>Check again</Button>}
     </BackendSetupNotice>
   );
-  return (
+  const page = (
     <SetupResult
       rows={rows}
       system={system}
@@ -345,4 +350,5 @@ export function SetupFinished(props: SetupFinishedProps) {
       <SetupParts parts={parts} />
     </SetupResult>
   );
+  return <PartLists parts={parts}>{page}</PartLists>;
 }

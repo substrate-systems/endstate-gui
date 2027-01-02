@@ -5,7 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { Button } from '@/components/ui/button';
 import { SETUP_ROWS, setupRow } from '@/test/setup-rows';
 import { TAKE_BACK, type SetupRow } from './rows';
+import { additionsPart } from './setup-additions';
 import { SetupBoard, type SetupBoardProps } from './setup-board';
+import { additionsView, tickAdditions, type AdditionChoices } from '@/lib/additions';
 
 const board = (props: Partial<SetupBoardProps> = {}) => {
   const all: SetupBoardProps = {
@@ -19,6 +21,38 @@ const openCount = async (count: RegExp, press: string) => {
   await userEvent.click(screen.getByRole('button', { name: count }));
   await userEvent.click(screen.getByRole('button', { name: press }));
 };
+
+describe('a list that the person opened', () => {
+  const TOOLS = ['example-a', 'example-b', 'example-c'].map((name) => ({ kind: 'npm', name, status: 'can_install', reason: 'shop_not_asked', shop: 'npm' }));
+  function WithTools() {
+    const [choices, setChoices] = useState<AdditionChoices>();
+    const view = additionsView(TOOLS, choices, () => true);
+    const part = additionsPart({ view, onTick: (ids, ticked) => setChoices(tickAdditions(view, choices, ids, ticked)), onSwitch: vi.fn() })!;
+    return <SetupBoard rows={SETUP_ROWS} sub="" system="Linux" parts={[part]} onTick={vi.fn()} onChoose={vi.fn()} onWalk={vi.fn()} onChoices={vi.fn()} onStart={vi.fn()} />;
+  }
+
+  it.each([['the first tick', () => screen.getByRole('checkbox', { name: 'example-a' })], ['all of them', () => screen.getByRole('button', { name: /^Tick all/ })]])(
+    'stays, with the focus in it, when %s turns its line into a switch', async (_says, control) => {
+      render(<WithTools />);
+      await userEvent.click(screen.getByRole('button', { name: 'See them: 3 tools stay off until you choose them' }));
+      const list = screen.getByRole('dialog');
+      await userEvent.click(control());
+      expect(screen.getByRole('dialog')).toBe(list);
+      expect(list).toContainElement(document.activeElement as HTMLElement);
+      await userEvent.click(screen.getByRole('checkbox', { name: 'example-b' }));
+      expect(screen.getByRole('dialog')).toBe(list);
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('button', { name: /^See the tools/ })).toHaveFocus();
+      expect(screen.getByRole('switch')).toBeChecked();
+    });
+
+  it('ties the sentence about the shop to its group', async () => {
+    render(<WithTools />);
+    await userEvent.click(screen.getByRole('button', { name: /^See them: 3 tools/ }));
+    expect(screen.getByRole('group', { name: '3 tools' })).toHaveAccessibleDescription(/Their names go to the public shop/);
+  });
+});
 
 describe('the setup before a run', () => {
   it('says the same number in the heading, the counts and the button', () => {
