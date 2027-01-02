@@ -17,7 +17,9 @@ test('the settings that stay come into a folder', async ({ page, request }, info
   const save = path.join(profiles, 'from-windows.endstate');
   copyFileSync(process.env.SAVE!, save);
   const before = hash(save);
+  const began = Date.now();
   const look = JSON.parse(execFileSync(process.env.ENDSTATE_ENGINE_PATH!, ['extract-settings', '--from', save, '--out', path.join(homedir(), 'look'), '--dry-run', '--json'], { encoding: 'utf8' })).data;
+  console.log('LOOK ALONE ms', Date.now() - began);
   console.log('ENGINE', JSON.stringify(look.programs.map((one: any) => [one.displayName, one.files, one.values])), JSON.stringify(look.restorable));
 
   await page.setViewportSize({ width: 1152, height: 752 });
@@ -26,7 +28,12 @@ test('the settings that stay come into a folder', async ({ page, request }, info
   await page.getByTestId('intent-setup').click();
   await page.getByRole('button', { name: /^from-windows/ }).first().click();
   const line = page.getByRole('button', { name: /[Ss]ettings of \d+ apps? stay in/ });
+  await expect(page.getByText('The setup is ready to look at')).toBeAttached({ timeout: 90_000 });
+  const ready = Date.now();
+  await shot('0-look-runs');
+  console.log('INSTALL WHILE IT LOOKS', await page.getByTestId('setup-flow-apply').isEnabled(), 'NUMBER THERE', await line.isVisible());
   await expect(line).toBeVisible({ timeout: 90_000 });
+  console.log('PAGE TO NUMBER ms', Date.now() - ready);
   await shot('1-before');
   const text = await line.getAttribute('aria-label') ?? await line.innerText();
   console.log('LINE', text);
@@ -75,7 +82,7 @@ test('the settings that stay come into a folder', async ({ page, request }, info
   await page.getByRole('button', { name: 'About from-windows' }).click();
   await page.getByRole('button', { name: 'Delete it' }).click();
   const gone = page.getByRole('dialog', { name: /^Delete / });
-  await expect(gone).toContainText('only copy', { timeout: 60_000 });
+  await expect(gone).toContainText('This save can be the only copy of settings that are not on this computer.');
   await shot('9-delete');
   console.log('DELETE', await gone.innerText());
   expect(hash(save)).toBe(before);
